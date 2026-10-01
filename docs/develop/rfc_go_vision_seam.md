@@ -18,6 +18,8 @@ The transport drafts are [ingestion-mutation.v1](../../spikes/visioncontract/ing
 
 The Go-supplied canonical-parser direction remains unchanged pending actual paired comparison. A full Python canonical-parser architecture is not authorized by a tiny fixture failure and requires an explicit decision. Go must not replace Python citation attribution or retrieval fusion in this seam.
 
+The selected Qwen TCM model bindings are captured in [the inactive model staging record](tcm_model_staging.md). Existing local Jina runtimes remain the intended endpoints. Native provider enrollment does not supply the fork's image/multivector protocol or wire its separate grounding/fusion controls; those remain explicit seam acceptance gates. No production IDs or credentials are installed into a live Go tenant by staging.
+
 **Query and stream.** Go issues a short-lived, scoped delegation after current user and dataset authorization. It carries allowed ordered datasets, authorization epoch, immutable model/settings snapshot, candidate access and budgets, prior turns/reference/follow-up state, object capabilities and cancellation. Python may return a sequenced stream with one terminal answer/reference and explicit side-effect intents, including visual-graph harvest where required. Go rechecks revocation, membership, cited chunk scope and snapshot identity before accepting the terminal event; it stores the reference exactly and keeps one history writer. Direct Go API access and Team/Me rules must pass two-user tests. A supplied dataset ID alone conveys no authority.
 
 ## Connector and product surface

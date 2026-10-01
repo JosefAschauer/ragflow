@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "schema_scope": "Private declarative staging schema; not a server-consumed API payload",
+  "status": "staged_inactive",
+  "deployment_ready": false,
+  "live_enrollment_done": false,
+  "secrets_copied": false,
+  "source": {
+    "dialog_id": "7e44d1a33d9411f1b9f73b0066ccd637",
+    "dialog_name": "TCM",
+    "tenant_id": "18ae692a25c011f0b40b0242ac140007",
+    "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+    "selection": "User explicitly selected Qwen; not DeepSeek"
+  },
+  "registration_plan": {
+    "enabled": false,
+    "target": "isolated rc1 lab tenant with fresh lab-generated IDs",
+    "credential_injection": "At separately authorized activation, resolve credential_env privately and insert the actual credential into api_key; never submit an env reference as api_key",
+    "models": [
+      {
+        "key": "jina_encoder",
+        "provider": "HuggingFace",
+        "credential_env": "RAGFLOW_GO_JINA_ENCODER_API_KEY",
+        "registration_template": {
+          "instance_name": "tcm-jina-encoder",
+          "base_url": "http://jina-hf-runtime:8080",
+          "region": null,
+          "model_info": [{"model_name": "jinaai/jina-embeddings-v4", "model_type": ["embedding"], "max_tokens": 4096, "extra": {"max_tokens": 4096}}]
+        },
+        "source": {
+          "model_id": "2c388462a7a111f19b903bcfa63b3c9b",
+          "instance_name": "default",
+          "credential_present": true,
+          "fork_model_type_bits": 130,
+          "extra": {"max_tokens": 4096}
+        },
+        "fork_capabilities": ["embedding", "vision_retrieval"],
+        "runtime_requirements": {
+          "effective_runtime_model_name": "jinaai/jina-embeddings-v4",
+          "runtime_model_name_origin": "resolver fallback; not an extra field stored in production",
+          "profile": "jina_v4_retrieval",
+          "profile_origin": "inferred from existing fork HuggingFace auto-default; not stored",
+          "profile_reference": "/home/jo/rf/ragflow_p1/docs/develop/jina_huggingface_runtime.md",
+          "dimensions": null,
+          "dimensions_status": "needs_probe",
+          "readiness": "blocked_huggingface_protocol_incompatibility",
+          "required_checks": ["HF embed protocol", "query/passage task semantics", "pooling", "image inputs", "multivectors preserved without mean pooling"]
+        }
+      },
+      {
+        "key": "jina_reranker",
+        "provider": "VLLM",
+        "credential_env": "RAGFLOW_GO_JINA_RERANKER_API_KEY",
+        "registration_template": {
+          "instance_name": "tcm-jina-reranker",
+          "base_url": "http://jina-reranker-m0:8000",
+          "region": null,
+          "model_info": [{"model_name": "jinaai/jina-reranker-m0", "model_type": ["rerank"], "max_tokens": 3096, "extra": {"max_tokens": 3096}}]
+        },
+        "source": {
+          "model_id": "2c38846ca7a111f19b903bcfa63b3c9b",
+          "instance_name": "default",
+          "credential_present": true,
+          "fork_model_type_bits": 272,
+          "extra": {"max_tokens": 3096}
+        },
+        "fork_capabilities": ["rerank", "vision_rerank"],
+        "runtime_requirements": {"readiness": "needs_text_and_image_protocol_verification"}
+      },
+      {
+        "key": "qwen_chat_grounding",
+        "provider": "OpenAI-API-Compatible",
+        "credential_env": "RAGFLOW_GO_QWEN_API_KEY",
+        "registration_template": {
+          "instance_name": "tcm-qwen-chat",
+          "base_url": "https://openrouter.ai/api/v1",
+          "region": "default",
+          "model_info": [{"model_name": "qwen/qwen3-vl-235b-a22b-instruct", "model_type": ["chat", "vision"], "max_tokens": 262144, "extra": {"is_tools": false, "max_tokens": 262144}}]
+        },
+        "source": {
+          "model_id": "2c389cc2a7a111f19b903bcfa63b3c9b",
+          "instance_name": "def",
+          "credential_present": true,
+          "fork_model_type_bits": 9,
+          "extra": {"is_tools": false, "max_tokens": 262144}
+        },
+        "fork_capabilities": ["chat", "image2text"],
+        "runtime_requirements": {"readiness": "needs_chat_image_and_grounding_verification"}
+      }
+    ]
+  },
+  "role_bindings": {
+    "embedding": "jina_encoder",
+    "vision_retrieval": "jina_encoder",
+    "rerank": "jina_reranker",
+    "chat": "qwen_chat_grounding",
+    "vision_grounding": "qwen_chat_grounding"
+  },
+  "chat_binding_snapshot": {
+    "scope": "Source model bindings and controls only; not a full chat migration; no prompts or history",
+    "source": {
+      "llm_id": "qwen/qwen3-vl-235b-a22b-instruct@def@OpenAI-API-Compatible",
+      "tenant_llm_id": "2c389cc2a7a111f19b903bcfa63b3c9b",
+      "rerank_id": "jinaai/jina-reranker-m0@default@VLLM",
+      "tenant_rerank_id": "2c38846ca7a111f19b903bcfa63b3c9b"
+    },
+    "top_k": 1024,
+    "top_n": 50,
+    "rerank_candidates_count": 64,
+    "similarity_threshold": 0.20000000298023224,
+    "vector_similarity_weight": 0.30000001192092896,
+    "llm_setting": {
+      "top_p": 0.75,
+      "model_type": ["chat", "image2text"],
+      "temperature": 0,
+      "vision_topk": 30,
+      "vision_rrf_k": 60,
+      "presence_penalty": 0.5,
+      "vision_rerank_id": "",
+      "frequency_penalty": 0.5,
+      "rerank_blend_alpha": 0.7,
+      "vision_candidate_k": 128,
+      "vision_rrf_weights": "0.25,0.10,0.65",
+      "vision_sparse_topk": 50,
+      "vision_grounding_id": "qwen/qwen3-vl-235b-a22b-instruct@def@OpenAI-API-Compatible",
+      "vision_grounding_topk": 25,
+      "vision_answer_expansion": false,
+      "vision_grounding_enabled": true,
+      "vision_multimodal_answer": true,
+      "answer_faithfulness_check": true,
+      "vision_rerank_min_relative": 0.4,
+      "structured_citation_attribution": false,
+      "conversation_memory_context_size": 9000,
+      "vision_grounding_parallel_batches": 6,
+      "vision_grounding_regions_per_batch": 1,
+      "vision_grounding_max_completion_tokens": 4096
+    },
+    "controls_owner": "Preserved Python vision seam; frozen source settings, not rc1 registration fields"
+  },
+  "kb_binding_snapshot": {
+    "source": {
+      "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+      "tenant_vision_retrieval_id": null,
+      "tenant_embd_id": "2c388462a7a111f19b903bcfa63b3c9b"
+    },
+    "search_stages": 2
+  },
+  "local_runtime_dependencies": {
+    "sparse": {"sparse_mode": "sentence_transformers", "sparse_model": "naver/splade-v3-distilbert", "enabled": false, "tenant_provider_enrollment": false, "readiness": "pending isolated local runtime provisioning and verification"}
+  },
+  "pending_dependencies": {
+    "informational_only": true,
+    "activated": false,
+    "source": {
+      "llm_id": "QuantTrio/Qwen3.5-9B-AWQ@qwen-vl-8000@VLLM",
+      "tenant_llm_id": 0,
+      "artifact_enrichment_vlm_model": "62812a38b00c11f1b27127838a5dd4f4"
+    }
+  },
+  "activation_blockers": [
+    "Only qdrant-go is running per supplied lab inventory; Go app, lab SQL, NATS, Kvrocks and UI are absent",
+    "Secrets have not been read or copied; private credential injection is pending",
+    "No fresh lab tenant/provider/instance/model IDs or lab binding remap exist",
+    "rc1 HuggingFace Embed uses text-only inputs and hf-inference/models/<model>; fork runtime protocol, query/passage, pooling, images and multivectors are incompatible or unverified; encoder readiness is blocked",
+    "VLLM reranker text and image protocol compatibility is unverified",
+    "Qwen chat, images and fork grounding behavior are unverified",
+    "Python vision seam controls and canonical evidence/citation behavior require acceptance; native enrollment is not parity",
+    "Sparse local runtime dependency and informational parser/enrichment dependencies remain pending",
+    "Endpoint allowlisting and isolated DNS/network design are pending; never join production datastore networks for model DNS",
+    "No remote test/inference is authorized now; full-stack gates must pass before uploads"
+  ]
+}

@@ -51,3 +51,11 @@ This is an offline contract scaffold plus an empty Qdrant lab, with zero upstrea
 - [ ] Full DocEngine registration, Go application dependencies, real Go/Python ownership/query trial and product parity remain pending. No full working stack is claimed.
 
 The user selected `gpt-6.1-sol` for implementation from this point forward. Availability was verified in the local model catalog and by successful worker invocations; the main agent remains advisor/reviewer. Local checkpoint `9a120a4` records the pinned builder and audited resource setup. No production restart or push was performed.
+
+## Selected TCM model staging
+
+- [x] The user selected the Qwen3-VL TCM profile. Sol 6.1 staged its exact local Jina encoder/reranker and Qwen chat/grounding selections, with credential references only, in `docker/config_go/tcm-models.staged.json`; the advisor exposed it through `config_go/tcm-models.staged.json`.
+- [x] Preserved the captured model bindings, full `llm_setting` and selected retrieval controls. Independent JSON assertions passed, including empty vision-reranker override, blend 0.7, exact fusion weights, scoped provenance and no credential values.
+- [ ] Live enrollment and credential injection remain pending. rc1's HF driver does not implement the dedicated local Jina runtime protocol. Existing Jina services are reused, not duplicated. The Go app, isolated SQL/NATS/Kvrocks and upload path are not live.
+
+See [activation notes](tcm_model_staging.md) and [model audit](audits/go_models_2026-10-01.md). Staged model configuration is not a working-stack milestone.
