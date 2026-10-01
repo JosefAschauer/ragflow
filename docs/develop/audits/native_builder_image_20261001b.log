@@ -1,0 +1,113 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.go-lab-builder
+#1 transferring dockerfile: 651B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/infiniflow/github_action_runner@sha256:7b5d9359faca5fc584dc3430d06be6c32d96c1859ccd24eb271a4f569cc0b380
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 FROM docker.io/infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7
+#5 CACHED
+
+#6 [stage-0 1/4] FROM docker.io/infiniflow/github_action_runner@sha256:7b5d9359faca5fc584dc3430d06be6c32d96c1859ccd24eb271a4f569cc0b380
+#6 CACHED
+
+#7 [stage-0 2/4] RUN chmod 1777 /tmp     && chmod 0755 /home/alice     && apt-get update -o APT::Update::Error-Mode=any     && apt-get install -y --no-install-recommends         libpcre2-dev         libsimde-dev         pkg-config     && rm -rf /var/lib/apt/lists/*
+#7 1.439 Get:1 https://mirrors.tuna.tsinghua.edu.cn/llvm-apt/noble llvm-toolchain-noble-20 InRelease [5554 B]
+#7 1.729 Hit:2 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble InRelease
+#7 2.139 Get:3 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates InRelease [126 kB]
+#7 3.110 Get:4 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-backports InRelease [126 kB]
+#7 3.585 Get:5 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-security InRelease [126 kB]
+#7 4.067 Get:6 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 Packages [1661 kB]
+#7 5.115 Get:7 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/universe amd64 Packages [2162 kB]
+#7 5.472 Get:8 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/restricted amd64 Packages [2098 kB]
+#7 5.661 Get:9 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/multiverse amd64 Packages [56.2 kB]
+#7 5.666 Get:10 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-backports/main amd64 Packages [49.0 kB]
+#7 5.671 Get:11 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-backports/universe amd64 Packages [36.0 kB]
+#7 6.015 Get:12 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-security/main amd64 Packages [1315 kB]
+#7 6.062 Get:13 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-security/restricted amd64 Packages [1943 kB]
+#7 6.343 Get:14 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-security/universe amd64 Packages [1542 kB]
+#7 6.451 Fetched 11.2 MB in 6s (1791 kB/s)
+#7 6.451 Reading package lists...
+#7 6.966 Reading package lists...
+#7 7.472 Building dependency tree...
+#7 7.581 Reading state information...
+#7 7.685 The following additional packages will be installed:
+#7 7.686   libpcre2-16-0 libpcre2-32-0 libpcre2-posix3 libpkgconf3 pkgconf pkgconf-bin
+#7 7.713 The following NEW packages will be installed:
+#7 7.713   libpcre2-16-0 libpcre2-32-0 libpcre2-dev libpcre2-posix3 libpkgconf3
+#7 7.714   libsimde-dev pkg-config pkgconf pkgconf-bin
+#7 9.098 0 upgraded, 9 newly installed, 0 to remove and 38 not upgraded.
+#7 9.098 Need to get 1486 kB of archives.
+#7 9.098 After this operation, 8445 kB of additional disk space will be used.
+#7 9.098 Get:1 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-16-0 amd64 10.42-4ubuntu2.1 [210 kB]
+#7 10.46 Get:2 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-32-0 amd64 10.42-4ubuntu2.1 [197 kB]
+#7 10.65 Get:3 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-posix3 amd64 10.42-4ubuntu2.1 [6748 B]
+#7 10.67 Get:4 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-dev amd64 10.42-4ubuntu2.1 [736 kB]
+#7 11.24 Get:5 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 libpkgconf3 amd64 1.8.1-2build1 [30.7 kB]
+#7 11.25 Get:6 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/universe amd64 libsimde-dev all 0.7.2-6 [261 kB]
+#7 11.36 Get:7 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 pkgconf-bin amd64 1.8.1-2build1 [20.7 kB]
+#7 11.37 Get:8 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 pkgconf amd64 1.8.1-2build1 [16.8 kB]
+#7 11.37 Get:9 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 pkg-config amd64 1.8.1-2build1 [7264 B]
+#7 11.44 debconf: delaying package configuration, since apt-utils is not installed
+#7 11.46 Fetched 1486 kB in 4s (407 kB/s)
+#7 11.47 Selecting previously unselected package libpcre2-16-0:amd64.
+#7 11.47 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 21460 files and directories currently installed.)
+#7 11.47 Preparing to unpack .../0-libpcre2-16-0_10.42-4ubuntu2.1_amd64.deb ...
+#7 11.48 Unpacking libpcre2-16-0:amd64 (10.42-4ubuntu2.1) ...
+#7 11.49 Selecting previously unselected package libpcre2-32-0:amd64.
+#7 11.49 Preparing to unpack .../1-libpcre2-32-0_10.42-4ubuntu2.1_amd64.deb ...
+#7 11.49 Unpacking libpcre2-32-0:amd64 (10.42-4ubuntu2.1) ...
+#7 11.51 Selecting previously unselected package libpcre2-posix3:amd64.
+#7 11.51 Preparing to unpack .../2-libpcre2-posix3_10.42-4ubuntu2.1_amd64.deb ...
+#7 11.51 Unpacking libpcre2-posix3:amd64 (10.42-4ubuntu2.1) ...
+#7 11.52 Selecting previously unselected package libpcre2-dev:amd64.
+#7 11.52 Preparing to unpack .../3-libpcre2-dev_10.42-4ubuntu2.1_amd64.deb ...
+#7 11.52 Unpacking libpcre2-dev:amd64 (10.42-4ubuntu2.1) ...
+#7 11.54 Selecting previously unselected package libpkgconf3:amd64.
+#7 11.54 Preparing to unpack .../4-libpkgconf3_1.8.1-2build1_amd64.deb ...
+#7 11.54 Unpacking libpkgconf3:amd64 (1.8.1-2build1) ...
+#7 11.55 Selecting previously unselected package libsimde-dev.
+#7 11.55 Preparing to unpack .../5-libsimde-dev_0.7.2-6_all.deb ...
+#7 11.55 Unpacking libsimde-dev (0.7.2-6) ...
+#7 11.58 Selecting previously unselected package pkgconf-bin.
+#7 11.58 Preparing to unpack .../6-pkgconf-bin_1.8.1-2build1_amd64.deb ...
+#7 11.58 Unpacking pkgconf-bin (1.8.1-2build1) ...
+#7 11.59 Selecting previously unselected package pkgconf:amd64.
+#7 11.59 Preparing to unpack .../7-pkgconf_1.8.1-2build1_amd64.deb ...
+#7 11.59 Unpacking pkgconf:amd64 (1.8.1-2build1) ...
+#7 11.60 Selecting previously unselected package pkg-config:amd64.
+#7 11.60 Preparing to unpack .../8-pkg-config_1.8.1-2build1_amd64.deb ...
+#7 11.61 Unpacking pkg-config:amd64 (1.8.1-2build1) ...
+#7 11.62 Setting up libsimde-dev (0.7.2-6) ...
+#7 11.62 Setting up libpcre2-16-0:amd64 (10.42-4ubuntu2.1) ...
+#7 11.63 Setting up libpcre2-32-0:amd64 (10.42-4ubuntu2.1) ...
+#7 11.63 Setting up libpkgconf3:amd64 (1.8.1-2build1) ...
+#7 11.63 Setting up pkgconf-bin (1.8.1-2build1) ...
+#7 11.63 Setting up libpcre2-posix3:amd64 (10.42-4ubuntu2.1) ...
+#7 11.64 Setting up libpcre2-dev:amd64 (10.42-4ubuntu2.1) ...
+#7 11.64 Setting up pkgconf:amd64 (1.8.1-2build1) ...
+#7 11.64 Setting up pkg-config:amd64 (1.8.1-2build1) ...
+#7 11.65 Processing triggers for libc-bin (2.39-0ubuntu8.8) ...
+#7 DONE 11.7s
+
+#8 [stage-0 3/4] COPY --from=infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7     /usr/share/infinity/resource /usr/share/infinity/resource
+#8 DONE 0.2s
+
+#9 [stage-0 4/4] WORKDIR /src
+#9 DONE 0.0s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 0.2s done
+#10 writing image sha256:caf99bc94ebf27df11866e8b87983f8071e072e8918df3a279e52223d37df5c5 done
+#10 naming to docker.io/library/ragflow-go-lab-builder:local done
+#10 DONE 0.3s

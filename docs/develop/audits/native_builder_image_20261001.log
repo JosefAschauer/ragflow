@@ -1,0 +1,125 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.go-lab-builder
+#1 transferring dockerfile: 563B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/infiniflow/github_action_runner@sha256:7b5d9359faca5fc584dc3430d06be6c32d96c1859ccd24eb271a4f569cc0b380
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 FROM docker.io/infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7
+#5 CACHED
+
+#6 [stage-0 1/4] FROM docker.io/infiniflow/github_action_runner@sha256:7b5d9359faca5fc584dc3430d06be6c32d96c1859ccd24eb271a4f569cc0b380
+#6 DONE 0.1s
+
+#7 [stage-0 2/4] RUN apt-get update     && apt-get install -y --no-install-recommends         libpcre2-dev         libsimde-dev         pkg-config     && rm -rf /var/lib/apt/lists/*
+#7 2.515 Get:1 https://mirrors.tuna.tsinghua.edu.cn/llvm-apt/noble llvm-toolchain-noble-20 InRelease [5554 B]
+#7 2.520 Err:1 https://mirrors.tuna.tsinghua.edu.cn/llvm-apt/noble llvm-toolchain-noble-20 InRelease
+#7 2.520   Couldn't create temporary file /tmp/apt.conf.26ncR2 for passing config to apt-key
+#7 2.826 Hit:2 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble InRelease
+#7 2.827 Err:2 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble InRelease
+#7 2.827   Couldn't create temporary file /tmp/apt.conf.NNGffZ for passing config to apt-key
+#7 3.258 Get:3 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates InRelease [126 kB]
+#7 3.958 Err:3 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates InRelease
+#7 3.958   Couldn't create temporary file /tmp/apt.conf.FaO8rd for passing config to apt-key
+#7 4.282 Get:4 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-backports InRelease [126 kB]
+#7 4.457 Err:4 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-backports InRelease
+#7 4.457   Couldn't create temporary file /tmp/apt.conf.nFhWra for passing config to apt-key
+#7 4.778 Get:5 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-security InRelease [126 kB]
+#7 4.931 Err:5 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-security InRelease
+#7 4.931   Couldn't create temporary file /tmp/apt.conf.OZS9zw for passing config to apt-key
+#7 4.935 Fetched 384 kB in 5s (81.8 kB/s)
+#7 4.935 Reading package lists...
+#7 5.890 W: An error occurred during the signature verification. The repository is not updated and the previous index files will be used. GPG error: https://mirrors.tuna.tsinghua.edu.cn/llvm-apt/noble llvm-toolchain-noble-20 InRelease: Couldn't create temporary file /tmp/apt.conf.26ncR2 for passing config to apt-key
+#7 5.890 W: An error occurred during the signature verification. The repository is not updated and the previous index files will be used. GPG error: https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble InRelease: Couldn't create temporary file /tmp/apt.conf.NNGffZ for passing config to apt-key
+#7 5.890 W: An error occurred during the signature verification. The repository is not updated and the previous index files will be used. GPG error: https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates InRelease: Couldn't create temporary file /tmp/apt.conf.FaO8rd for passing config to apt-key
+#7 5.890 W: An error occurred during the signature verification. The repository is not updated and the previous index files will be used. GPG error: https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-backports InRelease: Couldn't create temporary file /tmp/apt.conf.nFhWra for passing config to apt-key
+#7 5.890 W: An error occurred during the signature verification. The repository is not updated and the previous index files will be used. GPG error: https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-security InRelease: Couldn't create temporary file /tmp/apt.conf.OZS9zw for passing config to apt-key
+#7 5.890 W: Failed to fetch https://mirrors.tuna.tsinghua.edu.cn/llvm-apt/noble/dists/llvm-toolchain-noble-20/InRelease  Couldn't create temporary file /tmp/apt.conf.26ncR2 for passing config to apt-key
+#7 5.890 W: Failed to fetch https://mirrors.tuna.tsinghua.edu.cn/ubuntu/dists/noble/InRelease  Couldn't create temporary file /tmp/apt.conf.NNGffZ for passing config to apt-key
+#7 5.890 W: Failed to fetch https://mirrors.tuna.tsinghua.edu.cn/ubuntu/dists/noble-updates/InRelease  Couldn't create temporary file /tmp/apt.conf.FaO8rd for passing config to apt-key
+#7 5.890 W: Failed to fetch https://mirrors.tuna.tsinghua.edu.cn/ubuntu/dists/noble-backports/InRelease  Couldn't create temporary file /tmp/apt.conf.nFhWra for passing config to apt-key
+#7 5.890 W: Failed to fetch https://mirrors.tuna.tsinghua.edu.cn/ubuntu/dists/noble-security/InRelease  Couldn't create temporary file /tmp/apt.conf.OZS9zw for passing config to apt-key
+#7 5.890 W: Some index files failed to download. They have been ignored, or old ones used instead.
+#7 5.895 Reading package lists...
+#7 6.656 Building dependency tree...
+#7 6.791 Reading state information...
+#7 6.952 The following additional packages will be installed:
+#7 6.953   libpcre2-16-0 libpcre2-32-0 libpcre2-posix3 libpkgconf3 pkgconf pkgconf-bin
+#7 6.982 The following NEW packages will be installed:
+#7 6.982   libpcre2-16-0 libpcre2-32-0 libpcre2-dev libpcre2-posix3 libpkgconf3
+#7 6.983   libsimde-dev pkg-config pkgconf pkgconf-bin
+#7 8.421 0 upgraded, 9 newly installed, 0 to remove and 0 not upgraded.
+#7 8.421 Need to get 1486 kB of archives.
+#7 8.421 After this operation, 8445 kB of additional disk space will be used.
+#7 8.421 Get:1 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-16-0 amd64 10.42-4ubuntu2.1 [210 kB]
+#7 9.869 Get:2 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-32-0 amd64 10.42-4ubuntu2.1 [197 kB]
+#7 10.07 Get:3 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-posix3 amd64 10.42-4ubuntu2.1 [6748 B]
+#7 10.09 Get:4 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble-updates/main amd64 libpcre2-dev amd64 10.42-4ubuntu2.1 [736 kB]
+#7 10.69 Get:5 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 libpkgconf3 amd64 1.8.1-2build1 [30.7 kB]
+#7 10.71 Get:6 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/universe amd64 libsimde-dev all 0.7.2-6 [261 kB]
+#7 10.81 Get:7 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 pkgconf-bin amd64 1.8.1-2build1 [20.7 kB]
+#7 10.82 Get:8 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 pkgconf amd64 1.8.1-2build1 [16.8 kB]
+#7 10.82 Get:9 https://mirrors.tuna.tsinghua.edu.cn/ubuntu noble/main amd64 pkg-config amd64 1.8.1-2build1 [7264 B]
+#7 10.91 debconf: delaying package configuration, since apt-utils is not installed
+#7 10.93 Fetched 1486 kB in 4s (388 kB/s)
+#7 10.94 Selecting previously unselected package libpcre2-16-0:amd64.
+#7 10.94 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 21460 files and directories currently installed.)
+#7 10.97 Preparing to unpack .../0-libpcre2-16-0_10.42-4ubuntu2.1_amd64.deb ...
+#7 10.98 Unpacking libpcre2-16-0:amd64 (10.42-4ubuntu2.1) ...
+#7 10.99 Selecting previously unselected package libpcre2-32-0:amd64.
+#7 10.99 Preparing to unpack .../1-libpcre2-32-0_10.42-4ubuntu2.1_amd64.deb ...
+#7 10.99 Unpacking libpcre2-32-0:amd64 (10.42-4ubuntu2.1) ...
+#7 11.00 Selecting previously unselected package libpcre2-posix3:amd64.
+#7 11.01 Preparing to unpack .../2-libpcre2-posix3_10.42-4ubuntu2.1_amd64.deb ...
+#7 11.01 Unpacking libpcre2-posix3:amd64 (10.42-4ubuntu2.1) ...
+#7 11.02 Selecting previously unselected package libpcre2-dev:amd64.
+#7 11.02 Preparing to unpack .../3-libpcre2-dev_10.42-4ubuntu2.1_amd64.deb ...
+#7 11.02 Unpacking libpcre2-dev:amd64 (10.42-4ubuntu2.1) ...
+#7 11.04 Selecting previously unselected package libpkgconf3:amd64.
+#7 11.04 Preparing to unpack .../4-libpkgconf3_1.8.1-2build1_amd64.deb ...
+#7 11.04 Unpacking libpkgconf3:amd64 (1.8.1-2build1) ...
+#7 11.05 Selecting previously unselected package libsimde-dev.
+#7 11.05 Preparing to unpack .../5-libsimde-dev_0.7.2-6_all.deb ...
+#7 11.05 Unpacking libsimde-dev (0.7.2-6) ...
+#7 11.08 Selecting previously unselected package pkgconf-bin.
+#7 11.08 Preparing to unpack .../6-pkgconf-bin_1.8.1-2build1_amd64.deb ...
+#7 11.08 Unpacking pkgconf-bin (1.8.1-2build1) ...
+#7 11.09 Selecting previously unselected package pkgconf:amd64.
+#7 11.09 Preparing to unpack .../7-pkgconf_1.8.1-2build1_amd64.deb ...
+#7 11.09 Unpacking pkgconf:amd64 (1.8.1-2build1) ...
+#7 11.11 Selecting previously unselected package pkg-config:amd64.
+#7 11.11 Preparing to unpack .../8-pkg-config_1.8.1-2build1_amd64.deb ...
+#7 11.11 Unpacking pkg-config:amd64 (1.8.1-2build1) ...
+#7 11.12 Setting up libsimde-dev (0.7.2-6) ...
+#7 11.13 Setting up libpcre2-16-0:amd64 (10.42-4ubuntu2.1) ...
+#7 11.13 Setting up libpcre2-32-0:amd64 (10.42-4ubuntu2.1) ...
+#7 11.13 Setting up libpkgconf3:amd64 (1.8.1-2build1) ...
+#7 11.14 Setting up pkgconf-bin (1.8.1-2build1) ...
+#7 11.14 Setting up libpcre2-posix3:amd64 (10.42-4ubuntu2.1) ...
+#7 11.14 Setting up libpcre2-dev:amd64 (10.42-4ubuntu2.1) ...
+#7 11.15 Setting up pkgconf:amd64 (1.8.1-2build1) ...
+#7 11.15 Setting up pkg-config:amd64 (1.8.1-2build1) ...
+#7 11.15 Processing triggers for libc-bin (2.39-0ubuntu8.8) ...
+#7 DONE 11.3s
+
+#8 [stage-0 3/4] COPY --from=infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7     /usr/share/infinity/resource /usr/share/infinity/resource
+#8 DONE 0.2s
+
+#9 [stage-0 4/4] WORKDIR /src
+#9 DONE 0.0s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 0.2s done
+#10 writing image sha256:733380464a7ed6fe0deed9001a5d9acb2d7535cad433341fd2bb032c3665609e done
+#10 naming to docker.io/library/ragflow-go-lab-builder:local done
+#10 DONE 0.3s

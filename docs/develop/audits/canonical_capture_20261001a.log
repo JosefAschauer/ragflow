@@ -1,0 +1,20 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/ragflow_deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/ragflow_deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+[0;31mError: office_oxide native lib version mismatch[0m
+  Required: v0.1.9; found: 0.1.12
+  A stale lib silently loses PPT97 (.ppt) slide content. Refresh:
+    rm -rf ~/ragflow-native-libs/office_oxide ragflow_deps/office_oxide-linux-x86_64.tar.gz
+    uv run python3 ragflow_deps/download_go_deps.py

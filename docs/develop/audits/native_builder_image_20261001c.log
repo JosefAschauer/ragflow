@@ -1,0 +1,44 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.go-lab-builder
+#1 transferring dockerfile: 1.18kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/infiniflow/github_action_runner@sha256:7b5d9359faca5fc584dc3430d06be6c32d96c1859ccd24eb271a4f569cc0b380
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [stage-0 1/5] FROM docker.io/infiniflow/github_action_runner@sha256:7b5d9359faca5fc584dc3430d06be6c32d96c1859ccd24eb271a4f569cc0b380
+#5 DONE 0.0s
+
+#6 [stage-0 2/5] RUN chmod 1777 /tmp     && chmod 0755 /home/alice     && apt-get update -o APT::Update::Error-Mode=any     && apt-get install -y --no-install-recommends         libpcre2-dev         libsimde-dev         pkg-config     && rm -rf /var/lib/apt/lists/*
+#6 CACHED
+
+#7 FROM docker.io/infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7
+#7 CACHED
+
+#8 [stage-0 3/5] RUN set -eu;     archive="$(mktemp /tmp/office-oxide.XXXXXX.tar.gz)";     trap 'rm -f "$archive"' EXIT;     curl --fail --location --connect-timeout 15 --max-time 120         --output "$archive"         https://github.com/yfedoseev/office_oxide/releases/download/v0.1.9/native-linux-x86_64.tar.gz;     printf '%s  %s\n'         45b17660d0b53c87a80ec3f29feadc0b51ea8e0dcbd80d2ddbc339cdbabeb7a6         "$archive" | sha256sum --check --status;     tar -xzf "$archive" -C /opt/ragflow-native-libs/office_oxide
+#8 0.143   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+#8 0.143                                  Dload  Upload   Total   Spent    Left  Speed
+#8 0.143   0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+#8 1.002 100 12.4M  100 12.4M    0     0  14.4M      0 --:--:-- --:--:-- --:--:-- 14.4M
+#8 DONE 1.2s
+
+#9 [stage-0 4/5] COPY --from=infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7     /usr/share/infinity/resource /usr/share/infinity/resource
+#9 DONE 0.1s
+
+#10 [stage-0 5/5] WORKDIR /src
+#10 DONE 0.0s
+
+#11 exporting to image
+#11 exporting layers
+#11 exporting layers 0.2s done
+#11 writing image sha256:5537cf9f9ccc4c1bc9991959d1a6227e6b7387a1a1947c9417ac8722e5a25ea8 done
+#11 naming to docker.io/library/ragflow-go-lab-builder:local done
+#11 DONE 0.3s
