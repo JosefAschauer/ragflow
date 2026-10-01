@@ -202,6 +202,64 @@ type Sparse struct {
 	Values  []float64 `json:"values"`
 }
 
+// denseJSON keeps integral float values as JSON floating-point tokens. Qdrant
+// tries a sparse variant before a multivector for two-row vector arrays.
+type denseJSON []float64
+
+func (v denseJSON) MarshalJSON() ([]byte, error) {
+	result := []byte{'['}
+	for i, value := range v {
+		if i > 0 {
+			result = append(result, ',')
+		}
+		number, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, number...)
+		if bytes.IndexAny(number, ".eE") < 0 {
+			result = append(result, '.', '0')
+		}
+	}
+	return append(result, ']'), nil
+}
+
+type multiDenseJSON [][]float64
+
+func (v multiDenseJSON) MarshalJSON() ([]byte, error) {
+	result := []byte{'['}
+	for i, row := range v {
+		if i > 0 {
+			result = append(result, ',')
+		}
+		encoded, err := denseJSON(row).MarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, encoded...)
+	}
+	return append(result, ']'), nil
+}
+
+func wireVector(value any) any {
+	switch v := value.(type) {
+	case []float64:
+		return denseJSON(v)
+	case [][]float64:
+		return multiDenseJSON(v)
+	default:
+		return value
+	}
+}
+
+func wireVectors(vectors map[string]any) map[string]any {
+	wire := make(map[string]any, len(vectors))
+	for name, value := range vectors {
+		wire[name] = wireVector(value)
+	}
+	return wire
+}
+
 // MarshalJSON matches Python's SparseVector serialization: empty vectors use
 // empty arrays, never null, and mismatched pairs never reach an HTTP write.
 func (s Sparse) MarshalJSON() ([]byte, error) {
@@ -388,7 +446,7 @@ func buildPoint(collection string, p Point, id any) map[string]any {
 			}
 			value = sparse
 		}
-		vectors[name] = value
+		vectors[name] = wireVector(value)
 	}
 	payload["id"] = p.ID
 	payload["kb_id"] = p.DatasetID
@@ -567,7 +625,7 @@ func (c *Client) QueryPoints(ctx context.Context, collection string, q Query) ([
 		if len(q.Dense) == 0 || q.Sparse != nil || len(q.Multi) > 0 {
 			return nil, ErrUnsupported
 		}
-		vector = q.Dense
+		vector = wireVector(q.Dense)
 	case SparseVectorName, TextLexicalVector:
 		if q.Sparse == nil || len(q.Dense) > 0 || len(q.Multi) > 0 || len(q.Sparse.Indices) != len(q.Sparse.Values) {
 			return nil, ErrUnsupported
@@ -577,7 +635,7 @@ func (c *Client) QueryPoints(ctx context.Context, collection string, q Query) ([
 		if len(q.Multi) == 0 || len(q.Dense) > 0 || q.Sparse != nil {
 			return nil, ErrUnsupported
 		}
-		vector = q.Multi
+		vector = wireVector(q.Multi)
 	default:
 		return nil, ErrUnsupported
 	}

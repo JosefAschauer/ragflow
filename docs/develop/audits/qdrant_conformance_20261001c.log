@@ -1,0 +1,6 @@
+=== RUN   TestVisionStoreQdrant119
+    conformance_integration_test.go:68: preflight passed: Qdrant 1.19.0, prefix ragflow_conformance_20261001t0721c, 0 existing unrelated collections untouched
+    conformance_integration_test.go:121: raw integer tokens HTTP 422 request={"points":[{"id":9001,"payload":{"doc_id":"raw-probe","id":9001,"kb_id":"20261001t0721c"},"vector":{"sparse":{"indices":[1],"values":[1]},"vision_dense":[[1,0,0,0,0,0,0,0]],"vision_global":[1,0,0,0,0,0,0,0],"vision_late":[[1,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0]]}}]} response={"status":{"error":"Validation error in JSON body: [points[0].vector.?.indices: Validation error: must be unique [{}]]"},"time":0.0}
+    conformance_integration_test.go:121: raw floating tokens HTTP 200 request={"points":[{"id":9001,"payload":{"doc_id":"raw-probe","id":9001,"kb_id":"20261001t0721c"},"vector":{"sparse":{"indices":[1],"values":[1]},"vision_dense":[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]],"vision_global":[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"vision_late":[[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]]}}]} response={"result":{"operation_id":1,"status":"completed"},"status":"ok","time":0.162396716}
+--- PASS: TestVisionStoreQdrant119 (15.42s)
+PASS

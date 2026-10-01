@@ -1,0 +1,5 @@
+=== RUN   TestVisionStoreQdrant119
+    conformance_integration_test.go:54: preflight passed: Qdrant 1.19.0, prefix ragflow_conformance_20261001t0706a, 0 existing unrelated collections untouched
+    conformance_integration_test.go:135: batch insert: qdrant PUT /collections/ragflow_conformance_20261001t0706a_vision/points: HTTP 422: {"status":{"error":"Validation error in JSON body: [points[0].vector.?.indices: Validation error: must be unique [{}]; points[1].vector.?.indices: Validation error: must be unique [{}]; points[2].vector.?.indices: Validation error: must be unique [{}]; points[3].vector.?.indices: Validation error: must be unique [{}]; points[4].vector.?.indices: Validation error: must be unique [{}]]"},"time":0.0}
+--- FAIL: TestVisionStoreQdrant119 (5.64s)
+FAIL

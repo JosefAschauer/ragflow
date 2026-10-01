@@ -27,7 +27,7 @@ func (c *Client) QueryHybrid(ctx context.Context, collection string, dense, spar
 	}
 	filter := queryFilter(collection, dense)
 	prefetch := []any{
-		map[string]any{"query": dense.Dense, "using": DenseVector, "filter": filter, "limit": maxInt(dense.Limit+dense.Offset, dense.TopN, 1)},
+		map[string]any{"query": wireVector(dense.Dense), "using": DenseVector, "filter": filter, "limit": maxInt(dense.Limit+dense.Offset, dense.TopN, 1)},
 		map[string]any{"query": sparse.Sparse, "using": sparse.Using, "filter": filter, "limit": maxInt(dense.Limit+dense.Offset, sparse.TopN, 1)},
 	}
 	if dense.PrefetchScoreThreshold != nil {
@@ -60,7 +60,7 @@ func (c *Client) QueryVisionCascade(ctx context.Context, collection string, q Qu
 		if q.PrefetchUsing != "" && q.PrefetchUsing != VisionGlobalVector {
 			return nil, ErrUnsupported
 		}
-		stage := map[string]any{"query": q.PrefetchDense, "using": VisionGlobalVector, "filter": filter, "limit": stageLimit}
+		stage := map[string]any{"query": wireVector(q.PrefetchDense), "using": VisionGlobalVector, "filter": filter, "limit": stageLimit}
 		if q.PrefetchScoreThreshold != nil {
 			stage["score_threshold"] = *q.PrefetchScoreThreshold
 		}
@@ -69,13 +69,13 @@ func (c *Client) QueryVisionCascade(ctx context.Context, collection string, q Qu
 		if q.PrefetchUsing != VisionDenseVector && q.PrefetchUsing != VisionLateVector {
 			return nil, ErrUnsupported
 		}
-		stage := map[string]any{"query": q.PrefetchMulti, "using": q.PrefetchUsing, "filter": filter, "limit": stageLimit}
+		stage := map[string]any{"query": wireVector(q.PrefetchMulti), "using": q.PrefetchUsing, "filter": filter, "limit": stageLimit}
 		if len(q.GlobalVector) > 0 {
 			globalK := q.GlobalPrefetchK
 			if globalK <= 0 {
 				globalK = 512
 			}
-			stage["prefetch"] = map[string]any{"query": q.GlobalVector, "using": VisionGlobalVector, "filter": filter, "limit": maxInt(globalK, stageLimit)}
+			stage["prefetch"] = map[string]any{"query": wireVector(q.GlobalVector), "using": VisionGlobalVector, "filter": filter, "limit": maxInt(globalK, stageLimit)}
 		}
 		prefetch = append(prefetch, stage)
 	}
@@ -85,7 +85,7 @@ func (c *Client) QueryVisionCascade(ctx context.Context, collection string, q Qu
 		}
 		prefetch = append(prefetch, map[string]any{"query": q.SparsePrefetch, "using": SparseVectorName, "filter": filter, "limit": maxInt(q.Limit+q.Offset, q.SparsePrefetchTopN, 1)})
 	}
-	body := map[string]any{"query": q.Multi, "using": q.Using, "filter": filter, "limit": q.Limit, "with_payload": true, "with_vector": vectorSelectorIf(q.WithVectors, q.Using)}
+	body := map[string]any{"query": wireVector(q.Multi), "using": q.Using, "filter": filter, "limit": q.Limit, "with_payload": true, "with_vector": vectorSelectorIf(q.WithVectors, q.Using)}
 	if len(prefetch) > 0 {
 		body["prefetch"] = prefetch
 	}

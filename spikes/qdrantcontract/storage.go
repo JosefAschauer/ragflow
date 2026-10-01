@@ -433,7 +433,7 @@ func (c *Client) UpdateNamedVectors(ctx context.Context, collection string, upda
 	bodies := make([]json.RawMessage, len(updates))
 	for i, update := range updates {
 		id, _ := StorageID(update.Ref.ID)
-		body := map[string]any{"points": []any{map[string]any{"id": id, "vector": update.Vectors}}, "update_filter": scopedFilter(update.Ref.Scope, id, nil)}
+		body := map[string]any{"points": []any{map[string]any{"id": id, "vector": wireVectors(update.Vectors)}}, "update_filter": scopedFilter(update.Ref.Scope, id, nil)}
 		encoded, err := json.Marshal(body)
 		if err != nil {
 			return fmt.Errorf("invalid vector update %d: %w", i, err)

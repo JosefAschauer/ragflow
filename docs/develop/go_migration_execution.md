@@ -37,3 +37,12 @@ On October 1, GPT-6 Sol implemented the advisor's corrections for independent qu
 The advisor also reran `tools/gomigration` tests and vet, all 11 vision tests, and the host runtime preflight; all passed. A fresh `/tmp/ragflow-go-source-final.json` exactly matched the original baseline's `head`, `head_tree`, `tracked_dirty`, `untracked`, and `artifacts`. Production container IDs/start times remained unchanged. CodeGraph reported an up-to-date `ragflow_go` index. The Go naming skill guided names; no upstream runtime file was modified.
 
 This is an offline contract scaffold plus an empty Qdrant lab, with zero upstream runtime files modified at this checkpoint. Do not start the full native Go application or vision extraction until connector conformance and the canonical-chunk ownership contract pass their explicit gates. Phase 2 has no proceed decision yet.
+
+## October 1 continuation — live connector gate
+
+- [x] Committed reviewed groundwork locally as `c1dba7ff4`; no push.
+- [x] Activated the user-initialized Serena Go LSP and traced the actual ingestion insertion boundary.
+- [x] Live isolated VisionStore conformance passed after a verified floating-token wire correction. The first two failed runs and the passing third run are retained in [the audit](audits/go_migration_2026-10-01.md). Production container identities/start times remained unchanged, production Qdrant health passed, and the lab collection list returned to empty.
+- [x] Drafted [the seam RFC](rfc_go_vision_seam.md), retaining Python evidence/fusion/citation authority and an explicit fail-closed ownership decision.
+- [ ] Native build and actual canonical capture remain in progress. A pinned builder, separate-disk caches and opt-in real-pipeline capture test have been prepared; neither compilation nor a mocked fixture clears this gate.
+- [ ] Full DocEngine registration, Go application dependencies, real Go/Python ownership/query trial and product parity remain pending. No full working stack is claimed.
