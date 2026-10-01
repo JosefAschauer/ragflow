@@ -1,0 +1,23 @@
+[92m08:08:06 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: Network forbidden in evidence harness. Falling back to local backup.
+WARNING:LiteLLM:LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: Network forbidden in evidence harness. Falling back to local backup.
+WARNING:root:Redis can't be connected. Error: 'host'
+Warning: Failed to import module agent_with_tools: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module browser: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module categorize: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module llm: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module rag.flow.compiler: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module rag.flow.extractor.extractor: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+ERROR:root:Chunking trial-source/seam-mixed.pdf got exception
+Traceback (most recent call last):
+  File "/oracle/rag/svr/task_executor.py", line 1634, in build_chunks
+    binary = await get_storage_binary(bucket, name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/oracle/rag/svr/task_executor.py", line 411, in get_storage_binary
+    return await thread_pool_exec(settings.STORAGE_IMPL.get, bucket, name)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/oracle/common/misc_utils.py", line 260, in thread_pool_exec
+    return await loop.run_in_executor(executor, ctx.run, func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+TypeError: Recorder.get() takes 1 positional argument but 3 were given

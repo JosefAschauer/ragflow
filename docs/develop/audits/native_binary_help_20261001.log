@@ -1,0 +1,112 @@
+Usage: /binaries/ragflow_server --api [OPTIONS]
+
+RAGFlow API Server
+
+Options:
+  --port int     		Server port (overrides config file)
+  -f --config string	Path to configuration file
+  -v, --version 	 	Print version information and exit
+  --log-level string	Log level: debug, info, warn, error (default: warn)
+  --profile          		Enable pprof server
+  -h, --help       	  	Show this help message and exit
+
+MCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables.
+help_exit=1
+Usage: /binaries/ragflow_server --admin [OPTIONS]
+
+RAGFlow Admin Server
+
+Options:
+  -f --config string		Path to configuration file
+  --port int    			Server port (overrides config file)
+  --init-superuser			Initialize superuser account
+  -v, --version  			Print version information and exit
+  --log-level string		Log level: debug, info, warn, error (default: warn)
+  --profile      			Enable pprof server
+  -h, --help     			Show this help message and exit
+help_exit=1
+Usage: /binaries/ragflow_server --ingestor [OPTIONS]
+
+RAGFlow Ingestion Worker - Document ingestion processing
+
+Options:
+  -f --config string	Path to config file
+  --name string			Ingestion server name (default: "default_ingestion")
+  --admin-host string	Admin server host:port (overrides config file)
+  -v, --version  		Print version information and exit
+  --log-level string	Log level: debug, info, warn, error (default: warn)
+  --profile      		Enable pprof server
+  -h, --help     		Show this help message and exit
+help_exit=1
+Usage: /binaries/ragflow_server --syncer [OPTIONS]
+
+RAGFlow Sync Service - Sync files from source to RAGFlow
+
+Options:
+  -f --config string	Path to config file
+  --name string			Sync service server name (default: "default_syncer")
+  --admin-host string	Admin server host:port (overrides config file)
+  -v, --version  		Print version information and exit
+  --log-level string	Log level: debug, info, warn, error (default: warn)
+  --profile      		Enable pprof server
+  -h, --help     		Show this help message and exit
+help_exit=1
+Usage: /binaries/ragflow_server --deepdoc [OPTIONS]
+
+RAGFlow DeepDoc Inference Service - DeepDoc model inference service
+
+Options:
+  -f --config string	Path to config file
+  --name string			Sync service server name (default: "default_syncer")
+  --admin-host string	Admin server host:port (overrides config file)
+  -v, --version  		Print version information and exit
+  --profile      		Enable pprof server
+  -h, --help     		Show this help message and exit
+help_exit=1
+RAGFlow CLI Client
+
+Usage: ragflow-cli [options] [command]
+
+Options:
+  -h, --host string      RAGFlow service address (host:port, default "127.0.0.1:9380")
+  -t, --token string     API token for authentication
+  -u, --user string      Username for authentication
+  -p, --password string  Password for authentication
+  -f, --config string    Path to config file (YAML format)
+  -o, --output string    Output format: table, plain, json (search defaults to json)
+  -v, --verbose          Enable verbose logging (shows debug info)
+  --admin, -admin        Run in admin mode
+  --help                 Show this help message
+  -V, --version          Show version information
+
+Mode:
+  --admin, -admin        Run in admin mode (prompt: RAGFlow(admin)>)
+  Default is user mode (prompt: RAGFlow(user)>).
+
+Authentication:
+  You can authenticate using either:
+    1. API token: -t or --token
+    2. Username and password: -u/--user and -p/--password
+  Note: These two methods are mutually exclusive.
+
+Configuration File:
+  The CLI will automatically read rf.yml from the current directory if it exists.
+  Use -f or --config to specify a custom config file path.
+  Command line options override config file values.
+
+  Config file format:
+    host: 127.0.0.1:9380
+    api_token: your-api-token
+    user_name: your-username
+    password: your-password
+
+  Note: api_token and user_name/password are mutually exclusive in config file.
+
+Commands:
+  SQL commands (use quotes): "LIST USERS", "CREATE USER 'email' 'password'", etc.
+  Filesystem commands (no quotes): ls datasets, search "keyword", cat path, etc.
+  Skill commands:
+    install-skill <space> <path|url> [options]  Install a skill from local path or remote URL
+    uninstall-skill <space> <skill-name>         Remove an installed skill
+    search skills -q <query> [--space space1]   Search skills in a space
+  If no command is provided, CLI runs in interactive mode.

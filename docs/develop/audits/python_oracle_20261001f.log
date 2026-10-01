@@ -1,0 +1,39 @@
+[92m08:09:26 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: Network forbidden in evidence harness. Falling back to local backup.
+WARNING:LiteLLM:LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: Network forbidden in evidence harness. Falling back to local backup.
+WARNING:root:Redis can't be connected. Error: 'host'
+Warning: Failed to import module agent_with_tools: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module browser: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module categorize: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module llm: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module rag.flow.compiler: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module rag.flow.extractor.extractor: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+ERROR:root:Chunking trial-source/seam-mixed.pdf got exception
+Traceback (most recent call last):
+  File "/oracle/rag/svr/task_executor.py", line 1686, in build_chunks
+    cks = await thread_pool_exec(
+          ^^^^^^^^^^^^^^^^^^^^^^^
+    ...<10 lines>...
+    )
+    ^
+  File "/oracle/common/misc_utils.py", line 259, in thread_pool_exec
+    return await loop.run_in_executor(executor, ctx.run, inner)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/oracle/rag/app/naive.py", line 1258, in chunk
+    layout_recognize_raw = get_composite_model_name_by_id(layout_recognize_raw)
+  File "/oracle/api/db/joint_services/tenant_model_service.py", line 872, in get_composite_model_name_by_id
+    exist, model_obj = TenantModelService.get_by_id(model_id)
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/oracle/.venv/lib/python3.13/site-packages/peewee.py", line 3158, in inner
+    with ConnectionContext(self.db):
+         ~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/oracle/.venv/lib/python3.13/site-packages/peewee.py", line 3153, in __enter__
+    self.db.connect()
+    ~~~~~~~~~~~~~~~^^
+  File "/oracle/.venv/lib/python3.13/site-packages/playhouse/pool.py", line 128, in connect
+    return super(PooledDatabase, self).connect(reuse_if_open)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/harness/python_oracle_trial.py", line 41, in deny
+    raise RuntimeError("Unapproved side-effect interface")
+RuntimeError: Unapproved side-effect interface

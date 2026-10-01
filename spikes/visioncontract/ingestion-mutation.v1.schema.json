@@ -19,7 +19,7 @@
       }
     },
     "canonical_chunk": {
-      "type": "object", "required": ["id", "doc_id", "kb_id", "content_with_weight", "position_int", "img_id"],
+      "type": "object", "required": ["id", "doc_id", "kb_id", "content_with_weight"],
       "properties": {
         "id": { "type": "string", "minLength": 1 }, "doc_id": { "type": "string" },
         "kb_id": { "type": "string" }, "content_with_weight": { "type": "string" },

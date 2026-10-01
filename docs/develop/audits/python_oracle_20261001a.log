@@ -1,0 +1,3 @@
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error mounting "/home/jo/rf/ragflow_p1/.venv" to rootfs at "/oracle/.venv": create mountpoint for /oracle/.venv mount: make mountpoint "/oracle/.venv": mkdirat /var/lib/docker/overlay2/4679ee7ae5cb35ff1b69577ac3778462f16a51f456a407ddb1d5fb7d94b3e396/merged/oracle/.venv: read-only file system
+
+Run 'docker run --help' for more information

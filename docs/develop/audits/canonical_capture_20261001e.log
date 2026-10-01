@@ -1,0 +1,61 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/ragflow_deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/ragflow_deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.9 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.9/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-2da6c6ac8165a16e/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestPipelineExecutor_Run_RealCanvasDSL_UsesGeneralPipeline
+2026-10-01 07:59:05.284+00:00	info	load canvas it_canvas_1790841545283630895, name 	{"pid": 219}
+2026-10-01 07:59:05.332+00:00	warn	unexpected type <nil> for embedding token consumption, key="embedding_token_consumption"	{"pid": 219}
+--- PASS: TestPipelineExecutor_Run_RealCanvasDSL_UsesGeneralPipeline (0.14s)
+=== RUN   TestRunPipeline_RealPipelineOutput_ProducesIndexFields
+2026-10-01 07:59:05.344+00:00	warn	unexpected type <nil> for embedding token consumption, key="embedding_token_consumption"	{"pid": 219}
+--- PASS: TestRunPipeline_RealPipelineOutput_ProducesIndexFields (0.01s)
+=== RUN   TestVisionSeamCapture
+=== RUN   TestVisionSeamCapture/text
+2026-10-01 07:59:05.357+00:00	warn	unexpected type <nil> for embedding token consumption, key="embedding_token_consumption"	{"pid": 219}
+    vision_seam_capture_test.go:71: recorded 1 proposed insert rows at /captures/canonical-20261001e/text.json; optional field presence=map[artifact_boundary_json:0 artifact_label:0 artifact_relation:0 artifact_relation_ver:0 display_img_id:0 display_position_int:0 img_id:0 source_blocks_json:0 source_region_provenance:0]; persistence and parity pending
+=== RUN   TestVisionSeamCapture/mixed_pdf
+2026-10-01 07:59:05.379+00:00	info	------------file: seam-mixed.pdf, parse_method: DeepDOC	{"pid": 219}
+2026-10-01 07:59:05.379+00:00	info	deepdoc pdf parse: total pages	{"pid": 219, "page_count": 1, "pages_to_parse": 1}
+2026-10-01 07:59:05.379+00:00	info	deepdoc pdf parse: page ranges applied	{"pid": 219, "configured_ranges": [[1,100000]], "page_count": 1, "pages_to_parse": [0]}
+2026-10-01 07:59:05.380+00:00	info	deepdoc pdf parse: stage	{"pid": 219, "page": 0, "stage": "render start"}
+2026-10-01 07:59:05.385+00:00	info	deepdoc pdf parse: stage	{"pid": 219, "page": 0, "stage": "render done"}
+2026-10-01 07:59:05.385+00:00	info	deepdoc pdf parse: stage	{"pid": 219, "page": 0, "stage": "ocr start"}
+2026-10-01 07:59:05.814+00:00	info	deepdoc pdf parse: stage	{"pid": 219, "page": 0, "stage": "ocr done"}
+2026-10-01 07:59:08.648+00:00	info	deepdoc pdf parse: stage	{"pid": 219, "page": 0, "stage": "dla_tsr done"}
+2026-10-01 07:59:08.648+00:00	info	deepdoc pdf parse: page finished	{"pid": 219, "page": 0, "done": 1, "total": 1}
+2026-10-01 07:59:08.660+00:00	warn	unexpected type <nil> for embedding token consumption, key="embedding_token_consumption"	{"pid": 219}
+    vision_seam_capture_test.go:89: recorded 1 proposed insert rows at /captures/canonical-20261001e/mixed_pdf.json; optional field presence=map[artifact_boundary_json:0 artifact_label:0 artifact_relation:0 artifact_relation_ver:0 display_img_id:0 display_position_int:0 img_id:0 source_blocks_json:0 source_region_provenance:0]; persistence and parity pending
+--- PASS: TestVisionSeamCapture (3.32s)
+    --- PASS: TestVisionSeamCapture/text (0.00s)
+    --- PASS: TestVisionSeamCapture/mixed_pdf (3.30s)
+PASS
+ok  	ragflow/internal/ingestion/task	3.496s
+
+[1;33m>>> Running native unit tests[0m
+ok  	ragflow/internal/deepdoc/native	0.002s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s
