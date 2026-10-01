@@ -4,7 +4,15 @@
   "status": "staged_inactive",
   "deployment_ready": false,
   "live_enrollment_done": false,
-  "secrets_copied": false,
+  "secrets_copied": true,
+  "private_credentials": {
+    "path": "/home/jo/rf/config_go/secrets/tcm-model-credentials.json",
+    "schema_version": 1,
+    "lookup": "credentials[credential_env]",
+    "file_mode": "0600",
+    "directory_mode": "0700",
+    "source_match_verified_on": "2026-10-01"
+  },
   "source": {
     "dialog_id": "7e44d1a33d9411f1b9f73b0066ccd637",
     "dialog_name": "TCM",
@@ -15,7 +23,7 @@
   "registration_plan": {
     "enabled": false,
     "target": "isolated rc1 lab tenant with fresh lab-generated IDs",
-    "credential_injection": "At separately authorized activation, resolve credential_env privately and insert the actual credential into api_key; never submit an env reference as api_key",
+    "credential_injection": "At separately authorized activation, read private_credentials.path and resolve credentials[credential_env]; insert the exact stored string into api_key without parsing or rewriting it; never submit an env reference as api_key",
     "models": [
       {
         "key": "jina_encoder",
@@ -159,7 +167,7 @@
   },
   "activation_blockers": [
     "Only qdrant-go is running per supplied lab inventory; Go app, lab SQL, NATS, Kvrocks and UI are absent",
-    "Secrets have not been read or copied; private credential injection is pending",
+    "Credentials are copied privately; injection into live lab registrations is still pending",
     "No fresh lab tenant/provider/instance/model IDs or lab binding remap exist",
     "rc1 HuggingFace Embed uses text-only inputs and hf-inference/models/<model>; fork runtime protocol, query/passage, pooling, images and multivectors are incompatible or unverified; encoder readiness is blocked",
     "VLLM reranker text and image protocol compatibility is unverified",
