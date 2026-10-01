@@ -1,0 +1,46 @@
+# Isolated Qdrant-only lab. Preflight storage before writing a test corpus.
+name: ragflow-go-lab
+
+services:
+  qdrant-go:
+    image: qdrant/qdrant@sha256:057ee3a8da769fe7310dd3537b4dc7583bf87a95ce8ac43c0af5a46bc580d1fc
+    container_name: qdrant-go
+    restart: "no"
+    expose:
+      - "6333"
+      - "6334"
+    volumes:
+      - type: bind
+        source: /home/jo/rf/qdrant_go_data
+        target: /qdrant/storage
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/jo/rf/config_go/qdrant-go.yaml
+        target: /qdrant/config/production.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - qdrant-go-private
+    mem_limit: 4g
+    memswap_limit: 4g
+    cpus: 2.0
+    pids_limit: 256
+    blkio_config:
+      device_read_bps:
+        - path: /dev/sda
+          rate: 20mb
+      device_write_bps:
+        - path: /dev/sda
+          rate: 10mb
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  qdrant-go-private:
+    driver: bridge
+    internal: true

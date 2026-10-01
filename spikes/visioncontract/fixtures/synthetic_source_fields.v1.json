@@ -1,0 +1,24 @@
+{
+  "fixture_kind": "synthetic_source_derived_fields_not_recorded_pipeline_output",
+  "source_anchors": [
+    "rag/svr/task_executor.py:843-870",
+    "rag/svr/task_executor.py:1430-1475",
+    "rag/nlp/search.py:233-305",
+    "api/db/services/dialog_service.py:3295-3355"
+  ],
+  "identity": { "tenant_id": "tenant-a", "dataset_id": "kb-a", "document_id": "doc-a", "task_id": "task-a", "generation": 2 },
+  "snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mutation": {
+    "intent_id": "vision-region-1", "operation": "upsert_vision_point",
+    "target": { "tenant_id": "tenant-a", "dataset_id": "kb-a", "document_id": "doc-a", "resource_id": "vision-region-1" },
+    "payload": { "id": "vision-region-1", "vision_scope": "region", "vision_region_chunk_id": "chunk-1", "vision_source_chunk_ids": ["chunk-1"], "position_int": [[1, 10, 20, 30, 40]], "img_id": "kb-a/image-1" },
+    "precondition": { "generation": 2, "expected_state": "text_staged" }
+  },
+  "reference": {
+    "chunks": [{ "chunk_id": "chunk-1", "doc_id": "doc-a", "kb_id": "kb-a", "img_id": "kb-a/image-1", "display_img_id": "kb-a/display-1", "position_int": [[1, 10, 20, 30, 40]], "display_position_int": [[1, 8, 19, 31, 42]], "artifact_label": "Figure 1", "artifact_relation": "explains", "artifact_relation_ver": 2, "artifact_boundary_json": "{}" }],
+    "doc_aggs": [{ "doc_id": "doc-a", "doc_name": "sample.pdf" }],
+    "turn_state": { "selected_chunks": ["chunk-1"], "cited_indices": [0] },
+    "figure_binding": { "figure": "Figure 1" },
+    "citation_vocabulary": { "Figure 1": "chunk-1" }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragflow:vision:ingestion-mutation:v1",
+  "title": "Proposed mixed-document ingestion and mutation contract v1",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/result" }
+  ],
+  "$defs": {
+    "identity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tenant_id", "dataset_id", "document_id", "task_id", "generation"],
+      "properties": {
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "dataset_id": { "type": "string", "minLength": 1 },
+        "document_id": { "type": "string", "minLength": 1 },
+        "task_id": { "type": "string", "minLength": 1 },
+        "generation": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "canonical_chunk": {
+      "type": "object", "required": ["id", "doc_id", "kb_id", "content_with_weight", "position_int", "img_id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }, "doc_id": { "type": "string" },
+        "kb_id": { "type": "string" }, "content_with_weight": { "type": "string" },
+        "position_int": { "type": "array" }, "img_id": { "type": "string" },
+        "source_blocks_json": {}, "source_region_provenance": {}, "artifact_group_id": { "type": "string" },
+        "display_img_id": { "type": "string" }, "display_position_int": { "type": "array" }
+      }, "additionalProperties": true
+    },
+    "snapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["settings", "models", "sha256"],
+      "properties": {
+        "settings": { "type": "object" }, "models": { "type": "object" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "kind", "identity", "authorized_document", "source_object", "snapshot", "canonical_chunks", "cancel_token"],
+      "properties": {
+        "contract": { "const": "ingestion-mutation/v1" }, "kind": { "const": "process" },
+        "identity": { "$ref": "#/$defs/identity" },
+        "authorized_document": { "type": "object", "required": ["tenant_id", "dataset_id", "document_id", "authorization_epoch"], "properties": { "tenant_id": { "type": "string", "minLength": 1 }, "dataset_id": { "type": "string", "minLength": 1 }, "document_id": { "type": "string", "minLength": 1 }, "authorization_epoch": { "type": "integer", "minimum": 0 } }, "additionalProperties": false },
+        "source_object": { "type": "object", "required": ["bucket", "key", "sha256", "read_capability"], "properties": { "bucket": { "type": "string", "minLength": 1 }, "key": { "type": "string", "minLength": 1 }, "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }, "read_capability": { "type": "string", "minLength": 1 } }, "additionalProperties": false },
+        "snapshot": { "$ref": "#/$defs/snapshot" },
+        "canonical_chunks": { "type": "array", "items": { "$ref": "#/$defs/canonical_chunk" } },
+        "cancel_token": { "type": "string", "minLength": 1 }
+      }
+    },
+    "mutation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["intent_id", "operation", "target", "payload", "precondition"],
+      "properties": {
+        "intent_id": { "type": "string", "minLength": 1 },
+        "operation": { "enum": ["create_vision_collection", "upsert_vision_point", "upsert_text_point", "patch_text_payload", "patch_vision_payload", "delete_text_points", "delete_vision_points", "delete_payload_fields", "put_object", "delete_object", "stamp_enrichment_version", "upsert_document_metadata"] },
+        "target": { "type": "object", "required": ["tenant_id", "dataset_id", "document_id", "resource_id"], "properties": { "tenant_id": { "type": "string", "minLength": 1 }, "dataset_id": { "type": "string", "minLength": 1 }, "document_id": { "type": "string", "minLength": 1 }, "resource_id": { "type": "string", "minLength": 1 } }, "additionalProperties": false },
+        "payload": { "type": "object" },
+        "precondition": { "type": "object", "required": ["generation", "expected_state"], "properties": { "generation": { "type": "integer", "minimum": 1 }, "expected_state": { "type": "string", "minLength": 1 } }, "additionalProperties": false }
+      }
+    },
+    "result": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "kind", "identity", "snapshot_sha256", "artifacts", "mutations", "commit_group", "retry"],
+      "properties": {
+        "contract": { "const": "ingestion-mutation/v1" }, "kind": { "const": "result" },
+        "identity": { "$ref": "#/$defs/identity" },
+        "snapshot_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "artifacts": { "type": "array", "items": { "type": "object", "required": ["id", "scope", "source_chunk_ids"], "additionalProperties": true } },
+        "mutations": { "type": "array", "items": { "$ref": "#/$defs/mutation" } },
+        "commit_group": { "type": "object", "required": ["visibility", "compensation", "retain_image_ids"], "properties": { "visibility": { "const": "after_all_intents_applied" }, "compensation": { "enum": ["delete_document_generation", "restore_previous_generation"] }, "retain_image_ids": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false },
+        "retry": { "type": "object", "required": ["attempt", "idempotency_scope"], "properties": { "attempt": { "type": "integer", "minimum": 1 }, "idempotency_scope": { "const": "tenant/dataset/document/generation/intent_id" } }, "additionalProperties": false }
+      }
+    }
+  }
+}

@@ -1,0 +1,197 @@
+package qdrantcontract
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// VisionStore is the storage-facing part of the Python vision sidecar. The
+// application coordinator supplies authorized scopes and generation fences.
+type VisionStore interface {
+	CollectionExists(context.Context, string) (bool, error)
+	InspectVisionCollection(context.Context, string) (VisionSchema, bool, error)
+	CreateVisionCollection(context.Context, string, VisionSchema) error
+	DropVisionCollection(context.Context, string, string) error
+	SetVisionQuantization(context.Context, string, string) error
+	UpsertPoints(context.Context, string, []Point) error
+	UpsertPoint(context.Context, string, Point) error
+	GetPoint(context.Context, string, string, string, any, []string) (*PointRecord, error)
+	RetrieveVisionVectors(context.Context, string, []ScopedID) (map[string][][]float64, error)
+	GetPointsPayloads(context.Context, []string, []ScopedID) (map[string]map[string]any, error)
+	ScrollPoints(context.Context, string, Scope, ScrollOptions) (ScrollPage, error)
+	DeletePoints(context.Context, string, string, string) (int, error)
+	DeleteMatchingPoints(context.Context, string, Scope, map[string]any) (int, error)
+	CleanupDocument(context.Context, []string, Scope) (int, error)
+	DeleteSparseVectorsByDataset(context.Context, string, string) (int, error)
+	UpdateNamedVectors(context.Context, string, []VectorUpdate) error
+	SetPayloadFields(context.Context, string, string, string, any, map[string]any) (*PriorPayload, error)
+	DeletePayloadFields(context.Context, string, string, string, any, []string) error
+	EnrichPoint(context.Context, string, string, string, any, map[string]any) (*PriorPayload, error)
+	QueryPoints(context.Context, string, Query) ([]Hit, error)
+	QueryHybrid(context.Context, string, Query, Query) ([]Hit, error)
+	QueryVisionCascade(context.Context, string, Query) ([]Hit, error)
+}
+
+var _ VisionStore = (*Client)(nil)
+
+func (c *Client) CollectionExists(ctx context.Context, collection string) (bool, error) {
+	var result struct {
+		Exists bool `json:"exists"`
+	}
+	if err := c.request(ctx, "GET", collection, "/exists", nil, &result); err != nil {
+		return false, err
+	}
+	return result.Exists, nil
+}
+
+type vectorConfig struct {
+	Size        int    `json:"size"`
+	Distance    string `json:"distance"`
+	Multivector *struct {
+		Comparator string `json:"comparator"`
+	} `json:"multivector_config"`
+	HNSW *struct {
+		M int `json:"m"`
+	} `json:"hnsw_config"`
+	Quantization map[string]any `json:"quantization_config"`
+	OnDisk       bool           `json:"on_disk"`
+}
+
+// InspectVisionCollection validates every vector used by the Python schema.
+// It refuses an ambiguous existing collection instead of claiming compatibility.
+func (c *Client) InspectVisionCollection(ctx context.Context, collection string) (VisionSchema, bool, error) {
+	if !strings.HasSuffix(collection, "_vision") {
+		return VisionSchema{}, false, fmt.Errorf("not a vision collection")
+	}
+	exists, err := c.CollectionExists(ctx, collection)
+	if err != nil || !exists {
+		return VisionSchema{}, exists, err
+	}
+	var info struct {
+		Config struct {
+			Params struct {
+				Vectors       map[string]vectorConfig `json:"vectors"`
+				SparseVectors map[string]struct {
+					Index struct {
+						OnDisk bool `json:"on_disk"`
+					} `json:"index"`
+					Modifier string `json:"modifier"`
+				} `json:"sparse_vectors"`
+				OnDiskPayload bool `json:"on_disk_payload"`
+			} `json:"params"`
+		} `json:"config"`
+	}
+	if err := c.request(ctx, "GET", collection, "", nil, &info); err != nil {
+		return VisionSchema{}, true, err
+	}
+	p := info.Config.Params
+	if len(p.Vectors) < 2 || len(p.Vectors) > 3 || !p.OnDiskPayload {
+		return VisionSchema{}, true, unsupported("vision collection vector/payload layout")
+	}
+	sparse, ok := p.SparseVectors[SparseVectorName]
+	if !ok || !sparse.Index.OnDisk || !strings.EqualFold(sparse.Modifier, "idf") || len(p.SparseVectors) != 1 {
+		return VisionSchema{}, true, unsupported("vision sparse schema")
+	}
+	var result VisionSchema
+	for _, name := range []string{VisionDenseVector, VisionLateVector} {
+		v, ok := p.Vectors[name]
+		if !ok || v.Size <= 0 || !strings.EqualFold(v.Distance, "cosine") || v.Multivector == nil || v.Multivector.Comparator != "max_sim" || v.HNSW == nil || v.HNSW.M != 0 {
+			return VisionSchema{}, true, unsupported("vision multivector schema " + name)
+		}
+		mode, err := quantMode(v.Quantization, v.OnDisk)
+		if err != nil {
+			return VisionSchema{}, true, err
+		}
+		if result.Quantization != "" && result.Quantization != mode {
+			return VisionSchema{}, true, unsupported("mixed vision quantization")
+		}
+		result.Quantization = mode
+		if name == VisionDenseVector {
+			result.DenseSize = v.Size
+		} else {
+			result.LateSize = v.Size
+		}
+	}
+	if v, ok := p.Vectors[VisionGlobalVector]; ok {
+		if v.Size <= 0 || !strings.EqualFold(v.Distance, "cosine") || v.Multivector != nil || v.HNSW == nil || v.HNSW.M != 16 || len(v.Quantization) != 0 {
+			return VisionSchema{}, true, unsupported("vision global vector schema")
+		}
+		result.GlobalSize = v.Size
+	}
+	return result, true, nil
+}
+
+func quantMode(q map[string]any, onDisk bool) (string, error) {
+	if len(q) == 0 {
+		if onDisk {
+			return "", unsupported("unquantized vision vector on disk")
+		}
+		return "none", nil
+	}
+	if len(q) != 1 || !onDisk {
+		return "", unsupported("vision quantization layout")
+	}
+	if raw, ok := q["scalar"]; ok {
+		v, ok := raw.(map[string]any)
+		if ok && len(v) == 2 && v["type"] == "int8" && v["always_ram"] == true {
+			return "int8", nil
+		}
+	}
+	if raw, ok := q["binary"]; ok {
+		v, ok := raw.(map[string]any)
+		if ok && len(v) == 1 && v["always_ram"] == true {
+			return "binary", nil
+		}
+	}
+	return "", unsupported("unknown vision quantization")
+}
+
+func quantizationConfig(mode string) (any, error) {
+	switch mode {
+	case "none":
+		return "Disabled", nil
+	case "int8":
+		return map[string]any{"scalar": map[string]any{"type": "int8", "always_ram": true}}, nil
+	case "binary":
+		return map[string]any{"binary": map[string]any{"always_ram": true}}, nil
+	default:
+		return nil, fmt.Errorf("invalid quantization %q", mode)
+	}
+}
+
+func (c *Client) SetVisionQuantization(ctx context.Context, collection, mode string) error {
+	quant, err := quantizationConfig(mode)
+	if err != nil {
+		return err
+	}
+	schema, exists, err := c.InspectVisionCollection(ctx, collection)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrScope
+	}
+	if schema.Quantization == mode {
+		return nil
+	}
+	diff := map[string]any{"quantization_config": quant, "on_disk": mode != "none"}
+	return c.request(ctx, "PATCH", collection, "", map[string]any{"vectors": map[string]any{VisionDenseVector: diff, VisionLateVector: diff}}, nil)
+}
+
+// DropVisionCollection can only target a per-dataset collection. It refuses
+// the legacy tenant-wide name, which may hold points from multiple datasets.
+func (c *Client) DropVisionCollection(ctx context.Context, tenantID, datasetID string) error {
+	if !collectionName.MatchString(tenantID) || !collectionName.MatchString(datasetID) {
+		return ErrScope
+	}
+	collection := "ragflow_" + tenantID + "_" + datasetID + "_vision"
+	exists, err := c.CollectionExists(ctx, collection)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return nil
+	}
+	return c.request(ctx, "DELETE", collection, "", nil, nil)
+}

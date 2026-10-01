@@ -1,0 +1,50 @@
+{
+  "fixture_kind": "synthetic_source_derived_contract_messages_not_pipeline_output",
+  "ingestion_request": {
+    "contract": "ingestion-mutation/v1", "kind": "process",
+    "identity": { "tenant_id": "tenant-a", "dataset_id": "kb-a", "document_id": "doc-a", "task_id": "task-a", "generation": 2 },
+    "authorized_document": { "tenant_id": "tenant-a", "dataset_id": "kb-a", "document_id": "doc-a", "authorization_epoch": 7 },
+    "source_object": { "bucket": "kb-a", "key": "doc-a/source.pdf", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "read_capability": "offline-test" },
+    "snapshot": { "settings": { "vision_rag_enabled": true }, "models": { "vision_retrieval_id": "synthetic-model" }, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    "canonical_chunks": [{ "id": "chunk-1", "doc_id": "doc-a", "kb_id": "kb-a", "content_with_weight": "Figure 1", "position_int": [[1, 10, 20, 30, 40]], "img_id": "kb-a/image-1", "display_img_id": "kb-a/display-1", "display_position_int": [[1, 8, 19, 31, 42]], "source_blocks_json": "[]" }],
+    "cancel_token": "cancel-a"
+  },
+  "ingestion_result": {
+    "contract": "ingestion-mutation/v1", "kind": "result",
+    "identity": { "tenant_id": "tenant-a", "dataset_id": "kb-a", "document_id": "doc-a", "task_id": "task-a", "generation": 2 },
+    "snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "artifacts": [{ "id": "vision-region-1", "scope": "region", "source_chunk_ids": ["chunk-1"] }],
+    "mutations": [{
+      "intent_id": "vision-region-1", "operation": "upsert_vision_point",
+      "target": { "tenant_id": "tenant-a", "dataset_id": "kb-a", "document_id": "doc-a", "resource_id": "vision-region-1" },
+      "payload": { "id": "vision-region-1", "doc_id": "doc-a", "kb_id": "kb-a", "vision_scope": "region", "vision_region_chunk_id": "chunk-1", "vision_source_chunk_ids": ["chunk-1"], "position_int": [[1, 10, 20, 30, 40]], "img_id": "kb-a/image-1" },
+      "precondition": { "generation": 2, "expected_state": "text_staged" }
+    }],
+    "commit_group": { "visibility": "after_all_intents_applied", "compensation": "delete_document_generation", "retain_image_ids": ["kb-a/image-1"] },
+    "retry": { "attempt": 1, "idempotency_scope": "tenant/dataset/document/generation/intent_id" }
+  },
+  "query_request": {
+    "contract": "query-stream/v1", "kind": "query", "query_id": "query-a", "generation": 2,
+    "delegation": { "user_id": "user-a", "tenant_id": "tenant-a", "allowed_dataset_ids": ["kb-a"], "authorization_epoch": 7, "expires_at": 200, "capability": "offline-test" },
+    "question": "Figure 1?",
+    "candidate_access": { "dataset_ids": ["kb-a"], "text": { "limit": 20 }, "vision": { "limit": 20 }, "ordering": { "fusion": "source-order" }, "budgets": { "evidence_tokens": 1000 } },
+    "snapshot": { "settings": { "citation_enabled": true }, "models": { "chat": "synthetic-model" }, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    "history": { "prior_turns": [], "prior_reference": {}, "follow_up_state": {} },
+    "source_objects": [], "cancel_token": "cancel-a",
+    "side_effect_policy": { "visual_graph_harvest": "emit_intent", "writer": "go" }
+  },
+  "terminal_event": {
+    "contract": "query-stream/v1", "kind": "terminal", "query_id": "query-a", "sequence": 3,
+    "tenant_id": "tenant-a", "dataset_ids": ["kb-a"], "generation": 2, "authorization_epoch": 7,
+    "snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "answer": "See [ID:1].",
+    "reference": {
+      "chunks": [{ "chunk_id": "chunk-1", "doc_id": "doc-a", "kb_id": "kb-a", "img_id": "kb-a/image-1", "display_img_id": "kb-a/display-1", "position_int": [[1, 10, 20, 30, 40]], "display_position_int": [[1, 8, 19, 31, 42]], "artifact_label": "Figure 1", "artifact_relation": "explains", "artifact_relation_ver": 2, "artifact_boundary_json": "{}" }],
+      "doc_aggs": [{ "doc_id": "doc-a", "doc_name": "sample.pdf" }],
+      "turn_state": { "selected_chunks": ["chunk-1"], "cited_indices": [0] },
+      "figure_binding": { "figure": "Figure 1" },
+      "citation_vocabulary": { "Figure 1": "chunk-1" }
+    },
+    "side_effect_intents": [], "retry": { "attempt": 1, "replay_from_sequence": 0 }
+  }
+}
