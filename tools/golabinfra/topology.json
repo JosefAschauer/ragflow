@@ -1,0 +1,308 @@
+{
+  "name": "ragflow-go-stack",
+  "networks": {
+    "qdrant-go-private": {
+      "name": "ragflow-go-lab_qdrant-go-private",
+      "ipam": {},
+      "external": true
+    }
+  },
+  "services": {
+    "kvrocks-go": {
+      "blkio_config": {
+        "device_read_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "20971520"
+          }
+        ],
+        "device_write_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "10485760"
+          }
+        ]
+      },
+      "cpus": 2,
+      "command": [
+        "-c",
+        "/etc/kvrocks/go-lab.conf",
+        "--dir",
+        "/var/lib/kvrocks"
+      ],
+      "entrypoint": [
+        "kvrocks"
+      ],
+      "image": "apache/kvrocks@sha256:9e632c317c83c80d92f1c9d22ac6aa9f64d149e1f04ff2af5f15a5768a01c4b7",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "mem_limit": "2147483648",
+      "memswap_limit": "2147483648",
+      "networks": {
+        "qdrant-go-private": null
+      },
+      "pids_limit": 256,
+      "pull_policy": "never",
+      "restart": "no",
+      "user": "0",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/mnt/backup/ragflow-go-lab/kvrocks",
+          "target": "/var/lib/kvrocks",
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/secrets/infra/kvrocks-go.conf",
+          "target": "/etc/kvrocks/go-lab.conf",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ]
+    },
+    "minio-go": {
+      "blkio_config": {
+        "device_read_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "20971520"
+          }
+        ],
+        "device_write_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "10485760"
+          }
+        ]
+      },
+      "cpus": 2,
+      "command": [
+        "server",
+        "--console-address",
+        ":9001",
+        "/data"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "MINIO_ROOT_PASSWORD_FILE": "/run/secrets/minio-password",
+        "MINIO_ROOT_USER_FILE": "/run/secrets/minio-user"
+      },
+      "image": "pgsty/minio@sha256:a72bf37c235a83a73890d2a46c5b36801fed61c335175e0396070bf84a8bbb98",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "mem_limit": "2147483648",
+      "memswap_limit": "2147483648",
+      "networks": {
+        "qdrant-go-private": null
+      },
+      "pids_limit": 256,
+      "pull_policy": "never",
+      "restart": "no",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/mnt/backup/ragflow-go-lab/minio",
+          "target": "/data",
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/secrets/infra/minio-user",
+          "target": "/run/secrets/minio-user",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/secrets/infra/minio-password",
+          "target": "/run/secrets/minio-password",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ]
+    },
+    "mysql-go": {
+      "blkio_config": {
+        "device_read_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "20971520"
+          }
+        ],
+        "device_write_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "10485760"
+          }
+        ]
+      },
+      "cpus": 2,
+      "command": [
+        "--max-connections=100",
+        "--innodb-buffer-pool-size=512M",
+        "--innodb-io-capacity=100",
+        "--innodb-io-capacity-max=200",
+        "--character-set-server=utf8mb4",
+        "--collation-server=utf8mb4_unicode_ci"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "MYSQL_DATABASE": "ragflow_go_lab",
+        "MYSQL_PASSWORD_FILE": "/run/secrets/mysql-password",
+        "MYSQL_ROOT_PASSWORD_FILE": "/run/secrets/mysql-root-password",
+        "MYSQL_USER": "golab"
+      },
+      "image": "mysql@sha256:2764fe573c51062d1eadd39a78cc60aa85359bffec2451b7a9660f531bcfb53e",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "mem_limit": "3221225472",
+      "memswap_limit": "3221225472",
+      "networks": {
+        "qdrant-go-private": null
+      },
+      "pids_limit": 256,
+      "pull_policy": "never",
+      "restart": "no",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/mnt/backup/ragflow-go-lab/mysql",
+          "target": "/var/lib/mysql",
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/secrets/infra/mysql-password",
+          "target": "/run/secrets/mysql-password",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/secrets/infra/mysql-root-password",
+          "target": "/run/secrets/mysql-root-password",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ]
+    },
+    "nats-go": {
+      "blkio_config": {
+        "device_read_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "20971520"
+          }
+        ],
+        "device_write_bps": [
+          {
+            "Path": "/dev/sda",
+            "Rate": "10485760"
+          }
+        ]
+      },
+      "cpus": 1,
+      "command": [
+        "-c",
+        "/etc/nats/go-lab.conf"
+      ],
+      "entrypoint": null,
+      "image": "nats@sha256:bbfbb6c4cdaeb8a2e3ca57d3de30463a66a6c5181f324f3b680bcf858833d377",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "mem_limit": "1073741824",
+      "memswap_limit": "1073741824",
+      "networks": {
+        "qdrant-go-private": null
+      },
+      "pids_limit": 256,
+      "pull_policy": "never",
+      "restart": "no",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/mnt/backup/ragflow-go-lab/nats",
+          "target": "/data",
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/nats-go.conf",
+          "target": "/etc/nats/go-lab.conf",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ]
+    }
+  },
+  "x-limits": {
+    "blkio_config": {
+      "device_read_bps": [
+        {
+          "path": "/dev/sda",
+          "rate": "20mb"
+        }
+      ],
+      "device_write_bps": [
+        {
+          "path": "/dev/sda",
+          "rate": "10mb"
+        }
+      ]
+    },
+    "logging": {
+      "driver": "json-file",
+      "options": {
+        "max-file": "3",
+        "max-size": "10m"
+      }
+    },
+    "networks": [
+      "qdrant-go-private"
+    ],
+    "pids_limit": 256,
+    "pull_policy": "never",
+    "restart": "no"
+  }
+}

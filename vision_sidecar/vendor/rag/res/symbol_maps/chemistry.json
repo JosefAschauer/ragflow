@@ -1,0 +1,204 @@
+{
+  "schema_version": 2,
+  "concepts": {
+    "acetic_acid": {
+      "forms": [
+        "ch3cooh"
+      ]
+    },
+    "ammonia": {
+      "forms": [
+        "nh3"
+      ]
+    },
+    "baking_soda": {
+      "forms": [
+        "nahco3",
+        "sodium bicarbonate"
+      ]
+    },
+    "bleach": {
+      "forms": [
+        "naclo",
+        "sodium hypochlorite"
+      ]
+    },
+    "c2h5oh": {
+      "forms": [
+        "ethanol"
+      ]
+    },
+    "caco3": {
+      "forms": [
+        "calcium carbonate",
+        "chalk",
+        "limestone"
+      ]
+    },
+    "carbon_dioxide": {
+      "forms": [
+        "co2"
+      ]
+    },
+    "carbon_monoxide": {
+      "forms": []
+    },
+    "caustic_potash": {
+      "forms": [
+        "koh",
+        "potassium hydroxide"
+      ]
+    },
+    "caustic_soda": {
+      "forms": [
+        "lye",
+        "naoh",
+        "sodium hydroxide"
+      ]
+    },
+    "ch3oh": {
+      "forms": [
+        "methanol"
+      ]
+    },
+    "ch4": {
+      "forms": [
+        "methane"
+      ]
+    },
+    "degree": {
+      "forms": [
+        "°"
+      ]
+    },
+    "degree_celsius": {
+      "forms": [
+        "celsius",
+        "centigrade",
+        "℃"
+      ],
+      "primary_symbol": "℃"
+    },
+    "degree_fahrenheit": {
+      "forms": [
+        "fahrenheit",
+        "℉"
+      ],
+      "primary_symbol": "℉"
+    },
+    "endothermic": {
+      "forms": [
+        "endothermic reaction"
+      ]
+    },
+    "enthalpy": {
+      "forms": [
+        "Δ",
+        "delta h"
+      ],
+      "primary_symbol": "Δ"
+    },
+    "epsom_salt": {
+      "forms": [
+        "magnesium sulfate",
+        "mgso4"
+      ]
+    },
+    "equilibrium": {
+      "forms": [
+        "reversible",
+        "reversible reaction",
+        "⇌"
+      ],
+      "primary_symbol": "⇌"
+    },
+    "exothermic": {
+      "forms": [
+        "exothermic reaction"
+      ]
+    },
+    "fe2o3": {
+      "forms": [
+        "iron oxide",
+        "rust"
+      ]
+    },
+    "gas_evolved": {
+      "forms": [
+        "↑"
+      ],
+      "primary_symbol": "↑"
+    },
+    "h2o": {
+      "forms": [
+        "water"
+      ]
+    },
+    "h2o2": {
+      "forms": [
+        "hydrogen peroxide"
+      ]
+    },
+    "h2so4": {
+      "forms": [
+        "sulfuric acid",
+        "sulphuric acid"
+      ]
+    },
+    "hcl": {
+      "forms": [
+        "hydrochloric acid"
+      ]
+    },
+    "hno3": {
+      "forms": [
+        "nitric acid"
+      ]
+    },
+    "nacl": {
+      "forms": [
+        "sodium chloride",
+        "table salt"
+      ]
+    },
+    "precipitate": {
+      "forms": [
+        "ppt",
+        "↓"
+      ],
+      "primary_symbol": "↓"
+    },
+    "reaction_arrow": {
+      "forms": [
+        "produces",
+        "yields",
+        "→"
+      ],
+      "primary_symbol": "→"
+    },
+    "reverse_equilibrium": {
+      "forms": [
+        "⇋"
+      ],
+      "primary_symbol": "⇋"
+    },
+    "reverse_reaction": {
+      "forms": [
+        "←"
+      ],
+      "primary_symbol": "←"
+    }
+  },
+  "skip_format": [
+    "⇌",
+    "⇋",
+    "→",
+    "←",
+    "↑",
+    "↓",
+    "Δ",
+    "°",
+    "℃",
+    "℉"
+  ]
+}

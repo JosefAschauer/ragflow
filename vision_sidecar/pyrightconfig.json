@@ -1,0 +1,10 @@
+{
+  "include": [
+    "vendor_tool.py", "lab_imports.py", "test_vendor.py",
+    "../spikes/visioncontract/capture/python_oracle_trial.py",
+    "../spikes/visioncontract/capture/test_python_oracle_trial.py"
+  ],
+  "extraPaths": [".", "vendor", "../spikes/visioncontract/capture"],
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "basic"
+}

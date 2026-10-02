@@ -1,0 +1,439 @@
+{
+  "schema_version": 2,
+  "concepts": {
+    "alpha": {
+      "forms": [
+        "α"
+      ],
+      "primary_symbol": "α"
+    },
+    "approximately_equal": {
+      "forms": [
+        "approx",
+        "≈"
+      ],
+      "primary_symbol": "≈"
+    },
+    "beta": {
+      "forms": [
+        "β"
+      ],
+      "primary_symbol": "β"
+    },
+    "chi": {
+      "forms": [
+        "χ"
+      ],
+      "primary_symbol": "χ"
+    },
+    "composition": {
+      "forms": [
+        "∘"
+      ]
+    },
+    "del": {
+      "forms": [
+        "grad",
+        "gradient",
+        "nabla",
+        "∇"
+      ],
+      "primary_symbol": "∇"
+    },
+    "delta": {
+      "forms": [
+        "δ"
+      ],
+      "primary_symbol": "δ"
+    },
+    "delta_upper": {
+      "forms": [
+        "Δ"
+      ]
+    },
+    "direct_sum": {
+      "forms": [
+        "⊕"
+      ]
+    },
+    "dot_operator": {
+      "forms": [
+        "⋅"
+      ]
+    },
+    "dot_product": {
+      "forms": [
+        "·"
+      ]
+    },
+    "element_of": {
+      "forms": [
+        "belongs to",
+        "member of",
+        "∈"
+      ],
+      "primary_symbol": "∈"
+    },
+    "empty_set": {
+      "forms": [
+        "null set",
+        "∅"
+      ],
+      "primary_symbol": "∅"
+    },
+    "epsilon": {
+      "forms": [
+        "ε"
+      ],
+      "primary_symbol": "ε"
+    },
+    "eta": {
+      "forms": [
+        "η"
+      ],
+      "primary_symbol": "η"
+    },
+    "for_all": {
+      "forms": [
+        "universal quantifier",
+        "∀"
+      ],
+      "primary_symbol": "∀"
+    },
+    "gamma": {
+      "forms": [
+        "γ"
+      ],
+      "primary_symbol": "γ"
+    },
+    "gamma_upper": {
+      "forms": [
+        "Γ"
+      ]
+    },
+    "greater_or_equal": {
+      "forms": [
+        "geq",
+        "≥"
+      ],
+      "primary_symbol": "≥"
+    },
+    "h_bar": {
+      "forms": [
+        "dirac constant",
+        "hbar",
+        "reduced planck",
+        "ℏ"
+      ],
+      "primary_symbol": "ℏ"
+    },
+    "identical_to": {
+      "forms": [
+        "congruent",
+        "≡"
+      ],
+      "primary_symbol": "≡"
+    },
+    "if_and_only_if": {
+      "forms": [
+        "biconditional",
+        "iff",
+        "⇔"
+      ],
+      "primary_symbol": "⇔"
+    },
+    "implies": {
+      "forms": [
+        "⇒"
+      ],
+      "primary_symbol": "⇒"
+    },
+    "infinity": {
+      "forms": [
+        "inf",
+        "∞"
+      ],
+      "primary_symbol": "∞"
+    },
+    "integral": {
+      "forms": [
+        "∫"
+      ],
+      "primary_symbol": "∫"
+    },
+    "intersection": {
+      "forms": [
+        "∩"
+      ],
+      "primary_symbol": "∩"
+    },
+    "iota": {
+      "forms": [
+        "ι"
+      ],
+      "primary_symbol": "ι"
+    },
+    "kappa": {
+      "forms": [
+        "κ"
+      ],
+      "primary_symbol": "κ"
+    },
+    "lambda": {
+      "forms": [
+        "λ"
+      ],
+      "primary_symbol": "λ"
+    },
+    "lambda_upper": {
+      "forms": [
+        "Λ"
+      ]
+    },
+    "less_or_equal": {
+      "forms": [
+        "leq",
+        "≤"
+      ],
+      "primary_symbol": "≤"
+    },
+    "logical_and": {
+      "forms": [
+        "∧"
+      ],
+      "primary_symbol": "∧"
+    },
+    "logical_or": {
+      "forms": [
+        "∨"
+      ],
+      "primary_symbol": "∨"
+    },
+    "mu": {
+      "forms": [
+        "μ"
+      ],
+      "primary_symbol": "μ"
+    },
+    "multiplication": {
+      "forms": [
+        "×"
+      ]
+    },
+    "negation": {
+      "forms": [
+        "logical not",
+        "¬"
+      ],
+      "primary_symbol": "¬"
+    },
+    "not_element_of": {
+      "forms": [
+        "∉"
+      ],
+      "primary_symbol": "∉"
+    },
+    "not_equal": {
+      "forms": [
+        "neq",
+        "≠"
+      ],
+      "primary_symbol": "≠"
+    },
+    "nu": {
+      "forms": [
+        "ν"
+      ],
+      "primary_symbol": "ν"
+    },
+    "omega": {
+      "forms": [
+        "ω"
+      ],
+      "primary_symbol": "ω"
+    },
+    "omega_upper": {
+      "forms": [
+        "Ω"
+      ]
+    },
+    "partial_derivative": {
+      "forms": [
+        "∂"
+      ],
+      "primary_symbol": "∂"
+    },
+    "phi": {
+      "forms": [
+        "φ"
+      ],
+      "primary_symbol": "φ"
+    },
+    "phi_upper": {
+      "forms": [
+        "Φ"
+      ]
+    },
+    "pi": {
+      "forms": [
+        "π"
+      ],
+      "primary_symbol": "π"
+    },
+    "pi_upper": {
+      "forms": [
+        "Π"
+      ]
+    },
+    "plus_minus": {
+      "forms": [
+        "plusminus",
+        "±"
+      ],
+      "primary_symbol": "±"
+    },
+    "product": {
+      "forms": [
+        "∏"
+      ],
+      "primary_symbol": "∏"
+    },
+    "proportional_to": {
+      "forms": [
+        "proportional",
+        "∝"
+      ],
+      "primary_symbol": "∝"
+    },
+    "psi": {
+      "forms": [
+        "ψ"
+      ],
+      "primary_symbol": "ψ"
+    },
+    "psi_upper": {
+      "forms": [
+        "Ψ"
+      ]
+    },
+    "rho": {
+      "forms": [
+        "ρ"
+      ],
+      "primary_symbol": "ρ"
+    },
+    "sigma": {
+      "forms": [
+        "σ"
+      ],
+      "primary_symbol": "σ"
+    },
+    "sigma_upper": {
+      "forms": [
+        "Σ"
+      ]
+    },
+    "square_root": {
+      "forms": [
+        "sqrt",
+        "√"
+      ],
+      "primary_symbol": "√"
+    },
+    "subset": {
+      "forms": [
+        "proper subset",
+        "⊂"
+      ],
+      "primary_symbol": "⊂"
+    },
+    "summation": {
+      "forms": [
+        "∑"
+      ],
+      "primary_symbol": "∑"
+    },
+    "superset": {
+      "forms": [
+        "proper superset",
+        "⊃"
+      ],
+      "primary_symbol": "⊃"
+    },
+    "tau": {
+      "forms": [
+        "τ"
+      ],
+      "primary_symbol": "τ"
+    },
+    "tensor_product": {
+      "forms": [
+        "⊗"
+      ]
+    },
+    "there_exists": {
+      "forms": [
+        "existential quantifier",
+        "∃"
+      ],
+      "primary_symbol": "∃"
+    },
+    "theta": {
+      "forms": [
+        "θ"
+      ],
+      "primary_symbol": "θ"
+    },
+    "theta_upper": {
+      "forms": [
+        "Θ"
+      ]
+    },
+    "triangle": {
+      "forms": [
+        "△"
+      ],
+      "primary_symbol": "△"
+    },
+    "union": {
+      "forms": [
+        "∪"
+      ],
+      "primary_symbol": "∪"
+    },
+    "upsilon": {
+      "forms": [
+        "υ"
+      ],
+      "primary_symbol": "υ"
+    },
+    "xi": {
+      "forms": [
+        "ξ"
+      ],
+      "primary_symbol": "ξ"
+    },
+    "xi_upper": {
+      "forms": [
+        "Ξ"
+      ]
+    },
+    "zeta": {
+      "forms": [
+        "ζ"
+      ],
+      "primary_symbol": "ζ"
+    }
+  },
+  "skip_format": [
+    "≤",
+    "≥",
+    "≠",
+    "±",
+    "×",
+    "·",
+    "⋅",
+    "△",
+    "Δ"
+  ]
+}

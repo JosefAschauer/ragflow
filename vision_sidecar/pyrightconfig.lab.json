@@ -1,0 +1,9 @@
+{
+  "extends": "./pyrightconfig.json",
+  "extraPaths": [
+    ".",
+    "vendor",
+    "../spikes/visioncontract/capture",
+    "../.runtime/vision/site-packages"
+  ]
+}

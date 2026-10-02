@@ -60,3 +60,14 @@ The user selected `gpt-6.1-sol` for implementation from this point forward. Avai
 - [ ] Live enrollment and credential injection remain pending. The private JSON copy is not application activation. rc1's HF driver does not implement the dedicated local Jina runtime protocol. Existing Jina services are reused, not duplicated. The Go app, isolated SQL/NATS/Kvrocks and upload path are not live.
 
 See [activation notes](tcm_model_staging.md) and [model audit](audits/go_models_2026-10-01.md). Staged model configuration is not a working-stack milestone.
+
+## October 2 — copied vision on SSD and isolated infrastructure preparation
+
+- [x] Explicit user requirement recorded in AGENTS/RFC: keep a versioned Python vision subtree in this worktree, with no runtime source/venv/resource mounts from production.
+- [x] Sol 6.1 copied 1,231 source/support/test files with byte-verifiable provenance from current fork `3ce39fb67`. Source and separately provisioned dependencies/resources are on SSD under `vision_sidecar/` and ignored `.runtime/vision/`.
+- [x] Actual copied-sidecar and fork-parser trials both completed under network/SQL guards, with in-memory mutations and stub embeddings. Identical page pixels do not establish canonical parity: whitespace, geometry, chunk ID and incoming image differ. Matched effective settings and structural ownership remain open.
+- [x] Four-service isolated infrastructure Compose, native config templates, exact image pins, fresh private credentials and strict tested preflight prepared. No app service is exposed or enabled.
+- [ ] Host preflight stopped on root-owned world-writable `/mnt/backup` (0777). Await the user's choice of sticky-bit protection or alternate new-infrastructure placement; do not weaken the check or change the shared mount silently.
+- [ ] Next product gate: matched-settings parser/chunk/row source attribution, structural-child/GROUP evidence, persistence/readback and query/reference stream. No broad engine integration or parser ownership change while unresolved.
+
+See [dated evidence and failures](audits/go_lab_2026-10-02.md), [vendoring scope](vision_vendor_2026-10-02.md) and [infrastructure runbook](go_lab_infrastructure_2026-10-02.md). The full stack and uploads remain unavailable.

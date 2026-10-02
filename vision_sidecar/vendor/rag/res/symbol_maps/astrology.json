@@ -1,0 +1,408 @@
+{
+  "schema_version": 2,
+  "concepts": {
+    "Asc": {
+      "forms": [
+        "ascendant",
+        "rising"
+      ]
+    },
+    "Dsc": {
+      "forms": [
+        "descendant"
+      ]
+    },
+    "IC": {
+      "forms": [
+        "imum coeli",
+        "nadir"
+      ]
+    },
+    "MC": {
+      "forms": [
+        "medium coeli",
+        "midheaven"
+      ]
+    },
+    "admetos": {
+      "forms": [
+        "admetos uranian"
+      ]
+    },
+    "apollon": {
+      "forms": [
+        "apollon uranian"
+      ]
+    },
+    "aquarius": {
+      "forms": [
+        "water bearer",
+        "♒"
+      ],
+      "primary_symbol": "♒"
+    },
+    "arcminute": {
+      "forms": [
+        "arcmin",
+        "′"
+      ],
+      "primary_symbol": "′"
+    },
+    "aries": {
+      "forms": [
+        "ram",
+        "♈"
+      ],
+      "primary_symbol": "♈"
+    },
+    "cancer": {
+      "forms": [
+        "crab",
+        "♋"
+      ],
+      "primary_symbol": "♋"
+    },
+    "capricorn": {
+      "forms": [
+        "goat",
+        "sea goat",
+        "♑"
+      ],
+      "primary_symbol": "♑"
+    },
+    "ceres": {
+      "forms": [
+        "⚳"
+      ],
+      "primary_symbol": "⚳"
+    },
+    "chiron": {
+      "forms": [
+        "⚷"
+      ],
+      "primary_symbol": "⚷"
+    },
+    "conjunction": {
+      "forms": [
+        "conj",
+        "☌"
+      ],
+      "primary_symbol": "☌"
+    },
+    "contraparallel": {
+      "forms": [
+        "contra-parallel",
+        "contraparallel aspect",
+        "⊼"
+      ],
+      "primary_symbol": "⊼"
+    },
+    "cupido": {
+      "forms": [
+        "cupido uranian"
+      ]
+    },
+    "degree": {
+      "forms": [
+        "deg",
+        "degrees",
+        "°"
+      ],
+      "primary_symbol": "°"
+    },
+    "earth": {
+      "forms": [
+        "earth sign",
+        "⊕"
+      ],
+      "primary_symbol": "⊕"
+    },
+    "gemini": {
+      "forms": [
+        "twins",
+        "♊"
+      ],
+      "primary_symbol": "♊"
+    },
+    "hades": {
+      "forms": [
+        "hades u",
+        "hades uranian"
+      ]
+    },
+    "inconjunct": {
+      "forms": [
+        "quincunx",
+        "quincux",
+        "⚻"
+      ],
+      "primary_symbol": "⚻"
+    },
+    "juno": {
+      "forms": [
+        "⚵"
+      ],
+      "primary_symbol": "⚵"
+    },
+    "jupiter": {
+      "forms": [
+        "♃"
+      ],
+      "primary_symbol": "♃"
+    },
+    "kronos": {
+      "forms": [
+        "kronos uranian"
+      ]
+    },
+    "leo": {
+      "forms": [
+        "lion",
+        "♌"
+      ],
+      "primary_symbol": "♌"
+    },
+    "libra": {
+      "forms": [
+        "balance",
+        "scales",
+        "♎"
+      ],
+      "primary_symbol": "♎"
+    },
+    "lilith": {
+      "forms": [
+        "black moon",
+        "black moon lilith",
+        "mean lilith",
+        "osculating lilith",
+        "⚸"
+      ],
+      "primary_symbol": "⚸"
+    },
+    "mars": {
+      "forms": [
+        "♂"
+      ],
+      "primary_symbol": "♂"
+    },
+    "mercury": {
+      "forms": [
+        "☿"
+      ],
+      "primary_symbol": "☿"
+    },
+    "moon": {
+      "forms": [
+        "luna",
+        "☽",
+        "☾"
+      ],
+      "primary_symbol": "☾"
+    },
+    "neptune": {
+      "forms": [
+        "♆"
+      ],
+      "primary_symbol": "♆"
+    },
+    "north_node": {
+      "forms": [
+        "ascending node",
+        "dragon head",
+        "north node",
+        "rahu",
+        "☊"
+      ],
+      "primary_symbol": "☊"
+    },
+    "opposition": {
+      "forms": [
+        "opp",
+        "☍"
+      ],
+      "primary_symbol": "☍"
+    },
+    "pallas": {
+      "forms": [
+        "⚴"
+      ],
+      "primary_symbol": "⚴"
+    },
+    "parallel": {
+      "forms": [
+        "parallel aspect",
+        "∥"
+      ],
+      "primary_symbol": "∥"
+    },
+    "part_of_fortune": {
+      "forms": [
+        "arabic part",
+        "fortune",
+        "lot of fortune",
+        "pars fortunae",
+        "part of fortune",
+        "⊗"
+      ],
+      "primary_symbol": "⊗"
+    },
+    "pisces": {
+      "forms": [
+        "fish",
+        "♓"
+      ],
+      "primary_symbol": "♓"
+    },
+    "pluto": {
+      "forms": [
+        "♇"
+      ],
+      "primary_symbol": "♇"
+    },
+    "poseidon": {
+      "forms": [
+        "poseidon uranian"
+      ]
+    },
+    "retrograde": {
+      "forms": [
+        "retro",
+        "rx",
+        "℞"
+      ],
+      "primary_symbol": "℞"
+    },
+    "sagittarius": {
+      "forms": [
+        "archer",
+        "♐"
+      ],
+      "primary_symbol": "♐"
+    },
+    "saturn": {
+      "forms": [
+        "♄"
+      ],
+      "primary_symbol": "♄"
+    },
+    "scorpio": {
+      "forms": [
+        "scorpion",
+        "♏"
+      ],
+      "primary_symbol": "♏"
+    },
+    "semisextile": {
+      "forms": [
+        "semi sextile",
+        "semi-sextile",
+        "⚺"
+      ],
+      "primary_symbol": "⚺"
+    },
+    "semisquare": {
+      "forms": [
+        "octile",
+        "semi square",
+        "semi-square",
+        "∠"
+      ],
+      "primary_symbol": "∠"
+    },
+    "sesquiquadrate": {
+      "forms": [
+        "sesqui square",
+        "sesqui-square",
+        "sesquisquare",
+        "trioctile",
+        "⚼"
+      ],
+      "primary_symbol": "⚼"
+    },
+    "sextile": {
+      "forms": [
+        "⚹"
+      ],
+      "primary_symbol": "⚹"
+    },
+    "south_node": {
+      "forms": [
+        "descending node",
+        "dragon tail",
+        "ketu",
+        "south node",
+        "☋"
+      ],
+      "primary_symbol": "☋"
+    },
+    "square": {
+      "forms": [
+        "□"
+      ],
+      "primary_symbol": "□"
+    },
+    "sun": {
+      "forms": [
+        "sol",
+        "☉"
+      ],
+      "primary_symbol": "☉"
+    },
+    "taurus": {
+      "forms": [
+        "bull",
+        "♉"
+      ],
+      "primary_symbol": "♉"
+    },
+    "trine": {
+      "forms": [
+        "tri",
+        "△"
+      ],
+      "primary_symbol": "△"
+    },
+    "uranus": {
+      "forms": [
+        "♅"
+      ],
+      "primary_symbol": "♅"
+    },
+    "venus": {
+      "forms": [
+        "♀"
+      ],
+      "primary_symbol": "♀"
+    },
+    "vesta": {
+      "forms": [
+        "⚶"
+      ],
+      "primary_symbol": "⚶"
+    },
+    "virgo": {
+      "forms": [
+        "maiden",
+        "virgin",
+        "♍"
+      ],
+      "primary_symbol": "♍"
+    },
+    "vulkanus": {
+      "forms": [
+        "vulkanus uranian"
+      ]
+    },
+    "zeus": {
+      "forms": [
+        "zeus u",
+        "zeus uranian"
+      ]
+    }
+  },
+  "skip_format": [
+    "°",
+    "′"
+  ]
+}

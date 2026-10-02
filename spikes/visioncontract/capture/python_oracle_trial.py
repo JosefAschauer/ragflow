@@ -2,7 +2,7 @@
 import argparse
 import asyncio
 import copy
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -17,6 +17,7 @@ from typing import Any
 
 LIMIT = 1024 * 1024
 MAX_ITEMS = 32
+VENDOR = Path("/sidecar/vendor")
 
 
 class Overflow(BaseException):
@@ -44,6 +45,31 @@ def deny(*args, **kwargs):
 class Closed:
     def __getattr__(self, name):
         raise RuntimeError(f"Unapproved interface: {name}")
+
+
+@contextmanager
+def deepdoc_model_lookup(model_service, record):
+    """Exact fixture: DeepDOC is a built-in parser label, not a tenant-model ID.
+
+    Keep the real composite-name resolver and its LookupError fallback intact.
+    Any other lookup remains forbidden, with no credentials or model rows.
+    """
+    original = model_service.__dict__.get("get_by_id")
+    had_own_method = "get_by_id" in model_service.__dict__
+    def get_by_id(model_id):
+        if model_id != "DeepDOC":
+            raise RuntimeError("Unapproved tenant-model lookup")
+        record("model.lookup", model_id=model_id, found=False,
+               fixture="builtin-deepdoc-not-stored-v1")
+        return False, None
+    model_service.get_by_id = staticmethod(get_by_id)
+    try:
+        yield
+    finally:
+        if had_own_method:
+            model_service.get_by_id = original
+        else:
+            delattr(model_service, "get_by_id")
 
 
 class Recorder(Closed):
@@ -98,24 +124,24 @@ class Recorder(Closed):
 
 
 def isolation():
-    if not Path("/oracle/.venv").is_dir() or not str(sys.prefix).startswith("/oracle/.venv"):
-        raise RuntimeError("Use /oracle/.venv/bin/python inside the reviewed container")
+    if not Path("/lab-python").is_dir() or Path(sys.prefix).resolve() != Path("/lab-python").resolve():
+        raise RuntimeError("Use /lab-python/bin/python inside the reviewed container")
     mounts = {}
     for line in Path("/proc/self/mountinfo").read_text().splitlines():
         fields = line.split()
         mounts[fields[4]] = fields[5].split(",")
-    if any("ro" not in mounts.get(path, []) for path in ("/oracle", "/capture")):
-        raise RuntimeError("/oracle and /capture must be separate read-only mounts")
+    if any("ro" not in mounts.get(path, []) for path in ("/sidecar", "/capture", "/lab-python", "/lab-assets")):
+        raise RuntimeError("/sidecar, /capture, /lab-python and /lab-assets must be read-only mounts")
     # Preserve HOME's identity, but no caller secrets, endpoints, or proxy settings.
     inherited_home = os.environ.get("HOME")
     os.environ.clear()
     if inherited_home is not None:
         os.environ["HOME"] = inherited_home
-    os.environ.update(PATH="/oracle/.venv/bin:/usr/bin:/bin",
+    os.environ.update(PATH="/lab-python/bin:/usr/bin:/bin",
                       TMPDIR="/tmp", PYTHONDONTWRITEBYTECODE="1",
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                       HF_HOME="/tmp/hf",
-                      NLTK_DATA="/root/nltk_data:/oracle/ragflow_deps/nltk_data",
+                      NLTK_DATA="/lab-assets/nltk_data:/lab-assets/ragflow_deps/nltk_data",
                       CUDA_VISIBLE_DEVICES="", DB_TYPE="mysql")
     sys.dont_write_bytecode = True
     def audit(event, args):
@@ -123,8 +149,11 @@ def isolation():
             raise RuntimeError("Network forbidden in evidence harness")
         if event == "open" and isinstance(args[0], (str, bytes)):
             path = os.fsdecode(args[0])
-            if path.startswith("/oracle/conf/"):
-                raise RuntimeError("Production/snapshot config reads forbidden")
+            resolved = Path(path).resolve()
+            if resolved.is_relative_to("/oracle") or resolved.is_relative_to("/home/jo/rf/ragflow_p1"):
+                raise RuntimeError("Production/snapshot reads forbidden")
+            if resolved.is_relative_to("/lab-assets/conf") and resolved.name != "llm_factories.json":
+                raise RuntimeError("Unapproved lab config read")
     sys.addaudithook(audit)
 
 
@@ -135,15 +164,19 @@ async def trials(report, pdf, rows, args):
     # Block SQL even if a parser calls an imported service outside executor globals.
     peewee.Database.execute_sql = deny
     peewee.Database.connect = deny
-    sys.path.insert(0, "/oracle")
-    os.chdir("/oracle")
+    sys.path.insert(0, "/sidecar")
+    from lab_imports import activate, origins
+    report["vendor_verification"] = activate(resource_base="/lab-assets")
+    report["resolved_origins"] = origins()
+    os.chdir(VENDOR)
     sys.argv = ["python_oracle_trial"]
-    loaded = runpy.run_path("/oracle/test/unit_test/rag/svr/test_task_executor.py",
+    loaded = runpy.run_path(str(VENDOR / "test/unit_test/rag/svr/test_task_executor.py"),
                            run_name="oracle_import_stubs_only")
     te = loaded["task_executor"]
-    if Path(te.__file__).resolve() != Path("/oracle/rag/svr/task_executor.py"):
+    if Path(te.__file__).resolve() != VENDOR / "rag/svr/task_executor.py":
         raise RuntimeError("Wrong task executor source")
     from rag.svr.task_executor_refactor.recording_context import recording_context_manager
+    from api.db.services.tenant_model_service import TenantModelService
     recorder = Recorder(pdf)
     report["mutations"] = recorder.events
     report["vision_points"] = recorder.points
@@ -230,7 +263,7 @@ async def trials(report, pdf, rows, args):
     if args.trial_b:
         report["trial_B"] = {"status": "running", "paired_parser_parity": False}
         try:
-            with recording_context_manager(te.NullRecordingContext()):
+            with deepdoc_model_lookup(TenantModelService, recorder.event), recording_context_manager(te.NullRecordingContext()):
                 chunks, binary = await te.build_chunks(copy.deepcopy(task), recorder.progress)
             if binary != pdf or not chunks:
                 raise RuntimeError("build_chunks returned no chunks or a different PDF")
@@ -311,12 +344,14 @@ def main():
             sources = {}
             for module in list(sys.modules.values()):
                 source = getattr(module, "__file__", None)
-                if source and source.startswith("/oracle/") and "/.venv/" not in source:
+                if source and source.startswith(str(VENDOR) + "/"):
                     path = Path(source)
                     if path.is_file() and path.suffix == ".py":
                         sources[str(path)] = digest(path.read_bytes())
             for name in ("rag/svr/task_executor.py", "test/unit_test/rag/svr/test_task_executor.py"):
-                sources["/oracle/" + name] = digest(Path("/oracle", name).read_bytes())
+                path = VENDOR / name
+                if path.is_file():
+                    sources[str(path)] = digest(path.read_bytes())
             report["fork_source_sha256"] = sources
             encoded = json.dumps(report, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             if len(encoded.encode()) + 1 > LIMIT:

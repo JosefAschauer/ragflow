@@ -1,0 +1,119 @@
+# Standalone infrastructure only. Never combine with the parent or Qdrant compose.
+name: ragflow-go-stack
+
+x-limits: &limits
+  restart: "no"
+  pull_policy: never
+  pids_limit: 256
+  networks:
+    - qdrant-go-private
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  blkio_config:
+    device_read_bps:
+      - path: /dev/sda
+        rate: 20mb
+    device_write_bps:
+      - path: /dev/sda
+        rate: 10mb
+
+services:
+  mysql-go:
+    <<: *limits
+    image: ${GOLAB_MYSQL_IMAGE:?locally inspected mysql digest required}
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 2
+    environment:
+      MYSQL_DATABASE: ragflow_go_lab
+      MYSQL_USER: golab
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql-password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root-password
+    command: ["--max-connections=100", "--innodb-buffer-pool-size=512M", "--innodb-io-capacity=100", "--innodb-io-capacity-max=200", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - type: bind
+        source: /mnt/backup/ragflow-go-lab/mysql
+        target: /var/lib/mysql
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/jo/rf/config_go/secrets/infra/mysql-password
+        target: /run/secrets/mysql-password
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/jo/rf/config_go/secrets/infra/mysql-root-password
+        target: /run/secrets/mysql-root-password
+        read_only: true
+        bind: {create_host_path: false}
+  minio-go:
+    <<: *limits
+    image: ${GOLAB_MINIO_IMAGE:?locally inspected MinIO compatible digest required}
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/minio-user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio-password
+    command: ["server", "--console-address", ":9001", "/data"]
+    volumes:
+      - type: bind
+        source: /mnt/backup/ragflow-go-lab/minio
+        target: /data
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/jo/rf/config_go/secrets/infra/minio-user
+        target: /run/secrets/minio-user
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/jo/rf/config_go/secrets/infra/minio-password
+        target: /run/secrets/minio-password
+        read_only: true
+        bind: {create_host_path: false}
+  nats-go:
+    <<: *limits
+    image: ${GOLAB_NATS_IMAGE:?locally inspected nats digest required}
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    command: ["-c", "/etc/nats/go-lab.conf"]
+    volumes:
+      - type: bind
+        source: /mnt/backup/ragflow-go-lab/nats
+        target: /data
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/jo/rf/config_go/nats-go.conf
+        target: /etc/nats/go-lab.conf
+        read_only: true
+        bind: {create_host_path: false}
+  kvrocks-go:
+    <<: *limits
+    image: ${GOLAB_KVROCKS_IMAGE:?locally inspected apache kvrocks 2.16+ digest required}
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    user: "0"
+    entrypoint: ["kvrocks"]
+    command: ["-c", "/etc/kvrocks/go-lab.conf", "--dir", "/var/lib/kvrocks"]
+    volumes:
+      - type: bind
+        source: /mnt/backup/ragflow-go-lab/kvrocks
+        target: /var/lib/kvrocks
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/jo/rf/config_go/secrets/infra/kvrocks-go.conf
+        target: /etc/kvrocks/go-lab.conf
+        read_only: true
+        bind: {create_host_path: false}
+
+networks:
+  qdrant-go-private:
+    external: true
+    name: ragflow-go-lab_qdrant-go-private
+
+# No application service exists, even under a profile. Connector and ownership
+# gates must pass before adding one. Reserved future ingress: 0.0.0.0:13000/19380.

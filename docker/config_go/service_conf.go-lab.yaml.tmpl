@@ -1,0 +1,63 @@
+# Rendered by golabinfra into a private 0600 file; Go does not expand templates.
+# Staged only: qdrant config/engine registration and ownership gates remain open.
+general:
+  mode: release
+  database: mysql
+  doc_engine: qdrant
+  storage_engine: minio
+  cache_engine: kvrocks
+  queue_engine: nats
+  analytic_engine: clickhouse
+  language: en
+ragflow:
+  host: 0.0.0.0
+  http_port: 9380
+  trusted_proxies: []
+admin:
+  host: 0.0.0.0
+  http_port: 9381
+mysql:
+  host: mysql-go
+  port: 3306
+  name: ragflow_go_lab
+  user: golab
+  password: '{{.MySQLPassword}}'
+  max_connections: 50
+  stale_timeout: 300
+  max_allowed_packet: 67108864
+  charset: utf8mb4
+minio:
+  host: minio-go:9000
+  user: '{{.MinioUser}}'
+  password: '{{.MinioPassword}}'
+  bucket: ragflow-go-lab
+  prefix_path: ''
+  secure: false
+  verify: true
+  region: ''
+kvrocks:
+  host: kvrocks-go:6379
+  db: 1
+  username: ''
+  password: '{{.KvrocksPassword}}'
+nats:
+  host: nats-go
+  port: 4222
+# Explicit reserved lab endpoint; current ClickHouse driver is a no-op.
+clickhouse:
+  host: clickhouse-go
+  port: 9000
+  user: golab
+  password: '{{.ClickhousePassword}}'
+  database: ragflow_go_lab
+otel:
+  enable: false
+  host: otel-go
+  port: 4318
+  secure: false
+  sample_ratio: 0
+  stdout: false
+ingestor:
+  mq_type: nats
+  max_concurrent_workers: 2
+  compiler_pool_size: 0

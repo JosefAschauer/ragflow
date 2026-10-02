@@ -1,5 +1,21 @@
 # Bounded Python oracle trial (Phase 2 evidence only)
 
+## Vendored-source update — 2026-10-02
+
+The current harness uses contained `/sidecar/vendor` source, an independently
+reviewed `/lab-python` environment and `/lab-assets` resources. It no longer
+imports `/oracle`. See [the sidecar README](../../../vision_sidecar/README.md)
+for current mounts and exact command; the historical snapshot commands below
+describe prior runs and must not be used with the current harness.
+
+An exact fixture now intercepts only
+`TenantModelService.get_by_id("DeepDOC") -> (False, None)`, leaving the actual
+composite resolver's documented `LookupError` fallback and naive/DeepDOC parser
+unchanged. It records the lookup, refuses every other ID and restores the method
+after parsing. SQL and network guards remain active. Offline fixture tests do not
+establish Trial B completion; no container trial was run by this implementation
+worker. Previous d/e/f outcomes remain historical evidence only.
+
 This standalone harness is opt-in. In reported run d, Trial A completed actual
 `run_vision_sidecar` on the recorded Go rows: one real page render with the
 deterministic 8-dimensional fake embedding and one image/object-put plus one

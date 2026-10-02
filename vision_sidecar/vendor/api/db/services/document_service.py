@@ -1,0 +1,2298 @@
+#
+#  Copyright 2024 The InfiniFlow Authors. All Rights Reserved.
+#
+#  Licensed under the Apache License, Version 2.0 (the "License");
+#  you may not use this file except in compliance with the License.
+#  You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+#
+import asyncio
+import json
+import logging
+import random
+import re
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from datetime import datetime
+from io import BytesIO
+from time import monotonic
+
+import xxhash
+from peewee import fn, Case, JOIN
+
+from api.constants import IMG_BASE64_PREFIX, FILE_NAME_LEN_LIMIT
+from api.db import KB_LEVEL_FAN_OUT_TASK_TYPES, PIPELINE_SPECIAL_PROGRESS_FREEZE_TASK_TYPES, FileType, UserTenantRole, CanvasCategory
+from api.db.db_models import DB, Document, Knowledgebase, Task, Tenant, UserTenant, File2Document, File, UserCanvas, User
+from api.db.db_utils import bulk_insert_into_db
+from api.db.services.common_service import CommonService, retry_deadlock_operation
+from api.db.services.knowledgebase_service import KnowledgebaseService
+from api.db.services.doc_metadata_service import DocMetadataService
+
+from common import settings
+from common.constants import ARTIFACT_ENRICHMENT_TASK_TYPE, LLMType, ParserType, StatusEnum, TaskStatus, SVR_CONSUMER_GROUP_NAME, MAXIMUM_TASK_PAGE_NUMBER
+from common.doc_store.doc_store_base import OrderByExpr
+from common.misc_utils import get_uuid
+from common.time_utils import current_timestamp, get_format_time
+from rag.utils.chunk_identity import parse_chunk_id
+from rag.utils.sparse_vector import attach_sparse_vector
+from rag.nlp import rag_tokenizer, search
+from rag.utils.vision_rag import VISION_SOURCE_CHUNK_IDS_FIELD, vision_index_name, is_vision_enabled_for_doc, is_artifact_enrichment_enabled_for_doc, is_artifact_heading_prefix_enabled_for_doc, expected_artifact_enrichment_version, artifact_enrichment_lock_key
+from rag.utils.redis_conn import REDIS_CONN
+
+
+class DocumentService(CommonService):
+    model = Document
+
+    @classmethod
+    @DB.connection_context()
+    def get_disabled_doc_ids_by_kb_id(cls, kb_id) -> set[str]:
+        """Return document ids excluded from dataset-derived products."""
+        return {
+            str(doc_id)
+            for (doc_id,) in cls.model.select(cls.model.id)
+            .where((cls.model.kb_id == kb_id) & (cls.model.status == StatusEnum.INVALID.value))
+            .tuples()
+        }
+
+    @classmethod
+    def _vision_collection_names(cls, tenant_id: str, kb_id: str) -> list[str]:
+        names = [vision_index_name(tenant_id, kb_id), vision_index_name(tenant_id)]
+        return list(dict.fromkeys(name for name in names if name))
+
+    @staticmethod
+    def _split_image_id(image_id: str | None):
+        if not image_id:
+            return None, None
+        arr = image_id.split("-", 1)
+        if len(arr) != 2:
+            return None, None
+        return arr[0], arr[1]
+
+    @classmethod
+    def _delete_image_objects(cls, image_ids: list[str]):
+        for image_id in image_ids:
+            bucket, obj_name = cls._split_image_id(image_id)
+            if not bucket or not obj_name:
+                continue
+            try:
+                if settings.STORAGE_IMPL.obj_exist(bucket, obj_name):
+                    settings.STORAGE_IMPL.rm(bucket, obj_name)
+            except Exception as e:
+                logging.warning(f"Failed to delete image object {image_id}: {e}")
+
+    @classmethod
+    def delete_vision_points_by_doc_id(
+        cls,
+        doc_id: str,
+        tenant_id: str,
+        kb_id: str,
+        raise_on_error: bool = False,
+    ) -> int:
+        if not getattr(settings, "DOC_ENGINE_QDRANT", False):
+            return 0
+        deleted = 0
+        errors = []
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
+            if not settings.docStoreConn.index_exist(collection_name, kb_id):
+                continue
+            try:
+                current_deleted = settings.docStoreConn.delete({"doc_id": doc_id}, collection_name, kb_id)
+                if current_deleted == 0 and collection_name == vision_index_name(tenant_id):
+                    current_deleted = settings.docStoreConn.delete({"doc_id": doc_id}, collection_name, None)
+                deleted += int(current_deleted or 0)
+            except Exception as e:
+                errors.append(f"{collection_name}: {e}")
+                logging.warning(
+                    f"Vision delete by doc_id failed for document {doc_id} in {collection_name}: {e}"
+                )
+        if errors and raise_on_error:
+            raise RuntimeError(
+                f"Vision delete by doc_id failed for document {doc_id}: {'; '.join(errors)}"
+            )
+        return deleted
+
+    @classmethod
+    def update_vision_doc_availability(cls, doc_id: str, tenant_id: str, kb_id: str, available_int: int) -> bool:
+        if not getattr(settings, "DOC_ENGINE_QDRANT", False):
+            return True
+        all_succeeded = True
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
+            if not settings.docStoreConn.index_exist(collection_name, kb_id):
+                continue
+            try:
+                current_updated = settings.docStoreConn.update(
+                    {"doc_id": doc_id},
+                    {"available_int": available_int},
+                    collection_name,
+                    kb_id,
+                )
+                if not current_updated and collection_name == vision_index_name(tenant_id):
+                    current_updated = settings.docStoreConn.update(
+                        {"doc_id": doc_id},
+                        {"available_int": available_int},
+                        collection_name,
+                        None,
+                    )
+                if current_updated is False:
+                    all_succeeded = False
+            except Exception as e:
+                all_succeeded = False
+                logging.warning(
+                    f"Vision availability update failed for document {doc_id} in {collection_name}: {e}"
+                )
+        return all_succeeded
+
+    @classmethod
+    def delete_vision_regions_by_chunk_ids(cls, tenant_id: str, kb_id: str, chunk_ids: list[str]) -> bool:
+        if not getattr(settings, "DOC_ENGINE_QDRANT", False) or not chunk_ids:
+            return True
+        condition = {VISION_SOURCE_CHUNK_IDS_FIELD: list(dict.fromkeys(chunk_ids))}
+        all_succeeded = True
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
+            if not settings.docStoreConn.index_exist(collection_name, kb_id):
+                continue
+            try:
+                current_deleted = settings.docStoreConn.delete(condition, collection_name, kb_id)
+                if current_deleted == 0 and collection_name == vision_index_name(tenant_id):
+                    settings.docStoreConn.delete(condition, collection_name, None)
+            except Exception as e:
+                all_succeeded = False
+                logging.warning(
+                    f"Vision delete by chunk_ids failed for {chunk_ids} in {collection_name}: {e}"
+                )
+        return all_succeeded
+
+    @classmethod
+    def update_vision_regions_availability(
+        cls,
+        tenant_id: str,
+        kb_id: str,
+        chunk_ids: list[str],
+        available_int: int,
+    ) -> bool:
+        if not getattr(settings, "DOC_ENGINE_QDRANT", False) or not chunk_ids:
+            return True
+        condition = {VISION_SOURCE_CHUNK_IDS_FIELD: list(dict.fromkeys(chunk_ids))}
+        all_succeeded = True
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
+            if not settings.docStoreConn.index_exist(collection_name, kb_id):
+                continue
+            try:
+                current_updated = settings.docStoreConn.update(
+                    condition,
+                    {"available_int": available_int},
+                    collection_name,
+                    kb_id,
+                )
+                if not current_updated and collection_name == vision_index_name(tenant_id):
+                    current_updated = settings.docStoreConn.update(
+                        condition,
+                        {"available_int": available_int},
+                        collection_name,
+                        None,
+                    )
+                if current_updated is False:
+                    all_succeeded = False
+            except Exception as e:
+                all_succeeded = False
+                logging.warning(
+                    f"Vision availability update failed for chunk_ids {chunk_ids} in {collection_name}: {e}"
+                )
+        return all_succeeded
+
+    @classmethod
+    def _vision_points_fed_by_chunk(cls, collection_name: str, kb_id: str | None, chunk_id: str, fields: list[str]) -> dict:
+        """Every vision point listing ``chunk_id`` as a source, read page by page."""
+        points: dict = {}
+        page_size = 256
+        offset = 0
+        while True:
+            res = settings.docStoreConn.search(
+                fields, [], {VISION_SOURCE_CHUNK_IDS_FIELD: [chunk_id]}, [], OrderByExpr(),
+                offset, page_size, collection_name, [kb_id] if kb_id else [],
+            )
+            batch = settings.docStoreConn.get_fields(res, fields) or {}
+            points.update(batch)
+            if len(batch) < page_size:
+                return points
+            offset += page_size
+
+    @classmethod
+    def sync_vision_points_to_chunk(cls, tenant_id: str, doc, chunk_id: str) -> bool:
+        """Re-derive the vision points a text chunk feeds after its text changed.
+
+        Vision points are copies derived from text chunks at ingestion
+        (``rag/svr/task_executor``): a region point linked to the chunk carries
+        its text and keywords; a page point carries ``vision_page_text`` of every
+        chunk on the page. Both also carry a vision sparse vector of
+        ``document name + text``. Editing the chunk left all of that stale, so
+        vision retrieval matched and showed the old text (invariant 168). The
+        image and its vectors do not change. A structural child crop keeps its
+        own block OCR text. Call after the text chunk is written."""
+        if not getattr(settings, "DOC_ENGINE_QDRANT", False):
+            return True
+        from rag.utils.vision_rag import (
+            VISION_PARSER_CONFIG_KEYS,
+            VISION_REGION_CHUNK_ID_FIELD,
+            VISION_SCOPE_FIELD,
+            VISION_SCOPE_PAGE,
+            combine_sparse_text,
+            vision_page_text,
+            vision_sparse_mode,
+            vision_sparse_model_id,
+        )
+        from rag.utils.vision_sparse import get_vision_sparse_model
+
+        # The dataset's vision settings win over the document snapshot, as at ingestion.
+        parser_config = dict(doc.parser_config or {})
+        ok, kb = KnowledgebaseService.get_by_id(doc.kb_id)
+        kb_parser_config = (kb.parser_config or {}) if ok and kb else {}
+        for key in VISION_PARSER_CONFIG_KEYS:
+            if kb_parser_config.get(key) is not None:
+                parser_config[key] = kb_parser_config[key]
+        sparse_mode = vision_sparse_mode(parser_config)
+        try:
+            sparse_model = get_vision_sparse_model(sparse_mode, vision_sparse_model_id(parser_config)) if sparse_mode != "off" else None
+        except Exception as e:
+            # A misconfigured or unavailable sparse model must surface as the
+            # route's vision failure, not escape after the text write.
+            logging.warning(f"Vision resync for chunk {chunk_id}: sparse model '{sparse_mode}' unavailable: {e}")
+            return False
+
+        text_index = search.index_name(tenant_id)
+        fields = ["id", VISION_SCOPE_FIELD, VISION_REGION_CHUNK_ID_FIELD, VISION_SOURCE_CHUNK_IDS_FIELD]
+        all_succeeded = True
+        for collection_name in cls._vision_collection_names(tenant_id, doc.kb_id):
+            if not settings.docStoreConn.index_exist(collection_name, doc.kb_id):
+                continue
+            legacy = collection_name == vision_index_name(tenant_id)
+            try:
+                points = cls._vision_points_fed_by_chunk(collection_name, doc.kb_id, chunk_id, fields)
+                if legacy:
+                    # Older legacy points may carry no kb_id; read those too.
+                    points = {**cls._vision_points_fed_by_chunk(collection_name, None, chunk_id, fields), **points}
+                for point_id, point in points.items():
+                    is_region = point.get(VISION_REGION_CHUNK_ID_FIELD) == chunk_id
+                    is_page = str(point.get(VISION_SCOPE_FIELD) or "").lower() == VISION_SCOPE_PAGE
+                    if not is_region and not is_page:
+                        continue  # structural child crop: its text is its own block OCR
+                    source_ids = [chunk_id] if is_region else list(point.get(VISION_SOURCE_CHUNK_IDS_FIELD) or [])
+                    chunks = [c for c in (settings.docStoreConn.get(cid, text_index, [doc.kb_id]) for cid in source_ids) if c]
+                    if is_region:
+                        chunk = chunks[0] if chunks else {}
+                        text = chunk.get("content_with_weight") or ""
+                        new_value = {
+                            "content_with_weight": text,
+                            "content_ltks": chunk.get("content_ltks") or rag_tokenizer.tokenize(text),
+                            "important_kwd": chunk.get("important_kwd") or [],
+                        }
+                    else:
+                        text = vision_page_text(chunks)
+                        new_value = {"content_with_weight": text, "content_ltks": rag_tokenizer.tokenize(text)}
+                    if not text:
+                        continue  # nothing to derive from: keep what ingestion wrote
+                    if sparse_model is not None:
+                        sparse_vectors, _ = sparse_model.encode([combine_sparse_text([doc.name, text])])
+                        if sparse_vectors:
+                            attach_sparse_vector(new_value, sparse_vectors[0])
+                    updated = settings.docStoreConn.update({"id": point_id}, new_value, collection_name, doc.kb_id)
+                    if not updated and legacy:
+                        updated = settings.docStoreConn.update({"id": point_id}, new_value, collection_name, None)
+                    if updated is False:
+                        all_succeeded = False
+            except Exception as e:
+                all_succeeded = False
+                logging.warning(f"Vision resync failed for chunk {chunk_id} in {collection_name}: {e}")
+        return all_succeeded
+
+    @classmethod
+    def get_cls_model_fields(cls):
+        return [
+            cls.model.id,
+            cls.model.thumbnail,
+            cls.model.kb_id,
+            cls.model.parser_id,
+            cls.model.pipeline_id,
+            cls.model.parser_config,
+            cls.model.source_type,
+            cls.model.type,
+            cls.model.created_by,
+            cls.model.name,
+            cls.model.location,
+            cls.model.size,
+            cls.model.token_num,
+            cls.model.chunk_num,
+            cls.model.progress,
+            cls.model.progress_msg,
+            cls.model.process_begin_at,
+            cls.model.process_duration,
+            cls.model.suffix,
+            cls.model.run,
+            cls.model.status,
+            # Stamp of the last successful artifact-GROUP enrichment run (NULL/"" =
+            # not done). The files-view indicator and parse-details line read this;
+            # skip-queue already uses the same column. Keep it on the list whitelist
+            # or the UI cannot tell grouped from ungrouped without a SQL round-trip.
+            cls.model.artifact_enrichment_version,
+            cls.model.create_time,
+            cls.model.create_date,
+            cls.model.update_time,
+            cls.model.update_date,
+        ]
+
+    @classmethod
+    @DB.connection_context()
+    def get_list(cls, kb_id, page_number, items_per_page, orderby, desc, keywords, id, name, suffix=None, run=None, doc_ids=None):
+        fields = cls.get_cls_model_fields()
+        docs = (
+            cls.model.select(*[*fields, UserCanvas.title])
+            .join(File2Document, on=(File2Document.document_id == cls.model.id))
+            .join(File, on=(File.id == File2Document.file_id))
+            .join(UserCanvas, on=((cls.model.pipeline_id == UserCanvas.id) & (UserCanvas.canvas_category == CanvasCategory.DataFlow.value)), join_type=JOIN.LEFT_OUTER)
+            .where(cls.model.kb_id == kb_id)
+        )
+        if id:
+            docs = docs.where(cls.model.id == id)
+        if name:
+            docs = docs.where(cls.model.name == name)
+        if keywords:
+            docs = docs.where(fn.LOWER(cls.model.name).contains(keywords.lower()))
+        if doc_ids is not None:
+            docs = docs.where(cls.model.id.in_(doc_ids))
+        if suffix:
+            docs = docs.where(cls.model.suffix.in_(suffix))
+        if run:
+            docs = docs.where(cls.model.run.in_(run))
+        if desc:
+            docs = docs.order_by(cls.model.getter_by(orderby).desc())
+        else:
+            docs = docs.order_by(cls.model.getter_by(orderby).asc())
+
+        count = docs.count()
+        docs = docs.paginate(page_number, items_per_page)
+
+        docs_list = list(docs.dicts())
+        doc_ids_on_page = [doc["id"] for doc in docs_list]
+        metadata_map = DocMetadataService.get_metadata_for_documents(doc_ids_on_page, kb_id) if doc_ids_on_page else {}
+        for doc in docs_list:
+            doc["meta_fields"] = metadata_map.get(doc["id"], {})
+        return docs_list, count
+
+    @classmethod
+    @DB.connection_context()
+    def check_doc_health(cls, tenant_id: str, filename):
+        import os
+
+        MAX_FILE_NUM_PER_USER = int(os.environ.get("MAX_FILE_NUM_PER_USER", 0))
+        if 0 < MAX_FILE_NUM_PER_USER <= DocumentService.get_doc_count(tenant_id):
+            raise RuntimeError("Exceed the maximum file number of a free user!")
+        if len(filename.encode("utf-8")) > FILE_NAME_LEN_LIMIT:
+            raise RuntimeError("Exceed the maximum length of file name!")
+        return True
+
+    @classmethod
+    @DB.connection_context()
+    def get_by_kb_id(cls, kb_id, page_number, items_per_page, orderby, desc, keywords, run_status, types, suffix, name=None, doc_ids=None, return_empty_metadata=False):
+        fields = cls.get_cls_model_fields()
+        if keywords:
+            docs = (
+                cls.model.select(*[*fields, UserCanvas.title.alias("pipeline_name"), User.nickname])
+                .join(File2Document, on=(File2Document.document_id == cls.model.id))
+                .join(File, on=(File.id == File2Document.file_id))
+                .join(UserCanvas, on=(cls.model.pipeline_id == UserCanvas.id), join_type=JOIN.LEFT_OUTER)
+                .join(User, on=(cls.model.created_by == User.id), join_type=JOIN.LEFT_OUTER)
+                .where((cls.model.kb_id == kb_id), (fn.LOWER(cls.model.name).contains(keywords.lower())))
+            )
+        else:
+            docs = (
+                cls.model.select(*[*fields, UserCanvas.title.alias("pipeline_name"), User.nickname])
+                .join(File2Document, on=(File2Document.document_id == cls.model.id))
+                .join(UserCanvas, on=(cls.model.pipeline_id == UserCanvas.id), join_type=JOIN.LEFT_OUTER)
+                .join(File, on=(File.id == File2Document.file_id))
+                .join(User, on=(cls.model.created_by == User.id), join_type=JOIN.LEFT_OUTER)
+                .where(cls.model.kb_id == kb_id)
+            )
+        if doc_ids is not None:
+            docs = docs.where(cls.model.id.in_(doc_ids))
+        if run_status:
+            docs = docs.where(cls.model.run.in_(run_status))
+        if types:
+            docs = docs.where(cls.model.type.in_(types))
+        if suffix:
+            docs = docs.where(cls.model.suffix.in_(suffix))
+        if name:
+            docs = docs.where(cls.model.name == name)
+
+        if return_empty_metadata:
+            metadata_map = DocMetadataService.get_metadata_for_documents(None, kb_id)
+            doc_ids_with_metadata = set(metadata_map.keys())
+            if doc_ids_with_metadata:
+                docs = docs.where(cls.model.id.not_in(doc_ids_with_metadata))
+
+        count = docs.count()
+        if desc:
+            docs = docs.order_by(cls.model.getter_by(orderby).desc())
+        else:
+            docs = docs.order_by(cls.model.getter_by(orderby).asc())
+
+        if page_number and items_per_page:
+            docs = docs.paginate(page_number, items_per_page)
+
+        docs_list = list(docs.dicts())
+        if return_empty_metadata:
+            for doc in docs_list:
+                doc["meta_fields"] = {}
+        else:
+            doc_ids_on_page = [doc["id"] for doc in docs_list]
+            metadata_map = DocMetadataService.get_metadata_for_documents(doc_ids_on_page, kb_id) if doc_ids_on_page else {}
+            for doc in docs_list:
+                doc["meta_fields"] = metadata_map.get(doc["id"], {})
+        return docs_list, count
+
+    @classmethod
+    @DB.connection_context()
+    def get_filter_by_kb_id(cls, kb_id, keywords, run_status, types, suffix):
+        """
+        returns:
+        {
+            "suffix": {
+                "ppt": 1,
+                "doxc": 2
+            },
+            "run_status": {
+             "1": 2,
+             "2": 2
+            }
+            "metadata": {
+                "key1": {
+                 "key1_value1": 1,
+                 "key1_value2": 2,
+                },
+                "key2": {
+                 "key2_value1": 2,
+                 "key2_value2": 1,
+                },
+            }
+        }, total
+        where "1" => RUNNING, "2" => CANCEL
+        """
+        fields = cls.get_cls_model_fields()
+        if keywords:
+            query = (
+                cls.model.select(*fields)
+                .join(File2Document, on=(File2Document.document_id == cls.model.id))
+                .join(File, on=(File.id == File2Document.file_id))
+                .where((cls.model.kb_id == kb_id), (fn.LOWER(cls.model.name).contains(keywords.lower())))
+            )
+        else:
+            query = cls.model.select(*fields).join(File2Document, on=(File2Document.document_id == cls.model.id)).join(File, on=(File.id == File2Document.file_id)).where(cls.model.kb_id == kb_id)
+
+        if run_status:
+            query = query.where(cls.model.run.in_(run_status))
+        if types:
+            query = query.where(cls.model.type.in_(types))
+        if suffix:
+            query = query.where(cls.model.suffix.in_(suffix))
+
+        rows = query.select(cls.model.run, cls.model.suffix, cls.model.id)
+        total = rows.count()
+
+        suffix_counter = {}
+        run_status_counter = {}
+        metadata_counter = {}
+        empty_metadata_count = 0
+
+        doc_ids = [row.id for row in rows]
+        metadata = {}
+        if doc_ids:
+            try:
+                metadata = DocMetadataService.get_metadata_for_documents(doc_ids, kb_id)
+            except Exception as e:
+                logging.warning(f"Failed to fetch metadata from ES/Infinity: {e}")
+
+        for row in rows:
+            suffix_counter[row.suffix] = suffix_counter.get(row.suffix, 0) + 1
+            run_status_counter[str(row.run)] = run_status_counter.get(str(row.run), 0) + 1
+            meta_fields = metadata.get(row.id, {})
+            if not meta_fields:
+                empty_metadata_count += 1
+                continue
+            has_valid_meta = False
+            for key, value in meta_fields.items():
+                values = value if isinstance(value, list) else [value]
+                for vv in values:
+                    if vv is None:
+                        continue
+                    if isinstance(vv, str) and not vv.strip():
+                        continue
+                    sv = str(vv)
+                    if key not in metadata_counter:
+                        metadata_counter[key] = {}
+                    metadata_counter[key][sv] = metadata_counter[key].get(sv, 0) + 1
+                    has_valid_meta = True
+            if not has_valid_meta:
+                empty_metadata_count += 1
+
+        metadata_counter["empty_metadata"] = {"true": empty_metadata_count}
+        return {
+            "suffix": suffix_counter,
+            "run_status": run_status_counter,
+            "metadata": metadata_counter,
+        }, total
+
+    @classmethod
+    @DB.connection_context()
+    def get_parsing_status_by_kb_ids(cls, kb_ids: list[str]) -> dict[str, dict[str, int]]:
+        """Return aggregated document parsing status counts grouped by dataset (kb_id).
+
+        For each kb_id, counts documents in each run-status bucket:
+            - unstart_count  (run == "0")
+            - running_count   (run == "1")
+            - cancel_count    (run == "2")
+            - done_count      (run == "3")
+            - fail_count      (run == "4")
+
+        Returns a dict keyed by kb_id, e.g.
+            {"kb-abc": {"unstart_count": 10, "running_count": 2, ...}, ...}
+        """
+        if not kb_ids:
+            return {}
+
+        status_field_map = {
+            TaskStatus.UNSTART.value: "unstart_count",
+            TaskStatus.RUNNING.value: "running_count",
+            TaskStatus.CANCEL.value: "cancel_count",
+            TaskStatus.DONE.value: "done_count",
+            TaskStatus.FAIL.value: "fail_count",
+        }
+
+        empty_status = {v: 0 for v in status_field_map.values()}
+        result: dict[str, dict[str, int]] = {kb_id: dict(empty_status) for kb_id in kb_ids}
+
+        rows = (
+            cls.model.select(
+                cls.model.kb_id,
+                cls.model.run,
+                fn.COUNT(cls.model.id).alias("cnt"),
+            )
+            .where(cls.model.kb_id.in_(kb_ids))
+            .group_by(cls.model.kb_id, cls.model.run)
+            .dicts()
+        )
+
+        for row in rows:
+            kb_id = row["kb_id"]
+            run_val = str(row["run"])
+            field_name = status_field_map.get(run_val)
+            if field_name and kb_id in result:
+                result[kb_id][field_name] = int(row["cnt"])
+
+        return result
+
+    @classmethod
+    @DB.connection_context()
+    def count_by_kb_id(cls, kb_id, keywords, run_status, types):
+        if keywords:
+            docs = cls.model.select().where((cls.model.kb_id == kb_id), (fn.LOWER(cls.model.name).contains(keywords.lower())))
+        else:
+            docs = cls.model.select().where(cls.model.kb_id == kb_id)
+
+        if run_status:
+            docs = docs.where(cls.model.run.in_(run_status))
+        if types:
+            docs = docs.where(cls.model.type.in_(types))
+
+        count = docs.count()
+
+        return count
+
+    @classmethod
+    @DB.connection_context()
+    def get_total_size_by_kb_id(cls, kb_id, keywords="", run_status=[], types=[]):
+        query = cls.model.select(fn.COALESCE(fn.SUM(cls.model.size), 0)).where(cls.model.kb_id == kb_id)
+
+        if keywords:
+            query = query.where(fn.LOWER(cls.model.name).contains(keywords.lower()))
+        if run_status:
+            query = query.where(cls.model.run.in_(run_status))
+        if types:
+            query = query.where(cls.model.type.in_(types))
+
+        return int(query.scalar()) or 0
+
+    @classmethod
+    @DB.connection_context()
+    def get_all_doc_ids_by_kb_ids(cls, kb_ids):
+        fields = [cls.model.id, cls.model.kb_id]
+        docs = cls.model.select(*fields).where(cls.model.kb_id.in_(kb_ids))
+        docs = docs.order_by(cls.model.create_time.asc())
+        # maybe cause slow query by deep paginate, optimize later
+        offset, limit = 0, 100
+        res = []
+        while True:
+            doc_batch = docs.offset(offset).limit(limit)
+            _temp = list(doc_batch.dicts())
+            if not _temp:
+                break
+            res.extend(_temp)
+            offset += limit
+        return res
+
+    @classmethod
+    @DB.connection_context()
+    def list_doc_headers_by_kb_and_source_type(cls, kb_id, source_type, page_size=500):
+        fields = [cls.model.id, cls.model.kb_id, cls.model.source_type, cls.model.name]
+        docs = (
+            cls.model.select(*fields)
+            .where(
+                cls.model.kb_id == kb_id,
+                cls.model.source_type == source_type,
+            )
+            .order_by(cls.model.create_time.asc())
+        )
+        offset = 0
+        res = []
+        while True:
+            doc_batch = docs.offset(offset).limit(page_size)
+            _temp = list(doc_batch.dicts())
+            if not _temp:
+                break
+            res.extend(_temp)
+            offset += page_size
+        return res
+
+    @classmethod
+    @DB.connection_context()
+    def list_id_content_hash_map_by_kb_and_source_type(cls, kb_id, source_type, page_size=500):
+        """Return {doc_id: content_hash} for the connector's existing docs.
+
+        Used by the fingerprint-bypass path to decide which keys can skip a
+        re-fetch -- if the connector's listing fingerprint equals content_hash,
+        the body hasn't changed since the last sync.
+
+        Ordered by create_time so LIMIT/OFFSET pagination is stable under
+        concurrent writes; without this, page boundaries can drop or duplicate
+        rows and the resulting map would silently miss entries.
+        """
+        fields = [cls.model.id, cls.model.content_hash]
+        docs = (
+            cls.model.select(*fields)
+            .where(
+                cls.model.kb_id == kb_id,
+                cls.model.source_type == source_type,
+            )
+            .order_by(cls.model.create_time.asc())
+        )
+        offset = 0
+        result: dict[str, str] = {}
+        while True:
+            batch = list(docs.offset(offset).limit(page_size).dicts())
+            if not batch:
+                break
+            for row in batch:
+                result[row["id"]] = row.get("content_hash") or ""
+            offset += page_size
+        return result
+
+    @classmethod
+    @DB.connection_context()
+    def get_all_docs_by_creator_id(cls, creator_id):
+        fields = [cls.model.id, cls.model.kb_id, cls.model.token_num, cls.model.chunk_num, Knowledgebase.tenant_id]
+        docs = cls.model.select(*fields).join(Knowledgebase, on=(Knowledgebase.id == cls.model.kb_id)).where(cls.model.created_by == creator_id)
+        docs = docs.order_by(cls.model.create_time.asc())
+        # maybe cause slow query by deep paginate, optimize later
+        offset, limit = 0, 100
+        res = []
+        while True:
+            doc_batch = docs.offset(offset).limit(limit)
+            _temp = list(doc_batch.dicts())
+            if not _temp:
+                break
+            res.extend(_temp)
+            offset += limit
+        return res
+
+    @classmethod
+    @DB.connection_context()
+    def insert(cls, doc):
+        if not cls.save(**doc):
+            raise RuntimeError("Database error (Document)!")
+        if not KnowledgebaseService.atomic_increase_doc_num_by_id(doc["kb_id"]):
+            raise RuntimeError("Database error (Knowledgebase)!")
+        return Document(**doc)
+
+    @classmethod
+    @DB.connection_context()
+    def remove_document(cls, doc, tenant_id):
+        from api.db.services.task_service import TaskService, cancel_all_task_of
+
+        # Preserve the SQL owner until every writer has drained and every
+        # external artifact has been removed. If a worker is still active,
+        # transition to CANCEL and let the settle loop perform the verified
+        # purge; the caller can retry deletion once the barrier rows are gone.
+        try:
+            cancel_all_task_of(doc.id)
+        except Exception as e:
+            logging.error(f"Failed to cancel tasks for document {doc.id}: {e}")
+            return False
+
+        tasks = list(TaskService.query(doc_id=doc.id))
+        if any(0 <= (task.progress or 0) < 1 for task in tasks):
+            cls.update_by_id(doc.id, {"run": TaskStatus.CANCEL.value, "progress": 0})
+            logging.info("Document %s deletion is waiting for ingestion workers to settle", doc.id)
+            return False
+
+        # Record deletion before the source rows disappear so incremental
+        # structure compilation can rebuild shared semantic aggregates.
+        try:
+            from rag.svr.task_executor_refactor.dataset_structure_merger import record_doc_deletion
+
+            record_doc_deletion(tenant_id, doc.kb_id, doc.id)
+        except Exception as e:
+            logging.error("Failed to record document deletion barrier for %s: %s", doc.id, e)
+            return False
+
+        if not cls._purge_document_chunks(doc, tenant_id):
+            return False
+
+        try:
+            if doc.thumbnail and not doc.thumbnail.startswith(IMG_BASE64_PREFIX):
+                if settings.STORAGE_IMPL.obj_exist(doc.kb_id, doc.thumbnail):
+                    settings.STORAGE_IMPL.rm(doc.kb_id, doc.thumbnail)
+        except Exception as e:
+            logging.error(f"Failed to delete thumbnail for document {doc.id}: {e}")
+            return False
+
+        return bool(cls.delete_document_and_update_kb_counts(doc.id))
+
+    @classmethod
+    @DB.connection_context()
+    def delete_chunk_images(cls, doc, tenant_id):
+        image_ids = []
+        page = 0
+        page_size = 1000
+        chunk_index_name = search.index_name(tenant_id)
+        if settings.docStoreConn.index_exist(chunk_index_name, doc.kb_id):
+            while True:
+                chunks = settings.docStoreConn.search(["img_id", "display_img_id"], [], {"doc_id": doc.id}, [], OrderByExpr(), page * page_size, page_size, chunk_index_name, [doc.kb_id])
+                fields = settings.docStoreConn.get_fields(chunks, ["img_id", "display_img_id"])
+                if not fields:
+                    break
+                image_ids.extend(v.get("img_id", "") for v in fields.values() if v.get("img_id"))
+                image_ids.extend(v.get("display_img_id", "") for v in fields.values() if v.get("display_img_id"))
+                page += 1
+
+        if getattr(settings, "DOC_ENGINE_QDRANT", False):
+            # Search both per-KB and legacy tenant-wide vision collections
+            for v_index in [vision_index_name(tenant_id, doc.kb_id), vision_index_name(tenant_id)]:
+                if not settings.docStoreConn.index_exist(v_index, doc.kb_id):
+                    continue
+                page = 0
+                while True:
+                    try:
+                        vision_chunks = settings.docStoreConn.search(["img_id", "display_img_id"], [], {"doc_id": doc.id}, [], OrderByExpr(), page * page_size, page_size, v_index, [doc.kb_id])
+                        fields = settings.docStoreConn.get_fields(vision_chunks, ["img_id", "display_img_id"])
+                    except Exception as e:
+                        logging.warning(f"Failed to search vision chunks for image cleanup: {e}")
+                        break
+                    if not fields:
+                        break
+                    image_ids.extend(v.get("img_id", "") for v in fields.values() if v.get("img_id"))
+                    image_ids.extend(v.get("display_img_id", "") for v in fields.values() if v.get("display_img_id"))
+                    page += 1
+
+        cls._delete_image_objects(list(dict.fromkeys(image_ids)))
+
+    @classmethod
+    def remove_wiki_products(cls, doc, tenant_id):
+        """Reference-counted cleanup of KB-scoped wiki/artifact products
+        in the doc store when a document is deleted.
+
+        Every derived artifact row (pages, entities, relations, drafts,
+        topics, reduce/plan aggregates) carries a ``source_doc_ids`` list
+        of the documents that contributed to it. On delete we detach
+        ``doc.id`` from that list and drop the row only when this document
+        was its sole contributor — a product shared by other docs
+        survives. ``wiki_map_extract`` resume rows are 1:1 with a
+        document and are removed directly by ``doc_id``.
+
+        The compile_kwd set is pulled from the wiki generator so new
+        artifact row types are covered automatically (single source of
+        truth). Deletion is not a hot path, so the module import cost is
+        acceptable here.
+        """
+        from rag.svr.task_executor_refactor.dataset_wiki_generator import (
+            WIKI_MAP_COMPILE_KWD,
+            WIKI_DERIVED_COMPILE_KWDS,
+        )
+
+        index = search.index_name(tenant_id)
+        if not settings.docStoreConn.index_exist(index, doc.kb_id):
+            return
+
+        # 1. Per-doc MAP resume rows are keyed by the real doc_id.
+        settings.docStoreConn.delete(
+            {"compile_kwd": [WIKI_MAP_COMPILE_KWD], "doc_id": doc.id},
+            index,
+            doc.kb_id,
+        )
+
+        # 2. Derived KB-scoped rows: reference-counted via source_doc_ids.
+        # Read every row this doc contributed to, partitioning into rows it
+        # solely owned (delete by id) vs. rows shared with other docs
+        # (detach this doc). Reading first — rather than a blanket
+        # ``must_not exists`` sweep — avoids deleting rows that legitimately
+        # carry no source_doc_ids.
+        derived_kwds = list(WIKI_DERIVED_COMPILE_KWDS)
+        select_fields = ["id", "source_doc_ids"]
+        sole_owner_ids: list[str] = []
+        shared_seen = False
+        offset = 0
+        page_size = 1000
+        while True:
+            res = settings.docStoreConn.search(
+                select_fields,
+                [],
+                {"compile_kwd": derived_kwds, "source_doc_ids": [doc.id]},
+                [],
+                OrderByExpr(),
+                offset,
+                page_size,
+                index,
+                [doc.kb_id],
+            )
+            field_map = settings.docStoreConn.get_fields(res, select_fields) or {}
+            if not field_map:
+                break
+            for row_id, row in field_map.items():
+                raw = row.get("source_doc_ids")
+                if isinstance(raw, str):
+                    owners = [raw] if raw else []
+                elif isinstance(raw, list):
+                    owners = [d for d in raw if isinstance(d, str) and d]
+                else:
+                    owners = []
+                if any(d != doc.id for d in owners):
+                    shared_seen = True
+                else:
+                    sole_owner_ids.append(row_id)
+            if len(field_map) < page_size:
+                break
+            offset += page_size
+
+        # Drop rows this document solely owned (delete by id in batches).
+        for i in range(0, len(sole_owner_ids), page_size):
+            settings.docStoreConn.delete(
+                {"id": sole_owner_ids[i : i + page_size]},
+                index,
+                doc.kb_id,
+            )
+
+        # Detach this document from rows still owned by others. The filter
+        # guarantees source_doc_ids contains doc.id, so the store's
+        # list-remove is safe; any sole-owner rows already deleted above are
+        # simply not matched.
+        if shared_seen:
+            settings.docStoreConn.update(
+                {"compile_kwd": derived_kwds, "source_doc_ids": doc.id},
+                {"remove": {"source_doc_ids": doc.id}},
+                index,
+                doc.kb_id,
+            )
+
+        # 3. Clean up doc_page_source tracking rows (new incremental design).
+        try:
+            doc_page_kwd = "wiki_doc_page_source"
+            res = settings.docStoreConn.search(
+                ["id"],
+                [],
+                {"compile_kwd": [doc_page_kwd], "doc_id": [doc.id]},
+                [],
+                OrderByExpr(),
+                0,
+                10,
+                index,
+                doc.kb_id,
+            )
+            if settings.docStoreConn.get_fields(res, ["id"]):
+                settings.docStoreConn.delete(
+                    {"compile_kwd": [doc_page_kwd], "doc_id": [doc.id]},
+                    index,
+                    doc.kb_id,
+                )
+        except Exception:
+            logging.exception(
+                "DocumentService.remove_wiki_products: doc_page_source cleanup failed for doc %s",
+                doc.id,
+            )
+
+    @classmethod
+    def detach_document_qdrant_ownership(cls, doc, tenant_id):
+        """Remove a document identity from every derived row in the main index.
+
+        Rows solely owned by the document are deleted. Shared rows retain the
+        remaining owners. This is deliberately field-generic because wiki,
+        structure, navigation, GraphRAG, and visual-graph use different
+        provenance keys.
+        """
+        from rag.advanced_rag.knowlege_compile.dataset_nav import remove_dataset_nav_doc_sync
+
+        remove_dataset_nav_doc_sync(tenant_id, doc.kb_id, doc.id)
+        index = search.index_name(tenant_id)
+        if not settings.docStoreConn.index_exist(index, doc.kb_id):
+            return True
+
+        for owner_field in ("source_doc_ids", "source_id", "doc_ids_kwd"):
+            rows = []
+            offset = 0
+            page_size = 1000
+            while True:
+                result = settings.docStoreConn.search(
+                    ["id", owner_field],
+                    [],
+                    {"kb_id": doc.kb_id, owner_field: [doc.id]},
+                    [],
+                    OrderByExpr(),
+                    offset,
+                    page_size,
+                    index,
+                    [doc.kb_id],
+                )
+                fields = settings.docStoreConn.get_fields(result, ["id", owner_field]) or {}
+                batch = list(fields.values())
+                rows.extend(batch)
+                if len(batch) < page_size:
+                    break
+                offset += page_size
+
+            for row in rows:
+                row_id = row.get("id")
+                raw_owners = row.get(owner_field)
+                owners = raw_owners if isinstance(raw_owners, list) else [raw_owners]
+                remaining = [owner for owner in owners if owner and owner != doc.id]
+                if remaining:
+                    if settings.docStoreConn.update(
+                        {"id": [row_id]},
+                        {owner_field: remaining},
+                        index,
+                        doc.kb_id,
+                    ) is False:
+                        raise RuntimeError(
+                            f"Failed to detach {doc.id} from {owner_field} on {row_id}"
+                        )
+                else:
+                    settings.docStoreConn.delete({"id": [row_id]}, index, doc.kb_id)
+
+            verification = settings.docStoreConn.search(
+                ["id"],
+                [],
+                {"kb_id": doc.kb_id, owner_field: [doc.id]},
+                [],
+                OrderByExpr(),
+                0,
+                1,
+                index,
+                [doc.kb_id],
+            )
+            if settings.docStoreConn.get_fields(verification, ["id"]):
+                raise RuntimeError(
+                    f"Derived Qdrant ownership cleanup left {owner_field}={doc.id}"
+                )
+        return True
+
+    @classmethod
+    @DB.connection_context()
+    def get_newly_uploaded(cls):
+        fields = [
+            cls.model.id,
+            cls.model.kb_id,
+            cls.model.parser_id,
+            cls.model.parser_config,
+            cls.model.name,
+            cls.model.type,
+            cls.model.location,
+            cls.model.size,
+            Knowledgebase.tenant_id,
+            Tenant.embd_id,
+            Tenant.img2txt_id,
+            Tenant.asr_id,
+            cls.model.update_time,
+        ]
+        docs = (
+            cls.model.select(*fields)
+            .join(Knowledgebase, on=(cls.model.kb_id == Knowledgebase.id))
+            .join(Tenant, on=(Knowledgebase.tenant_id == Tenant.id))
+            .where(
+                cls.model.status == StatusEnum.VALID.value,
+                ~(cls.model.type == FileType.VIRTUAL.value),
+                cls.model.progress == 0,
+                cls.model.update_time >= current_timestamp() - 1000 * 600,
+                cls.model.run == TaskStatus.RUNNING.value,
+            )
+            .order_by(cls.model.update_time.asc())
+        )
+        return list(docs.dicts())
+
+    @classmethod
+    @DB.connection_context()
+    def get_unfinished_docs(cls):
+        return cls._unfinished_docs_query()
+
+    @classmethod
+    def _unfinished_docs_query(cls):
+        # The query body lives here, undecorated, so the settle-set filter can be exercised
+        # directly against an in-memory DB without opening the production connection.
+        # kb_id: the settle loop's batch-tail visual-graph auto-queue reads d["kb_id"]; without it
+        # every settle raised KeyError (caught, "non-fatal") and the auto-build never fired.
+        fields = [cls.model.id, cls.model.kb_id, cls.model.process_begin_at, cls.model.parser_config, cls.model.progress_msg, cls.model.run, cls.model.parser_id]
+        unfinished_task_query = Task.select(Task.doc_id).where((Task.progress >= 0) & (Task.progress < 1))
+        # Failed documents retain task rows until the cross-store purge has
+        # succeeded. Include even the one-page/all-failed case so a transient
+        # Qdrant cleanup error is retried instead of becoming permanent state.
+        docs_with_cleanup_tasks = Task.select(Task.doc_id).distinct()
+
+        docs = cls.model.select(*fields).where(
+            cls.model.status == StatusEnum.VALID.value,
+            ~(cls.model.type == FileType.VIRTUAL.value),
+            (
+                ((cls.model.progress < 1) & (cls.model.progress > 0))
+                | (cls.model.id.in_(unfinished_task_query))
+                # Re-sync ANY not-yet-DONE doc that still holds task rows, regardless of its
+                # (possibly stale) run label. A doc whose ingestion tasks all settled to -1 via the
+                # cancel-drop path (task_executor: task row -> -1 written directly, bypassing
+                # TaskService.update_progress's doc-FAIL propagation) never gets run=FAIL, so it
+                # would otherwise escape this set the instant its last task leaves [0,1) and stay
+                # stranded at run=RUNNING/progress<1 with orphan chunks. _sync_progress is the
+                # drain barrier that stamps FAIL and purges; it must keep seeing such a doc until
+                # the purge deletes its task rows. DONE docs (progress==1) are excluded.
+                | ((cls.model.progress < 1) & (cls.model.id.in_(docs_with_cleanup_tasks)))
+                | ((cls.model.run == TaskStatus.CANCEL.value) & (cls.model.id.in_(docs_with_cleanup_tasks)))
+            ),
+        )  # including GraphRAG/RAPTOR/Mindmap; re-sync failed docs
+        return list(docs.dicts())
+
+    @classmethod
+    @DB.connection_context()
+    def increment_chunk_num(cls, doc_id, kb_id, token_num, chunk_num, duration):
+        """Atomically add chunk/token counters on the document and its knowledge base."""
+        with DB.atomic():
+            num = (
+                cls.model.update(
+                    token_num=cls.model.token_num + token_num,
+                    chunk_num=cls.model.chunk_num + chunk_num,
+                    process_duration=cls.model.process_duration + duration,
+                )
+                .where((cls.model.id == doc_id) & (cls.model.kb_id == kb_id))
+                .execute()
+            )
+            if num == 0:
+                logging.error(
+                    "increment_chunk_num: no document matched doc_id=%s kb_id=%s token_num=%s chunk_num=%s duration=%s",
+                    doc_id,
+                    kb_id,
+                    token_num,
+                    chunk_num,
+                    duration,
+                )
+                raise LookupError("Document not found which is supposed to be there")
+            num = (
+                Knowledgebase.update(
+                    token_num=Knowledgebase.token_num + token_num,
+                    chunk_num=Knowledgebase.chunk_num + chunk_num,
+                )
+                .where(Knowledgebase.id == kb_id)
+                .execute()
+            )
+            if num == 0:
+                logging.error(
+                    "increment_chunk_num: no knowledgebase matched kb_id=%s for doc_id=%s token_num=%s chunk_num=%s duration=%s",
+                    kb_id,
+                    doc_id,
+                    token_num,
+                    chunk_num,
+                    duration,
+                )
+                raise LookupError("Knowledgebase not found which is supposed to be there")
+        return num
+
+    @classmethod
+    @DB.connection_context()
+    def decrement_chunk_num(cls, doc_id, kb_id, token_num, chunk_num, duration):
+        """Atomically subtract chunk/token counters on the document and its knowledge base."""
+        with DB.atomic():
+            num = (
+                cls.model.update(
+                    token_num=cls.model.token_num - token_num,
+                    chunk_num=cls.model.chunk_num - chunk_num,
+                    process_duration=cls.model.process_duration + duration,
+                )
+                .where((cls.model.id == doc_id) & (cls.model.kb_id == kb_id))
+                .execute()
+            )
+            if num == 0:
+                raise LookupError("Document not found which is supposed to be there")
+            num = (
+                Knowledgebase.update(
+                    token_num=Knowledgebase.token_num - token_num,
+                    chunk_num=Knowledgebase.chunk_num - chunk_num,
+                )
+                .where(Knowledgebase.id == kb_id)
+                .execute()
+            )
+            if num == 0:
+                logging.error(
+                    "decrement_chunk_num: no knowledgebase matched kb_id=%s for doc_id=%s token_num=%s chunk_num=%s duration=%s",
+                    kb_id,
+                    doc_id,
+                    token_num,
+                    chunk_num,
+                    duration,
+                )
+                raise LookupError("Knowledgebase not found which is supposed to be there")
+        return num
+
+    @classmethod
+    @retry_deadlock_operation()
+    @DB.connection_context()
+    def delete_document_and_update_kb_counts(cls, doc_id) -> bool:
+        """Atomically delete the document row and update KB counters.
+
+        Returns True if the document was deleted by this call, False if it was
+        already deleted by a concurrent request (idempotent).
+        """
+        with DB.atomic():
+            doc = (
+                cls.model.select(
+                    cls.model.id,
+                    cls.model.kb_id,
+                    cls.model.token_num,
+                    cls.model.chunk_num,
+                )
+                .where(cls.model.id == doc_id)
+                .for_update()
+                .get_or_none()
+            )
+            if doc is None:
+                return False
+            deleted = cls.model.delete().where(cls.model.id == doc_id).execute()
+            if not deleted:
+                return False
+            Knowledgebase.update(
+                token_num=Knowledgebase.token_num - doc.token_num,
+                chunk_num=Knowledgebase.chunk_num - doc.chunk_num,
+                doc_num=Knowledgebase.doc_num - 1,
+            ).where(Knowledgebase.id == doc.kb_id).execute()
+        return True
+
+    @classmethod
+    @DB.connection_context()
+    def clear_chunk_num(cls, doc_id):
+        """Deprecated: use delete_document_and_update_kb_counts instead."""
+        doc = cls.model.get_by_id(doc_id)
+        assert doc, "Can't find document in database."
+
+        num = (
+            Knowledgebase.update(token_num=Knowledgebase.token_num - doc.token_num, chunk_num=Knowledgebase.chunk_num - doc.chunk_num, doc_num=Knowledgebase.doc_num - 1)
+            .where(Knowledgebase.id == doc.kb_id)
+            .execute()
+        )
+        return num
+
+    @classmethod
+    @DB.connection_context()
+    def clear_chunk_num_when_rerun(cls, doc_id):
+        doc = cls.model.get_by_id(doc_id)
+        assert doc, "Can't find document in database."
+
+        num = (
+            Knowledgebase.update(
+                token_num=Knowledgebase.token_num - doc.token_num,
+                chunk_num=Knowledgebase.chunk_num - doc.chunk_num,
+            )
+            .where(Knowledgebase.id == doc.kb_id)
+            .execute()
+        )
+        return num
+
+    @classmethod
+    @DB.connection_context()
+    def get_tenant_id(cls, doc_id):
+        docs = cls.model.select(Knowledgebase.tenant_id).join(Knowledgebase, on=(Knowledgebase.id == cls.model.kb_id)).where(cls.model.id == doc_id, Knowledgebase.status == StatusEnum.VALID.value)
+        docs = docs.dicts()
+        if not docs:
+            return None
+        return docs[0]["tenant_id"]
+
+    @classmethod
+    @DB.connection_context()
+    def get_knowledgebase_id(cls, doc_id):
+        docs = cls.model.select(cls.model.kb_id).where(cls.model.id == doc_id)
+        docs = docs.dicts()
+        if not docs:
+            return None
+        return docs[0]["kb_id"]
+
+    @classmethod
+    @DB.connection_context()
+    def get_tenant_id_by_name(cls, name):
+        docs = cls.model.select(Knowledgebase.tenant_id).join(Knowledgebase, on=(Knowledgebase.id == cls.model.kb_id)).where(cls.model.name == name, Knowledgebase.status == StatusEnum.VALID.value)
+        docs = docs.dicts()
+        if not docs:
+            return None
+        return docs[0]["tenant_id"]
+
+    @classmethod
+    @DB.connection_context()
+    def accessible(cls, doc_id, user_id):
+        e, doc = cls.get_by_id(doc_id)
+        if not e:
+            return False
+        return KnowledgebaseService.accessible(doc.kb_id, user_id)
+
+    @classmethod
+    @DB.connection_context()
+    def accessible4deletion(cls, doc_id, user_id):
+        docs = (
+            cls.model.select(cls.model.id)
+            .join(Knowledgebase, on=(Knowledgebase.id == cls.model.kb_id))
+            .join(UserTenant, on=((UserTenant.tenant_id == Knowledgebase.created_by) & (UserTenant.user_id == user_id)))
+            .where(cls.model.id == doc_id, UserTenant.status == StatusEnum.VALID.value, ((UserTenant.role == UserTenantRole.NORMAL) | (UserTenant.role == UserTenantRole.OWNER)))
+            .paginate(0, 1)
+        )
+        docs = docs.dicts()
+        if not docs:
+            return False
+        return True
+
+    @classmethod
+    @DB.connection_context()
+    def get_embd_id(cls, doc_id):
+        docs = cls.model.select(Knowledgebase.embd_id).join(Knowledgebase, on=(Knowledgebase.id == cls.model.kb_id)).where(cls.model.id == doc_id, Knowledgebase.status == StatusEnum.VALID.value)
+        docs = docs.dicts()
+        if not docs:
+            return None
+        return docs[0]["embd_id"]
+
+    @classmethod
+    @DB.connection_context()
+    def get_tenant_embd_id(cls, doc_id):
+        docs = (
+            cls.model.select(Knowledgebase.tenant_embd_id).join(Knowledgebase, on=(Knowledgebase.id == cls.model.kb_id)).where(cls.model.id == doc_id, Knowledgebase.status == StatusEnum.VALID.value)
+        )
+        docs = docs.dicts()
+        if not docs:
+            return None
+        return docs[0]["tenant_embd_id"]
+
+    @classmethod
+    @DB.connection_context()
+    def get_chunking_config(cls, doc_id):
+        configs = (
+            cls.model.select(
+                cls.model.id,
+                cls.model.kb_id,
+                cls.model.parser_id,
+                cls.model.parser_config,
+                cls.model.size,
+                cls.model.content_hash,
+                Knowledgebase.language,
+                Knowledgebase.embd_id,
+                Tenant.id.alias("tenant_id"),
+                Tenant.img2txt_id,
+                Tenant.asr_id,
+                Tenant.llm_id,
+            )
+            .join(Knowledgebase, on=(cls.model.kb_id == Knowledgebase.id))
+            .join(Tenant, on=(Knowledgebase.tenant_id == Tenant.id))
+            .where(cls.model.id == doc_id)
+        )
+        configs = configs.dicts()
+        if not configs:
+            return None
+        return configs[0]
+
+    @classmethod
+    @DB.connection_context()
+    def get_doc_id_by_doc_name(cls, doc_name):
+        fields = [cls.model.id]
+        doc_id = cls.model.select(*fields).where(cls.model.name == doc_name)
+        doc_id = doc_id.dicts()
+        if not doc_id:
+            return None
+        return doc_id[0]["id"]
+
+    @classmethod
+    @DB.connection_context()
+    def get_doc_ids_by_doc_names(cls, doc_names):
+        if not doc_names:
+            return []
+
+        query = cls.model.select(cls.model.id).where(cls.model.name.in_(doc_names))
+        return list(query.scalars().iterator())
+
+    @classmethod
+    @DB.connection_context()
+    def get_thumbnails(cls, docids):
+        fields = [cls.model.id, cls.model.kb_id, cls.model.thumbnail]
+        return list(cls.model.select(*fields).where(cls.model.id.in_(docids)).dicts())
+
+    @classmethod
+    @DB.connection_context()
+    def update_parser_config(cls, id, config):
+        if not config:
+            return
+        e, d = cls.get_by_id(id)
+        if not e:
+            raise LookupError(f"Document({id}) not found.")
+
+        def dfs_update(old, new):
+            for k, v in new.items():
+                if k not in old:
+                    old[k] = v
+                    continue
+                if isinstance(v, dict) and isinstance(old[k], dict):
+                    dfs_update(old[k], v)
+                else:
+                    old[k] = v
+
+        dfs_update(d.parser_config, config)
+        if not config.get("raptor") and d.parser_config.get("raptor"):
+            del d.parser_config["raptor"]
+        cls.update_by_id(id, {"parser_config": d.parser_config})
+
+    @classmethod
+    @DB.connection_context()
+    def get_doc_count(cls, tenant_id):
+        docs = cls.model.select(cls.model.id).join(Knowledgebase, on=(Knowledgebase.id == cls.model.kb_id)).where(Knowledgebase.tenant_id == tenant_id)
+        return len(docs)
+
+    @classmethod
+    @DB.connection_context()
+    def begin2parse(cls, doc_id, keep_progress=False):
+        info = {
+            "progress_msg": "Task is queued...",
+            "process_begin_at": get_format_time(),
+        }
+        if not keep_progress:
+            info["progress"] = random.random() * 1 / 100.0
+            info["run"] = TaskStatus.RUNNING.value
+            # keep the doc in DONE state when keep_progress=True for GraphRAG, RAPTOR and Mindmap tasks
+            # Reparse stamps artifact-enrichment stale (RFC §4, slice 3b-2): a real
+            # parse start (queue_tasks / queue_dataflow / connector / SDK) clears
+            # the stored analysis version so the settle loop re-queues enrichment
+            # on the freshly parsed content. keep_progress=True (raptor/graph/
+            # mindmap) is NOT a reparse and must leave the version intact.
+            info["artifact_enrichment_version"] = ""
+
+        cls.model.update(info).where((cls.model.id == doc_id) & ((cls.model.run.is_null(True)) | (cls.model.run != TaskStatus.CANCEL.value))).execute()
+
+    @staticmethod
+    def _is_vision_enabled_for_doc(doc, kb) -> bool:
+        """Effective vision-enable for a document (thin wrapper over the vision
+        SSoT). Gates the vision-only all-or-nothing failure purge below."""
+        return is_vision_enabled_for_doc(
+            getattr(doc, "parser_config", None),
+            getattr(kb, "parser_config", None),
+        )
+
+    @classmethod
+    def _purge_document_chunks(cls, doc, tenant_id):
+        """Wipe every indexed artifact for a document by doc_id: images,
+        text chunks, vision points, and document metadata. Used for
+        doc-level all-or-nothing when standard ingestion ends in FAIL.
+        A per-task failure cleanup cannot achieve this: a PDF is split into
+        many page-tasks, so a mid-document failure leaves chunks from the
+        page-tasks that ran after the failing one, plus dangling image/region
+        references. Each step logs and continues; the doc is failed regardless."""
+        cleanup_ok = True
+        try:
+            cls.detach_document_qdrant_ownership(doc, tenant_id)
+        except Exception as e:
+            cleanup_ok = False
+            logging.warning(f"Failed-doc cleanup: derived Qdrant ownership for {doc.id}: {e}")
+        try:
+            cls.delete_chunk_images(doc, tenant_id)
+        except Exception as e:
+            cleanup_ok = False
+            logging.warning(f"Failed-doc cleanup: images for {doc.id}: {e}")
+        try:
+            settings.docStoreConn.delete({"doc_id": doc.id}, search.index_name(tenant_id), doc.kb_id)
+        except Exception as e:
+            cleanup_ok = False
+            logging.warning(f"Failed-doc cleanup: text chunks for {doc.id}: {e}")
+        try:
+            cls.delete_vision_points_by_doc_id(doc.id, tenant_id, doc.kb_id, raise_on_error=True)
+        except Exception as e:
+            cleanup_ok = False
+            logging.warning(f"Failed-doc cleanup: vision points for {doc.id}: {e}")
+        try:
+            if DocMetadataService.delete_document_metadata(doc.id, doc.kb_id, tenant_id) is False:
+                cleanup_ok = False
+                logging.warning(f"Failed-doc cleanup: metadata for {doc.id} was not deleted")
+        except Exception as e:
+            cleanup_ok = False
+            logging.warning(f"Failed-doc cleanup: metadata for {doc.id}: {e}")
+        # Reuse invalidation: an index wipe MUST also drop the doc's task rows.
+        # reuse_prev_task_chunks trusts any prev row with progress==1.0 without
+        # checking the index, so a re-run after this purge would otherwise
+        # "resume" into a DONE doc whose index only holds the re-executed pages
+        # (observed live 2026-07-02). Same rule as cleanup_partial_document_index.
+        if cleanup_ok:
+            try:
+                from api.db.services.task_service import TaskService
+                TaskService.filter_delete([Task.doc_id == doc.id])
+            except Exception as e:
+                cleanup_ok = False
+                logging.warning(f"Failed-doc cleanup: task rows for {doc.id}: {e}")
+        return cleanup_ok
+
+    # document.progress_msg is a MySQL TEXT column (65,535 bytes). The
+    # aggregated per-task messages of a large vision doc exceed that (a
+    # 490-page book produced >64KB), and MySQL silently keeps the HEAD — so
+    # the NEWEST progress lines vanish from the GUI (observed 2026-07-02:
+    # log "truncated after page 277"). Keep the tail (latest status) and say
+    # so explicitly instead of letting the DB cut silently.
+    _PROGRESS_MSG_MAX_CHARS = 60000
+
+    @classmethod
+    def _cap_progress_msg(cls, msg: str) -> str:
+        if len(msg) <= cls._PROGRESS_MSG_MAX_CHARS:
+            return msg
+        tail = msg[-cls._PROGRESS_MSG_MAX_CHARS:]
+        cut = tail.find("\n")
+        if 0 <= cut < len(tail) - 1:
+            tail = tail[cut + 1:]
+        return "[...older progress lines trimmed (message exceeded the 64KB display column)...]\n" + tail
+
+    @classmethod
+    @DB.connection_context()
+    def update_progress(cls):
+        docs = cls.get_unfinished_docs()
+
+        cls._sync_progress(docs)
+        # A settled-DONE doc whose enrichment FAILED is not in get_unfinished_docs, so re-fire the
+        # enrichment queue for it here (review A / finding 1). Never raises.
+        cls._resweep_artifact_enrichment()
+
+    @classmethod
+    @DB.connection_context()
+    def update_progress_immediately(cls, docs: list[dict]):
+        if not docs:
+            return
+
+        cls._sync_progress(docs)
+
+    @classmethod
+    @DB.connection_context()
+    def _sync_progress(cls, docs: list[dict]):
+        from api.db.services.task_service import TaskService, is_document_ingestion_task
+
+        for d in docs:
+            try:
+                tsks = TaskService.query(doc_id=d["id"], order_by=Task.create_time)
+                if not tsks:
+                    continue
+                # Additive tier1 artifact-enrichment tasks must never drag the
+                # document's parse/settle state: exclude them from finished/bad/
+                # prg and the divisor so an in-flight or failed enrichment cannot
+                # flip a DONE doc to RUNNING, FAIL a parsed doc, or divide by zero
+                # on a backfill-only doc. Enrichment status is tracked separately.
+                # (No such rows exist in production until slice 2 wires queueing,
+                # so this is a no-op there; it is exercised by injected-row tests.)
+                settle_tsks = [t for t in tsks if (t.task_type or "").lower() != ARTIFACT_ENRICHMENT_TASK_TYPE]
+                if not settle_tsks:
+                    continue
+                msg = []
+                prg = 0
+                finished = True
+                bad = 0
+                e, doc = DocumentService.get_by_id(d["id"])
+                status = doc.run  # TaskStatus.RUNNING.value
+                cancelled = status == TaskStatus.CANCEL.value
+                doc_progress = doc.progress if doc and doc.progress else 0.0
+                special_task_running = False
+                priority = 0
+                has_ingestion_task = False
+                # Count this document's own not-yet-started tasks per priority so
+                # they can be excluded from the "tasks ahead in the queue" figure
+                # for the matching priority queue.
+                own_queued_by_priority = {}
+                for t in settle_tsks:
+                    task_type = (t.task_type or "").lower()
+                    has_ingestion_task = has_ingestion_task or is_document_ingestion_task(t.task_type)
+                    if task_type in PIPELINE_SPECIAL_PROGRESS_FREEZE_TASK_TYPES:
+                        special_task_running = True
+                    if 0 <= t.progress < 1:
+                        finished = False
+                    if t.progress == -1:
+                        bad += 1
+                    if (t.progress or 0) == 0:
+                        own_queued_by_priority[t.priority] = own_queued_by_priority.get(t.priority, 0) + 1
+                    prg += t.progress if t.progress >= 0 else 0
+                    if (t.progress_msg or "").strip():
+                        msg.append(t.progress_msg)
+                    priority = max(priority, t.priority)
+                prg /= len(settle_tsks)
+                purged_failed_doc = False
+                if finished and (bad or cancelled):
+                    prg = 0 if cancelled else -1
+                    status = TaskStatus.CANCEL.value if cancelled else TaskStatus.FAIL.value
+                    # Doc-level all-or-nothing for every standard ingestion: when a document
+                    # ends FAIL, wipe every artifact by doc_id. A per-task
+                    # cleanup can't achieve this — a PDF is many page-tasks, so a
+                    # mid-document failure leaves later pages' chunks plus a stale
+                    # chunk_num. "finished" means every task has settled, so this
+                    # is the retry-safe boundary (no re-insertion can follow).
+                    # Do not gate on chunk_num: a batch can commit Qdrant rows
+                    # before the SQL counters are incremented. Keep task rows
+                    # until every store deletion succeeds so this settle loop
+                    # can retry a transient cleanup failure.
+                    #
+                    # B3 (artifact-enrichment slice 3a): do NOT wipe a parsed
+                    # doc when the CANCEL is only stopping additive enrichment.
+                    # `settle_tsks` already excludes artifact_enrichment rows, so
+                    # `bad`/`finished` are parse+raptor only; `cancelled` is
+                    # doc-level. Skip the purge iff the doc was cancelled while
+                    # every INGESTION task had already completed AND an
+                    # artifact_enrichment row exists (that row is in `tsks`, not
+                    # `settle_tsks`). Parse FAIL (`bad`) and cancel-mid-parse
+                    # (some ingestion task not complete) still purge. 3b invariant:
+                    # enrichment is only queued after parse is DONE, so no
+                    # enrichment row coexists with an in-flight parse.
+                    ingestion_settle_tsks = [t for t in settle_tsks if is_document_ingestion_task(t.task_type)]
+                    all_ingestion_complete = bool(ingestion_settle_tsks) and all((t.progress or 0) >= 1 for t in ingestion_settle_tsks)
+                    enrichment_row_exists = len(tsks) != len(settle_tsks)
+                    cancel_of_enrichment_only = cancelled and all_ingestion_complete and enrichment_row_exists
+                    if has_ingestion_task and not cancel_of_enrichment_only:
+                        try:
+                            ok_kb, kb = KnowledgebaseService.get_by_id(doc.kb_id)
+                            if ok_kb:
+                                purged_failed_doc = cls._purge_document_chunks(doc, kb.tenant_id)
+                        except Exception as e:
+                            logging.exception(f"Doc-level failure cleanup error for {doc.id}: {e}")
+                elif finished:
+                    prg = 1
+                    status = TaskStatus.DONE.value
+                elif not finished:
+                    # CANCEL is the durable drain barrier. Do not temporarily
+                    # publish RUNNING while sibling page workers are settling:
+                    # that can make a cancelled document reusable or allow a
+                    # second parse request before the final purge.
+                    status = TaskStatus.CANCEL.value if cancelled else TaskStatus.RUNNING.value
+
+                # only for special task and parsed docs and unfinished
+                freeze_progress = special_task_running and doc_progress >= 1 and not finished
+                msg = "\n".join(sorted(msg))
+                begin_at = d.get("process_begin_at")
+                if not begin_at:
+                    begin_at = datetime.now()
+                    # fallback
+                    cls.update_by_id(d["id"], {"process_begin_at": begin_at})
+
+                info = {"process_duration": max(datetime.timestamp(datetime.now()) - begin_at.timestamp(), 0), "run": status}
+                if purged_failed_doc:
+                    # Chunks were wiped — don't leave a stale visible count.
+                    info["chunk_num"] = 0
+                    info["token_num"] = 0
+                if prg != 0 and not freeze_progress:
+                    info["progress"] = prg
+                if msg:
+                    info["progress_msg"] = cls._cap_progress_msg(msg)
+                    if msg.endswith("created task graphrag") or msg.endswith("created task raptor") or msg.endswith("created task mindmap"):
+                        # Exclude this document's own queued tasks in the same
+                        # priority queue: they are not "ahead" of itself, they
+                        # ARE the work being waited on.
+                        queue_ahead = max(0, get_queue_length(priority) - own_queued_by_priority.get(priority, 0))
+                        info["progress_msg"] += "\n%d tasks are ahead in the queue..." % queue_ahead
+                else:
+                    queue_ahead = max(0, get_queue_length(priority) - own_queued_by_priority.get(priority, 0))
+                    info["progress_msg"] = "%d tasks are ahead in the queue..." % queue_ahead
+                info["update_time"] = current_timestamp()
+                info["update_date"] = get_format_time()
+                update_condition = cls.model.id == d["id"]
+                if cancelled:
+                    update_condition &= cls.model.run == TaskStatus.CANCEL.value
+                else:
+                    update_condition &= (cls.model.run.is_null(True)) | (cls.model.run != TaskStatus.CANCEL.value)
+                cls.model.update(info).where(update_condition).execute()
+                if finished and not bad and not cancelled:
+                    # Batch-tail visual-graph auto-run (opt-in per KB). Fully
+                    # exception-proofed: this settle loop is a hot invariant
+                    # path and must never break on an optional feature.
+                    cls._maybe_queue_visual_graph(d)
+                    # Per-document tier1 artifact-group enrichment (opt-in per
+                    # KB/doc, off by default). `finished` here is over settle_tsks
+                    # (parse+raptor, enrichment excluded), so this is exactly the
+                    # settle-to-DONE moment. Idempotent via the version +
+                    # in-flight skip-queue guards inside the helper.
+                    cls._maybe_queue_artifact_enrichment(d, doc)
+            except Exception as e:
+                if str(e).find("'0'") < 0:
+                    logging.exception("fetch task exception")
+
+    @classmethod
+    def _maybe_queue_visual_graph(cls, doc_row: dict):
+        """Auto-queue a visual-graph build at the tail of an ingestion batch.
+
+        Fires only when (a) the KB opted in via
+        ``parser_config.visual_graph_enabled``, (b) this doc is the batch's
+        last finisher (no sibling doc still RUNNING), and (c) no build task is
+        already in flight. Rebuilds are idempotent, so the benign race (two
+        finishers passing (b) together) costs a duplicate build, never
+        corruption. Never raises: an optional feature must not break the
+        settle loop.
+        """
+        try:
+            ok_kb, kb = KnowledgebaseService.get_by_id(doc_row["kb_id"])
+            if not ok_kb or not ((kb.parser_config or {}).get("visual_graph_enabled") or False):
+                return
+            running = (
+                cls.model.select(cls.model.id)
+                .where(
+                    (cls.model.kb_id == kb.id)
+                    & (cls.model.run == TaskStatus.RUNNING.value)
+                    & (cls.model.id != doc_row["id"])
+                )
+                .count()
+            )
+            if running:
+                return
+            from api.db.services.task_service import GRAPH_RAPTOR_FAKE_DOC_ID, TaskService
+
+            existing = getattr(kb, "visual_graph_task_id", None)
+            if existing:
+                ok_task, task = TaskService.get_by_id(existing)
+                if ok_task and task and task.progress not in (-1, 1):
+                    return
+            # `doc_ids` is not what the build reads — the visual graph is
+            # KB-scoped — but the executor needs one REAL document id to join
+            # through to the tenant. Queued without it, the task row is looked
+            # up by the sentinel doc id, resolves to nothing, and the build
+            # dies at startup as "collect task ... is unknown".
+            task_id = queue_raptor_o_graphrag_tasks(
+                sample_doc=doc_row, ty="visual_graph", priority=0, fake_doc_id=GRAPH_RAPTOR_FAKE_DOC_ID, doc_ids=[doc_row["id"]]
+            )
+            KnowledgebaseService.update_by_id(kb.id, {"visual_graph_task_id": task_id})
+            logging.info("visual_graph: auto-queued build %s for KB %s (batch tail)", task_id, kb.id)
+        except Exception:
+            logging.exception("visual_graph auto-queue failed (non-fatal)")
+
+    @classmethod
+    def _maybe_queue_artifact_enrichment(cls, doc_row: dict, doc):
+        """Queue a PER-DOCUMENT tier1 artifact-group enrichment task at the moment
+        a document settles DONE (RFC §4, slice 3b-2). Off by default.
+
+        Unlike ``_maybe_queue_visual_graph`` this is NOT KB fan-out: it queues one
+        task onto the ``common`` stream with the REAL doc_id (so ``get_task``'s
+        JOIN hydrates parser_config / kb_parser_config / tenant_id / language),
+        never via ``queue_raptor_o_graphrag_tasks`` / a typed stream, and never
+        seeds the chunking counter (the row has a task_type) or writes
+        ``doc.run`` / ``doc.progress`` (the settle loop excludes enrichment rows,
+        so the doc stays DONE). Never raises: an optional feature must not break
+        the settle loop.
+
+        Two skip-queue guards keep the unbounded settle poll from re-queueing
+        (RFC §4 H2): the stored ``artifact_enrichment_version`` equalling the
+        current analysis version (post-success no-op), and a live enrichment task
+        for this doc whose progress is not terminal (-1 / 1) already in flight.
+        """
+        try:
+            from api.db.services.task_service import TaskService
+
+            ok_kb, kb = KnowledgebaseService.get_by_id(doc.kb_id)
+            if not ok_kb:
+                return
+            # Gate: RAW doc + KB configs (never the merged effective-vision dict,
+            # which would let the KB clobber a doc-level opt-out).
+            if not is_artifact_enrichment_enabled_for_doc(getattr(doc, "parser_config", None), kb.parser_config):
+                return
+            # Skip-queue #1 (post-success): the doc was already enriched at the
+            # current EXPECTED version — the SSoT that also folds in the §3c VLM lane
+            # (a model change / lane toggle advances it → re-enrich; nothing else does).
+            # Reparse clears this (begin2parse).
+            expected_version = expected_artifact_enrichment_version(getattr(doc, "parser_config", None), kb.parser_config)
+            if (getattr(doc, "artifact_enrichment_version", None) or "") == expected_version:
+                return
+            # Skip-queue #2 (in-flight): a queued/running enrichment row exists.
+            # progress 0 / partial is in-flight; -1 (failed/abandoned) and 1
+            # (done) are terminal and do not block a re-queue.
+            for t in TaskService.query(doc_id=doc.id):
+                if (t.task_type or "").lower() != ARTIFACT_ENRICHMENT_TASK_TYPE:
+                    continue
+                prog = t.progress if t.progress is not None else 0.0
+                if prog != -1 and prog != 1:
+                    return
+            # Skip-queue #3 (in-flight, lock): the single-flight lock is the ground truth for
+            # "a run owns this doc". It outlives its task row — a worker killed by a restart
+            # leaves the row terminal while its lease still runs — and every task queued
+            # meanwhile abandoned at the lock (-1, terminal) and was re-queued on the next
+            # poll: 2,171 abandoned tasks for one doc in 6 minutes (2026-09-23). A Redis error
+            # propagates to the non-fatal handler below, so nothing is queued blind.
+            if REDIS_CONN.REDIS.exists(artifact_enrichment_lock_key(doc.kb_id, doc.id)):
+                return
+            priority = doc_row.get("priority", 0) or 0
+            hasher = xxhash.xxh64()
+            hasher.update(f"{doc.id}:{expected_version}".encode("utf-8"))
+            task = {
+                "id": get_uuid(),
+                "doc_id": doc.id,
+                "task_type": ARTIFACT_ENRICHMENT_TASK_TYPE,
+                "from_page": MAXIMUM_TASK_PAGE_NUMBER,
+                "to_page": MAXIMUM_TASK_PAGE_NUMBER,
+                "progress": 0.0,
+                "priority": priority,
+                "digest": hasher.hexdigest(),
+                "progress_msg": datetime.now().strftime("%H:%M:%S") + " created task " + ARTIFACT_ENRICHMENT_TASK_TYPE,
+                "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            bulk_insert_into_db(Task, [task], True)
+            assert REDIS_CONN.queue_product(settings.get_svr_queue_name(priority, "common"), message=task), "Can't access Redis. Please check the Redis' status."
+            logging.info("artifact_enrichment: queued task %s for doc %s (batch tail)", task["id"], doc.id)
+        except Exception:
+            logging.exception("artifact_enrichment auto-queue failed (non-fatal)")
+
+    # The doc-level enrichment override keys. A change to any of these on a settled doc must
+    # re-enrich it (config-change backfill), so the write site triggers on their change.
+    _ENRICHMENT_CONFIG_KEYS = ("artifact_enrichment_enabled", "artifact_enrichment_vlm_model", "artifact_heading_prefix_enabled")
+
+    @classmethod
+    def apply_enrichment_override_reset(cls, parser_config, reset_keys):
+        """Delete requested per-document enrichment-override keys from ``parser_config`` IN PLACE so
+        the document inherits the dataset again (RFC §10). Restricted to the enrichment override
+        allowlist (``_ENRICHMENT_CONFIG_KEYS``) — other requested keys are ignored — because a merge
+        cannot remove a key by omission and the gate fields ``exclude_if=None`` (a null can't reach
+        the merge). Returns True if anything was removed (so the caller knows a change occurred)."""
+        if not reset_keys or not isinstance(parser_config, dict):
+            return False
+        removed = False
+        for key in reset_keys:
+            if key in cls._ENRICHMENT_CONFIG_KEYS and key in parser_config:
+                parser_config.pop(key, None)
+                removed = True
+        return removed
+
+    @classmethod
+    def trigger_enrichment_backfill_on_config_change(cls, doc_id, old_parser_config, new_parser_config):
+        """Event-driven per-DOCUMENT enrichment backfill (user 2026-09-15). When a document's
+        enrichment override (enable / VLM model / heading-prefix) CHANGES via a per-doc config write
+        (``update_document``), re-enrich the doc WITHOUT a reparse — enrichment is a tier-1 layer over
+        existing tier0 chunks. This is the write-site trigger, NOT a standing scan: it covers exactly
+        the cases the settle resweep's KB-level clause misses (a per-doc override whose stored version
+        coincidentally equals the KB's, or an opt-in in a KB that has enrichment off), with no
+        starvation risk (nothing is scanned repeatedly).
+
+        Only a real value CHANGE to one of the 3 keys triggers (mirrors
+        ``_propagate_vision_settings_to_unparsed_documents``), so unrelated doc saves (rename/metadata/
+        chunk-method) never re-queue. REFETCHES the doc so the gate + expected-version see the PERSISTED
+        merged config (the caller's in-memory ``doc`` is pre-update — codex review HIGH), and only fires
+        for a settled DONE doc (a mid-parse doc's own settle will enrich the fresh content). The guarded
+        ``_maybe_queue_artifact_enrichment`` (enabled + version-stale + in-flight) makes the exact
+        decision, so a conservative over-trigger (e.g. doc ``false`` while the KB is already off) safely
+        no-ops. Never raises — an optional feature must not break the document update."""
+        try:
+            old_pc = old_parser_config or {}
+            new_pc = new_parser_config or {}
+            if not any(old_pc.get(k) != new_pc.get(k) for k in cls._ENRICHMENT_CONFIG_KEYS):
+                return
+            ok, doc = cls.get_by_id(doc_id)  # refetch: authoritative post-write merged config
+            if not ok or doc is None or str(doc.run) != TaskStatus.DONE.value:
+                return  # not DONE → its own parse settle will enrich the fresh content
+            cls._maybe_queue_artifact_enrichment({"id": doc.id, "priority": getattr(doc, "priority", 0) or 0}, doc)
+        except Exception:
+            logging.exception("artifact_enrichment: per-doc config-change backfill trigger failed for %s (non-fatal)", doc_id)
+
+    @staticmethod
+    def _enrichment_eligible_kbs(kbs):
+        """PURE (testable): from KB rows, the ``[(kb_id, kb_expected_version)]`` whose parser_config
+        enables enrichment OR heading-prefix at the KB level (the exact gate, not just a key match).
+        ``kb_expected_version`` is what an INHERITING doc (no doc-level override) should carry once
+        enriched — an inheriting doc whose stored version differs is stale and must be re-swept."""
+        eligible = []
+        for kb in kbs:
+            pc = getattr(kb, "parser_config", None) or {}
+            if is_artifact_enrichment_enabled_for_doc(None, pc) or is_artifact_heading_prefix_enabled_for_doc(None, pc):
+                eligible.append((kb.id, expected_artifact_enrichment_version(None, pc)))
+        return eligible
+
+    @classmethod
+    @DB.connection_context()
+    def get_docs_needing_enrichment_resweep(cls):
+        """VALID + non-VIRTUAL + DONE documents whose STORED ``artifact_enrichment_version`` no longer
+        matches what their CURRENT config expects — i.e. enrichment is due. These are NOT selected by
+        ``get_unfinished_docs`` (they are DONE, progress 1), so without this the settle poll never
+        re-fires them (review A / finding 1). This covers BOTH:
+          - CONFIG-CHANGE BACKFILL: enabling enrichment / picking a VLM model / toggling heading-prefix
+            on an EXISTING dataset re-enriches its already-parsed docs WITHOUT a full reparse
+            (enrichment is a tier-1 layer over existing tier0 chunks — no re-OCR/chunk/embed of tier0);
+          - FAILED-TASK RETRY: a failed enrichment leaves the version stale, so it is the same condition.
+
+        SELECTION is a superset; the EXACT per-doc decision stays with ``_maybe_queue_artifact_enrichment``
+        (enabled gate + version-stale skip #1 + in-flight skip #2): for each KB enabled at the KB level,
+        DONE docs whose stored version is NULL or != that KB's expected version (an inheriting doc that
+        is stale). Because an inheriting doc's true expected IS the KB's, every selected doc is genuinely
+        stale — the helper enqueues it, so the set strictly SHRINKS as docs get enriched and cannot
+        starve (no permanent no-op occupies the batch). In-flight docs are excluded (a live
+        0<=progress<1 enrichment task) so the batch budget advances; ``is_null(False)`` avoids the
+        NOT-IN-with-NULL trap. Capped at ``ARTIFACT_ENRICHMENT_RESWEEP_BATCH`` per pass so enabling on a
+        huge dataset drains over several ticks instead of flooding the queue. Ordered oldest-first.
+        DISABLE semantics = RETAIN (user decision 2026-09-15): turning enrichment off just stops
+        selecting the KB; existing GROUP points / prefixes stay and keep working (no rollback here).
+
+        SCOPE — PER-DOC overrides: there is currently NO write path for a per-document enrichment
+        override (the GUI/API expose only dataset-level enrichment settings), so a doc whose expected
+        version differs from its KB's cannot exist, and a standing doc-level scan is deliberately NOT
+        added — it would guard an unreachable case at the cost of a starving no-op selection (codex diff
+        review HIGH). If per-doc override UI is ever added, the correct no-starvation trigger is to CLEAR
+        the doc's ``artifact_enrichment_version`` at that config-write site (event-driven, as
+        ``begin2parse`` already does for a reparse), NOT a standing scan — see
+        vision_rag_enrichment_p4_DESIGN.md."""
+        from common.constants import ARTIFACT_ENRICHMENT_RESWEEP_BATCH
+
+        eligible = cls._enrichment_eligible_kbs(
+            Knowledgebase.select(Knowledgebase.id, Knowledgebase.parser_config).where(
+                Knowledgebase.status == StatusEnum.VALID.value,
+                Knowledgebase.parser_config.contains("artifact_enrichment_enabled")
+                | Knowledgebase.parser_config.contains("artifact_heading_prefix_enabled"),
+            )
+        )
+        if not eligible:
+            return []  # no enrichment-enabled KB → nothing to backfill (steady state is a no-op)
+
+        # Per-eligible-KB version mismatch: an inheriting DONE doc whose stored version is stale.
+        selection = None
+        for kb_id, kb_expected in eligible:
+            clause = (cls.model.kb_id == kb_id) & (
+                cls.model.artifact_enrichment_version.is_null(True) | (cls.model.artifact_enrichment_version != kb_expected)
+            )
+            selection = clause if selection is None else (selection | clause)
+
+        live_enrichment_docs = Task.select(Task.doc_id).where(
+            (fn.LOWER(Task.task_type) == ARTIFACT_ENRICHMENT_TASK_TYPE)
+            & (Task.progress >= 0) & (Task.progress < 1)
+            & (Task.doc_id.is_null(False))
+        )
+        docs = (
+            cls.model.select(cls.model.id)
+            .where(
+                cls.model.status == StatusEnum.VALID.value,
+                ~(cls.model.type == FileType.VIRTUAL.value),
+                cls.model.run == TaskStatus.DONE.value,
+                selection,
+                cls.model.id.not_in(live_enrichment_docs),
+            )
+            .order_by(cls.model.update_time.asc())
+            .limit(ARTIFACT_ENRICHMENT_RESWEEP_BATCH)
+        )
+        return list(docs.dicts())
+
+    @classmethod
+    def _resweep_artifact_enrichment(cls):
+        """Re-fire the enrichment queue for DONE docs whose enrichment is DUE — a config-change
+        backfill (enable / model pick / heading toggle on an existing dataset, no reparse) or a
+        failed-task retry (see ``get_docs_needing_enrichment_resweep``). Selection-only:
+        ``_maybe_queue_artifact_enrichment``'s enabled + version-stale + in-flight guards decide
+        whether to actually re-queue. Re-checks ``run == DONE`` per doc to narrow the
+        reparse TOCTOU (a doc that started reparsing since selection is left to its own run — and the
+        enrichment handler re-checks DONE + fences on the parse generation anyway). A duplicate task
+        from a concurrent poller is benign: the handler's per-doc single-flight lock (RFC §5e) lets
+        only one run. Never raises — an optional feature must not break the poll.
+
+        Persistent failure is not a hot loop: a re-queued task is in-flight (skip #2 blocks further
+        re-queue) until it terminates, so retries run at task-duration cadence and self-heal when the
+        cause clears; there is deliberately no magic-number backoff or hard retry cap."""
+        for d in cls.get_docs_needing_enrichment_resweep():
+            try:
+                ok, doc = cls.get_by_id(d["id"])
+                if not ok or doc is None or str(doc.run) != TaskStatus.DONE.value:
+                    continue  # reparsed / removed since selection → its own run handles it
+                cls._maybe_queue_artifact_enrichment(d, doc)
+            except Exception:
+                logging.exception("artifact_enrichment resweep failed for doc %s (non-fatal)", d.get("id"))
+
+    @classmethod
+    @DB.connection_context()
+    def get_kb_doc_count(cls, kb_id):
+        return cls.model.select().where(cls.model.kb_id == kb_id).count()
+
+    @classmethod
+    @DB.connection_context()
+    def get_all_kb_doc_count(cls):
+        result = {}
+        rows = cls.model.select(cls.model.kb_id, fn.COUNT(cls.model.id).alias("count")).group_by(cls.model.kb_id)
+        for row in rows:
+            result[row.kb_id] = row.count
+        return result
+
+    @classmethod
+    @DB.connection_context()
+    def do_cancel(cls, doc_id):
+        try:
+            _, doc = DocumentService.get_by_id(doc_id)
+            return doc.run == TaskStatus.CANCEL.value or doc.progress < 0
+        except Exception:
+            pass
+        return False
+
+    @classmethod
+    @DB.connection_context()
+    def knowledgebase_basic_info(cls, kb_id: str) -> dict[str, int]:
+        # cancelled: run == "2"
+        cancelled = cls.model.select(fn.COUNT(1)).where((cls.model.kb_id == kb_id) & (cls.model.run == TaskStatus.CANCEL)).scalar()
+        downloaded = cls.model.select(fn.COUNT(1)).where(cls.model.kb_id == kb_id, cls.model.source_type != "local").scalar()
+
+        row = (
+            cls.model.select(
+                # finished: progress == 1
+                fn.COALESCE(fn.SUM(Case(None, [(cls.model.progress == 1, 1)], 0)), 0).alias("finished"),
+                # failed: progress == -1
+                fn.COALESCE(fn.SUM(Case(None, [(cls.model.progress == -1, 1)], 0)), 0).alias("failed"),
+                # processing: 0 <= progress < 1
+                fn.COALESCE(
+                    fn.SUM(
+                        Case(
+                            None,
+                            [
+                                (((cls.model.progress == 0) | ((cls.model.progress > 0) & (cls.model.progress < 1))), 1),
+                            ],
+                            0,
+                        )
+                    ),
+                    0,
+                ).alias("processing"),
+            )
+            .where((cls.model.kb_id == kb_id) & ((cls.model.run.is_null(True)) | (cls.model.run != TaskStatus.CANCEL)))
+            .dicts()
+            .get()
+        )
+
+        return {"processing": int(row["processing"]), "finished": int(row["finished"]), "failed": int(row["failed"]), "cancelled": int(cancelled), "downloaded": int(downloaded)}
+
+    @classmethod
+    def run(cls, tenant_id: str, doc: dict, kb_table_num_map: dict, user_id: str | None = None):
+        from api.db.services.task_service import queue_dataflow, queue_tasks
+        from api.db.services.file2document_service import File2DocumentService
+
+        doc["tenant_id"] = tenant_id
+        llm_user_id = user_id or doc.get("llm_user_id")
+        doc_parser = doc.get("parser_id", ParserType.NAIVE)
+        if doc_parser == ParserType.TABLE:
+            kb_id = doc.get("kb_id")
+            if not kb_id:
+                return
+            if kb_id not in kb_table_num_map:
+                count = DocumentService.count_by_kb_id(kb_id=kb_id, keywords="", run_status=[TaskStatus.DONE], types=[])
+                kb_table_num_map[kb_id] = count
+                if kb_table_num_map[kb_id] <= 0:
+                    KnowledgebaseService.delete_field_map(kb_id)
+        if doc.get("pipeline_id", ""):
+            queue_dataflow(tenant_id, flow_id=doc["pipeline_id"], task_id=get_uuid(), doc_id=doc["id"], user_id=llm_user_id)
+        else:
+            bucket, name = File2DocumentService.get_storage_address(doc_id=doc["id"])
+            queue_tasks(doc, bucket, name, 0, user_id=llm_user_id)
+
+
+def queue_raptor_o_graphrag_tasks(sample_doc, ty, priority, fake_doc_id="", doc_ids=None):
+    """
+    You can provide a fake_doc_id to bypass the restriction of tasks at the knowledgebase level.
+    Optionally, specify a list of doc_ids to determine which documents participate in the task.
+    """
+    if doc_ids is None:
+        doc_ids = []
+    assert ty in KB_LEVEL_FAN_OUT_TASK_TYPES, f"unsupported knowledge-base task type: {ty}"
+
+    chunking_config = DocumentService.get_chunking_config(sample_doc["id"])
+    hasher = xxhash.xxh64()
+    for field in sorted(chunking_config.keys()):
+        hasher.update(str(chunking_config[field]).encode("utf-8"))
+
+    def new_task():
+        return {
+            "id": get_uuid(),
+            "doc_id": fake_doc_id,
+            "from_page": MAXIMUM_TASK_PAGE_NUMBER,
+            "to_page": MAXIMUM_TASK_PAGE_NUMBER,
+            "task_type": ty,
+            "progress_msg": datetime.now().strftime("%H:%M:%S") + " created task " + ty,
+            "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    task = new_task()
+    for field in ["doc_id", "from_page", "to_page"]:
+        hasher.update(str(task.get(field, "")).encode("utf-8"))
+    hasher.update(ty.encode("utf-8"))
+    task["digest"] = hasher.hexdigest()
+    bulk_insert_into_db(Task, [task], True)
+
+    task["doc_ids"] = doc_ids
+    DocumentService.begin2parse(task["doc_id"], keep_progress=True)
+    assert REDIS_CONN.queue_product(settings.get_svr_queue_name(priority, ty), message=task), "Can't access Redis. Please check the Redis' status."
+    return task["id"]
+
+
+def queue_per_doc_raptor_task(doc, priority):
+    """Queue a doc-scoped RAPTOR task.
+
+    Distinct from :func:`queue_raptor_o_graphrag_tasks` (which is KB-scoped
+    and uses ``GRAPH_RAPTOR_FAKE_DOC_ID`` as the task's ``doc_id`` so it
+    fans out across the dataset). Here the task's ``doc_id`` is the real
+    document id, so ``TaskHandler._run_raptor`` runs only on this doc's
+    chunks and the RAPTOR summaries it produces are scoped to this doc.
+
+    Triggered automatically at the tail of standard chunking when the
+    doc's ``parser_config["raptor"]["use_raptor"]`` is true. No
+    cross-task dedup — within one chunking-task execution this helper is
+    called at most once, which is the only invariant the caller needs.
+    """
+    chunking_config = DocumentService.get_chunking_config(doc["id"])
+    hasher = xxhash.xxh64()
+    for field in sorted(chunking_config.keys()):
+        hasher.update(str(chunking_config[field]).encode("utf-8"))
+
+    task = {
+        "id": get_uuid(),
+        "doc_id": doc["id"],
+        "from_page": MAXIMUM_TASK_PAGE_NUMBER,
+        "to_page": MAXIMUM_TASK_PAGE_NUMBER,
+        "task_type": "raptor",
+        "progress_msg": datetime.now().strftime("%H:%M:%S") + " created task raptor",
+        "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    for field in ["doc_id", "from_page", "to_page"]:
+        hasher.update(str(task[field]).encode("utf-8"))
+    hasher.update(b"raptor")
+    task["digest"] = hasher.hexdigest()
+    bulk_insert_into_db(Task, [task], True)
+
+    # Redis message carries ``doc_ids`` for downstream consumers
+    # (TaskHandler._run_raptor reads it). Identical to the fake-doc
+    # path's convention so we don't have to special-case the executor.
+    task["doc_ids"] = [doc["id"]]
+    assert REDIS_CONN.queue_product(
+        settings.get_svr_queue_name(priority, "raptor"),
+        message=task,
+    ), "Can't access Redis. Please check the Redis' status."
+    return task["id"]
+
+
+# Short-lived per-priority cache for the genuine queued-task backlog so the
+# per-document progress sync does not issue a COUNT query for every document
+# each cycle. Keyed by priority (None means "all priorities").
+_PENDING_TASK_COUNT_CACHE = {}
+_PENDING_TASK_COUNT_TTL_SECONDS = 3.0
+
+
+def get_pending_task_count(priority=None):
+    """Count tasks that are genuinely still waiting to be processed.
+
+    A task counts as "waiting" when it has not started yet (progress == 0) and
+    its document is neither cancelled nor failed. We deliberately do NOT require
+    the document to be RUNNING with progress in [0, 1): special tasks (graphrag/
+    raptor/mindmap) are queued via ``begin2parse(keep_progress=True)`` while the
+    document's own progress may already be 1, so requiring RUNNING/progress<1
+    would undercount them and wrongly drop the cap to 0 while Redis lag is still
+    non-zero. Only cancelled documents (run == CANCEL) and failed ones
+    (progress < 0) are excluded, plus soft-deleted (invalid) documents.
+
+    When ``priority`` is given, only tasks queued at that priority are counted,
+    so the figure stays consistent with the per-priority Redis queue it caps.
+
+    Returns None when the count cannot be determined, so callers can fall back
+    to the raw Redis stream lag.
+    """
+    now = monotonic()
+    cached = _PENDING_TASK_COUNT_CACHE.get(priority)
+    if cached and cached.get("expire_at", 0.0) > now:
+        return cached["value"]
+    try:
+        query = (
+            Task.select(fn.COUNT(Task.id))
+            .join(Document, on=(Task.doc_id == Document.id))
+            .where((Task.progress == 0) & ((Document.run.is_null(True)) | (Document.run != TaskStatus.CANCEL.value)) & (Document.progress >= 0) & (Document.status == StatusEnum.VALID.value))
+        )
+        if priority is not None:
+            query = query.where(Task.priority == priority)
+        count = int(query.scalar() or 0)
+    except Exception:
+        logging.exception("get_pending_task_count failed")
+        return None
+    _PENDING_TASK_COUNT_CACHE[priority] = {"value": count, "expire_at": now + _PENDING_TASK_COUNT_TTL_SECONDS}
+    return count
+
+
+def get_queue_length(priority, suffix="common"):
+    """Return how many tasks are ahead in the processing queue.
+
+    The Redis stream consumer-group ``lag`` counts every message that has not
+    yet been delivered to a task executor, including messages whose tasks were
+    already cancelled/stopped. Those messages only stop counting once an
+    executor happens to read them, so after a user stops parsing the lag can
+    stay inflated indefinitely and parsing appears to hang forever
+    ("N tasks are ahead in the queue...").
+
+    To keep the figure honest, the raw lag is capped by the number of tasks
+    that are genuinely still waiting in the database, which self-heals the
+    moment work is cancelled or completes.
+    """
+    group_info = REDIS_CONN.queue_info(settings.get_svr_queue_name(priority, suffix), SVR_CONSUMER_GROUP_NAME)
+    lag = int(group_info.get("lag", 0) or 0) if group_info else 0
+
+    # Nothing queued in Redis: the answer is 0 regardless of the DB backlog, so
+    # short-circuit to avoid a COUNT/JOIN on every progress-sync cycle.
+    if lag <= 0:
+        return 0
+    pending = get_pending_task_count(priority)
+    if pending is None:
+        return lag
+    return min(lag, pending)
+
+
+def doc_upload_and_parse(conversation_id, file_objs, user_id):
+    from api.db.services.api_service import API4ConversationService
+    from api.db.services.conversation_service import ConversationService
+    from api.db.services.dialog_service import DialogService
+    from api.db.services.file_service import FileService
+    from api.db.services.llm_service import LLMBundle
+    from api.db.services.user_service import TenantService
+    from api.db.joint_services.tenant_model_service import get_model_config_by_id, get_model_config_by_type_and_name, get_tenant_default_model_by_type
+    from rag.app import audio, email, naive, picture, presentation
+
+    e, conv = ConversationService.get_by_id(conversation_id)
+    if not e:
+        e, conv = API4ConversationService.get_by_id(conversation_id)
+    assert e, "Conversation not found!"
+
+    e, dia = DialogService.get_by_id(conv.dialog_id)
+    if not dia.kb_ids:
+        raise LookupError("No dataset associated with this conversation. Please add a dataset before uploading documents")
+    kb_id = dia.kb_ids[0]
+    e, kb = KnowledgebaseService.get_by_id(kb_id)
+    if not e:
+        raise LookupError("Can't find this dataset!")
+    if kb.tenant_embd_id:
+        embd_model_config = get_model_config_by_id(
+            kb.tenant_id,
+            LLMType.EMBEDDING,
+            str(kb.tenant_embd_id),
+        )
+    else:
+        embd_model_config = get_model_config_by_type_and_name(kb.tenant_id, LLMType.EMBEDDING, kb.embd_id)
+    embd_mdl = LLMBundle(kb.tenant_id, embd_model_config, lang=kb.language)
+
+    err, files = FileService.upload_document(kb, file_objs, user_id)
+    assert not err, "\n".join(err)
+
+    def dummy(prog=None, msg=""):
+        pass
+
+    FACTORY = {ParserType.PRESENTATION.value: presentation, ParserType.PICTURE.value: picture, ParserType.AUDIO.value: audio, ParserType.EMAIL.value: email}
+    parser_config = {"chunk_token_num": 4096, "delimiter": "\n!?;。；！？", "layout_recognize": "Plain Text", "table_context_size": 0, "image_context_size": 0}
+    exe = ThreadPoolExecutor(max_workers=12)
+    threads = []
+    doc_nm = {}
+    for d, blob in files:
+        doc_nm[d["id"]] = d["name"]
+    for d, blob in files:
+        kwargs = {"callback": dummy, "parser_config": parser_config, "from_page": 0, "to_page": 100000, "tenant_id": kb.tenant_id, "lang": kb.language}
+        threads.append(exe.submit(FACTORY.get(d["parser_id"], naive).chunk, d["name"], blob, **kwargs))
+
+    for (docinfo, _), th in zip(files, threads):
+        docs = []
+        doc = {"doc_id": docinfo["id"], "kb_id": [kb.id]}
+        for index, ck in enumerate(th.result()):
+            d = deepcopy(doc)
+            d.update(ck)
+            d["id"] = parse_chunk_id(ck, d["doc_id"], index)
+            d["create_time"] = str(datetime.now()).replace("T", " ")[:19]
+            d["create_timestamp_flt"] = datetime.now().timestamp()
+            if not d.get("image"):
+                docs.append(d)
+                continue
+
+            output_buffer = BytesIO()
+            if isinstance(d["image"], bytes):
+                output_buffer = BytesIO(d["image"])
+            else:
+                d["image"].save(output_buffer, format="JPEG")
+
+            settings.STORAGE_IMPL.put(kb.id, d["id"], output_buffer.getvalue())
+            d["img_id"] = "{}-{}".format(kb.id, d["id"])
+            d.pop("image", None)
+            docs.append(d)
+
+    parser_ids = {d["id"]: d["parser_id"] for d, _ in files}
+    docids = [d["id"] for d, _ in files]
+    chunk_counts = {id: 0 for id in docids}
+    token_counts = {id: 0 for id in docids}
+    es_bulk_size = 64
+
+    def embedding(doc_id, cnts, batch_size=16):
+        nonlocal embd_mdl, chunk_counts, token_counts
+        vectors = []
+        sparse_vectors = []
+        for i in range(0, len(cnts), batch_size):
+            vts, c = embd_mdl.encode(cnts[i : i + batch_size])
+            vectors.extend(vts.tolist())
+            if embd_mdl.supports_sparse():
+                sparse_vts, _ = embd_mdl.encode_sparse(cnts[i : i + batch_size])
+                sparse_vectors.extend(sparse_vts)
+            chunk_counts[doc_id] += len(cnts[i : i + batch_size])
+            token_counts[doc_id] += c
+        return vectors, sparse_vectors
+
+    idxnm = search.index_name(kb.tenant_id)
+    try_create_idx = True
+
+    _, tenant = TenantService.get_by_id(kb.tenant_id)
+    tenant_llm_config = get_tenant_default_model_by_type(kb.tenant_id, LLMType.CHAT)
+    llm_bdl = LLMBundle(kb.tenant_id, tenant_llm_config)
+    for doc_id in docids:
+        cks = [c for c in docs if c["doc_id"] == doc_id]
+
+        if parser_ids[doc_id] != ParserType.PICTURE.value:
+            from rag.graphrag.general.mind_map_extractor import MindMapExtractor
+
+            mindmap = MindMapExtractor(llm_bdl)
+            try:
+                mind_map = asyncio.run(mindmap([c["content_with_weight"] for c in docs if c["doc_id"] == doc_id]))
+                mind_map = json.dumps(mind_map.output, ensure_ascii=False, indent=2)
+                if len(mind_map) < 32:
+                    raise Exception("Few content: " + mind_map)
+                cks.append(
+                    {
+                        "id": get_uuid(),
+                        "doc_id": doc_id,
+                        "kb_id": [kb.id],
+                        "docnm_kwd": doc_nm[doc_id],
+                        "title_tks": rag_tokenizer.tokenize(re.sub(r"\.[a-zA-Z]+$", "", doc_nm[doc_id])),
+                        "content_ltks": rag_tokenizer.tokenize("summary summarize 总结 概况 file 文件 概括"),
+                        "content_with_weight": mind_map,
+                        "knowledge_graph_kwd": "mind_map",
+                    }
+                )
+            except Exception:
+                logging.exception("Mind map generation error")
+
+        vectors, sparse_vectors = embedding(doc_id, [c["content_with_weight"] for c in cks])
+        assert len(cks) == len(vectors)
+        for i, d in enumerate(cks):
+            v = vectors[i]
+            d["q_%d_vec" % len(v)] = v
+            if sparse_vectors:
+                attach_sparse_vector(d, sparse_vectors[i])
+        for b in range(0, len(cks), es_bulk_size):
+            if try_create_idx:
+                if not settings.docStoreConn.index_exist(idxnm, kb_id):
+                    settings.docStoreConn.create_idx(idxnm, kb_id, len(vectors[0]), kb.parser_id)
+                try_create_idx = False
+            settings.docStoreConn.insert(cks[b : b + es_bulk_size], idxnm, kb_id)
+
+        DocumentService.increment_chunk_num(doc_id, kb.id, token_counts[doc_id], chunk_counts[doc_id], 0)
+
+    return [d["id"] for d, _ in files]

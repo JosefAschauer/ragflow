@@ -1,0 +1,573 @@
+{
+  "schema_version": 2,
+  "concepts": {
+    "aconitum": {
+      "forms": [
+        "acon.",
+        "aconite",
+        "aconitum napellus",
+        "monkshood",
+        "wolfsbane"
+      ],
+      "primary_symbol": "acon."
+    },
+    "aethusa": {
+      "forms": [
+        "aeth.",
+        "fools parsley"
+      ],
+      "primary_symbol": "aeth."
+    },
+    "allium_cepa": {
+      "forms": [
+        "all-c."
+      ],
+      "primary_symbol": "all-c."
+    },
+    "alumina": {
+      "forms": [
+        "alum."
+      ],
+      "primary_symbol": "alum."
+    },
+    "anacardium_orientale": {
+      "forms": [
+        "anac.",
+        "anacardium",
+        "marking nut"
+      ],
+      "primary_symbol": "anac."
+    },
+    "antimonium_tartaricum": {
+      "forms": [
+        "ant-t.",
+        "antimonium tart"
+      ],
+      "primary_symbol": "ant-t."
+    },
+    "apis_mellifica": {
+      "forms": [
+        "apis",
+        "honeybee"
+      ],
+      "primary_symbol": "apis"
+    },
+    "argentum_nitricum": {
+      "forms": [
+        "arg-n.",
+        "argentum nit",
+        "silver nitrate"
+      ],
+      "primary_symbol": "arg-n."
+    },
+    "arnica": {
+      "forms": [
+        "arn.",
+        "arnica montana"
+      ],
+      "primary_symbol": "arn."
+    },
+    "arsenicum_album": {
+      "forms": [
+        "ars.",
+        "arsenic",
+        "arsenicum"
+      ],
+      "primary_symbol": "ars."
+    },
+    "aurum": {
+      "forms": [
+        "aur.",
+        "aurum metallicum",
+        "gold"
+      ],
+      "primary_symbol": "aur."
+    },
+    "baryta_carbonica": {
+      "forms": [
+        "bar-c.",
+        "baryta"
+      ],
+      "primary_symbol": "bar-c."
+    },
+    "belladonna": {
+      "forms": [
+        "bell.",
+        "deadly nightshade"
+      ],
+      "primary_symbol": "bell."
+    },
+    "borax_veneta": {
+      "forms": [
+        "bor.",
+        "borax"
+      ],
+      "primary_symbol": "bor."
+    },
+    "bryonia": {
+      "forms": [
+        "bry.",
+        "bryonia alba",
+        "wild hops"
+      ],
+      "primary_symbol": "bry."
+    },
+    "calcarea_carbonica": {
+      "forms": [
+        "calc carb",
+        "calc.",
+        "calcarea"
+      ],
+      "primary_symbol": "calc."
+    },
+    "calendula": {
+      "forms": [
+        "calen.",
+        "marigold"
+      ],
+      "primary_symbol": "calen."
+    },
+    "cantharis": {
+      "forms": [
+        "canth.",
+        "spanish fly"
+      ],
+      "primary_symbol": "canth."
+    },
+    "carbo_vegetabilis": {
+      "forms": [
+        "carb-v.",
+        "carbo veg"
+      ],
+      "primary_symbol": "carb-v."
+    },
+    "causticum": {
+      "forms": [
+        "caust."
+      ],
+      "primary_symbol": "caust."
+    },
+    "chamomilla": {
+      "forms": [
+        "cham.",
+        "chamomile"
+      ],
+      "primary_symbol": "cham."
+    },
+    "china_officinalis": {
+      "forms": [
+        "chin.",
+        "china",
+        "cinchona"
+      ],
+      "primary_symbol": "chin."
+    },
+    "cina": {
+      "forms": [],
+      "primary_symbol": "cina"
+    },
+    "clematis_erecta": {
+      "forms": [
+        "clem.",
+        "clematis"
+      ],
+      "primary_symbol": "clem."
+    },
+    "coffea": {
+      "forms": [
+        "coff.",
+        "coffea cruda"
+      ],
+      "primary_symbol": "coff."
+    },
+    "colocynthis": {
+      "forms": [
+        "bitter cucumber",
+        "coloc."
+      ],
+      "primary_symbol": "coloc."
+    },
+    "conium": {
+      "forms": [
+        "con.",
+        "conium maculatum",
+        "hemlock"
+      ],
+      "primary_symbol": "con."
+    },
+    "cuprum": {
+      "forms": [
+        "copper",
+        "cupr.",
+        "cuprum metallicum"
+      ],
+      "primary_symbol": "cupr."
+    },
+    "drosera": {
+      "forms": [
+        "dros.",
+        "sundew"
+      ],
+      "primary_symbol": "dros."
+    },
+    "dulcamara": {
+      "forms": [
+        "bittersweet",
+        "dulc."
+      ],
+      "primary_symbol": "dulc."
+    },
+    "euphrasia": {
+      "forms": [
+        "euphr.",
+        "eyebright"
+      ],
+      "primary_symbol": "euphr."
+    },
+    "ferrum_phosphoricum": {
+      "forms": [
+        "ferr-p.",
+        "ferrum phos"
+      ],
+      "primary_symbol": "ferr-p."
+    },
+    "gelsemium": {
+      "forms": [
+        "gels.",
+        "yellow jasmine"
+      ],
+      "primary_symbol": "gels."
+    },
+    "graphites": {
+      "forms": [
+        "black lead",
+        "graph."
+      ],
+      "primary_symbol": "graph."
+    },
+    "hepar_sulphuris": {
+      "forms": [
+        "hep.",
+        "hepar",
+        "hepar sulph"
+      ],
+      "primary_symbol": "hep."
+    },
+    "hypericum": {
+      "forms": [
+        "hyper.",
+        "hypericum perforatum",
+        "st johns wort"
+      ],
+      "primary_symbol": "hyper."
+    },
+    "ignatia": {
+      "forms": [
+        "ign.",
+        "ignatia amara"
+      ],
+      "primary_symbol": "ign."
+    },
+    "ipecacuanha": {
+      "forms": [
+        "ip.",
+        "ipecac"
+      ],
+      "primary_symbol": "ip."
+    },
+    "kali_bichromicum": {
+      "forms": [
+        "kali bich",
+        "kali-bi."
+      ],
+      "primary_symbol": "kali-bi."
+    },
+    "kali_carbonicum": {
+      "forms": [
+        "kali carb",
+        "kali-c."
+      ],
+      "primary_symbol": "kali-c."
+    },
+    "kreosotum": {
+      "forms": [
+        "kreos."
+      ],
+      "primary_symbol": "kreos."
+    },
+    "lachesis": {
+      "forms": [
+        "bushmaster",
+        "lach."
+      ],
+      "primary_symbol": "lach."
+    },
+    "ledum": {
+      "forms": [
+        "led.",
+        "ledum palustre",
+        "marsh tea"
+      ],
+      "primary_symbol": "led."
+    },
+    "lilium_tigrinum": {
+      "forms": [
+        "lil-t.",
+        "tiger lily"
+      ],
+      "primary_symbol": "lil-t."
+    },
+    "lycopodium": {
+      "forms": [
+        "club moss",
+        "lyc."
+      ],
+      "primary_symbol": "lyc."
+    },
+    "magnesia_phosphorica": {
+      "forms": [
+        "mag phos",
+        "mag-p."
+      ],
+      "primary_symbol": "mag-p."
+    },
+    "medorrhinum": {
+      "forms": [
+        "med."
+      ],
+      "primary_symbol": "med."
+    },
+    "mercurius": {
+      "forms": [
+        "merc.",
+        "mercurius solubilis",
+        "mercury"
+      ],
+      "primary_symbol": "merc."
+    },
+    "natrum_carbonicum": {
+      "forms": [
+        "nat carb",
+        "nat-c."
+      ],
+      "primary_symbol": "nat-c."
+    },
+    "natrum_muriaticum": {
+      "forms": [
+        "nat mur",
+        "nat-m."
+      ],
+      "primary_symbol": "nat-m."
+    },
+    "natrum_sulphuricum": {
+      "forms": [
+        "nat sulph",
+        "nat-s."
+      ],
+      "primary_symbol": "nat-s."
+    },
+    "nitricum_acidum": {
+      "forms": [
+        "nit-ac.",
+        "nitric acid"
+      ],
+      "primary_symbol": "nit-ac."
+    },
+    "nux_vomica": {
+      "forms": [
+        "nux",
+        "nux-v.",
+        "poison nut"
+      ],
+      "primary_symbol": "nux-v."
+    },
+    "opium": {
+      "forms": [
+        "op."
+      ],
+      "primary_symbol": "op."
+    },
+    "petroleum": {
+      "forms": [
+        "petr."
+      ],
+      "primary_symbol": "petr."
+    },
+    "phosphorus": {
+      "forms": [
+        "phos."
+      ],
+      "primary_symbol": "phos."
+    },
+    "phytolacca": {
+      "forms": [
+        "phyt.",
+        "pokeweed"
+      ],
+      "primary_symbol": "phyt."
+    },
+    "platina": {
+      "forms": [
+        "plat.",
+        "platinum"
+      ],
+      "primary_symbol": "plat."
+    },
+    "plumbum": {
+      "forms": [
+        "lead",
+        "plb.",
+        "plumbum metallicum"
+      ],
+      "primary_symbol": "plb."
+    },
+    "podophyllum_peltatum": {
+      "forms": [
+        "may apple",
+        "podo.",
+        "podophyllum"
+      ],
+      "primary_symbol": "podo."
+    },
+    "pulsatilla": {
+      "forms": [
+        "pasque flower",
+        "puls.",
+        "windflower"
+      ],
+      "primary_symbol": "puls."
+    },
+    "rhus_toxicodendron": {
+      "forms": [
+        "poison ivy",
+        "rhus tox",
+        "rhus-t."
+      ],
+      "primary_symbol": "rhus-t."
+    },
+    "ruta_graveolens": {
+      "forms": [
+        "rue",
+        "ruta"
+      ],
+      "primary_symbol": "ruta"
+    },
+    "sabina": {
+      "forms": [
+        "sabin."
+      ],
+      "primary_symbol": "sabin."
+    },
+    "secale": {
+      "forms": [
+        "ergot",
+        "sec.",
+        "secale cornutum"
+      ],
+      "primary_symbol": "sec."
+    },
+    "sepia": {
+      "forms": [
+        "cuttlefish",
+        "sep."
+      ],
+      "primary_symbol": "sep."
+    },
+    "silicea": {
+      "forms": [
+        "sil.",
+        "silica"
+      ],
+      "primary_symbol": "sil."
+    },
+    "spigelia": {
+      "forms": [
+        "pinkroot",
+        "spig."
+      ],
+      "primary_symbol": "spig."
+    },
+    "spongia": {
+      "forms": [
+        "spong.",
+        "spongia tosta"
+      ],
+      "primary_symbol": "spong."
+    },
+    "stannum": {
+      "forms": [
+        "stann.",
+        "stannum metallicum",
+        "tin"
+      ],
+      "primary_symbol": "stann."
+    },
+    "staphysagria": {
+      "forms": [
+        "staph.",
+        "stavesacre"
+      ],
+      "primary_symbol": "staph."
+    },
+    "stramonium": {
+      "forms": [
+        "jimsonweed",
+        "stram.",
+        "thorn apple"
+      ],
+      "primary_symbol": "stram."
+    },
+    "sulphur": {
+      "forms": [
+        "brimstone",
+        "sulfur",
+        "sulph."
+      ],
+      "primary_symbol": "sulph."
+    },
+    "symphytum": {
+      "forms": [
+        "comfrey",
+        "symph."
+      ],
+      "primary_symbol": "symph."
+    },
+    "tabacum": {
+      "forms": [
+        "tab.",
+        "tobacco"
+      ],
+      "primary_symbol": "tab."
+    },
+    "thuja": {
+      "forms": [
+        "arbor vitae",
+        "thuj.",
+        "thuja occidentalis"
+      ],
+      "primary_symbol": "thuj."
+    },
+    "tuberculinum": {
+      "forms": [
+        "tub."
+      ],
+      "primary_symbol": "tub."
+    },
+    "veratrum_album": {
+      "forms": [
+        "verat.",
+        "veratrum",
+        "white hellebore"
+      ],
+      "primary_symbol": "verat."
+    },
+    "zincum": {
+      "forms": [
+        "zinc",
+        "zinc.",
+        "zincum metallicum"
+      ],
+      "primary_symbol": "zinc."
+    }
+  }
+}

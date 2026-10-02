@@ -1,0 +1,403 @@
+[project]
+name = "ragflow"
+version = "0.27.2"
+description = "[RAGFlow](https://ragflow.io/) is an open-source RAG (Retrieval-Augmented Generation) engine based on deep document understanding. It offers a streamlined RAG workflow for businesses of any scale, combining LLM (Large Language Models) to provide truthful question-answering capabilities, backed by well-founded citations from various complex formatted data."
+authors = [{ name = "Zhichang Yu", email = "yuzhichang@gmail.com" }]
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    # discord-py==2.3.2 unconditionally imports audioop in discord/player.py at module-
+    # load time. audioop was removed from the CPython stdlib in Python 3.13 (PEP 594),
+    # so any import of the discord package raises ImportError on Python 3.13 — even in
+    # tests that never use voice features. audioop-lts provides the module as a backport.
+    "audioop-lts>=0.2.1",
+    "aiosmtplib>=5.1.1,<6.0.0",
+    "akshare>=1.15.78,<2.0.0",
+    "anthropic==0.76.0",
+    "arxiv==2.1.3",
+    "atlassian-python-api==4.0.7",
+    "azure-identity>=1.25.3",
+    "azure-storage-file-datalake==12.16.0",
+    "beartype>=0.20.0,<1.0.0",
+    "bio==1.7.1",
+    "browser-use>=0.11.1,<0.12.0",
+    "boto3>=1.28.0",
+    "boxsdk>=10.1.0",
+    "captcha>=0.7.1",
+    "chardet>=5.2.0,<6.0.0",
+    "cn2an==0.5.22",
+    "cohere==5.6.2",
+    "dashscope==1.25.11",
+    "deepl==1.18.0",
+    "debugpy>=1.8.13",
+    "demjson3==3.0.6",
+    "discord-py==2.3.2",
+    "dropbox==12.0.2",
+    "duckduckgo-search>=7.2.0,<8.0.0",
+    "elasticsearch-dsl==8.12.0",
+    "exceptiongroup>=1.3.0,<2.0.0",
+    "crawl4ai>=0.9.2,<0.9.3",
+    "docling==2.107.0",
+    "feedparser>=6.0.11,<7.0.0",
+    "trafilatura>=2.0.0",
+    "extract-msg>=0.39.0",
+    "fastembed>=0.7.4",
+    "ffmpeg-python>=0.2.0",
+    "flasgger>=0.9.7.1,<0.10.0",
+    "flask-cors==6.0.2",
+    "flask-login==0.6.3",
+    "flask-mail>=0.10.0",
+    "flask-session==0.8.0",
+    "google-api-python-client>=2.190.0,<3.0.0",
+    "google-auth-oauthlib>=1.2.0,<2.0.0",
+    "google-cloud-bigquery>=3.25.0,<4.0.0",
+    "google-cloud-storage>=2.19.0,<3.0.0",
+    "google-genai>=1.41.0,<2.0.0",
+    "google-search-results==2.4.2",
+    "graspologic @ git+https://github.com/JosefAschauer/graspologic.git@main",
+    "groq>=0.30.0,<1.0.0",
+    "grpcio-status==1.67.1",
+    "html-text==0.6.2",
+    "infinity-sdk==0.7.3",
+    "infinity-emb>=0.0.66,<0.0.67",
+    "jira==3.10.5",
+    "json-repair==0.60.1",
+    "langfuse>=4.0.1",
+    "mammoth>=1.11.0",
+    "markdown>=3.8.1,<4.0.0",
+    "markdown-to-json==2.1.1",
+    "markdownify>=1.2.0",
+    "mcp>=1.28.1,<2.0.0",
+    "mini-racer>=0.12.4,<0.13.0",
+    "minio==7.2.4",
+    "mistralai>=2.7.2,<3.0.0",
+    "mysql-connector-python>=9.0.0,<10.0.0",
+    "moodlepy>=0.23.0",
+    "mypy-boto3-s3==1.40.26",
+    "Office365-REST-Python-Client==2.6.2",
+    "ollama>=0.5.0",
+    "onnxruntime==1.23.2; sys_platform == 'darwin' or platform_machine != 'x86_64'",  # must match internal/common.DeepDocORTVersion (native ORT minor)
+    "onnxruntime-gpu==1.23.2; sys_platform != 'darwin' and platform_machine == 'x86_64'",  # must match internal/common.DeepDocORTVersion (native ORT minor)
+    "opencv-python==4.10.0.84",
+    "opencv-python-headless==4.10.0.84",
+    "opendal>=0.45.0,<0.46.0",
+    "opensearch-py==2.7.1",
+    "ormsgpack>=1.6.0",
+    "pdfplumber==0.11.10",
+    "pluginlib>=0.10.0",
+    "psycopg2-binary>=2.9.11,<3.0.0",
+    "pyclipper>=1.4.0,<2.0.0",
+    # "pywencai>=0.13.1,<1.0.0",  # Temporarily disabled: conflicts with agentrun-sdk (pydash>=8), needed for agent/tools/wencai.py
+    "py3langid==0.3.0",
+    "pycryptodomex==3.20.0",
+    "pyobvector==0.2.22",
+    "pyodbc>=5.2.0,<6.0.0",
+    "pypandoc>=1.16",
+    "pypdf>=6.16.1",
+    "python-calamine>=0.4.0",
+    "python-docx>=1.1.2,<2.0.0",
+    "paramiko>=3.5.1",
+    "python-pptx>=1.0.2,<2.0.0",
+    # "pywencai>=0.13.1,<1.0.0",  # Temporarily disabled: conflicts with agentrun-sdk (pydash>=8), needed for agent/tools/wencai.py
+    "qianfan==0.4.6",
+    "qdrant-client>=1.18.0,<2.0.0",
+    "quart-auth==0.11.0",
+    "quart-cors==0.8.0",
+    # Werkzeug 3.1.5 can prepend \r\n to multipart file bodies when TCP chunks
+    # split at part headers (https://github.com/pallets/werkzeug/issues/3088);
+    # fixed in >=3.1.7. Pin so uv.lock cannot resolve back to the buggy release.
+    "werkzeug>=3.1.7,<4",
+    "ranx==0.3.20",
+    "rapidfuzz==3.14.5",
+    "readability-lxml>=0.8.4,<1.0.0",
+    "regex>=2025.11.3",
+    "replicate==0.31.0",
+    "reportlab>=4.4.1",
+    "roman-numbers==1.0.2",
+    "ruamel-base==1.0.0",
+    "ruamel-yaml>=0.18.6,<0.19.0",
+    "scholarly==1.7.11",
+    "selenium-wire==5.1.0",
+    "spacy==3.8.14",
+    "langdetect==1.0.9",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "zh-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/zh_core_web_sm-3.8.0/zh_core_web_sm-3.8.0-py3-none-any.whl",
+    "de-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl",
+    "fr-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl",
+    "es-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl",
+    "pt-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/pt_core_news_sm-3.8.0/pt_core_news_sm-3.8.0-py3-none-any.whl",
+    "ja-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/ja_core_news_sm-3.8.0/ja_core_news_sm-3.8.0-py3-none-any.whl",
+    "slack-sdk==3.37.0",
+    "socksio==1.0.0",
+    "agentrun-sdk>=0.0.51,<1.0.0",
+    "sentence-transformers>=5.3.0,<6.0.0",
+    "nest-asyncio>=1.6.0,<2.0.0",  # Needed for agent/component/message.py
+    "sqlglotrs==0.9.0",
+    "tavily-python==0.5.1",
+    "tencentcloud-sdk-python==3.0.1478",
+    "tika==2.6.0",
+    "ucloud-sandbox>=1.4.2,<2.0.0",
+    "valkey==6.0.2",
+    "volcengine==1.0.194",
+    "voyageai==0.2.3",
+    "webdav4>=0.10.0,<0.11.0",
+    "webdriver-manager==4.0.1",
+    "wikipedia==1.4.0",
+    "word2number==1.1",
+    "xgboost==1.6.0",
+    "setuptools>=78.1.1,<81.0.0",
+    "xpinyin==0.7.6",
+    "yfinance==0.2.65",
+    "zai-sdk>=0.2.3,<1.0.0",
+    "peewee>=3.17.1,<4.0.0",
+    "langgraph==1.2.0",
+    #    following modules aren't necessary
+    #    "nltk==3.9.1",
+    #    "numpy>=1.26.0,<2.0.0",
+    #    "openai>=1.45.0",
+    #    "openpyxl>=3.1.0,<4.0.0",
+    #    "pandas>=2.2.0,<3.0.0",
+    #    "pillow>=12.3.0,<13.0.0",
+    #    "protobuf==5.27.2",
+    #    "pymysql>=1.1.1,<2.0.0",
+    #    "python-dotenv==1.0.1",
+    #    "python-dateutil==2.8.2",
+    #    "Quart==0.20.0",
+    #    "requests>=2.32.3,<3.0.0",
+    #    "scikit-learn==1.5.0",
+    #    "selenium==4.22.0",
+    #    "shapely==2.0.5",
+    #    "six==1.16.0",
+    #    "tabulate==0.9.0",
+    #    "tiktoken==0.7.0",
+    #    "umap_learn==0.5.6",
+    #    "werkzeug==3.0.6",
+    #    "xxhash>=3.5.0,<4.0.0",
+    #    "trio>=0.17.0,<0.29.0",
+    #    "click>=8.1.8",
+    # litellm < 1.84.0 vulnerable to multiple CVE's. Previously pinned to 1.82.5 due to broken
+    # imports in 1.82.6–1.82.8 (caching) and 1.88.0 (custom_logger); both
+    # issues are resolved in 1.84.0. Exact pin retained due to litellm's
+    # history of introducing regressions on minor bumps.
+    "litellm==1.84.0",
+    #    "pip>=25.2",
+    #    "imageio-ffmpeg>=0.6.0",
+    #    "cryptography==46.0.3",
+    #    "jinja2>=3.1.0",
+    "pyairtable>=3.3.0",
+    "pygithub>=2.8.1",
+    "asana>=5.2.2",
+    "python-gitlab>=7.0.0",
+    "alibabacloud-dingtalk>=2.0.0",
+    "quart-schema==0.23.0",
+    "visual-rag-toolkit[qdrant]>=0.2.0,<0.3.0",
+    "lark-oapi>=1.2.0",
+    "discord.py>=2.3.0",
+    "python-telegram-bot>=21.0",
+    "line-bot-sdk>=3.0.0",
+    "wechatpy>=1.8.18",
+    "aiohttp>=3.14.3",
+]
+
+[dependency-groups]
+test = [
+    "hypothesis>=6.132.0",
+    "openpyxl>=3.1.5",
+    "pillow>=12.3.0,<13.0.0",
+    "pytest>=8.3.5",
+    "pytest-asyncio>=1.4.0",
+    "pytest-xdist>=3.8.0",
+    "pytest-cov>=7.0.0",
+    "python-docx>=1.1.2",
+    "python-pptx>=1.0.2",
+    "reportlab>=4.4.1",
+    "requests>=2.32.2",
+    "requests-toolbelt>=1.0.0",
+    "pycryptodomex==3.20.0",
+    "pytest-playwright>=0.7.2",
+    "codecov>=2.1.13",
+]
+
+[tool.uv]
+constraint-dependencies = [
+    # CVE-2026-30922: Denial of Service via unbounded recursion in ASN.1 decoding (CVSS 7.5 HIGH)
+    # CVE-2026-59884, CVE-2026-59885, CVE-2026-59886: additional HIGH vulnerabilities fixed in 0.6.4
+    # pyasn1 < 0.6.4 is vulnerable; pulled in transitively via google-auth / rsa / pyasn1-modules
+    "pyasn1>=0.6.4",
+    # Python 3.13 added pathlib.PurePath.parser as a public class attribute holding
+    # the posixpath/ntpath module. trio<0.26 introspects all Path class attributes to
+    # generate async forwards and raises TypeError on any non-callable attribute it
+    # encounters (fixed in trio 0.26 by skipping non-callables). Pulled in transitively
+    # via selenium-wire -> trio-websocket -> trio.
+    "trio>=0.26.0",
+    # Numba 0.63 rejects NumPy 2.4 at import time. Numba 0.65 is the first
+    # verified line in this container that accepts the NumPy 2.4 cap below.
+    "numba>=0.65.1,<0.66.0",
+    # Security floors carried by upstream v0.27.1. The lxml floor also satisfies
+    # Docling 2.107's doclang dependency.
+    "urllib3>=2.7.0",
+    "lxml>=6.1.1",
+    "lxml_html_clean>=0.4.5",
+    "inscriptis>=2.7.3",
+    "nltk>=3.10.0",
+    "protobuf>=5.29.6",
+    "httplib2>=0.32.0",
+    "orjson>=3.11.6",
+    "cbor2>=5.9.0",
+    "azure-core>=1.38.0",
+    "curl_cffi>=0.15.0",
+]
+# conflicts = [
+#     # crawl4ai>=0.8.6 depends on unclecode-litellm, which installs the same
+#     # `litellm` package namespace as upstream litellm and can corrupt imports.
+#     "unclecode-litellm",
+#     # Transitive dep of agentrun-sdk; not imported anywhere in RAGFlow code.
+#     "agentrun-mem0ai",
+# ]
+override-dependencies = [
+    # moodlepy<=0.24.1 pins attrs<23.0.0, but trio>=0.26.0 requires attrs>=23.2.0.
+    # attrs 23.x is backward-compatible; moodlepy works fine at runtime with it.
+    "attrs>=23.2.0",
+    # infinity-sdk==0.7.0 pins numpy<2, but fastembed>=0.7.4 (vision sparse,
+    # pillow>=12 compatible) requires numpy>=2.1. Infinity vector DB is unused in
+    # this branch; override numpy past infinity-sdk's pin (graspologic already
+    # uses a numpy-2-relaxed fork). Keeps pillow at 12.x for the test group.
+    # Bound to <2.5.0 because Numba 0.65 (used by hyppo -> graspologic) hard-crashes on 2.5+.
+    "numpy>=2.1.0,<2.5.0",
+]
+# trio 0.26+ (Python 3.13 compatible) is not yet on the Aliyun mirror.
+# Mark PyPI as explicit so it is used only for packages listed in [tool.uv.sources].
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+explicit = true
+
+[[tool.uv.index]]
+url = "https://mirrors.aliyun.com/pypi/simple"
+
+[tool.uv.sources]
+trio = [{ index = "pypi" }]
+# fastembed>=0.7.4 (pillow>=12 / numpy>=2.1 compatible) is not on the Aliyun mirror.
+fastembed = [{ index = "pypi" }]
+
+[tool.setuptools]
+packages = [
+    'agent',
+    'api',
+    'deepdoc',
+    'rag.graphrag',
+    'tools.chatgpt_on_wechat.plugins',
+    'mcp.server',
+    'rag',
+    'sdk.python.ragflow_sdk',
+]
+
+# tools/ holds standalone Python projects whose names contain hyphens
+# (chatgpt-on-wechat). Python package names cannot contain hyphens, so
+# we map the underscored Python name to the hyphenated filesystem path.
+[tool.setuptools.package-dir]
+"tools.chatgpt_on_wechat.plugins" = "tools/chatgpt-on-wechat/plugins"
+
+[tool.ruff]
+line-length = 200
+exclude = [".venv"]
+
+[tool.ruff.lint]
+extend-select = ["ASYNC", "ASYNC1"]
+ignore = ["E402"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = [
+    "."
+]
+
+testpaths = ["test"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+
+markers = [
+    "p0: critical priority test cases",
+    "p1: high priority test cases",
+    "p2: medium priority test cases",
+    "p3: low priority test cases",
+    "smoke: smoke test cases",
+    "eval_gate: R1 answer-quality regression gate (needs EVAL_GATE_REPORT)",
+    "auth: authentication UI tests",
+    "asyncio: mark test as async",
+]
+
+# Test collection and runtime configuration
+filterwarnings = [
+    "error",  # Treat warnings as errors
+    "ignore::DeprecationWarning",  # Ignore specific warnings
+    # xgboost 1.6.0 imports the deprecated pkg_resources at module load; it emits
+    # a UserWarning (not DeprecationWarning) that "error" would otherwise promote
+    # to an ImportError, breaking collection of any test that imports deepdoc.
+    "ignore:pkg_resources is deprecated as an API:UserWarning",
+    # Third-party libs (e.g. scholarly) ship invalid regex escapes that raise
+    # SyntaxWarning at import; don't let them fail collection of our tests.
+    "ignore::SyntaxWarning",
+]
+
+# Command line options
+addopts = [
+    "-v",  # Verbose output
+    "--strict-markers",  # Enforce marker definitions
+    "--tb=short",  # Simplified traceback
+    "--disable-warnings",  # Disable warnings
+    "--color=yes"  # Colored output
+]
+
+
+# Coverage configuration
+[tool.coverage.run]
+# Source paths - adjust according to your project structure
+source = [
+    # "../../api/db/services",
+    # Add more directories if needed:
+    "../../common",
+    # "../../utils",
+]
+
+# Files/directories to exclude
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "*/__pycache__/*",
+    "*/.pytest_cache/*",
+    "*/venv/*",
+    "*/.venv/*",
+    "*/env/*",
+    "*/site-packages/*",
+    "*/dist/*",
+    "*/build/*",
+    "*/migrations/*",
+    "setup.py"
+]
+
+[tool.coverage.report]
+# Report configuration
+precision = 2
+show_missing = true
+skip_covered = false
+fail_under = 0  # Minimum coverage requirement (0-100)
+
+# Lines to exclude (optional)
+exclude_lines = [
+#    "pragma: no cover",
+#    "def __repr__",
+#    "raise AssertionError",
+#    "raise NotImplementedError",
+#    "if __name__ == .__main__.:",
+#    "if TYPE_CHECKING:",
+    "pass"
+]
+
+[tool.coverage.html]
+# HTML report configuration
+directory = "htmlcov"
+title = "Test Coverage Report"
+# extra_css = "custom.css"  # Optional custom CSS
