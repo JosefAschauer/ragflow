@@ -1,0 +1,9 @@
+[92m11:02:50 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: Network forbidden in evidence harness. Falling back to local backup.
+WARNING:LiteLLM:LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: Network forbidden in evidence harness. Falling back to local backup.
+WARNING:root:Redis can't be connected. Error: 'host'
+Warning: Failed to import module llm: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module categorize: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module agent_with_tools: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module browser: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module rag.flow.compiler: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
+Warning: Failed to import module rag.flow.extractor.extractor: cannot import name 'flat_uniq_list' from 'rag.graphrag.utils' (unknown location)
