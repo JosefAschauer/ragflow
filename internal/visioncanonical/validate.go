@@ -1,0 +1,289 @@
+package visioncanonical
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"strconv"
+	"strings"
+)
+
+func identifier(s string, l Limits) bool {
+	return s != "" && len(s) <= l.MaxIdentifierBytes && strings.TrimSpace(s) == s &&
+		!strings.ContainsAny(s, "\x00\r\n")
+}
+
+func digest(s string) bool {
+	if len(s) != 64 || strings.ToLower(s) != s {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
+}
+
+func validExpected(e Expected, l Limits) bool {
+	if !l.valid() || !identifier(e.RequestID, l) || !identifier(e.Scope.TenantID, l) ||
+		!identifier(e.Scope.KBID, l) || !identifier(e.Scope.DocID, l) ||
+		!identifier(e.Scope.Generation, l) || !digest(e.SourceSHA256) ||
+		!digest(e.Provenance.ManifestSHA256) || !identifier(e.Provenance.ForkCommit, l) {
+		return false
+	}
+	if e.FreshDocument {
+		return len(e.ReadSnapshot) == 0 && len(e.AllowedBuckets) == 0
+	}
+	if len(e.AllowedBuckets) == 0 {
+		return false
+	}
+	for _, bucket := range e.AllowedBuckets {
+		if !identifier(bucket, l) {
+			return false
+		}
+	}
+	for _, ref := range e.ReadSnapshot {
+		if !identifier(ref.Bucket, l) || !identifier(ref.Key, l) || !allowedBucket(ref.Bucket, e) {
+			return false
+		}
+	}
+	return true
+}
+
+func allowedBucket(bucket string, e Expected) bool {
+	if e.FreshDocument {
+		return bucket == e.Scope.KBID
+	}
+	for _, b := range e.AllowedBuckets {
+		if bucket == b {
+			return true
+		}
+	}
+	return false
+}
+
+func binary(s, hash string, limit int) ([]byte, error) {
+	if !digest(hash) {
+		return nil, ErrResult
+	}
+	// The wire form is canonical padded standard base64, with no ignored newline.
+	if int64(len(s)) > (int64(limit)+2)/3*4 {
+		return nil, ErrLimit
+	}
+	if strings.ContainsAny(s, "\r\n") {
+		return nil, ErrResult
+	}
+	b, err := base64.StdEncoding.Strict().DecodeString(s)
+	if err != nil || base64.StdEncoding.EncodeToString(b) != s {
+		return nil, ErrResult
+	}
+	if len(b) > limit {
+		return nil, ErrLimit
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != hash {
+		return nil, ErrResult
+	}
+	return b, nil
+}
+
+// ValidateRequest returns nothing on failure. The task remains an open fork
+// dictionary; only its top-level ownership fields are read.
+func ValidateRequest(data []byte, expected Expected, limits Limits) (*Request, error) {
+	if !validExpected(expected, limits) {
+		return nil, ErrConfig
+	}
+	if len(data) > limits.MaxRequestBytes {
+		return nil, ErrLimit
+	}
+	if err := inspectJSON(data, limits); err != nil {
+		if err == ErrLimit {
+			return nil, err
+		}
+		return nil, ErrRequest
+	}
+	if !exactObject(data, "schema", "request_id", "scope", "profile", "source", "task") ||
+		!exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
+		!exactObject(rawField(data, "source"), "name", "sha256", "bytes_b64") {
+		return nil, ErrRequest
+	}
+	var r Request
+	if json.Unmarshal(data, &r) != nil || r.Schema != Schema || r.Profile != Profile ||
+		r.RequestID != expected.RequestID || r.Scope != expected.Scope || r.Source.SHA256 != expected.SourceSHA256 {
+		return nil, ErrRequest
+	}
+	if !identifier(r.Source.Name, limits) || r.Source.Name == "." || r.Source.Name == ".." ||
+		strings.ContainsAny(r.Source.Name, "/\\") {
+		return nil, ErrRequest
+	}
+	sourceBytes, err := binary(r.Source.BytesB64, r.Source.SHA256, limits.MaxSourceBytes)
+	if err != nil {
+		if err == ErrLimit {
+			return nil, err
+		}
+		return nil, ErrRequest
+	}
+	task, ok := decodeOpen(r.Task)
+	if !ok || task["doc_id"] != r.Scope.DocID || task["tenant_id"] != r.Scope.TenantID ||
+		task["kb_id"] != r.Scope.KBID || task["name"] != r.Source.Name || !checkScope(task, r.Scope) {
+		return nil, ErrRequest
+	}
+	if size, present := task["size"]; present {
+		n, ok := size.(json.Number)
+		if !ok {
+			return nil, ErrRequest
+		}
+		length, err := strconv.ParseInt(string(n), 10, 64)
+		if err != nil || length != int64(len(sourceBytes)) {
+			return nil, ErrRequest
+		}
+	}
+	return &r, nil
+}
+
+// ValidateResult validates the entire batch before returning it. Chunks retain
+// their exact raw JSON spans; conditional geometry and source blocks are neither
+// required nor rewritten. Identical object duplicates are preserved in order.
+func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, error) {
+	if !validExpected(expected, limits) {
+		return nil, ErrConfig
+	}
+	if len(data) > limits.MaxResultBytes {
+		return nil, ErrLimit
+	}
+	if err := inspectJSON(data, limits); err != nil {
+		return nil, err
+	}
+	if !exactObject(data, "schema", "request_id", "scope", "profile", "source_sha256", "provenance", "chunks", "objects") ||
+		!exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
+		!exactObject(rawField(data, "provenance"), "fork_commit", "manifest_sha256") {
+		return nil, ErrResult
+	}
+	var r Result
+	if json.Unmarshal(data, &r) != nil || r.Schema != Schema || r.Profile != Profile ||
+		r.RequestID != expected.RequestID || r.Scope != expected.Scope ||
+		r.SourceSHA256 != expected.SourceSHA256 || r.Provenance != expected.Provenance ||
+		r.Chunks == nil || r.Objects == nil {
+		return nil, ErrResult
+	}
+	if len(r.Chunks) > limits.MaxChunks || len(r.Objects) > limits.MaxObjects {
+		return nil, ErrLimit
+	}
+	var rawObjects []json.RawMessage
+	_ = json.Unmarshal(rawField(data, "objects"), &rawObjects)
+	objects := make(map[ObjectRef]Object)
+	var total int64
+	for i, o := range r.Objects {
+		if !exactObject(rawObjects[i], "bucket", "key", "bytes_b64", "sha256", "size") ||
+			!identifier(o.Bucket, limits) || !identifier(o.Key, limits) || !allowedBucket(o.Bucket, expected) ||
+			o.Size < 0 || o.Size > int64(limits.MaxObjectBytes) {
+			return nil, ErrResult
+		}
+		b, err := binary(o.BytesB64, o.SHA256, limits.MaxObjectBytes)
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(b)) != o.Size {
+			return nil, ErrResult
+		}
+		if o.Size > limits.MaxTotalObjectBytes-total {
+			return nil, ErrLimit
+		}
+		total += o.Size
+		ref := ObjectRef{o.Bucket, o.Key}
+		if prev, ok := objects[ref]; ok && prev != o {
+			return nil, ErrResult
+		}
+		objects[ref] = o
+	}
+	refs := make(map[ObjectRef]bool)
+	for ref := range objects {
+		refs[ref] = true
+	}
+	for _, ref := range expected.ReadSnapshot {
+		refs[ref] = true
+	}
+	// Resolve the original concatenated image name from complete authorized
+	// identities. Neither bucket nor key has a delimiter restriction.
+	imageRefs := make(map[string]ObjectRef, len(refs))
+	for ref := range refs {
+		name := ref.Bucket + "-" + ref.Key
+		if previous, exists := imageRefs[name]; exists && previous != ref {
+			return nil, ErrResult
+		}
+		imageRefs[name] = ref
+	}
+	ids := make(map[string]bool)
+	for _, raw := range r.Chunks {
+		chunk, ok := decodeOpen(raw)
+		if !ok {
+			return nil, ErrResult
+		}
+		id, ok := chunk["id"].(string)
+		_, contentOK := chunk["content_with_weight"].(string)
+		if !ok || !contentOK || !identifier(id, limits) || ids[id] || chunk["doc_id"] != expected.Scope.DocID ||
+			!matchesKB(chunk["kb_id"], expected.Scope.KBID) || !checkScope(chunk, expected.Scope) ||
+			!checkImages(chunk, imageRefs) {
+			return nil, ErrResult
+		}
+		ids[id] = true
+	}
+	// RawMessage aliases fresh decoder-owned memory, never the caller's buffer.
+	r.Raw = append(json.RawMessage(nil), data...)
+	return &r, nil
+}
+
+func matchesKB(v any, kb string) bool {
+	if s, ok := v.(string); ok {
+		return s == kb
+	}
+	if list, ok := v.([]any); ok {
+		return len(list) == 1 && list[0] == kb
+	}
+	return false
+}
+
+// checkScope reads only task/chunk boundary fields. Arbitrary nested property
+// names in parser_config, metadata or source blocks are not ownership claims.
+func checkScope(value map[string]any, scope Scope) bool {
+	for key, child := range value {
+		switch key {
+		case "tenant_id":
+			if child != scope.TenantID {
+				return false
+			}
+		case "doc_id":
+			if child != scope.DocID {
+				return false
+			}
+		case "kb_id":
+			if !matchesKB(child, scope.KBID) {
+				return false
+			}
+		case "generation":
+			if child != scope.Generation {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// checkImages recognizes only the canonical chunk's top-level img_id and
+// display_img_id. Open nested data is preserved, not interpreted as object refs.
+func checkImages(value map[string]any, refs map[string]ObjectRef) bool {
+	for _, key := range []string{"img_id", "display_img_id"} {
+		child := value[key]
+		if child == nil {
+			continue
+		}
+		id, ok := child.(string)
+		if !ok {
+			return false
+		}
+		if id != "" {
+			if _, exists := refs[id]; !exists {
+				return false
+			}
+		}
+	}
+	return true
+}

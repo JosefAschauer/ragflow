@@ -2,6 +2,7 @@
   "extends": "./pyrightconfig.json",
   "include": [
     "vendor_tool.py", "lab_imports.py", "test_vendor.py",
+    "canonical.py", "canonical_bootstrap.py", "test_canonical.py",
     "../tools/golabinfra/probe.py",
     "../tools/golabinfra/test_probe.py",
     "../spikes/visioncontract/capture/canonical_diagnostics.py",

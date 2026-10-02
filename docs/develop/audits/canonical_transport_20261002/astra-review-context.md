@@ -1,0 +1,3 @@
+No concrete defect found in the supplied context-lifecycle change; no blocker for this narrow fix. It installs the original `NullRecordingContext` across `build_chunks`, including awaits, and restores the prior context on success or exception. The original thread-pool context copying remains compatible.
+
+The reported 33 passing tests and zero Pyright errors support this conclusion. Actual Go/Python runtime validation remains pending after the missing-context and missing-`punkt_tab` failures; copying resources does not establish a runtime pass.

@@ -1,0 +1,3 @@
+Approve this bounded delta. No concrete defect is apparent from the supplied evidence: public metadata initialization populates the libc cache under process denial, later controllers still inspect newly loaded libraries, and `finally` restores strict enforcement even if initialization fails. The stated single-job initialization avoids a concurrent-dispatch window.
+
+The supplied real-parser result supports this path, not full-stack acceptance. The final 35-test rerun remains pending; vision, backend persistence, and UI gates remain open. This is a reasoning-only review, with no independent runtime verification.

@@ -1,13 +1,152 @@
 # Contained Python vision source for isolated lab trials
 
-This is a source-vendoring milestone, not a deployed sidecar or parity result.
+This contains a bounded canonical computation stage, not a deployed sidecar or
+an accepted parity result. See [CANONICAL.md](CANONICAL.md) for the transport.
 The unchanged authoritative fork is copied into `vendor/`; the repository's
 root Python packages and production checkout are not runtime dependencies.
 Do not run `vendor/rag/svr/task_executor.py` as a service or import the legacy
-server entrypoints. The only computation entrypoint currently authorized here
-is the bounded capture harness with network/SQL/store guards and in-memory
-mutation recorders. A Go caller, transport, durable intent applier, query stream,
-history round-trip, authorization and rf-chat integration remain pending.
+server entrypoints. `canonical.py` is the single-request stdin/stdout computation
+entrypoint. It directly imports the unchanged vendored executor and invokes its
+actual `build_chunks`, returning complete original chunks and actual encoded
+storage-put bytes. It never imports tests or the capture harness. Go owns
+authorization, cancellation, result validation and durable application.
+Durable application, query streams, history and rf-chat remain acceptance gates.
+
+Each real `build_chunks` call runs inside the original fork's
+`recording_context_manager(NullRecordingContext())`, matching normal worker
+task setup without allocating recording blobs. The original manager restores
+the previous coroutine context on success or failure; the no-op context does
+not mutate chunks or captured objects.
+
+## Canonical stage invocation
+
+The main agent must launch `/lab-python/bin/python -B /sidecar/canonical.py`
+with exactly one UTF-8 JSON request on stdin and EOF. Successful stdout is one
+complete result; failure exits nonzero with empty stdout and a sanitized stderr
+code. Fork/native logs are suppressed at file-descriptor level. Do not use
+`-I`: adjacent bootstrap helpers must resolve from `/sidecar`. Use a clean parent
+environment; the processor also clears variables before fork imports. No
+executable, environment or resource path comes from request data.
+
+Required read-only mounts: `/sidecar`, `/lab-python`, `/lab-assets`. Interpreter:
+Python **3.13.11**, relocated to `/lab-python`, with packages matching reviewed
+production-585 metadata. Use the pinned cached image and SSD `.runtime/vision`
+provisioning; never install or upgrade dependencies automatically. Assets need
+original DeepDOC models, tokenizer dictionaries/tiktoken resources and NLTK
+data in their original relative paths. Assets must contain no service config
+or credentials. Bootstrap writes its own inert ORM configuration under `/tmp`
+and denies SQL before fork imports. No parser or missing dependency is stubbed;
+missing imports emit `missing_dependency:<module>`.
+Other runtime failures emit `runtime_failure:<exception-class>:<module>` using
+only validated names from the exception type and deepest traceback frame, never
+exception messages, paths, source lines, locals or configuration.
+
+The venv's pinned interpreter stdlib is read-allowed only under
+`/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13`.
+The exact sibling `lib/python313.zip` is also read-allowed for import metadata
+probing, including when that default sys.path archive is absent. No neighboring
+archive or other file in `lib` is admitted.
+This image-owned tree and archive remain read-only; their parents, other interpreter versions
+and all other `/root` paths remain denied. Resolved symlink escapes are denied.
+The exact image-owned public MIME registry `/etc/mime.types` is read-allowed
+for `mimetypes.init()` during openpyxl import. Writes remain denied; this grants
+no access to the `/etc` directory or neighboring files.
+The actual copied `common/config_utils.py` consumes `RAGFLOW_CONFIG`; its
+configuration rewrite and `.lock` housekeeping therefore stay in the temporary
+configuration directory. No configuration-loader replacement is needed.
+Before fork imports, bootstrap sets `socket.has_ipv6=False` for this networkless
+compute process. This prevents urllib3's import-time IPv6 bind self-test; actual
+bind, connect and address-resolution audit denials remain unchanged and raise
+`BaseException` so dependency exception handlers cannot swallow them.
+
+The synchronous dependency phase imports the real `rag.svr.task_executor`, then
+initializes local native capabilities with public `threadpoolctl.threadpool_info()`
+before returning the executor. This metadata discovery initializes threadpoolctl's
+libc cache without parser or ML computation; subsequent strict calls can still
+inspect newly loaded libraries. Initialization failure propagates and fails closed;
+no cache, library lookup, or metadata result is replaced.
+This import plus capability initialization uses a scoped subprocess
+capability-denial phase. Process creation is still denied
+before creation, with `PermissionError` (an `OSError`) so ancillary stdlib
+hardware/library/thread-name probes can take their normal unavailable-capability
+fallback. The reported runtime audit traces were `platform.py:905`
+`from_subprocess` attempting `uname -p`, reached from
+`azure/identity/_internal/user_agent.py:9`, and
+`ctypes.util._findSoname_ldconfig` attempting `ldconfig`, reached from
+`trio/_core/_thread_cache.py:53`. These import probes are not evidence computation.
+DeepDOC's lazy KMeans capability probe also reaches `ctypes.util.find_library('c')`
+through threadpoolctl; eager metadata initialization lets the real library take
+its normal unavailable-subprocess fallback before strict computation begins.
+The phase ends in `finally` on import or initialization success or failure, before adapter wiring,
+task dispatch, `build_chunks`, or result serialization. Every process-creation
+audit event during computation raises non-swallowable `SideEffectDenied`;
+network, DB, file and other guard policies are unchanged. No command is allowed
+to execute in either phase, and no algorithm or dependency is substituted.
+
+Read-only resource provisioning must include Infinity's `huqie.txt.trie` and
+the SHA-1-URL-named cl100k tiktoken cache at the asset root. The actual tokenizer
+builds a missing trie beside its dictionary, and `common/token_utils.py` copies
+a bundled BPE file into a missing cache at import. Neither write is permitted
+to read-only resources. Runtime provisioning belongs to the main agent; these
+cache prerequisites must be checked in the real executor acceptance run.
+
+Use reviewed container isolation: `--network none`, `--read-only`,
+`--cap-drop ALL`, `--security-opt no-new-privileges`, bounded CPU/memory/PIDs and
+a bounded writable `/tmp` tmpfs. Mount no production checkout, socket, home,
+credentials, service config or existing store snapshot. No `/capture` or results
+mount is needed: the parent pipes original bytes in and receives the result.
+Parent timeout/cancellation must kill and reap the job and reject partial output.
+
+Initial admission is `naive`/`general` PDF with `layout_recognize=DeepDOC` and
+local resources. Original document/KB parser settings remain intact, including
+vision settings. Auto keyword/question/metadata generation, tagging, other
+parsers and parser models fail explicitly; their implementations remain
+vendored and their acceptance gates remain open. This computes canonical
+chunks; separate vision embeddings/fusion are still a gate. Fork wall-clock
+fields are preserved without freezing time.
+
+Real `build_chunks` writes a nonempty parser-attached PDF outline as document
+metadata. V1 has no metadata intent field, so that path currently fails closed.
+Any extension must be reviewed with the Go applier contract; the successful
+initial fixture below does not cover outline-bearing documents.
+
+Fail-closed bounds: 24 MiB JSON input, 16 MiB source, depth 64, 10,000 chunks,
+2,048 objects totaling 32 MiB, 64 MiB JSON output, 150 CPU seconds, 180 wall
+seconds, 16 GiB address space, 64 MiB per temporary file, and no core dumps.
+Container limits supply the physical-memory/PID budget. Identical repeated puts
+are accepted; conflicts, foreign scope and missing image objects are rejected.
+No data is truncated to fit limits.
+Every chunk must carry string `content_with_weight`; missing, null and other
+types are rejected. Empty strings are preserved, as are absent optional fields
+such as geometry: validation never synthesizes content or positions.
+
+Offline boundary checks (fake build exists **only** in unit tests):
+
+```sh
+rtk proxy /home/jo/.venv/bin/python -B -m pytest -q -o cache_dir=/tmp/go-canonical-pytest-cache vision_sidecar/test_canonical.py vision_sidecar/test_vendor.py
+rtk proxy pyright --project vision_sidecar/pyrightconfig.lab.json
+rtk proxy python3 -B vision_sidecar/vendor_tool.py verify
+```
+
+Observed by the main agent: 26 canonical boundary/configuration tests and 9
+vendor tests passed under host Python 3.12.12; lab Pyright reported zero errors/warnings.
+These include the real configuration loader, runtime stdlib read/write/neighbor
+checks, symlink denial, sanitized failure diagnostics, phase restoration after
+import or native initialization failure, real public threadpoolctl discovery
+when available on the host and repeated metadata inspection under strict denial,
+original no-op recording context and restoration after successful/failed builds,
+real subprocess creation denial, stdlib probe fallbacks, and strict computation
+denial through an exception-catching unit build double.
+
+The main agent additionally observed the actual Go caller → Python entrypoint →
+unchanged executor/parser round trip pass in 41.61s in the pinned isolated image.
+All canonical field values/presence matched the recorded fork fixture except
+natural creation timestamps, which were retained. The actual 10,064-byte JPEG
+object matched the historical fork object's digest exactly. This accepted run
+used no test bootstrap, diagnostic observer, model calls or datastore writes.
+See the [audit, failures, request/result and checks](../docs/develop/audits/go_canonical_transport_2026-10-02.md).
+This establishes only the bounded computation/transport gate; it does not certify
+full parser coverage, persistence, downstream vision, UI or rf-chat parity.
 
 ## Source and reproducibility
 

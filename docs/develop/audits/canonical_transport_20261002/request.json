@@ -1,0 +1,16 @@
+{
+  "schema": "fork-canonical.v1",
+  "request_id": "canonical-go-roundtrip-20261002",
+  "scope": {"tenant_id": "trial-tenant", "kb_id": "trial-kb", "doc_id": "vision_seam_mixed_pdf", "generation": "canonical-trial-1"},
+  "profile": "fork-python-v1",
+  "source": {
+    "name": "seam-mixed.pdf",
+    "sha256": "2ebc4e7570bc21a9d1225c7e61f366f22ca826514dc435f7470bb00701fdf787",
+    "bytes_b64": "JVBERi0xLjQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PgplbmRvYmoKMyAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAzMDAgMzAwXS9SZXNvdXJjZXM8PC9Gb250PDwvRjEgNCAwIFI+Pi9YT2JqZWN0PDwvSW0xIDUgMCBSPj4+Pi9Db250ZW50cyA2IDAgUj4+CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYT4+CmVuZG9iago1IDAgb2JqCjw8L1R5cGUvWE9iamVjdC9TdWJ0eXBlL0ltYWdlL1dpZHRoIDEvSGVpZ2h0IDEvQ29sb3JTcGFjZS9EZXZpY2VSR0IvQml0c1BlckNvbXBvbmVudCA4L0xlbmd0aCAzPj4Kc3RyZWFtClJHQgplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwvTGVuZ3RoIDg3Pj4Kc3RyZWFtCkJUIC9GMSAxMiBUZiAzMCAyNTAgVGQgKE5hdGl2ZSB0ZXh0IGFib3ZlIGltYWdlKSBUaiBFVApxIDQwIDAgMCA0MCAzMCAxODAgY20gL0ltMSBEbyBRCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTQgMDAwMDAgbiAKMDAwMDAwMDEwNSAwMDAwMCBuIAowMDAwMDAwMjM5IDAwMDAwIG4gCjAwMDAwMDAzMDIgMDAwMDAgbiAKMDAwMDAwMDQzNiAwMDAwMCBuIAp0cmFpbGVyPDwvU2l6ZSA3L1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKNTcwCiUlRU9GCg=="
+  },
+  "task": {
+    "id": "bounded-oracle-trial", "doc_id": "vision_seam_mixed_pdf", "tenant_id": "trial-tenant", "kb_id": "trial-kb", "name": "seam-mixed.pdf", "type": "pdf", "size": 769, "location": "trial-source", "parser_id": "naive",
+    "parser_config": {"layout_recognize": "DeepDOC", "chunk_token_num": 128, "delimiter": "\n", "auto_keywords": 0, "auto_questions": 0, "enable_vision_rag": true, "vision_search_stages": 2, "vision_page_dpi": 144, "vision_adaptive_scope": false, "vision_use_toolkit": false},
+    "kb_parser_config": {}, "from_page": 0, "to_page": 8, "language": "English", "pagerank": 0, "llm_id": ""
+  }
+}

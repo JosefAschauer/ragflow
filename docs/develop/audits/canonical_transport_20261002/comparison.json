@@ -1,0 +1,23 @@
+{
+  "canonical_fields_match": true,
+  "canonical_field_presence_match": true,
+  "complete_task_matches_recorded_fork": true,
+  "historical_comparison_excludes_only": [
+    "create_time",
+    "create_timestamp_flt"
+  ],
+  "actual_fork_timestamps_retained": true,
+  "chunk_id": "89ec5e71634ee480",
+  "encoded_object_bytes": 10064,
+  "encoded_object_sha256_matches_fork": "b04a7d61fa8bc3b7db5d6a5fb154ad47e39c13ec26dd00158762757d7f40d631",
+  "image_format": "JPEG",
+  "image_mode": "RGB",
+  "image_size": [
+    382,
+    496
+  ],
+  "decoded_image_sha256": "e43e9bc103a72ad3ad45f529c8dfc5cf836952e0bfec96f05dbabdfee816b51a",
+  "note": "Decoded JPEG pixels are not the pre-encoding crop pixels; compare encoded-object digests at the same stage.",
+  "backend_persistence_verified": false,
+  "full_vision_parity_verified": false
+}

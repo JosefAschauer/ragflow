@@ -1,5 +1,11 @@
 # Go Qdrant migration execution ledger
 
+## Latest checkpoint — approved Python canonical boundary, October 2
+
+The user approved copied Python canonical computation with Go coordination and sole durable writes. Sol6.1 implemented the bounded parser adapter and stdlib Go transport; the main agent and independent Astra reviews closed its initial offline and real-fixture checks. The actual Go caller → Python entrypoint → unchanged fork parser passed in41.61s with no test bootstrap or diagnostic observer. Original canonical fields/IDs/geometry/source blocks and actual JPEG object bytes match the recorded fork fixture; natural creation timestamps are preserved. Final checks:35 Python/vendor tests, Go race tests, vet and Pyright. See [the current audit, failures and retained artifacts](audits/go_canonical_transport_2026-10-02.md) and [canonical contract](../../vision_sidecar/CANONICAL.md).
+
+This supersedes older pending-decision wording below, not the unclosed product gates. Production and `qdrant-go` were untouched; no API/UI or upload service was started. The next gate is a durable Go applier with persistence/readback and generation/lifecycle tests, including explicit metadata/outline intents. Full vision/model/fusion/citation, settings/frontend/rf-chat and authorization parity remain required. The rc1 root/frontend/dependency locks and the copied fork algorithms remain unchanged. Earlier dated sections are historical evidence.
+
 Status at 2026-10-01, following independent advisor verification. The production Python fork at `/home/jo/rf/ragflow_p1` remains authoritative. The main agent recreated only the verified-empty `qdrant-go` lab container on September 30; October 1 work was offline connector corrections and read-only runtime checks. No corpus was written, no Go application or NATS/MySQL runtime was started, and no cold-backup, Phase 1 baseline, or product-parity gate passed.
 
 ## Completed groundwork

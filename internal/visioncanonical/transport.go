@@ -1,0 +1,110 @@
+// Package visioncanonical validates the fork canonical computation transport.
+// It performs no datastore writes and does not authorize requests itself.
+package visioncanonical
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+const (
+	Schema  = "fork-canonical.v1"
+	Profile = "fork-python-v1"
+)
+
+// Errors deliberately contain no untrusted input, process output or paths.
+var (
+	ErrConfig  = errors.New("canonical transport: invalid trusted configuration")
+	ErrRequest = errors.New("canonical transport: invalid request")
+	ErrResult  = errors.New("canonical transport: invalid result")
+	ErrLimit   = errors.New("canonical transport: resource limit exceeded")
+	ErrProcess = errors.New("canonical transport: processor failed")
+)
+
+type Scope struct {
+	TenantID   string `json:"tenant_id"`
+	KBID       string `json:"kb_id"`
+	DocID      string `json:"doc_id"`
+	Generation string `json:"generation"`
+}
+
+type Source struct {
+	Name     string `json:"name"`
+	SHA256   string `json:"sha256"`
+	BytesB64 string `json:"bytes_b64"`
+}
+
+type Request struct {
+	Schema    string          `json:"schema"`
+	RequestID string          `json:"request_id"`
+	Scope     Scope           `json:"scope"`
+	Profile   string          `json:"profile"`
+	Source    Source          `json:"source"`
+	Task      json.RawMessage `json:"task"`
+}
+
+type Provenance struct {
+	ForkCommit     string `json:"fork_commit"`
+	ManifestSHA256 string `json:"manifest_sha256"`
+}
+
+type Object struct {
+	Bucket   string `json:"bucket"`
+	Key      string `json:"key"`
+	BytesB64 string `json:"bytes_b64"`
+	SHA256   string `json:"sha256"`
+	Size     int64  `json:"size"`
+}
+
+type ObjectRef struct{ Bucket, Key string }
+
+type Result struct {
+	Schema       string            `json:"schema"`
+	RequestID    string            `json:"request_id"`
+	Scope        Scope             `json:"scope"`
+	Profile      string            `json:"profile"`
+	SourceSHA256 string            `json:"source_sha256"`
+	Provenance   Provenance        `json:"provenance"`
+	Chunks       []json.RawMessage `json:"chunks"`
+	Objects      []Object          `json:"objects"`
+	// Raw retains the complete validated wire response for exact handoff.
+	Raw json.RawMessage `json:"-"`
+}
+
+// Expected must come from the trusted coordinator, independently of transport
+// data. Snapshot objects and buckets must already be authorized for this scope.
+// FreshDocument forbids snapshots and restricts object buckets to Scope.KBID.
+type Expected struct {
+	RequestID      string
+	Scope          Scope
+	SourceSHA256   string
+	Provenance     Provenance
+	FreshDocument  bool
+	AllowedBuckets []string
+	ReadSnapshot   []ObjectRef
+}
+
+// Limits has no defaults: every bound must be positive. Limits reject excess
+// data; they never truncate a successful result.
+type Limits struct {
+	MaxRequestBytes     int
+	MaxResultBytes      int
+	MaxSourceBytes      int
+	MaxObjectBytes      int
+	MaxTotalObjectBytes int64
+	MaxChunks           int
+	MaxObjects          int
+	MaxIdentifierBytes  int
+	MaxJSONDepth        int
+	MaxNumberBytes      int
+	MaxStderrBytes      int
+	Timeout             time.Duration
+}
+
+func (l Limits) valid() bool {
+	return l.MaxRequestBytes > 0 && l.MaxResultBytes > 0 && l.MaxSourceBytes > 0 &&
+		l.MaxObjectBytes > 0 && l.MaxTotalObjectBytes > 0 && l.MaxChunks > 0 &&
+		l.MaxObjects > 0 && l.MaxIdentifierBytes > 0 && l.MaxJSONDepth > 0 &&
+		l.MaxNumberBytes > 0 && l.MaxStderrBytes > 0 && l.Timeout > 0
+}

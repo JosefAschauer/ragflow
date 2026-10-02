@@ -1,0 +1,305 @@
+"""One isolated fork computation. Durable mutations belong to the Go caller."""
+import asyncio
+import base64
+import binascii
+import hashlib
+import json
+import math
+import os
+import re
+import sys
+import threading
+
+SCHEMA = "fork-canonical.v1"
+PROFILE = "fork-python-v1"
+MAX_INPUT = 24 * 1024 * 1024
+MAX_SOURCE = 16 * 1024 * 1024
+MAX_OUTPUT = 64 * 1024 * 1024
+MAX_OBJECT_BYTES = 32 * 1024 * 1024
+MAX_OBJECTS = 2048
+MAX_CHUNKS = 10000
+MAX_DEPTH = 64
+
+
+class BoundaryError(Exception):
+    """A request/result is outside the approved boundary."""
+
+
+class SideEffectDenied(BaseException):
+    """Cannot be swallowed by fork best-effort handlers."""
+
+
+def deny(*args, **kwargs):
+    raise SideEffectDenied("side_effect_denied")
+
+
+class Closed:
+    def __getattr__(self, name):
+        return deny
+
+
+def sha256(blob):
+    return hashlib.sha256(blob).hexdigest()
+
+
+def fields(value, expected):
+    if not isinstance(value, dict) or set(value) != set(expected):
+        raise BoundaryError("envelope_fields")
+
+
+def identifier(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value):
+        raise BoundaryError("identifier")
+
+
+def finite_tree(value, depth=0):
+    if depth > MAX_DEPTH:
+        raise BoundaryError("json_depth")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise BoundaryError("json_number")
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise BoundaryError("json_key")
+            finite_tree(item, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            finite_tree(item, depth + 1)
+
+
+def _pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise BoundaryError("duplicate_json_key")
+        result[key] = value
+    return result
+
+
+def _constant(value):
+    raise BoundaryError("json_number")
+
+
+def read_request(stream):
+    blob = stream.read(MAX_INPUT + 1)
+    if len(blob) > MAX_INPUT:
+        raise BoundaryError("input_limit")
+    try:
+        request = json.loads(blob.decode("utf-8"), object_pairs_hook=_pairs,
+                             parse_constant=_constant)
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise BoundaryError("invalid_json") from error
+    finite_tree(request)
+    fields(request, ("schema", "request_id", "scope", "profile", "source", "task"))
+    if request["schema"] != SCHEMA or request["profile"] != PROFILE:
+        raise BoundaryError("schema_profile")
+    identifier(request["request_id"])
+    fields(request["scope"], ("tenant_id", "kb_id", "doc_id", "generation"))
+    for value in request["scope"].values():
+        identifier(value)
+    source = request["source"]
+    fields(source, ("name", "sha256", "bytes_b64"))
+    name = source["name"]
+    if (not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= 255
+            or name in {".", ".."} or any(c in name for c in '/\\\x00')
+            or any(ord(c) < 32 for c in name)):
+        raise BoundaryError("source_name")
+    if not isinstance(source["bytes_b64"], str):
+        raise BoundaryError("source_base64")
+    try:
+        binary = base64.b64decode(source["bytes_b64"], validate=True)
+    except (ValueError, binascii.Error) as error:
+        raise BoundaryError("source_base64") from error
+    if base64.b64encode(binary).decode() != source["bytes_b64"]:
+        raise BoundaryError("source_base64")
+    if not binary or len(binary) > MAX_SOURCE:
+        raise BoundaryError("source_limit")
+    if not isinstance(source["sha256"], str) or source["sha256"] != sha256(binary):
+        raise BoundaryError("source_digest")
+    task = request["task"]
+    if not isinstance(task, dict):
+        raise BoundaryError("task")
+    for key in ("tenant_id", "kb_id", "doc_id"):
+        if task.get(key) != request["scope"][key]:
+            raise BoundaryError("task_scope")
+    if "generation" in task and task["generation"] != request["scope"]["generation"]:
+        raise BoundaryError("task_scope")
+    if task.get("name") != name or type(task.get("size")) is not int or task["size"] != len(binary):
+        raise BoundaryError("task_source")
+    identifier(task.get("id"))
+    for key in ("parser_config", "kb_parser_config"):
+        if not isinstance(task.get(key), dict):
+            raise BoundaryError("task_config")
+    for key in ("from_page", "to_page"):
+        if type(task.get(key)) is not int or task[key] < 0 or task[key] > 100000:
+            raise BoundaryError("task_pages")
+    if task["to_page"] <= task["from_page"]:
+        raise BoundaryError("task_pages")
+    if not isinstance(task.get("language"), str) or not task["language"] or len(task["language"]) > 64:
+        raise BoundaryError("task_language")
+    if not isinstance(task.get("location"), str) or len(task["location"]) > 1024:
+        raise BoundaryError("task_location")
+    if type(task.get("pagerank")) not in (int, float) or not math.isfinite(task["pagerank"]):
+        raise BoundaryError("task_pagerank")
+    # Initial admitted path; preserve all settings, never switch parser/model.
+    if task.get("parser_id") not in {"naive", "general"} or not name.lower().endswith(".pdf"):
+        raise BoundaryError("unsupported_parser")
+    config = task["parser_config"]
+    if config.get("layout_recognize", "DeepDOC") != "DeepDOC":
+        raise BoundaryError("unsupported_parser_model")
+    for settings in (config, task["kb_parser_config"]):
+        if any(settings.get(key) for key in ("auto_keywords", "auto_questions", "metadata", "built_in_metadata", "tag_kb_ids")):
+            raise BoundaryError("unsupported_model_capability")
+    return request, binary
+
+
+class ObjectCapture(Closed):
+    """Exact bytes passed to the storage boundary, with no remote store."""
+    def __init__(self, request, binary):
+        self.request = request
+        self.binary = binary
+        self.objects = {}
+        self.total = 0
+        self.lock = threading.Lock()
+
+    def put(self, *, bucket, fnm, binary, tenant_id=None):
+        if bucket != self.request["scope"]["kb_id"] or tenant_id != self.request["scope"]["tenant_id"]:
+            raise SideEffectDenied("object_scope")
+        if not isinstance(fnm, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,255}", fnm):
+            raise SideEffectDenied("object_key")
+        if not isinstance(binary, (bytes, bytearray)):
+            raise SideEffectDenied("object_bytes")
+        blob = bytes(binary)
+        key = (bucket, fnm)
+        with self.lock:
+            if key in self.objects:
+                if self.objects[key] != blob:
+                    raise SideEffectDenied("object_conflict")
+                return True
+            if len(self.objects) >= MAX_OBJECTS or self.total + len(blob) > MAX_OBJECT_BYTES:
+                raise SideEffectDenied("object_limit")
+            self.objects[key] = blob
+            self.total += len(blob)
+        return True
+
+    def get(self, bucket, fnm, **kwargs):
+        if (bucket, fnm) == ("canonical-source", self.request["source"]["name"]):
+            return self.binary
+        raise SideEffectDenied("object_read")
+
+    def obj_exist(self, *, bucket, filename, tenant_id=None):
+        if bucket != self.request["scope"]["kb_id"] or tenant_id != self.request["scope"]["tenant_id"]:
+            raise SideEffectDenied("object_scope")
+        return (bucket, filename) in self.objects
+
+    def result(self):
+        return [dict(bucket=bucket, key=key, bytes_b64=base64.b64encode(blob).decode(),
+                     sha256=sha256(blob), size=len(blob))
+                for (bucket, key), blob in sorted(self.objects.items())]
+
+
+def serialize_result(request, chunks, capture, provenance):
+    if not isinstance(chunks, list) or len(chunks) > MAX_CHUNKS:
+        raise BoundaryError("chunk_limit")
+    seen = set()
+    images = {f"{bucket}-{key}" for bucket, key in capture.objects}
+    for chunk in chunks:
+        if not isinstance(chunk, dict):
+            raise BoundaryError("chunk")
+        if not isinstance(chunk.get("content_with_weight"), str):
+            raise BoundaryError("chunk_content")
+        chunk_id = chunk.get("id")
+        identifier(chunk_id)
+        if chunk_id in seen:
+            raise BoundaryError("duplicate_chunk")
+        seen.add(chunk_id)
+        for key in ("doc_id", "kb_id"):
+            if chunk.get(key) != request["scope"][key]:
+                raise BoundaryError("chunk_scope")
+        if "tenant_id" in chunk and chunk["tenant_id"] != request["scope"]["tenant_id"]:
+            raise BoundaryError("chunk_scope")
+        for key in ("img_id", "display_img_id"):
+            if chunk.get(key) and chunk[key] not in images:
+                raise BoundaryError("missing_image")
+    result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
+    result.update(source_sha256=request["source"]["sha256"], provenance=provenance,
+                  chunks=chunks, objects=capture.result())
+    finite_tree(result)
+    # Incremental encoding bounds output without silently clipping any field.
+    parts = bytearray()
+    for part in json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).iterencode(result):
+        encoded = part.encode("utf-8")
+        if len(parts) + len(encoded) > MAX_OUTPUT:
+            raise BoundaryError("output_limit")
+        parts.extend(encoded)
+    return bytes(parts) + b"\n"
+
+
+async def compute(request, binary):
+    from canonical_bootstrap import build_recording_context, load_executor
+    capture = ObjectCapture(request, binary)
+    executor, provenance = load_executor(request, capture)
+    def progress(prog=None, msg=None, **kwargs):
+        if prog is not None and prog < 0:
+            raise SideEffectDenied("parser_failure")
+    with build_recording_context():
+        chunks, returned_binary = await executor.build_chunks(request["task"], progress)
+    if returned_binary != binary:
+        raise BoundaryError("source_changed")
+    return serialize_result(request, chunks, capture, provenance)
+
+
+def failure_code(error):
+    """Fixed boundary codes or exception class/module, never exception messages."""
+    if isinstance(error, (BoundaryError, SideEffectDenied)):
+        code = str(error)
+        return code if re.fullmatch(r"[a-z_]{1,64}", code) else "boundary_failure"
+    if isinstance(error, ModuleNotFoundError):
+        name = error.name or "unknown"
+        if re.fullmatch(r"[A-Za-z0-9_.]{1,128}", name):
+            return "missing_dependency:" + name
+    name = type(error).__name__
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", name):
+        name = "unknown"
+    # The deepest frame identifies the failing imported module without a source
+    # path, line text, traceback, local values or exception message.
+    module = "unknown"
+    frame = error.__traceback__
+    while frame is not None:
+        candidate = frame.tb_frame.f_globals.get("__name__")
+        module = candidate if isinstance(candidate, str) and re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*", candidate
+        ) and len(candidate) <= 128 else "unknown"
+        frame = frame.tb_next
+    return "runtime_failure:" + name + ":" + module
+
+
+def main():
+    output_fd = os.dup(1)
+    error_fd = os.dup(2)
+    try:
+        # Suppress Python and native library logs before fork imports.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), 1)
+            os.dup2(sink.fileno(), 2)
+        from canonical_bootstrap import isolate
+        isolate()
+        request, binary = read_request(sys.stdin.buffer)
+        result = asyncio.run(compute(request, binary))
+        with os.fdopen(output_fd, "wb", closefd=False) as stream:
+            stream.write(result)
+        return 0
+    except BaseException as error:
+        # Never echo arbitrary exception text, paths, document content or config.
+        code = failure_code(error)
+        os.write(error_fd, ("canonical: " + code + "\n").encode())
+        return 1
+    finally:
+        os.close(output_fd)
+        os.close(error_fd)
+
+
+if __name__ == "__main__":
+    # The bootstrap imports this module for shared boundary types.
+    sys.modules["canonical"] = sys.modules[__name__]
+    raise SystemExit(main())

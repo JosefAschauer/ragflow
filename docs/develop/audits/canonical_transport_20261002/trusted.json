@@ -1,0 +1,11 @@
+{
+  "command": {"Executable": "/lab-python/bin/python", "Args": ["-B", "/sidecar/canonical.py"], "Env": [], "Dir": "/sidecar"},
+  "expected": {
+    "RequestID": "canonical-go-roundtrip-20261002",
+    "Scope": {"tenant_id": "trial-tenant", "kb_id": "trial-kb", "doc_id": "vision_seam_mixed_pdf", "generation": "canonical-trial-1"},
+    "SourceSHA256": "2ebc4e7570bc21a9d1225c7e61f366f22ca826514dc435f7470bb00701fdf787",
+    "Provenance": {"fork_commit": "3ce39fb67e231f572526e019041b60dc4eddc273", "manifest_sha256": "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"},
+    "FreshDocument": true
+  },
+  "limits": {"MaxRequestBytes": 25165824, "MaxResultBytes": 67108864, "MaxSourceBytes": 16777216, "MaxObjectBytes": 33554432, "MaxTotalObjectBytes": 33554432, "MaxChunks": 10000, "MaxObjects": 2048, "MaxIdentifierBytes": 255, "MaxJSONDepth": 64, "MaxNumberBytes": 4300, "MaxStderrBytes": 4096, "Timeout": 180000000000}
+}

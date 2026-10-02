@@ -1,5 +1,7 @@
 # Vision ownership spike: offline contract v1
 
+October 2 decision update: the user approved **copied Python canonical computation plus Go coordination and sole durable writes**. See [`vision_sidecar/CANONICAL.md`](../../vision_sidecar/CANONICAL.md) and the updated [RFC](../../docs/develop/rfc_go_vision_seam.md). This supersedes the Go-supplied canonical-input direction below; the original spike/schema/prototype remains historical evidence, not the new canonical transport or a live API. The new boundary preserves the fork's complete original chunks, IDs and object bytes. PDF outline/document metadata writes need explicit intents before those paths can be admitted; they must not disappear silently. All durable lifecycle, vision/query and product gates remain open.
+
 Status: **proposed contract, not a working Python/Go seam**. The Phase 1 clean-room fixture gate in `docs/develop/go_qdrant_vision_implementation_plan.md` is pending. The offline schema and prototype tests never import the fork, reach a datastore, or invoke a model. The separate capture harness imports a disposable fork copy for a bounded oracle trial; it does not establish fork-equivalent Go chunks. Contract fixtures are synthetic, with field names taken from source; they are explicitly not recorded pipeline output. Go recorder rows are captured at `pre_backend_insert`, not persisted backend rows or readback. No production parity or migration gate passes on these tests.
 
 ## Decision and scope
