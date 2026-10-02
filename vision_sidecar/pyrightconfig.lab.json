@@ -1,9 +1,21 @@
 {
   "extends": "./pyrightconfig.json",
+  "include": [
+    "vendor_tool.py", "lab_imports.py", "test_vendor.py",
+    "../tools/golabinfra/probe.py",
+    "../tools/golabinfra/test_probe.py",
+    "../spikes/visioncontract/capture/canonical_diagnostics.py",
+    "../spikes/visioncontract/capture/test_canonical_diagnostics.py",
+    "../spikes/visioncontract/capture/prepare_go_capture.py",
+    "../spikes/visioncontract/capture/test_prepare_go_capture.py",
+    "../spikes/visioncontract/capture/python_oracle_trial.py",
+    "../spikes/visioncontract/capture/test_python_oracle_trial.py"
+  ],
   "extraPaths": [
     ".",
     "vendor",
     "../spikes/visioncontract/capture",
+    "../tools/golabinfra",
     "../.runtime/vision/site-packages"
   ]
 }

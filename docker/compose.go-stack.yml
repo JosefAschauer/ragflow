@@ -99,6 +99,14 @@ services:
     user: "0"
     entrypoint: ["kvrocks"]
     command: ["-c", "/etc/kvrocks/go-lab.conf", "--dir", "/var/lib/kvrocks"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'REDISCLI_AUTH=$$(cat /run/secrets/kvrocks-password) && [ -n "$$REDISCLI_AUTH" ] && export REDISCLI_AUTH && reply=$$(redis-cli -h 127.0.0.1 -p 6379 PING) && [ "$$reply" = PONG ]'
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     volumes:
       - type: bind
         source: /mnt/backup/ragflow-go-lab/kvrocks
@@ -107,6 +115,11 @@ services:
       - type: bind
         source: /home/jo/rf/config_go/secrets/infra/kvrocks-go.conf
         target: /etc/kvrocks/go-lab.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/jo/rf/config_go/secrets/infra/kvrocks-password
+        target: /run/secrets/kvrocks-password
         read_only: true
         bind: {create_host_path: false}
 

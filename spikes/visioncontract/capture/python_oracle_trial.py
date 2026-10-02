@@ -14,13 +14,14 @@ import tempfile
 import traceback
 from types import SimpleNamespace
 from typing import Any
+from canonical_diagnostics import DiagnosticOverflow, bounded_snapshot, compare_rows, observe_calls
 
 LIMIT = 1024 * 1024
 MAX_ITEMS = 32
 VENDOR = Path("/sidecar/vendor")
 
 
-class Overflow(BaseException):
+class Overflow(DiagnosticOverflow):
     """Cannot be swallowed by the fork's best-effort exception handlers."""
 
 
@@ -263,7 +264,20 @@ async def trials(report, pdf, rows, args):
     if args.trial_b:
         report["trial_B"] = {"status": "running", "paired_parser_parity": False}
         try:
-            with deepdoc_model_lookup(TenantModelService, recorder.event), recording_context_manager(te.NullRecordingContext()):
+            diagnostics = report["trial_B"]["diagnostics"] = {"calls": [], "recording_hooks": {}}
+            class CaptureContext(te.NullRecordingContext):
+                def record(self, key, value):
+                    if key in {"chunk_config", "parser_config_after_merge", "raw_chunks", "docs_after_prep"}:
+                        diagnostics["recording_hooks"][key] = bounded_snapshot(value)
+            naive = te.FACTORY["naive"]
+            targets = [(naive.Pdf, "__call__", "rag.app.naive.Pdf.__call__"),
+                       (naive.Pdf, "_line_tag", "deepdoc.parser.pdf_parser._line_tag"),
+                       (naive.Pdf, "crop", "deepdoc.parser.pdf_parser.crop"),
+                       (naive, "naive_merge", "rag.nlp.naive_merge"),
+                       (naive, "normalize_source_blocks", "rag.nlp.normalize_source_blocks"),
+                       (naive, "tokenize_chunks", "rag.nlp.tokenize_chunks"),
+                       (te, "parse_chunk_id", "rag.utils.chunk_identity.parse_chunk_id")]
+            with deepdoc_model_lookup(TenantModelService, recorder.event), recording_context_manager(CaptureContext()), observe_calls(targets, diagnostics["calls"]):
                 chunks, binary = await te.build_chunks(copy.deepcopy(task), recorder.progress)
             if binary != pdf or not chunks:
                 raise RuntimeError("build_chunks returned no chunks or a different PDF")
@@ -271,6 +285,7 @@ async def trials(report, pdf, rows, args):
                 raise Overflow("parser chunk limit exceeded")
             report["trial_B"]["chunks_pre_sidecar"] = copy.deepcopy(chunks)
             report["trial_B"]["chunks"] = chunks
+            report["canonical_comparison"] = compare_rows(rows, chunks)
             await sidecar(chunks)
             report["trial_B"]["status"] = "complete"
         except Exception as error:
@@ -303,7 +318,7 @@ def main():
         report: dict[str, Any] = dict(status="partial", model_stub=True, embedding_dimensions=8,
                       quality_claim=False, paired_parser_parity=False,
                       limitations=["Go proposed insertion rows, not persisted readback",
-                                   "Capture has no parser settings snapshot; settings are explicit trial choices",
+                                   "Go settings/stage availability is explicit; declared settings do not prove resolved defaults/resource equivalence",
                                    "No captured source image objects; referenced missing objects fail closed",
                                    "No ranking, grounding, citation, or production parity claim",
                                    "Import-only GraphRAG stubs reused from fork tests"])
@@ -319,6 +334,14 @@ def main():
             if any(not r.get("id") or r.get("img_id") for r in rows):
                 raise ValueError("missing chunk ID or uncaptured backing image object")
             report.update(source_pdf_sha256=digest(pdf), capture_sha256=digest(raw))
+            report["go_diagnostics"] = bounded_snapshot({
+                "effective_settings": capture.get("effective_settings"),
+                "parser_output": capture.get("parser_output"),
+                "chunkconstruction_output": capture.get("chunkconstruction_output"),
+                "capture_metadata": capture.get("capture_metadata"),
+                "availability": {key: key in capture for key in (
+                    "effective_settings", "parser_output", "chunkconstruction_output")},
+            })
             # Import-time config is deliberately disposable, never fork conf/.
             with tempfile.TemporaryDirectory(prefix="oracle-trial-", dir="/tmp") as tmp:
                 config = Path(tmp) / "service_conf.yaml"
@@ -337,7 +360,7 @@ def main():
                 signal.alarm(150)
                 asyncio.run(trials(report, pdf, rows, args))
                 report["status"] = "evidence_only"
-        except (Exception, Overflow) as error:
+        except (Exception, DiagnosticOverflow) as error:
             report.update(status="failed", error=f"{type(error).__name__}: {error}")
         finally:
             signal.alarm(0)

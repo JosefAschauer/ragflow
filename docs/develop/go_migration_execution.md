@@ -71,3 +71,8 @@ See [activation notes](tcm_model_staging.md) and [model audit](audits/go_models_
 - [ ] Next product gate: matched-settings parser/chunk/row source attribution, structural-child/GROUP evidence, persistence/readback and query/reference stream. No broad engine integration or parser ownership change while unresolved.
 
 See [dated evidence and failures](audits/go_lab_2026-10-02.md), [vendoring scope](vision_vendor_2026-10-02.md) and [infrastructure runbook](go_lab_infrastructure_2026-10-02.md). The full stack and uploads remain unavailable.
+# October 2 follow-up: infrastructure startup and canonical attribution
+
+The user accepted the existing shared-backup-mount risk. An explicit narrow preflight flag was reviewed/tested; permissions remain unchanged. The four fresh isolated dependencies started, authenticated/service roundtrip probes passed, and the inherited Kvrocks port6666 healthcheck was replaced by an authenticated6379 check. Production services and qdrant-go were not recreated. The Go app remains absent and uploads unavailable.
+
+The actual fork parser diagnostic trial completed, proving source-owned identity/newline/source-block differences. It does not establish canonical parity. A fresh Go stage capture and the newly requested lockfile/pin audit continue; changing canonical computation ownership remains an explicit decision. All vision features and settings/UI/rf-chat wiring remain mandatory. See [startup and attribution audit](audits/go_lab_2026-10-02_startup.md).

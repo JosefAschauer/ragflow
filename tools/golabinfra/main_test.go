@@ -7,7 +7,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func validModel(t *testing.T) map[string]any {
@@ -97,7 +99,7 @@ func TestGenerateFreshPrivateConfigs(t *testing.T) {
 	}
 	for _, name := range []string{"mysql-password", "mysql-root-password", "minio-password", "kvrocks-password", "clickhouse-password"} {
 		path := filepath.Join(dest, "secrets/infra", name)
-		if err := validatePath(path, true, false); err != nil {
+		if err := validatePath(path, true, false, false); err != nil {
 			t.Fatal(err)
 		}
 		value, err := os.ReadFile(path)
@@ -191,16 +193,107 @@ func TestIsolationPolicy(t *testing.T) {
 	}
 }
 
+func TestKvrocksHealthcheckPolicy(t *testing.T) {
+	changes := map[string]func(map[string]any){
+		"wrong port": func(service map[string]any) {
+			test := service["healthcheck"].(map[string]any)["test"].([]any)
+			test[1] = strings.ReplaceAll(test[1].(string), "-p 6379", "-p 6666")
+		},
+		"NOAUTH accepted": func(service map[string]any) {
+			test := service["healthcheck"].(map[string]any)["test"].([]any)
+			test[1] = strings.ReplaceAll(test[1].(string), `[ "$$reply" = PONG ]`, `printf '%s\n' "$$reply" | grep -E '(PONG|NOAUTH)'`)
+		},
+		"missing secret mount": func(service map[string]any) {
+			volumes := service["volumes"].([]any)
+			for i, volume := range volumes {
+				if volume.(map[string]any)["target"] == "/run/secrets/kvrocks-password" {
+					service["volumes"] = append(volumes[:i], volumes[i+1:]...)
+					return
+				}
+			}
+			t.Fatal("frozen topology lacks password mount")
+		},
+		"inherited healthcheck": func(service map[string]any) { delete(service, "healthcheck") },
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			model := validModel(t)
+			change(model["services"].(map[string]any)["kvrocks-go"].(map[string]any))
+			data, err := json.Marshal(model)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := validateCompose(data); err == nil {
+				t.Fatal("unsafe Kvrocks healthcheck accepted")
+			}
+		})
+	}
+}
+
+func TestKvrocksHealthcheckShell(t *testing.T) {
+	service := validModel(t)["services"].(map[string]any)["kvrocks-go"].(map[string]any)
+	test := service["healthcheck"].(map[string]any)["test"].([]any)
+	if test[0] != "CMD-SHELL" {
+		t.Fatal("healthcheck must run in a shell")
+	}
+	// Docker reduces Compose's escaped dollars before invoking /bin/sh.
+	command := strings.ReplaceAll(test[1].(string), "$$", "$")
+	for _, tc := range []struct {
+		name    string
+		reply   string
+		exit    string
+		secret  string
+		missing bool
+		wantOK  bool
+	}{
+		{name: "authenticated PONG", reply: "PONG", exit: "0", secret: "fixture-password\n", wantOK: true},
+		{name: "NOAUTH", reply: "NOAUTH Authentication required.", exit: "0", secret: "fixture-password\n"},
+		{name: "extra reply", reply: "PONG\nNOAUTH", exit: "0", secret: "fixture-password\n"},
+		{name: "wrong reply", reply: "not PONG", exit: "0", secret: "fixture-password\n"},
+		{name: "client failure with PONG", reply: "PONG", exit: "1", secret: "fixture-password\n"},
+		{name: "missing secret", reply: "PONG", exit: "0", missing: true},
+		{name: "empty secret", reply: "PONG", exit: "0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			secret := filepath.Join(dir, "password")
+			if !tc.missing {
+				if err := os.WriteFile(secret, []byte(tc.secret), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The stub requires authentication through the environment and exact
+			// nonsecret argv, independently of the simulated client reply/status.
+			stub := "#!/bin/sh\n" +
+				"[ \"$REDISCLI_AUTH\" = fixture-password ] || exit 8\n" +
+				"[ \"$#\" = 5 ] && [ \"$*\" = '-h 127.0.0.1 -p 6379 PING' ] || exit 9\n" +
+				"printf '%s\\n' \"$PROBE_REPLY\"\nexit \"$PROBE_EXIT\"\n"
+			if err := os.WriteFile(filepath.Join(dir, "redis-cli"), []byte(stub), 0700); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("/bin/sh", "-c", strings.ReplaceAll(command, "/run/secrets/kvrocks-password", secret))
+			cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "PROBE_REPLY=" + tc.reply, "PROBE_EXIT=" + tc.exit}
+			output, err := cmd.CombinedOutput()
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("healthcheck success=%v, want %v: %s", err == nil, tc.wantOK, output)
+			}
+			if bytes.Contains(output, []byte("fixture-password")) {
+				t.Fatal("healthcheck exposed credential")
+			}
+		})
+	}
+}
+
 func TestRequiredPaths(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "private")
-	if err := validatePath(file, true, false); err == nil {
+	if err := validatePath(file, true, false, false); err == nil {
 		t.Fatal("missing file accepted")
 	}
 	if err := writeExclusive(file, []byte("test-value\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(file, true, false); err != nil {
+	if err := validatePath(file, true, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeExclusive(file, []byte("replacement")); err == nil {
@@ -209,7 +302,7 @@ func TestRequiredPaths(t *testing.T) {
 	if err := os.Chmod(file, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(file, true, false); err == nil {
+	if err := validatePath(file, true, false, false); err == nil {
 		t.Fatal("public credential file accepted")
 	}
 	if err := os.Chmod(file, 0600); err != nil {
@@ -219,32 +312,122 @@ func TestRequiredPaths(t *testing.T) {
 	if err := os.Symlink(file, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(link, true, false); err == nil {
+	if err := validatePath(link, true, false, false); err == nil {
 		t.Fatal("symlink accepted")
 	}
 	parent := filepath.Join(dir, "parent")
 	if err := os.Symlink(dir, parent); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(filepath.Join(parent, "private"), true, false); err == nil {
+	if err := validatePath(filepath.Join(parent, "private"), true, false, false); err == nil {
 		t.Fatal("symlink ancestor accepted")
 	}
 	empty := filepath.Join(dir, "empty")
 	if err := os.WriteFile(empty, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(empty, true, false); err == nil {
+	if err := validatePath(empty, true, false, false); err == nil {
 		t.Fatal("empty credential accepted")
 	}
-	if err := validatePath(file, false, true); err == nil {
+	if err := validatePath(file, false, true, false); err == nil {
 		t.Fatal("file accepted as data directory")
 	}
 	hardlink := filepath.Join(dir, "hardlink")
 	if err := os.Link(file, hardlink); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(file, true, false); err == nil {
+	if err := validatePath(file, true, false, false); err == nil {
 		t.Fatal("hardlinked private file accepted")
+	}
+}
+
+// Synthetic metadata exercises the exact mount without touching /mnt/backup.
+type backupMountInfo struct {
+	mode os.FileMode
+	stat any
+}
+
+func (i backupMountInfo) Name() string       { return "backup" }
+func (i backupMountInfo) Size() int64        { return 1 }
+func (i backupMountInfo) Mode() os.FileMode  { return i.mode }
+func (i backupMountInfo) ModTime() time.Time { return time.Time{} }
+func (i backupMountInfo) IsDir() bool        { return i.mode.IsDir() }
+func (i backupMountInfo) Sys() any           { return i.stat }
+
+func TestAcknowledgedBackupMount(t *testing.T) {
+	info := backupMountInfo{os.ModeDir | 0777, &syscall.Stat_t{Uid: 0}}
+	if !isAcknowledgedBackupMount(dataDir+"/mysql", "/mnt/backup", info, true) {
+		t.Fatal("acknowledged exact root-owned real backup directory rejected")
+	}
+	for _, tc := range []struct {
+		name, path, ancestor string
+		info                 backupMountInfo
+		acknowledged         bool
+	}{
+		{"default strict", dataDir + "/mysql", "/mnt/backup", info, false},
+		{"other ancestor", dataDir + "/mysql", "/mnt", info, true},
+		{"child directory", dataDir + "/mysql", dataDir, info, true},
+		{"mount as target", "/mnt/backup", "/mnt/backup", info, true},
+		{"other backup child", "/mnt/backup/other/mysql", "/mnt/backup", info, true},
+		{"similar lab name", dataDir + "-other/mysql", "/mnt/backup", info, true},
+		{"unclean path", dataDir + "/../other/mysql", "/mnt/backup", info, true},
+		{"foreign owner", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeDir | 0777, &syscall.Stat_t{Uid: 1000}}, true},
+		{"unknown owner", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeDir | 0777, nil}, true},
+		{"symlink", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeSymlink | 0777, &syscall.Stat_t{Uid: 0}}, true},
+		{"regular file", dataDir + "/mysql", "/mnt/backup", backupMountInfo{0777, &syscall.Stat_t{Uid: 0}}, true},
+		{"other writable mode", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeDir | 0757, &syscall.Stat_t{Uid: 0}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if isAcknowledgedBackupMount(tc.path, tc.ancestor, tc.info, tc.acknowledged) {
+				t.Fatal("unapproved exception accepted")
+			}
+		})
+	}
+}
+
+func TestAcknowledgmentPreservesPathProtection(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "parent")
+	child := filepath.Join(parent, "child")
+	if err := os.MkdirAll(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0777); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePath(child, false, true, true); err == nil {
+		t.Fatal("arbitrary world-writable ancestor accepted")
+	}
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(child, 0777); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePath(child, false, true, true); err == nil {
+		t.Fatal("world-writable child accepted")
+	}
+	if err := os.Chmod(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(child, "nested"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(parent, "link")
+	if err := os.Symlink(child, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePath(link, false, true, true); err == nil {
+		t.Fatal("symlink accepted with acknowledgment")
+	}
+	if err := validatePath(filepath.Join(link, "nested"), false, true, true); err == nil {
+		t.Fatal("symlink ancestor accepted with acknowledgment")
+	}
+	file := filepath.Join(parent, "private")
+	if err := os.WriteFile(file, []byte("synthetic\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePath(file, true, false, true); err == nil {
+		t.Fatal("public private file accepted with acknowledgment")
 	}
 }
 

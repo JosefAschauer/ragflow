@@ -33,6 +33,16 @@
       "entrypoint": [
         "kvrocks"
       ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=$$(cat /run/secrets/kvrocks-password) && [ -n \"$$REDISCLI_AUTH\" ] && export REDISCLI_AUTH && reply=$$(redis-cli -h 127.0.0.1 -p 6379 PING) && [ \"$$reply\" = PONG ]"
+        ],
+        "interval": "10s",
+        "timeout": "5s",
+        "retries": 3,
+        "start_period": "10s"
+      },
       "image": "apache/kvrocks@sha256:9e632c317c83c80d92f1c9d22ac6aa9f64d149e1f04ff2af5f15a5768a01c4b7",
       "logging": {
         "driver": "json-file",
@@ -63,6 +73,15 @@
           "type": "bind",
           "source": "/home/jo/rf/config_go/secrets/infra/kvrocks-go.conf",
           "target": "/etc/kvrocks/go-lab.conf",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/secrets/infra/kvrocks-password",
+          "target": "/run/secrets/kvrocks-password",
           "read_only": true,
           "bind": {
             "create_host_path": false
