@@ -63,29 +63,21 @@ compute process. This prevents urllib3's import-time IPv6 bind self-test; actual
 bind, connect and address-resolution audit denials remain unchanged and raise
 `BaseException` so dependency exception handlers cannot swallow them.
 
-The synchronous dependency phase imports the real `rag.svr.task_executor`, then
-initializes local native capabilities with public `threadpoolctl.threadpool_info()`
-before returning the executor. This metadata discovery initializes threadpoolctl's
-libc cache without parser or ML computation; subsequent strict calls can still
-inspect newly loaded libraries. Initialization failure propagates and fails closed;
-no cache, library lookup, or metadata result is replaced.
-This import plus capability initialization uses a scoped subprocess
-capability-denial phase. Process creation is still denied
-before creation, with `PermissionError` (an `OSError`) so ancillary stdlib
-hardware/library/thread-name probes can take their normal unavailable-capability
-fallback. The reported runtime audit traces were `platform.py:905`
-`from_subprocess` attempting `uname -p`, reached from
-`azure/identity/_internal/user_agent.py:9`, and
-`ctypes.util._findSoname_ldconfig` attempting `ldconfig`, reached from
-`trio/_core/_thread_cache.py:53`. These import probes are not evidence computation.
-DeepDOC's lazy KMeans capability probe also reaches `ctypes.util.find_library('c')`
-through threadpoolctl; eager metadata initialization lets the real library take
-its normal unavailable-subprocess fallback before strict computation begins.
-The phase ends in `finally` on import or initialization success or failure, before adapter wiring,
-task dispatch, `build_chunks`, or result serialization. Every process-creation
-audit event during computation raises non-swallowable `SideEffectDenied`;
-network, DB, file and other guard policies are unchanged. No command is allowed
-to execute in either phase, and no algorithm or dependency is substituted.
+Process creation is allowed and recorded (operator decision 2026-10-03). The
+audit hook records each program the Python process starts directly, as named
+in its arguments (`/usr/bin/tesseract` for Docling OCR, `ldconfig`/`uname`/
+`fc-list` capability probes from dependencies), in the result's `executed`
+inventory; programs those children start are not seen. For the Python process,
+network, writes outside `/tmp`, reads outside the admitted roots and
+SQL/Redis/object-store access remain non-swallowable `SideEffectDenied`. Child
+processes are not subject to the hook: the container alone bounds them
+(network none, read-only root/sources/resources, no capabilities,
+`no-new-privileges`, a PID limit). Writable places are tmpfs `/tmp` and, in the
+Go-caller acceptance runner only, the trial directory. The Go helper reads its
+trusted configuration and request before starting the processor and creates
+the result file exclusively after validation, so a child changing or
+pre-creating trial files makes the run fail rather than pass. No algorithm or
+dependency is substituted.
 
 Read-only resource provisioning must include Infinity's `huqie.txt.trie` and
 the SHA-1-URL-named cl100k tiktoken cache at the asset root. The actual tokenizer
@@ -101,8 +93,14 @@ credentials, service config or existing store snapshot. No `/capture` or results
 mount is needed: the parent pipes original bytes in and receives the result.
 Parent timeout/cancellation must kill and reap the job and reject partial output.
 
-Initial admission is `naive`/`general` PDF with `layout_recognize=DeepDOC` and
-local resources. Original document/KB parser settings remain intact, including
+Admission is `naive`/`general` PDF with `layout_recognize` `DeepDOC` or
+`Docling` and local resources. Docling reads its layout/TableFormer weights
+read-only from the lab Hugging Face cache mounted at `/lab-hf` (offline),
+provisioned at the same revisions production caches (`main` →
+`8f39ad3c…`, `v2.3.0` → `fc0f2d45…`, all files hash-identical). Its working
+copy goes to `DOCLING_OUTPUT_DIR=/tmp/docling`; OCR uses the image-owned
+`/usr/bin/tesseract`. External programs run and are recorded in the result's
+`executed` inventory; the container is the isolation boundary. Original document/KB parser settings remain intact, including
 vision settings. Auto keyword/question/metadata generation, tagging, other
 parsers and parser models fail explicitly; their implementations remain
 vendored and their acceptance gates remain open. This computes canonical
@@ -141,15 +139,11 @@ rtk proxy pyright --project vision_sidecar/pyrightconfig.lab.json
 rtk proxy python3 -B vision_sidecar/vendor_tool.py verify
 ```
 
-Observed by the main agent: 26 canonical boundary/configuration tests and 9
-vendor tests passed under host Python 3.12.12; lab Pyright reported zero errors/warnings.
-These include the real configuration loader, runtime stdlib read/write/neighbor
-checks, symlink denial, sanitized failure diagnostics, phase restoration after
-import or native initialization failure, real public threadpoolctl discovery
-when available on the host and repeated metadata inspection under strict denial,
-original no-op recording context and restoration after successful/failed builds,
-real subprocess creation denial, stdlib probe fallbacks, and strict computation
-denial through an exception-catching unit build double.
+Unit coverage (host Python 3.12, 2026-10-03): 36 canonical/vendor tests,
+including the real configuration loader, runtime stdlib read/write/neighbor
+checks, symlink denial, sanitized failure diagnostics, recording-context
+restoration, process recording through a real child process with network and
+write denial intact, the process inventory bounds, and result field shapes.
 
 The main agent additionally observed the actual Go caller → Python entrypoint →
 unchanged executor/parser round trip pass in 41.61s in the pinned isolated image.

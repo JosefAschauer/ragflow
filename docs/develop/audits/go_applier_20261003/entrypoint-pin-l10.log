@@ -1,0 +1,2 @@
+{"grouping": {"chunks": 1, "document_metadata": null}, "delimiter": "canonical: delimiter_child", "docling": {"chunks": 6, "document_metadata": {"outline": [{"ord": 0, "title": "Introduction", "depth": 0, "page": 1}, {"ord": 1, "title": "Method", "depth": 0, "page": 2}, {"ord": 2, "title": "Results", "depth": 0, "page": 3}]}, "executed": [{"program": "/sbin/ldconfig", "count": 2}, {"program": "/usr/bin/tesseract", "count": 5}, {"program": "fc-list", "count": 2}, {"program": "uname", "count": 1}]}}
+PIN L9 L10 PASS

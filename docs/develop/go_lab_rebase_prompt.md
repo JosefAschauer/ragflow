@@ -45,17 +45,29 @@ numbers through float64, never regenerates ids and never rewrites timestamps.
   (`internal/visioncanonical/validate_test.go`); Python
   `test_complete_chunks_are_preserved_with_fork_timestamps`.
 
-## L3 — The sidecar fails closed on side effects
+## L3 — The sidecar fails closed on data side effects; processes are recorded
 
-During canonical computation the sidecar denies SQL, network, object-store
-reads, process creation and every unadmitted service method. It raises
-`SideEffectDenied`, a `BaseException`, so the fork's `except Exception`
-handlers cannot swallow the denial and silently lose a write.
+During canonical computation the sidecar's Python process is denied SQL, network, object-store
+reads, writes outside `/tmp`, reads outside the admitted roots, and every unadmitted service
+method. It raises
+`SideEffectDenied`, a `BaseException`, so the fork's `except Exception` handlers cannot swallow
+the denial and silently lose a write.
 
-- Anchors: `vision_sidecar/canonical.py`, `canonical_bootstrap.py`.
+Process creation is allowed and recorded, not denied (operator decision, 2026-10-03). Child
+processes are not covered by the audit hook. The container bounds them: network none, read-only
+mounts, no capabilities, a PID limit, and a writable tmpfs `/tmp`. In the Go-caller runner the
+trial directory is writable too; the helper reads its inputs before the processor starts and
+creates its result exclusively afterwards. `executed` lists the programs the Python process starts
+directly, as named in their arguments. A rebase
+must not reintroduce a blanket subprocess ban, which breaks Docling's Tesseract OCR, and must not
+drop the inventory.
+
+- Anchors: `vision_sidecar/canonical.py` and `canonical_bootstrap.py` (`audit`,
+  `record_process`, `executed`); `internal/visioncanonical/validate.go` (`validExecuted`).
 - Pins: `test_audit_denials_are_not_swallowed_by_exception_handlers`,
-  `test_compute_cannot_swallow_subprocess_denial_after_import`,
-  `test_real_subprocess_is_denied_before_creation_and_stdlib_probes_fallback`.
+  `test_process_creation_is_recorded_not_denied`,
+  `test_process_inventory_program_names_and_bounds`, `test_result_records_executed_programs` and
+  `TestExecutedInventoryKept`.
 
 ## L8 — Delimiter parent/child rows fail closed (operator D3, 2026-10-03)
 
@@ -85,6 +97,45 @@ or its entry point, follow it.
   `python docs/develop/audits/go_applier_20261003/entrypoint_pin.py`. With grouping active it must
   succeed with no parent/child rows; without grouping it must fail with `delimiter_child`. The pin
   was mutation-checked against the original entry point.
+
+## L10 — Docling is admitted with production-identical weights (2026-10-03)
+
+`layout_recognize` "Docling" runs the fork's unchanged Docling parser, including OCR-language
+detection and Tesseract OCR. The PDF outline reaches Go as the `document_metadata` delta.
+
+Docling's layout and TableFormer weights are read offline from the lab Hugging Face cache
+(`.runtime/vision/hf-cache`, mounted read-only at `/lab-hf`). They are pinned to the revisions in
+production's cache:
+- `docling-layout-heron` `main` → `8f39ad3c…`;
+- `docling-models` `v2.3.0` → `fc0f2d45…`.
+
+All 14 files are hash-identical to production's (see `go_applier_20261003/docling-weights.txt`).
+If the fork's Docling version or its cached revisions change, re-provision and re-hash. Never
+switch to a different revision silently.
+
+`DOCLING_OUTPUT_DIR=/tmp/docling` replaces the fork default, which is the current directory and is
+read-only here.
+
+- Anchors: `vision_sidecar/canonical.py` (`LOCAL_LAYOUT_PARSERS`) and
+  `canonical_bootstrap.py` (`isolate` environment, `/lab-hf`).
+- Pins: the Docling case of `entrypoint_pin.py` (exact three-entry outline delta, Tesseract
+  recorded) and `test_local_layout_parsers_admitted`.
+
+## L11 — Every lab invariant serves full fork parity (operator goal, 2026-10-03)
+
+Keep upstream Go code wherever it works, and implement every fork feature at 100%. Upstream text
+RAG must keep working with the fork's enhancements ported into it. Examples:
+- Docling multi-language;
+- chat response streams pinned to their chat, so focus changes cannot lose them;
+- gold-set evaluation;
+- dataset-gap finding;
+- symbol maps;
+- all other fork features.
+
+At this stage a feature lives on the fork (sidecar) side of the seam when necessary. It lives on
+the upstream Go side when that is cheaper, but then it needs an invariant in this file. The
+feature inventory comes from the fork's own invariant ledger (`vision_rag_rebase_prompt.md`) and
+from its code, not from memory.
 
 ## Pending (Gate A, 2026-10-03): seam invariants this gate introduces
 

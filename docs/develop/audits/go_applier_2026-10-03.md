@@ -83,9 +83,60 @@ admit Docling in this gate.
 three findings: stale docs, a missing L9 pin, and `**kwargs` on `progress`. All three are fixed
 above.
 
+## Step A1b — Docling admitted; processes allowed and recorded
+
+**Weights.** The operator approved a host download of the public weights plus a read-only hash
+check of production's cache.
+- Production caches `docling-layout-heron@main → 8f39ad3c…` and `docling-models@v2.3.0 →
+  fc0f2d45…` under `/home/jo/rf/.hf-cache`.
+- The same commits were fetched into `.runtime/vision/hf-cache`, which git ignores, and the same
+  refs were written.
+- All 14 resolved files are byte-identical to production's ([hashes](go_applier_20261003/docling-weights.txt)).
+  An earlier hashing attempt used an invalid `sha256sum -L` flag and produced empty hashes. It was
+  corrected before comparing.
+
+**Failures retained, in order.** All were found with a diagnostic observer that is not part of the
+acceptance runs:
+1. `[Errno 30] Read-only file system: /sidecar/vendor/.docling_tmp`. The fork writes its Docling
+   working copy into the current directory. Fixed by setting the fork's own
+   `DOCLING_OUTPUT_DIR=/tmp/docling`.
+2. The fork's OCR language probe (`deepdoc/parser/ocr_language.py:360`) runs `tesseract stdin
+   stdout`, which the subprocess ban denied. The operator first approved a Tesseract-only
+   allowlist.
+3. Docling's own Tesseract OCR call uses a different argument shape, so the allowlist denied it.
+   The operator then decided that process creation is allowed and recorded, with the container as
+   the boundary. The import-phase `PermissionError` handling and the threadpoolctl warm-up are
+   removed.
+
+**Observed.** These are actual runs with no observer:
+
+| Run | Result |
+|---|---|
+| Docling outline PDF, grouping on, sidecar direct | PASS in 43.4s. 6 atomic chunks, 6 objects. `document_metadata` = three-entry outline (Introduction/Method/Results, pages 1–3). `executed`: tesseract ×5, ldconfig ×2, fc-list ×2, uname ×1. |
+| Same, through the Go caller ([runner](go_applier_20261003/run-go-python.sh), [prep](go_applier_20261003/prepare_go_trials.py)) | PASS in 43.15s ([result](go_applier_20261003/result-go-docling1003.json)). |
+| Retained fixture through the Go caller, processes now allowed | PASS in 40.26s. Canonical fields and object bytes still identical to Oct 2 ([result](go_applier_20261003/result-go-fixture1003.json)). |
+| L9 + L10 pin | PASS ([log](go_applier_20261003/entrypoint-pin-l10.log)). |
+
+This is not a production parity comparison. There is no production Docling output for this
+fixture, and running production is out of bounds. The evidence is the identical vendored code and
+the identical weights.
+
+**Review of A1b.** gpt-6.1-sol said DO NOT SHIP; after verification the independent verdict was
+SHIP WITH FIXES, with all findings confirmed against the code:
+1. The Go-caller runner's trial directory is writable to child processes. This is now documented
+   precisely. The helper reads its inputs before the processor starts and creates its result
+   exclusively, so tampering fails the run.
+2. The audit-hook guarantees were overstated for child processes. They are now scoped to the
+   Python process in the README, CANONICAL.md and L3.
+3. The inventory counter had a race. It is now under a lock. The new
+   `test_process_inventory_is_thread_safe` test fails when the lock is removed.
+4. The inventory wording was overstated. It now says "started directly by Python, as named".
+5. The open list still said Docling was pending. That entry is removed.
+
+The rerun gave 37 Python tests, Pyright 0 and Ruff clean.
+
 ## Open in this gate
 
-- Docling admission: provisioning model weights into the lab runtime, then the outline through a
   real parse.
 - D1 merge port, including split alignment.
 - D2 lock, including existence-aware reads and lock coverage of every writer.

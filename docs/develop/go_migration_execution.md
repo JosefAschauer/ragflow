@@ -21,8 +21,19 @@ image bytes exactly. Contract v2 adds `document_metadata`. The L9 entry-path pin
 mutation-checked. DeepDOC never produces outlines in the fork, which is why Docling admission is
 needed. See [the Oct 3 audit](audits/go_applier_2026-10-03.md).
 
+**Step A1b is verified.** Docling is admitted with weights byte-identical to production's cached
+revisions. A real Docling parse returns the fork's outline as the `document_metadata` delta,
+through the Go caller. Process creation is allowed and recorded under container isolation
+(operator decision).
+
+**Operator goal (2026-10-03):** keep upstream Go code wherever it works and implement every fork
+feature at 100%, with upstream text RAG enhanced by the fork's features. Examples are Docling
+multi-language, chat streams pinned to their chat, gold-set evaluation, dataset-gap finding and
+symbol maps. Placement is the sidecar side of the seam when necessary, or upstream Go when cheaper
+with a documented invariant (rebase prompt L11). A complete feature inventory from the fork's
+invariant ledger and code is a planned item.
+
 Still open in this gate:
-- Docling admission and the outline through a real parse;
 - the D1 merge port;
 - the D2 lock;
 - the Go apply stage;

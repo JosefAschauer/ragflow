@@ -9,26 +9,63 @@ import signal
 import socket
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 from typing import Any
 
-from canonical import BoundaryError, Closed, MAX_SOURCE, SideEffectDenied, deny
+from canonical import BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_SOURCE, SideEffectDenied, deny
 
 # The pinned image's venv uses this interpreter. This is image-owned stdlib,
 # not a mounted home directory; neither its parent nor other versions are allowed.
 RUNTIME_STDLIB = Path("/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13")
 RUNTIME_ARCHIVE = RUNTIME_STDLIB.parent / "python313.zip"
-_dependency_import = False
 _PROCESS_EVENTS = {"subprocess.Popen", "os.system", "os.posix_spawn", "os.fork", "os.forkpty", "os.exec"}
+# Process creation is allowed and recorded (operator decision 2026-10-03): the
+# fork's own tools (Tesseract under Docling, native capability probes) run
+# unchanged. This hook governs only the Python process: children are bound by
+# the container alone (network none, read-only root/sources/resources, no
+# capabilities, PID limit). The inventory lists programs the Python process
+# starts directly, as named in their arguments; their own children are not seen.
+TESSERACT = "/usr/bin/tesseract"
+MAX_RECORDED_PROGRAMS = 256
+MAX_PROGRAM_BYTES = 4096
+EXECUTED: dict[str, int] = {}
+_EXECUTED_LOCK = threading.Lock()
+
+
+def _program(event, args):
+    if event == "os.system":
+        return "/bin/sh"
+    if event in {"os.fork", "os.forkpty"}:
+        return event
+    value = args[0] if args else None
+    if not value and event == "subprocess.Popen" and len(args) > 1 and isinstance(args[1], (list, tuple)) and args[1]:
+        value = args[1][0]
+    if not isinstance(value, (str, bytes, os.PathLike)):
+        return "unknown"
+    return os.fsdecode(value)
+
+
+def record_process(event, args):
+    program = _program(event, args)
+    if not program or len(program.encode("utf-8", "surrogateescape")) > MAX_PROGRAM_BYTES or "\x00" in program:
+        raise SideEffectDenied("process_inventory")
+    with _EXECUTED_LOCK:
+        if program not in EXECUTED and len(EXECUTED) >= MAX_RECORDED_PROGRAMS:
+            raise SideEffectDenied("process_inventory")
+        EXECUTED[program] = EXECUTED.get(program, 0) + 1
+
+
+def executed():
+    with _EXECUTED_LOCK:
+        snapshot = sorted(EXECUTED.items())
+    return [dict(program=program, count=count) for program, count in snapshot]
 
 
 def audit(event, args):
     if event in _PROCESS_EVENTS:
-        if _dependency_import:
-            # Deny before creation, but let stdlib ancillary capability probes
-            # handle an unavailable subprocess during dependency initialization only.
-            raise PermissionError(1, "subprocess_capability_denied")
-        raise SideEffectDenied("side_effect_denied")
+        record_process(event, args)
+        return
     if event in {"socket.connect", "socket.connect_ex", "socket.bind", "socket.getaddrinfo"}:
         raise SideEffectDenied("side_effect_denied")
     if event == "open" and isinstance(args[0], (str, bytes)):
@@ -38,7 +75,7 @@ def audit(event, args):
             isinstance(flags, int) and bool(flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)))
         if writing and not path.is_relative_to("/tmp") and path != Path("/dev/null"):
             raise SideEffectDenied("file_write_denied")
-        allowed = ("/sidecar", "/lab-python", "/lab-assets", "/tmp", "/usr", "/lib", "/lib64", "/proc", "/sys", "/dev")
+        allowed = ("/sidecar", "/lab-python", "/lab-assets", "/lab-hf", "/tmp", "/usr", "/lib", "/lib64", "/proc", "/sys", "/dev")
         if not any(path.is_relative_to(root) for root in (*allowed, RUNTIME_STDLIB)) and path not in {
                 RUNTIME_ARCHIVE, Path("/etc/ld.so.cache"), Path("/etc/localtime"), Path("/etc/os-release"),
                 Path("/etc/mime.types")}:
@@ -56,7 +93,7 @@ def isolate():
     for line in Path("/proc/self/mountinfo").read_text().splitlines():
         fields = line.split()
         mounts[fields[4]] = fields[5].split(",")
-    if any("ro" not in mounts.get(path, []) for path in ("/sidecar", "/lab-python", "/lab-assets")):
+    if any("ro" not in mounts.get(path, []) for path in ("/sidecar", "/lab-python", "/lab-assets", "/lab-hf")):
         raise BoundaryError("readonly_mounts_required")
     # Resource limits also apply during import and input reading. Parent enforces
     # container memory/PIDs and cancellation; no success survives a deadline.
@@ -71,7 +108,9 @@ def isolate():
     os.environ.clear()
     os.environ.update(PATH="/lab-python/bin:/usr/bin:/bin", HOME="/tmp", TMPDIR="/tmp",
                       PYTHONDONTWRITEBYTECODE="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
-                      HF_HOME="/tmp/hf", CUDA_VISIBLE_DEVICES="", DEVICE="cpu",
+                      HF_HOME="/lab-hf", HF_HUB_DISABLE_TELEMETRY="1",
+                      # The fork's Docling working-copy directory (default: cwd, read-only here).
+                      DOCLING_OUTPUT_DIR="/tmp/docling", TESSERACT_CMD=TESSERACT, CUDA_VISIBLE_DEVICES="", DEVICE="cpu",
                       NLTK_DATA="/lab-assets/nltk_data:/lab-assets/ragflow_deps/nltk_data",
                       LITELLM_LOCAL_MODEL_COST_MAP="True", DB_TYPE="mysql",
                       OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", MKL_NUM_THREADS="2",
@@ -89,20 +128,9 @@ def isolate():
 
 
 def _import_executor():
-    # Import real dependencies and initialize local native capabilities, never
-    # task dispatch, parser computation, boundary wiring or result serialization.
-    # A process-scoped flag cannot leak via an asyncio task's copied context.
-    # This isolated job performs one synchronous executor import.
-    global _dependency_import
-    _dependency_import = True
-    try:
-        executor = importlib.import_module("rag.svr.task_executor")
-        # Public metadata discovery primes libc before strict parser execution.
-        # It still inspects newly loaded libraries on subsequent calls.
-        importlib.import_module("threadpoolctl").threadpool_info()
-        return executor
-    finally:
-        _dependency_import = False
+    # Import real dependencies only: never task dispatch, parser computation,
+    # boundary wiring or result serialization.
+    return importlib.import_module("rag.svr.task_executor")
 
 
 def build_recording_context():
@@ -152,9 +180,9 @@ def load_chunk_service(request, capture, metadata, progress):
     executor.has_canceled = lambda *args: False
     from api.db.services.tenant_model_service import TenantModelService
     def builtin_lookup(model_id):
-        if model_id != "DeepDOC":
+        if model_id not in LOCAL_LAYOUT_PARSERS:
             raise SideEffectDenied("unsupported_model_lookup")
-        # DeepDOC is a parser label, never a row in this empty local model scope.
+        # Local layout parsers are labels, never rows in this empty local model scope.
         # Preserve the real resolver's LookupError and real parser dispatch.
         return False, None
     setattr(TenantModelService, "get_by_id", staticmethod(builtin_lookup))

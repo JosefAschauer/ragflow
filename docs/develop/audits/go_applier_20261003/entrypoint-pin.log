@@ -1,0 +1,5 @@
+$ python docs/develop/audits/go_applier_20261003/entrypoint_pin.py
+{"grouping": {"chunks": 1, "document_metadata": null}, "delimiter": "canonical: delimiter_child"}
+PIN L9 PASS
+
+Mutation (load_chunk_service build -> original task_executor.build_chunks): AssertionError: canonical: delimiter_child (pin fails as required); source restored.

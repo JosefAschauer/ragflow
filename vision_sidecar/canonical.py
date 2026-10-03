@@ -21,6 +21,7 @@ MAX_OBJECT_BYTES = 32 * 1024 * 1024
 MAX_OBJECTS = 2048
 MAX_CHUNKS = 10000
 MAX_DEPTH = 64
+LOCAL_LAYOUT_PARSERS = frozenset({"DeepDOC", "Docling"})
 
 
 class BoundaryError(Exception):
@@ -147,7 +148,8 @@ def read_request(stream):
     if task.get("parser_id") not in {"naive", "general"} or not name.lower().endswith(".pdf"):
         raise BoundaryError("unsupported_parser")
     config = task["parser_config"]
-    if config.get("layout_recognize", "DeepDOC") != "DeepDOC":
+    # Local layout parsers with lab-provisioned resources; parser labels, never model rows.
+    if config.get("layout_recognize", "DeepDOC") not in LOCAL_LAYOUT_PARSERS:
         raise BoundaryError("unsupported_parser_model")
     for settings in (config, task["kb_parser_config"]):
         if any(settings.get(key) for key in ("auto_keywords", "auto_questions", "metadata", "built_in_metadata", "tag_kb_ids")):
@@ -240,7 +242,7 @@ def progress(task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
         raise SideEffectDenied("parser_failure")
 
 
-def serialize_result(request, chunks, capture, provenance, document_metadata=None):
+def serialize_result(request, chunks, capture, provenance, document_metadata=None, executed=None):
     if not isinstance(chunks, list) or len(chunks) > MAX_CHUNKS:
         raise BoundaryError("chunk_limit")
     seen = set()
@@ -274,6 +276,12 @@ def serialize_result(request, chunks, capture, provenance, document_metadata=Non
         if not isinstance(document_metadata, dict):
             raise BoundaryError("document_metadata")
         result["document_metadata"] = document_metadata
+    if executed:
+        if not isinstance(executed, list) or not all(
+                isinstance(e, dict) and set(e) == {"program", "count"} and isinstance(e["program"], str)
+                and e["program"] and type(e["count"]) is int and e["count"] > 0 for e in executed):
+            raise BoundaryError("executed")
+        result["executed"] = executed
     finite_tree(result)
     # Incremental encoding bounds output without silently clipping any field.
     parts = bytearray()
@@ -286,13 +294,13 @@ def serialize_result(request, chunks, capture, provenance, document_metadata=Non
 
 
 async def compute(request, binary):
-    from canonical_bootstrap import build_recording_context, load_chunk_service
+    from canonical_bootstrap import build_recording_context, executed, load_chunk_service
     capture = ObjectCapture(request, binary)
     metadata = MetadataCapture(request)
     build, provenance = load_chunk_service(request, capture, metadata, progress)
     with build_recording_context():
         chunks = await build(binary)
-    return serialize_result(request, chunks, capture, provenance, metadata.delta)
+    return serialize_result(request, chunks, capture, provenance, metadata.delta, executed())
 
 
 def failure_code(error):

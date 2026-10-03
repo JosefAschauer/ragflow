@@ -160,6 +160,13 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 			return nil, ErrResult
 		}
 	}
+	executed := rawField(data, "executed")
+	if executed != nil {
+		resultFields = append(resultFields, "executed")
+		if !validExecuted(executed) {
+			return nil, ErrResult
+		}
+	}
 	if !exactObject(data, resultFields...) ||
 		!exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
 		!exactObject(rawField(data, "provenance"), "fork_commit", "manifest_sha256") {
@@ -237,6 +244,29 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 	// RawMessage aliases fresh decoder-owned memory, never the caller's buffer.
 	r.Raw = append(json.RawMessage(nil), data...)
 	return &r, nil
+}
+
+// maxProgramBytes bounds one recorded program path; the processor enforces the same bound.
+const maxProgramBytes = 4096
+
+// validExecuted accepts a nonempty array of {program, count} records with
+// distinct nonempty programs and positive counts.
+func validExecuted(raw json.RawMessage) bool {
+	var records []json.RawMessage
+	if json.Unmarshal(raw, &records) != nil || len(records) == 0 {
+		return false
+	}
+	seen := make(map[string]bool, len(records))
+	for _, record := range records {
+		var e Execution
+		if !exactObject(record, "program", "count") || json.Unmarshal(record, &e) != nil ||
+			e.Program == "" || len(e.Program) > maxProgramBytes || strings.ContainsRune(e.Program, 0) ||
+			e.Count <= 0 || seen[e.Program] {
+			return false
+		}
+		seen[e.Program] = true
+	}
+	return true
 }
 
 // delimiterChild reports a row from upstream delimiter parent/child chunking (a

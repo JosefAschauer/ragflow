@@ -196,6 +196,13 @@ func TestResultRejections(t *testing.T) {
 		"array metadata":              append([]byte(`{"document_metadata":[],`), testResult()[1:]...),
 		"string metadata":             append([]byte(`{"document_metadata":"outline",`), testResult()[1:]...),
 		"duplicate metadata key":      append([]byte(`{"document_metadata":{"outline":[],"outline":[]},`), testResult()[1:]...),
+		"empty executed":              append([]byte(`{"executed":[],`), testResult()[1:]...),
+		"null executed":               append([]byte(`{"executed":null,`), testResult()[1:]...),
+		"executed zero count":         append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":0}],`), testResult()[1:]...),
+		"executed fractional count":   append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":1.5}],`), testResult()[1:]...),
+		"executed empty program":      append([]byte(`{"executed":[{"program":"","count":1}],`), testResult()[1:]...),
+		"executed duplicate program":  append([]byte(`{"executed":[{"program":"/bin/sh","count":1},{"program":"/bin/sh","count":2}],`), testResult()[1:]...),
+		"executed extra field":         append([]byte(`{"executed":[{"program":"/bin/sh","count":1,"argv":[]}],`), testResult()[1:]...),
 		"delimiter child":             bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom_with_weight":"parent","content_with_weight"`), 1),
 		"delimiter child unweighted":  bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom":"parent","content_with_weight"`), 1),
 		"unknown envelope":            append([]byte(`{"extra":true,`), testResult()[1:]...),
@@ -234,6 +241,17 @@ func TestDocumentMetadataDeltaPreserved(t *testing.T) {
 	r, err = ValidateResult(testResult(), testExpected(), testLimits())
 	if err != nil || r.DocumentMetadata != nil {
 		t.Fatalf("absent metadata must stay absent: %v %s", err, r.DocumentMetadata)
+	}
+}
+
+func TestExecutedInventoryKept(t *testing.T) {
+	data := append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":4},{"program":"os.fork","count":1}],`), testResult()[1:]...)
+	r, err := ValidateResult(data, testExpected(), testLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Executed) != 2 || r.Executed[0] != (Execution{"/usr/bin/tesseract", 4}) {
+		t.Fatalf("inventory changed: %+v", r.Executed)
 	}
 }
 

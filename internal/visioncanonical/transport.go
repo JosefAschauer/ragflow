@@ -59,6 +59,11 @@ type Object struct {
 
 type ObjectRef struct{ Bucket, Key string }
 
+type Execution struct {
+	Program string `json:"program"`
+	Count   int64  `json:"count"`
+}
+
 type Result struct {
 	Schema       string            `json:"schema"`
 	RequestID    string            `json:"request_id"`
@@ -72,6 +77,10 @@ type Result struct {
 	// write), as raw JSON. Go applies it through the upstream metadata merge;
 	// it is never interpreted here. Nil when the fork wrote no metadata.
 	DocumentMetadata json.RawMessage `json:"document_metadata,omitempty"`
+	// Executed is the processor's inventory of external programs it ran
+	// (operator decision 2026-10-03: allowed and recorded inside the isolated
+	// container). Audit data only; nil when none ran.
+	Executed []Execution `json:"executed,omitempty"`
 	// Raw retains the complete validated wire response for exact handoff.
 	Raw json.RawMessage `json:"-"`
 }

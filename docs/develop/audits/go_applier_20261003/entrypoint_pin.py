@@ -1,4 +1,4 @@
-"""Rebase pin L9: the sidecar runs the fork worker's default chunking path.
+"""Rebase pins L9 and L10: the fork worker's default chunking path, and Docling outlines.
 
 The live fork worker (TE_RUN_MODE "0") applies the dataset Element-grouping
 config before parsing; the original executor path does not. One public outline
@@ -65,7 +65,8 @@ def run(req):
               (".runtime/vision/assets", "/lab-assets"), (".runtime/vision/rag-res", "/lab-assets/rag/res"),
               (".runtime/vision/nltk-data", "/lab-assets/ragflow_deps/nltk_data"),
               ("vision_sidecar/vendor/conf", "/lab-assets/conf"),
-              ("vision_sidecar/vendor/rag/prompts", "/lab-assets/rag/prompts")]
+              ("vision_sidecar/vendor/rag/prompts", "/lab-assets/rag/prompts"),
+              (".runtime/vision/hf-cache", "/lab-hf")]
     command = ["docker", "run", "--rm", "-i", "--network", "none", "--read-only", "--user", "0:1000",
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "8", "--memory", "12g",
                "--memory-swap", "12g", "--pids-limit", "256", "--tmpfs", "/tmp:rw,size=536870912,mode=1777"]
@@ -84,9 +85,19 @@ def main():
     assert not any(k in chunk for chunk in result["chunks"] for k in ("mom", "mom_with_weight"))
     plain = run(request("pin_delimiter", {}))
     assert plain.returncode == 1 and plain.stderr == b"canonical: delimiter_child\n", plain.stderr.decode()[-300:]
+    # L10: Docling (lab weights pinned to production revisions) reads the PDF
+    # outline; the fork's outline write returns as the document_metadata delta.
+    docling = run(request("pin_docling", {"chunk_token_num": 0, "children_delimiter": ""}, layout="Docling"))
+    assert docling.returncode == 0, docling.stderr.decode()[-300:]
+    parsed = json.loads(docling.stdout)
+    expected = [{"ord": i, "title": t, "depth": 0, "page": i + 1} for i, t in enumerate(("Introduction", "Method", "Results"))]
+    assert parsed.get("document_metadata") == {"outline": expected}, parsed.get("document_metadata")
+    assert any(e["program"] == "/usr/bin/tesseract" for e in parsed.get("executed", [])), parsed.get("executed")
     print(json.dumps({"grouping": {"chunks": len(result["chunks"]), "document_metadata": result.get("document_metadata")},
-                      "delimiter": plain.stderr.decode().strip()}))
-    print("PIN L9 PASS")
+                      "delimiter": plain.stderr.decode().strip(),
+                      "docling": {"chunks": len(parsed["chunks"]), "document_metadata": parsed["document_metadata"],
+                                  "executed": parsed.get("executed")}}))
+    print("PIN L9 L10 PASS")
 
 
 if __name__ == "__main__":

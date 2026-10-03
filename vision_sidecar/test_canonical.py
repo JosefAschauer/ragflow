@@ -3,14 +3,12 @@ import asyncio
 import base64
 import copy
 import io
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 from typing import Any
 import unittest
 from unittest.mock import patch
@@ -51,7 +49,8 @@ class BoundaryTests(unittest.TestCase):
                      lambda r: r["task"].update(size=True),
                      lambda r: r["task"].update(to_page=0),
                      lambda r: r["task"].update(parser_id="picture"),
-                     lambda r: r["task"]["parser_config"].update(layout_recognize="Docling"),
+                     lambda r: r["task"]["parser_config"].update(layout_recognize="MinerU"),
+                     lambda r: r["task"]["parser_config"].update(layout_recognize="model@mineru"),
                      lambda r: r["task"]["parser_config"].update(auto_keywords=1),
                      lambda r: r["task"]["kb_parser_config"].update(tag_kb_ids=["other"]),
                      lambda r: r["source"].update(name="../unit.pdf"),
@@ -62,6 +61,12 @@ class BoundaryTests(unittest.TestCase):
             mutate(request)
             with self.subTest(request=request), self.assertRaises(c.BoundaryError):
                 read(request)
+
+    def test_local_layout_parsers_admitted(self):
+        for layout in ("DeepDOC", "Docling"):
+            request = fixture()
+            request["task"]["parser_config"]["layout_recognize"] = layout
+            self.assertEqual(read(request)[0]["task"]["parser_config"]["layout_recognize"], layout)
 
     def test_duplicate_nonfinite_and_multiple_json(self):
         for blob in (b'{"schema":1,"schema":2}', b'{"task":{"a":1,"a":2}}',
@@ -247,9 +252,85 @@ asyncio.run(checks())
         self.assertEqual(process.returncode, 0, process.stderr.decode())
         self.assertEqual(process.stdout, b"")
 
+    def test_process_creation_is_recorded_not_denied(self):
+        # A real child runs under the real audit hook; the inventory records it,
+        # while network and writes outside /tmp stay denied in the parent.
+        script = """
+import socket, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as bootstrap
+sys.addaudithook(bootstrap.audit)
+done = subprocess.run([sys.executable, '-c', 'print(7)'], capture_output=True, check=True)
+assert done.stdout.strip() == b'7'
+subprocess.run([sys.executable, '-c', 'pass'], check=True)
+records = bootstrap.executed()
+assert records == [dict(program=sys.executable, count=2)], records
+for attempt in (lambda: socket.getaddrinfo('localhost', 80), lambda: open('/sidecar-write', 'w')):
+    try:
+        attempt()
+    except canonical.SideEffectDenied:
+        pass
+    else:
+        raise AssertionError('side effect allowed')
+"""
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
+                                 capture_output=True, timeout=20)
+        self.assertEqual(process.returncode, 0, process.stderr.decode())
+
+    def test_process_inventory_program_names_and_bounds(self):
+        saved = dict(bootstrap.EXECUTED)
+        try:
+            bootstrap.EXECUTED.clear()
+            bootstrap.audit("subprocess.Popen", (None, ["/usr/bin/tesseract", "in", "stdout"], None, None))
+            bootstrap.audit("subprocess.Popen", (b"/usr/bin/tesseract", ["x"], None, None))
+            bootstrap.audit("os.system", (b"ls",))
+            bootstrap.audit("os.fork", ())
+            self.assertEqual(bootstrap.executed(), [dict(program="/bin/sh", count=1), dict(program="/usr/bin/tesseract", count=2),
+                                                    dict(program="os.fork", count=1)])
+            for args in (("bad\x00name", []), ("x" * (bootstrap.MAX_PROGRAM_BYTES + 1), [])):
+                with self.assertRaises(c.SideEffectDenied):
+                    bootstrap.audit("subprocess.Popen", args)
+            with patch.object(bootstrap, "MAX_RECORDED_PROGRAMS", 3), self.assertRaises(c.SideEffectDenied):
+                bootstrap.audit("subprocess.Popen", ("/bin/new", ["/bin/new"], None, None))
+        finally:
+            bootstrap.EXECUTED.clear()
+            bootstrap.EXECUTED.update(saved)
+
+    def test_process_inventory_is_thread_safe(self):
+        import threading
+        saved = dict(bootstrap.EXECUTED)
+        old = sys.getswitchinterval()
+        try:
+            bootstrap.EXECUTED.clear()
+            sys.setswitchinterval(1e-6)
+            def record():
+                for _ in range(20000):
+                    bootstrap.record_process("subprocess.Popen", ("/usr/bin/tesseract", [], None, None))
+            threads = [threading.Thread(target=record) for _ in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            self.assertEqual(bootstrap.executed(), [dict(program="/usr/bin/tesseract", count=160000)])
+        finally:
+            sys.setswitchinterval(old)
+            bootstrap.EXECUTED.clear()
+            bootstrap.EXECUTED.update(saved)
+
+    def test_result_records_executed_programs(self):
+        request, binary = read(fixture())
+        capture = c.ObjectCapture(request, binary)
+        chunk = dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="text")
+        programs = [dict(program="/usr/bin/tesseract", count=3)]
+        self.assertEqual(json.loads(c.serialize_result(request, [chunk], capture, {}, None, programs))["executed"], programs)
+        self.assertNotIn("executed", json.loads(c.serialize_result(request, [chunk], capture, {}, None, [])))
+        for bad in ([dict(program="", count=1)], [dict(program="x", count=0)], [dict(program="x", count=True)],
+                    [dict(program="x", count=1, extra=1)], ["x"]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(c.BoundaryError, "executed"):
+                c.serialize_result(request, [chunk], capture, {}, None, bad)
+
     def test_audit_denials_are_not_swallowed_by_exception_handlers(self):
         for event, args in (("socket.connect", ()), ("socket.bind", ()), ("socket.getaddrinfo", ()),
-                            ("subprocess.Popen", ()), ("os.fork", ()),
                             ("open", ("/home/jo/rf/ragflow_p1/file", "r", 0)),
                             ("open", ("/sidecar/vendor/file", "w", 1)),
                             ("open", ("/lab-assets/conf/service_conf.yaml", "r", 0))):
@@ -262,197 +343,6 @@ asyncio.run(checks())
         self.assertNotEqual(process.returncode, 0)
         self.assertEqual(process.stdout, b"")
         self.assertEqual(process.stderr, b"canonical: isolated_python_required\n")
-
-    def test_dependency_import_denial_class_and_other_guards(self):
-        executor = object()
-        warmed = []
-        def initialize():
-            self.assertTrue(bootstrap._dependency_import)
-            with self.assertRaises(PermissionError):
-                bootstrap.audit("subprocess.Popen", ())
-            warmed.append(True)
-        def importing(name):
-            if name == "threadpoolctl":
-                return SimpleNamespace(threadpool_info=initialize)
-            self.assertEqual(name, "rag.svr.task_executor")
-            for event in bootstrap._PROCESS_EVENTS:
-                with self.subTest(event=event), self.assertRaises(PermissionError):
-                    bootstrap.audit(event, ())
-            for event, args in (("socket.connect", ()), ("socket.bind", ()),
-                                ("socket.getaddrinfo", ()),
-                                ("open", ("/sidecar/vendor/file", "w", 1)),
-                                ("open", ("/lab-assets/conf/service_conf.yaml", "r", 0))):
-                with self.subTest(event=event), self.assertRaises(c.SideEffectDenied):
-                    bootstrap.audit(event, args)
-            with self.assertRaises(c.SideEffectDenied):
-                c.Closed().execute_sql("unit")
-            return executor
-        with patch.object(bootstrap.importlib, "import_module", side_effect=importing) as imported:
-            self.assertIs(bootstrap._import_executor(), executor)
-        self.assertEqual([call.args[0] for call in imported.call_args_list],
-                         ["rag.svr.task_executor", "threadpoolctl"])
-        self.assertEqual(warmed, [True])
-        self.assertFalse(bootstrap._dependency_import)
-        with self.assertRaises(c.SideEffectDenied):
-            bootstrap.audit("subprocess.Popen", ())
-
-    def test_dependency_import_exception_restores_strict_denial(self):
-        def importing(name):
-            bootstrap.audit("subprocess.Popen", ())
-        with patch.object(bootstrap.importlib, "import_module", side_effect=importing):
-            with self.assertRaises(PermissionError):
-                bootstrap._import_executor()
-        self.assertFalse(bootstrap._dependency_import)
-        for event in bootstrap._PROCESS_EVENTS:
-            with self.subTest(event=event), self.assertRaises(c.SideEffectDenied):
-                bootstrap.audit(event, ())
-
-    def test_native_initialization_exception_restores_strict_denial(self):
-        def initialize():
-            self.assertTrue(bootstrap._dependency_import)
-            raise RuntimeError("native capability initialization failed")
-        with patch.object(bootstrap.importlib, "import_module", side_effect=[
-                object(), SimpleNamespace(threadpool_info=initialize)]):
-            with self.assertRaisesRegex(RuntimeError, "native capability initialization failed"):
-                bootstrap._import_executor()
-        self.assertFalse(bootstrap._dependency_import)
-        for event in bootstrap._PROCESS_EVENTS:
-            with self.subTest(event=event), self.assertRaises(c.SideEffectDenied):
-                bootstrap.audit(event, ())
-
-    @unittest.skipUnless(importlib.util.find_spec("threadpoolctl") is not None,
-                         "host threadpoolctl unavailable")
-    def test_public_threadpool_info_initializes_before_strict_computation(self):
-        script = """
-import sys
-from unittest.mock import patch
-sys.path.insert(0, sys.argv[1])
-import canonical, canonical_bootstrap as bootstrap
-attempts = []
-def guarded(event, args):
-    if event in bootstrap._PROCESS_EVENTS:
-        attempts.append((event, bootstrap._dependency_import))
-        bootstrap.audit(event, args)
-sys.addaudithook(guarded)
-real_import = bootstrap.importlib.import_module
-executor = object()
-def importing(name):
-    if name == 'rag.svr.task_executor':
-        return executor
-    assert name == 'threadpoolctl'
-    assert bootstrap._dependency_import
-    return real_import(name)
-with patch.object(bootstrap.importlib, 'import_module', side_effect=importing):
-    assert bootstrap._import_executor() is executor
-assert not bootstrap._dependency_import
-import threadpoolctl
-if sys.platform.startswith('linux'):
-    assert threadpoolctl.ThreadpoolController._system_libraries.get('libc') is not None
-    assert attempts, 'libc discovery did not exercise process denial'
-before = len(attempts)
-assert isinstance(threadpoolctl.threadpool_info(), list)
-assert len(attempts) == before
-assert all(in_phase for _, in_phase in attempts)
-try:
-    bootstrap.audit('subprocess.Popen', ())
-except canonical.SideEffectDenied:
-    pass
-else:
-    raise AssertionError('strict denial not restored')
-"""
-        process = subprocess.run([sys.executable, "-B", "-c", script,
-                                  str(Path(c.__file__).parent)], capture_output=True, timeout=10)
-        self.assertEqual(process.returncode, 0, process.stderr.decode())
-        self.assertEqual(process.stdout, b"")
-
-    def test_real_subprocess_is_denied_before_creation_and_stdlib_probes_fallback(self):
-        # The child installs a real audit hook. Dependency initialization is a unit fake;
-        # Popen and both stdlib capability probes run their actual host code.
-        script = """
-import ctypes.util, platform, subprocess, sys
-from pathlib import Path
-from unittest.mock import patch
-sys.path.insert(0, sys.argv[1])
-import canonical, canonical_bootstrap as bootstrap
-marker = Path(sys.argv[2])
-attempts = []
-def guarded(event, args):
-    if event in bootstrap._PROCESS_EVENTS:
-        attempts.append(event)
-        bootstrap.audit(event, args)
-sys.addaudithook(guarded)
-def importing(name):
-    if name == 'threadpoolctl':
-        from types import SimpleNamespace
-        return SimpleNamespace(threadpool_info=lambda: [])
-    assert name == 'rag.svr.task_executor'
-    try:
-        subprocess.run([sys.executable, '-c', 'from pathlib import Path; import sys; Path(sys.argv[1]).touch()', str(marker)], check=True)
-    except PermissionError:
-        pass
-    else:
-        raise AssertionError('process creation allowed')
-    assert not marker.exists()
-    before = len(attempts)
-    assert not platform._Processor.from_subprocess()
-    assert ctypes.util._findSoname_ldconfig('c') is None
-    assert len(attempts) == before + 2
-    return object()
-with patch.object(bootstrap.importlib, 'import_module', side_effect=importing):
-    bootstrap._import_executor()
-assert not bootstrap._dependency_import
-try:
-    subprocess.run([sys.executable, '-c', 'raise AssertionError("executed")'], check=True)
-except canonical.SideEffectDenied:
-    pass
-else:
-    raise AssertionError('strict denial not restored')
-assert not marker.exists()
-"""
-        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
-            process = subprocess.run([sys.executable, "-B", "-c", script,
-                                      str(Path(c.__file__).parent), str(Path(tmp) / "executed")],
-                                     capture_output=True, timeout=10)
-        self.assertEqual(process.returncode, 0, process.stderr.decode())
-        self.assertEqual(process.stdout, b"")
-
-    def test_compute_cannot_swallow_subprocess_denial_after_import(self):
-        script = """
-import asyncio, subprocess, sys
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
-sys.path.insert(0, sys.argv[1])
-sys.path.insert(0, str(Path(sys.argv[1]) / 'vendor'))
-import canonical as c, canonical_bootstrap as bootstrap
-request, binary = c.read_request(sys.stdin.buffer)
-def guarded(event, args):
-    if event in bootstrap._PROCESS_EVENTS:
-        bootstrap.audit(event, args)
-sys.addaudithook(guarded)
-async def fake_build(source):
-    try:
-        subprocess.run([sys.executable, '-c', 'raise AssertionError("executed")'], check=True)
-    except Exception:
-        return [dict(id='chunk', doc_id='doc', kb_id='kb', content_with_weight='invalid-success')]
-    raise AssertionError('subprocess denial did not abort build')
-executor = SimpleNamespace(build_chunks=fake_build)
-def load(request, capture, metadata, progress):
-    return bootstrap._import_executor().build_chunks, {}
-with patch.object(bootstrap.importlib, 'import_module', side_effect=[executor, SimpleNamespace(threadpool_info=lambda: [])]), patch.object(bootstrap, 'load_chunk_service', side_effect=load), patch.object(c, 'serialize_result') as serialize:
-    try:
-        asyncio.run(c.compute(request, binary))
-    except c.SideEffectDenied:
-        pass
-    else:
-        raise AssertionError('computation swallowed subprocess denial')
-serialize.assert_not_called()
-assert not bootstrap._dependency_import
-"""
-        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
-                                 input=json.dumps(fixture()).encode(), capture_output=True, timeout=10)
-        self.assertEqual(process.returncode, 0, process.stderr.decode())
-        self.assertEqual(process.stdout, b"")
 
     def test_pinned_runtime_stdlib_read_only(self):
         root = bootstrap.RUNTIME_STDLIB
