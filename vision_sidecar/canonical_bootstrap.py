@@ -110,7 +110,11 @@ def build_recording_context():
     return recording_context_manager(NullRecordingContext())
 
 
-def load_executor(request, capture):
+def load_chunk_service(request, capture, metadata, progress):
+    """The fork worker's default path (TE_RUN_MODE "0"): refactored ChunkService.
+
+    Returns the bound build coroutine function and verified provenance.
+    """
     # Guard the actual ORM before any fork service imports. No DB/model fixture
     # packages are injected into sys.modules; algorithms import directly.
     import peewee
@@ -154,4 +158,21 @@ def load_executor(request, capture):
         # Preserve the real resolver's LookupError and real parser dispatch.
         return False, None
     setattr(TenantModelService, "get_by_id", staticmethod(builtin_lookup))
-    return executor, provenance
+    from rag.svr.task_executor_refactor import chunk_builder, chunk_service, recording_context, task_context
+    for module in (chunk_builder, chunk_service, recording_context, task_context):
+        if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR / "rag/svr/task_executor_refactor"):
+            raise BoundaryError("executor_origin")
+    # The refactored outline write imports its own service binding.
+    chunk_builder.DocMetadataService = metadata
+    async def build(binary):
+        # Same construction as TaskManager.run_refactored_task, stopping at the
+        # chunk set: no TaskHandler, embedding, insert or progress persistence.
+        context = task_context.TaskContext(
+            task=request["task"],
+            limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,
+                                               chunk=executor.chunk_limiter, embed=executor.embed_limiter,
+                                               kg=executor.kg_limiter),
+            callbacks=task_context.TaskCallbacks(progress=progress, has_canceled=executor.has_canceled),
+            recording_context=recording_context.get_recording_context())
+        return await chunk_service.ChunkService(context).build_chunks(binary)
+    return build, provenance

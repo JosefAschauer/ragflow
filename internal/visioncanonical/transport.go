@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	Schema  = "fork-canonical.v1"
+	Schema  = "fork-canonical.v2"
 	Profile = "fork-python-v1"
 )
 
@@ -68,6 +68,10 @@ type Result struct {
 	Provenance   Provenance        `json:"provenance"`
 	Chunks       []json.RawMessage `json:"chunks"`
 	Objects      []Object          `json:"objects"`
+	// DocumentMetadata is the fork's document-metadata delta (the PDF outline
+	// write), as raw JSON. Go applies it through the upstream metadata merge;
+	// it is never interpreted here. Nil when the fork wrote no metadata.
+	DocumentMetadata json.RawMessage `json:"document_metadata,omitempty"`
 	// Raw retains the complete validated wire response for exact handoff.
 	Raw json.RawMessage `json:"-"`
 }

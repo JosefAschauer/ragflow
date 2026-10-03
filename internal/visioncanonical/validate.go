@@ -152,7 +152,15 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 	if err := inspectJSON(data, limits); err != nil {
 		return nil, err
 	}
-	if !exactObject(data, "schema", "request_id", "scope", "profile", "source_sha256", "provenance", "chunks", "objects") ||
+	resultFields := []string{"schema", "request_id", "scope", "profile", "source_sha256", "provenance", "chunks", "objects"}
+	metadata := rawField(data, "document_metadata")
+	if metadata != nil {
+		resultFields = append(resultFields, "document_metadata")
+		if _, ok := decodeOpen(metadata); !ok {
+			return nil, ErrResult
+		}
+	}
+	if !exactObject(data, resultFields...) ||
 		!exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
 		!exactObject(rawField(data, "provenance"), "fork_commit", "manifest_sha256") {
 		return nil, ErrResult
@@ -221,7 +229,7 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 		_, contentOK := chunk["content_with_weight"].(string)
 		if !ok || !contentOK || !identifier(id, limits) || ids[id] || chunk["doc_id"] != expected.Scope.DocID ||
 			!matchesKB(chunk["kb_id"], expected.Scope.KBID) || !checkScope(chunk, expected.Scope) ||
-			!checkImages(chunk, imageRefs) {
+			!checkImages(chunk, imageRefs) || delimiterChild(chunk) {
 			return nil, ErrResult
 		}
 		ids[id] = true
@@ -229,6 +237,16 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 	// RawMessage aliases fresh decoder-owned memory, never the caller's buffer.
 	r.Raw = append(json.RawMessage(nil), data...)
 	return &r, nil
+}
+
+// delimiterChild reports a row from upstream delimiter parent/child chunking (a
+// non-empty effective children_delimiter). The fork builds its hidden parent
+// rows after parsing; that construction is not ported, so such rows fail closed
+// rather than being written without their parents.
+func delimiterChild(chunk map[string]any) bool {
+	_, mom := chunk["mom"]
+	_, weighted := chunk["mom_with_weight"]
+	return mom || weighted
 }
 
 func matchesKB(v any, kb string) bool {

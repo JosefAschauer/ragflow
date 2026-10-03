@@ -190,7 +190,14 @@ func TestResultRejections(t *testing.T) {
 		"chunk not object":            mutateResult(t, func(r *Result) { r.Chunks = []json.RawMessage{json.RawMessage(`[]`)} }),
 		"duplicate nested key":        bytes.Replace(testResult(), []byte(`"unknown_field":true`), []byte(`"unknown_field":true,"unknown_field":false`), 1),
 		"escaped duplicate key":       bytes.Replace(testResult(), []byte(`"unknown_field":true`), []byte(`"x":true,"\u0078":false`), 1),
-		"duplicate envelope":          append([]byte(`{"schema":"fork-canonical.v1",`), testResult()[1:]...),
+		"duplicate envelope":          append([]byte(`{"schema":"`+Schema+`",`), testResult()[1:]...),
+		"previous schema":             mutateResult(t, func(r *Result) { r.Schema = "fork-canonical.v1" }),
+		"null metadata":               append([]byte(`{"document_metadata":null,`), testResult()[1:]...),
+		"array metadata":              append([]byte(`{"document_metadata":[],`), testResult()[1:]...),
+		"string metadata":             append([]byte(`{"document_metadata":"outline",`), testResult()[1:]...),
+		"duplicate metadata key":      append([]byte(`{"document_metadata":{"outline":[],"outline":[]},`), testResult()[1:]...),
+		"delimiter child":             bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom_with_weight":"parent","content_with_weight"`), 1),
+		"delimiter child unweighted":  bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom":"parent","content_with_weight"`), 1),
 		"unknown envelope":            append([]byte(`{"extra":true,`), testResult()[1:]...),
 		"case envelope":               bytes.Replace(testResult(), []byte(`"schema"`), []byte(`"Schema"`), 1),
 		"object extra":                bytes.Replace(testResult(), []byte(`"size":20`), []byte(`"size":20,"extra":true`), 1),
@@ -208,6 +215,25 @@ func TestResultRejections(t *testing.T) {
 				t.Fatal("accepted invalid result")
 			}
 		})
+	}
+}
+
+// The fork's outline write arrives as an opaque metadata delta: its raw JSON,
+// including number spelling and structured outline entries, is handed on
+// unchanged, and absence stays absence.
+func TestDocumentMetadataDeltaPreserved(t *testing.T) {
+	delta := `{"outline":[{"title":"Intro","depth":0,"page":1,"ord":0},{"title":"Part","depth":1,"page":12,"ord":1}],"n":1.50}`
+	data := append([]byte(`{"document_metadata":`+delta+`,`), testResult()[1:]...)
+	r, err := ValidateResult(data, testExpected(), testLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(r.DocumentMetadata) != delta {
+		t.Fatalf("metadata delta changed: %s", r.DocumentMetadata)
+	}
+	r, err = ValidateResult(testResult(), testExpected(), testLimits())
+	if err != nil || r.DocumentMetadata != nil {
+		t.Fatalf("absent metadata must stay absent: %v %s", err, r.DocumentMetadata)
 	}
 }
 

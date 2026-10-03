@@ -1,5 +1,36 @@
 # Go Qdrant migration execution ledger
 
+## Latest checkpoint — durable applier gate in progress, October 3
+
+The operator ruled on how this gate is built:
+- follow upstream rc1 Go mechanisms with the narrowest seam to `vision_sidecar/`;
+- fork rows join upstream at `chunkIndexWriter.Write`;
+- the outline goes through upstream `mergeDocMetadata`, which stores it in the doc engine;
+- D1: port the fork's `update_metadata_to` semantics into upstream;
+- D2: the fork's lock policy on an extended Kvrocks lock;
+- D3: delimiter parent/child rows fail closed;
+- admit Docling now.
+
+Invariants are recorded in [the lab rebase prompt](go_lab_rebase_prompt.md).
+
+**Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,
+whereas the live fork worker (default `TE_RUN_MODE` "0") runs the refactored
+`ChunkService.build_chunks`, which applies the grouping config. That was a milestone defect, and it
+is now corrected. On the corrected path, the retained fixture reproduces Oct 2 canonical fields and
+image bytes exactly. Contract v2 adds `document_metadata`. The L9 entry-path pin passes and was
+mutation-checked. DeepDOC never produces outlines in the fork, which is why Docling admission is
+needed. See [the Oct 3 audit](audits/go_applier_2026-10-03.md).
+
+Still open in this gate:
+- Docling admission and the outline through a real parse;
+- the D1 merge port;
+- the D2 lock;
+- the Go apply stage;
+- Gate B (Qdrant DocEngine sub-step), embeddings and lifecycle.
+
+All earlier product gates remain. Production was untouched. No lab datastore was written in this
+step.
+
 ## Latest checkpoint — approved Python canonical boundary, October 2
 
 The user approved copied Python canonical computation with Go coordination and sole durable writes. Sol6.1 implemented the bounded parser adapter and stdlib Go transport; the main agent and independent Astra reviews closed its initial offline and real-fixture checks. The actual Go caller → Python entrypoint → unchanged fork parser passed in41.61s with no test bootstrap or diagnostic observer. Original canonical fields/IDs/geometry/source blocks and actual JPEG object bytes match the recorded fork fixture; natural creation timestamps are preserved. Final checks:35 Python/vendor tests, Go race tests, vet and Pyright. See [the current audit, failures and retained artifacts](audits/go_canonical_transport_2026-10-02.md) and [canonical contract](../../vision_sidecar/CANONICAL.md).

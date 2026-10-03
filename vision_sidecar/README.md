@@ -6,13 +6,17 @@ The unchanged authoritative fork is copied into `vendor/`; the repository's
 root Python packages and production checkout are not runtime dependencies.
 Do not run `vendor/rag/svr/task_executor.py` as a service or import the legacy
 server entrypoints. `canonical.py` is the single-request stdin/stdout computation
-entrypoint. It directly imports the unchanged vendored executor and invokes its
-actual `build_chunks`, returning complete original chunks and actual encoded
-storage-put bytes. It never imports tests or the capture harness. Go owns
+entrypoint. It imports the unchanged vendored executor and runs the fork
+worker's default path (`TE_RUN_MODE` "0"): the refactored
+`ChunkService(TaskContext).build_chunks`, constructed as
+`TaskManager.run_refactored_task` does and stopped at the chunk set. That path
+applies the dataset Element-grouping config before parsing; the original
+`task_executor.build_chunks` does not and is not used. It returns complete
+original chunks and actual encoded storage-put bytes. It never imports tests or the capture harness. Go owns
 authorization, cancellation, result validation and durable application.
 Durable application, query streams, history and rf-chat remain acceptance gates.
 
-Each real `build_chunks` call runs inside the original fork's
+Each real `ChunkService.build_chunks` call runs inside the original fork's
 `recording_context_manager(NullRecordingContext())`, matching normal worker
 task setup without allocating recording blobs. The original manager restores
 the previous coroutine context on success or failure; the no-op context does
@@ -105,10 +109,19 @@ vendored and their acceptance gates remain open. This computes canonical
 chunks; separate vision embeddings/fusion are still a gate. Fork wall-clock
 fields are preserved without freezing time.
 
-Real `build_chunks` writes a nonempty parser-attached PDF outline as document
-metadata. V1 has no metadata intent field, so that path currently fails closed.
-Any extension must be reviewed with the Go applier contract; the successful
-initial fixture below does not cover outline-bearing documents.
+The fork's outline write (`chunk_builder.extract_outline`: lock, read,
+`update_metadata_to`, update) is captured by `MetadataCapture`, bound on
+`chunk_builder.DocMetadataService`: the read returns an empty base, so the
+fork's own merge yields exactly the delta, returned as the result's
+`document_metadata`. Go merges it against stored metadata under its lock. Any
+other metadata method, a foreign document or a second write fails closed. The
+fork's DeepDOC naive path never sets `pdf_parser.outlines` (`naive.Pdf.__call__`
+runs `__images__` only), so DeepDOC documents carry no outline in the fork
+either; outlines come from Docling and the other external-layout parsers.
+
+Rows from a non-empty effective `children_delimiter` (`mom`/`mom_with_weight`)
+fail closed with `delimiter_child`: the fork builds their hidden parent rows
+after parsing, which is not ported. Grouping clears that delimiter for PDFs.
 
 Fail-closed bounds: 24 MiB JSON input, 16 MiB source, depth 64, 10,000 chunks,
 2,048 objects totaling 32 MiB, 64 MiB JSON output, 150 CPU seconds, 180 wall

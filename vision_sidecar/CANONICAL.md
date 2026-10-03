@@ -1,4 +1,4 @@
-# Fork canonical computation v1
+# Fork canonical computation v2
 
 Status: implementation gate approved October 2, 2026; not an exposed product API.
 
@@ -10,7 +10,7 @@ One JSON request and one JSON result over stdin/stdout per subprocess. JSON fiel
 
 Request required fields:
 
-- `schema`: exact `fork-canonical.v1`.
+- `schema`: exact `fork-canonical.v2` (v1 removed 2026-10-03).
 - `request_id`: nonempty bounded identifier.
 - `scope`: `tenant_id`, `kb_id`, `doc_id`, `generation` (nonempty strings).
 - `profile`: exact `fork-python-v1`; persisted parser selection, not a chat toggle.
@@ -24,6 +24,12 @@ Result required fields:
 - `provenance`: `fork_commit`, `manifest_sha256` identifying the actually verified vendored source.
 - `chunks`: original complete fork-produced JSON objects, requiring original `id`, `doc_id`, `kb_id` and string `content_with_weight` (including empty strings), preserving all present fields, absence, IDs, numeric values, content bytes, geometry, source blocks and display companions. Do not use JSON float64 conversion in Go; use raw JSON/number-preserving decoding. Fork-produced wall-clock fields remain data, not evidence of repeat-run nondeterminism in canonical IDs.
 - `objects`: original object intents, each with `bucket`, `key`, `bytes_b64`, `sha256`, `size`. Preserve original canonical/display keys and actual encoded bytes. No synthetic backing objects. Object duplicates may be identical, never conflicting. Every returned image reference must resolve against returned objects or an explicitly authorized read snapshot; initial fresh-document mode has no pre-existing snapshot.
+
+Optional result field:
+
+- `document_metadata`: present only when the fork wrote document metadata during chunking (the PDF outline write in `chunk_builder.extract_outline`). A JSON object holding the fork's delta (`update_metadata_to({"outline": [...]}, {})`). Go keeps its raw JSON and applies it through the upstream metadata merge under the Kvrocks lock; it is never interpreted at this boundary. `null` and non-object values reject.
+
+Computation path: the fork worker's default `TE_RUN_MODE` "0" refactored `ChunkService(TaskContext).build_chunks`, which applies the dataset Element-grouping config before parsing. Chunks carrying `mom` or `mom_with_weight` (a non-empty effective `children_delimiter`) reject on both sides; their parent rows are not ported.
 
 Go validates the complete result against independently trusted request scope and expected provenance before making it available to a mutation applier. Unknown envelope fields/schema, duplicate JSON keys, duplicate/conflicting IDs or objects, foreign scope, missing image objects, malformed/nonfinite numbers, invalid hashes/base64/lengths and cancellation fail closed. Geometry/image/source-block fields are conditional; never require them on every text chunk or synthesize them from neighboring data. A digest is integrity, not authentication. The process boundary and trusted coordinator own authorization; this initial contract does not claim a complete authentication system.
 
@@ -40,5 +46,7 @@ Dependency-initialization subprocess probes remain denied before creation. Only 
 - [x] Actual mixed-PDF Go→Python round trip, 41.61s: original canonical fields and actual encoded image bytes match the recorded fork fixture; natural creation timestamps remain present and differ between runs. No test bootstrap or diagnostic observer in the accepted run.
 - [x] Negative scope/provenance/schema/object/cancellation tests, including required content, hyphenated image identities and open metadata preservation.
 - [x] Independent Astra reviews and main-agent verification, with failures and evidence retained in the [dated audit](../docs/develop/audits/go_canonical_transport_2026-10-02.md).
+- [x] 2026-10-03 v2: the Oct 2 run used the original `task_executor.build_chunks`, not the live worker's default refactored path. The sidecar now runs `ChunkService.build_chunks`; the retained fixture reproduces Oct 2 canonical fields and object bytes exactly (timestamps aside). Entry-path pin L9 (grouping clears the delimiter; without grouping `delimiter_child`) passes and fails when the old entry is restored. See the [Oct 3 audit](../docs/develop/audits/go_applier_2026-10-03.md).
+- [ ] Outline → `document_metadata` through a real parse: needs an outline-producing parser (Docling); DeepDOC naive never sets outlines in the fork.
 
 Following gates remain required: durable single-writer application, real persistence/readback, document lifecycle and restart fencing, all parser modes and structural child/GROUP corpus, models/fusion/grounding/citations, full settings/frontend/rf-chat parity, dependency/resource reconstruction and production migration approval. A passing initial transport test does not close these gates.

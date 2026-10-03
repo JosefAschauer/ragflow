@@ -57,3 +57,19 @@ At any gate, stop Go-primary and retain Python as authority on proven canonical-
 Later October2 attribution: an enhanced fork run and fresh Go stage capture passed. Missing Go image references were caused by absent dataset context in the old harness; the new capture supplies it and obtains a real in-memory upload reference. Geometry already differs at parser output; content/source-block and identity contracts differ by source implementation. A pure fork canonical-computation stage is recommended for the fork-preserving parser profile, keeping Go sole lifecycle/mutation applier. It remains a proposed ownership adjustment awaiting the user decision, not an enabled route or accepted product. See [runtime evidence](audits/go_lab_2026-10-02_startup.md) and [dependency preservation audit](dependency_preservation_2026-10-02.md).
 
 The copied Python subtree and independent SSD runtime now execute both the sidecar-on-Go-row trial and actual fork parser plus sidecar trial with no production mounts and network/SQL guards intact. Page pixels match, but canonical rows differ in content whitespace, one geometry coordinate, chunk ID and incoming image presence. The old Go capture did not record resolved parser settings, so this is neither parity acceptance nor proof that the architecture is infeasible. Preserve raw evidence and attribute the differences with matched effective settings/resources and parser/chunk/final-row captures, including structural children/GROUPs, before integration. Do not normalize fields, invent image backing objects or introduce ID remapping to make the test pass. See the [October 2 audit](audits/go_lab_2026-10-02.md). Prepared infrastructure readiness remains independent of this unresolved product gate.
+
+## October 3 contract v2 and upstream-path decision
+
+`fork-canonical.v2` runs the fork worker's default refactored `ChunkService.build_chunks`. The
+Oct 2 transport used the original executor path, which skips the Element-grouping config. v2 also
+returns the fork's outline write as an optional `document_metadata` delta, and rejects delimiter
+parent/child rows fail-closed.
+
+The operator ruled that Go applies results through upstream rc1's own mechanisms:
+- chunk rows go through `chunkIndexWriter` → `DocEngine.InsertChunks`;
+- metadata goes through `mergeDocMetadata` → `DocEngine.UpdateMetadata`, under a Kvrocks lock
+  with the fork's lease policy.
+
+Divergences from upstream happen only by recorded operator decision. This supersedes the earlier
+"PDF outline/document metadata ... fails closed" note above. See the
+[Oct 3 audit](audits/go_applier_2026-10-03.md) and [rebase prompt](go_lab_rebase_prompt.md).

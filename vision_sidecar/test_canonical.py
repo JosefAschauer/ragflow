@@ -136,13 +136,55 @@ class BoundaryTests(unittest.TestCase):
             self.assertEqual(result["chunks"], [original])
             self.assertEqual(set(result["chunks"][0]), set(original))
 
+    def test_metadata_capture_records_one_scoped_delta(self):
+        request, _ = read(fixture())
+        metadata = c.MetadataCapture(request)
+        outline = [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]
+        # The fork's outline write: lock, read, update_metadata_to, update.
+        with metadata.document_metadata_lock("doc") as handle:
+            self.assertTrue(handle)
+            self.assertEqual(metadata.get_document_metadata("doc"), {})
+            self.assertTrue(metadata.update_document_metadata("doc", {"outline": outline}))
+        outline.append({"title": "mutated"})
+        self.assertEqual(metadata.delta, {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]})
+        for call in (lambda: metadata.update_document_metadata("doc", {"outline": []}),
+                     lambda: metadata.get_document_metadata("foreign"),
+                     lambda: metadata.document_metadata_lock("foreign").__enter__(),
+                     lambda: metadata.merge_extracted_metadata("doc", {}, {}),
+                     lambda: metadata.delete_document_metadata("doc", "kb")):
+            with self.assertRaises(c.SideEffectDenied):
+                call()
+        with self.assertRaises(c.SideEffectDenied):
+            c.MetadataCapture(request).update_document_metadata("doc", "outline")
+
+    def test_progress_accepts_fork_task_context_binding(self):
+        # TaskContext binds partial(progress, task_id, from_page, to_page).
+        c.progress("task", 0, 100, 0.1, "Start to parse.")
+        c.progress("task", 0, 100, prog=None, msg="ok")
+        with self.assertRaises(c.SideEffectDenied):
+            c.progress("task", 0, 100, -1, "failed")
+
+    def test_result_carries_metadata_delta_and_rejects_delimiter_children(self):
+        request, binary = read(fixture())
+        capture = c.ObjectCapture(request, binary)
+        chunk = dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="text")
+        delta = {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]}
+        result = json.loads(c.serialize_result(request, [chunk], capture, {}, delta))
+        self.assertEqual(result["document_metadata"], delta)
+        self.assertNotIn("document_metadata", json.loads(c.serialize_result(request, [chunk], capture, {})))
+        with self.assertRaisesRegex(c.BoundaryError, "document_metadata"):
+            c.serialize_result(request, [chunk], capture, {}, ["outline"])
+        for key in ("mom", "mom_with_weight"):
+            with self.subTest(key=key), self.assertRaisesRegex(c.BoundaryError, "delimiter_child"):
+                c.serialize_result(request, [chunk | {key: "parent"}], capture, {})
+
     def test_fake_build_only_unit_contract(self):
         request, binary = read(fixture())
-        async def fake_build(task, progress):
-            self.assertEqual(task, request["task"])
-            return [dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="unit")], binary
+        async def fake_build(source):
+            self.assertEqual(source, binary)
+            return [dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="unit")]
         with patch.object(sys, "path", [str(Path(c.__file__).parent / "vendor"), *sys.path]), \
-                patch.object(bootstrap, "load_executor", return_value=(SimpleNamespace(build_chunks=fake_build), {})):
+                patch.object(bootstrap, "load_chunk_service", return_value=(fake_build, {})):
             result = json.loads(asyncio.run(c.compute(request, binary)))
         self.assertEqual(result["chunks"][0]["content_with_weight"], "unit")
 
@@ -165,7 +207,7 @@ def assert_unset():
     else:
         raise AssertionError('recording context leaked')
 async def check(fail, prior):
-    async def fake_build(task, progress):
+    async def fake_build(source):
         context = recording.get_recording_context()
         assert isinstance(context, recording.NullRecordingContext)
         assert context is not prior
@@ -175,8 +217,8 @@ async def check(fail, prior):
         assert recording.get_recording_context() is context
         if fail:
             raise RuntimeError('unit build failed')
-        return [dict(id='chunk', doc_id='doc', kb_id='kb', content_with_weight='unit')], binary
-    canonical_bootstrap.load_executor = lambda *args: (SimpleNamespace(build_chunks=fake_build), {})
+        return [dict(id='chunk', doc_id='doc', kb_id='kb', content_with_weight='unit')]
+    canonical_bootstrap.load_chunk_service = lambda *args: (fake_build, {})
     try:
         result = await canonical.compute(request, binary)
     except RuntimeError as error:
@@ -388,16 +430,16 @@ def guarded(event, args):
     if event in bootstrap._PROCESS_EVENTS:
         bootstrap.audit(event, args)
 sys.addaudithook(guarded)
-async def fake_build(task, progress):
+async def fake_build(source):
     try:
         subprocess.run([sys.executable, '-c', 'raise AssertionError("executed")'], check=True)
     except Exception:
-        return [dict(id='chunk', doc_id='doc', kb_id='kb', content_with_weight='invalid-success')], binary
+        return [dict(id='chunk', doc_id='doc', kb_id='kb', content_with_weight='invalid-success')]
     raise AssertionError('subprocess denial did not abort build')
 executor = SimpleNamespace(build_chunks=fake_build)
-def load(request, capture):
-    return bootstrap._import_executor(), {}
-with patch.object(bootstrap.importlib, 'import_module', side_effect=[executor, SimpleNamespace(threadpool_info=lambda: [])]), patch.object(bootstrap, 'load_executor', side_effect=load), patch.object(c, 'serialize_result') as serialize:
+def load(request, capture, metadata, progress):
+    return bootstrap._import_executor().build_chunks, {}
+with patch.object(bootstrap.importlib, 'import_module', side_effect=[executor, SimpleNamespace(threadpool_info=lambda: [])]), patch.object(bootstrap, 'load_chunk_service', side_effect=load), patch.object(c, 'serialize_result') as serialize:
     try:
         asyncio.run(c.compute(request, binary))
     except c.SideEffectDenied:
@@ -507,7 +549,7 @@ import canonical, canonical_bootstrap
 canonical_bootstrap.isolate = lambda: None
 def unavailable(*args):
     raise ImportError('secret-content-must-not-leak /private/path')
-canonical_bootstrap.load_executor = unavailable
+canonical_bootstrap.load_chunk_service = unavailable
 raise SystemExit(canonical.main())
 """
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
@@ -524,7 +566,7 @@ import canonical, canonical_bootstrap
 canonical_bootstrap.isolate = lambda: None
 def unavailable(*args):
     raise ModuleNotFoundError('secret-content-must-not-leak', name='optional_module')
-canonical_bootstrap.load_executor = unavailable
+canonical_bootstrap.load_chunk_service = unavailable
 raise SystemExit(canonical.main())
 """
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
@@ -542,14 +584,14 @@ sys.path.insert(0, sys.argv[1])
 sys.path.insert(0, str(Path(sys.argv[1]) / 'vendor'))
 import canonical, canonical_bootstrap
 canonical_bootstrap.isolate = lambda: None
-def load(request, capture):
-    async def fake_build(task, progress):
+def load(request, capture, metadata, progress):
+    async def fake_build(source):
         print('private-fork-log')
         os.write(1, b'private-native-log')
         os.write(2, b'private-native-error')
-        return [dict(id='chunk', doc_id='doc', kb_id='kb', content_with_weight='unit')], capture.binary
-    return SimpleNamespace(build_chunks=fake_build), {}
-canonical_bootstrap.load_executor = load
+        return [dict(id='chunk', doc_id='doc', kb_id='kb', content_with_weight='unit')]
+    return fake_build, {}
+canonical_bootstrap.load_chunk_service = load
 raise SystemExit(canonical.main())
 """
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],

@@ -2,6 +2,8 @@
 import asyncio
 import base64
 import binascii
+import contextlib
+import copy
 import hashlib
 import json
 import math
@@ -10,7 +12,7 @@ import re
 import sys
 import threading
 
-SCHEMA = "fork-canonical.v1"
+SCHEMA = "fork-canonical.v2"
 PROFILE = "fork-python-v1"
 MAX_INPUT = 24 * 1024 * 1024
 MAX_SOURCE = 16 * 1024 * 1024
@@ -198,7 +200,47 @@ class ObjectCapture(Closed):
                 for (bucket, key), blob in sorted(self.objects.items())]
 
 
-def serialize_result(request, chunks, capture, provenance):
+class MetadataCapture(Closed):
+    """The fork's document-metadata write, captured as one delta for the Go applier.
+
+    The fork's outline write is lock + read + update_metadata_to + update. Here
+    the read returns an empty base, so the fork's own merge yields exactly the
+    delta; Go merges it against the stored metadata under its Kvrocks lock.
+    """
+    def __init__(self, request):
+        self.doc_id = request["scope"]["doc_id"]
+        self.delta = None
+
+    def _scope(self, doc_id):
+        if doc_id != self.doc_id:
+            raise SideEffectDenied("metadata_scope")
+
+    @contextlib.contextmanager
+    def document_metadata_lock(self, doc_id):
+        self._scope(doc_id)
+        yield True
+
+    def get_document_metadata(self, doc_id):
+        self._scope(doc_id)
+        return {}
+
+    def update_document_metadata(self, doc_id, meta_fields):
+        self._scope(doc_id)
+        if self.delta is not None:
+            raise SideEffectDenied("metadata_conflict")
+        if not isinstance(meta_fields, dict):
+            raise SideEffectDenied("metadata_shape")
+        self.delta = copy.deepcopy(meta_fields)
+        return True
+
+
+def progress(task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
+    """The fork's set_progress signature; parser failure ends the job, nothing is written."""
+    if prog is not None and prog < 0:
+        raise SideEffectDenied("parser_failure")
+
+
+def serialize_result(request, chunks, capture, provenance, document_metadata=None):
     if not isinstance(chunks, list) or len(chunks) > MAX_CHUNKS:
         raise BoundaryError("chunk_limit")
     seen = set()
@@ -221,9 +263,17 @@ def serialize_result(request, chunks, capture, provenance):
         for key in ("img_id", "display_img_id"):
             if chunk.get(key) and chunk[key] not in images:
                 raise BoundaryError("missing_image")
+        # Rows from a non-empty effective children_delimiter need the fork's
+        # hidden parent rows, which this boundary does not build.
+        if "mom" in chunk or "mom_with_weight" in chunk:
+            raise BoundaryError("delimiter_child")
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
     result.update(source_sha256=request["source"]["sha256"], provenance=provenance,
                   chunks=chunks, objects=capture.result())
+    if document_metadata is not None:
+        if not isinstance(document_metadata, dict):
+            raise BoundaryError("document_metadata")
+        result["document_metadata"] = document_metadata
     finite_tree(result)
     # Incremental encoding bounds output without silently clipping any field.
     parts = bytearray()
@@ -236,17 +286,13 @@ def serialize_result(request, chunks, capture, provenance):
 
 
 async def compute(request, binary):
-    from canonical_bootstrap import build_recording_context, load_executor
+    from canonical_bootstrap import build_recording_context, load_chunk_service
     capture = ObjectCapture(request, binary)
-    executor, provenance = load_executor(request, capture)
-    def progress(prog=None, msg=None, **kwargs):
-        if prog is not None and prog < 0:
-            raise SideEffectDenied("parser_failure")
+    metadata = MetadataCapture(request)
+    build, provenance = load_chunk_service(request, capture, metadata, progress)
     with build_recording_context():
-        chunks, returned_binary = await executor.build_chunks(request["task"], progress)
-    if returned_binary != binary:
-        raise BoundaryError("source_changed")
-    return serialize_result(request, chunks, capture, provenance)
+        chunks = await build(binary)
+    return serialize_result(request, chunks, capture, provenance, metadata.delta)
 
 
 def failure_code(error):

@@ -1,0 +1,17 @@
+{
+ "schema": [
+  "fork-canonical.v1",
+  "fork-canonical.v2"
+ ],
+ "chunks": [
+  1,
+  1
+ ],
+ "field_sets_equal": true,
+ "non_time_fields_equal": true,
+ "time_fields_present": true,
+ "objects_equal": true,
+ "document_metadata_present": false,
+ "chunk_id": "89ec5e71634ee480",
+ "object_sha256": "b04a7d61fa8bc3b7db5d6a5fb154ad47e39c13ec26dd00158762757d7f40d631"
+}
