@@ -190,6 +190,17 @@ Evidence:
 This is not yet persistence in a real engine. The stage is not dispatched, rows carry no
 embeddings, and the lab Qdrant `DocEngine` does not exist yet. Those are gates B and C.
 
+## Fork invariant 161 ported (L12)
+
+Upstream Go rendered every document-metadata key, including the PDF outline, into evidence and
+citation cards. The fork's attribute filter is now applied at both of its sites. The service tests
+pass under the builder's `-race` run, and the mutation is caught.
+
+The fork parity inventory draft is in [`fork_parity_inventory.md`](../fork_parity_inventory.md).
+A read-only Sonnet agent built it from the fork's 5126-line rebase prompt, its routes and its
+code. It captures 168 invariants (#1–#169; #159 is undefined in the source) and 10 fork-only
+routes. The main agent spot-checked six rows.
+
 ## Open after Gate A
 
 - Gate B is a sub-step: register the Qdrant `DocEngine` with the chunk and metadata operations
@@ -200,5 +211,4 @@ embeddings, and the lab Qdrant `DocEngine` does not exist yet. Those are gates B
   This is an operator decision.
 - Gate D: dispatch and lifecycle. That covers the dispatch selector, the `Execute`
   responsibilities, and cancel, rerun, delete and restart through upstream task paths.
-- Hide the outline and other structural keys from retrieved-chunk metadata, as the fork does.
 - Run the fork feature parity inventory (L11).

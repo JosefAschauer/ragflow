@@ -18,6 +18,7 @@ package service
 
 import (
 	"fmt"
+	"ragflow/internal/common"
 	"strings"
 
 	"ragflow/internal/tokenizer"
@@ -103,7 +104,9 @@ func formatChunkEntry(ck SourcedChunk, index int) string {
 		fmt.Fprintf(&b, "├── URL: %s\n", collapseNewlines(ck.URL))
 	}
 	if ck.DocumentMetadata != nil {
-		for k, v := range ck.DocumentMetadata {
+		// Attributes only: structural keys (the PDF outline) are not document
+		// metadata for the model.
+		for k, v := range common.DocumentAttributes(ck.DocumentMetadata) {
 			fmt.Fprintf(&b, "├── %s: %v\n", k, collapseNewlines(fmt.Sprint(v)))
 		}
 	}

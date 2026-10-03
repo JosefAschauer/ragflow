@@ -410,8 +410,9 @@ func AttachDocMetaToChunks(chunks []map[string]interface{}, metaByDoc DocMetaMap
 		if docID == "" {
 			continue
 		}
-		meta, ok := metaByDoc[docID]
-		if !ok {
+		// Attributes only: a citation card never carries the structural PDF outline.
+		meta := common.DocumentAttributes(metaByDoc[docID])
+		if len(meta) == 0 {
 			continue
 		}
 		if len(filter) > 0 {

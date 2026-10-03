@@ -653,3 +653,21 @@ func dedupePythonStr(items []any) []any {
 	}
 	return out
 }
+
+// StructuralMetadataKeys are document-metadata keys that describe document
+// structure, not document attributes (the fork's STRUCTURAL_METADATA_KEYS).
+// The PDF outline can hold thousands of entries; rendering it as an attribute
+// floods evidence and citation cards (rebase invariant L12).
+var StructuralMetadataKeys = map[string]struct{}{"outline": {}}
+
+// DocumentAttributes returns meta without structural keys, mirroring the fork's
+// common.metadata_utils.document_attributes. It never mutates meta.
+func DocumentAttributes(meta map[string]interface{}) map[string]interface{} {
+	attributes := make(map[string]interface{}, len(meta))
+	for k, v := range meta {
+		if _, structural := StructuralMetadataKeys[k]; !structural {
+			attributes[k] = v
+		}
+	}
+	return attributes
+}

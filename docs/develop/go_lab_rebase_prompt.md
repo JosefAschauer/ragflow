@@ -244,3 +244,21 @@ At this stage a feature lives on the fork (sidecar) side of the seam when necess
 the upstream Go side when that is cheaper, but then it needs an invariant in this file. The
 feature inventory comes from the fork's own invariant ledger (`vision_rag_rebase_prompt.md`) and
 from its code, not from memory.
+
+## L12 — Structural metadata is never a rendered document attribute (fork invariant 161, 2026-10-03)
+
+`common.StructuralMetadataKeys` (`outline`) and `common.DocumentAttributes` port the fork's
+`STRUCTURAL_METADATA_KEYS` and `document_attributes`. Upstream Go rendered every metadata key.
+With outlines now stored, that would put thousands of outline entries into evidence and citation
+cards; the fork saw 37k-token blocks from it.
+
+`AttachDocMetaToChunks` strips structural keys before any field filter, as the fork's
+`reference_metadata_utils` does, and attaches nothing when only structural keys remain.
+`formatChunkEntry` renders attributes only, as the fork's `kb_prompt` does. Stored metadata is
+untouched; readers that need the outline (section routing) read it directly.
+
+- Anchors: `internal/common/metadata_utils.go`, `internal/service/metadata.go`
+  (`AttachDocMetaToChunks`) and `internal/service/kb_prompt.go` (`formatChunkEntry`).
+- Pins: `internal/service/structural_metadata_test.go`. Mutation-checked: removing the filter
+  fails both tests.
+
