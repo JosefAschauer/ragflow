@@ -1,5 +1,5 @@
 // Package qdrantcontract is an offline compatibility spike, not a DocEngine.
-package qdrantcontract
+package qdrant
 
 import (
 	"bytes"

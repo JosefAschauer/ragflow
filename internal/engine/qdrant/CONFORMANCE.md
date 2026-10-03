@@ -49,12 +49,11 @@ is deliberately not auto-cleaned because ownership would be uncertain; inspect
 that name manually before deciding what to do. Preflight failures perform no
 cleanup or writes. All other collections remain untouched.
 
-Compile and vet from the standalone module, without live credentials:
+Compile and vet from the repository root, without live credentials:
 
 ```sh
-cd spikes/qdrantcontract
-GOCACHE=/tmp/qdrantcontract-go-cache GOPROXY=off go test -tags integration -run '^TestVisionStoreQdrant119$' -count=1 ./...
-GOCACHE=/tmp/qdrantcontract-go-cache GOPROXY=off go vet -tags integration ./...
+GOCACHE=/tmp/qdrantcontract-go-cache GOPROXY=off go test -tags integration -run '^TestVisionStoreQdrant119$' -count=1 ./internal/engine/qdrant
+GOCACHE=/tmp/qdrantcontract-go-cache GOPROXY=off go vet -tags integration ./internal/engine/qdrant
 ```
 
 With no opt-in environment, the first command reports a skip. For a reviewed
