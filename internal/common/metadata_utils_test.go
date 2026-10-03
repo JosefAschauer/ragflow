@@ -17,6 +17,7 @@
 package common
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -62,37 +63,29 @@ func TestTurn2JSONSchema_Empty(t *testing.T) {
 	}
 }
 
+// Fork DocMetadataService._split_combined_values semantics (rebase invariant L7).
 func TestSplitCombinedMetadataValues(t *testing.T) {
 	in := map[string]any{
-		"people": []string{"关羽、孙权", "张辽", "刘备、关羽"},
-		"level":  "high",            // scalar string is NOT split
-		"score":  float64(0.9),      // non-string passes through
-		"tags":   []any{"a|b", "c"}, // []any of strings is split
+		"people":  []string{"关羽、孙权", "张辽", "刘备、关羽"},
+		"level":   "high,low",                                  // scalar string is not split
+		"score":   float64(0.9),                                // non-list passes through
+		"tags":    []any{" a|b ", "c", ""},                     // "" has no parts: kept as is
+		"mixed":   []any{"x;y", float64(1), "1", true, "True"}, // split strings, Python str() dedupe
+		"none":    []any{},
+		"outline": []any{map[string]any{"title": "A", "ord": float64(0)}, map[string]any{"title": "A", "ord": float64(0)}},
 	}
-	out := SplitCombinedMetadataValues(in)
-	people, ok := out["people"].([]string)
-	if !ok {
-		t.Fatalf("people should be []string, got %T", out["people"])
+	got := SplitCombinedMetadataValues(in)
+	want := map[string]any{
+		"people":  []string{"关羽", "孙权", "张辽", "刘备"},
+		"level":   "high,low",
+		"score":   float64(0.9),
+		"tags":    []string{"a", "b", "c", ""},
+		"mixed":   []any{"x", "y", float64(1), true},
+		"none":    []string{},
+		"outline": []any{map[string]any{"title": "A", "ord": float64(0)}},
 	}
-	// 关羽、孙权 -> 关羽,孙权 ; 张辽 ; 刘备、关羽 -> 刘备,关羽 ; dedupe 关羽
-	want := []string{"关羽", "孙权", "张辽", "刘备"}
-	if len(people) != len(want) {
-		t.Fatalf("people=%v, want %v", people, want)
-	}
-	for i := range want {
-		if people[i] != want[i] {
-			t.Fatalf("people[%d]=%q, want %q", i, people[i], want[i])
-		}
-	}
-	if out["level"] != "high" {
-		t.Fatalf("scalar string must be preserved unchanged, got %v", out["level"])
-	}
-	if out["score"] != float64(0.9) {
-		t.Fatalf("non-string passes through, got %v", out["score"])
-	}
-	tags, ok := out["tags"].([]string)
-	if !ok || len(tags) != 3 {
-		t.Fatalf("tags=%v, want [a b c]", out["tags"])
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("split = %#v\nwant %#v", got, want)
 	}
 }
 
@@ -104,6 +97,26 @@ func TestSplitCombinedMetadataValues_Noop(t *testing.T) {
 	empty := map[string]any{}
 	if len(SplitCombinedMetadataValues(empty)) != 0 {
 		t.Fatal("empty map must stay empty")
+	}
+}
+
+func TestPythonStr(t *testing.T) {
+	cases := []struct {
+		in   any
+		want string
+	}{
+		{"x", "x"}, {nil, "None"}, {true, "True"}, {false, "False"},
+		{float64(1), "1"}, {1.5, "1.5"}, {1e16, "1e+16"}, {0.0001, "0.0001"}, {0.00001, "1e-05"},
+		{json.Number("2"), "2"}, {json.Number("2.0"), "2.0"},
+		{[]any{"a", float64(1), nil}, "['a', 1, None]"},
+		{map[string]any{"b": "x", "a": "it's"}, `{'a': "it's", 'b': 'x'}`},
+		{"line\nbreak", "line\nbreak"}, {[]any{"line\n"}, `['line\n']`},
+		{[]any{"a\u200bb\u0085"}, `['a\u200bb\x85']`},
+	}
+	for _, c := range cases {
+		if got := PythonStr(c.in); got != c.want {
+			t.Errorf("PythonStr(%#v) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 

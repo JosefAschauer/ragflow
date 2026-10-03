@@ -34,6 +34,9 @@ import (
 type docStateSvc interface {
 	GetDocumentMetadataByID(ctx context.Context, docID string) (map[string]any, error)
 	SetDocumentMetadata(ctx context.Context, docID string, meta map[string]any) error
+	// WithDocumentMetadataLock holds the document's metadata lock across fn's
+	// read and write (rebase invariant L6).
+	WithDocumentMetadataLock(ctx context.Context, docID string, fn func(context.Context) error) error
 	ApplyDocCounts(ctx context.Context, docID, kbID string, chunkNum, tokenNum int, duration float64) error
 }
 
@@ -80,22 +83,23 @@ func (u *docStateUpdater) apply(ctx context.Context, r *taskpkg.PipelineResult) 
 // mergeDocMetadata reads existing metadata, unions it with the freshly
 // aggregated doc metadata (list values merged + de-duplicated, scalars from the
 // stored map winning — matching Python task_executor.py:572
-// update_metadata_to(metadata, existing_meta)), then splits combined values
-// before writing the merged map back (Python doc_metadata_service.py:468
-// _split_combined_values). A read failure aborts the merge: SetDocumentMetadata
+// update_metadata_to(metadata, existing_meta)) and writes the merged map back;
+// SetDocumentMetadata splits combined values once, as the fork's
+// update_document_metadata does. A read failure aborts the merge: SetDocumentMetadata
 // is a full overwrite, so writing with an empty baseline would destroy existing
 // keys.
 func mergeDocMetadata(ctx context.Context, svc docStateSvc, docID string, metadata map[string]any) error {
-	existing, err := svc.GetDocumentMetadataByID(ctx, docID)
-	if err != nil {
-		return err
-	}
-	if existing == nil {
-		existing = map[string]any{}
-	}
-	merged := utility.UpdateMetadataTo(metadata, existing)
-	merged = common.SplitCombinedMetadataValues(merged)
-	return svc.SetDocumentMetadata(ctx, docID, merged)
+	return svc.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+		existing, err := svc.GetDocumentMetadataByID(ctx, docID)
+		if err != nil {
+			return err
+		}
+		if existing == nil {
+			existing = map[string]any{}
+		}
+		merged := utility.UpdateMetadataTo(metadata, existing)
+		return svc.SetDocumentMetadata(ctx, docID, merged)
+	})
 }
 
 // applyBuiltInMetadata writes the configured built-in metadata fields into the
@@ -123,14 +127,15 @@ func applyBuiltInMetadata(ctx context.Context, svc docStateSvc, docID, docName s
 	if len(builtIn) == 0 {
 		return nil
 	}
-	existing, err := svc.GetDocumentMetadataByID(ctx, docID)
-	if err != nil {
-		return err
-	}
-	if existing == nil {
-		existing = map[string]any{}
-	}
-	merged := utility.UpdateMetadataTo(existing, builtIn)
-	merged = common.SplitCombinedMetadataValues(merged)
-	return svc.SetDocumentMetadata(ctx, docID, merged)
+	return svc.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+		existing, err := svc.GetDocumentMetadataByID(ctx, docID)
+		if err != nil {
+			return err
+		}
+		if existing == nil {
+			existing = map[string]any{}
+		}
+		merged := utility.UpdateMetadataTo(existing, builtIn)
+		return svc.SetDocumentMetadata(ctx, docID, merged)
+	})
 }

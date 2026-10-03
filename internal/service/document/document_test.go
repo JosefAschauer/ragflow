@@ -491,6 +491,10 @@ func (m *staleSearchMetadataDocEngine) SearchMetadata(context.Context, *types.Se
 	return &types.SearchMetadataResult{MetadataRecords: []map[string]interface{}{}}, nil
 }
 
+func (f *failingDeleteMetadataEngine) SearchMetadata(context.Context, *types.SearchMetadataRequest) (*types.SearchMetadataResult, error) {
+	return &types.SearchMetadataResult{MetadataRecords: []map[string]interface{}{}}, nil
+}
+
 func (f *failingDeleteMetadataEngine) DeleteMetadata(ctx context.Context, condition map[string]interface{}, tenantID string) (int64, error) {
 	return 0, f.deleteErr
 }
@@ -566,6 +570,7 @@ func testDocumentService(t *testing.T) *DocumentService {
 		ingestionTaskSvc: service.NewIngestionTaskService(),
 		docEngine:        nil,
 		metadataSvc:      nil, // nil engine → metadata ops skipped
+		metadataLock:     newMemoryMetadataLock().lock,
 	}
 }
 
@@ -2985,7 +2990,8 @@ func TestUpdateDatasetDocumentPropagatesMetadataDeleteFailure(t *testing.T) {
 	engine := &failingDeleteMetadataEngine{deleteErr: errors.New("delete failed")}
 	svc := testDocumentService(t)
 	svc.docEngine = engine
-	svc.metadataSvc = service.NewMetadataServiceForTest(nil, nil)
+	// The replace path reads whether a record exists before deleting it.
+	svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), engine)
 	ctx := t.Context()
 	_, code, err := svc.UpdateDatasetDocument(ctx, "tenant-1", "kb-1", "doc-1", &UpdateDatasetDocumentRequest{
 		MetaFields: map[string]any{"new": "value"},
@@ -3037,11 +3043,11 @@ func TestSetDocumentMetadataMergesMetadataRow(t *testing.T) {
 	if got := engine.records["doc-1"]["year"]; got != 2026 {
 		t.Fatalf("year = %#v, want 2026", got)
 	}
-	characters, ok := engine.records["doc-1"]["character"].([]interface{})
+	characters, ok := engine.records["doc-1"]["character"].([]string)
 	if !ok {
 		t.Fatalf("character has unexpected type: %T", engine.records["doc-1"]["character"])
 	}
-	wantCharacters := []interface{}{"关羽", "孙权", "张辽", "赵云"}
+	wantCharacters := []string{"关羽", "孙权", "张辽", "赵云"}
 	if len(characters) != len(wantCharacters) {
 		t.Fatalf("character length = %d, want %d: %#v", len(characters), len(wantCharacters), characters)
 	}
@@ -3135,16 +3141,17 @@ func TestBatchUpdateDocumentMetadatasMatchesPythonSemantics(t *testing.T) {
 	if _, ok := got1["author"]; ok {
 		t.Fatalf("doc-1 author should be deleted: %#v", got1)
 	}
-	if got := got1["tags"].([]interface{}); len(got) != 2 || got[0] != "new" || got[1] != "keep" {
-		t.Fatalf("doc-1 tags = %#v", got)
+	// Split metadata lists are written as []string (common.SplitCombinedMetadataValues).
+	if got := fmt.Sprintf("%v", got1["tags"]); got != "[new keep]" {
+		t.Fatalf("doc-1 tags = %#v", got1["tags"])
 	}
 
 	got2 := engine.records["doc-2"]
 	if fmt.Sprintf("%v", got2["author"]) != "bob" {
 		t.Fatalf("doc-2 author should be kept: %#v", got2["author"])
 	}
-	if got := got2["tags"].([]interface{}); len(got) != 1 || got[0] != "new" {
-		t.Fatalf("doc-2 tags = %#v", got)
+	if got := fmt.Sprintf("%v", got2["tags"]); got != "[new]" {
+		t.Fatalf("doc-2 tags = %#v", got2["tags"])
 	}
 
 	got3 := engine.records["doc-3"]

@@ -33,9 +33,15 @@ type stubDocStateSvc struct {
 	gotDuration     float64
 	setCalled       bool
 	incrementCalled bool
+	lockedDocs      []string
+	inLock          bool
+	unlocked        []string // metadata reads/writes made outside the lock
 }
 
 func (s *stubDocStateSvc) GetDocumentMetadataByID(ctx context.Context, docID string) (map[string]any, error) {
+	if !s.inLock {
+		s.unlocked = append(s.unlocked, "get")
+	}
 	if s.metaData == nil {
 		return make(map[string]any), nil
 	}
@@ -43,6 +49,9 @@ func (s *stubDocStateSvc) GetDocumentMetadataByID(ctx context.Context, docID str
 }
 
 func (s *stubDocStateSvc) SetDocumentMetadata(ctx context.Context, docID string, meta map[string]any) error {
+	if !s.inLock {
+		s.unlocked = append(s.unlocked, "set")
+	}
 	s.setCalled = true
 	if s.metaData == nil {
 		s.metaData = make(map[string]any)
@@ -51,6 +60,13 @@ func (s *stubDocStateSvc) SetDocumentMetadata(ctx context.Context, docID string,
 		s.metaData[k] = v
 	}
 	return nil
+}
+
+func (s *stubDocStateSvc) WithDocumentMetadataLock(ctx context.Context, docID string, fn func(context.Context) error) error {
+	s.lockedDocs = append(s.lockedDocs, docID)
+	s.inLock = true
+	defer func() { s.inLock = false }()
+	return fn(ctx)
 }
 
 func (s *stubDocStateSvc) ApplyDocCounts(ctx context.Context, docID, kbID string, chunkNum, tokenNum int, duration float64) error {
@@ -99,6 +115,19 @@ func TestDocStateUpdater_MergesNewKeys(t *testing.T) {
 	}
 	if svc.metaData["new_key"] != "value" {
 		t.Errorf("new_key = %q, want \"value\"", svc.metaData["new_key"])
+	}
+}
+
+func TestDocStateUpdater_MetadataMergesHoldTheDocumentLock(t *testing.T) {
+	svc := &stubDocStateSvc{metaData: map[string]any{"existing": "old"}}
+	u := &docStateUpdater{docSvc: svc}
+	u.apply(t.Context(), &taskpkg.PipelineResult{DocID: "doc-1", Metadata: map[string]any{"k": "v"},
+		AutoMetadataEnabled: true, BuiltInMetadataConfig: []any{map[string]any{"key": "file_name"}}, DocName: "a.pdf"})
+	if len(svc.unlocked) != 0 {
+		t.Fatalf("metadata accessed outside the lock: %v", svc.unlocked)
+	}
+	if len(svc.lockedDocs) != 2 || svc.lockedDocs[0] != "doc-1" || svc.lockedDocs[1] != "doc-1" {
+		t.Fatalf("locked = %v, want both merges on doc-1", svc.lockedDocs)
 	}
 }
 

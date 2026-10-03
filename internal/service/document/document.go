@@ -44,6 +44,7 @@ type DocumentService struct {
 	canvasDAO           *dao.UserCanvasDAO
 	api4ConvDAO         *dao.API4ConversationDAO
 	purgeTaskState      func(context.Context, string) error
+	metadataLock        metadataLockFunc // nil: Kvrocks lock
 }
 
 // NewDocumentService create document service

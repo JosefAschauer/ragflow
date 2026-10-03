@@ -567,61 +567,61 @@ func DeclaredMetadataFieldsFromParserConfig(parserConfig map[string]any) []Metad
 // semicolon ;, full-width semicolon ；, pipe |).
 var combinedValueDelim = regexp.MustCompile(`[、,，;；|]+`)
 
-// SplitCombinedMetadataValues post-processes a metadata map by splitting
-// combined values written to the doc-metadata index, mirroring Python
-// api/db/services/doc_metadata_service.py:_split_combined_values (applied at
-// both insert_document_metadata:383 and update_document_metadata:468).
+// SplitCombinedMetadataValues splits combined values in list-typed metadata,
+// mirroring the fork's DocMetadataService._split_combined_values exactly
+// (rebase invariant L7). It runs once, where document metadata is written.
 //
-// Only list-typed values are split (each string element is split on the
-// delimiter, trimmed, empties dropped, then flattened and de-duplicated);
-// scalar string values are left untouched, matching the Python implementation.
-// Non-string / non-list values pass through unchanged.
+// For each list, every string element is stripped and split on
+// combinedValueDelim; the stripped non-empty parts replace it, or the original
+// element is kept when no part remains (so "" stays ""). Non-string elements
+// pass through. The list is then de-duplicated by Python str() identity, so 1
+// and "1" collapse. Non-list values are unchanged. All-string lists are
+// returned as []string.
 func SplitCombinedMetadataValues(meta map[string]any) map[string]any {
 	if len(meta) == 0 {
 		return meta
 	}
 	out := make(map[string]any, len(meta))
 	for k, v := range meta {
+		var items []any
 		switch val := v.(type) {
 		case []string:
-			out[k] = splitCombinedStringList(val)
-		case []any:
-			strs, allStr := toStringSlice(val)
-			if !allStr {
-				out[k] = v
-				continue
+			items = make([]any, len(val))
+			for i, s := range val {
+				items[i] = s
 			}
-			out[k] = splitCombinedStringList(strs)
+		case []any:
+			items = val
 		default:
 			out[k] = v
+			continue
+		}
+		split := make([]any, 0, len(items))
+		for _, item := range items {
+			text, ok := item.(string)
+			if !ok {
+				split = append(split, item)
+				continue
+			}
+			added := false
+			for _, part := range combinedValueDelim.Split(strings.TrimSpace(text), -1) {
+				if part = strings.TrimSpace(part); part != "" {
+					split = append(split, part)
+					added = true
+				}
+			}
+			if !added {
+				split = append(split, item)
+			}
+		}
+		deduped := dedupePythonStr(split)
+		if strs, allStrings := toStringSlice(deduped); allStrings {
+			out[k] = strs
+		} else {
+			out[k] = deduped
 		}
 	}
 	return out
-}
-
-// splitCombinedStringList splits each element on the combined-value delimiter,
-// trims, drops empties, keeps single elements intact, and de-duplicates.
-func splitCombinedStringList(items []string) []string {
-	out := make([]string, 0, len(items))
-	for _, item := range items {
-		if item == "" {
-			continue
-		}
-		parts := combinedValueDelim.Split(strings.TrimSpace(item), -1)
-		got := false
-		for _, p := range parts {
-			p = strings.TrimSpace(p)
-			if p == "" {
-				continue
-			}
-			out = append(out, p)
-			got = true
-		}
-		if !got {
-			out = append(out, item)
-		}
-	}
-	return dedupeMetaStrings(out)
 }
 
 // toStringSlice converts a []any to []string when every element is a string,
@@ -638,15 +638,18 @@ func toStringSlice(val []any) ([]string, bool) {
 	return strs, true
 }
 
-// dedupeMetaStrings removes duplicates while preserving order.
-func dedupeMetaStrings(input []string) []string {
-	seen := make(map[string]struct{}, len(input))
-	out := make([]string, 0, len(input))
-	for _, s := range input {
-		if _, ok := seen[s]; !ok {
-			seen[s] = struct{}{}
-			out = append(out, s)
+// dedupePythonStr keeps the first element per Python str() rendering, as the
+// fork's dedupe_list does.
+func dedupePythonStr(items []any) []any {
+	seen := make(map[string]struct{}, len(items))
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		key := PythonStr(item)
+		if _, ok := seen[key]; ok {
+			continue
 		}
+		seen[key] = struct{}{}
+		out = append(out, item)
 	}
 	return out
 }

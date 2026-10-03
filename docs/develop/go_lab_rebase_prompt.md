@@ -69,6 +69,114 @@ drop the inventory.
   `test_process_inventory_program_names_and_bounds`, `test_result_records_executed_programs` and
   `TestExecutedInventoryKept`.
 
+## L4 — Fork rows join upstream at `chunkIndexWriter.Write` (2026-10-03)
+
+`PipelineExecutor.ApplyForkCanonical` (`internal/ingestion/task/fork_canonical.go`) applies a
+validated fork canonical result through upstream's write path, in the fork's `insert_chunks`
+order:
+1. store image objects with the storage backend's `Put` (bucket `kb_id`, the fork's keys);
+2. stamp availability for a disabled document (`stampDocumentAvailability`, shared with upstream
+   `processOutput`);
+3. write the rows with `chunkIndexWriter`, compensating a failed write.
+
+Rows are decoded with `UseNumber` and are never passed through `ProcessChunksForPipeline`, which
+requires `text`, overwrites `create_time`, regenerates ids and reprocesses positions. A rebase that
+routes fork rows back through it silently violates L2.
+
+The fork's outline write returns as `PipelineResult.Metadata` for the unchanged finalizer, even
+when there are no rows. Embeddings are not computed in this stage, and it is not yet dispatched
+(gates B and C).
+
+- Anchors: `internal/ingestion/task/fork_canonical.go` and `pipeline_executor.go`
+  (`stampDocumentAvailability`, `objectPut`).
+- Pins: `internal/ingestion/task/fork_canonical_test.go` (rows byte-identical including number
+  spelling, objects before rows, disabled-document stamp, compensation, outline without rows,
+  foreign scope). Mutation-checked: skipping the stamp, decoding to float64 and writing objects
+  after rows are each caught.
+
+## L5 — The PDF outline goes through upstream's metadata path (2026-10-03)
+
+The sidecar returns the fork's outline write as `document_metadata`. Go applies it through the
+unchanged upstream `docStateUpdater.apply`, then `mergeDocMetadata` (L6 lock, L7 merge), then
+`SetDocumentMetadata` (L7 split, L6 lease), then `DocEngine.UpdateMetadata`. Stored system fields
+survive the merge.
+
+- Pin: `internal/ingestion/service/fork_canonical_chain_test.go`. It feeds the retained
+  isolated-container Docling result (`testdata/fork_canonical_docling_outline.json`, a copy of
+  `go_applier_20261003/result-go-docling1003.json`) through `ValidateResult`, then
+  `ApplyForkCanonical`, then the finalizer, and asserts the three-entry outline lands next to the
+  stored `_version`/`author`, inside the lock.
+
+## L6 — Document metadata writes follow the fork's lock and lease policy (operator D2, 2026-10-03)
+
+Upstream takes no lock around metadata read-merge-write. The fork's `document_metadata_lock` and
+`update_document_metadata` behaviour is ported (`internal/service/document/metadata_lock.go`):
+- the key is `doc_metadata_<doc_id>`, with a 60s lease and up to 30s of waiting;
+- the lock fails open: a contended or unavailable lock is logged and the write proceeds;
+- the held lock travels in the context, as the fork's `ContextVar` does;
+- `SetDocumentMetadata` locks itself when the caller holds no lock, and refuses to replace an
+  existing record without a renewed lease it still owns (`ErrMetadataLeaseLost`);
+- the first insert of absent metadata needs no lease (the fork's ES branch, followed for the lab's
+  engine);
+- deleting keys and the replace path need the lease as well;
+- delete-all (document deletion, explicit clear) holds the lock, so an in-flight merge cannot
+  resurrect the record, but needs no lease and is never refused;
+- `mergeDocMetadata`, `applyBuiltInMetadata`, `BatchUpdateDocumentMetadatas` and the replace path
+  hold one lock across their read and write.
+
+The Kvrocks `DistributedLock` gains `AcquireWithin` (bounded, cancellable, Kvrocks errors kept
+separate from contention), `Renew` (a token-checked Lua `pexpire`) and `Owned`. `Acquire` is
+unchanged for its existing callers. A rebase that removes a lock site, or turns the lease refusal
+into a silent write, brings back lost updates.
+
+- Anchors: `internal/service/document/metadata_lock.go`, `document_metadata.go`
+  (`SetDocumentMetadata`, `DeleteDocumentMetadata`, `replaceDocumentMetadata`,
+  `BatchUpdateDocumentMetadatas`), `internal/ingestion/service/doc_state.go` and
+  `internal/engine/kvrocks/redis.go`.
+- Pins: `internal/service/document/metadata_lock_test.go`; `internal/engine/kvrocks/lock_test.go`
+  (miniredis); `lock_integration_test.go` (real lab Kvrocks, tag `integration`).
+  Mutation-checked:
+  - per-call lock identities (no serialisation) fail the concurrent-merge test;
+  - an always-valid lease fails three refusal tests;
+  - an always-required lease fails the fail-open insert test;
+  - reading outside the lock in the ingestion merge or the batch update fails
+    `TestDocStateUpdater_MetadataMergesHoldTheDocumentLock` or
+    `TestBatchUpdateReadsAndWritesInsideTheLock`.
+
+  `TestDocumentMetadataLockKeyMatchesFork` pins the key string.
+
+## L7 — Upstream metadata merge and split follow the fork exactly (operator D1, 2026-10-03)
+
+`utility.UpdateMetadataTo` ports the fork's `common.metadata_utils.update_metadata_to` branch by
+branch:
+- all-string lists are deduplicated and merged, and an empty one is skipped;
+- structured lists and dicts are set only when their key is absent;
+- str, bool, int, float and None scalars are kept, append into all-string list targets, leave
+  structured targets alone, and otherwise replace;
+- empty strings are values.
+
+Upstream's string-only normalization dropped stored `_isCurrent`, `_version`, dicts and outlines on
+every merge. `common.SplitCombinedMetadataValues` ports `_split_combined_values`, deduplicating by
+Python `str()` identity (`common.PythonStr`). It runs once, in `SetDocumentMetadata`, as the fork
+does in `update_document_metadata`. The duplicate split in `document_metadata.go` and the second
+split in `doc_state.go` are removed.
+
+When upstream changes either function, re-port it against the fork source. Never revert to
+upstream's normalization.
+
+Known limits come from Go's JSON decoding. JSON `1` and `1.0` both decode to float64, and dict key
+order is lost. So `1.0` and `"1"` collapse, and dicts that differ only in key order dedupe, where
+the fork keeps both. The fork's `json_repair` handling of string input is not ported, because no
+Go caller passes a string.
+
+- Anchors: `internal/utility/metadata.go`, `internal/common/metadata_utils.go`,
+  `internal/common/python_str.go`, `internal/service/document/document_metadata.go`
+  (`SetDocumentMetadata`) and `internal/ingestion/service/doc_state.go`.
+- Pins: `internal/utility/metadata_test.go` (the fork's `test_update_metadata_to.py` transcribed,
+  plus every branch) and `TestSplitCombinedMetadataValues`/`TestPythonStr`. They were
+  mutation-checked: dropping structured lists, the bool/None scalars, or Python-str dedupe each
+  fails a pin.
+
 ## L8 — Delimiter parent/child rows fail closed (operator D3, 2026-10-03)
 
 Rows that carry `mom` or `mom_with_weight` come from a non-empty effective
@@ -136,28 +244,3 @@ At this stage a feature lives on the fork (sidecar) side of the seam when necess
 the upstream Go side when that is cheaper, but then it needs an invariant in this file. The
 feature inventory comes from the fork's own invariant ledger (`vision_rag_rebase_prompt.md`) and
 from its code, not from memory.
-
-## Pending (Gate A, 2026-10-03): seam invariants this gate introduces
-
-These entries become active in the commit that adds their pinning tests. Fill
-in each pin's exact name when the code lands.
-
-- **L4 — Fork rows join upstream at `chunkIndexWriter.Write`.** Fork rows reach
-  `DocEngine.InsertChunks` through the existing writer and its
-  `compensateFailedIndexWrite`. They never pass through
-  `indexdoc.ProcessChunksForPipeline`, which requires `text`, overwrites
-  `create_time`, regenerates ids and reprocesses positions. A rebase that
-  routes them back through that function silently violates L2.
-- **L5 — The PDF outline goes through upstream's metadata path.** The sidecar
-  returns the fork's outline as a delta, `{"outline": [...]}`. Go applies it
-  through the unchanged upstream `docStateUpdater` → `mergeDocMetadata`
-  (`UpdateMetadataTo`, then `SplitCombinedMetadataValues`, then
-  `SetDocumentMetadata`, then `DocEngine.UpdateMetadata`). If upstream changes
-  either Go merge port, check it again against the fork's
-  `update_metadata_to` / `_split_combined_values` for structured lists.
-- **L6 — Metadata read-merge-write runs under the Kvrocks lock.** This is an
-  operator decision (2026-10-03) to diverge from upstream, which takes no
-  lock. `mergeDocMetadata` and `applyBuiltInMetadata` hold the Kvrocks
-  `DistributedLock` with key `doc_metadata_<doc_id>`, as the fork's Redis lock
-  does. Without it, concurrent writers lose updates. The pin is a test of two
-  concurrent merges that fails when the lock is removed.

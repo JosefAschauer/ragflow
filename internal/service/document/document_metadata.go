@@ -34,8 +34,15 @@ func (s *DocumentService) GetMetadataSummary(ctx context.Context, kbID string, d
 	return aggregateMetadata(searchResult.MetadataRecords), nil
 }
 
-// SetDocumentMetadata sets metadata for a document in the document engine
+// SetDocumentMetadata replaces a document's metadata in the document engine.
+// It takes the document's metadata lock unless the caller already holds it, and
+// refuses to replace an existing record without a held lease (metadata_lock.go).
 func (s *DocumentService) SetDocumentMetadata(ctx context.Context, docID string, meta map[string]interface{}) error {
+	if _, held := heldMetadataLock(ctx, docID); !held {
+		return s.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+			return s.SetDocumentMetadata(ctx, docID, meta)
+		})
+	}
 	// Get document to find kb_id
 	doc, err := s.documentDAO.GetByID(ctx, dao.DB, docID)
 	if err != nil {
@@ -54,7 +61,10 @@ func (s *DocumentService) SetDocumentMetadata(ctx context.Context, docID string,
 		return fmt.Errorf("failed to ensure metadata store: %w", err)
 	}
 
-	meta = splitCombinedDocumentMetadataValues(meta)
+	meta = common.SplitCombinedMetadataValues(meta)
+	if s.documentMetadataExists(ctx, doc.KbID, tenantID, docID) && !replacementLeaseValid(ctx, docID) {
+		return ErrMetadataLeaseLost
+	}
 	if err = s.docEngine.UpdateMetadata(ctx, docID, doc.KbID, meta, tenantID); err != nil {
 		return fmt.Errorf("failed to update metadata: %w", err)
 	}
@@ -62,8 +72,18 @@ func (s *DocumentService) SetDocumentMetadata(ctx context.Context, docID string,
 	return nil
 }
 
-// DeleteDocumentMetadata deletes metadata keys for a document in the document engine
+// DeleteDocumentMetadata deletes metadata keys for a document in the document
+// engine. Removing keys rewrites the stored record, so it holds the metadata
+// lock and needs a held lease, like a replacement.
 func (s *DocumentService) DeleteDocumentMetadata(ctx context.Context, docID string, keys []string) error {
+	if _, held := heldMetadataLock(ctx, docID); !held {
+		return s.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+			return s.DeleteDocumentMetadata(ctx, docID, keys)
+		})
+	}
+	if !replacementLeaseValid(ctx, docID) {
+		return ErrMetadataLeaseLost
+	}
 	// Get document to find kb_id
 	doc, err := s.documentDAO.GetByID(ctx, dao.DB, docID)
 	if err != nil {
@@ -85,8 +105,16 @@ func (s *DocumentService) DeleteDocumentMetadata(ctx context.Context, docID stri
 	return nil
 }
 
-// DeleteDocumentAllMetadata deletes all metadata for a document in the document engine
+// DeleteDocumentAllMetadata deletes all metadata for a document in the document
+// engine. It holds the metadata lock so an in-flight merge cannot resurrect the
+// deleted record, but needs no lease: removing a document's metadata (document
+// deletion, explicit clear) is never refused.
 func (s *DocumentService) DeleteDocumentAllMetadata(ctx context.Context, docID string) error {
+	if _, held := heldMetadataLock(ctx, docID); !held {
+		return s.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+			return s.DeleteDocumentAllMetadata(ctx, docID)
+		})
+	}
 	// Get document to find kb_id
 	doc, err := s.documentDAO.GetByID(ctx, dao.DB, docID)
 	if err != nil {
@@ -511,10 +539,24 @@ func (s *DocumentService) replaceDocumentMetadata(ctx context.Context, docID str
 	if s.docEngine == nil || s.metadataSvc == nil {
 		return nil
 	}
-	if err := s.DeleteDocumentAllMetadata(ctx, docID); err != nil {
-		return err
-	}
-	return s.SetDocumentMetadata(ctx, docID, meta)
+	// One lock across delete and set: the operation replaces the stored record.
+	return s.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+		doc, err := s.documentDAO.GetByID(ctx, dao.DB, docID)
+		if err != nil {
+			return fmt.Errorf("document not found: %w", err)
+		}
+		tenantID, err := s.metadataSvc.GetTenantIDByKBID(ctx, doc.KbID)
+		if err != nil {
+			return fmt.Errorf("failed to get tenant ID: %w", err)
+		}
+		if s.documentMetadataExists(ctx, doc.KbID, tenantID, docID) && !replacementLeaseValid(ctx, docID) {
+			return ErrMetadataLeaseLost
+		}
+		if err := s.DeleteDocumentAllMetadata(ctx, docID); err != nil {
+			return err
+		}
+		return s.SetDocumentMetadata(ctx, docID, meta)
+	})
 }
 
 func (s *DocumentService) patchDocumentMetadata(ctx context.Context, docID string, before, after map[string]interface{}) error {
@@ -648,31 +690,35 @@ func (s *DocumentService) BatchUpdateDocumentMetadatas(
 	// semantics instead of a simple merge-then-delete.
 	updated := 0
 	for _, docID := range ids {
-		currentMeta, err := s.GetDocumentMetadataByID(ctx, docID)
-		if err != nil {
-			common.Warn("BatchUpdateDocumentMetadata: get metadata failed",
-				zap.String("docID", docID), zap.Error(err))
-			continue
-		}
+		// Re-read inside the lock: a parse task may be writing the same record.
+		_ = s.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+			currentMeta, err := s.GetDocumentMetadataByID(ctx, docID)
+			if err != nil {
+				common.Warn("BatchUpdateDocumentMetadata: get metadata failed",
+					zap.String("docID", docID), zap.Error(err))
+				return nil
+			}
 
-		meta := cloneDocumentMetadata(currentMeta)
-		originalMeta := cloneDocumentMetadata(meta)
+			meta := cloneDocumentMetadata(currentMeta)
+			originalMeta := cloneDocumentMetadata(meta)
 
-		changed := applyDocumentMetadataUpdates(meta, updates)
-		if applyDocumentMetadataDeletes(meta, deletes) {
-			changed = true
-		}
+			changed := applyDocumentMetadataUpdates(meta, updates)
+			if applyDocumentMetadataDeletes(meta, deletes) {
+				changed = true
+			}
 
-		if !changed || reflect.DeepEqual(originalMeta, meta) {
-			continue
-		}
+			if !changed || reflect.DeepEqual(originalMeta, meta) {
+				return nil
+			}
 
-		if err = s.patchDocumentMetadata(ctx, docID, originalMeta, meta); err != nil {
-			common.Warn("BatchUpdateDocumentMetadata: patch metadata failed",
-				zap.String("docID", docID), zap.Error(err))
-			continue
-		}
-		updated++
+			if err = s.patchDocumentMetadata(ctx, docID, originalMeta, meta); err != nil {
+				common.Warn("BatchUpdateDocumentMetadata: patch metadata failed",
+					zap.String("docID", docID), zap.Error(err))
+				return nil
+			}
+			updated++
+			return nil
+		})
 	}
 
 	return &BatchUpdateMetadatasResponse{Updated: updated, MatchedDocs: len(ids)}, common.CodeSuccess, nil
@@ -710,55 +756,6 @@ func cloneDocumentMetadata(meta map[string]interface{}) map[string]interface{} {
 		cloned[k] = cloneDocumentMetadataValue(v)
 	}
 	return cloned
-}
-
-func splitCombinedDocumentMetadataValues(meta map[string]any) map[string]any {
-	if len(meta) == 0 {
-		return meta
-	}
-	out := make(map[string]any, len(meta))
-	for key, value := range meta {
-		switch typed := value.(type) {
-		case []interface{}:
-			out[key] = splitCombinedDocumentMetadataList(typed)
-		case []string:
-			items := make([]any, 0, len(typed))
-			for _, item := range typed {
-				items = append(items, item)
-			}
-			out[key] = splitCombinedDocumentMetadataList(items)
-		default:
-			out[key] = value
-		}
-	}
-	return out
-}
-
-var combinedDocumentMetadataValueSplitter = regexp.MustCompile(`[、,，;；|]+`)
-
-func splitCombinedDocumentMetadataList(items []any) []any {
-	out := make([]interface{}, 0, len(items))
-	for _, item := range items {
-		text, ok := item.(string)
-		if !ok {
-			out = append(out, item)
-			continue
-		}
-		parts := combinedDocumentMetadataValueSplitter.Split(strings.TrimSpace(text), -1)
-		added := false
-		for _, part := range parts {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
-			}
-			out = append(out, part)
-			added = true
-		}
-		if !added {
-			out = append(out, item)
-		}
-	}
-	return dedupeDocumentMetadataList(out)
 }
 
 func cloneDocumentMetadataValue(v interface{}) interface{} {

@@ -45,6 +45,7 @@ var (
 type Client struct {
 	client           *redis.Client
 	luaDeleteIfEqual *redis.Script
+	luaRenewIfEqual  *redis.Script
 	luaTokenBucket   *redis.Script
 	luaAutoIncrement *redis.Script
 	config           config.KvrocksConfig
@@ -61,6 +62,13 @@ type Message struct {
 
 // Lua scripts
 const (
+	// luaRenewIfEqualScript resets the TTL (milliseconds) only for the owner's token.
+	luaRenewIfEqualScript = `
+		if redis.call('get', KEYS[1]) == ARGV[1] then
+			return redis.call('pexpire', KEYS[1], ARGV[2])
+		end
+		return 0
+	`
 	luaDeleteIfEqualScript = `
 		local current_value = redis.call('get', KEYS[1])
 		if current_value and current_value == ARGV[1] then
@@ -138,6 +146,7 @@ func Init(ctx context.Context) error {
 			client:           client,
 			config:           kvrocksConfig,
 			luaDeleteIfEqual: redis.NewScript(luaDeleteIfEqualScript),
+			luaRenewIfEqual:  redis.NewScript(luaRenewIfEqualScript),
 			luaTokenBucket:   redis.NewScript(luaTokenBucketScript),
 		}
 
@@ -883,6 +892,15 @@ func NewDistributedLock(lockKey string, lockValue string, timeout time.Duration,
 	}
 }
 
+// NewLock creates a lock backed by this client. A nil client yields a lock
+// whose AcquireWithin reports ErrLockUnavailable.
+func (r *Client) NewLock(lockKey string, lockValue string, timeout time.Duration, blockingTimeout time.Duration) *DistributedLock {
+	if lockValue == "" {
+		lockValue = uuid.New().String()
+	}
+	return &DistributedLock{client: r, lockKey: lockKey, lockValue: lockValue, timeout: timeout, blockingTimeout: blockingTimeout}
+}
+
 // Acquire acquires the lock
 func (l *DistributedLock) Acquire(ctx context.Context) bool {
 	if l.client == nil {
@@ -907,6 +925,73 @@ func (l *DistributedLock) SpinAcquire(ctx context.Context) error {
 			time.Sleep(10 * time.Second)
 		}
 	}
+}
+
+// ErrLockUnavailable reports that no Kvrocks client backs the lock.
+var ErrLockUnavailable = errors.New("kvrocks: lock unavailable")
+
+// lockPollInterval matches the Python lock client's blocking poll.
+const lockPollInterval = 100 * time.Millisecond
+
+// AcquireWithin tries to take the lock until blockingTimeout passes or ctx
+// ends. It returns (false, nil) when another owner holds the lock for the whole
+// wait, and an error when Kvrocks itself fails or no client is configured, so
+// callers can tell contention from an unavailable lock.
+func (l *DistributedLock) AcquireWithin(ctx context.Context) (bool, error) {
+	if l == nil || l.client == nil || l.client.client == nil {
+		return false, ErrLockUnavailable
+	}
+	deadline := time.Now().Add(l.blockingTimeout)
+	for {
+		acquired, err := l.client.client.SetNX(ctx, l.lockKey, l.lockValue, l.timeout).Result()
+		if err != nil {
+			return false, err
+		}
+		if acquired {
+			return true, nil
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return false, nil
+		}
+		timer := time.NewTimer(min(lockPollInterval, remaining))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return false, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+// Renew resets the lease to the full timeout only while this owner's token
+// still holds the key.
+func (l *DistributedLock) Renew(ctx context.Context) bool {
+	if l == nil || l.client == nil || l.client.client == nil || l.client.luaRenewIfEqual == nil {
+		return false
+	}
+	result, err := l.client.luaRenewIfEqual.Run(ctx, l.client.client, []string{l.lockKey},
+		l.lockValue, l.timeout.Milliseconds()).Int64()
+	if err != nil {
+		common.Warn("Redis lock renew error", zap.String("key", l.lockKey), zap.Error(err))
+		return false
+	}
+	return result == 1
+}
+
+// Owned reports whether this owner's token currently holds the key.
+func (l *DistributedLock) Owned(ctx context.Context) bool {
+	if l == nil || l.client == nil || l.client.client == nil {
+		return false
+	}
+	value, err := l.client.client.Get(ctx, l.lockKey).Result()
+	if err != nil {
+		if !errors.Is(err, redis.Nil) {
+			common.Warn("Redis lock ownership check error", zap.String("key", l.lockKey), zap.Error(err))
+		}
+		return false
+	}
+	return value == l.lockValue
 }
 
 // Release releases the lock

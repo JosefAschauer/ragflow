@@ -1,0 +1,4 @@
+$ builder (network ragflow-go-lab_qdrant-go-private) build.sh --test -tags integration -run TestDistributedLockAgainstKvrocks -v ./internal/engine/kvrocks/
+=== RUN   TestDistributedLockAgainstKvrocks
+--- PASS: TestDistributedLockAgainstKvrocks (5.42s)
+ok  	ragflow/internal/engine/kvrocks	5.429s

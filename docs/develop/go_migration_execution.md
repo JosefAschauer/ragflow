@@ -33,14 +33,24 @@ symbol maps. Placement is the sidecar side of the seam when necessary, or upstre
 with a documented invariant (rebase prompt L11). A complete feature inventory from the fork's
 invariant ledger and code is a planned item.
 
-Still open in this gate:
-- the D1 merge port;
-- the D2 lock;
-- the Go apply stage;
-- Gate B (Qdrant DocEngine sub-step), embeddings and lifecycle.
+**Gate A is complete at unit and isolated-runtime level.**
+- D1: upstream metadata merge and split follow the fork exactly (rebase invariant L7).
+- D2: the fork's lock and lease policy covers every metadata writer, proven against the real lab
+  Kvrocks (L6).
+- A2: fork rows join upstream at `chunkIndexWriter` (L4).
+- The outline flows through upstream's finalizer (L5).
 
-All earlier product gates remain. Production was untouched. No lab datastore was written in this
-step.
+The real Docling result passes the whole chain. See
+[the Oct 3 audit](audits/go_applier_2026-10-03.md).
+
+Next:
+- Gate B (sub-step): the Qdrant `DocEngine`, for real persistence and readback.
+- Gate C: embeddings (operator decision).
+- Gate D: dispatch and lifecycle.
+- Hide structural metadata keys from retrieved chunks.
+- The fork feature parity inventory (L11).
+
+All earlier product gates remain. Production was untouched.
 
 ## Latest checkpoint — approved Python canonical boundary, October 2
 

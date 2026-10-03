@@ -135,10 +135,70 @@ SHIP WITH FIXES, with all findings confirmed against the code:
 
 The rerun gave 37 Python tests, Pyright 0 and Ruff clean.
 
-## Open in this gate
+## Step D1 — fork metadata merge and split ported into upstream Go
 
-  real parse.
-- D1 merge port, including split alignment.
-- D2 lock, including existence-aware reads and lock coverage of every writer.
-- The Go apply stage, including availability stamping, object puts and `chunkIndexWriter`.
-- Rebase entries L4–L7.
+`utility.UpdateMetadataTo` and `common.SplitCombinedMetadataValues` now follow the fork's Python
+exactly (rebase invariant L7):
+- the fork's own `test_update_metadata_to.py` is transcribed, plus every remaining branch;
+- deduplication uses Python `str()` identity through `common.PythonStr`;
+- one splitter, applied once in `SetDocumentMetadata`; the duplicate and the second split are
+  removed.
+
+Upstream had dropped stored bools, numbers, dicts and outlines on every merge. Mutation checks
+(dropping structured lists, bool/None scalars or Python-str deduplication) each fail a pin. The
+first bool/None case survived a mutation, and that pin was added.
+
+The gpt-6.1-sol review gave SHIP WITH FIXES with six Low findings, all applied:
+- the float and dict-order limits of Go JSON decoding are documented;
+- Python-style escaping of non-printable characters is added;
+- the unported string-input branch is removed;
+- `dedupeStrings` is unexported again.
+
+## Step D2 — fork metadata lock and lease policy
+
+Implemented as described in rebase invariant L6. Evidence:
+- The [builder race tests](go_applier_20261003/gate-a-builder-race-tests.log) pass under the offline
+  `build.sh --test -race`, covering `common`, `utility`, `service/document`, `ingestion/service`,
+  `ingestion/component`, `ingestion/task/...` and `engine/kvrocks`.
+- The [real lab Kvrocks 2.16 lock test](go_applier_20261003/kvrocks-lock-integration.log) passes.
+  The builder was attached only to the internal lab network, with the password file mounted
+  read-only. It wrote one random lock key, which the test deletes.
+
+Three mutations are each caught. One wrapper defect was found and fixed along the way: an
+unquoted `-run` regex had been parsed as a shell pipe, so the first mutation runs executed no
+tests. Test fixtures that ran a nil metadata engine now give the existence read an engine.
+
+**D2 review** (gpt-6.1-sol): SHIP WITH FIXES, both findings verified.
+1. Delete-all was unlocked. It now holds the lock without needing a lease (L6).
+2. Lock sites were unpinned. New tests cover the merge read and write inside the lock, the batch
+   update inside the lock, delete-all serialisation and the key string. Two more mutations
+   (reading outside the lock in each site) are caught.
+
+The audit's earlier "wrong lock key" wording described per-call identities and is corrected in L6.
+
+## Step A2 — the fork canonical apply stage
+
+`ApplyForkCanonical` (rebase invariant L4) uses upstream's own pieces: the storage `Put`, the
+availability stamp (moved into a shared helper), and `chunkIndexWriter` with its compensation.
+Evidence:
+- The stage tests pass under the builder's `-race` run.
+- Three mutations are each caught.
+- The chain test (rebase invariant L5) runs the real retained Docling result through validation,
+  the stage and the locked finalizer. The outline lands next to the stored fields, and no write
+  happens outside the lock.
+
+This is not yet persistence in a real engine. The stage is not dispatched, rows carry no
+embeddings, and the lab Qdrant `DocEngine` does not exist yet. Those are gates B and C.
+
+## Open after Gate A
+
+- Gate B is a sub-step: register the Qdrant `DocEngine` with the chunk and metadata operations
+  this path calls, and prove real persistence and readback in `qdrant-go` and `minio-go`
+  (including the pgsty/minio driver calls). The full vision connector surface remains required
+  for the connector milestone.
+- Gate C: embeddings. The fork computes them in Python, while upstream Go has its own embedder.
+  This is an operator decision.
+- Gate D: dispatch and lifecycle. That covers the dispatch selector, the `Execute`
+  responsibilities, and cancel, rerun, delete and restart through upstream task paths.
+- Hide the outline and other structural keys from retrieved-chunk metadata, as the fork does.
+- Run the fork feature parity inventory (L11).
