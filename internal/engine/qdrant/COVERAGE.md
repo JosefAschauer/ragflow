@@ -1,48 +1,34 @@
-# Offline Qdrant contract spike
+# Lab Qdrant connector
 
-This standard-library package (moved from `spikes/qdrantcontract` on 2026-10-03) is the lab Qdrant connector. It is not `engine.DocEngine` and is not registered by `internal/engine/global.go`. On 2026-10-01 the isolated Qdrant 1.19 VisionStore suite passed after a floating-token wire correction. The raw proof reproduced HTTP 422 with integer tokens and HTTP 200 with numerically identical floating tokens. See `CONFORMANCE.md` and `docs/develop/audits/qdrant_conformance_20261001c.log`; earlier failed runs are retained as `a` and `b`. The Python clean-room baseline and canonical ownership gate in the [implementation plan](/home/jo/rf/ragflow_p1/docs/develop/go_qdrant_vision_implementation_plan.md) remain pending. This bounded vision-storage result does not establish full Phase 2 acceptance or permit a corpus import.
+This standard-library package (moved from `spikes/qdrantcontract` on 2026-10-03) is the lab Qdrant connector. `Client` provides scoped storage primitives and satisfies the local `VisionStore` interface; `DocEngine` (`docengine.go`) is a bounded `engine.DocEngine` for fork-profile datasets, built with `NewDocEngine(client, fence)`. Because `internal/engine` imports this package, the `engine.DocEngine` assertion lives in the external test `docengine_assert_test.go`. On 2026-10-01 the isolated Qdrant 1.19 VisionStore suite passed after a floating-token wire correction. The raw proof reproduced HTTP 422 with integer tokens and HTTP 200 with numerically identical floating tokens. See `CONFORMANCE.md` and `docs/develop/audits/qdrant_conformance_20261001c.log`; earlier failed runs are retained as `a` and `b`. This bounded result does not establish full Phase 2 acceptance or permit a corpus import.
 
-Status codes below: **wire** means executable HTTP request and response checks against a fake Qdrant transport; **reject** means a callable method returns `ErrUnsupported`; **absent** means the proposed signature is documented but intentionally unavailable at compile time. An absent operation cannot silently succeed. `ctx` denotes `context.Context`; collection, dataset, and document names are strings unless shown otherwise. `Client` satisfies the local `VisionStore` interface at compile time, but does not satisfy or register the root `DocEngine`.
+Status codes below: **wire** means executable HTTP request and response checks against a fake Qdrant transport; **reject** means the method returns `ErrUnsupported` before any request; **pure** means no I/O. Python anchors refer to `vision_sidecar/vendor/rag/utils/qdrant_conn.py` (`qdrant_conn.py`) and `vision_sidecar/vendor/api/db/services/doc_metadata_service.py` (`doc_metadata_service.py`).
 
-## Complete rc1 `DocEngine` surface
+## `DocEngine` surface
 
-All Go source anchors are in `internal/engine/engine.go`. Python equivalents refer to `/home/jo/rf/ragflow_p1/rag/utils/qdrant_conn.py` (`qdrant_conn.py` below), or the abstract `/home/jo/rf/ragflow_p1/common/doc_store/doc_store_base.py` (`doc_store_base.py`). The Go interface has **31 methods**. These are all in scope for a later native engine, even when the first vertical slice does not call them.
+Text-collection writes (`DeleteChunks`, `UpdateChunks`, `DropChunkStore`) first call the injected `TextWriteFence`, the Go form of `_assert_text_lexical_writable` (qdrant_conn.py:114-127); a nil fence refuses them. Chunk methods accept only `ragflow_<tenant>`; vision (`*_vision`) and metadata (`ragflow_doc_meta_*`) collections are refused there and never consult the fence.
 
-| Go method and anchor | Python behavior anchor | Target API signature / status |
+| Go method | Status and supported shapes | Python anchor |
 | --- | --- | --- |
-| `CreateChunkStore` :43 | `create_idx` :978; lexical migration gate :978-1020 | `CreateTextCollection(ctx, collection, dataset string, size int) error` — reject; text lexical schema/fence needed |
-| `InsertChunks` :44 | `insert` :1543; `_make_point` :858 | `UpsertPoints(ctx, collection string, points []Point) error` — wire, whole-batch validation and required precomputed `dense`, `sparse`, `text_lexical`; lexical generation/fence absent |
-| `UpdateChunks` :45 | `update` :1586 | `UpdatePoints(ctx, collection, dataset string, condition, patch map[string]any) error` — absent; scoped `SetPayloadFields` and `UpdateNamedVectors` are narrower wire primitives |
-| `DeleteChunks` :46 | `delete` :1706 | `DeletePoints(ctx, collection, dataset, doc string) (int,error)` — wire for one document scope, cursor snapshot count and filtered synchronous delete; general condition translator/post-delete verification absent |
-| `Search` :47 | `search` :1328; `_search_points` :580; `_query_points_hybrid` :601; `_query_points_multivector` :661 | `QueryPoints`, `QueryHybrid`, `QueryVisionCascade` — wire Qdrant primitives; Go request/result adapter, text/vision product fusion, rankings and highlighting absent |
-| `GetChunk` :48 | `get` :1166; `_to_qdrant_point_id` :169 | `GetPoint(ctx, collection, dataset, doc string, id any, vectors []string) (*PointRecord,error)` — wire, strict owner check; multi-dataset adapter absent |
-| `DropChunkStore` :49 | `delete_idx` :1137 | `DropVisionCollection(ctx, tenant, dataset string) error` — wire only for constructed per-dataset vision name; generic/tenant-wide drop absent |
-| `ChunkStoreExists` :50 | `index_exist` :1159 | `CollectionExists(ctx, collection string) (bool,error)` — wire; caller must authorize collection name |
-| `CreateMetadataStore` :53 | `create_doc_meta_idx` :1022 | `CreateMetadataCollection(ctx, tenant string) error` — absent |
-| `InsertMetadata` :54 | `insert` :1543; `_make_point` :858 | `InsertMetadata(ctx, tenant string, rows []map[string]any) ([]string,error)` — absent; metadata dummy vector needed |
-| `UpdateMetadata` :55 | `update` :1586 | `UpdateMetadata(ctx, tenant, doc, dataset string, fields map[string]any) error` — absent |
-| `DeleteMetadata` :56 | `delete` :1706 | `DeleteMetadata(ctx, tenant string, condition map[string]any) (int64,error)` — absent |
-| `DeleteMetadataKeys` :57 | `delete_payload_fields` :1281 is vision-only scoped analogue | `DeleteMetadataKeys(ctx, tenant, doc, dataset string, keys []string) error` — absent |
-| `DropMetadataStore` :58 | `delete_idx` :1137 | `DropMetadataCollection(ctx, tenant string) error` — absent |
-| `MetadataStoreExists` :59 | `index_exist` :1159 | `MetadataCollectionExists(ctx, tenant string) (bool,error)` — absent |
-| `SearchMetadata` :60 | `search` :1328 | `SearchMetadata(ctx, request MetadataQuery) (MetadataResult,error)` — absent |
-| `IndexDocument` :63 | `insert` :1543 | `IndexDocument(ctx, index, docID string, document any) error` — absent; skill index shape needed |
-| `DeleteDocument` :64 | `delete` :1706 | `DeleteDocument(ctx, index, docID string) error` — absent |
-| `BulkIndex` :65 | `insert` :1543 | `BulkIndex(ctx, index string, docs []any) (any,error)` — absent |
-| `GetFields` :68 | `get_fields` :1766 | `GetFields(chunks []map[string]any, fields []string) map[string]map[string]any` — absent; result-shape adapter needed |
-| `GetAggregation` :69 | `get_aggregation` :1826 | `GetAggregation(chunks []map[string]any, field string) []map[string]any` — absent |
-| `GetHighlight` :70 | `get_highlight` :1799 | `GetHighlight(chunks []map[string]any, words []string, field string) map[string]string` — absent |
-| `RunSQL` :73 | `sql` :1833 | `RunSQL(ctx, table, sql string, datasets []string, format string) ([]map[string]any,error)` — absent; no general Qdrant SQL |
-| `GetChunkIDs` :75 | `get_doc_ids` :1754 is analogous, not identical | `GetChunkIDs(chunks []map[string]any) []string` — absent |
-| `KNNScores` :76 | `search` :1328 and score projection :1751 | `KNNScores(ctx, chunks []map[string]any, vector []float64, topK int) (map[string]any,error)` — absent |
-| `GetScores` :77 | `get_scores` :1751 | `GetScores(result map[string]any) map[string]float64` — absent |
-| `Ping` :80 | `health` :963 | `Ping(ctx) error` — absent |
-| `Close` :81 | Python client lifetime from `__init__` :65 | `Close() error` — absent; lifecycle design needed |
-| `GetType` :84 | `db_type` :960 | `GetType() string` — absent; no engine registration |
-| `SupportsPageRank` :87 | rank feature behavior in `search` :1328 | `SupportsPageRank() bool` — absent; no capability assertion |
-| `FilterDocIdsByMetaPushdown` :93 | metadata `search` :1328 | `FilterDocIDsByMetaPushdown(ctx, datasets []string, conditions []map[string]any, logic string) ([]string,error)` — absent; Go signature returns only `[]string`, requiring deliberate unsupported semantics |
+| `Ping`, `GetType`, `Close` | wire `GET /collections`; `"qdrant"`; no-op | `health` :963, `db_type` :960 |
+| `ChunkStoreExists`, `MetadataStoreExists` | wire; transport errors are returned, unlike `index_exist`, which logs them and answers false | `index_exist` :1159 |
+| `DeleteChunks` | wire: `{doc_id: s}`, `{doc_id: [..]}`, `{id: [..]}`, `{kb_id}` (whole dataset), `{doc_id, available_int}`; a `kb_id` key may repeat the dataset scope. Scrolled snapshot count, `wait=true` filtered delete, post-delete verification; missing collection deletes 0 | `delete` :1706-1744, `_build_filter` :529-578 |
+| `Search` | wire for one collection, one dataset, filter exactly `{doc_id: s or [..]}`, a payload projection and an offset/limit window; exact total; no default availability filter. Any match, rank feature, order, `*` or vector projection: reject | scroll branch of `search` :1487-1504 |
+| `GetChunk` | wire: retrieve by `StorageID`, payload + `q_<n>_vec` + `id`; another dataset reads as absent | `get` :1166-1192 |
+| `UpdateChunks` | wire `set_payload`/`delete_payload` with `wait=true`, scoped by `kb_id`: `{id: [..]}` or `{doc_id: s}` with exactly `{available_int}`; `{kb_id}` with exactly `{pagerank_fea}`; `{exists: pagerank_fea}` with exactly `{remove: pagerank_fea}`. Missing collection: `types.ErrIndexNotFound`. Anything else: reject | `update` :1586-1704 (payload-only branch) |
+| `SupportsPageRank` | true: `pagerank_fea` is payload and scored by `_rank_feature_score` :412 | `dataset_api_service.py:779-791` |
+| `DropChunkStore` | wire for a dataset: deletes all of its points. The fork's `delete_idx` is a no-op for a dataset; dropping the whole text collection needs the fork's lexical-migration state transitions and is rejected | `delete_idx` :1137-1157 |
+| `CreateMetadataStore` | wire: `{vectors: {dense: {size: 1, distance: Cosine}}, on_disk_payload: true}`, idempotent | `create_doc_meta_idx` :1022 |
+| `InsertMetadata` | wire: payload = row (`id`, `kb_id` required), vector `dense: [0.0]`, `wait=true` | `_make_point` :858, `insert` :1543 |
+| `UpdateMetadata` | wire: an existing record is deleted by `{id}` and reinserted; absent collection is created | `doc_metadata_service.py:602-640` |
+| `DeleteMetadata` | wire: `{id}`, `{id, kb_id}`, `{id: [..]}`, `{doc_id: [..]}` (read as `id`: rows carry no `doc_id`) | `delete` :1706 |
+| `DeleteMetadataKeys` | wire: emptied record is deleted, otherwise the remainder is rewritten through `UpdateMetadata` | batch update in `doc_metadata_service.py` |
+| `DropMetadataStore` | wire `DELETE` when present | `delete_idx` :1137 |
+| `SearchMetadata` | wire: `{id: [..], kb_id}` lookup and `{kb_id: [..]}` enumeration; order: reject | `_search_metadata` :239 |
+| `FilterDocIdsByMetaPushdown` | pure: nil (not pushed down) | — |
+| `GetFields`, `GetAggregation`, `GetHighlight`, `GetChunkIDs`, `GetScores` | pure, same as the Elasticsearch engine | — |
+| `CreateChunkStore`, `InsertChunks`, `IndexDocument`, `DeleteDocument`, `BulkIndex`, `RunSQL`, `KNNScores` | reject; text collections are created and written by the fork through the sidecar and gateway | `create_idx` :978, `insert` :1543, `sql` :1833 |
 
-Other Python base operations include `get_total` (:1746), `get_doc_ids` (:1754), `get_fields` (:1766), `get_highlight` (:1799), `get_aggregation` (:1826), `sql` (:1833), `db_type` (:960), and `health` (:963). The table maps them to the closest Go method; return-shape compatibility remains untested. The Python `DocStoreConnection` definition is at `doc_store_base.py:175-319`.
 
 ## Vision sidecar operations included from the outset
 
@@ -81,4 +67,4 @@ The scoped payload endpoint and `has_id` condition are documented by [Qdrant set
 
 The interface and engine registration are `internal/engine/engine.go:41-94` and `internal/engine/global.go:43-75`. Ingestion writes go through `internal/ingestion/task/pipeline_executor.go:119-140`; SQL chat callers include `internal/service/chat_pipeline.go:3926-3972,4581-4604`; direct search callers include `internal/handler/dataset.go:773`, `internal/service/chunk/chunk.go:918`, and `internal/ingestion/knowledge_compile/reader.go:162-302`. The untyped Python `settings.docStoreConn` search found the vision-specific call sites above, which a static graph did not fully expose.
 
-Next implementation step: complete the Python clean-room fixture baseline and storage isolation gate, then run these wire contracts against only the pinned isolated Qdrant lab. Verify existing-schema inspection, `update_filter`, quantization reversal, cursor paging and mutation counts there. Text lexical generation/fence, `RunSQL`, root `DocEngine` registration, identity authorization, and the Go/Python generation coordinator remain separate blockers. These recorder tests alone are not black-box conformance or phase 2 acceptance.
+Next implementation step: complete the Python clean-room fixture baseline and storage isolation gate, then run these wire contracts against only the pinned isolated Qdrant lab. Verify existing-schema inspection, `update_filter`, quantization reversal, cursor paging and mutation counts there. Text lexical generation, `RunSQL`, ranked `DocEngine` search, identity authorization, and the Go/Python generation coordinator remain separate blockers. These recorder tests alone are not black-box conformance or phase 2 acceptance.

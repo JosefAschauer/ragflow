@@ -202,7 +202,7 @@ func TestResultRejections(t *testing.T) {
 		"executed fractional count":   append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":1.5}],`), testResult()[1:]...),
 		"executed empty program":      append([]byte(`{"executed":[{"program":"","count":1}],`), testResult()[1:]...),
 		"executed duplicate program":  append([]byte(`{"executed":[{"program":"/bin/sh","count":1},{"program":"/bin/sh","count":2}],`), testResult()[1:]...),
-		"executed extra field":         append([]byte(`{"executed":[{"program":"/bin/sh","count":1,"argv":[]}],`), testResult()[1:]...),
+		"executed extra field":        append([]byte(`{"executed":[{"program":"/bin/sh","count":1,"argv":[]}],`), testResult()[1:]...),
 		"delimiter child":             bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom_with_weight":"parent","content_with_weight"`), 1),
 		"delimiter child unweighted":  bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom":"parent","content_with_weight"`), 1),
 		"unknown envelope":            append([]byte(`{"extra":true,`), testResult()[1:]...),

@@ -1,0 +1,57 @@
+?   	ragflow/internal/engine	[no test files]
+?   	ragflow/internal/engine/clickhouse	[no test files]
+ok  	ragflow/internal/engine/elasticsearch	13.093s
+ok  	ragflow/internal/engine/infinity	2.508s
+ok  	ragflow/internal/engine/kvrocks	5.347s
+ok  	ragflow/internal/engine/nats	8.677s
+ok  	ragflow/internal/engine/oceanbase	1.640s
+ok  	ragflow/internal/engine/qdrant	1.101s
+ok  	ragflow/internal/engine/serenedb	1.657s
+?   	ragflow/internal/engine/types	[no test files]
+ok  	ragflow/internal/dao	32.092s
+ok  	ragflow/internal/server	1.471s
+ok  	ragflow/internal/server/config	1.314s
+?   	ragflow/internal/server/local	[no test files]
+ok  	ragflow/internal/admin	8.494s
+ok  	ragflow/internal/service	76.152s
+ok  	ragflow/internal/service/chunk	4.950s
+ok  	ragflow/internal/service/dataset	45.367s
+ok  	ragflow/internal/service/document	38.192s
+ok  	ragflow/internal/service/file	14.910s
+ok  	ragflow/internal/service/graph	12.035s
+ok  	ragflow/internal/service/nav	11.262s
+ok  	ragflow/internal/service/nlp	12.042s
+ok  	ragflow/internal/service/wikisearch	11.324s
+ok  	ragflow/internal/ingestion/chunkcache	3.764s
+ok  	ragflow/internal/ingestion/compilation/extractor	1.633s
+ok  	ragflow/internal/ingestion/component	10.296s
+ok  	ragflow/internal/ingestion/component/chunker	15.207s
+ok  	ragflow/internal/ingestion/component/globals	1.900s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler	71.308s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/common	2.384s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/golden	2.148s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/mindmap	2.018s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/structure	144.849s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/tree	23.348s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/wiki	88.382s
+ok  	ragflow/internal/ingestion/component/schema	1.198s
+ok  	ragflow/internal/ingestion/forkindex	2.483s
+ok  	ragflow/internal/ingestion/knowledge_compile	1.170s
+ok  	ragflow/internal/ingestion/pipeline	1.252s
+ok  	ragflow/internal/ingestion/registry	1.060s
+ok  	ragflow/internal/ingestion/service	14.854s
+ok  	ragflow/internal/ingestion/task	11.560s
+ok  	ragflow/internal/ingestion/task/indexdoc	1.015s
+ok  	ragflow/internal/ingestion/task/tool	1.083s
+?   	ragflow/internal/ingestion/testutil	[no test files]
+?   	ragflow/internal/ingestion/wire	[no test files]
+?   	ragflow/tools/covsweep	[no test files]
+ok  	ragflow/tools/gen-component-parity	1.071s
+ok  	ragflow/tools/golabegress	1.102s
+?   	ragflow/tools/golabforkindex	[no test files]
+ok  	ragflow/tools/golabinfra	1.841s
+ok  	ragflow/tools/gomigration	1.023s
+?   	ragflow/tools/mdprobe	[no test files]
+ok  	ragflow/tools/migrate-canvas	1.012s
+ok  	ragflow/internal/deepdoc/native	0.002s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s

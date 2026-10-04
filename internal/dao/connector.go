@@ -345,6 +345,9 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 					return err
 				}
 			}
+			if err := NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, docIDs); err != nil {
+				return err
+			}
 			if err := tx.WithContext(ctx).Where("id IN ?", docIDs).Delete(&entity.Document{}).Error; err != nil {
 				return err
 			}

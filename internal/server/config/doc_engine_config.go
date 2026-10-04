@@ -29,6 +29,7 @@ type DocEngineConfig struct {
 	OceanBase OceanBaseConfig     `mapstructure:"oceanbase"`
 	SeekDB    OceanBaseConfig     `mapstructure:"seekdb"`
 	SereneDB  SereneDBConfig      `mapstructure:"serenedb"`
+	Qdrant    QdrantConfig        `mapstructure:"qdrant"`
 }
 
 // OceanBaseConfig mirrors the existing oceanbase/seekdb service_conf.yaml
@@ -78,12 +79,75 @@ type SereneDBConfig struct {
 	SSLMode string `mapstructure:"ssl_mode"`
 }
 
+// QdrantConfig Qdrant configuration. The keys are the fork's `qdrant` section
+// (common/settings.py); Go speaks REST only, so the gRPC keys are not read.
+type QdrantConfig struct {
+	URL      string `mapstructure:"url"`
+	Host     string `mapstructure:"host"`
+	HTTPPort int    `mapstructure:"http_port"`
+	HTTPS    bool   `mapstructure:"https"`
+	Timeout  int    `mapstructure:"timeout"` // seconds
+}
+
+// Endpoint is the REST base URL: `url` when set, else scheme://host:http_port.
+func (q QdrantConfig) Endpoint() string {
+	if q.URL != "" {
+		return q.URL
+	}
+	scheme := "http"
+	if q.HTTPS {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://%s:%d", scheme, q.Host, q.HTTPPort)
+}
+
+func (q QdrantConfig) ExportConfigs() map[string]interface{} {
+	return map[string]interface{}{
+		"url":       q.URL,
+		"host":      q.Host,
+		"http_port": q.HTTPPort,
+		"https":     q.HTTPS,
+		"timeout":   q.Timeout,
+	}
+}
+
+func (c *Config) parseQdrantConfig(v *viper.Viper) {
+	c.docEngine.Qdrant = QdrantConfig{Host: "qdrant", HTTPPort: 6333, Timeout: 10}
+	if !v.IsSet("qdrant") {
+		return
+	}
+	sub := v.Sub("qdrant")
+	if sub == nil {
+		return
+	}
+	if sub.IsSet("url") {
+		c.docEngine.Qdrant.URL = sub.GetString("url")
+	}
+	if sub.IsSet("host") {
+		c.docEngine.Qdrant.Host = sub.GetString("host")
+	}
+	if sub.IsSet("http_port") {
+		c.docEngine.Qdrant.HTTPPort = sub.GetInt("http_port")
+	}
+	if sub.IsSet("https") {
+		c.docEngine.Qdrant.HTTPS = sub.GetBool("https")
+	}
+	if sub.IsSet("timeout") {
+		c.docEngine.Qdrant.Timeout = sub.GetInt("timeout")
+	}
+}
+
+func (c *Config) GetQdrantConfig() QdrantConfig {
+	return c.docEngine.Qdrant
+}
+
 func (c *Config) ParseDocEngineConfig(v *viper.Viper) error {
 	c.parseInfinityConfig(v)
 	c.parseElasticsearchConfig(v)
 	c.parseOceanBaseConfig(v, "oceanbase", &c.docEngine.OceanBase)
 	c.parseOceanBaseConfig(v, "seekdb", &c.docEngine.SeekDB)
 	c.parseSereneDBConfig(v)
+	c.parseQdrantConfig(v)
 	return nil
 }
 

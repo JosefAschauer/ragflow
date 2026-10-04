@@ -465,3 +465,43 @@ func TestCreateDataset_LanguageLimitCountsCharacters(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+type qdrantTypedDocEngine struct{ fakeChatDocEngine }
+
+func (qdrantTypedDocEngine) GetType() string { return "qdrant" }
+
+// TestCreateDataset_QdrantEngineWritesForkProfile pins rebase invariant L18: on
+// the qdrant engine every new dataset carries the fork profile, written with
+// the dataset row; other engines write none.
+func TestCreateDataset_QdrantEngineWritesForkProfile(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertCreateDatasetTenant(t, "tenant-1")
+	chunkMethod := "naive"
+	parseType := 1
+	create := func(name string, svc *DatasetService) string {
+		t.Helper()
+		result, code, err := svc.CreateDataset(t.Context(), &service.CreateDatasetRequest{
+			Name: name, ParserID: &chunkMethod, ParseType: &parseType,
+		}, "tenant-1")
+		if err != nil || code != common.CodeSuccess {
+			t.Fatalf("CreateDataset(%s) = %d, %v", name, code, err)
+		}
+		return result["id"].(string)
+	}
+
+	forkSvc := testDatasetCreateService(t)
+	forkSvc.docEngine = qdrantTypedDocEngine{}
+	forkKB := create("ds-fork", forkSvc)
+	profile, err := dao.NewForkProfileDAO().Get(t.Context(), db, forkKB)
+	if err != nil || profile == nil || profile.Profile != entity.ForkProfileV1 {
+		t.Fatalf("fork profile = %+v, %v; want %s", profile, err, entity.ForkProfileV1)
+	}
+
+	otherSvc := testDatasetCreateService(t)
+	otherSvc.docEngine = fakeChatDocEngine{}
+	otherKB := create("ds-other", otherSvc)
+	if profile, err := dao.NewForkProfileDAO().Get(t.Context(), db, otherKB); err != nil || profile != nil {
+		t.Fatalf("non-qdrant dataset profile = %+v, %v; want none", profile, err)
+	}
+}

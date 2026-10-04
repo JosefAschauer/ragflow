@@ -119,7 +119,7 @@ func setupUserDeletionDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := testutil.SetupTestDB(t,
 		&entity.User{}, &entity.Tenant{}, &entity.UserTenant{},
-		&entity.Knowledgebase{}, &entity.Document{}, &entity.Task{}, &entity.File{}, &entity.File2Document{},
+		&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.Document{}, &entity.Task{}, &entity.File{}, &entity.File2Document{},
 		&entity.Chat{}, &entity.ChatSession{}, &entity.ConversationMessage{}, &entity.ConversationReference{},
 		&entity.API4Conversation{}, &entity.API4ConversationMessage{}, &entity.API4ConversationReference{},
 		&entity.ChatChannel{}, &entity.UserCanvas{}, &entity.UserCanvasVersion{},
@@ -386,5 +386,80 @@ func TestDeleteUserRollsBackDatabaseCleanup(t *testing.T) {
 		if err := db.Table(item[0]).Where("id = ?", item[1]).Count(&count).Error; err != nil || count != 1 {
 			t.Fatalf("transaction did not preserve %s/%s: count=%d, err=%v", item[0], item[1], count, err)
 		}
+	}
+}
+
+// qdrantDeletionEngine behaves like the qdrant DocEngine for user deletion: it
+// drops a dataset's points but refuses dropping a whole tenant collection.
+type qdrantDeletionEngine struct{ deletionEngine }
+
+func (e *qdrantDeletionEngine) GetType() string { return "qdrant" }
+func (e *qdrantDeletionEngine) DropChunkStore(_ context.Context, name, datasetID string) error {
+	if datasetID == "" {
+		return errors.New("qdrant refuses dropping a whole collection")
+	}
+	e.dropped = append(e.dropped, name+"|"+datasetID)
+	return nil
+}
+
+// TestDeleteUserOnQdrantDropsPerDataset pins rebase invariant L17 for admin
+// user deletion: per-dataset drops, the fork profile removed with the dataset.
+func TestDeleteUserOnQdrantDropsPerDataset(t *testing.T) {
+	db := setupUserDeletionDB(t)
+	for _, q := range [][]interface{}{
+		{"INSERT INTO user (id, email, nickname, is_active, is_authenticated, is_anonymous) VALUES (?, ?, ?, ?, ?, ?)", "user-1", "user@example.com", "User", "0", "1", "0"},
+		{"INSERT INTO tenant (id, llm_id, embd_id, asr_id, img2txt_id, rerank_id, parser_ids) VALUES (?, ?, ?, ?, ?, ?, ?)", "user-1", "llm", "embd", "asr", "img", "rerank", "general"},
+		{"INSERT INTO user_tenant (id, user_id, tenant_id, role, invited_by) VALUES (?, ?, ?, ?, ?)", "owner", "user-1", "user-1", "owner", "user-1"},
+		{"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id) VALUES (?, ?, ?, ?, ?, ?, ?)", "own-kb", "user-1", "Own", "embd", "me", "user-1", "general"},
+		{"INSERT INTO fork_dataset_profile (kb_id, profile) VALUES (?, ?)", "own-kb", entity.ForkProfileV1},
+	} {
+		if err := db.Exec(q[0].(string), q[1:]...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	docEngine := &qdrantDeletionEngine{}
+	service := NewService()
+	service.deleteEngine = docEngine
+	service.deleteStorage = &deletionStorage{}
+	if _, err := service.DeleteUser(t.Context(), "user@example.com"); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if !slices.Contains(docEngine.dropped, "ragflow_user-1|own-kb") {
+		t.Fatalf("dropped = %v, want the dataset's points dropped", docEngine.dropped)
+	}
+	var count int64
+	if err := db.Model(&entity.ForkDatasetProfile{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("fork profile rows = %d, %v; want 0", count, err)
+	}
+}
+
+// TestDeleteUserOnQdrantRefusesMemoriesBeforeTouchingStorage pins that the
+// refusal comes before any external data is removed, so a retry finds it intact.
+func TestDeleteUserOnQdrantRefusesMemoriesBeforeTouchingStorage(t *testing.T) {
+	db := setupUserDeletionDB(t)
+	for _, q := range [][]interface{}{
+		{"INSERT INTO user (id, email, nickname, is_active, is_authenticated, is_anonymous) VALUES (?, ?, ?, ?, ?, ?)", "user-1", "user@example.com", "User", "0", "1", "0"},
+		{"INSERT INTO tenant (id, llm_id, embd_id, asr_id, img2txt_id, rerank_id, parser_ids) VALUES (?, ?, ?, ?, ?, ?, ?)", "user-1", "llm", "embd", "asr", "img", "rerank", "general"},
+		{"INSERT INTO user_tenant (id, user_id, tenant_id, role, invited_by) VALUES (?, ?, ?, ?, ?)", "owner", "user-1", "user-1", "owner", "user-1"},
+		{"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id) VALUES (?, ?, ?, ?, ?, ?, ?)", "own-kb", "user-1", "Own", "embd", "me", "user-1", "general"},
+		{"INSERT INTO memory (id, tenant_id, name, embd_id, llm_id, permissions, forgetting_policy) VALUES (?, ?, ?, ?, ?, ?, ?)", "memory", "user-1", "Memory", "embd", "llm", "me", "FIFO"},
+	} {
+		if err := db.Exec(q[0].(string), q[1:]...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := &deletionStorage{}
+	service := NewService()
+	service.deleteEngine = &qdrantDeletionEngine{}
+	service.deleteStorage = store
+	if _, err := service.DeleteUser(t.Context(), "user@example.com"); err == nil || !strings.Contains(err.Error(), "memories") {
+		t.Fatalf("DeleteUser error = %v, want the memory refusal", err)
+	}
+	if len(store.buckets) != 0 || len(store.files) != 0 {
+		t.Fatalf("storage touched before the refusal: buckets %v, files %v", store.buckets, store.files)
+	}
+	var count int64
+	if err := db.Model(&entity.User{}).Where("id = ?", "user-1").Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("user deleted after refusal: %d, %v", count, err)
 	}
 }

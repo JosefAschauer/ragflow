@@ -19,14 +19,19 @@ package engine
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sync"
+	"time"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/engine/elasticsearch"
 	"ragflow/internal/engine/infinity"
 	"ragflow/internal/engine/nats"
 	"ragflow/internal/engine/oceanbase"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/engine/serenedb"
+	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/server"
 	"ragflow/internal/tokenizer"
 
@@ -63,6 +68,18 @@ func InitDocEngine(ctx context.Context) error {
 			}
 		case "serenedb":
 			globalEngine, err = serenedb.NewEngine(globalConfig.GetSereneDBConfig())
+		case "qdrant":
+			qdrantConfig := globalConfig.GetQdrantConfig()
+			var client *qdrant.Client
+			client, err = qdrant.NewClient(qdrantConfig.Endpoint(),
+				&http.Client{Timeout: time.Duration(qdrantConfig.Timeout) * time.Second})
+			if err == nil {
+				// Ordinary text writes honour the fork's lexical-migration fence,
+				// read from the same system_settings row the forkindex gateway writes.
+				globalEngine = qdrant.NewDocEngine(client, forkindex.TextWriteFence(func() forkindex.StateStore {
+					return forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}
+				}))
+			}
 		default:
 			err = fmt.Errorf("unsupported doc engine type: %s", engineType)
 		}

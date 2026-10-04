@@ -1,0 +1,5 @@
+=== RUN   TestDocEngineQdrantLive
+--- PASS: TestDocEngineQdrantLive (2.51s)
+ok  	ragflow/internal/engine/qdrant	2.523s
+ok  	ragflow/internal/deepdoc/native	0.002s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s

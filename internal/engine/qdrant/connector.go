@@ -1,4 +1,5 @@
-// Package qdrantcontract is an offline compatibility spike, not a DocEngine.
+// Package qdrant is the lab Qdrant connector: scoped storage primitives for the
+// vision sidecar and a bounded engine.DocEngine for fork-profile datasets.
 package qdrant
 
 import (
@@ -36,7 +37,6 @@ const (
 )
 
 // Client only sends Qdrant HTTP requests to the caller-supplied endpoint.
-// It is deliberately not registered with the Go server.
 type Client struct {
 	base             *url.URL
 	http             *http.Client
@@ -65,9 +65,14 @@ func (c *Client) request(ctx context.Context, method, collection, suffix string,
 	if !collectionName.MatchString(collection) {
 		return fmt.Errorf("invalid collection name %q", collection)
 	}
+	return c.send(ctx, method, "/collections/"+collection+suffix, body, out)
+}
+
+// send issues one request below the endpoint and decodes Qdrant's envelope.
+func (c *Client) send(ctx context.Context, method, target string, body any, out any) error {
 	u := *c.base
-	path, query, _ := strings.Cut(suffix, "?")
-	u.Path = strings.TrimRight(u.Path, "/") + "/collections/" + collection + path
+	path, query, _ := strings.Cut(target, "?")
+	u.Path = strings.TrimRight(u.Path, "/") + path
 	u.RawQuery = query
 	var reader io.Reader
 	if body != nil {

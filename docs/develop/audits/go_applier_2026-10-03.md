@@ -357,11 +357,60 @@ counts its document twice in the knowledge base. The fix:
   (32 packages).
 - The plan v2 reviewer confirmed the lock order and that the rerun path does not subtract twice.
 
+## Gate D0 — Qdrant DocEngine and the fork profile (2026-10-04)
 
+Plan v3.1 ([plan](go_applier_20261003/gate_d_plan_v3.1.md),
+[round 3 review](go_applier_20261003/review_gate_d_plan_v3.md): proceed with fixes). Invariants
+L17 and L18.
 
-- Register the Qdrant `DocEngine` with the chunk and metadata operations for upstream text paths,
-  and wire the object store (`minio-go` / pgsty) into the gateway. The full vision connector
-  surface remains required for the connector milestone.
-- Gate D: dispatch and lifecycle. That covers the dispatch selector, the `Execute`
-  responsibilities, and cancel, rerun, delete and restart through upstream task paths.
+**Built.**
+- `internal/engine/qdrant.DocEngine` with the per-method contract in `COVERAGE.md`. The adapter
+  was written by a subagent from the vendored fork code
+  ([notes](go_applier_20261003/d0a_adapter_notes.md)). I integrated and verified it.
+- Registration through the `qdrant` config section, `DOC_ENGINE`, the config export and
+  `global.go`.
+- The fork's lexical-migration write fence (`forkindex.TextWriteFence`).
+- The fork profile tables, with their create, delete and user-delete paths.
+
+**Review** (gpt-6.1-sol, [review](go_applier_20261003/review_gate_d0_diff.md), ship with fixes).
+All six findings were verified and fixed:
+- **High:** on qdrant, admin user delete removed storage and then failed on a whole-tenant drop,
+  so every retry stopped at the same point. Fix: per-dataset drops, and memories are refused before
+  anything is removed. Both pins were mutation-checked.
+- **Medium:** the chunk API's `{id, doc_id}` delete was refused. It is now native and pinned on the
+  wire and live.
+- **Medium:** the live test had no endpoint or prefix guard. It now uses the conformance guard and
+  skips when unset.
+- **Low:** integers beyond 2^53 were rounded on read. They now stay exact, pinned and
+  mutation-checked.
+- **Low:** connector rebuild left document configs behind. It now removes them.
+- **Docs:** the departures from plan v3.1 are recorded in the ledger.
+
+**Evidence.**
+- [Builder race run](go_applier_20261003/gate-d0-builder-race-tests.log): 48 packages ok over
+  engine, dao, server, admin, service, ingestion and tools.
+- [Live run](go_applier_20261003/d0-docengine-live.log) against `qdrant-go` in throwaway
+  conformance collections, which it removes.
+- Mutation checks:
+  - 20 in the adapter;
+  - 2 in the fence (phase and duplicate rows);
+  - 1 for the profile on create;
+  - 2 for user delete;
+  - 1 for exact large integers.
+- Production containers were unchanged, and only the Gate C+B trial collection remains in
+  `qdrant-go`.
+- Also fixed: a `gofmt` defect in `internal/visioncanonical/validate_test.go` from my own commit
+  `0e60e8e7d` (whitespace only).
+
+## Open
+
+- Gate D, in order:
+  - D2: the selector and fail-closed admission.
+  - D3: the fork's range plan and per-range execution.
+  - D4: accounting.
+  - D5: the run lease, purge and barrier, and every delete path.
+  - DR: the lab runtime (app image with Python bundled, startup, bootstrap).
+  - D6: evidence from the real server, against the operator's read-only production oracle.
+- Wire the object store (`minio-go`) into the fork path; object puts arrive with the D3
+  object-only applier.
 - Run the fork feature parity inventory (L11).

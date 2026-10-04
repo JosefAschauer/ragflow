@@ -364,3 +364,66 @@ twice. This applies to every document, not only fork-profile ones.
   the knowledge-base decrement fails it.
 - On an upstream merge: if upstream changes `PrepareValidatedRun` or the document counter
   ownership, keep the reset and the aggregate decrement in one transaction.
+
+## L17 — Qdrant is a registered DocEngine with an explicit per-method contract (Gate D0, 2026-10-04)
+
+Operator decision: engine route C, split by operation. `doc_engine: qdrant` registers
+`internal/engine/qdrant.DocEngine` (`NewDocEngine(client, fence)`). Upstream hunks:
+- the `qdrant` case in `internal/engine/global.go`;
+- the `qdrant` config section with the fork's keys and defaults (`host` qdrant, `http_port` 6333,
+  `https`, `timeout` 10, `url` override; gRPC keys are not read);
+- `DOC_ENGINE=qdrant` accepted in `server/config/environments.go`;
+- the `GetAllConfigs` case in `server/config.go`.
+
+Every DocEngine method is classified in `internal/engine/qdrant/COVERAGE.md`:
+- **Native, in the fork's shapes:** deletes by document, id or dataset, scoped by `kb_id` and
+  verified after the delete; the availability toggle; pagerank set and remove; `GetChunk`; the
+  bounded filter-only `Search` the lifecycle needs; and the metadata store
+  `ragflow_doc_meta_<tenant>` (one-dimensional `[0.0]` vector, payload `{id, kb_id, meta_fields}`).
+- **Refused with `ErrUnsupported`:** content-bearing inserts and updates (sidecar plus gateway
+  only); retrieval search (query seam, later gate); rename (Go tokens differ from the fork's);
+  memory, skills, tenant `CreateChunkStore` and `RunSQL`.
+- Any condition shape not listed is refused.
+- `FilterDocIdsByMetaPushdown` returns nil, meaning "not pushed down".
+- Existence checks return errors (the fork's `index_exist` swallows them).
+
+Ordinary text writes honour the fork's lexical-migration fence. `forkindex.TextWriteFence` reads
+the `system_settings` row `qdrant.text_lexical_migration.<collection>`. A row that is not
+`complete`, a corrupt row and duplicate rows all fence the write. A read error is returned as
+itself. A nil fence refuses text writes.
+
+Recorded divergences:
+- `DropChunkStore(kb)` deletes the dataset's points, where the fork's `delete_idx` does nothing.
+- The chunk API's `{id: [...], doc_id}` delete is native, scoped to that document, as the fork's
+  `delete` accepts it. Updates still refuse that shape.
+- Dropping a whole tenant text collection (`DropChunkStore(index, "")`) is refused, because the
+  fork maintains that collection's migration state. Admin user delete on qdrant therefore drops per
+  dataset, as it does on Infinity. A user who owns memories is refused before any external data is
+  removed, because memory is not supported on qdrant. Pins: `TestDeleteUserOnQdrantDropsPerDataset`
+  and `TestDeleteUserOnQdrantRefusesMemoriesBeforeTouchingStorage`, both mutation-checked.
+- `UpdateMetadata` deletes then inserts, exactly as the fork does.
+- The fork's lexical-readiness check is not replicated; only the write fence is.
+
+- Anchors: `internal/engine/qdrant/docengine.go`, `internal/engine/global.go`,
+  `internal/ingestion/forkindex/fence.go`, `internal/server/config/doc_engine_config.go`.
+- Pins:
+  - `internal/engine/qdrant/docengine_test.go` (wire, 20 mutations caught);
+  - `TestTextWriteFenceFollowsTheFork` (phase and duplicate mutations caught);
+  - `TestQdrantConfigUsesTheForksKeys`;
+  - the live `TestDocEngineQdrantLive` (integration tag).
+
+## L18 — Fork profile and fork configuration live in fork-owned tables (Gate D0, 2026-10-04)
+
+`fork_dataset_profile(kb_id, profile, parser_config)` and `fork_document_config(doc_id, kb_id,
+parser_config)` are Go-only tables, registered in both `InitDB` model lists. They are kept apart
+from the component-scoped `knowledgebase.parser_config`, which upstream rebuilds from the
+pipeline DSL and would strip of fork keys. On the qdrant engine every new dataset gets the
+`fork-python-v1` row in its create transaction. Other engines get none. No API changes a
+profile. Dataset delete, document delete (`deleteDocRecordWithCounters`) and admin user delete
+remove the rows.
+
+- Anchors: `internal/entity/fork_profile.go`, `internal/dao/fork_profile.go`,
+  `internal/service/dataset/crud.go` (create and delete), `internal/service/document/document_crud.go`,
+  `internal/admin/user_delete.go`.
+- Pins: `TestCreateDataset_QdrantEngineWritesForkProfile` (the mutation that always skips the
+  profile is caught), `TestForkProfileDeleteScopes`.

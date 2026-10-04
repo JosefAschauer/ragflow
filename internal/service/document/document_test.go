@@ -530,6 +530,8 @@ func setupServiceTestDBWithDSN(t *testing.T, dsn string) *gorm.DB {
 	if err = db.AutoMigrate(
 		&entity.Document{},
 		&entity.Knowledgebase{},
+		&entity.ForkDatasetProfile{},
+		&entity.ForkDocumentConfig{},
 		&entity.PipelineOperationLog{},
 		&entity.Task{},
 		&entity.IngestionTask{},

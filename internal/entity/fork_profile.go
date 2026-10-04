@@ -1,0 +1,31 @@
+package entity
+
+// ForkProfileV1 is the profile a dataset carries when the fork's sidecar owns
+// its parsing and indexing (rebase invariant L18).
+const ForkProfileV1 = "fork-python-v1"
+
+// ForkDatasetProfile marks a dataset as fork-profile and holds the fork's own
+// dataset parser_config (flat fork keys such as layout_recognize and
+// task_page_size). It is kept apart from the component-scoped
+// knowledgebase.parser_config, which upstream rebuilds from the pipeline DSL.
+// The row is written in the dataset's create transaction and cannot change
+// while the dataset has documents.
+type ForkDatasetProfile struct {
+	KbID         string  `gorm:"column:kb_id;primaryKey;size:32" json:"kb_id"`
+	Profile      string  `gorm:"column:profile;size:32;not null" json:"profile"`
+	ParserConfig JSONMap `gorm:"column:parser_config;type:longtext" json:"parser_config"`
+	BaseModel
+}
+
+func (ForkDatasetProfile) TableName() string { return "fork_dataset_profile" }
+
+// ForkDocumentConfig holds a fork-profile document's own parser_config
+// overrides, merged over the dataset's as the fork does.
+type ForkDocumentConfig struct {
+	DocID        string  `gorm:"column:doc_id;primaryKey;size:32" json:"doc_id"`
+	KbID         string  `gorm:"column:kb_id;size:32;not null;index:idx_fork_document_config_kb_id" json:"kb_id"`
+	ParserConfig JSONMap `gorm:"column:parser_config;type:longtext" json:"parser_config"`
+	BaseModel
+}
+
+func (ForkDocumentConfig) TableName() string { return "fork_document_config" }

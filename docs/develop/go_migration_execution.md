@@ -26,6 +26,21 @@ finalizer path the gateway cannot admit):
 - **Fail closed** for fork stages not yet ported: vision points, TOC, RAPTOR and structure compile.
   A document that needs one ends FAILED and the reason names the stage. Each stage is admitted in
   its own gate.
+- **D6 oracle (operator, 2026-10-04):** for the multi-range PDF, compare against a read-only
+  export of an already-ingested production document's text points. The export is a scroll of
+  production Qdrant with no writes, the same kind of read-only touch as the weight-cache hash
+  check. The same file is then ingested in the lab.
+- **Sidecar execution in the lab server (operator, 2026-10-04):** Python is bundled in the app
+  image, and the Go ingestor starts the sidecar as a local child process (`visioncanonical.Call`).
+  This drops the per-job container isolation of the Gate C+B trials: parsing children share the app
+  container's network. The sidecar's in-process guards stay: the audited endpoint allowlist,
+  deadlines and process recording. `CANONICAL.md` is amended to match in DR.
+- **D0 departures from plan v3.1, recorded:**
+  - Every new dataset on the qdrant engine gets the fork profile. There is no opt-in flag, because
+    the engine refuses datasets without one.
+  - The lab yaml `qdrant` section is added in DR with the app service.
+  - Admin user delete drops per dataset; memories are refused up front. Vision points are not
+    purged there yet, but vision is refused (fail closed), so no vision data exists in the lab.
 
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,
 whereas the live fork worker (default `TE_RUN_MODE` "0") runs the refactored

@@ -243,6 +243,8 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 		// from these tables at runtime, so the Go side must guarantee they exist.
 		&entity.CompilationTemplate{},
 		&entity.CompilationTemplateGroup{},
+		&entity.ForkDatasetProfile{},
+		&entity.ForkDocumentConfig{},
 	}
 
 	if migrateDB {
@@ -414,6 +416,8 @@ func autoMigrateRuntimeModels(ctx context.Context, db *gorm.DB) error {
 		&entity.ConversationReference{},
 		&entity.API4ConversationMessage{},
 		&entity.API4ConversationReference{},
+		&entity.ForkDatasetProfile{},
+		&entity.ForkDocumentConfig{},
 	}
 	for _, m := range goRuntimeModels {
 		if err := autoMigrateSafely(ctx, db, m); err != nil {

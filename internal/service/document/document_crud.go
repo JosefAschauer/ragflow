@@ -466,6 +466,9 @@ func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *
 		if result.RowsAffected == 0 {
 			return nil // already deleted by a concurrent request — skip counters
 		}
+		if err := dao.NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, []string{doc.ID}); err != nil {
+			return fmt.Errorf("failed to delete fork config of document %s: %w", doc.ID, err)
+		}
 
 		result = tx.Model(&entity.Knowledgebase{}).
 			Where("id = ?", kbID).

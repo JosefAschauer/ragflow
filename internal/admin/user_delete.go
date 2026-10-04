@@ -223,6 +223,11 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 	if store == nil && (data.ownedTenantID != "" || len(data.datasets) > 0 || len(data.documents) > 0 || len(data.files) > 0) {
 		return fmt.Errorf("storage is unavailable for user data cleanup")
 	}
+	// The qdrant engine refuses memory messages (rebase invariant L17); refuse
+	// before any external data is removed so a retry finds everything intact.
+	if docEngine != nil && docEngine.GetType() == "qdrant" && data.ownedTenantID != "" && len(data.memories) > 0 {
+		return fmt.Errorf("user owns memories, which the qdrant document engine does not support")
+	}
 	datasetIDs := make(map[string]struct{}, len(data.datasetIDs))
 	for _, id := range data.datasetIDs {
 		datasetIDs[id] = struct{}{}
@@ -385,7 +390,9 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 }
 
 func dropUserChunkStore(ctx context.Context, docEngine engine.DocEngine, indexName string, ids []string) error {
-	if docEngine.GetType() == string(engine.EngineInfinity) {
+	// Infinity and qdrant drop per dataset; qdrant never drops a whole tenant
+	// text collection, whose lexical-migration state the fork maintains.
+	if t := docEngine.GetType(); t == string(engine.EngineInfinity) || t == "qdrant" {
 		for _, id := range ids {
 			if err := docEngine.DropChunkStore(ctx, indexName, id); err != nil {
 				return err
@@ -670,6 +677,15 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		return err
 	}
 	if err := removeIDs("pipeline logs", &entity.PipelineOperationLog{}, "kb_id", data.datasetIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "doc_id", data.documentIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork dataset profiles", &entity.ForkDatasetProfile{}, "kb_id", data.datasetIDs); err != nil {
 		return err
 	}
 	if err := removeIDs("datasets", &entity.Knowledgebase{}, "id", data.datasetIDs); err != nil {

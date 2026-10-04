@@ -199,7 +199,20 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		Status:       &status,
 	}
 
-	if err = d.kbDAO.Create(ctx, dao.DB, kb); err != nil {
+	// On the qdrant engine every dataset is fork-profile (rebase invariant L18):
+	// its profile row is written in the dataset's own create transaction.
+	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := d.kbDAO.Create(ctx, tx, kb); err != nil {
+			return err
+		}
+		if d.docEngine == nil || d.docEngine.GetType() != "qdrant" {
+			return nil
+		}
+		return dao.NewForkProfileDAO().Create(ctx, tx, &entity.ForkDatasetProfile{
+			KbID: kbID, Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap{},
+		})
+	})
+	if err != nil {
 		if dao.IsDuplicateKeyErr(err) {
 			return nil, common.CodeDataError, fmt.Errorf("dataset name '%s' already exists", name)
 		}
@@ -421,6 +434,9 @@ func (d *DatasetService) deleteDataset(ctx context.Context, tenantID string, kb 
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
 
+		if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
+			return fmt.Errorf("delete dataset error for %s", kb.ID)
+		}
 		if err := tx.Where("id = ?", kb.ID).Delete(&entity.Knowledgebase{}).Error; err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
