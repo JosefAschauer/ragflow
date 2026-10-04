@@ -1935,3 +1935,51 @@ func TestIngestionTaskServiceAdvanceRejectsMissingIdentity(t *testing.T) {
 		t.Fatalf("missing identity created %d pipeline log rows, want 0", got)
 	}
 }
+
+// TestPrepareValidatedRunTakesDocumentCountsOutOfKnowledgebase pins that a
+// redelivered run cannot count its document twice: the reset moves the
+// document's previous counts out of the knowledge-base aggregate, so the next
+// ApplyDocCounts adds them back exactly once.
+func TestPrepareValidatedRunTakesDocumentCountsOutOfKnowledgebase(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertTestKB(t, "kb-1", "tenant-1", 2, 150, 15) // doc-1 (100, 10) plus another document (50, 5)
+	insertTestDoc(t, "doc-1", "kb-1", 100, 10)
+	insertTestIngestionTask(t, "task-1", "user-1", "doc-1", "kb-1")
+
+	svc := NewIngestionTaskService()
+	ctx := t.Context()
+	task, err := svc.TransitionTaskToRunning(ctx, "task-1")
+	if err != nil {
+		t.Fatalf("TransitionTaskToRunning failed: %v", err)
+	}
+	assertCounts := func(when string, kbTokens, kbChunks int64) {
+		t.Helper()
+		var kb entity.Knowledgebase
+		if err := db.Where("id = ?", "kb-1").First(&kb).Error; err != nil {
+			t.Fatal(err)
+		}
+		var doc entity.Document
+		if err := db.Where("id = ?", "doc-1").First(&doc).Error; err != nil {
+			t.Fatal(err)
+		}
+		if kb.TokenNum != kbTokens || kb.ChunkNum != kbChunks || doc.TokenNum != 0 || doc.ChunkNum != 0 {
+			t.Fatalf("%s: kb = (%d, %d), doc = (%d, %d); want kb (%d, %d), doc (0, 0)",
+				when, kb.TokenNum, kb.ChunkNum, doc.TokenNum, doc.ChunkNum, kbTokens, kbChunks)
+		}
+	}
+	svc.PrepareValidatedRun(ctx, task)
+	assertCounts("first run", 50, 5)
+
+	// The run applies its counts (as ApplyDocCounts does), then dies before ack.
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").
+		Updates(map[string]interface{}{"token_num": 100, "chunk_num": 10}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").
+		Updates(map[string]interface{}{"token_num": 150, "chunk_num": 15}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc.PrepareValidatedRun(ctx, task) // redelivery
+	assertCounts("redelivered run", 50, 5)
+}

@@ -345,3 +345,22 @@ Migration state stays as the fork left it. Coordinator (`tools/golabforkindex`):
   check, the rollback-delete journal check or the state-name check is each caught, and so is
   removing ids from the journal on a delete (`TestRollbackDeleteKeepsInFlightUpsertInJournal`).
 
+
+## L16 — A new run takes its document's counts out of the knowledge base (Gate D1, 2026-10-04)
+
+Upstream `PrepareValidatedRun` zeroed a document's `chunk_num`/`token_num` at the start of every
+run without touching the knowledge-base aggregate. A run that applied its counts
+(`ApplyDocCounts`) and then died before its ack was redelivered: the reset zeroed the document,
+the replay applied the full counts again as a delta from 0, and the knowledge base counted the
+document twice. `resetDocumentForRun` now locks the document row, zeroes its counters and
+subtracts the previous counts from the knowledge base (clamped at zero, as `ApplyDocCounts`
+clamps) in one transaction. It takes locks in the same order as `ApplyDocCounts`. The rerun path
+(`clearDocumentAndKBCountersForRerun`) already zeroes the counts first, so nothing is subtracted
+twice. This applies to every document, not only fork-profile ones.
+
+- Anchor: `internal/service/ingestion_task_service.go` (`resetDocumentForRun`,
+  `PrepareValidatedRun`).
+- Pin: `TestPrepareValidatedRunTakesDocumentCountsOutOfKnowledgebase`. Mutation-checked: dropping
+  the knowledge-base decrement fails it.
+- On an upstream merge: if upstream changes `PrepareValidatedRun` or the document counter
+  ownership, keep the reset and the aggregate decrement in one transaction.

@@ -13,6 +13,20 @@ The operator ruled on how this gate is built:
 
 Invariants are recorded in [the lab rebase prompt](go_lab_rebase_prompt.md).
 
+**Operator decisions for Gate D (2026-10-04),** taken after gpt-6.1-sol rejected plan v1 (an F1
+fix that did not hold, metadata routed through an engine with no Qdrant case, and a purge and
+finalizer path the gateway cannot admit):
+- **Engine route C, split by operation.** Each dataset is routed to its engine. Deletes, exists,
+  get, scroll, count and the metadata store run natively in Go on `internal/engine/qdrant`, in the
+  fork's exact shapes. Content-bearing inserts and updates run fork code in the sidecar, through
+  the validating gateway, so Go stays the only applier. Retrieval goes through the Python query seam
+  in the RFC, not `DocEngine.Search`.
+- **A persisted per-dataset profile** selects the fork path. Rerun and delete always route the
+  same way, and custom canvas pipelines are refused in fork-profile datasets.
+- **Fail closed** for fork stages not yet ported: vision points, TOC, RAPTOR and structure compile.
+  A document that needs one ends FAILED and the reason names the stage. Each stage is admitted in
+  its own gate.
+
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,
 whereas the live fork worker (default `TE_RUN_MODE` "0") runs the refactored
 `ChunkService.build_chunks`, which applies the grouping config. That was a milestone defect, and it

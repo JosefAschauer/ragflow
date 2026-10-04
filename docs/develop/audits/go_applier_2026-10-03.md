@@ -335,7 +335,29 @@ runs. Production container ids and start times are unchanged, and production Qdr
   the collection is created after embedding.
 - Document and task accounting is returned in the result and applied by Gate D.
 
-## Open after Gate A
+## Gate D planning and D1 (2026-10-04)
+
+**Planning.** Two read-only maps of the document lifecycle, cited file:line:
+[fork](go_applier_20261003/fork_lifecycle_map.md) and
+[upstream Go](go_applier_20261003/upstream_lifecycle_map.md). Plan v1 was rejected by gpt-6.1-sol
+([review](go_applier_20261003/review_gate_d_plan.md)). Its F1 fix did not hold, metadata was
+routed through an engine with no Qdrant case, and the purge and finalizer paths could not pass the
+gateway. The operator then chose engine route C, a per-dataset profile and fail-closed admission
+(ledger). Plan v2 is still under revision ([review](go_applier_20261003/review_gate_d_plan_v2.md)).
+It found the profile cannot live in the component-scoped `parser_config`, a duplicate-delivery
+ownership gap, and that the purge barrier and the lab runtime need their own steps.
+
+**D1 (verified).** Fixes upstream finding F1 (rebase invariant L16). A redelivered run no longer
+counts its document twice in the knowledge base. The fix:
+- `TestPrepareValidatedRunTakesDocumentCountsOutOfKnowledgebase` covers a first run, a simulated
+  apply, then a redelivery. The knowledge base goes back to the other documents' counts (50, 5)
+  both times.
+- Dropping the knowledge-base decrement fails the test: the first run reads (150, 15).
+- The builder `-race` run over `./internal/service/...` and `./internal/ingestion/...` passes
+  (32 packages).
+- The plan v2 reviewer confirmed the lock order and that the rerun path does not subtract twice.
+
+
 
 - Register the Qdrant `DocEngine` with the chunk and metadata operations for upstream text paths,
   and wire the object store (`minio-go` / pgsty) into the gateway. The full vision connector

@@ -14,6 +14,7 @@ import (
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ingestionEventKind intentionally has an invalid zero value. The persisted
@@ -276,19 +277,42 @@ func (s *IngestionTaskService) TransitionTaskToRunning(ctx context.Context, task
 	}
 }
 
+// resetDocumentForRun zeroes the document's counters for a new run and takes
+// the same counts out of the knowledge-base aggregate in one transaction. A
+// redelivered run that already applied its counts (ApplyDocCounts) would
+// otherwise add them to the aggregate a second time.
+func resetDocumentForRun(ctx context.Context, docID string) error {
+	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var doc entity.Document
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", docID).First(&doc).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&entity.Document{}).Where("id = ?", docID).Updates(map[string]interface{}{
+			"progress":         float64(0),
+			"chunk_num":        int64(0),
+			"token_num":        int64(0),
+			"process_duration": float64(0),
+			"process_begin_at": time.Now(),
+		}).Error; err != nil {
+			return err
+		}
+		if doc.ChunkNum == 0 && doc.TokenNum == 0 {
+			return nil
+		}
+		return tx.Model(&entity.Knowledgebase{}).Where("id = ?", doc.KbID).Updates(map[string]interface{}{
+			"chunk_num": gorm.Expr("CASE WHEN chunk_num - ? >= 0 THEN chunk_num - ? ELSE 0 END", doc.ChunkNum, doc.ChunkNum),
+			"token_num": gorm.Expr("CASE WHEN token_num - ? >= 0 THEN token_num - ? ELSE 0 END", doc.TokenNum, doc.TokenNum),
+		}).Error
+	})
+}
+
 // PrepareValidatedRun performs the document and run-log initialization only
 // after ReloadAndValidateRunIdentity has accepted the task's captured binding.
 func (s *IngestionTaskService) PrepareValidatedRun(ctx context.Context, task *entity.IngestionTask) {
 	if task == nil {
 		return
 	}
-	if err := s.documentDAO.UpdateByID(ctx, dao.DB, task.DocumentID, map[string]interface{}{
-		"progress":         float64(0),
-		"chunk_num":        int64(0),
-		"token_num":        int64(0),
-		"process_duration": float64(0),
-		"process_begin_at": time.Now(),
-	}); err != nil {
+	if err := resetDocumentForRun(ctx, task.DocumentID); err != nil {
 		common.Warn(fmt.Sprintf("prepare validated run: mark document %s running for task %s: %v", task.DocumentID, task.ID, err))
 	}
 	s.advanceOpenLog(ctx, task, logFromUnstartOrScheduled, string(entity.TaskStatusRunning))
