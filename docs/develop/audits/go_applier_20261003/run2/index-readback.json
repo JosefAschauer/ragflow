@@ -1,0 +1,74 @@
+{
+ "sent": 6,
+ "stored": 6,
+ "points": [
+  {
+   "id": "c6163a4d964b96cb",
+   "dense_len": 2048,
+   "sent_norm": 0.981914,
+   "dense_ok": true,
+   "dense_max_abs_diff": 1.114982604855097e-08,
+   "text_lexical_ok": true,
+   "sparse_ok": true,
+   "payload_equal_sent": true,
+   "canonical_fields_kept": true
+  },
+  {
+   "id": "97a93bfefbb78339",
+   "dense_len": 2048,
+   "sent_norm": 0.993666,
+   "dense_ok": true,
+   "dense_max_abs_diff": 1.0144920348231778e-08,
+   "text_lexical_ok": true,
+   "sparse_ok": true,
+   "payload_equal_sent": true,
+   "canonical_fields_kept": true
+  },
+  {
+   "id": "187fe7313bf02aa3",
+   "dense_len": 2048,
+   "sent_norm": 0.980867,
+   "dense_ok": true,
+   "dense_max_abs_diff": 5.303688051239153e-09,
+   "text_lexical_ok": true,
+   "sparse_ok": true,
+   "payload_equal_sent": true,
+   "canonical_fields_kept": true
+  },
+  {
+   "id": "2da3d5afb38f6e70",
+   "dense_len": 2048,
+   "sent_norm": 0.975711,
+   "dense_ok": true,
+   "dense_max_abs_diff": 9.747047419184085e-09,
+   "text_lexical_ok": true,
+   "sparse_ok": true,
+   "payload_equal_sent": true,
+   "canonical_fields_kept": true
+  },
+  {
+   "id": "35dcb9ab767ad275",
+   "dense_len": 2048,
+   "sent_norm": 0.979809,
+   "dense_ok": true,
+   "dense_max_abs_diff": 1.0867118829804845e-08,
+   "text_lexical_ok": true,
+   "sparse_ok": true,
+   "payload_equal_sent": true,
+   "canonical_fields_kept": true
+  },
+  {
+   "id": "dcfbdb6d1031ea8b",
+   "dense_len": 2048,
+   "sent_norm": 0.978985,
+   "dense_ok": true,
+   "dense_max_abs_diff": 1.0667858124646656e-08,
+   "text_lexical_ok": true,
+   "sparse_ok": true,
+   "payload_equal_sent": true,
+   "canonical_fields_kept": true
+  }
+ ],
+ "coverage_ok": true,
+ "all_ok": true
+}

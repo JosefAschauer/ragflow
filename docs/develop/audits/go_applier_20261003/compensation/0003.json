@@ -1,0 +1,1 @@
+{"body":{"field_name":"text_lexical_generation_kwd","field_schema":"keyword"},"method":"PUT","path":"/collections/ragflow_trial-tenant/index","query":"wait=true","status":200}

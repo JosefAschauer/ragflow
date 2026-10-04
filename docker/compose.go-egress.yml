@@ -1,0 +1,44 @@
+# Single-destination model egress for the lab (operator decision 2026-10-03).
+# One static forwarder joins a new internal lab network and the production
+# network that hosts jina-hf-runtime, and forwards one port to that runtime
+# only. It is a raw TCP pipe: the limit is the destination host and port, not
+# the HTTP paths of the runtime. No production container is modified. Never combine with other files.
+name: ragflow-go-egress
+
+networks:
+  model-egress:
+    name: ragflow-go-lab_model-egress
+    internal: true
+  production:
+    name: rf_ragflow-network
+    external: true
+
+services:
+  jina-egress:
+    image: alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    pull_policy: never
+    entrypoint: ["/egress/golabegress"]
+    environment:
+      EGRESS_LISTEN: ":18080"
+      EGRESS_TARGET: "jina-hf-runtime:8080"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - type: bind
+        source: /home/jo/rf/ragflow_go/.runtime/egress
+        target: /egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      model-egress:
+        aliases: [model-egress]
+      production: {}

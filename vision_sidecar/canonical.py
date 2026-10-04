@@ -5,6 +5,7 @@ import binascii
 import contextlib
 import copy
 import hashlib
+import io
 import json
 import math
 import os
@@ -328,6 +329,27 @@ def failure_code(error):
     return "runtime_failure:" + name + ":" + module
 
 
+def request_schema(blob):
+    """The request's schema field, for mode dispatch; the selected reader
+    validates the whole request afterwards."""
+    try:
+        value = json.loads(blob)
+    except (ValueError, UnicodeError, RecursionError):
+        return None
+    return value.get("schema") if isinstance(value, dict) else None
+
+
+def run_index_mode(blob):
+    from canonical_bootstrap import allow_endpoint, executed, isolate
+    from canonical_index import endpoints, index, read_index_request, serialize_index_result
+    isolate("index")
+    request = read_index_request(blob)
+    for host, port in endpoints(request):
+        allow_endpoint(host, port)
+    outcome = asyncio.run(index(request, progress))
+    return serialize_index_result(request, outcome, executed())
+
+
 def main():
     output_fd = os.dup(1)
     error_fd = os.dup(2)
@@ -336,10 +358,17 @@ def main():
         with open(os.devnull, "wb") as sink:
             os.dup2(sink.fileno(), 1)
             os.dup2(sink.fileno(), 2)
-        from canonical_bootstrap import isolate
-        isolate()
-        request, binary = read_request(sys.stdin.buffer)
-        result = asyncio.run(compute(request, binary))
+        from canonical_bootstrap import arm_input_deadline, isolate
+        # Input is read before the mode's isolation is chosen: bounded by size
+        # and by its own deadline; isolate() then installs the mode's limits.
+        arm_input_deadline()
+        blob = sys.stdin.buffer.read(MAX_INPUT + 1)
+        if request_schema(blob) == "fork-index.v1":
+            result = run_index_mode(blob)
+        else:
+            isolate()
+            request, binary = read_request(io.BytesIO(blob))
+            result = asyncio.run(compute(request, binary))
         with os.fdopen(output_fd, "wb", closefd=False) as stream:
             stream.write(result)
         return 0

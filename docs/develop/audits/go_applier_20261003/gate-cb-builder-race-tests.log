@@ -1,0 +1,15 @@
+ok  	ragflow/internal/ingestion/forkindex	1.966s
+ok  	ragflow/internal/dao	6.450s
+ok  	ragflow/internal/engine/kvrocks	4.353s
+ok  	ragflow/internal/engine/qdrant	1.034s
+ok  	ragflow/internal/service/document	32.760s
+ok  	ragflow/internal/ingestion/service	14.816s
+ok  	ragflow/internal/ingestion/task	11.481s
+ok  	ragflow/internal/ingestion/task/indexdoc	1.787s
+ok  	ragflow/internal/ingestion/task/tool	1.071s
+ok  	ragflow/tools/golabegress	1.934s
+?   	ragflow/tools/golabforkindex	[no test files]
+ok  	ragflow/internal/deepdoc/native	1.438s
+ok  	ragflow/internal/deepdoc/native/croptest	1.116s
+ok  	ragflow/internal/deepdoc/native	0.002s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s

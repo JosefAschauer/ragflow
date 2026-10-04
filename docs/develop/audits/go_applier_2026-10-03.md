@@ -201,14 +201,145 @@ A read-only Sonnet agent built it from the fork's 5126-line rebase prompt, its r
 code. It captures 168 invariants (#1–#169; #159 is undefined in the source) and 10 fork-only
 routes. The main agent spot-checked six rows.
 
+## Gate C+B — the fork index path through the Go gateway
+
+The plan went through three reviews:
+- **v1:** DO NOT SHIP.
+- **v2:** SHIP WITH FIXES.
+- **v3:** SHIP WITH FIXES. This is the gateway design; its review was recovered from the Codex
+  output after the reviewer agent hit a session limit.
+
+The first diff review (gpt-6.1-sol) was DO NOT SHIP, with 15 findings. All were verified. The
+first fix round left one item open (response truncation), two partial and one documentation-only;
+the re-review also found new defects. Both rounds are covered below and in the second fix round's
+section:
+- **JSON key case.** Mutation bodies are now parsed strictly: case-sensitive keys, any key repeated
+  in another letter case rejected. Go's decoder folds case and keeps the last duplicate, while
+  Qdrant reads keys case-sensitively, so the gateway could have validated one body and Qdrant
+  executed another.
+- **Collection bodies.** Create, PATCH and payload-index bodies are now checked against the fork's
+  shapes.
+- **Journal ordering.** Intended point ids are journalled before forwarding.
+- **Concurrent attempts.** A per-collection Kvrocks lock and freshness from both points and the
+  task checkpoint. The document counters are deferred to Gate D, which owns the document table.
+- **Availability.** It now follows the fork per row.
+- **MySQL changed-vs-matched rows.** The task is checked by row and the DSN uses
+  `clientFoundRows=true`.
+- **Object deletes** stop after cancellation, and **compensation** reaches the audit journal.
+- **Evidence tooling.** The verifier checks coverage, value lengths and sparse values. The trial
+  driver retains logs, exits non-zero on failure and has a checked-in readback step.
+- **Scope and wording.** The gate's scope is renamed below. The forwarder's limit is documented
+  as network-level, the egress forwarder closes idle connections on shutdown, and the sidecar
+  reads its input under a deadline.
+
+Implementation (rebase invariants L13–L15):
+- the sidecar index mode;
+- the Go gateway `internal/ingestion/forkindex`;
+- the command `tools/golabforkindex`;
+- the egress forwarder `tools/golabegress`.
+
+**Second fix round** (the re-review found 14 of 18 items resolved, plus one High and three Medium
+findings, some of them new). All were verified, and fixed as listed:
+- **Schema values.** Create, PATCH, payload-index and named-vector bodies now require the fork's
+  exact values: IDF on-disk sparse params, the text index (type text, a fork tokenizer, lowercase,
+  on-disk), a keyword generation marker, and on-disk payload. Before this, a PATCH could turn off
+  IDF for a tenant collection.
+- **Open payloads.** Exact duplicate keys are rejected everywhere. Case variants are rejected only
+  in the allowlisted envelopes, so open payload dictionaries keep keys that differ only in case,
+  as `CANONICAL.md` requires.
+- **Response size.** Oversized Qdrant responses fail closed with a 502 instead of being
+  truncated.
+- **Trial driver.** It asserts the gateway's exit code (3 compensated, 0 stopped) with
+  `docker wait`, and a failed readback fails the step.
+- **Lock renewal.** It tolerates transient Kvrocks errors until the lease could have expired. A
+  real loss stops serving and compensates. `release()` waits for the renewal goroutine.
+- **Wording.** The egress files say "single destination, raw TCP" rather than "inference-only".
+
+**Third review** (gpt-6.1-sol, SHIP WITH FIXES; Codex alone rated R1 High). R1: compensation could
+report success while a mutation was still in flight. Now every mutation registers as in-flight
+before its cancellation check, and `Gateway.Stop` refuses new mutations and waits for admitted
+ones. Compensation runs only after `Stop` succeeds; otherwise the coordinator exits 4. The review's
+remaining items were also fixed:
+- the evidence logs are force-added;
+- the doc wording is corrected (single-destination forwarder, L15's case and value rules);
+- refusal tests pin exact duplicate keys, vector sizes 0, -1 and 1.5, unknown tokenizers,
+  `on_disk_payload: false` and an extra PATCH key.
+
+**Final review** (gpt-6.1-sol, [review](go_applier_20261003/review_gate_cb_round3.md)): one High
+finding, verified in the code. A successful rollback delete removed its ids from the compensation
+journal while an upsert of the same id could still be in flight; if Qdrant applied the delete first,
+the later upsert was missing from compensation. The journal is now append-only (deleting an absent
+point is a no-op). `TestRollbackDeleteKeepsInFlightUpsertInJournal` holds an upsert, deletes the
+same id, releases the upsert and requires the id in the journal; restoring removal-on-delete fails
+it. The operator approved this fix round. Medium: the evidence logs were not yet tracked; they are
+force-added in the Gate C+B commit. Non-blocking, carried to Gate D: the lock is reported lost with
+about one minute of lease left, so `Stop` and `Compensate` can outlive the lease (they touch only
+this attempt's points and task row); generation fencing closes it.
+
+The whole evidence sequence below was re-recorded with the strict gateway; every fork body passed
+the exact-value checks.
+
+**Scope.** This gate proves the fork's index path through the gateway. It is not a registered
+Qdrant `DocEngine` and does not cover the object store: the trial gateway's object remover is not
+wired, and cancellation is driven by the coordinator.
+
+**Lab-only writes.**
+- In `ragflow_go_lab`, which was empty: the upstream `system_settings` and `task` tables, created
+  with upstream's entities, plus the trial task row.
+- In `qdrant-go`: `ragflow_trial-tenant`. Its earlier contents (the first-round runs, all trial
+  data) were removed by the trial's `reset` step before re-recording.
+
+**Production touchpoint.** One forwarder container joined `rf_ragflow-network` only during the
+runs. Production container ids and start times are unchanged, and production Qdrant health is 200.
+
+**Re-recorded evidence**, in order (see
+[`index-trial.log`](go_applier_20261003/index-trial.log)):
+0. Re-recorded at 07:21 UTC on October 4 with the final gateway (`Stop` before compensation, append-only journal).
+1. [Negative probes](go_applier_20261003/egress-negative-probes.log): only `model-egress:18080`
+   is reachable; 64 targets are blocked.
+2. **Reset:** collection deleted, and the trial's state and task rows removed.
+3. **Run 1 (fresh collection), passed in 47.9s.**
+   - [Journal](go_applier_20261003/run1/): create collection, payload indexes, then upserts of 4
+     and 2 points.
+   - [Verification](go_applier_20261003/run1/index-readback.json): `coverage_ok` and `all_ok`. Sent
+     6 = canonical 6 = stored 6. All 2048 dense values per point are within 1.1e-8 of the
+     L2-normalized float32 of what was sent. `text_lexical` and sparse indices, values and lengths
+     match. Payloads are equal to what was sent, and the canonical fields are kept.
+   - The state reads `complete`, with `update_time`. The checkpoint holds the 6 ids.
+4. **Compensation:** [journal](go_applier_20261003/compensation/) entry 0008 deletes the 6 ids.
+   Readback shows 0 points, the checkpoint is restored to NULL, and the state stays `complete`.
+5. **Run 2 (existing collection, readiness path), passed in 43.2s.**
+   - [Journal](go_applier_20261003/run2/); [verification](go_applier_20261003/run2/index-readback.json):
+     `coverage_ok` and `all_ok`.
+
+**Checks.**
+- [Builder race run](go_applier_20261003/gate-cb-builder-race-tests.log) over forkindex, dao,
+  kvrocks, qdrant, service/document, ingestion/service, ingestion/task and `tools/golabegress`.
+  `tools/golabforkindex` has no tests; its behaviour is exercised by the recorded trial.
+- 43 Python tests; Pyright 0; Ruff clean.
+- Gateway mutation checks: payload scope, rollback-delete journal and state name are each caught.
+  Third round: removing the duplicate-key check, the positive-size check or the tokenizer
+  allowlist fails the refusal tests, and making `Stop` return without waiting fails
+  `TestStopWaitsForInFlightMutationsAndRefusesNewOnes` in 0.1s. That test unblocks its fake
+  Qdrant in a cleanup registered last, so a failure never hangs on server `Close`.
+- Production container ids and start times were unchanged after the re-recording, and
+  production Qdrant health was 200.
+- One pre-existing upstream test race was fixed:
+  - `TestWorkerDispatcherBurstCompletesEveryTask` restored the global DB in a `defer` that ran
+    before the `t.Cleanup` stopping the ingestor.
+  - It raced on the base commit 926246d92 (1 of 3 runs).
+  - With the DB restore registered as a cleanup, it passed 5 of 5.
+
+**Known differences, recorded.**
+- The fork creates the collection before chunking and probes the vector size with `encode`; here
+  the collection is created after embedding.
+- Document and task accounting is returned in the result and applied by Gate D.
+
 ## Open after Gate A
 
-- Gate B is a sub-step: register the Qdrant `DocEngine` with the chunk and metadata operations
-  this path calls, and prove real persistence and readback in `qdrant-go` and `minio-go`
-  (including the pgsty/minio driver calls). The full vision connector surface remains required
-  for the connector milestone.
-- Gate C: embeddings. The fork computes them in Python, while upstream Go has its own embedder.
-  This is an operator decision.
+- Register the Qdrant `DocEngine` with the chunk and metadata operations for upstream text paths,
+  and wire the object store (`minio-go` / pgsty) into the gateway. The full vision connector
+  surface remains required for the connector milestone.
 - Gate D: dispatch and lifecycle. That covers the dispatch selector, the `Execute`
   responsibilities, and cancel, rerun, delete and restart through upstream task paths.
 - Run the fork feature parity inventory (L11).

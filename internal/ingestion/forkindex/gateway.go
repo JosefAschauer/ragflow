@@ -1,0 +1,546 @@
+// Package forkindex runs the fork's own Qdrant index path through Go: the
+// index-mode sidecar's unchanged QdrantConnection uses this gateway as its
+// Qdrant URL, and its text-lexical migration state and task checkpoints arrive
+// here too. Go validates every request against one task attempt, executes the
+// admitted mutations itself and journals them (rebase invariant L15). The
+// sidecar has no Qdrant, SQL or object-store access of its own.
+package forkindex
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"reflect"
+	"regexp"
+	"strings"
+	"sync"
+
+	"ragflow/internal/engine/qdrant"
+)
+
+// Constants of the fork's rag/utils/qdrant_conn.py and text_lexical_migration.py.
+const (
+	StatePrefix       = "qdrant.text_lexical_migration."
+	stateSource       = "qdrant_text_lexical_migration"
+	stateDataType     = "json"
+	denseVector       = "dense"
+	sparseVector      = "sparse"
+	textLexicalVector = "text_lexical"
+	maxRequestBytes   = 64 << 20
+)
+
+// payloadIndexFields are the fields the fork indexes on ordinary collections:
+// TEXT_INDEX_FIELDS and the text-lexical generation marker.
+var payloadIndexFields = map[string]struct{}{"content_with_weight": {}, "text_lexical_generation_kwd": {}}
+
+// StateRow is one system_settings row of migration state.
+type StateRow struct {
+	Name, Value, Source, DataType string
+}
+
+// StateStore is the Go writer of system_settings migration rows. Insert must
+// fail on an existing name; Update of a missing name is a no-op, as in the fork.
+type StateStore interface {
+	Get(ctx context.Context, name string) ([]StateRow, error)
+	Insert(ctx context.Context, row StateRow) error
+	Update(ctx context.Context, row StateRow) error
+	Delete(ctx context.Context, name string) error
+}
+
+// TaskCheckpoint stores a task's chunk_ids checkpoint. A nil value is SQL NULL.
+type TaskCheckpoint interface {
+	ChunkIDs(ctx context.Context, taskID string) (*string, error)
+	SetChunkIDs(ctx context.Context, taskID string, chunkIDs *string) error
+}
+
+// ObjectRemover deletes one stored object.
+type ObjectRemover func(ctx context.Context, bucket, key string) error
+
+// Chunk is what the gateway needs of one canonical row.
+type Chunk struct {
+	ID string `json:"id"`
+	// AvailableInt is the row's own available_int (a JSON number), or empty.
+	AvailableInt string `json:"available_int,omitempty"`
+	// Compiled marks a compiled product (compile_kwd), which the fork's
+	// availability stamp skips.
+	Compiled bool `json:"compiled,omitempty"`
+}
+
+// Attempt is the trusted scope of one index attempt, built by the coordinator.
+type Attempt struct {
+	Collection string `json:"collection"` // ragflow_<tenant>, derived by Go
+	KBID       string `json:"kb_id"`
+	DocID      string `json:"doc_id"`
+	TaskID     string `json:"task_id"`
+	DocEnabled bool   `json:"doc_enabled"`
+	// Chunks are the canonical rows admitted for this attempt.
+	Chunks []Chunk `json:"chunks"`
+	// Objects are the (bucket, key) objects this attempt may delete on the
+	// fork's insertion rollback.
+	Objects [][2]string `json:"objects"`
+}
+
+// Gateway serves one attempt. It is safe for concurrent requests.
+type Gateway struct {
+	attempt   Attempt
+	qdrantURL *url.URL
+	client    *http.Client
+	state     StateStore
+	tasks     TaskCheckpoint
+	remove    ObjectRemover
+	canceled  func() bool
+
+	chunks    map[string]Chunk  // by canonical chunk id
+	pointIDs  map[string]string // storage id (normalised) -> canonical chunk id
+	objects   map[[2]string]struct{}
+	stateName string
+
+	// OnForward, when set, receives every forwarded mutation's exact request
+	// and response status (audit evidence), including compensation.
+	OnForward func(method, path, query string, body []byte, status int)
+
+	// stopping and inflight let Stop wait for every admitted mutation, so
+	// compensation never races a write that is still being forwarded.
+	stateMu  sync.Mutex
+	stopping bool
+	inflight sync.WaitGroup
+
+	mu            sync.Mutex
+	written       map[string]struct{} // storage ids possibly written (journalled before forwarding)
+	checkpointSet bool
+	checkpointWas *string
+}
+
+// New builds a gateway. canceled reports a cancelled or superseded attempt;
+// mutations are refused once it returns true.
+func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStore, tasks TaskCheckpoint,
+	remove ObjectRemover, canceled func() bool) (*Gateway, error) {
+	base, err := url.Parse(strings.TrimRight(qdrantURL, "/"))
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return nil, errors.New("forkindex: invalid Qdrant URL")
+	}
+	if !ordinaryCollection(attempt.Collection) || attempt.KBID == "" || attempt.DocID == "" || attempt.TaskID == "" {
+		return nil, errors.New("forkindex: invalid attempt scope")
+	}
+	if len(StatePrefix)+len(attempt.Collection) > 128 {
+		return nil, errors.New("forkindex: collection name too long for migration state")
+	}
+	if canceled == nil {
+		canceled = func() bool { return false }
+	}
+	g := &Gateway{attempt: attempt, qdrantURL: base, client: client, state: state, tasks: tasks, remove: remove,
+		canceled: canceled, chunks: map[string]Chunk{}, pointIDs: map[string]string{}, objects: map[[2]string]struct{}{},
+		stateName: StatePrefix + attempt.Collection, written: map[string]struct{}{}}
+	for _, chunk := range attempt.Chunks {
+		storage, err := qdrant.StorageID(chunk.ID)
+		if err != nil {
+			return nil, fmt.Errorf("forkindex: chunk id %q: %w", chunk.ID, err)
+		}
+		g.chunks[chunk.ID] = chunk
+		g.pointIDs[pointKey(storage)] = chunk.ID
+	}
+	for _, object := range attempt.Objects {
+		g.objects[object] = struct{}{}
+	}
+	return g, nil
+}
+
+// beginMutation admits one mutation unless the attempt is cancelled or
+// stopping; the caller must call endMutation when the mutation is complete.
+func (g *Gateway) beginMutation() bool {
+	g.stateMu.Lock()
+	defer g.stateMu.Unlock()
+	if g.stopping || g.canceled() {
+		return false
+	}
+	g.inflight.Add(1)
+	return true
+}
+
+func (g *Gateway) endMutation() { g.inflight.Done() }
+
+// Stop refuses new mutations and waits for admitted ones to finish. It returns
+// an error if they do not finish before ctx ends; compensation is then unsafe.
+func (g *Gateway) Stop(ctx context.Context) error {
+	g.stateMu.Lock()
+	g.stopping = true
+	g.stateMu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		g.inflight.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return errors.New("forkindex: mutations still in flight")
+	}
+}
+
+// ordinaryCollection rejects the fork's vision and metadata collections, whose
+// point construction differs (qdrant_conn.py:107-112).
+func ordinaryCollection(name string) bool {
+	return strings.HasPrefix(name, "ragflow_") && !strings.HasPrefix(name, "ragflow_doc_meta_") &&
+		!strings.HasSuffix(name, "_vision") && !strings.Contains(name, "/")
+}
+
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/qdrant/") || r.URL.Path == "/qdrant":
+		g.serveQdrant(w, r)
+	case strings.HasPrefix(r.URL.Path, "/state/"):
+		g.serveState(w, r)
+	case r.URL.Path == "/task/chunk_ids":
+		g.serveCheckpoint(w, r)
+	case r.URL.Path == "/objects/delete":
+		g.serveObjectDelete(w, r)
+	default:
+		refuse(w, http.StatusNotFound, "unknown endpoint")
+	}
+}
+
+func refuse(w http.ResponseWriter, status int, reason string) {
+	http.Error(w, "forkindex: "+reason, status)
+}
+
+type route struct {
+	method   string
+	pattern  *regexp.Regexp
+	mutation bool
+	check    func(g *Gateway, body any, m []string) error
+}
+
+// routes is the admitted Qdrant REST surface of the fork's create_idx and
+// insert path (qdrant_client 1.18 REST), with its insertion rollback. Every
+// mutation body is checked against the shapes the fork sends.
+var routes = []route{
+	{http.MethodGet, regexp.MustCompile(`^/$`), false, nil},
+	{http.MethodGet, regexp.MustCompile(`^/collections/([^/]+)/exists$`), false, nil},
+	{http.MethodGet, regexp.MustCompile(`^/collections/([^/]+)$`), false, nil},
+	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)$`), true, checkCreate},
+	{http.MethodPatch, regexp.MustCompile(`^/collections/([^/]+)$`), true, checkSparsePatch},
+	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)/index$`), true, checkPayloadIndex},
+	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), true, checkVectorName},
+	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)/points$`), true, (*Gateway).checkUpsert},
+	{http.MethodPost, regexp.MustCompile(`^/collections/([^/]+)/points/count$`), false, nil},
+	{http.MethodPost, regexp.MustCompile(`^/collections/([^/]+)/points/scroll$`), false, nil},
+	{http.MethodPost, regexp.MustCompile(`^/collections/([^/]+)/points/delete$`), true, (*Gateway).checkDelete},
+}
+
+// The exact parameter values the fork sends (qdrant_conn.py
+// _sparse_vector_params, _text_index_params, _ensure_text_lexical_marker_index,
+// text_lexical_migration.ensure_schema). Values, not only keys, are checked: a
+// different modifier or index type would change the whole tenant collection.
+var (
+	forkSparseParams     = map[string]any{"index": map[string]any{"on_disk": true}, "modifier": "idf"}
+	forkSparseNameConfig = map[string]any{"sparse": map[string]any{"modifier": "idf"}}
+	forkTextTokenizers   = map[string]struct{}{"prefix": {}, "whitespace": {}, "word": {}, "multilingual": {}}
+)
+
+// checkSparseParams admits the fork's sparse params for its two sparse names;
+// requireBoth demands both (collection create).
+func checkSparseParams(value any, requireBoth bool) error {
+	vectors, err := object(value, sparseVector, textLexicalVector)
+	if err != nil || len(vectors) == 0 || (requireBoth && len(vectors) != 2) {
+		return errors.New("sparse vectors must be the fork's sparse and text_lexical")
+	}
+	for _, params := range vectors {
+		if !reflect.DeepEqual(params, forkSparseParams) {
+			return errors.New("sparse vector params differ from the fork's")
+		}
+	}
+	return nil
+}
+
+// checkCreate admits the fork's create_idx body exactly: one dense cosine
+// vector of positive size, both sparse vectors, on-disk payload.
+func checkCreate(_ *Gateway, body any, _ []string) error {
+	create, err := object(body, "vectors", "sparse_vectors", "on_disk_payload")
+	if err != nil || create["on_disk_payload"] != true || len(create) != 3 {
+		return errors.New("collection create differs from the fork's")
+	}
+	vectors, err := object(create["vectors"], denseVector)
+	if err != nil || len(vectors) != 1 {
+		return errors.New("collection must define only the dense vector")
+	}
+	dense, err := object(vectors[denseVector], "size", "distance")
+	if err != nil || dense["distance"] != "Cosine" || len(dense) != 2 {
+		return errors.New("dense vector must be the fork's single cosine vector")
+	}
+	if size, ok := dense["size"].(json.Number); !ok || !positiveInteger(size) {
+		return errors.New("dense vector size must be a positive integer")
+	}
+	return checkSparseParams(create["sparse_vectors"], true)
+}
+
+func positiveInteger(n json.Number) bool {
+	v, err := n.Int64()
+	return err == nil && v > 0
+}
+
+// checkSparsePatch admits the fork's update_collection calls, which only set
+// sparse-vector params (_ensure_sparse_schema, ensure_schema).
+func checkSparsePatch(_ *Gateway, body any, _ []string) error {
+	patch, err := object(body, "sparse_vectors")
+	if err != nil || len(patch) != 1 {
+		return errors.New("collection update differs from the fork's")
+	}
+	return checkSparseParams(patch["sparse_vectors"], false)
+}
+
+// checkPayloadIndex admits the fork's two payload indexes with its exact schemas.
+func checkPayloadIndex(_ *Gateway, body any, _ []string) error {
+	index, err := object(body, "field_name", "field_schema")
+	if err != nil || len(index) != 2 {
+		return errors.New("payload index differs from the fork's")
+	}
+	switch index["field_name"] {
+	case "text_lexical_generation_kwd":
+		if index["field_schema"] != "keyword" {
+			return errors.New("generation marker index must be keyword")
+		}
+	case "content_with_weight":
+		schema, err := object(index["field_schema"], "type", "tokenizer", "lowercase", "on_disk")
+		tokenizer, _ := schema["tokenizer"].(string)
+		_, known := forkTextTokenizers[tokenizer]
+		if err != nil || len(schema) != 4 || schema["type"] != "text" || !known || schema["lowercase"] != true || schema["on_disk"] != true {
+			return errors.New("text index differs from the fork's")
+		}
+	default:
+		return errors.New("payload index on a field the fork does not index")
+	}
+	return nil
+}
+
+func checkVectorName(_ *Gateway, body any, m []string) error {
+	if m[2] != textLexicalVector || !reflect.DeepEqual(body, forkSparseNameConfig) {
+		return errors.New("only the fork's text_lexical vector may be created")
+	}
+	return nil
+}
+
+func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/qdrant")
+	if path == "" {
+		path = "/"
+	}
+	var matched *route
+	var groups []string
+	for i := range routes {
+		if routes[i].method == r.Method {
+			if m := routes[i].pattern.FindStringSubmatch(path); m != nil {
+				matched, groups = &routes[i], m
+				break
+			}
+		}
+	}
+	if matched == nil {
+		refuse(w, http.StatusForbidden, "request not admitted")
+		return
+	}
+	if len(groups) > 1 && groups[1] != g.attempt.Collection {
+		refuse(w, http.StatusForbidden, "foreign collection")
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBytes+1))
+	if err != nil || len(body) > maxRequestBytes {
+		refuse(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return
+	}
+	if matched.mutation {
+		if !g.beginMutation() {
+			refuse(w, http.StatusConflict, "attempt cancelled or stopping")
+			return
+		}
+		defer g.endMutation()
+		parsed, err := strictJSON(body)
+		if err != nil {
+			refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
+			return
+		}
+		if matched.check != nil {
+			if err := matched.check(g, parsed, groups); err != nil {
+				refuse(w, http.StatusForbidden, err.Error())
+				return
+			}
+		}
+		// Journal intended writes before forwarding: a transport failure after
+		// Qdrant committed must still be compensated.
+		g.journalIntent(path, parsed)
+	}
+	status, header, response, err := g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+	if matched.mutation {
+		if g.OnForward != nil {
+			g.OnForward(r.Method, path, r.URL.RawQuery, body, status)
+		}
+	}
+	if err != nil {
+		refuse(w, http.StatusBadGateway, "qdrant unavailable")
+		return
+	}
+	if ct := header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(response)
+}
+
+// forward sends the exact request bytes to Qdrant.
+func (g *Gateway) forward(ctx context.Context, method, path, query, contentType string, body []byte) (int, http.Header, []byte, error) {
+	target := *g.qdrantURL
+	target.Path = g.qdrantURL.Path + path
+	target.RawQuery = query
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := g.client.Do(req)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	defer resp.Body.Close()
+	response, err := io.ReadAll(io.LimitReader(resp.Body, maxRequestBytes+1))
+	if err == nil && len(response) > maxRequestBytes {
+		return 0, nil, nil, errors.New("qdrant response exceeds the limit") // fail closed, never truncate
+	}
+	return resp.StatusCode, resp.Header, response, err
+}
+
+// upsertPoints returns the strict points list of an upsert body.
+func upsertPoints(body any) ([]map[string]any, error) {
+	upsert, err := object(body, "points")
+	if err != nil {
+		return nil, errors.New("upsert must be a points list")
+	}
+	list, ok := upsert["points"].([]any)
+	if !ok || len(list) == 0 {
+		return nil, errors.New("upsert must be a nonempty points list")
+	}
+	points := make([]map[string]any, 0, len(list))
+	for _, item := range list {
+		point, err := object(item, "id", "vector", "payload")
+		if err != nil {
+			return nil, err
+		}
+		points = append(points, point)
+	}
+	return points, nil
+}
+
+// checkUpsert admits only this attempt's points, scoped to its dataset and
+// document, with the availability the fork's insert path produces.
+func (g *Gateway) checkUpsert(body any, _ []string) error {
+	points, err := upsertPoints(body)
+	if err != nil {
+		return err
+	}
+	for _, point := range points {
+		chunkID, ok := g.pointIDs[pointKey(point["id"])]
+		if !ok {
+			return errors.New("point id outside this attempt")
+		}
+		payload, ok := point["payload"].(map[string]any)
+		if !ok || payload["id"] != chunkID || payload["kb_id"] != g.attempt.KBID || payload["doc_id"] != g.attempt.DocID {
+			return errors.New("point payload outside this attempt's chunk, dataset or document")
+		}
+		available, ok := payload["available_int"].(json.Number)
+		if !ok || available.String() != g.expectedAvailability(g.chunks[chunkID]) {
+			return errors.New("point availability differs from the fork's")
+		}
+	}
+	return nil
+}
+
+// expectedAvailability mirrors chunk_service apply_document_availability and
+// _make_point's setdefault: a disabled document's ordinary rows become 0,
+// compiled rows and enabled documents keep the row's own value, default 1.
+func (g *Gateway) expectedAvailability(chunk Chunk) string {
+	if !g.attempt.DocEnabled && !chunk.Compiled {
+		return "0"
+	}
+	if chunk.AvailableInt != "" {
+		return chunk.AvailableInt
+	}
+	return "1"
+}
+
+// checkDelete admits the fork's insertion rollback: deleting points this
+// attempt may have written, by id.
+func (g *Gateway) checkDelete(body any, _ []string) error {
+	ids, err := deleteIDs(body)
+	if err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, id := range ids {
+		if _, ok := g.written[pointKey(id)]; !ok {
+			return errors.New("delete of a point this attempt did not write")
+		}
+	}
+	return nil
+}
+
+func deleteIDs(body any) ([]any, error) {
+	del, err := object(body, "points")
+	if err != nil {
+		return nil, errors.New("delete must list point ids")
+	}
+	ids, ok := del["points"].([]any)
+	if !ok || len(ids) == 0 {
+		return nil, errors.New("delete must list point ids")
+	}
+	return ids, nil
+}
+
+// pointKey normalises a point id: integers by value, UUID strings to
+// Qdrant's canonical lowercase hyphenated form, which is how points read back.
+func pointKey(id any) string {
+	if n, ok := id.(json.Number); ok {
+		return n.String()
+	}
+	s := fmt.Sprint(id)
+	hexDigits := strings.ToLower(strings.Trim(strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(s, "urn:", ""), "uuid:", ""), "-", ""), "{}"))
+	if len(hexDigits) == 32 && strings.Trim(hexDigits, "0123456789abcdef") == "" {
+		return hexDigits[:8] + "-" + hexDigits[8:12] + "-" + hexDigits[12:16] + "-" + hexDigits[16:20] + "-" + hexDigits[20:]
+	}
+	return s
+}
+
+// journalIntent records the ids an admitted upsert may write.
+func (g *Gateway) journalIntent(path string, body any) {
+	if !strings.HasSuffix(path, "/points") {
+		return
+	}
+	points, err := upsertPoints(body)
+	if err != nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, point := range points {
+		g.written[pointKey(point["id"])] = struct{}{}
+	}
+}
+
+// Upserted returns every storage id this attempt may have written. The
+// journal only grows: a delete never removes an id, because an upsert of the
+// same id may still commit after it, and deleting an absent point is a no-op.
+func (g *Gateway) Upserted() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ids := make([]string, 0, len(g.written))
+	for id := range g.written {
+		ids = append(ids, id)
+	}
+	return ids
+}

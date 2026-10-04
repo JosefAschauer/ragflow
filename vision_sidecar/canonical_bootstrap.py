@@ -62,9 +62,39 @@ def executed():
     return [dict(program=program, count=count) for program, count in snapshot]
 
 
+# Index mode admits exactly the trusted gateway and model endpoints: name
+# resolution only for those host:port pairs, connections only to the IPs they
+# resolved to. Canonical mode admits none.
+_RESOLVE_ALLOW: set[tuple[str, int]] = set()
+_CONNECT_ALLOW: set[tuple[str, int]] = set()
+
+
+def _port(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def allow_endpoint(host, port):
+    """Admit one trusted host:port; returns the IPs it resolved to."""
+    port = int(port)
+    _RESOLVE_ALLOW.add((host, port))
+    addresses = {str(info[4][0]) for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+    if not addresses:
+        raise BoundaryError("endpoint_unresolved")
+    _CONNECT_ALLOW.update((address, port) for address in addresses)
+    return sorted(addresses)
+
+
 def audit(event, args):
     if event in _PROCESS_EVENTS:
         record_process(event, args)
+        return
+    if event == "socket.getaddrinfo" and args and (args[0], _port(args[1])) in _RESOLVE_ALLOW:
+        return
+    if event in {"socket.connect", "socket.connect_ex"} and len(args) > 1 and isinstance(args[1], tuple) and \
+            (args[1][0], _port(args[1][1])) in _CONNECT_ALLOW:
         return
     if event in {"socket.connect", "socket.connect_ex", "socket.bind", "socket.getaddrinfo"}:
         raise SideEffectDenied("side_effect_denied")
@@ -78,13 +108,29 @@ def audit(event, args):
         allowed = ("/sidecar", "/lab-python", "/lab-assets", "/lab-hf", "/tmp", "/usr", "/lib", "/lib64", "/proc", "/sys", "/dev")
         if not any(path.is_relative_to(root) for root in (*allowed, RUNTIME_STDLIB)) and path not in {
                 RUNTIME_ARCHIVE, Path("/etc/ld.so.cache"), Path("/etc/localtime"), Path("/etc/os-release"),
-                Path("/etc/mime.types")}:
+                Path("/etc/mime.types"), Path("/run/secrets/model-api-key")}:
             raise SideEffectDenied("file_read_denied")
         if path.is_relative_to("/lab-assets/conf") and path.name != "llm_factories.json":
             raise SideEffectDenied("config_read_denied")
 
 
-def isolate():
+# Time budgets per mode (seconds of CPU, wall clock). Index mode embeds through
+# a remote model with the fork's retry backoff and batch splitting.
+BUDGETS = {"canonical": (150, 180), "index": (900, 1200)}
+
+
+INPUT_DEADLINE = 60
+
+
+def arm_input_deadline():
+    """Bound reading the request before isolate() sets the mode's budget."""
+    def deadline(*args):
+        raise SideEffectDenied("deadline")
+    signal.signal(signal.SIGALRM, deadline)
+    signal.alarm(INPUT_DEADLINE)
+
+
+def isolate(mode="canonical"):
     if sys.version_info[:3] != (3, 13, 11) or Path(sys.prefix).resolve() != Path("/lab-python"):
         raise BoundaryError("isolated_python_required")
     if Path(__file__).resolve().parent != Path("/sidecar"):
@@ -95,16 +141,18 @@ def isolate():
         mounts[fields[4]] = fields[5].split(",")
     if any("ro" not in mounts.get(path, []) for path in ("/sidecar", "/lab-python", "/lab-assets", "/lab-hf")):
         raise BoundaryError("readonly_mounts_required")
-    # Resource limits also apply during import and input reading. Parent enforces
-    # container memory/PIDs and cancellation; no success survives a deadline.
+    # Resource limits apply from here on (imports and computation); input was
+    # read under arm_input_deadline. Parent enforces container memory/PIDs and
+    # cancellation; no success survives a deadline.
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    resource.setrlimit(resource.RLIMIT_CPU, (150, 150))
+    cpu, wall = BUDGETS[mode]
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
     resource.setrlimit(resource.RLIMIT_AS, (16 * 1024**3, 16 * 1024**3))
     resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024**2, 64 * 1024**2))
     def deadline(*args):
         raise SideEffectDenied("deadline")
     signal.signal(signal.SIGALRM, deadline)
-    signal.alarm(180)
+    signal.alarm(wall)
     os.environ.clear()
     os.environ.update(PATH="/lab-python/bin:/usr/bin:/bin", HOME="/tmp", TMPDIR="/tmp",
                       PYTHONDONTWRITEBYTECODE="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
@@ -204,3 +252,40 @@ def load_chunk_service(request, capture, metadata, progress):
             recording_context=recording_context.get_recording_context())
         return await chunk_service.ChunkService(context).build_chunks(binary)
     return build, provenance
+
+
+def load_index_modules():
+    """Fork modules for index mode, with the same ORM guards and origin checks
+    as the canonical stage. Cancellation belongs to Go (the gateway refuses
+    mutations of a cancelled attempt; the parent terminates this process)."""
+    import peewee
+    peewee.Database.connect = deny
+    peewee.Database.execute_sql = deny
+    from lab_imports import activate, BASE, VENDOR
+    activate(resource_base="/lab-assets")
+    manifest_bytes = (BASE / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes)
+    os.chdir(VENDOR)
+    sys.argv = ["canonical"]
+    executor: Any = _import_executor()
+    if not executor.__file__ or Path(executor.__file__).resolve() != VENDOR / "rag/svr/task_executor.py":
+        raise BoundaryError("executor_origin")
+    executor.REDIS_CONN = Closed()
+    executor.set_progress = deny
+    executor.close_connection = deny
+    executor.has_canceled = lambda *args: False
+    modules = {"executor": executor,
+               "provenance": dict(fork_commit=manifest["source_head"],
+                                  manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest())}
+    for key, name in (("task_context", "rag.svr.task_executor_refactor.task_context"),
+                      ("recording_context", "rag.svr.task_executor_refactor.recording_context"),
+                      ("chunk_service", "rag.svr.task_executor_refactor.chunk_service"),
+                      ("embedding_service", "rag.svr.task_executor_refactor.embedding_service"),
+                      ("llm_service", "api.db.services.llm_service"),
+                      ("qdrant_conn", "rag.utils.qdrant_conn"),
+                      ("text_lexical_migration", "rag.utils.text_lexical_migration")):
+        module = importlib.import_module(name)
+        if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR):
+            raise BoundaryError("executor_origin")
+        modules[key] = module
+    return modules

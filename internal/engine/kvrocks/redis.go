@@ -159,6 +159,18 @@ func Init(ctx context.Context) error {
 	return initErr
 }
 
+// NewClient connects a standalone client (for tools that do not load the
+// server configuration). It verifies the connection with PING.
+func NewClient(ctx context.Context, addr, password string, db int) (*Client, error) {
+	client := redis.NewClient(&redis.Options{Addr: addr, Password: password, DB: db})
+	if err := client.Ping(ctx).Err(); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("connect to Kvrocks: %w", err)
+	}
+	return &Client{client: client, luaDeleteIfEqual: redis.NewScript(luaDeleteIfEqualScript),
+		luaRenewIfEqual: redis.NewScript(luaRenewIfEqualScript), luaTokenBucket: redis.NewScript(luaTokenBucketScript)}, nil
+}
+
 // Get gets global Redis client instance
 func Get() *Client {
 	return globalClient

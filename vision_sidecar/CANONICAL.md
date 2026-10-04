@@ -51,3 +51,53 @@ Process creation is recorded, not denied (see above); the former import-phase `P
 - [x] Outline → `document_metadata` through a real Docling parse (lab weights byte-identical to production's cached revisions): three-entry outline delta, 6 atomic chunks, through the actual Go caller (L10 pin).
 
 Following gates remain required: durable single-writer application, real persistence/readback, document lifecycle and restart fencing, all parser modes and structural child/GROUP corpus, models/fusion/grounding/citations, full settings/frontend/rf-chat parity, dependency/resource reconstruction and production migration approval. A passing initial transport test does not close these gates.
+
+## Index mode `fork-index.v1` (2026-10-03)
+
+Same entrypoint; the request's `schema` selects the mode. Index mode runs the fork worker's live
+order after chunking: `EmbeddingService.embed_chunks`, then `QdrantConnection.create_idx`, then
+`ChunkService.insert_chunks` (`task_handler._run_standard_chunking_impl`). The fork code is
+unchanged.
+
+**Request** (all fields required, strict).
+- Identity and scope: `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`,
+  `doc_id`, `generation`) and the original `task`.
+- `chunks`: the Go-validated canonical rows. Rows carrying `mom`/`mom_with_weight` are rejected.
+- `collection`: must be `ragflow_<tenant_id>`.
+- `doc_status`: `"0"` or `"1"`, as Go read it.
+- `model_config`:
+  - required: `llm_factory`, `llm_name`, `model_type`, `api_base` (plain `http` host) and
+    `max_tokens`;
+  - optional: `profile`, `runtime_model_name`, `is_tools`;
+  - never a credential. An optional key file is mounted at `/run/secrets/model-api-key`; the
+    lab's local Jina runtime takes no key.
+- `embedding_batch_size` and `doc_bulk_size`: production's `EMBEDDING_BATCH_SIZE=16` and
+  `DOC_BULK_SIZE=4`.
+- `gateway_url`.
+
+**Side effects.**
+- Every Qdrant request goes through the Go fork-index gateway (`internal/ingestion/forkindex`).
+  The fork's real `QdrantClient` is built over REST with `__new__`, so the constructor's health
+  checks are skipped. Go validates, executes and journals each mutation.
+- `SqlMigrationStateStore`'s four `_database_*` seams call the gateway's `/state` endpoint.
+- `TaskService.update_chunk_ids` calls `/task/chunk_ids`, and the rollback image delete calls
+  `/objects/delete`.
+- `DocumentService.get_by_id` returns the Go-supplied status.
+- Model construction runs the body of `model_instance` without its `@DB.connection_context()`
+  wrapper; the Langfuse lookup is None.
+- Every other SQL, Redis or storage call stays denied.
+- The audit hook admits name resolution and connections only for the gateway and model
+  host:ports and the IPs they resolve to.
+- Budget: 900 s CPU and 1200 s wall clock.
+
+**Result.**
+- `token_count`, `vector_size` and `chunk_count`;
+- `accounting` (`token_count`, `chunk_count = len(set(ids))`, `duration: 0`), which the fork
+  applies in its handler tail. Go applies it additively;
+- `embedding_events`, recording each encode call;
+- `executed`.
+
+The fork's model-sparse vector stays empty on this live path, and `text_lexical` is computed by
+`_make_point`. Zero chunks means no embedding and no insert, as in the fork. The fork's
+create-before-chunking order and its `encode(["ok"])` vector-size probe are a known difference:
+the collection is created after embedding, with the observed vector size.

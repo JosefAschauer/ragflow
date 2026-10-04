@@ -43,12 +43,23 @@ invariant ledger and code is a planned item.
 The real Docling result passes the whole chain. See
 [the Oct 3 audit](audits/go_applier_2026-10-03.md).
 
+**Fork index path through the Go gateway, verified in the isolated lab (2026-10-03).**
+- The fork's own embedding and Qdrant index path runs in the sidecar.
+- Go validates and executes every mutation (rebase invariants L13–L15).
+- Embeddings come from production's Jina runtime, reached through a single-destination raw TCP
+  forwarder.
+- Points are persisted in `qdrant-go` and read back exact to float32, with fork-equivalent
+  text-lexical state and compensation.
+- It is not yet a registered Qdrant `DocEngine`, and the object store is not wired.
+
 Next:
-- Gate B (sub-step): the Qdrant `DocEngine`, for real persistence and readback.
-- Gate C: embeddings (operator decision).
-- Gate D: dispatch and lifecycle.
-- Hide structural metadata keys from retrieved chunks.
-- The fork feature parity inventory (L11).
+- Gate D: dispatch and lifecycle, accounting, generation fencing and reruns.
+- `DocEngine` registration and object-store wiring.
+- Vision points and TOC.
+- Retrieval and the query/stream seam.
+- The fork feature parity inventory rows (L11; draft in `fork_parity_inventory.md`).
+
+Structural metadata keys are already hidden from retrieved chunks (L12).
 
 All earlier product gates remain. Production was untouched.
 

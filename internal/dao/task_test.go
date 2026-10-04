@@ -260,3 +260,24 @@ func TestDeleteIngestionTasksByDocIDs_MultipleIDs(t *testing.T) {
 		t.Fatalf("expected only itask-4 to remain, got %d tasks", len(remaining))
 	}
 }
+
+func TestUpdateChunkIDsReplacesCheckpoint(t *testing.T) {
+	db := setupTaskTestDB(t)
+	ctx := t.Context()
+	if err := db.Create(&entity.Task{ID: "task-1", DocID: "doc-1"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	dao := NewTaskDAO()
+	for _, ids := range []string{"a b", "a b c", "a b c"} {
+		if err := dao.UpdateChunkIDs(ctx, db, "task-1", ids); err != nil {
+			t.Fatalf("update %q: %v", ids, err)
+		}
+	}
+	task, err := dao.GetByID(ctx, db, "task-1")
+	if err != nil || task.ChunkIDs == nil || *task.ChunkIDs != "a b c" {
+		t.Fatalf("chunk_ids = %v, %v; want the last checkpoint", task.ChunkIDs, err)
+	}
+	if err := dao.UpdateChunkIDs(ctx, db, "missing", "x"); err != nil {
+		t.Fatalf("missing task must be a no-op: %v", err)
+	}
+}

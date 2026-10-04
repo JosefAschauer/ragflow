@@ -40,8 +40,9 @@ func TestWorkerDispatcherBurstCompletesEveryTask(t *testing.T) {
 	)
 
 	db := testutil.SetupTestDB(t)
-	cleanupDB := testutil.ReplaceDBForTest(t, db)
-	defer cleanupDB()
+	// Registered before the ingestor's Stop cleanup, so (cleanups run last-in
+	// first-out) workers stop before the global DB is restored.
+	t.Cleanup(testutil.ReplaceDBForTest(t, db))
 	taskIDs := seedBurstTasks(t, db, taskCount)
 
 	queue := testutil.SetupNatsEngine(t)

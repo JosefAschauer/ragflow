@@ -262,3 +262,86 @@ untouched; readers that need the outline (section routing) read it directly.
 - Pins: `internal/service/structural_metadata_test.go`. Mutation-checked: removing the filter
   fails both tests.
 
+## L13 — The index-mode seam runs the fork's own index path (2026-10-03)
+
+The sidecar index mode (`vision_sidecar/canonical_index.py`) runs the fork's unchanged
+`EmbeddingService.embed_chunks`, `QdrantConnection.create_idx` and `ChunkService.insert_chunks`.
+Only side effects are adapted: the migration-state seams, document status, the task checkpoint,
+image deletes, the model's `DB.connection_context` wrapper, and Langfuse. Never port
+`_make_point`, `build_text_lexical_vector` or the `TextLexicalMigrator` to Go. If the fork changes
+these files, re-vendor them; the trial below re-proves the seam.
+
+- Anchors: `vision_sidecar/canonical_index.py` and `canonical_bootstrap.py`
+  (`load_index_modules`, `allow_endpoint`, `BUDGETS`).
+- Pins:
+  - `vision_sidecar/test_canonical_index.py`: request validation, the endpoint allowlist through
+    a real child process, embedding events and the result shape;
+  - the isolated trial `docs/develop/audits/go_applier_20261003/index_trial.py` with
+    `verify_index_readback.py`.
+
+## L14 — Model egress is a single-destination raw TCP forwarder (operator decision, 2026-10-03)
+
+`docker/compose.go-egress.yml` runs one static forwarder (`tools/golabegress`). It joins the
+lab-only internal network `ragflow-go-lab_model-egress` and production's `rf_ragflow-network`,
+and forwards one port to `jina-hf-runtime:8080`. No production container is modified. The
+forwarder is a raw TCP pipe: the restriction is at the network level (one destination host and
+port), not at the protocol level, so every HTTP path of that runtime is reachable through it.
+
+The index sidecar joins only `ragflow-go-lab_index` and `model-egress`. Container-level probes
+must show only `model-egress:18080` as reachable. Production IPs, host gateways and published
+ports must all be blocked; see `egress-negative-probes.log`, 64 blocked. Repeat the probes after
+any topology change, and stop the forwarder between runs.
+
+## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
+
+`internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go
+remains the sole mutation applier for these documents. It replaces L4's `chunkIndexWriter` writer
+for Qdrant-indexed fork documents; L4 still governs the canonical rows and metadata.
+
+Admission rules:
+- The exact Qdrant REST surface of `create_idx` and `insert`, plus the fork's rollback.
+- Only the Go-derived ordinary collection.
+- Every mutation body is parsed strictly before admission: case-sensitive keys, exact duplicate
+  keys rejected everywhere, numbers kept as written. Case variants are rejected in every admitted
+  envelope, through the exact key allowlists; open payload dictionaries keep their keys
+  unchanged. The same bytes are then forwarded, so what Go validated is exactly what Qdrant reads.
+- Collection create, PATCH, payload-index and named-vector bodies only with the exact keys and
+  values the fork's `create_idx`/`ensure_schema` send:
+  - create: one dense cosine vector of positive integer size, both sparse vectors with IDF
+    on-disk params, and `on_disk_payload: true`;
+  - PATCH: those sparse params only;
+  - payload index: the `content_with_weight` text index (a fork tokenizer, lowercase, on-disk)
+    or the keyword generation marker;
+  - named vector: `text_lexical` with an IDF sparse config.
+- Upserts in `{"points":[...]}` form only; point ids within the attempt's canonical ids, mapped
+  through `qdrant.StorageID`; payload `id`/`kb_id`/`doc_id` equal to the attempt's.
+- `available_int` as the fork produces it. On a disabled document, ordinary rows must carry 0;
+  compiled rows, and every row of an enabled document, keep the row's own value, default 1.
+- Deletes only of points this attempt wrote.
+- Migration state only under the exact name `migration_state_name(collection)`, with the fork's
+  source and data type and the collection named in the value.
+- The checkpoint only for the attempt's task, and object deletes only for the attempt's objects.
+- No mutation after cancellation.
+
+Requests are forwarded byte for byte. The ids an admitted upsert may write are journalled before
+it is forwarded, so a transport failure after Qdrant has committed is still compensated. The
+journal only grows: a rollback delete never removes an id, because an upsert of the same id still
+in flight may commit after the delete (deleting an absent point is a no-op). Every forwarded
+mutation, compensation included, is reported to `OnForward`.
+
+`Compensate` deletes the journalled points and restores the task checkpoint, including SQL NULL.
+Migration state stays as the fork left it. Coordinator (`tools/golabforkindex`):
+- It holds a per-collection Kvrocks lock (`forkindex_<collection>`, renewed) for the whole
+  attempt. Renewal failures are tolerated until the lease could have expired. A real loss stops
+  the attempt and compensates.
+- On stop, the gateway refuses new mutations and waits for admitted ones (`Gateway.Stop`) before
+  compensating. If they do not finish, the coordinator exits 4 and does not claim compensation.
+- It admits fresh documents only: no points, and an empty task checkpoint. The document's
+  chunk/token/duration counters are checked by Gate D, which owns the document table.
+- Reruns wait for Gate D fencing.
+
+- Anchors: `internal/ingestion/forkindex/{gateway,state,sql}.go` and `tools/golabforkindex`.
+- Pins: `internal/ingestion/forkindex/*_test.go`. Mutation-checked: dropping the payload scope
+  check, the rollback-delete journal check or the state-name check is each caught, and so is
+  removing ids from the journal on a delete (`TestRollbackDeleteKeepsInFlightUpsertInJournal`).
+

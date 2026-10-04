@@ -1,0 +1,1 @@
+{"body":{"field_name":"content_with_weight","field_schema":{"type":"text","tokenizer":"multilingual","lowercase":true,"on_disk":true}},"method":"PUT","path":"/collections/ragflow_trial-tenant/index","query":"wait=true","status":200}

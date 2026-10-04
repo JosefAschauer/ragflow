@@ -1,0 +1,1 @@
+{"body":{"vectors":{"dense":{"size":2048,"distance":"Cosine"}},"on_disk_payload":true,"sparse_vectors":{"sparse":{"index":{"on_disk":true},"modifier":"idf"},"text_lexical":{"index":{"on_disk":true},"modifier":"idf"}}},"method":"PUT","path":"/collections/ragflow_trial-tenant","query":"","status":200}

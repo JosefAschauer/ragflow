@@ -64,6 +64,12 @@ func (dao *TaskDAO) UpdateProgress(ctx context.Context, db *gorm.DB, id string, 
 	}).Error
 }
 
+// UpdateChunkIDs replaces a task's space-joined chunk_ids checkpoint, as the
+// fork's TaskService.update_chunk_ids does; a missing task is a no-op there too.
+func (dao *TaskDAO) UpdateChunkIDs(ctx context.Context, db *gorm.DB, id string, chunkIDs string) error {
+	return db.WithContext(ctx).Model(&entity.Task{}).Where("id = ?", id).Update("chunk_ids", chunkIDs).Error
+}
+
 // MarkActiveMemoryTaskFailed marks an unfinished memory task's UI projection
 // as failed without overwriting a task that completed or failed concurrently.
 func (dao *TaskDAO) MarkActiveMemoryTaskFailed(ctx context.Context, db *gorm.DB, id, progressMsg string) (bool, error) {

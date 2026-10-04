@@ -1,0 +1,21 @@
+2026-10-04T07:21:40Z reset ragflow_trial-tenant {"result":true,"status":"ok","time":0.023656688}
+2026-10-04T07:21:40Z prepared /tmp/ragflow-go-index-trial chunks 6 collection ragflow_trial-tenant
+2026-10-04T07:21:40Z 2026/10/04 07:21:40 created system_settings and task tables
+2026-10-04T07:21:43Z 2026/10/04 07:21:41 fork-index gateway for trial-kb/docling_outline on :18090
+2026-10-04T07:22:31Z index rc 0 elapsed 47.9s stderr 
+2026-10-04T07:22:31Z {'token_count': 24, 'vector_size': 2048, 'chunk_count': 6, 'accounting': {'token_count': 24, 'chunk_count': 6, 'duration': 0}} events [{'texts': 1, 'outcome': 'ok'}, {'texts': 6, 'outcome': 'ok'}] executed [{'program': '/sbin/ldconfig', 'count': 2}, {'program': 'fc-list', 'count': 2}, {'program': 'uname', 'count': 1}]
+2026-10-04T07:22:31Z readback rc 0 vectors {"dense": {"size": 2048, "distance": "Cosine"}} sparse {"sparse": {"index": {"on_disk": true}, "modifier": "idf"}, "text_lexical": {"index": {"on_disk": true}, "modifier": "idf"}} | payload_schema [('content_with_weight', 'text'), ('text_lexical_generation_kwd', 'keyword')] | points_count 6 | scrolled 6 
+2026-10-04T07:22:31Z state "complete"	1 task_chunk_ids_null 0
+2026-10-04T07:22:32Z gateway SIGUSR2 exit 3 2026/10/04 07:21:41 fork-index gateway for trial-kb/docling_outline on :18090
+2026/10/04 07:22:32 compensated
+2026-10-04T07:22:32Z readback rc 0 vectors {"dense": {"size": 2048, "distance": "Cosine"}} sparse {"sparse": {"index": {"on_disk": true}, "modifier": "idf"}, "text_lexical": {"index": {"on_disk": true}, "modifier": "idf"}} | payload_schema [('content_with_weight', 'text'), ('text_lexical_generation_kwd', 'keyword')] | points_count 0 | scrolled 0 
+2026-10-04T07:22:33Z state "complete"	1 task_chunk_ids_null 1
+2026-10-04T07:22:33Z prepared /tmp/ragflow-go-index-trial chunks 6 collection ragflow_trial-tenant
+2026-10-04T07:22:33Z 2026/10/04 07:22:33 created system_settings and task tables
+2026-10-04T07:22:35Z 2026/10/04 07:22:33 fork-index gateway for trial-kb/docling_outline on :18090
+2026-10-04T07:23:18Z index rc 0 elapsed 43.2s stderr 
+2026-10-04T07:23:18Z {'token_count': 24, 'vector_size': 2048, 'chunk_count': 6, 'accounting': {'token_count': 24, 'chunk_count': 6, 'duration': 0}} events [{'texts': 1, 'outcome': 'ok'}, {'texts': 6, 'outcome': 'ok'}] executed [{'program': '/sbin/ldconfig', 'count': 2}, {'program': 'fc-list', 'count': 2}, {'program': 'uname', 'count': 1}]
+2026-10-04T07:23:19Z readback rc 0 vectors {"dense": {"size": 2048, "distance": "Cosine"}} sparse {"sparse": {"index": {"on_disk": true}, "modifier": "idf"}, "text_lexical": {"index": {"on_disk": true}, "modifier": "idf"}} | payload_schema [('content_with_weight', 'text'), ('text_lexical_generation_kwd', 'keyword')] | points_count 6 | scrolled 6 
+2026-10-04T07:23:19Z state "complete"	1 task_chunk_ids_null 0
+2026-10-04T07:23:19Z gateway SIGTERM exit 0 2026/10/04 07:22:33 fork-index gateway for trial-kb/docling_outline on :18090
+2026/10/04 07:23:19 upserted 6 points
