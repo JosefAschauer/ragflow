@@ -583,6 +583,12 @@ rows are gone, so no delivery starts between the purge and the row deletion.
   of being refused by them. Only the enclosing guard releases.
 - Delete-only ingestion clears the parse results before it resets progress, so a refused clear
   leaves the document as it was.
+- Guards purge with `forkrun.Purgers` (the configured engine and storage; tests replace it, like
+  `RunLocks`). `GuardDocumentsByID` resolves documents in batches of 1000 ids.
+- Two upstream contracts limit what a refusal can report:
+  - `convertFiles` (file-to-dataset link, replace mode) runs fire-and-forget and skips a document
+    whose removal fails, so a refused fork document stays linked and nobody is told.
+  - Multi-file `DeleteFiles` is not atomic: files before a refused one are already deleted.
 - A purge that fails partway (engine or storage error, not a lease) leaves earlier documents
   purged. The caller fails, and a retry converges. In `UpdateDatasetDocument` such a failure
   comes after `parser_config` was saved and before the parser reset; retrying the request
@@ -636,6 +642,8 @@ Open deviations, recorded rather than fixed:
   - `TestGuardTakesEveryLeaseOrNone` (keeping leases after a refusal is caught);
   - `TestNestedGuardReusesTheEnclosingLeases` (dropping the reuse is caught);
   - `TestFileDeleteRefusesALiveForkRunBeforeTheSourceGoes` (file delete without the guard is
+    caught);
+  - `TestFileAndFolderDeleteRemoveForkDocumentsUnderOneGuard` (dropping either `WithGuard` is
     caught);
   - `TestForkRunLeaseRefusesDocumentRemovalFirst` and `TestDeleteDatasetRefusesALiveForkRunFirst`
     (the old purge-after-removal orders are caught);

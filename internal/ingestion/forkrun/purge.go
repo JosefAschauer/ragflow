@@ -143,16 +143,30 @@ func GuardForkDocuments(ctx context.Context, tenantID, kbID string, docIDs ...st
 		// under them; the enclosing guard releases them.
 		return &Guard{ctx: outer.ctx, purger: outer.purger, targets: targets}, nil
 	}
+	// The leases come first, so a live run is what the caller reports.
+	return holdConfiguredGuard(ctx, targets)
+}
+
+// Purgers returns the purger guards use: the configured engine and storage.
+// Tests replace it.
+var Purgers = func() (Purger, error) {
 	docEngine := engine.Get()
 	objects := storage.GetStorageFactory().GetStorage()
-	// The leases come first, so a live run is what the caller reports.
-	guard, err := HoldGuard(ctx, EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects}, targets)
+	if docEngine == nil || objects == nil {
+		return nil, errors.New("fork documents: engine and storage are required")
+	}
+	return EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects}, nil
+}
+
+// holdConfiguredGuard takes the targets' leases, then the configured purger.
+func holdConfiguredGuard(ctx context.Context, targets []Target) (*Guard, error) {
+	guard, err := HoldGuard(ctx, nil, targets)
 	if err != nil {
 		return nil, err
 	}
-	if docEngine == nil || objects == nil {
+	if guard.purger, err = Purgers(); err != nil {
 		guard.Release()
-		return nil, fmt.Errorf("fork documents of dataset %s: engine and storage are required", kbID)
+		return nil, err
 	}
 	return guard, nil
 }
@@ -228,28 +242,22 @@ func GuardDocumentsByID(ctx context.Context, docIDs []string) (*Guard, error) {
 		return &Guard{}, nil
 	}
 	var targets []Target
-	err := dao.DB.WithContext(ctx).Raw(`SELECT d.id AS doc_id, d.kb_id AS kb_id, kb.tenant_id AS tenant_id
-		FROM document d
-		JOIN knowledgebase kb ON kb.id = d.kb_id
-		JOIN fork_dataset_profile p ON p.kb_id = d.kb_id
-		WHERE d.id IN ?`, docIDs).Scan(&targets).Error
-	if err != nil {
-		return nil, fmt.Errorf("fork documents: %w", err)
+	for start := 0; start < len(docIDs); start += 1000 {
+		var batch []Target
+		err := dao.DB.WithContext(ctx).Raw(`SELECT d.id AS doc_id, d.kb_id AS kb_id, kb.tenant_id AS tenant_id
+			FROM document d
+			JOIN knowledgebase kb ON kb.id = d.kb_id
+			JOIN fork_dataset_profile p ON p.kb_id = d.kb_id
+			WHERE d.id IN ?`, docIDs[start:min(start+1000, len(docIDs))]).Scan(&batch).Error
+		if err != nil {
+			return nil, fmt.Errorf("fork documents: %w", err)
+		}
+		targets = append(targets, batch...)
 	}
 	if len(targets) == 0 {
 		return &Guard{}, nil
 	}
-	docEngine := engine.Get()
-	objects := storage.GetStorageFactory().GetStorage()
-	guard, err := HoldGuard(ctx, EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects}, targets)
-	if err != nil {
-		return nil, err
-	}
-	if docEngine == nil || objects == nil {
-		guard.Release()
-		return nil, errors.New("fork documents: engine and storage are required")
-	}
-	return guard, nil
+	return holdConfiguredGuard(ctx, targets)
 }
 
 // Purge removes every target's fork output under the guard's leases.

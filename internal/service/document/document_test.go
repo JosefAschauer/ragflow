@@ -4511,3 +4511,113 @@ func TestFileDeleteRefusesALiveForkRunBeforeTheSourceGoes(t *testing.T) {
 		t.Fatalf("document removed under a live fork run: %v", err)
 	}
 }
+
+// exclusiveRunLocks hands out run-lease locks that exclude each other per
+// document, as Kvrocks does.
+type exclusiveRunLocks struct {
+	mu   sync.Mutex
+	held map[string]string
+	n    int
+}
+
+type exclusiveRunLock struct {
+	locks      *exclusiveRunLocks
+	doc, owner string
+}
+
+func (l exclusiveRunLock) AcquireWithin(context.Context) (bool, error) {
+	l.locks.mu.Lock()
+	defer l.locks.mu.Unlock()
+	if _, busy := l.locks.held[l.doc]; busy {
+		return false, nil
+	}
+	l.locks.held[l.doc] = l.owner
+	return true, nil
+}
+func (l exclusiveRunLock) Renew(context.Context) bool { return true }
+func (l exclusiveRunLock) Release(context.Context) bool {
+	l.locks.mu.Lock()
+	defer l.locks.mu.Unlock()
+	if l.locks.held[l.doc] == l.owner {
+		delete(l.locks.held, l.doc)
+	}
+	return true
+}
+
+type recordingForkPurger struct{ docs []string }
+
+func (p *recordingForkPurger) PurgeDocument(_ context.Context, _, _, docID string) error {
+	p.docs = append(p.docs, docID)
+	return nil
+}
+
+// TestFileAndFolderDeleteRemoveForkDocumentsUnderOneGuard pins L24's nested
+// guard at file and folder delete: the document removal reuses the enclosing
+// leases (exclusive locks would refuse a second holder), the fork output is
+// purged, and every lease is released afterwards.
+func TestFileAndFolderDeleteRemoveForkDocumentsUnderOneGuard(t *testing.T) {
+	for _, viaFolder := range []bool{false, true} {
+		t.Run(fmt.Sprintf("folder=%v", viaFolder), func(t *testing.T) {
+			db := setupServiceTestDB(t)
+			pushServiceDB(t, db)
+			ctx := t.Context()
+			insertTestKB(t, "kb-1", "tenant-1", 1, 30, 10)
+			insertTestDoc(t, "doc-1", "kb-1", 30, 10)
+			if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			loc := "doc.pdf"
+			parent, target := "kb-1", "file-1"
+			if viaFolder {
+				parent, target = "folder-1", "folder-1"
+				for _, f := range []*entity.File{
+					{ID: "folder-1", ParentID: "root", TenantID: "tenant-1", CreatedBy: "user-1", Name: "folder", Type: "folder"},
+					{ID: "folder-2", ParentID: "folder-1", TenantID: "tenant-1", CreatedBy: "user-1", Name: "nested", Type: "folder"},
+				} {
+					if err := db.Create(f).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+				parent = "folder-2"
+			}
+			if err := db.Create(&entity.File{ID: "file-1", ParentID: parent, TenantID: "tenant-1", CreatedBy: "user-1",
+				Name: "test.pdf", Location: &loc, Type: "pdf"}).Error; err != nil {
+				t.Fatal(err)
+			}
+			insertTestFile2Document(t, "f2d-1", "file-1", "doc-1")
+			store := newFakeUploadStorage()
+			if err := store.Put(ctx, parent, loc, []byte("document")); err != nil {
+				t.Fatal(err)
+			}
+			factory := storage.GetStorageFactory()
+			originalStorage := factory.GetStorage()
+			factory.SetStorage(store)
+			t.Cleanup(func() { factory.SetStorage(originalStorage) })
+			locks := &exclusiveRunLocks{held: map[string]string{}}
+			purger := &recordingForkPurger{}
+			previousLocks, previousPurgers := forkrun.RunLocks, forkrun.Purgers
+			forkrun.RunLocks = func(docID, _ string) (forkrun.Lock, error) {
+				locks.mu.Lock()
+				defer locks.mu.Unlock()
+				locks.n++
+				return exclusiveRunLock{locks: locks, doc: docID, owner: fmt.Sprint(locks.n)}, nil
+			}
+			forkrun.Purgers = func() (forkrun.Purger, error) { return purger, nil }
+			t.Cleanup(func() { forkrun.RunLocks, forkrun.Purgers = previousLocks, previousPurgers })
+
+			fileSvc := file.NewFileService(
+				func(_ context.Context, _ *dao.FileDAO, _ *entity.File, _ string) bool { return true },
+				testDocumentService(t),
+			)
+			if success, msg := fileSvc.DeleteFiles(ctx, "tenant-1", []string{target}); !success {
+				t.Fatalf("DeleteFiles: %s", msg)
+			}
+			if _, err := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1"); err == nil {
+				t.Fatal("the fork document was not removed")
+			}
+			if fmt.Sprint(purger.docs) != "[doc-1]" || len(locks.held) != 0 {
+				t.Fatalf("purged %v, leases left %v; want doc-1 purged once and no lease left", purger.docs, locks.held)
+			}
+		})
+	}
+}
