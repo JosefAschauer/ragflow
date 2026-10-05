@@ -31,6 +31,7 @@ import (
 	"ragflow/internal/engine"
 	kvrocks "ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	taskpkg "ragflow/internal/ingestion/task"
@@ -139,6 +140,12 @@ type Ingestor struct {
 	// DB fallback when Redis is unavailable. Tests may override this to
 	// simulate cancel without Redis.
 	cancelCheck func(ctx context.Context, taskID string) bool
+
+	// fork is the fork-profile document runner, built once on first use
+	// (fork_document.go); tests may set it directly.
+	forkOnce sync.Once
+	fork     *forkrun.Runner
+	forkErr  error
 }
 
 type worker struct {
@@ -1174,6 +1181,14 @@ func (e *Ingestor) defaultRunDocumentTask(ctx context.Context, ingestionTask *en
 	docTaskCtx, err := taskpkg.LoadFromIngestionTask(ctx, ingestionTask)
 	if err != nil {
 		return fmt.Errorf("load task context for %s: %w", ingestionTask.ID, err)
+	}
+
+	// Fork-profile datasets run the fork's own parse path (rebase invariant
+	// L19); they never fall back to the canvas pipeline.
+	if profile, err := forkProfileOf(ctx, docTaskCtx.KB.ID); err != nil {
+		return fmt.Errorf("load fork profile for %s: %w", docTaskCtx.KB.ID, err)
+	} else if profile != nil {
+		return e.runForkDocument(ctx, ingestionTask, docTaskCtx)
 	}
 
 	pipelineID := strings.TrimSpace(docTaskCtx.PipelineID)

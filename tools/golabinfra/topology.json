@@ -187,7 +187,7 @@
       ],
       "entrypoint": null,
       "environment": {
-        "MYSQL_DATABASE": "ragflow_go_lab",
+        "MYSQL_DATABASE": "ragflow_go",
         "MYSQL_PASSWORD_FILE": "/run/secrets/mysql-password",
         "MYSQL_ROOT_PASSWORD_FILE": "/run/secrets/mysql-root-password",
         "MYSQL_USER": "golab"

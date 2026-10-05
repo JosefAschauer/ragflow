@@ -1,0 +1,348 @@
+"""Plan mode (fork-plan.v1): the fork's own parse-task split and an admission verdict.
+
+Runs the vendored fork's queue_tasks (api/db/services/task_service.py:578-732)
+unchanged. Its side effects are replaced by recording adapters bound on the
+task_service module's globals; every other call stays denied. The task rows
+queue_tasks inserts are the plan. Nothing here contacts a database, Redis,
+object storage, a document store or the network.
+"""
+import copy
+import json
+import re
+from types import SimpleNamespace
+
+from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
+                       _constant, _pairs, fields, finite_tree, identifier, read_source, requests_model_capability)
+
+SCHEMA = "fork-plan.v1"
+PROFILE = "fork-python-v1"
+REQUEST_FIELDS = ("schema", "request_id", "profile", "scope", "source", "doc", "kb_parser_config",
+                  "chunking_config", "composite_models")
+DOC_FIELDS = ("id", "kb_id", "name", "type", "parser_id", "parser_config", "size", "location")
+# DocumentService.get_chunking_config (document_service.py:1296-1318).
+CHUNKING_FIELDS = ("id", "kb_id", "parser_id", "parser_config", "size", "content_hash", "language", "embd_id",
+                   "tenant_id", "img2txt_id", "asr_id", "llm_id")
+# The storage address queue_tasks receives; only the plan's own source resolves.
+SOURCE_BUCKET = "plan-source"
+# DocumentService.run queues every parse at priority 0 (document_service.py:1998).
+PRIORITY = 0
+MAX_RANGES = 100000
+_LABEL = re.compile(r"[^\x00-\x1f\x7f]{1,128}")
+
+
+def read_plan_request(blob):
+    if len(blob) > MAX_INPUT:
+        raise BoundaryError("input_limit")
+    try:
+        request = json.loads(blob.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_constant)
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise BoundaryError("invalid_json") from error
+    finite_tree(request)
+    fields(request, REQUEST_FIELDS)
+    if request["schema"] != SCHEMA or request["profile"] != PROFILE:
+        raise BoundaryError("schema_profile")
+    identifier(request["request_id"])
+    scope = request["scope"]
+    fields(scope, ("tenant_id", "kb_id", "doc_id", "generation"))
+    for value in scope.values():
+        identifier(value)
+    binary = read_source(request["source"])
+
+    doc = request["doc"]
+    fields(doc, DOC_FIELDS)
+    if doc["id"] != scope["doc_id"] or doc["kb_id"] != scope["kb_id"]:
+        raise BoundaryError("doc_scope")
+    if doc["name"] != request["source"]["name"] or type(doc["size"]) is not int or doc["size"] != len(binary):
+        raise BoundaryError("doc_source")
+    # The fork FileType value string (api/db/__init__.py:40-47); compared, never mapped.
+    if not isinstance(doc["type"], str) or not re.fullmatch(r"[a-z]{1,32}", doc["type"]):
+        raise BoundaryError("doc_type")
+    if not isinstance(doc["parser_id"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", doc["parser_id"]):
+        raise BoundaryError("doc_parser")
+    if not isinstance(doc["parser_config"], dict):
+        raise BoundaryError("doc_config")
+    if not isinstance(doc["location"], str) or len(doc["location"]) > 1024:
+        raise BoundaryError("doc_location")
+    if not isinstance(request["kb_parser_config"], dict):
+        raise BoundaryError("kb_config")
+
+    config = request["chunking_config"]
+    fields(config, CHUNKING_FIELDS)
+    if config["id"] != scope["doc_id"] or config["kb_id"] != scope["kb_id"] or config["tenant_id"] != scope["tenant_id"]:
+        raise BoundaryError("chunking_scope")
+    # Both records come from the same document row; a disagreement is a caller bug.
+    if (config["parser_id"] != doc["parser_id"] or config["parser_config"] != doc["parser_config"]
+            or type(config["size"]) is not int or config["size"] != doc["size"]):
+        raise BoundaryError("chunking_document")
+    # The digest hashes str(value) of every field, so None and "" differ: never coerce.
+    if any(not (value is None or isinstance(value, str)) for key, value in config.items()
+           if key not in ("parser_config", "size")):
+        raise BoundaryError("chunking_config")
+
+    # Go marshals an empty map as null; both mean no composite model ids.
+    if request["composite_models"] is None:
+        request["composite_models"] = {}
+    models = request["composite_models"]
+    if not isinstance(models, dict) or any(
+            len(key) != 32 or not isinstance(value, str) or not 1 <= len(value) <= 256 for key, value in models.items()):
+        raise BoundaryError("composite_models")
+    return request, binary
+
+
+class SourceStorage(Closed):
+    """settings.STORAGE_IMPL: only the plan's own source is readable."""
+
+    def __init__(self, name, binary):
+        self.name = name
+        self.binary = binary
+
+    def get(self, bucket, fnm, **kwargs):
+        if (bucket, fnm) != (SOURCE_BUCKET, self.name):
+            raise SideEffectDenied("object_read")
+        return self.binary
+
+
+class DeniedDocStore(Closed):
+    """settings.docStoreConn: queue_tasks deletes previous chunk ids only when
+    prev_tasks is non-empty (task_service.py:705-710), which get_tasks never returns."""
+
+    def delete(self, *args, **kwargs):
+        raise SideEffectDenied("chunk_delete_denied")
+
+
+class PlanRecorder:
+    """Recording adapters for queue_tasks' side effects."""
+
+    def __init__(self, request, binary, fork):
+        self.request = request
+        self.doc_id = request["scope"]["doc_id"]
+        self.kb_id = request["scope"]["kb_id"]
+        self.fork = fork
+        ts = fork["task_service"]
+        self.pending_key = ts._doc_chunking_pending_key(self.doc_id)
+        self.aborted_key = ts._doc_chunking_aborted_key(self.doc_id)
+        self.inserts = []
+        self.doc_updates = []
+        self.begun = 0
+        self.redis = []
+        self.messages = []
+        self.storage = SourceStorage(request["source"]["name"], binary)
+
+    def _doc(self, doc_id):
+        if doc_id != self.doc_id:
+            raise SideEffectDenied("document_scope")
+
+    # DocumentService (task_service.py:666, 711, 714)
+    def get_chunking_config(self, doc_id):
+        self._doc(doc_id)
+        # queue_tasks deletes raptor/graphrag from parser_config while hashing.
+        return copy.deepcopy(self.request["chunking_config"])
+
+    def update_by_id(self, doc_id, data):
+        self._doc(doc_id)
+        self.doc_updates.append(copy.deepcopy(data))
+        return True
+
+    def begin2parse(self, doc_id, *args, **kwargs):
+        self._doc(doc_id)
+        self.begun += 1
+
+    # TaskService (task_service.py:682)
+    def get_tasks(self, doc_id):
+        self._doc(doc_id)
+        # Reuse is unreachable under the upstream lifecycle: a rerun deletes the
+        # document's task rows before queue_tasks (docs/develop/audits/
+        # go_applier_20261003/fork_lifecycle_map.md section 4.1 step 4), so
+        # prev_tasks is None and no reuse, filter_delete or chunk-id delete runs.
+        # Those calls stay denied.
+        return None
+
+    # KnowledgebaseService (task_service.py:695, reuse vision gate)
+    def get_kb(self, kb_id):
+        if kb_id != self.kb_id:
+            raise SideEffectDenied("kb_scope")
+        return True, SimpleNamespace(id=kb_id, parser_config=copy.deepcopy(self.request["kb_parser_config"]))
+
+    # bulk_insert_into_db (task_service.py:713)
+    def bulk_insert(self, model, data_source, replace_on_conflict=False):
+        if model is not self.fork["task_service"].Task:
+            raise SideEffectDenied("insert_model")
+        rows = copy.deepcopy(list(data_source))
+        if any(row.get("doc_id") != self.doc_id for row in rows):
+            raise SideEffectDenied("document_scope")
+        self.inserts.append(rows)
+
+    # get_composite_model_name_by_id (task_service.py:624-632)
+    def composite_name(self, model_id):
+        try:
+            return self.request["composite_models"][model_id]
+        except KeyError:
+            raise LookupError(model_id) from None
+
+    # REDIS_CONN: seed/abort counters (task_service.py:77-112) and queue_product (:729)
+    def redis_delete(self, key):
+        if key not in (self.pending_key, self.aborted_key):
+            raise SideEffectDenied("redis_key")
+        self.redis.append(("delete", key))
+        return 1
+
+    def redis_set(self, key, value, exp=None, **kwargs):
+        if key not in (self.pending_key, self.aborted_key):
+            raise SideEffectDenied("redis_key")
+        self.redis.append(("set", key, value))
+        return True
+
+    def queue_product(self, queue, message):
+        self.messages.append((queue, copy.deepcopy(message)))
+        return True
+
+    def install(self):
+        ts = self.fork["task_service"]
+        settings = self.fork["settings"]
+        if ts.settings is not settings:
+            raise BoundaryError("executor_origin")
+        settings.STORAGE_IMPL = self.storage
+        settings.docStoreConn = DeniedDocStore()
+
+        class Documents(Closed):
+            get_chunking_config = staticmethod(self.get_chunking_config)
+            update_by_id = staticmethod(self.update_by_id)
+            begin2parse = staticmethod(self.begin2parse)
+
+        class Tasks(Closed):
+            get_tasks = staticmethod(self.get_tasks)
+
+        class Knowledgebases(Closed):
+            get_by_id = staticmethod(self.get_kb)
+
+        class Redis(Closed):
+            delete = staticmethod(self.redis_delete)
+            set = staticmethod(self.redis_set)
+            queue_product = staticmethod(self.queue_product)
+
+        ts.DocumentService = Documents()
+        ts.TaskService = Tasks()
+        ts.KnowledgebaseService = Knowledgebases()
+        ts.REDIS_CONN = Redis()
+        ts.bulk_insert_into_db = self.bulk_insert
+        ts.get_composite_model_name_by_id = self.composite_name
+
+    def ranges(self):
+        """The inserted task rows in queue_tasks order, checked against what it queued."""
+        if len(self.inserts) != 1 or self.doc_updates != [{"chunk_num": 0}] or self.begun != 1:
+            raise BoundaryError("plan_record")
+        rows = self.inserts[0]
+        if len(rows) > MAX_RANGES:
+            raise BoundaryError("range_limit")
+        # No reuse: every row is unfinished, seeded and queued once, in order.
+        if [m["id"] for _, m in self.messages] != [r["id"] for r in rows]:
+            raise BoundaryError("plan_record")
+        seeded = [("delete", self.aborted_key), ("set", self.pending_key, str(len(rows)))] if rows else []
+        if self.redis != seeded:
+            raise BoundaryError("plan_record")
+        ranges = []
+        for row in rows:
+            start, end, digest = row.get("from_page"), row.get("to_page"), row.get("digest")
+            if (type(start) is not int or type(end) is not int or start < 0 or end <= start
+                    or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{16}", digest)):
+                raise BoundaryError("plan_range")
+            ranges.append({"from_page": start, "to_page": end, "digest": digest})
+        return ranges
+
+    def queue_suffix(self):
+        # task_service.py:664, the same expression; reported even when nothing
+        # was queued. Queued messages must agree with it.
+        suffix = "common" if self.request["doc"]["parser_id"] != "resume" else "resume"
+        expected = self.fork["settings"].get_svr_queue_name(PRIORITY, suffix)
+        if any(queue != expected for queue, _ in self.messages):
+            raise BoundaryError("queue_name")
+        return suffix
+
+
+def _label(value):
+    return value if isinstance(value, str) and _LABEL.fullmatch(value) and value.strip() == value else "invalid"
+
+
+def admission(request, fork):
+    """Stages this document needs that the lab does not run yet, in a fixed order.
+
+    Each predicate is the fork's own function or its exact inline expression.
+    """
+    doc = copy.deepcopy(request["doc"])
+    pc = doc["parser_config"]
+    kb = copy.deepcopy(request["kb_parser_config"])
+    refused = []
+
+    # Observed pair (canonical.py read_request): naive/general PDF with a local layout parser.
+    layout = pc.get("layout_recognize", "DeepDOC")
+    pdf = doc["type"] == fork["task_service"].FileType.PDF.value and doc["name"].lower().endswith(".pdf")
+    if not (doc["parser_id"] in {"naive", "general"} and isinstance(layout, str)
+            and layout in LOCAL_LAYOUT_PARSERS and pdf):
+        refused.append(f"parser:{doc['parser_id']}/{_label(layout)}")
+
+    # rag/utils/vision_rag.py:128; the worker's vision path resolves the same enable
+    # (task_handler.py:786, 1032 via task_executor._effective_vision_parser_config).
+    if fork["vision_rag"].is_vision_enabled_for_doc(pc, kb):
+        refused.append("vision")
+
+    # task_service.py:635 (one task for the whole document) and task_handler.py:1001 (TOC build).
+    if pc.get("toc_extraction", False):
+        refused.append("toc")
+
+    # chunk_post_processor.py:1254-1255: inline RAPTOR runs only on parser_config.raptor.do_raptor.
+    # use_raptor is not a parse-time gate. A non-dict truthy value would raise there: fail closed.
+    raptor = (pc or {}).get("raptor") or {}
+    if not isinstance(raptor, dict) or raptor.get("do_raptor"):
+        refused.append("raptor")
+
+    # chunk_post_processor.py:1127-1128 (run_document_structure_compile): work exists when the
+    # template groups resolve to templates (chunk_post_processor.py:477-489). Resolution needs
+    # the database; any configured group id is refused.
+    if fork["chunk_post_processor"]._parser_config_compilation_template_group_ids(pc):
+        refused.append("structure_compile")
+
+    # document_service.py:1702 (settle-time per-document enrichment task).
+    if fork["vision_rag"].is_artifact_enrichment_enabled_for_doc(pc, kb):
+        refused.append("artifact_enrichment")
+
+    # document_service.py:1654 (settle-time visual-graph build).
+    if (kb or {}).get("visual_graph_enabled") or False:
+        refused.append("visual_graph")
+
+    # chunk_service.py:199-215, through canonical mode's stricter shared check.
+    if requests_model_capability(pc, kb):
+        refused.append("llm_extras")
+
+    # The effective chunker config (chunk_builder.py:91-99): table merge, OCR merge, then
+    # dataset Element grouping, which clears the child delimiter for PDFs. A non-empty
+    # effective children_delimiter makes naive.py:1166 emit mom rows
+    # (rag/nlp/__init__.py:1003-1009); same test as artifact_enrichment.py:104.
+    task = {"parser_id": doc["parser_id"], "parser_config": pc, "kb_parser_config": kb, "name": doc["name"]}
+    effective = fork["table_es_metadata"].merge_table_parser_config_from_kb(task)
+    effective = fork["ocr_config"].merge_ocr_parser_config_from_kb(task, parser_config=effective)
+    effective = fork["element_grouping"].grouping_effective_parser_config(effective, kb, doc["name"])
+    if str(effective.get("children_delimiter") or "") != "":
+        refused.append("parent_chunks")
+    return refused
+
+
+def plan(request, binary):
+    """Run the fork's queue_tasks once and return its split and the admission verdict."""
+    from canonical_bootstrap import load_plan_modules
+    fork = load_plan_modules()
+    recorder = PlanRecorder(request, binary, fork)
+    recorder.install()
+    fork["task_service"].queue_tasks(copy.deepcopy(request["doc"]), SOURCE_BUCKET, request["source"]["name"], PRIORITY)
+    return {"ranges": recorder.ranges(), "refused": admission(request, fork), "queue_suffix": recorder.queue_suffix()}
+
+
+def serialize_plan_result(request, outcome):
+    result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
+    result.update(ranges=outcome["ranges"], refused=outcome["refused"], queue_suffix=outcome["queue_suffix"])
+    if result["queue_suffix"] not in ("common", "resume") or len(set(result["refused"])) != len(result["refused"]):
+        raise BoundaryError("plan_result")
+    finite_tree(result)
+    encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    if len(encoded) > MAX_OUTPUT:
+        raise BoundaryError("output_limit")
+    return encoded + b"\n"

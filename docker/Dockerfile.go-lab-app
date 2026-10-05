@@ -1,0 +1,18 @@
+# Lab application image: the Go server's runtime resources on the fork sidecar's
+# base image, so the ingestor can run the sidecar as a local child process
+# (operator decision 2026-10-04, rebase invariant L22). The server binary and the
+# sidecar's Python runtime are bind-mounted read-only by docker/compose.go-app.yml.
+# Build with an empty context and --pull=false; both base images are local.
+FROM ragflow-go-lab-builder:local AS resources
+
+# The image every sidecar trial ran on (Ubuntu 24.04, glibc 2.39 like the
+# builder). BuildKit cannot name a local image by id: build only after
+# `docker image inspect -f '{{.Id}}' ragflow-test-local:v0.27.1-ocr` prints
+# sha256:765e899aad6a0a7af7eab5afe25a2eaaf7539ef9064a7c7db1619fb9dd856ed9.
+FROM ragflow-test-local:v0.27.1-ocr
+COPY --from=resources /opt/ragflow-deepdoc-models /ragflow-go/rag/res/deepdoc
+COPY --from=resources /opt/ragflow_deps/cl100k_base.tiktoken /ragflow-go/ragflow_deps/cl100k_base.tiktoken
+COPY --from=resources /usr/share/infinity/resource /usr/share/infinity/resource
+WORKDIR /ragflow-go
+ENV MODEL_DIR=/ragflow-go/rag/res/deepdoc DEEPDOC_MODEL_DIR=/ragflow-go/rag/res/deepdoc
+ENTRYPOINT ["/ragflow-go/bin/ragflow_server"]

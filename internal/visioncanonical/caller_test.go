@@ -224,3 +224,21 @@ func TestCallTrustedConfig(t *testing.T) {
 		t.Fatal("unsafe start error")
 	}
 }
+
+// TestProcessFailureReportsOnlyABoundaryCode pins that a failed processor's
+// error carries its boundary code and nothing else of its output.
+func TestProcessFailureReportsOnlyABoundaryCode(t *testing.T) {
+	for stderr, want := range map[string]string{
+		"noise\ncanonical: unsupported_parser\n":              "unsupported_parser",
+		"canonical: SECRET leaked\n":                          "",
+		"canonical: runtime_failure:OSError:docling.utils\n":  "runtime_failure:OSError:docling.utils",
+		"canonical: missing_dependency:zai\n":                 "missing_dependency:zai",
+		"canonical: runtime_failure:OSError:mod with space\n": "",
+		"Traceback ... source.pdf\n":                          "",
+		"":                                                    "",
+	} {
+		if got := lastLine([]byte(stderr)); got != want {
+			t.Errorf("lastLine(%q) = %q, want %q", stderr, got, want)
+		}
+	}
+}

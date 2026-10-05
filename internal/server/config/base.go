@@ -22,6 +22,7 @@ type Config struct {
 	general        GeneralConfig
 	database       DatabaseConfig
 	docEngine      DocEngineConfig
+	forkSidecar    ForkSidecarConfig
 	storageEngine  StorageConfig
 	cacheEngine    CacheEngineConfig
 	queueEngine    QueueEngineConfig

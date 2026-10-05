@@ -148,6 +148,7 @@ func (c *Config) ParseDocEngineConfig(v *viper.Viper) error {
 	c.parseOceanBaseConfig(v, "seekdb", &c.docEngine.SeekDB)
 	c.parseSereneDBConfig(v)
 	c.parseQdrantConfig(v)
+	c.parseForkSidecarConfig(v)
 	return nil
 }
 

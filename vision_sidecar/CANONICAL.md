@@ -64,7 +64,6 @@ unchanged.
   `doc_id`, `generation`) and the original `task`.
 - `chunks`: the Go-validated canonical rows. Rows carrying `mom`/`mom_with_weight` are rejected.
 - `collection`: must be `ragflow_<tenant_id>`.
-- `doc_status`: `"0"` or `"1"`, as Go read it.
 - `model_config`:
   - required: `llm_factory`, `llm_name`, `model_type`, `api_base` (plain `http` host) and
     `max_tokens`;
@@ -82,18 +81,22 @@ unchanged.
 - `SqlMigrationStateStore`'s four `_database_*` seams call the gateway's `/state` endpoint.
 - `TaskService.update_chunk_ids` calls `/task/chunk_ids`, and the rollback image delete calls
   `/objects/delete`.
-- `DocumentService.get_by_id` returns the Go-supplied status.
+- `DocumentService.get_by_id` asks the gateway's `/document/status` when the fork's insert reads
+  it; Go answers with the document's live status and validates the inserts against that value.
 - Model construction runs the body of `model_instance` without its `@DB.connection_context()`
   wrapper; the Langfuse lookup is None.
 - Every other SQL, Redis or storage call stays denied.
 - The audit hook admits name resolution and connections only for the gateway and model
   host:ports and the IPs they resolve to.
-- Budget: 900 s CPU and 1200 s wall clock.
+- Budget: the fork's own task bound, 3 hours wall clock (`task_handler.py:211`); CPU time is
+  never tighter than the wall clock on every core. Canonical mode uses the fork's `build_chunks`
+  bound, 80 minutes.
 
 **Result.**
 - `token_count`, `vector_size` and `chunk_count`;
 - `accounting` (`token_count`, `chunk_count = len(set(ids))`, `duration: 0`), which the fork
-  applies in its handler tail. Go applies it additively;
+  applies in its handler tail. Go sums the ranges' accounting and applies it as the document's
+  absolute counts through `ApplyDocCounts` (rebase invariants L16, L19);
 - `embedding_events`, recording each encode call;
 - `executed`.
 
@@ -101,3 +104,74 @@ The fork's model-sparse vector stays empty on this live path, and `text_lexical`
 `_make_point`. Zero chunks means no embedding and no insert, as in the fork. The fork's
 create-before-chunking order and its `encode(["ok"])` vector-size probe are a known difference:
 the collection is created after embedding, with the observed vector size.
+
+## Plan mode `fork-plan.v1` (2026-10-05)
+
+Same entrypoint; the request's `schema` selects the mode. Plan mode runs the fork's own
+`queue_tasks` (`api/db/services/task_service.py:578-732`) unchanged, so Go learns the fork's
+exact parse-task split for a document, plus an admission verdict. It parses nothing.
+
+**Request** (all fields required, strict; duplicate JSON keys reject).
+- Identity and scope: `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`,
+  `doc_id`, `generation`).
+- `source`: validated exactly as in canonical mode.
+- `doc`: the fork `doc` dict `queue_tasks` receives: `id`, `kb_id`, `name` (equals the source
+  name), `type` (the fork `FileType` value string), `parser_id`, `parser_config`, `size` (the
+  source length) and `location`.
+- `kb_parser_config`.
+- `chunking_config`: the dict `DocumentService.get_chunking_config` returns
+  (`document_service.py:1296-1318`): `id`, `kb_id`, `parser_id`, `parser_config`, `size`,
+  `content_hash`, `language`, `embd_id`, `tenant_id`, `img2txt_id`, `asr_id`, `llm_id`. Scalars
+  are strings or `null` and are never coerced. `id`, `kb_id` and `tenant_id` must match the scope.
+  `parser_id`, `parser_config` and `size` must match `doc`.
+- `composite_models`: maps a 32-character `layout_recognize` id to its composite model name.
+  A missing id raises `LookupError`, as in the fork. `null` means empty.
+
+**Adapters.** They are bound on the `task_service` module globals, and every other call stays
+denied. There is no network: the audit hook admits no endpoint.
+- `settings.STORAGE_IMPL.get` returns the source bytes for the plan's own address.
+- `DocumentService.get_chunking_config` returns a deep copy of the Go value, because
+  `queue_tasks` deletes `raptor`/`graphrag` while hashing.
+- `update_by_id` and `begin2parse` are captured.
+- `bulk_insert_into_db(Task, …)` is captured; its rows are the plan.
+- `REDIS_CONN` `delete`/`set` run the fork's own seed/abort counter code on the document's two
+  counter keys only, and `queue_product` is captured.
+- `TaskService.get_tasks` returns `None`. Reuse is unreachable under the upstream lifecycle: a
+  rerun deletes task rows first (`fork_lifecycle_map.md` 4.1 step 4). The reuse branch's
+  `filter_delete` and `docStoreConn.delete` stay denied.
+- `KnowledgebaseService.get_by_id` returns the KB parser config.
+- Before a result is produced, the recording is checked:
+  - one insert;
+  - `chunk_num: 0`;
+  - one `begin2parse`;
+  - one queued message per row, in order, on the expected queue;
+  - a counter seeded with the row count.
+- Budget: 150 s wall clock; CPU time is never tighter than the wall clock on every core.
+
+**Result.**
+- `schema`, `request_id`, `scope` and `profile`.
+- `ranges`: `[{from_page, to_page, digest}]` in `queue_tasks` order. `digest` is the 16-hex
+  xxh64 the fork computed. Zero ranges is valid (a 0-page or unreadable PDF, an empty table).
+- `refused`: the stages below, in a fixed order.
+- `queue_suffix`: `"common"` or `"resume"` (the fork expression at `task_service.py:664`),
+  present even with zero ranges.
+
+**Digests are informational.** The fork hashes `str(value)` of every chunking-config field, so a
+digest depends on the `parser_config` key order and number spelling (`1` against `1.0`) as Go
+decodes them from MySQL JSON. It also depends on `null` against `""`. Reuse is unreachable, so
+no decision reads a digest.
+
+**Admission** (`refused`). Each entry is a stable string that Go records in the FAILED reason.
+Each check is the fork's own predicate or its exact inline expression:
+
+| Refusal | Fork predicate |
+|---|---|
+| `parser:<parser_id>/<layout>` | Anything other than the observed pair: `naive`/`general`, `layout_recognize` (default `DeepDOC`) in `DeepDOC`/`Docling`, and a PDF source (`type == FileType.PDF` and a `.pdf` name). |
+| `vision` | `is_vision_enabled_for_doc` (`rag/utils/vision_rag.py:128`). |
+| `toc` | Truthy `toc_extraction`: one task (`task_service.py:635`) and the TOC build (`task_handler.py:1001`). |
+| `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1254-1255`). `use_raptor` is not a parse-time gate. |
+| `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
+| `artifact_enrichment` | `is_artifact_enrichment_enabled_for_doc` (`document_service.py:1702`). |
+| `visual_graph` | KB `visual_graph_enabled` (`document_service.py:1654`). |
+| `llm_extras` | Canonical mode's check, a superset of `chunk_service.py:199-215`. |
+| `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |

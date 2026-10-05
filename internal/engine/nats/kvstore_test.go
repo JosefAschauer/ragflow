@@ -398,10 +398,12 @@ func TestNatsKVStoreTTLExpiry(t *testing.T) {
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		_, found, err := store.Get(t.Context(), key)
-		if err != nil {
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("Get during TTL poll: %v", err)
 		}
-		if !found {
+		// A Get that timed out under load is retried within the poll deadline;
+		// only expiry is under test here.
+		if err == nil && !found {
 			return // expired as expected
 		}
 		if time.Now().After(deadline) {

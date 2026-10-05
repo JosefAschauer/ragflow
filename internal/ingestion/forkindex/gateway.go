@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"ragflow/internal/engine/qdrant"
 )
@@ -100,6 +101,16 @@ type Gateway struct {
 	objects   map[[2]string]struct{}
 	stateName string
 
+	// Status, when set, reads the document's status ("1" enabled, "0"
+	// disabled) live. The fork reads it when an insert starts
+	// (_apply_document_availability); the sidecar asks /document/status at
+	// that moment, and inserts are validated against the value it got. Without
+	// it the attempt's DocEnabled is served.
+	Status func(ctx context.Context) (string, error)
+	// docEnabled is the availability the fork stamped rows with: the last
+	// status served to the sidecar.
+	docEnabled atomic.Bool
+
 	// OnForward, when set, receives every forwarded mutation's exact request
 	// and response status (audit evidence), including compensation.
 	OnForward func(method, path, query string, body []byte, status int)
@@ -147,6 +158,7 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	for _, object := range attempt.Objects {
 		g.objects[object] = struct{}{}
 	}
+	g.docEnabled.Store(attempt.DocEnabled)
 	return g, nil
 }
 
@@ -200,6 +212,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveCheckpoint(w, r)
 	case r.URL.Path == "/objects/delete":
 		g.serveObjectDelete(w, r)
+	case r.URL.Path == "/document/status":
+		g.serveDocumentStatus(w, r)
 	default:
 		refuse(w, http.StatusNotFound, "unknown endpoint")
 	}
@@ -464,7 +478,7 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 // _make_point's setdefault: a disabled document's ordinary rows become 0,
 // compiled rows and enabled documents keep the row's own value, default 1.
 func (g *Gateway) expectedAvailability(chunk Chunk) string {
-	if !g.attempt.DocEnabled && !chunk.Compiled {
+	if !g.docEnabled.Load() && !chunk.Compiled {
 		return "0"
 	}
 	if chunk.AvailableInt != "" {

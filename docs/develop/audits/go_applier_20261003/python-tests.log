@@ -4,10 +4,11 @@ rootdir: /home/jo/rf/ragflow_go
 configfile: pyproject.toml
 plugins: asyncio-1.3.0, rerunfailures-16.3, cov-7.1.0, hypothesis-6.152.9
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 43 items
+collected 59 items
 
-vision_sidecar/test_canonical_index.py ......                            [ 13%]
-vision_sidecar/test_canonical.py ............................            [ 79%]
+vision_sidecar/test_canonical_plan.py ......ssssssssss                   [ 27%]
+vision_sidecar/test_canonical_index.py ......                            [ 37%]
+vision_sidecar/test_canonical.py ............................            [ 84%]
 vision_sidecar/test_vendor.py .........                                  [100%]
 
-============================== 43 passed in 9.50s ==============================
+======================== 49 passed, 10 skipped in 9.40s ========================

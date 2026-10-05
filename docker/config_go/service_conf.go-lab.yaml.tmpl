@@ -1,5 +1,5 @@
 # Rendered by golabinfra into a private 0600 file; Go does not expand templates.
-# Staged only: qdrant config/engine registration and ownership gates remain open.
+# Qdrant is the registered doc engine (L17); fork-profile datasets run the fork sidecar (L19-L22).
 general:
   mode: release
   database: mysql
@@ -19,7 +19,7 @@ admin:
 mysql:
   host: mysql-go
   port: 3306
-  name: ragflow_go_lab
+  name: ragflow_go
   user: golab
   password: '{{.MySQLPassword}}'
   max_connections: 50
@@ -30,7 +30,7 @@ minio:
   host: minio-go:9000
   user: '{{.MinioUser}}'
   password: '{{.MinioPassword}}'
-  bucket: ragflow-go-lab
+  bucket: ragflow-go
   prefix_path: ''
   secure: false
   verify: true
@@ -49,7 +49,7 @@ clickhouse:
   port: 9000
   user: golab
   password: '{{.ClickhousePassword}}'
-  database: ragflow_go_lab
+  database: ragflow_go
 otel:
   enable: false
   host: otel-go
@@ -61,3 +61,14 @@ ingestor:
   mq_type: nats
   max_concurrent_workers: 2
   compiler_pool_size: 0
+qdrant:
+  # The fork's qdrant keys (L17); REST only. The lab instance on the private network.
+  host: qdrant-go
+  http_port: 6333
+  timeout: 60
+fork_sidecar:
+  # The fork sidecar runs as a child process of the ingestor (L22); paths are the
+  # app container's read-only mounts. The child environment is empty.
+  python: /lab-python/bin/python
+  dir: /sidecar
+  env: []

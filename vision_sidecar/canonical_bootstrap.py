@@ -114,9 +114,13 @@ def audit(event, args):
             raise SideEffectDenied("config_read_denied")
 
 
-# Time budgets per mode (seconds of CPU, wall clock). Index mode embeds through
-# a remote model with the fork's retry backoff and batch splitting.
-BUDGETS = {"canonical": (150, 180), "index": (900, 1200)}
+# Wall-clock budget per mode, in seconds: the fork's own bounds. Canonical mode
+# is ChunkService.build_chunks (@timeout(60 * 80), chunk_service.py:137); index
+# mode is the rest of the fork's task (@timeout(60 * 60 * 3), task_handler.py:211).
+# Plan mode imports the fork and counts pages or rows; it parses nothing. CPU
+# time is never tighter than the wall clock on every core: the fork's parsers
+# and OCR run multithreaded, and no fork bound limits CPU separately.
+BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150}
 
 
 INPUT_DEADLINE = 60
@@ -145,10 +149,14 @@ def isolate(mode="canonical"):
     # read under arm_input_deadline. Parent enforces container memory/PIDs and
     # cancellation; no success survives a deadline.
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    cpu, wall = BUDGETS[mode]
+    wall = BUDGETS[mode]
+    cpu = wall * (os.cpu_count() or 1)
     resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
     resource.setrlimit(resource.RLIMIT_AS, (16 * 1024**3, 16 * 1024**3))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024**2, 64 * 1024**2))
+    # Docling writes the source (up to MAX_SOURCE) and page renders to /tmp;
+    # files may be several sources large, never beyond the /tmp tmpfs.
+    fsize = 4 * MAX_SOURCE
+    resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
     def deadline(*args):
         raise SideEffectDenied("deadline")
     signal.signal(signal.SIGALRM, deadline)
@@ -167,12 +175,16 @@ def isolate(mode="canonical"):
     # This compute process has no network capability. urllib3 otherwise binds
     # an IPv6 socket during import to test a compile-time capability flag.
     socket.has_ipv6 = False
+    write_inert_config()
+    sys.addaudithook(audit)
+
+
+def write_inert_config():
+    """Inert local configuration permits ORM class definition, never connection."""
     config_dir = Path(tempfile.mkdtemp(prefix="canonical-", dir="/tmp"))
     config = config_dir / "service_conf.yaml"
-    # Inert local configuration permits ORM class definition, never connection.
     config.write_text("mysql:\n  name: canonical_isolated\n  host: 127.0.0.1\n  port: 1\n  user: denied\n  password: ''\nredis: {}\n", encoding="utf-8")
     os.environ["RAGFLOW_CONFIG"] = str(config)
-    sys.addaudithook(audit)
 
 
 def _import_executor():
@@ -289,3 +301,36 @@ def load_index_modules():
             raise BoundaryError("executor_origin")
         modules[key] = module
     return modules
+
+
+PLAN_MODULES = (("task_service", "api.db.services.task_service"),
+                ("settings", "common.settings"),
+                ("vision_rag", "rag.utils.vision_rag"),
+                ("metadata_utils", "common.metadata_utils"),
+                ("table_es_metadata", "rag.utils.table_es_metadata"),
+                ("ocr_config", "rag.utils.ocr_config"),
+                ("element_grouping", "rag.utils.element_grouping"),
+                ("chunk_post_processor", "rag.svr.task_executor_refactor.chunk_post_processor"))
+_PLAN_MODULES: dict[str, Any] = {}
+
+
+def load_plan_modules():
+    """Fork modules for plan mode, with the canonical stage's ORM guard and
+    origin checks. Loaded once per process; the adapters are installed per plan."""
+    if _PLAN_MODULES:
+        return _PLAN_MODULES
+    import peewee
+    peewee.Database.connect = deny
+    peewee.Database.execute_sql = deny
+    from lab_imports import activate, VENDOR
+    activate(resource_base="/lab-assets")
+    os.chdir(VENDOR)
+    sys.argv = ["canonical"]
+    modules = {}
+    for key, name in PLAN_MODULES:
+        module = importlib.import_module(name)
+        if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR):
+            raise BoundaryError("executor_origin")
+        modules[key] = module
+    _PLAN_MODULES.update(modules)
+    return _PLAN_MODULES

@@ -402,6 +402,81 @@ All six findings were verified and fixed:
 - Also fixed: a `gofmt` defect in `internal/visioncanonical/validate_test.go` from my own commit
   `0e60e8e7d` (whitespace only).
 
+## Gate D2/D3 and DR — fork-profile dispatch, ranges and the lab runtime (2026-10-05)
+
+Invariants: L4 (rewritten), L19–L23.
+
+**Built.**
+- `internal/visioncanonical`: one bounded process runner and strict plan and index callers.
+- `internal/ingestion/forkrun`: runner, process sidecar with a loopback gateway, store, purge and
+  lease.
+- The selector in `defaultRunDocumentTask`.
+- The sidecar's plan mode `fork-plan.v1`: the vendored `queue_tasks` with recording adapters. A
+  subagent wrote it; it is reviewed and verified.
+- The `fork_object_inventory` table.
+- The `fork_sidecar` config section.
+- The old `ApplyForkCanonical` row-write path is deleted.
+
+**Reviews** (gpt-6.1-sol):
+- [Diff review](go_applier_20261003/review_gate_d3_diff.md): ship with fixes, 8 findings, all fixed
+  and pinned:
+  - availability read per range;
+  - collection-lock contention waits instead of failing;
+  - a lost lease is not a user stop;
+  - the bound embedding id first;
+  - overlapping ranges get distinct ledger ids;
+  - the fork's fold direction;
+  - gateway server close and read timeout;
+  - zero planned ranges fail rather than finish empty.
+- [Final delta review](go_applier_20261003/review_gate_d3_final.md): ship with fixes, 8 findings,
+  all fixed:
+  - The document status is now read live by the gateway when the fork's insert asks
+    (`/document/status`), after embedding as in the fork, and inserts are validated against it.
+    `doc_status` left the index request. The pin `TestDocumentStatusIsReadLiveAndGovernsInserts`
+    and removing the status reader are both caught.
+  - The ledger id includes the range ordinal, since ranges can repeat.
+  - The sidecar's file-size limit allows a 128 MiB source to be written to `/tmp`.
+  - The sidecar's documented runtime codes reach the Go error.
+  - Cancellation is re-checked after validation.
+  - The fold claim is qualified.
+  - The lab script fails unless the run is DONE.
+  - The bound embedding id is pinned.
+
+**Lab runtime (DR).**
+- `docker/Dockerfile.go-lab-app`: the sidecar base image plus the Go runtime resources.
+- `docker/compose.go-app.yml`: API, ingestor and admin on the internal lab networks only, nothing
+  published, read-only mounts, all capabilities dropped.
+- Migrations run with the real binary.
+- Bootstrap goes through the real API (`d6_lab.py`).
+
+**Evidence.**
+- [First live run](go_applier_20261003/d6-first-live-run.md), COMPLETED through the real Go server:
+  3 points with exact page ranges, 2048-dimension vectors, text-lexical vectors, chunk images
+  stored under their chunk ids, and document counts of 3 chunks and 303 tokens. The two root-caused
+  live failures before it are recorded there.
+- Go's own plan request through the real sidecar: [log](go_applier_20261003/d3-plan-live.log),
+  [results](go_applier_20261003/d3-plan-results.json).
+- [Builder race run](go_applier_20261003/gate-d3-builder-race-tests.log): 50 ok after all fixes. An earlier
+  run's one failure was
+  the pre-existing `TestNatsKVStoreTTLExpiry`, timing-dependent under full parallel load (a single
+  `Get` deadline). It passes 3/3 alone. It is fixed: the poll retries a timed-out `Get` within its
+  own deadline.
+- Host Python 49 passed. In the lab container, 49 passed; one host-only CLI test is deselected
+  there by design. Pyright 0, ruff clean.
+- Mutation checks:
+  - selector;
+  - canvas refusal;
+  - object put before inventory;
+  - refusal ignored;
+  - ledger deleted first;
+  - `AllowedBuckets` with `FreshDocument`;
+  - fold direction;
+  - status read once.
+- Production containers were unchanged, and production Qdrant health was 200.
+
+**Data-store rename** (operator): `ragflow_go_lab` → `ragflow_go`, `ragflow-go-lab` → `ragflow-go`
+(ledger).
+
 ## Open
 
 - Gate D, in order:

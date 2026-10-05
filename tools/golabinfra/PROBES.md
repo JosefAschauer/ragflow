@@ -1,7 +1,7 @@
 # Infrastructure readiness probes
 
 The infrastructure manifest uses lab service names, the `golab` SQL user and
-`ragflow_go_lab` database. This script tests only those services. It does not
+`ragflow_go` database. This script tests only those services. It does not
 invoke Docker, start applications, load model credentials or inspect existing
 objects, keys, collections, streams or SQL tables.
 
@@ -38,7 +38,7 @@ The checks are:
 
 | Service | Observation | Mutation and cleanup |
 | --- | --- | --- |
-| mysql-go:3306 | Authenticate as `golab` to `ragflow_go_lab`; `SELECT 1` returns `(1,)` | None; close connection |
+| mysql-go:3306 | Authenticate as `golab` to `ragflow_go`; `SELECT 1` returns `(1,)` | None; close connection |
 | minio-go:9000 | `/minio/health/ready` returns 200; write and read identical small bytes | New UUID `golab-probe-…` bucket and object; remove that exact object and bucket |
 | nats-go:4222 | Parse INFO, request `$JS.API.INFO`, validate account-info response without API error | Ephemeral connection subscription, auto-unsubscribe; no stream mutation |
 | kvrocks-go:6379 | AUTH; SET unique `golab-probe-…` key with EX 30 NX; GET exact bytes | DEL only that generated key using one fresh authenticated cleanup connection |

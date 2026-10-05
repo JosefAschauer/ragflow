@@ -3,8 +3,11 @@ package visioncanonical
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -37,10 +40,29 @@ func Call(ctx context.Context, command Command, request []byte, expected Expecte
 	if _, err := ValidateRequest(request, expected, limits); err != nil {
 		return nil, err
 	}
+	output, err := runProcess(ctx, command, request, limits.MaxResultBytes, limits.MaxStderrBytes, limits.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	result, err := ValidateResult(output, expected, limits)
+	if err != nil {
+		return nil, err
+	}
+	// Cancellation during validation fails closed too.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	processCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
+	return result, nil
+}
+
+// runProcess runs one processor with the frozen request on stdin and returns
+// its complete stdout. Output beyond the bounds, a nonzero exit, cancellation
+// and the timeout all fail without returning partial output.
+func runProcess(ctx context.Context, command Command, request []byte, maxResult, maxStderr int, timeout time.Duration) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	processCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(processCtx, command.Executable, command.Args...)
 	cmd.Env = append([]string{}, command.Env...)
@@ -51,8 +73,8 @@ func Call(ctx context.Context, command Command, request []byte, expected Expecte
 		return nil, err
 	}
 	var exceeded atomic.Bool
-	stdout := &boundedOutput{max: limits.MaxResultBytes, capture: true, cancel: cancel, exceeded: &exceeded}
-	stderr := &boundedOutput{max: limits.MaxStderrBytes, cancel: cancel, exceeded: &exceeded}
+	stdout := &boundedOutput{max: maxResult, capture: true, cancel: cancel, exceeded: &exceeded}
+	stderr := &boundedOutput{max: maxStderr, capture: true, cancel: cancel, exceeded: &exceeded}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run() // Run always waits/reaps after a successful Start.
 	cleanupProcess(cmd)
@@ -66,16 +88,28 @@ func Call(ctx context.Context, command Command, request []byte, expected Expecte
 		return nil, err
 	}
 	if err != nil {
+		if reason := lastLine(stderr.buf.Bytes()); reason != "" {
+			return nil, fmt.Errorf("%w: %s", ErrProcess, reason)
+		}
 		return nil, ErrProcess
 	}
-	result, err := ValidateResult(stdout.buf.Bytes(), expected, limits)
-	if err != nil {
-		return nil, err
+	return stdout.buf.Bytes(), nil
+}
+
+// boundaryCode is the processor's failure code when its last stderr line is
+// exactly "canonical: <code>" in the sidecar's own grammar (canonical.py
+// failure_code: a boundary code, missing_dependency:<module> or
+// runtime_failure:<Class>:<module>, never an exception message). Any other
+// output is never reported, so a failure cannot reflect input, credentials or
+// arbitrary processor output.
+var boundaryCode = regexp.MustCompile(`^canonical: ([a-z_]{1,64}|missing_dependency:[A-Za-z0-9_.]{1,128}|runtime_failure:[A-Za-z_][A-Za-z0-9_]{0,63}:[A-Za-z0-9_.]{1,128})$`)
+
+func lastLine(data []byte) string {
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if match := boundaryCode.FindStringSubmatch(strings.TrimSpace(lines[len(lines)-1])); match != nil {
+		return match[1]
 	}
-	if err := processCtx.Err(); err != nil {
-		return nil, err
-	}
-	return result, nil
+	return ""
 }
 
 // Each writer is called by one exec copy goroutine. Only exceeded is shared.

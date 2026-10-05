@@ -15,7 +15,7 @@ def request():
     return dict(schema=ci.SCHEMA, request_id="idx-1", profile=ci.PROFILE,
                 scope=dict(tenant_id="tenant", kb_id="kb", doc_id="doc", generation="1"),
                 task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", parser_id="naive"),
-                chunks=[chunk], collection="ragflow_tenant", doc_status="1",
+                chunks=[chunk], collection="ragflow_tenant",
                 model_config=dict(llm_factory="HuggingFace", llm_name="jinaai/jina-embeddings-v4",
                                   model_type="embedding", api_base="http://model-egress:18080", max_tokens=4096),
                 embedding_batch_size=16, doc_bulk_size=4, gateway_url="http://forkindex:18090")
@@ -35,7 +35,6 @@ class IndexBoundaryTests(unittest.TestCase):
         mutations = {
             "collection": lambda r: r.update(collection="ragflow_other"),
             "collection ": lambda r: r.update(collection="ragflow_tenant_vision"),
-            "doc_status": lambda r: r.update(doc_status=1),
             "chunk_scope": lambda r: r["chunks"][0].update(doc_id="foreign"),
             "delimiter_child": lambda r: r["chunks"][0].update(mom_with_weight="p"),
             "task_scope": lambda r: r["task"].update(kb_id="foreign"),

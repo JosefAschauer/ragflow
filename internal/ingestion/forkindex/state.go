@@ -174,6 +174,30 @@ func (g *Gateway) serveObjectDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
+// serveDocumentStatus answers the fork's DocumentService.get_by_id at insert
+// time with the document's live status, and records it as the availability
+// the attempt's inserts must carry.
+func (g *Gateway) serveDocumentStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		refuse(w, http.StatusMethodNotAllowed, "document status method not admitted")
+		return
+	}
+	status := "0"
+	if g.docEnabled.Load() {
+		status = "1"
+	}
+	if g.Status != nil {
+		live, err := g.Status(r.Context())
+		if err != nil || (live != "0" && live != "1") {
+			refuse(w, http.StatusInternalServerError, "document status read failed")
+			return
+		}
+		status = live
+		g.docEnabled.Store(live == "1")
+	}
+	writeJSON(w, map[string]any{"status": status})
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)

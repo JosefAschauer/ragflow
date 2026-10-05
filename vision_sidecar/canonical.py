@@ -15,8 +15,11 @@ import threading
 
 SCHEMA = "fork-canonical.v2"
 PROFILE = "fork-python-v1"
-MAX_INPUT = 24 * 1024 * 1024
-MAX_SOURCE = 16 * 1024 * 1024
+# The fork's own document limit: DOC_MAXIMUM_SIZE = MAX_CONTENT_LENGTH, 128 MiB
+# by default (common/settings.py:556). The request carries the source base64
+# encoded plus the JSON envelope.
+MAX_SOURCE = 128 * 1024 * 1024
+MAX_INPUT = (MAX_SOURCE + 2) // 3 * 4 + 8 * 1024 * 1024
 MAX_OUTPUT = 64 * 1024 * 1024
 MAX_OBJECT_BYTES = 32 * 1024 * 1024
 MAX_OBJECTS = 2048
@@ -101,25 +104,8 @@ def read_request(stream):
     fields(request["scope"], ("tenant_id", "kb_id", "doc_id", "generation"))
     for value in request["scope"].values():
         identifier(value)
-    source = request["source"]
-    fields(source, ("name", "sha256", "bytes_b64"))
-    name = source["name"]
-    if (not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= 255
-            or name in {".", ".."} or any(c in name for c in '/\\\x00')
-            or any(ord(c) < 32 for c in name)):
-        raise BoundaryError("source_name")
-    if not isinstance(source["bytes_b64"], str):
-        raise BoundaryError("source_base64")
-    try:
-        binary = base64.b64decode(source["bytes_b64"], validate=True)
-    except (ValueError, binascii.Error) as error:
-        raise BoundaryError("source_base64") from error
-    if base64.b64encode(binary).decode() != source["bytes_b64"]:
-        raise BoundaryError("source_base64")
-    if not binary or len(binary) > MAX_SOURCE:
-        raise BoundaryError("source_limit")
-    if not isinstance(source["sha256"], str) or source["sha256"] != sha256(binary):
-        raise BoundaryError("source_digest")
+    binary = read_source(request["source"])
+    name = request["source"]["name"]
     task = request["task"]
     if not isinstance(task, dict):
         raise BoundaryError("task")
@@ -152,10 +138,41 @@ def read_request(stream):
     # Local layout parsers with lab-provisioned resources; parser labels, never model rows.
     if config.get("layout_recognize", "DeepDOC") not in LOCAL_LAYOUT_PARSERS:
         raise BoundaryError("unsupported_parser_model")
-    for settings in (config, task["kb_parser_config"]):
-        if any(settings.get(key) for key in ("auto_keywords", "auto_questions", "metadata", "built_in_metadata", "tag_kb_ids")):
-            raise BoundaryError("unsupported_model_capability")
+    if requests_model_capability(config, task["kb_parser_config"]):
+        raise BoundaryError("unsupported_model_capability")
     return request, binary
+
+
+def read_source(source):
+    """The original source binary, validated against its name, encoding and digest."""
+    fields(source, ("name", "sha256", "bytes_b64"))
+    name = source["name"]
+    if (not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= 255
+            or name in {".", ".."} or any(c in name for c in '/\\\x00')
+            or any(ord(c) < 32 for c in name)):
+        raise BoundaryError("source_name")
+    if not isinstance(source["bytes_b64"], str):
+        raise BoundaryError("source_base64")
+    try:
+        binary = base64.b64decode(source["bytes_b64"], validate=True)
+    except (ValueError, binascii.Error) as error:
+        raise BoundaryError("source_base64") from error
+    if base64.b64encode(binary).decode() != source["bytes_b64"]:
+        raise BoundaryError("source_base64")
+    if not binary or len(binary) > MAX_SOURCE:
+        raise BoundaryError("source_limit")
+    if not isinstance(source["sha256"], str) or source["sha256"] != sha256(binary):
+        raise BoundaryError("source_digest")
+    return binary
+
+
+def requests_model_capability(parser_config, kb_parser_config):
+    """LLM chunk extras this boundary does not run. A superset of the fork's
+    run gates (chunk_service.py:199-215: auto_keywords, auto_questions,
+    metadata_extraction_enabled + metadata/built_in_metadata, kb tag_kb_ids):
+    any truthy key in either configuration."""
+    return any(settings.get(key) for settings in (parser_config, kb_parser_config)
+               for key in ("auto_keywords", "auto_questions", "metadata", "built_in_metadata", "tag_kb_ids"))
 
 
 class ObjectCapture(Closed):
@@ -350,6 +367,14 @@ def run_index_mode(blob):
     return serialize_index_result(request, outcome, executed())
 
 
+def run_plan_mode(blob):
+    from canonical_bootstrap import isolate
+    from canonical_plan import plan, read_plan_request, serialize_plan_result
+    isolate("plan")
+    request, binary = read_plan_request(blob)
+    return serialize_plan_result(request, plan(request, binary))
+
+
 def main():
     output_fd = os.dup(1)
     error_fd = os.dup(2)
@@ -363,8 +388,11 @@ def main():
         # and by its own deadline; isolate() then installs the mode's limits.
         arm_input_deadline()
         blob = sys.stdin.buffer.read(MAX_INPUT + 1)
-        if request_schema(blob) == "fork-index.v1":
+        schema = request_schema(blob)
+        if schema == "fork-index.v1":
             result = run_index_mode(blob)
+        elif schema == "fork-plan.v1":
+            result = run_plan_mode(blob)
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))

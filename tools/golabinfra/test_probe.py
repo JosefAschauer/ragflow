@@ -132,7 +132,7 @@ class ProbeTests(unittest.TestCase):
             probe.sql_probe(("192.0.2.1", 3306), "/fake")
         cursor.execute.assert_called_once_with("SELECT 1")
         kwargs = client.connect.call_args.kwargs
-        self.assertEqual((kwargs["user"], kwargs["database"]), ("golab", "ragflow_go_lab"))
+        self.assertEqual((kwargs["user"], kwargs["database"]), ("golab", "ragflow_go"))
         for key in ("connect_timeout", "read_timeout", "write_timeout"):
             self.assertEqual(kwargs[key], 3)
         read.assert_called_once_with("/fake", "mysql-password")

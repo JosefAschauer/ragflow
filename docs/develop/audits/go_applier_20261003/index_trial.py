@@ -1,6 +1,6 @@
 """Gate C+B isolated trial: fork index path through the Go gateway.
 
-Lab-only writes (qdrant-go, mysql-go ragflow_go_lab) plus inference through the
+Lab-only writes (qdrant-go, mysql-go ragflow_go) plus inference through the
 egress forwarder. Run from the repository root with the host venv:
 
     python docs/develop/audits/go_applier_20261003/index_trial.py <step>
@@ -65,7 +65,7 @@ def prepare():
         old.unlink()
     config = {"listen": ":18090", "qdrant_url": "http://qdrant-go:6333", "journal_dir": "/journal",
               "kvrocks": {"Addr": "kvrocks-go:6379", "PasswordFile": "/run/secrets/kvrocks-password"},
-              "mysql": {"Host": "mysql-go", "Port": 3306, "User": "golab", "Database": "ragflow_go_lab",
+              "mysql": {"Host": "mysql-go", "Port": 3306, "User": "golab", "Database": "ragflow_go",
                         "PasswordFile": "/run/secrets/mysql-password"},
               "attempt": attempt()}
     (WORK / "gateway.json").write_text(json.dumps(config))
@@ -74,7 +74,7 @@ def prepare():
             "parser_config": {"layout_recognize": "Docling", "filename_embd_weight": 0.1},
             "kb_parser_config": {"chunk_token_num": 0, "children_delimiter": ""}}
     request = {"schema": "fork-index.v1", "request_id": "idx-docling-1", "profile": "fork-python-v1", "scope": SCOPE,
-               "task": task, "chunks": RESULT["chunks"], "collection": COLLECTION, "doc_status": "1",
+               "task": task, "chunks": RESULT["chunks"], "collection": COLLECTION,
                "model_config": {"llm_factory": "HuggingFace", "llm_name": "jinaai/jina-embeddings-v4",
                                 "model_type": "embedding", "api_base": "http://model-egress:18080",
                                 "max_tokens": 4096},
@@ -108,7 +108,7 @@ def gateway():
     sql = (f"INSERT INTO task (id, doc_id, to_page) VALUES ('{TASK_ID}', '{SCOPE['doc_id']}', 3) "
            "ON DUPLICATE KEY UPDATE id=id")
     run("docker", "exec", "ragflow-go-stack-mysql-go-1", "sh", "-c",
-        'MYSQL_PWD="$(cat /run/secrets/mysql-password)" mysql -ugolab ragflow_go_lab -e "$0"', sql)
+        'MYSQL_PWD="$(cat /run/secrets/mysql-password)" mysql -ugolab ragflow_go -e "$0"', sql)
     args = gateway_container(name=GATEWAY, detach=True)
     args.remove("--rm")
     run(*args)
@@ -167,7 +167,7 @@ def stop(signal="SIGTERM"):
 
 def mysql(sql):
     return run("docker", "exec", "ragflow-go-stack-mysql-go-1", "sh", "-c",
-               'MYSQL_PWD="$(cat /run/secrets/mysql-password)" mysql -ugolab ragflow_go_lab -N -e "$0"', sql).stdout.strip()
+               'MYSQL_PWD="$(cat /run/secrets/mysql-password)" mysql -ugolab ragflow_go -N -e "$0"', sql).stdout.strip()
 
 
 def readback():

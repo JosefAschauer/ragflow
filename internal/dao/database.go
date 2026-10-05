@@ -245,6 +245,7 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 		&entity.CompilationTemplateGroup{},
 		&entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{},
+		&entity.ForkObjectInventory{},
 	}
 
 	if migrateDB {
@@ -418,6 +419,7 @@ func autoMigrateRuntimeModels(ctx context.Context, db *gorm.DB) error {
 		&entity.API4ConversationReference{},
 		&entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{},
+		&entity.ForkObjectInventory{},
 	}
 	for _, m := range goRuntimeModels {
 		if err := autoMigrateSafely(ctx, db, m); err != nil {

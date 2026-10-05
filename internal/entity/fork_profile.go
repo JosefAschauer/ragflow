@@ -29,3 +29,17 @@ type ForkDocumentConfig struct {
 }
 
 func (ForkDocumentConfig) TableName() string { return "fork_document_config" }
+
+// ForkObjectInventory lists every object a fork run may have stored for a
+// document. A row is written before its object is stored, so the document
+// purge finds every object even when the run failed mid-range.
+type ForkObjectInventory struct {
+	DocID  string `gorm:"column:doc_id;primaryKey;size:32" json:"doc_id"`
+	Bucket string `gorm:"column:bucket;primaryKey;size:64" json:"bucket"`
+	Key    string `gorm:"column:object_key;primaryKey;size:255" json:"object_key"`
+	KbID   string `gorm:"column:kb_id;size:32;not null;index:idx_fork_object_inventory_kb_id" json:"kb_id"`
+	TaskID string `gorm:"column:task_id;size:32;not null" json:"task_id"`
+	BaseModel
+}
+
+func (ForkObjectInventory) TableName() string { return "fork_object_inventory" }

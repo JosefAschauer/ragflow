@@ -1,0 +1,54 @@
+{
+ "admitted": {
+  "schema": "fork-plan.v1",
+  "request_id": "plan-task-1-log-1",
+  "scope": {
+   "tenant_id": "trial-tenant",
+   "kb_id": "trial-kb",
+   "doc_id": "docling_outline",
+   "generation": "log-1"
+  },
+  "profile": "fork-python-v1",
+  "ranges": [
+   {
+    "from_page": 0,
+    "to_page": 12,
+    "digest": "f47d626591ef6cab"
+   },
+   {
+    "from_page": 12,
+    "to_page": 24,
+    "digest": "65f25ddd66005345"
+   },
+   {
+    "from_page": 24,
+    "to_page": 30,
+    "digest": "4845f638b7aaa739"
+   }
+  ],
+  "refused": [],
+  "queue_suffix": "common"
+ },
+ "toc": {
+  "schema": "fork-plan.v1",
+  "request_id": "plan-task-1-log-1",
+  "scope": {
+   "tenant_id": "trial-tenant",
+   "kb_id": "trial-kb",
+   "doc_id": "docling_outline",
+   "generation": "log-1"
+  },
+  "profile": "fork-python-v1",
+  "ranges": [
+   {
+    "from_page": 0,
+    "to_page": 30,
+    "digest": "e550d8481320b75e"
+   }
+  ],
+  "refused": [
+   "toc"
+  ],
+  "queue_suffix": "common"
+ }
+}

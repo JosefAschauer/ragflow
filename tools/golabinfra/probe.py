@@ -99,7 +99,7 @@ def sql_probe(address, directory):
     import pymysql
     connection = pymysql.connect(host=address[0], port=address[1], user="golab",
                                  password=secret(directory, "mysql-password"),
-                                 database="ragflow_go_lab", connect_timeout=TIMEOUT,
+                                 database="ragflow_go", connect_timeout=TIMEOUT,
                                  read_timeout=TIMEOUT, write_timeout=TIMEOUT,
                                  autocommit=True)
     try:

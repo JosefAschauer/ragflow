@@ -1,0 +1,162 @@
+package visioncanonical
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"path/filepath"
+)
+
+// IndexSchema selects the sidecar's index mode: the fork's embed, create_idx
+// and insert_chunks, with every Qdrant mutation sent through the Go gateway.
+const IndexSchema = "fork-index.v1"
+
+// IndexModelConfig is the fork's model_config for the dataset's embedding
+// model. It never carries a credential.
+type IndexModelConfig struct {
+	LLMFactory string `json:"llm_factory"`
+	LLMName    string `json:"llm_name"`
+	ModelType  string `json:"model_type"`
+	APIBase    string `json:"api_base"`
+	MaxTokens  int    `json:"max_tokens"`
+}
+
+// IndexRequest is one range's index-mode request. Chunks are the range's
+// Go-validated canonical rows, unchanged.
+type IndexRequest struct {
+	Schema             string            `json:"schema"`
+	RequestID          string            `json:"request_id"`
+	Scope              Scope             `json:"scope"`
+	Profile            string            `json:"profile"`
+	Task               json.RawMessage   `json:"task"`
+	Chunks             []json.RawMessage `json:"chunks"`
+	Collection         string            `json:"collection"`
+	ModelConfig        IndexModelConfig  `json:"model_config"`
+	EmbeddingBatchSize int               `json:"embedding_batch_size"`
+	DocBulkSize        int               `json:"doc_bulk_size"`
+	GatewayURL         string            `json:"gateway_url"`
+}
+
+// IndexAccounting is what the fork's handler tail applies for the range.
+type IndexAccounting struct {
+	TokenCount int64 `json:"token_count"`
+	ChunkCount int64 `json:"chunk_count"`
+	Duration   int64 `json:"duration"`
+}
+
+// EmbeddingEvent records one encode call of the range.
+type EmbeddingEvent struct {
+	Texts   int64  `json:"texts"`
+	Outcome string `json:"outcome"`
+}
+
+// IndexResult is the validated index-mode result.
+type IndexResult struct {
+	Schema          string           `json:"schema"`
+	RequestID       string           `json:"request_id"`
+	Scope           Scope            `json:"scope"`
+	Profile         string           `json:"profile"`
+	TokenCount      int64            `json:"token_count"`
+	VectorSize      int64            `json:"vector_size"`
+	ChunkCount      int64            `json:"chunk_count"`
+	EmbeddingEvents []EmbeddingEvent `json:"embedding_events"`
+	Accounting      IndexAccounting  `json:"accounting"`
+	Executed        []Execution      `json:"executed,omitempty"`
+}
+
+// CallIndex runs index mode for one range. Its Qdrant writes happen through
+// the gateway at request.GatewayURL; the result only reports accounting.
+func CallIndex(ctx context.Context, command Command, request IndexRequest, limits Limits) (*IndexResult, error) {
+	if ctx == nil || !filepath.IsAbs(command.Executable) || (command.Dir != "" && !filepath.IsAbs(command.Dir)) || !limits.valid() {
+		return nil, ErrConfig
+	}
+	if request.Schema != IndexSchema || !identifier(request.RequestID, limits) || !validScope(request.Scope, limits) ||
+		request.Collection != "ragflow_"+request.Scope.TenantID {
+		return nil, ErrRequest
+	}
+	ids, err := chunkIDs(request.Chunks)
+	if err != nil {
+		return nil, ErrRequest
+	}
+	data, err := json.Marshal(request)
+	if err != nil || len(data) > limits.MaxRequestBytes {
+		return nil, ErrLimit
+	}
+	output, err := runProcess(ctx, command, data, limits.MaxResultBytes, limits.MaxStderrBytes, limits.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	result, err := validateIndexResult(output, request, int64(len(ids)), limits)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// chunkIDs returns the distinct ids of the rows, as the fork counts them.
+func chunkIDs(chunks []json.RawMessage) (map[string]bool, error) {
+	ids := make(map[string]bool, len(chunks))
+	for _, raw := range chunks {
+		var row struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &row) != nil || row.ID == "" {
+			return nil, ErrRequest
+		}
+		ids[row.ID] = true
+	}
+	return ids, nil
+}
+
+func validateIndexResult(data []byte, request IndexRequest, distinct int64, limits Limits) (*IndexResult, error) {
+	if err := inspectJSON(data, limits); err != nil {
+		return nil, ErrResult
+	}
+	fields := []string{"schema", "request_id", "scope", "profile", "token_count", "vector_size", "chunk_count",
+		"embedding_events", "accounting"}
+	if raw := rawField(data, "executed"); raw != nil {
+		fields = append(fields, "executed")
+		if !validExecuted(raw) {
+			return nil, ErrResult
+		}
+	}
+	if !exactObject(data, fields...) || !exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
+		!exactObject(rawField(data, "accounting"), "token_count", "chunk_count", "duration") {
+		return nil, ErrResult
+	}
+	var events []json.RawMessage
+	if json.Unmarshal(rawField(data, "embedding_events"), &events) != nil || events == nil {
+		return nil, ErrResult
+	}
+	for _, e := range events {
+		if !exactObject(e, "texts", "outcome") {
+			return nil, ErrResult
+		}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var result IndexResult
+	if decoder.Decode(&result) != nil {
+		return nil, ErrResult
+	}
+	if result.Schema != IndexSchema || result.RequestID != request.RequestID || result.Scope != request.Scope ||
+		result.Profile != request.Profile || result.TokenCount < 0 || result.VectorSize < 0 {
+		return nil, ErrResult
+	}
+	// chunk_count is len(set(ids)) of the rows sent; zero rows mean no embedding.
+	if result.ChunkCount != distinct || (distinct > 0) != (result.VectorSize > 0) {
+		return nil, ErrResult
+	}
+	if result.Accounting != (IndexAccounting{TokenCount: result.TokenCount, ChunkCount: result.ChunkCount}) {
+		return nil, ErrResult
+	}
+	for _, e := range result.EmbeddingEvents {
+		if e.Texts <= 0 || !identifier(e.Outcome, limits) {
+			return nil, ErrResult
+		}
+	}
+	return &result, nil
+}

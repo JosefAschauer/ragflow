@@ -79,7 +79,6 @@ type PipelineExecutor struct {
 	loadDSLFunc      func(ctx context.Context, canvasID string) (string, string, error)
 	runPipelineFunc  func(ctx context.Context, dsl string) (map[string]any, string, error)
 	progressSink     pipelinepkg.ProgressSink
-	objectPut        ObjectPutFunc
 }
 
 func validateTaskContext(taskCtx *TaskContext) error {

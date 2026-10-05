@@ -1,0 +1,67 @@
+# Lab application: the Go API and ingestor (rebase invariants L17-L22). Joins the
+# existing internal lab networks only: nothing is published and no network reaches
+# outside the lab (scenarios call the API from a container on the lab network). Start
+# the lab stack, qdrant-go and (for index runs) the egress forwarder first.
+# Never combine with other files; never attach a production network.
+name: ragflow-go-app
+
+x-app: &app
+  image: ragflow-go-lab-app:local
+  pull_policy: never
+  restart: "no"
+  read_only: true
+  user: "0:1000"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,size=1g,mode=1777
+    - /ragflow-go/logs:rw,size=256m,uid=0,gid=1000,mode=0750
+  mem_limit: 12g
+  memswap_limit: 12g
+  cpus: 8
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  volumes:
+    - {type: bind, source: /mnt/backup/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/ner.json, target: /ragflow-go/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/synonym.json, target: /ragflow-go/rag/res/synonym.json, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/assets, target: /lab-assets, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/rag-res, target: /lab-assets/rag/res, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/nltk-data, target: /lab-assets/ragflow_deps/nltk_data, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf, target: /lab-assets/conf, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts, target: /lab-assets/rag/prompts, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/hf-cache, target: /lab-hf, read_only: true, bind: {create_host_path: false}}
+
+networks:
+  lab:
+    name: ragflow-go-lab_qdrant-go-private
+    external: true
+  model-egress:
+    name: ragflow-go-lab_model-egress
+    external: true
+
+services:
+  api:
+    <<: *app
+    command: ["--api", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
+    networks:
+      lab:
+        aliases: [ragflow-api]
+  ingestor:
+    <<: *app
+    command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
+    networks: [lab, model-egress]
+  admin:
+    <<: *app
+    # Shares the API's network namespace: the API reaches the admin server on
+    # 0.0.0.0:9381 as configured, and no network is added.
+    command: ["--admin", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
+    network_mode: "service:api"
+    depends_on: [api]

@@ -22,7 +22,7 @@ from canonical import (BoundaryError, MAX_CHUNKS, MAX_INPUT, MAX_OUTPUT, SideEff
 SCHEMA = "fork-index.v1"
 PROFILE = "fork-python-v1"
 MODEL_KEY_FILE = "/run/secrets/model-api-key"
-REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "chunks", "collection", "doc_status",
+REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "chunks", "collection",
                   "model_config", "embedding_batch_size", "doc_bulk_size", "gateway_url")
 MODEL_FIELDS = {"llm_factory", "llm_name", "model_type", "api_base", "max_tokens"}
 MODEL_OPTIONAL = {"profile", "runtime_model_name", "is_tools"}
@@ -49,8 +49,6 @@ def read_index_request(blob):
     identifier(task.get("id"))
     if request["collection"] != f"ragflow_{scope['tenant_id']}":
         raise BoundaryError("collection")
-    if request["doc_status"] not in ("0", "1"):
-        raise BoundaryError("doc_status")
     chunks = request["chunks"]
     if not isinstance(chunks, list) or len(chunks) > MAX_CHUNKS:
         raise BoundaryError("chunk_limit")
@@ -95,6 +93,13 @@ class Gateway:
 
     def set_chunk_ids(self, task_id, chunk_ids):
         self._call("PUT", "/task/chunk_ids", {"task_id": task_id, "chunk_ids": chunk_ids})
+
+    def document_status(self):
+        """The document's live status, read by Go when the fork's insert asks."""
+        status = self._call("GET", "/document/status").get("status")
+        if status not in ("0", "1"):
+            raise SideEffectDenied("document_status")
+        return status
 
     def delete_object(self, bucket, key):
         self._call("POST", "/objects/delete", {"bucket": bucket, "key": key})
@@ -144,7 +149,9 @@ def install_adapters(request, gateway):
     def get_by_id(doc_id):
         if doc_id != scope["doc_id"]:
             raise SideEffectDenied("document_scope")
-        return True, SimpleNamespace(id=doc_id, kb_id=scope["kb_id"], status=request["doc_status"])
+        # The fork reads the status when a task's insert starts
+        # (_apply_document_availability); Go answers with the live value.
+        return True, SimpleNamespace(id=doc_id, kb_id=scope["kb_id"], status=gateway.document_status())
 
     def update_chunk_ids(task_id, chunk_ids):
         if task_id != request["task"]["id"]:

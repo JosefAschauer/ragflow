@@ -1,0 +1,351 @@
+package forkrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"testing"
+	"time"
+
+	"ragflow/internal/entity"
+	"ragflow/internal/utility"
+	"ragflow/internal/visioncanonical"
+)
+
+// recordedDocling is the canonical result the real sidecar returned for the
+// outline PDF through Docling (Gate A, isolated container), validated against
+// the expectation it was recorded under.
+func recordedDocling(t *testing.T) *visioncanonical.Result {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/fork_canonical_docling_outline.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := visioncanonical.ValidateResult(raw, visioncanonical.Expected{
+		RequestID:     "pin-docling_outline",
+		Scope:         visioncanonical.Scope{TenantID: "trial-tenant", KBID: "trial-kb", DocID: "docling_outline", Generation: "pin"},
+		SourceSHA256:  "a6ddce95158f9da3fc86e7d69646c686ed38569fd3bbcd6b2df21b2495adb68d",
+		Provenance:    visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273", ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"},
+		FreshDocument: true,
+	}, visioncanonical.Limits{MaxRequestBytes: 1 << 24, MaxResultBytes: 1 << 26, MaxSourceBytes: 1 << 24,
+		MaxObjectBytes: 1 << 25, MaxTotalObjectBytes: 1 << 25, MaxChunks: 10000, MaxObjects: 2048,
+		MaxIdentifierBytes: 255, MaxJSONDepth: 64, MaxNumberBytes: 4300, MaxStderrBytes: 4096, Timeout: time.Minute})
+	if err != nil {
+		t.Fatalf("validate recorded result: %v", err)
+	}
+	return result
+}
+
+type fakeSidecar struct {
+	plan      *visioncanonical.PlanResult
+	canonical *visioncanonical.Result
+	planned   int
+	canonCall []map[string]any
+	indexed   []IndexAttempt
+	indexErr  error
+}
+
+func (f *fakeSidecar) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
+	f.planned++
+	return f.plan, nil
+}
+
+func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visioncanonical.Expected) (*visioncanonical.Result, error) {
+	var r struct {
+		Task map[string]any `json:"task"`
+	}
+	if err := json.Unmarshal(request, &r); err != nil {
+		return nil, err
+	}
+	// The real boundary check of the request and its trusted expectation.
+	if _, err := visioncanonical.ValidateRequest(request, expected, testLimits()); err != nil {
+		return nil, fmt.Errorf("canonical request: %w", err)
+	}
+	if expected.Scope.Generation != "log-1" || !expected.FreshDocument {
+		return nil, fmt.Errorf("unexpected expectation %+v", expected)
+	}
+	f.canonCall = append(f.canonCall, r.Task)
+	return f.canonical, nil
+}
+
+func (f *fakeSidecar) Index(_ context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {
+	if f.indexErr != nil {
+		return nil, f.indexErr
+	}
+	// The gateway asks for the status when the fork's insert starts.
+	if attempt.Status != nil {
+		status, err := attempt.Status(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		attempt.DocEnabled = status == "1"
+	}
+	f.indexed = append(f.indexed, attempt)
+	n := int64(len(request.Chunks))
+	return &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
+		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}, nil
+}
+
+type fakeStore struct {
+	statuses  []string // per DocumentStatus call; "1" when exhausted
+	profile   *entity.ForkDatasetProfile
+	prior     []*entity.Task
+	ledger    []*entity.Task
+	completed []string
+	events    []string
+	recordErr error
+}
+
+func (s *fakeStore) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
+	return s.profile, nil
+}
+func (s *fakeStore) DocumentConfig(context.Context, string) (*entity.ForkDocumentConfig, error) {
+	return nil, nil
+}
+func (s *fakeStore) Ledger(context.Context, string) ([]*entity.Task, error) { return s.prior, nil }
+func (s *fakeStore) CreateLedger(_ context.Context, rows []*entity.Task) error {
+	s.ledger = append(s.ledger, rows...)
+	return nil
+}
+func (s *fakeStore) CompleteRange(_ context.Context, id string) error {
+	s.completed = append(s.completed, id)
+	return nil
+}
+func (s *fakeStore) RecordObject(_ context.Context, _, _, _, bucket, key string) error {
+	if s.recordErr != nil {
+		return s.recordErr
+	}
+	s.events = append(s.events, "record "+bucket+"/"+key)
+	return nil
+}
+func (s *fakeStore) PutObject(_ context.Context, bucket, key string, _ []byte) error {
+	s.events = append(s.events, "put "+bucket+"/"+key)
+	return nil
+}
+func (s *fakeStore) DocumentStatus(context.Context, string) (string, error) {
+	if len(s.statuses) == 0 {
+		return "1", nil
+	}
+	status := s.statuses[0]
+	s.statuses = s.statuses[1:]
+	return status, nil
+}
+func (s *fakeStore) SourceBytes(context.Context, *entity.Document) ([]byte, error) {
+	return []byte("%PDF-fixture"), nil
+}
+
+type fakePurger struct{ calls int }
+
+func (p *fakePurger) PurgeDocument(context.Context, string, string, string) error {
+	p.calls++
+	return nil
+}
+
+type fakeModels struct{}
+
+func (fakeModels) EmbeddingConfig(context.Context, string, string) (visioncanonical.IndexModelConfig, error) {
+	return visioncanonical.IndexModelConfig{LLMFactory: "HuggingFace", LLMName: "m", ModelType: "embedding", APIBase: "http://egress:1", MaxTokens: 1}, nil
+}
+
+func testLimits() visioncanonical.Limits {
+	return visioncanonical.Limits{MaxRequestBytes: 1 << 24, MaxResultBytes: 1 << 26, MaxSourceBytes: 1 << 24,
+		MaxObjectBytes: 1 << 25, MaxTotalObjectBytes: 1 << 25, MaxChunks: 10000, MaxObjects: 2048,
+		MaxIdentifierBytes: 255, MaxJSONDepth: 64, MaxNumberBytes: 4300, MaxStderrBytes: 4096, Timeout: time.Minute}
+}
+
+func testInput() Input {
+	log, name, status := "log-1", "outline-fixture.pdf", "1"
+	return Input{
+		Task:   &entity.IngestionTask{ID: "task-1", DocumentID: "docling_outline", PipelineLogID: &log},
+		Doc:    &entity.Document{ID: "docling_outline", KbID: "trial-kb", Name: &name, Type: "pdf", ParserID: "naive", Status: &status, Size: int64(len("%PDF-fixture"))},
+		KB:     &entity.Knowledgebase{ID: "trial-kb", TenantID: "trial-tenant", EmbdID: "embd"},
+		Tenant: &entity.Tenant{ID: "trial-tenant"},
+	}
+}
+
+func testRunner(sidecar *fakeSidecar, store *fakeStore, purger *fakePurger) *Runner {
+	return &Runner{Sidecar: sidecar, Store: store, Purger: purger, Models: fakeModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
+		Provenance: visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273",
+			ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"}}
+}
+
+func twoRanges() *visioncanonical.PlanResult {
+	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: []visioncanonical.PlanRange{
+		{FromPage: 0, ToPage: 12, Digest: "0123456789abcdef"}, {FromPage: 12, ToPage: 20, Digest: "fedcba9876543210"}}}
+}
+
+// TestRunnerIndexesEachRangeAndFoldsMetadata pins L20/L21: one ledger row per
+// fork range, ranges in order with the range's pages in the fork task, every
+// object inventoried before it is stored, accounting summed, outline folded.
+func TestRunnerIndexesEachRangeAndFoldsMetadata(t *testing.T) {
+	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}}
+	out, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), testInput(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.ledger) != 2 || store.ledger[0].ID == store.ledger[1].ID || store.ledger[1].FromPage != 12 {
+		t.Fatalf("ledger = %+v", store.ledger)
+	}
+	if !reflect.DeepEqual(store.completed, []string{store.ledger[0].ID, store.ledger[1].ID}) {
+		t.Fatalf("completed = %v", store.completed)
+	}
+	for i, task := range sidecar.canonCall {
+		if task["id"] != store.ledger[i].ID || fmt.Sprint(task["from_page"]) != fmt.Sprint(store.ledger[i].FromPage) || task["generation"] != "log-1" {
+			t.Fatalf("canonical task %d = %v", i, task)
+		}
+	}
+	for i := 0; i < len(store.events); i += 2 {
+		if store.events[i][:7] != "record " || store.events[i+1] != "put "+store.events[i][7:] {
+			t.Fatalf("object %d not inventoried before it was stored: %v", i/2, store.events[i:i+2])
+		}
+	}
+	if len(sidecar.indexed) != 2 || sidecar.indexed[0].TaskID != store.ledger[0].ID || !sidecar.indexed[0].DocEnabled {
+		t.Fatalf("index attempts = %+v", sidecar.indexed)
+	}
+	if out.ChunkCount != 12 || out.TokenCount != 48 {
+		t.Fatalf("accounting = %+v, want 12 chunks and 48 tokens over two ranges", out)
+	}
+	outline, ok := out.Metadata["outline"].([]any)
+	if !ok || len(outline) != 3 {
+		t.Fatalf("folded outline = %#v", out.Metadata["outline"])
+	}
+}
+
+func TestRunnerFailsClosedOnRefusedStage(t *testing.T) {
+	plan := twoRanges()
+	plan.Refused = []string{"vision", "toc"}
+	sidecar := &fakeSidecar{plan: plan}
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}}
+	_, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), testInput(), nil)
+	if !errors.Is(err, ErrNotAdmitted) || err.Error() != "fork profile: stage not admitted: vision, toc" {
+		t.Fatalf("err = %v", err)
+	}
+	if len(store.ledger) != 0 || len(sidecar.canonCall) != 0 {
+		t.Fatal("a refused document must not start a range")
+	}
+}
+
+// A source the fork cannot page must fail, never finish empty.
+func TestRunnerFailsWhenTheForkPlansNoTask(t *testing.T) {
+	plan := twoRanges()
+	plan.Ranges = []visioncanonical.PlanRange{}
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}}
+	if _, err := testRunner(&fakeSidecar{plan: plan}, store, &fakePurger{}).Run(context.Background(), testInput(), nil); err == nil || len(store.ledger) != 0 {
+		t.Fatalf("zero ranges: err = %v, ledger = %v; want a failure and no ledger", err, store.ledger)
+	}
+}
+
+// TestRunnerReadsAvailabilityPerRange pins the fork's insert-time status read:
+// a document disabled between ranges indexes its later ranges as disabled.
+func TestRunnerReadsAvailabilityPerRange(t *testing.T) {
+	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}, statuses: []string{"1", "0"}}
+	if _, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), testInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !sidecar.indexed[0].DocEnabled || sidecar.indexed[1].DocEnabled {
+		t.Fatalf("availability per range = %v, %v; want enabled then disabled", sidecar.indexed[0].DocEnabled, sidecar.indexed[1].DocEnabled)
+	}
+}
+
+// Configured page ranges may overlap (queue_tasks emits [0,12] and [0,6]).
+func TestLedgerIDsDistinguishOverlappingRanges(t *testing.T) {
+	a := ledgerID("task", "log", 0, visioncanonical.PlanRange{FromPage: 0, ToPage: 12})
+	b := ledgerID("task", "log", 1, visioncanonical.PlanRange{FromPage: 0, ToPage: 6})
+	c := ledgerID("task", "log", 2, visioncanonical.PlanRange{FromPage: 0, ToPage: 12}) // same bounds as a
+	if a == b || a == c || len(a) != 32 {
+		t.Fatalf("ledger ids %q, %q, %q must differ and fit the 32-char task id", a, b, c)
+	}
+}
+
+// The fork binds the dataset's tenant_embd_id first, then embd_id.
+func TestEmbeddingIDPrefersTheBoundModel(t *testing.T) {
+	bound := "tenant-model-1"
+	if got := embeddingID(&entity.Knowledgebase{EmbdID: "m@i@p", TenantEmbdID: &bound}); got != bound {
+		t.Fatalf("embedding id = %q, want the bound %q", got, bound)
+	}
+	empty := " "
+	if got := embeddingID(&entity.Knowledgebase{EmbdID: "m@i@p", TenantEmbdID: &empty}); got != "m@i@p" {
+		t.Fatalf("embedding id = %q, want embd_id when unbound", got)
+	}
+}
+
+// TestFoldEqualsApplyingEachRangeInTurn pins L21 with deltas that differ: the
+// fold applied once to the stored record equals the fork's per-range writes.
+func TestFoldEqualsApplyingEachRangeInTurn(t *testing.T) {
+	deltas := []map[string]any{
+		{"title": "first", "outline": []any{map[string]any{"title": "A"}}, "tags": []any{"x"}},
+		{"title": "second", "outline": []any{map[string]any{"title": "B"}}, "tags": []any{"y"}, "extra": "z"},
+	}
+	stored := func() map[string]any { return map[string]any{"author": "stored", "tags": []any{"s"}} }
+	sequential := stored()
+	for _, d := range deltas {
+		target := map[string]any{}
+		for k, v := range d {
+			target[k] = v
+		}
+		sequential = utility.UpdateMetadataTo(target, sequential)
+	}
+	var fold map[string]any
+	for _, d := range deltas {
+		fold = foldMetadata(fold, d)
+	}
+	folded := utility.UpdateMetadataTo(fold, stored())
+	if !reflect.DeepEqual(folded, sequential) {
+		t.Fatalf("fold applied once = %#v\nper-range writes = %#v", folded, sequential)
+	}
+}
+
+func TestRunnerPurgesAPriorRunFirst(t *testing.T) {
+	purger := &fakePurger{}
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1},
+		prior: []*entity.Task{{ID: "old", DocID: "docling_outline"}}}
+	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	if _, err := testRunner(sidecar, store, purger).Run(context.Background(), testInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if purger.calls != 1 {
+		t.Fatalf("purges = %d, want 1 before the run", purger.calls)
+	}
+	fresh := &fakePurger{}
+	store.prior = nil
+	if _, err := testRunner(&fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}, store, fresh).Run(context.Background(), testInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if fresh.calls != 0 {
+		t.Fatal("a fresh document must not be purged")
+	}
+}
+
+func TestRunnerStoresNoObjectItCouldNotInventory(t *testing.T) {
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}, recordErr: errors.New("db down")}
+	_, err := testRunner(&fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}, store, &fakePurger{}).Run(context.Background(), testInput(), nil)
+	if err == nil || len(store.events) != 0 {
+		t.Fatalf("err = %v, events = %v; want failure before any put", err, store.events)
+	}
+}
+
+func TestRunnerRefusesASourceOfAnotherSize(t *testing.T) {
+	in := testInput()
+	in.Doc.Size++
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}}
+	sidecar := &fakeSidecar{plan: twoRanges()}
+	if _, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), in, nil); err == nil || sidecar.planned != 0 {
+		t.Fatalf("err = %v, plans = %d; want a size mismatch before planning", err, sidecar.planned)
+	}
+}
+
+func TestRunnerRequiresProfileAndRunIdentity(t *testing.T) {
+	in := testInput()
+	in.Task.PipelineLogID = nil
+	if _, err := testRunner(&fakeSidecar{}, &fakeStore{}, &fakePurger{}).Run(context.Background(), in, nil); err == nil {
+		t.Fatal("a run without identity must fail")
+	}
+	if _, err := testRunner(&fakeSidecar{}, &fakeStore{}, &fakePurger{}).Run(context.Background(), testInput(), nil); err == nil {
+		t.Fatal("a dataset without the fork profile must fail")
+	}
+}

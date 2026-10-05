@@ -69,30 +69,19 @@ drop the inventory.
   `test_process_inventory_program_names_and_bounds`, `test_result_records_executed_programs` and
   `TestExecutedInventoryKept`.
 
-## L4 — Fork rows join upstream at `chunkIndexWriter.Write` (2026-10-03)
+## L4 — Fork rows reach Qdrant only through the sidecar's index mode (rewritten 2026-10-05)
 
-`PipelineExecutor.ApplyForkCanonical` (`internal/ingestion/task/fork_canonical.go`) applies a
-validated fork canonical result through upstream's write path, in the fork's `insert_chunks`
-order:
-1. store image objects with the storage backend's `Put` (bucket `kb_id`, the fork's keys);
-2. stamp availability for a disabled document (`stampDocumentAvailability`, shared with upstream
-   `processOutput`);
-3. write the rows with `chunkIndexWriter`, compensating a failed write.
+Superseded design: on 2026-10-03, fork rows joined upstream at `chunkIndexWriter.Write`
+(`ApplyForkCanonical`). Engine route C (operator, 2026-10-04) makes content writes the sidecar's
+job, through the validating gateway (L13–L15). Go therefore stores the objects and never writes
+fork rows itself. `ApplyForkCanonical`, its executor hook `objectPut` and its tests are deleted;
+there is no second write path. Rows are still never passed through `ProcessChunksForPipeline`
+(L2). Availability follows the fork: the index mode reads the document status Go supplies, and
+the gateway stamps rows of a disabled document.
 
-Rows are decoded with `UseNumber` and are never passed through `ProcessChunksForPipeline`, which
-requires `text`, overwrites `create_time`, regenerates ids and reprocesses positions. A rebase that
-routes fork rows back through it silently violates L2.
-
-The fork's outline write returns as `PipelineResult.Metadata` for the unchanged finalizer, even
-when there are no rows. Embeddings are not computed in this stage, and it is not yet dispatched
-(gates B and C).
-
-- Anchors: `internal/ingestion/task/fork_canonical.go` and `pipeline_executor.go`
-  (`stampDocumentAvailability`, `objectPut`).
-- Pins: `internal/ingestion/task/fork_canonical_test.go` (rows byte-identical including number
-  spelling, objects before rows, disabled-document stamp, compensation, outline without rows,
-  foreign scope). Mutation-checked: skipping the stamp, decoding to float64 and writing objects
-  after rows are each caught.
+- Anchors: `internal/ingestion/forkrun` (runner, process sidecar).
+- On an upstream merge: never route fork rows into `chunkIndexWriter`, `processOutput` or a
+  DocEngine insert.
 
 ## L5 — The PDF outline goes through upstream's metadata path (2026-10-03)
 
@@ -427,3 +416,111 @@ remove the rows.
   `internal/admin/user_delete.go`.
 - Pins: `TestCreateDataset_QdrantEngineWritesForkProfile` (the mutation that always skips the
   profile is caught), `TestForkProfileDeleteScopes`.
+
+## L19 — Fork-profile documents run the fork's own parse path inside upstream's task lifecycle (Gate D2/D3, 2026-10-05)
+
+`defaultRunDocumentTask` routes a document whose dataset has a fork profile (L18) to
+`runForkDocument` (`internal/ingestion/service/fork_document.go`). This is the only branch in the
+upstream function. Claim, lease, cancel polling, terminal status, the pipeline log and the ack stay
+upstream. The run's result reaches the document through the unchanged `docState.apply`: absolute
+counts (with L16) and the folded metadata delta. A fork-profile document never falls back to the
+canvas pipeline, and a custom pipeline (`pipeline_id`) in a fork-profile dataset is refused.
+
+The sidecar's plan mode refuses every stage the Go lifecycle does not run yet, using the fork's own
+predicates: vision, TOC, RAPTOR, structure compile, artifact enrichment, visual graph, LLM extras,
+parent chunks, and any (parser, layout) pair other than the observed `naive`/`general` with
+DeepDOC/Docling on a PDF. A refusal fails the task, and the message names the stages.
+
+The pipeline-log row is closed by upstream's terminal write without a DSL (`{}`). There is no
+canvas. Progress counts two steps per range (canonical, index).
+
+- Anchors: the selector in `ingestion_service.go` `defaultRunDocumentTask`; `fork_document.go`.
+- Pins: `TestDefaultRunDocumentTaskRoutesForkProfileDatasets` (removing the selector or the canvas
+  refusal is caught), `TestForkRunOutlineReachesDocumentMetadata`,
+  `TestRunnerFailsClosedOnRefusedStage` (ignoring a refusal is caught), and the sidecar's
+  `test_canonical_plan.py` predicate tests.
+
+## L20 — The parse-task split is the fork's own `queue_tasks` (Gate D2/D3, 2026-10-05)
+
+The sidecar's plan mode (`fork-plan.v1`, `vision_sidecar/canonical_plan.py`) runs the vendored
+`queue_tasks` unchanged, with recording adapters, and returns its ranges and digests. Go never
+computes ranges. A fork run purges any prior fork output of the document before planning (L23), so
+`reuse_prev_task_chunks` is unreachable. Its adapter is denied, and digests are informational
+(their input key order and number spelling are Go's).
+
+- Anchors: `internal/visioncanonical/plan.go` (strict result), `vision_sidecar/canonical_plan.py`.
+- Pins:
+  - `TestValidatePlanResult`;
+  - `test_canonical_plan.py`: in the lab container, a 30-page PDF splits into `[0,12] [12,24]
+    [24,30]`, digests equal a direct `queue_tasks` call, and every predicate is covered;
+  - `TestManualPlanThroughTheRealSidecar` (manual tag): Go's own request through the production
+    caller and the real sidecar.
+
+## L21 — One ledger row per range; objects are inventoried before they are stored (Gate D2/D3, 2026-10-05)
+
+Each fork range gets a fork `task` row. Its id is derived from the ingestion task, the run
+(`pipeline_log_id`), the range's ordinal and its `from_page` and `to_page`; configured page ranges
+may overlap or repeat. The row is written before the range runs and holds the
+range's `chunk_ids` checkpoint through the gateway. Every object a range stores is first recorded
+in `fork_object_inventory` (Go-only table), so a purge finds it even after a mid-range failure.
+Ranges run in order. The fork ran them on separate workers, and chunk ids depend on `from_page`, not
+on concurrency.
+
+Metadata deltas are folded in range order as the fork writes them: `E_i = update_metadata_to(delta_i,
+E_{i-1})`, with the delta as the target. Applying the fold once with the same rule equals applying
+each delta in turn. Earlier values win for scalars, the later range's structured value wins, and
+the fixed order replaces the fork's race. One recorded exception: a stored scalar, met by an
+earlier range's scalar and then a later range's list, keeps the earlier scalar in the folded list,
+where the fork drops it. The only producer today is the whole-file outline, which is identical in
+every range. A document's status is read live when the fork's insert asks (`/document/status` on
+the gateway, after embedding, as in the fork), and the inserts are validated against that value. A source the fork plans no task for (0 pages, unreadable, empty)
+fails the run rather than finishing empty. The document's
+stored size must equal its source's size, because the fork's task and digest carry it.
+
+- Anchors: `internal/ingestion/forkrun/runner.go`, `store.go`.
+- Pins: `TestRunnerIndexesEachRangeAndFoldsMetadata`, `TestRunnerStoresNoObjectItCouldNotInventory`
+  (storing before inventorying is caught), `TestRunnerRefusesASourceOfAnotherSize`,
+  `TestFoldEqualsApplyingEachRangeInTurn` (reversing the fold is caught),
+  `TestRunnerReadsAvailabilityPerRange` (reading the status once is caught),
+  `TestLedgerIDsDistinguishOverlappingRanges`, `TestRunnerFailsWhenTheForkPlansNoTask`. The fake
+  canonical call runs the real `ValidateRequest`, so an invalid trusted expectation fails the tests.
+
+## L22 — The ingestor runs the sidecar as a local child process (operator, 2026-10-04)
+
+Python is bundled in the app image. `forkrun.ProcessSidecar` runs `canonical.py` per call with the
+configured `fork_sidecar` interpreter, directory and environment, through
+`visioncanonical`'s bounded runner: limits, a timeout, process-group kill and no partial output.
+
+- Index mode serves a `forkindex.Gateway` on a loopback port for the call, under the per-collection
+  Kvrocks lease. Contention waits up to a whole index call; D5 narrows the lease to schema steps.
+- A lease lost mid-call is reported as `errLeaseLost`, which does not wrap `context.Canceled`, so
+  upstream never records it as a user stop (`TestLostLeaseIsNotAUserStop`).
+- On failure the gateway is stopped, draining in-flight mutations, then compensated. If the stop
+  fails, compensation is skipped and the document purge owns the cleanup.
+- Source limits follow the fork's `DOC_MAXIMUM_SIZE` (128 MiB) on both sides, and the sidecar's
+  file-size limit allows writing several sources' worth to `/tmp`.
+- Budgets are the fork's own: canonical 80 min (`build_chunks`), index 3 h (task), plan 150 s.
+  CPU time is never tighter than the wall clock on every core.
+- A failed sidecar reports only its boundary code (`canonical.py` `failure_code`) in the Go error,
+  never other output (`TestProcessFailureReportsOnlyABoundaryCode`). Cancellation is re-checked
+  after result validation.
+- Per-job container isolation (network none) is replaced by per-process guards: the audited
+  endpoint allowlist, budgets and process recording.
+
+- Anchors: `internal/ingestion/forkrun/sidecar.go`, `lease.go`, `internal/visioncanonical/caller.go`
+  (`runProcess`), `vision_sidecar/canonical.py` (`MAX_SOURCE`).
+
+## L23 — The fork purge (Gate D2/D3, 2026-10-05; anchoring completes in D5)
+
+`forkrun.EnginePurger.PurgeDocument` follows `_purge_document_chunks`:
+1. object removal, covering the inventory plus the document's `img_id`/`display_img_id` references
+   in its dataset bucket;
+2. text rows by document (native DocEngine delete);
+3. document metadata;
+4. the ledger and inventory rows, last, and only when every earlier step succeeded.
+
+Each step is idempotent. Vision points are not purged yet, because vision is refused. Every fork run
+starts with this purge when a prior run left ledger rows.
+
+- Pins: `TestPurgeDocumentFollowsTheFork`, `TestPurgeDocumentKeepsLedgerWhenAStepFails` (deleting the
+  ledger first is caught), `TestRunnerPurgesAPriorRunFirst`.

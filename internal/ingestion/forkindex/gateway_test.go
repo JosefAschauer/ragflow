@@ -492,3 +492,32 @@ func TestGatewayRefusesMalformedSchemaAndDuplicates(t *testing.T) {
 		t.Fatalf("the fork's create body refused: %d", code)
 	}
 }
+
+// TestDocumentStatusIsReadLiveAndGovernsInserts pins the fork's insert-time
+// availability read: the status served to the sidecar is the one its inserts
+// must carry, even when it changed after the attempt began.
+func TestDocumentStatusIsReadLiveAndGovernsInserts(t *testing.T) {
+	h := newHarness(t, true) // the attempt began with the document enabled
+	live := "0"
+	h.gateway.Status = func(context.Context) (string, error) { return live, nil }
+	resp, err := h.server.Client().Get(h.server.URL + "/document/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || strings.TrimSpace(string(body)) != `{"status":"0"}` {
+		t.Fatalf("status = %d %s, want the live disabled status", resp.StatusCode, body)
+	}
+	path := "/qdrant/collections/" + testCollection + "/points"
+	if code := h.do(t, http.MethodPut, path, upsertFor(t, "89ec5e71634ee480", "kb1", "doc1", "1")); code/100 == 2 {
+		t.Fatal("an available row was admitted after the document read as disabled")
+	}
+	if code := h.do(t, http.MethodPut, path, upsertFor(t, "89ec5e71634ee480", "kb1", "doc1", "0")); code != 200 {
+		t.Fatalf("the fork's disabled stamp was refused: %d", code)
+	}
+	h.gateway.Status = func(context.Context) (string, error) { return "", errors.New("db down") }
+	if resp, err := h.server.Client().Get(h.server.URL + "/document/status"); err != nil || resp.StatusCode != 500 {
+		t.Fatalf("a failed status read must fail closed: %v %v", resp, err)
+	}
+}

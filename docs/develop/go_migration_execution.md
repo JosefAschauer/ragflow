@@ -35,6 +35,17 @@ finalizer path the gateway cannot admit):
   This drops the per-job container isolation of the Gate C+B trials: parsing children share the app
   container's network. The sidecar's in-process guards stay: the audited endpoint allowlist,
   deadlines and process recording. `CANONICAL.md` is amended to match in DR.
+- **Data-store names carry no "lab" (operator, 2026-10-05).** Bucket and database names end up in
+  stored data and cannot be renamed cheaply later: MinIO has no bucket rename, and MySQL has no
+  database rename. They were therefore renamed while the stores held only test data:
+  - MySQL database `ragflow_go_lab` → `ragflow_go`;
+  - MinIO bucket `ragflow-go-lab` → `ragflow-go`;
+  - the reserved ClickHouse database likewise.
+  The old database was dumped to `/mnt/backup/ragflow-go-lab/db-backups/` before it was dropped.
+  The stale grant was revoked, and the bucket held only the two test uploads. Bootstrap values
+  are neutral too (user, provider instance, dataset names). Infrastructure names that never reach
+  data stay unchanged: the MySQL login `golab`, container, network and compose project names, and
+  host paths.
 - **D0 departures from plan v3.1, recorded:**
   - Every new dataset on the qdrant engine gets the fork profile. There is no opt-in flag, because
     the engine refuses datasets without one.
