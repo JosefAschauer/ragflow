@@ -10,6 +10,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
@@ -360,6 +361,18 @@ func (d *DatasetService) deleteDataset(ctx context.Context, tenantID string, kb 
 	}
 	cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
+	docIDs := extractDocIDs(documents)
+	// Fork-profile documents are purged first, under every document's run
+	// lease, held until the dataset's rows are gone: a live fork run refuses
+	// the delete before any object is removed (rebase invariant L24).
+	forkGuard, err := forkrun.GuardForkDocuments(ctx, kb.TenantID, kb.ID, docIDs...)
+	if err != nil {
+		return err
+	}
+	defer forkGuard.Release()
+	if err := forkGuard.Purge(); err != nil {
+		return err
+	}
 	for _, document := range documents {
 		if document.Location == nil || *document.Location == "" {
 			continue
@@ -390,9 +403,10 @@ func (d *DatasetService) deleteDataset(ctx context.Context, tenantID string, kb 
 		}
 		common.Info("Removed dataset bucket", zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 	}
-	docIDs := extractDocIDs(documents)
 	if len(docIDs) > 0 {
-		d.deleteDatasetEngineData(ctx, kb, docIDs)
+		if err := d.deleteDatasetEngineData(ctx, kb, docIDs); err != nil {
+			return err
+		}
 	}
 
 	if err := dao.DB.Transaction(func(tx *gorm.DB) error {
@@ -688,18 +702,22 @@ func extractDocIDs(docs []entity.Document) []string {
 // deleteDatasetEngineData cleans up engine-level chunks and metadata for all
 // documents in a dataset being deleted. Called before the DB transaction
 // because engine operations are not transactional.
-func (d *DatasetService) deleteDatasetEngineData(ctx context.Context, kb *entity.Knowledgebase, docIDs []string) {
+// deleteDatasetEngineData removes the documents' chunks and metadata before
+// their rows go; a failure stops the delete (retryable) instead of orphaning
+// indexed data.
+func (d *DatasetService) deleteDatasetEngineData(ctx context.Context, kb *entity.Knowledgebase, docIDs []string) error {
 	if d.docEngine == nil || len(docIDs) == 0 {
-		return
+		return nil
 	}
 	indexName := fmt.Sprintf("ragflow_%s", kb.TenantID)
 
 	if _, err := d.docEngine.DeleteChunks(ctx, map[string]interface{}{"doc_id": docIDs}, indexName, kb.ID); err != nil {
-		common.Logger.Warn(fmt.Sprintf("deleteDataset: failed to delete chunks for kb %s: %v", kb.ID, err))
+		return fmt.Errorf("delete chunks for dataset %s: %w", kb.ID, err)
 	}
-	if _, err := d.docEngine.DeleteMetadata(ctx, map[string]interface{}{"doc_id": docIDs}, kb.TenantID); err != nil {
-		common.Logger.Warn(fmt.Sprintf("deleteDataset: failed to delete metadata for kb %s: %v", kb.ID, err))
+	if _, err := d.docEngine.DeleteMetadata(ctx, map[string]interface{}{"id": docIDs}, kb.TenantID); err != nil {
+		return fmt.Errorf("delete metadata for dataset %s: %w", kb.ID, err)
 	}
+	return nil
 }
 
 // extractUniqueFileIDs returns deduplicated, non-empty file IDs from

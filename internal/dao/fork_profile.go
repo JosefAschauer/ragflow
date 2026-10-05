@@ -45,8 +45,12 @@ func (ForkProfileDAO) GetDocumentConfig(ctx context.Context, db *gorm.DB, docID 
 	return &row, nil
 }
 
-// DeleteByDataset removes a dataset's profile and its documents' configs.
+// DeleteByDataset removes a dataset's profile, its documents' configs and its
+// fork object inventory.
 func (ForkProfileDAO) DeleteByDataset(ctx context.Context, db *gorm.DB, kbID string) error {
+	if err := db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&entity.ForkObjectInventory{}).Error; err != nil {
+		return err
+	}
 	if err := db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&entity.ForkDocumentConfig{}).Error; err != nil {
 		return err
 	}

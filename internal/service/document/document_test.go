@@ -39,6 +39,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/service"
 	"ragflow/internal/service/file"
 	"ragflow/internal/storage"
@@ -532,6 +533,7 @@ func setupServiceTestDBWithDSN(t *testing.T, dsn string) *gorm.DB {
 		&entity.Knowledgebase{},
 		&entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{},
+		&entity.ForkObjectInventory{},
 		&entity.PipelineOperationLog{},
 		&entity.Task{},
 		&entity.IngestionTask{},
@@ -4421,5 +4423,91 @@ func TestFileDeleteRemovesLinkedDocument(t *testing.T) {
 	_, err := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1")
 	if err == nil {
 		t.Fatal("document should have been deleted but still exists")
+	}
+}
+
+type busyRunLock struct{}
+
+func (busyRunLock) AcquireWithin(context.Context) (bool, error) { return false, nil }
+func (busyRunLock) Renew(context.Context) bool                  { return false }
+func (busyRunLock) Release(context.Context) bool                { return true }
+
+// TestForkRunLeaseRefusesDocumentRemovalFirst pins L24 at the document delete
+// paths: while a fork run holds the document's lease, the delete fails before
+// the ingestion task or the document is touched.
+func TestForkRunLeaseRefusesDocumentRemovalFirst(t *testing.T) {
+	for name, remove := range map[string]func(*DocumentService, context.Context, string) error{
+		"RemoveDocumentKeepFile": (*DocumentService).RemoveDocumentKeepFile,
+		"deleteDocumentFull":     (*DocumentService).deleteDocumentFull,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := setupServiceTestDB(t)
+			pushServiceDB(t, db)
+			insertTestKB(t, "kb-1", "tenant-1", 1, 0, 0)
+			insertTestDoc(t, "doc-1", "kb-1", 0, 0)
+			insertTestIngestionTaskWithStatus(t, "task-1", "user-1", "doc-1", "kb-1", common.COMPLETED)
+			if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			previous := forkrun.RunLocks
+			forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return busyRunLock{}, nil }
+			t.Cleanup(func() { forkrun.RunLocks = previous })
+
+			svc := testDocumentService(t)
+			if err := remove(svc, t.Context(), "doc-1"); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
+				t.Fatalf("error = %v; want ErrLeaseUnavailable", err)
+			}
+			if task, err := svc.ingestionTaskDAO.GetByDocumentID(t.Context(), db, "doc-1"); err != nil || task == nil {
+				t.Fatalf("ingestion task removed under a live run: %v, %v", task, err)
+			}
+			if _, err := svc.documentDAO.GetByID(t.Context(), db, "doc-1"); err != nil {
+				t.Fatalf("document removed under a live run: %v", err)
+			}
+		})
+	}
+}
+
+// TestFileDeleteRefusesALiveForkRunBeforeTheSourceGoes pins L24 at file
+// delete: a document of a fork-profile dataset under a live run keeps its
+// source file, mapping and rows.
+func TestFileDeleteRefusesALiveForkRunBeforeTheSourceGoes(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	ctx := t.Context()
+	insertTestKB(t, "kb-1", "tenant-1", 1, 30, 10)
+	insertTestDoc(t, "doc-1", "kb-1", 30, 10)
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	loc := "doc.pdf"
+	if err := dao.DB.Create(&entity.File{ID: "file-1", ParentID: "kb-1", TenantID: "tenant-1", CreatedBy: "user-1",
+		Name: "test.pdf", Location: &loc, Type: "pdf"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	insertTestFile2Document(t, "f2d-1", "file-1", "doc-1")
+	store := newFakeUploadStorage()
+	if err := store.Put(ctx, "kb-1", loc, []byte("document")); err != nil {
+		t.Fatal(err)
+	}
+	factory := storage.GetStorageFactory()
+	originalStorage := factory.GetStorage()
+	factory.SetStorage(store)
+	t.Cleanup(func() { factory.SetStorage(originalStorage) })
+	previous := forkrun.RunLocks
+	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return busyRunLock{}, nil }
+	t.Cleanup(func() { forkrun.RunLocks = previous })
+
+	fileSvc := file.NewFileService(
+		func(_ context.Context, _ *dao.FileDAO, _ *entity.File, _ string) bool { return true },
+		testDocumentService(t),
+	)
+	if success, _ := fileSvc.DeleteFiles(ctx, "tenant-1", []string{"file-1"}); success {
+		t.Fatal("file delete succeeded under a live fork run")
+	}
+	if exists, err := store.ObjectExists(ctx, "kb-1", loc); err != nil || !exists {
+		t.Fatalf("source removed under a live fork run: %v, %v", exists, err)
+	}
+	if _, err := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1"); err != nil {
+		t.Fatalf("document removed under a live fork run: %v", err)
 	}
 }

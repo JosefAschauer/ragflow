@@ -53,6 +53,28 @@ finalizer path the gateway cannot admit):
   - Admin user delete drops per dataset; memories are refused up front. Vision points are not
     purged there yet, but vision is refused (fail closed), so no vision data exists in the lab.
 
+**Gate D status (2026-10-05).** All commits are local and unpushed.
+- D1 (6d3d69650): a new run takes its document's counts out of the knowledge base (L16).
+- D0 (c1d6ce142): Qdrant `DocEngine` and the fork profile tables (L17, L18).
+- D2/D3 and DR (c809eba15): fork-profile documents run the fork's parse path. Plan mode, per-range
+  canonical and index through the gateway, the ledger and the inventory (L19–L23). The lab app
+  stack runs the API, ingestor and admin.
+- D5: per-document run lease and purge sweep (L24).
+  - Three gpt-6.1-sol review rounds: DO NOT SHIP (10 findings), then SHIP WITH FIXES (N1–N7),
+    then SHIP WITH FIXES (G1–G6). Purges now go through `forkrun.Guard`: every affected
+    document's lease or none, before the caller changes anything, held until its rows are gone.
+  - Recorded deviations (L24): RUNNING-orphan reaping, Owned() fencing (including guard lease
+    loss), the partial-purge retry in UpdateDatasetDocument, per-document renewal load. The
+    last fix round is not re-reviewed.
+  - Every new pin is mutation-checked. The unit tier passes, and race runs pass for forkrun and
+    the ingestion service.
+  - Live: a delete during a run is refused; stop, then delete, leaves nothing; a cancelled run is
+    purged by the sweep; counters stay consistent. See
+    [the live record](audits/go_applier_20261003/d6-first-live-run.md).
+- Next: D6 evidence scenarios against the read-only production oracle export (multi-range, a
+  failure in range 2, rerun with delete, redelivery after a crash). After that, the remaining
+  parity gates of L11.
+
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,
 whereas the live fork worker (default `TE_RUN_MODE` "0") runs the refactored
 `ChunkService.build_chunks`, which applies the grouping config. That was a milestone defect, and it

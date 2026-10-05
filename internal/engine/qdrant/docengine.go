@@ -724,8 +724,7 @@ func (m metadataMatch) empty() bool {
 }
 
 // parseMetadataCondition accepts id and kb_id as a string or a string list.
-// doc_id is read as id: a metadata row's id is its document id and the row
-// has no doc_id field, so a literal doc_id filter would match nothing.
+// A metadata row's id is its document id.
 func parseMetadataCondition(condition map[string]any, requireKB bool) (metadataMatch, error) {
 	var m metadataMatch
 	for key, value := range condition {
@@ -737,10 +736,7 @@ func parseMetadataCondition(condition map[string]any, requireKB bool) (metadataM
 			return m, unsupported(fmt.Sprintf("metadata condition %s=%T", key, value))
 		}
 		switch key {
-		case "id", "doc_id":
-			if m.ids != nil {
-				return m, unsupported("metadata condition with both id and doc_id")
-			}
+		case "id":
 			m.ids = values
 		case "kb_id":
 			m.kbIDs = values

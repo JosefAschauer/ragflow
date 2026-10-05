@@ -510,7 +510,7 @@ configured `fork_sidecar` interpreter, directory and environment, through
 - Anchors: `internal/ingestion/forkrun/sidecar.go`, `lease.go`, `internal/visioncanonical/caller.go`
   (`runProcess`), `vision_sidecar/canonical.py` (`MAX_SOURCE`).
 
-## L23 — The fork purge (Gate D2/D3, 2026-10-05; anchoring completes in D5)
+## L23 — The fork purge (Gate D2/D3, 2026-10-05; anchored in D5)
 
 `forkrun.EnginePurger.PurgeDocument` follows `_purge_document_chunks`:
 1. object removal, covering the inventory plus the document's `img_id`/`display_img_id` references
@@ -524,3 +524,122 @@ starts with this purge when a prior run left ledger rows.
 
 - Pins: `TestPurgeDocumentFollowsTheFork`, `TestPurgeDocumentKeepsLedgerWhenAStepFails` (deleting the
   ledger first is caught), `TestRunnerPurgesAPriorRunFirst`.
+
+Every upstream delete and rerun path purges a fork-profile document through a `forkrun.Guard`
+(L24) before it removes the document's own rows, and propagates a purge failure:
+- `clearDocumentParseResults` (rerun with delete);
+- `UpdateDatasetDocument`, before `resetDocumentForReparse` (parser change);
+- `deleteDocumentFull` and `RemoveDocumentKeepFile`, before the ingestion task is removed;
+- dataset delete, for all documents before any object is removed;
+- connector rebuild.
+
+The dataset and connector helpers now return engine delete errors instead of only logging them,
+so a failed delete is retryable rather than orphaning indexed data. Dataset delete passes metadata
+ids as `{"id": ...}`; the Qdrant adapter accepts only `id` and `kb_id` metadata conditions. Dataset
+and admin user deletes also remove the `fork_object_inventory` rows, after admin user delete has
+purged the objects they name (L24).
+
+## L24 — A per-document run lease guards runs and purges (Gate D5, 2026-10-05)
+
+The Kvrocks lease `forkrun_<doc>` (`forkrun.HoldRunLease`, TTL 5 min, renewed every minute) is
+held by a fork-profile document's run and by every purge of its output. It is the rerun barrier:
+no purge removes what a live run still writes, and no run starts while a purge is under way.
+
+Run side. A fork-profile delivery takes the lease in `handleAndExecute`'s RUNNING case, after
+`claimTask` and before `PrepareValidatedRun`, so a duplicate delivery never resets the document
+under a running owner. Each delivery uses a unique owner token.
+- `ErrLeaseUnavailable` (another run or a purge holds it): the delivery releases its claim and
+  renews its broker lease, like upstream's duplicate path.
+- Any other lease error (profile read, no Kvrocks, acquire error): the claim is released and the
+  message nacked, as upstream does for a failed `TransitionTaskToRunning`. This also applies to a
+  profile read error for a dataset without a profile.
+- The run uses the lease's context. A lost lease cancels it with a lease-lost cause; `runTask`
+  then leaves the task for redelivery (no terminal status, never recorded as a user stop).
+- After a lost lease, `ProcessSidecar.Index` stops the gateway but does not compensate: another
+  owner may already write the same point ids. The ledger, written before the first range, makes
+  the next owner's pre-run purge (or the sweep) remove the attempt's points.
+- Other datasets run unleased, as before.
+
+Purge side. Every upstream path that removes or resets a fork-profile document takes a
+`forkrun.Guard` (`GuardForkDocuments`, or `HoldGuard` for admin user delete) before it changes
+anything. The guard takes the run lease of every affected document, or none: one document under a
+live run fails it with `ErrLeaseUnavailable`, and the leases already taken are released. It
+purges the documents under those leases, and the caller holds it (`defer Release`) until its own
+rows are gone, so no delivery starts between the purge and the row deletion.
+- `deleteDocumentFull`, `RemoveDocumentKeepFile` and `clearDocumentParseResults` take the guard
+  before they touch the ingestion task. `clearDocumentParseResults` refuses RUNNING and STOPPING
+  first, as upstream does.
+- A dataset-document update that may re-parse (`parse_type`, or `chunk_method`) takes the guard
+  before it persists any field, and purges just before `resetDocumentForReparse`.
+- Dataset delete takes the guard for all its documents before it removes any source object or
+  the bucket. Connector rebuild takes it before deleting chunks and holds it through
+  `RebuildConnector`'s row deletion.
+- Admin user delete takes the guard after its read-only checks, purges after the memory refusal,
+  and holds it through the SQL deletion: run images live in the shared bucket, named only by the
+  inventory and the chunks' image references.
+- File and folder delete (`file/file_delete.go`) take the guard for every document made from the
+  files (`GuardDocumentsByID`) before any source object goes. They pass it down with
+  `forkrun.WithGuard`, so the nested `RemoveDocumentKeepFile` reuses the enclosing leases instead
+  of being refused by them. Only the enclosing guard releases.
+- Delete-only ingestion clears the parse results before it resets progress, so a refused clear
+  leaves the document as it was.
+- A purge that fails partway (engine or storage error, not a lease) leaves earlier documents
+  purged. The caller fails, and a retry converges. In `UpdateDatasetDocument` such a failure
+  comes after `parser_config` was saved and before the parser reset; retrying the request
+  converges.
+- The sweep (at ingestor start, then every 30 s) selects fork-profile documents with ledger rows
+  whose ingestion task is FAILED or STOPPED. Under the lease it re-reads that selection for the
+  document, since a rerun may have completed in between, then zeroes the document's counts with
+  the knowledge-base delta (`ApplyDocCounts`) and purges. Counts go first, so a failed purge leaves
+  the ledger and the document stays a candidate with consistent counts. This follows the fork's
+  order: mark failed first, purge at settle.
+
+Open deviations, recorded rather than fixed:
+- RUNNING-orphan reaping (plan N2/C3) is not implemented. A crashed run's message is redelivered
+  (the lease expires after its TTL) and the redelivered run's pre-run purge cleans up. If NATS
+  exhausts MaxDeliver (16), the task stays RUNNING with a partial index, and the document is stuck:
+  - a stop moves it to STOPPING, with no worker to finish it;
+  - a rerun is refused for RUNNING and STOPPING;
+  - a delete purges, then fails because RUNNING and STOPPING tasks cannot be removed.
+  Recovery needs an operator (task row to FAILED, after which the sweep purges) until reaping is
+  ported.
+- A guard's lease loss cancels only its own purges: a caller deleting rows after renewal has
+  failed for `TTL - renewEvery` does not see it. A delivery could then start once the keys expire
+  (about a minute later), while the caller is still deleting. This is the same Owned()-fencing gap
+  as below.
+- A guard renews each document's lease separately: one Kvrocks Renew per document per minute
+  (about 167 per second while a 10,000-document fork dataset is deleted). Batched renewal would
+  reduce it.
+- `Lock.Renew` reports only success, so a definitive loss is treated like a transient renewal
+  failure. The run is cancelled at `TTL - renewEvery` after its last successful renewal, before
+  the key can expire. A process stalled longer than the TTL can still complete one gateway request
+  after resuming, before its renewal loop cancels it. Owned()-style fencing (plan K1/C5) would
+  close that.
+
+- Anchors:
+  - `ingestion_service.go` (the lease in the RUNNING case, the lease-loss check in `runTask`, the
+    sweep's start and join);
+  - `fork_document.go` (`leaseForkRun`, `sweepForkPurges`, `purgeForkDocument`);
+  - `forkrun/lease.go` (`RunLocks`, `HoldRunLease`), `forkrun/purge.go` (`Guard`,
+    `GuardForkDocuments`, `HoldGuard`), `forkrun/sidecar.go` (no compensation after a lost lease);
+  - the guard sites: `document_crud.go`, `document_parse.go`, `document_dataset_update.go`,
+    `document_ingest.go` (order only), `dataset/crud.go`, `connector.go`, `file/file_delete.go`,
+    `admin/user_delete.go` (`guardForkDocuments`).
+- Pins (each mutation-checked):
+  - `TestForkRunLeaseGuardsOnlyForkDocuments`;
+  - `TestForkRunLeaseHeldForTheRunAndReleased` (dropping the deferred release is caught; the
+    order before `PrepareValidatedRun` is not pinned);
+  - `TestForkRunLeaseDispositions` (treating a lease error as contention is caught);
+  - `TestLostForkLeaseLeavesTheTaskForRedelivery` (removing the lease-loss check is caught);
+  - `TestIndexSkipsCompensationAfterALostLease` and its counterpart
+    `TestIndexCompensatesACancelledAttempt`;
+  - `TestGuardTakesEveryLeaseOrNone` (keeping leases after a refusal is caught);
+  - `TestNestedGuardReusesTheEnclosingLeases` (dropping the reuse is caught);
+  - `TestFileDeleteRefusesALiveForkRunBeforeTheSourceGoes` (file delete without the guard is
+    caught);
+  - `TestForkRunLeaseRefusesDocumentRemovalFirst` and `TestDeleteDatasetRefusesALiveForkRunFirst`
+    (the old purge-after-removal orders are caught);
+  - `TestForkPurgeSweepPurgesFailedAndStoppedRuns` (purging completed runs is caught);
+  - `TestForkPurgeSweepRechecksUnderTheLease` (dropping the re-check is caught);
+  - `TestForkPurgeZeroesCountsBeforeTheLedgerGoes` (purging first is caught);
+  - `TestDeleteUserPurgesForkDocumentOutput` (skipping the user-delete guard is caught).

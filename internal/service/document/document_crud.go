@@ -9,6 +9,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/storage"
 
@@ -275,6 +276,18 @@ func (s *DocumentService) deleteDocumentFull(ctx context.Context, docID string) 
 		return err
 	}
 
+	// A fork-profile document's output goes first, under its run lease, which
+	// is held until the document's rows are gone: a live fork run refuses the
+	// delete before anything is removed (rebase invariant L24).
+	forkGuard, err := forkrun.GuardForkDocuments(ctx, kb.TenantID, doc.KbID, docID)
+	if err != nil {
+		return err
+	}
+	defer forkGuard.Release()
+	if err := forkGuard.Purge(); err != nil {
+		return err
+	}
+
 	// Delete tasks from DB
 	ingestionTask, err := s.ingestionTaskDAO.GetByDocumentID(ctx, dao.DB, docID)
 	if err != nil {
@@ -318,6 +331,17 @@ func (s *DocumentService) RemoveDocumentKeepFile(ctx context.Context, docID stri
 	variants, taskTypes, typeErr := s.documentKnowledgeCompileTypes(ctx, kb.TenantID, kb.ID, docID)
 	if typeErr != nil {
 		return fmt.Errorf("resolve knowledge compile types for document %s: %w", docID, typeErr)
+	}
+	// The fork output (and its ledger, which the task delete below would drop)
+	// goes first, under the run lease held until the rows are gone, so nothing
+	// a fork run wrote is orphaned (rebase invariant L24).
+	forkGuard, err := forkrun.GuardForkDocuments(ctx, kb.TenantID, kb.ID, docID)
+	if err != nil {
+		return err
+	}
+	defer forkGuard.Release()
+	if err := forkGuard.Purge(); err != nil {
+		return err
 	}
 	ingestionTask, err := s.ingestionTaskDAO.GetByDocumentID(ctx, dao.DB, docID)
 	if err != nil {

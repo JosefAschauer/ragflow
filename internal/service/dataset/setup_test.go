@@ -32,6 +32,7 @@ func setupServiceTestDB(t *testing.T) *gorm.DB {
 		&entity.Knowledgebase{},
 		&entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{},
+		&entity.ForkObjectInventory{},
 		&entity.Task{},
 		&entity.IngestionTask{},
 		&entity.IngestionTaskLog{},

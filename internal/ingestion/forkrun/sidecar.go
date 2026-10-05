@@ -99,6 +99,13 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		// so it is not attempted; the document purge owns the cleanup.
 		return nil, errors.Join(callErr, fmt.Errorf("stop gateway: %w", stopErr))
 	}
+	if LeaseLost(held, callErr) {
+		// The run or collection lease may belong to another holder now, whose
+		// writes to the same point ids compensation would delete. The ledger
+		// written before the first range makes the next owner's pre-run purge
+		// (or the sweep) remove this attempt's points instead.
+		return nil, callErr
+	}
 	if compErr := gateway.Compensate(stopCtx); compErr != nil {
 		return nil, errors.Join(callErr, fmt.Errorf("compensate: %w", compErr))
 	}

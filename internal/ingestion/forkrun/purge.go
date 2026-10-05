@@ -2,9 +2,12 @@ package forkrun
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
@@ -96,4 +99,173 @@ func (p EnginePurger) imageRefs(ctx context.Context, index, kbID, docID string) 
 		}
 	}
 	return refs, nil
+}
+
+// Target is one fork-profile document whose output a guard purges.
+type Target struct {
+	TenantID string `gorm:"column:tenant_id"`
+	KbID     string `gorm:"column:kb_id"`
+	DocID    string `gorm:"column:doc_id"`
+}
+
+// Guard holds the run leases (rebase invariant L24) of the documents an
+// upstream delete, rerun or rebuild is about to change. Taken before the
+// caller changes anything and held until it has removed its own rows, it
+// keeps a fork run from starting in between; while a run holds any of the
+// leases the guard is refused, so the caller fails with nothing changed.
+type Guard struct {
+	ctx     context.Context
+	purger  Purger
+	targets []Target
+	release func()
+}
+
+// GuardForkDocuments returns the guard for docIDs of a dataset: a no-op guard
+// when the dataset has no fork profile, else one holding every document's run
+// lease, purging with the configured engine and storage.
+func GuardForkDocuments(ctx context.Context, tenantID, kbID string, docIDs ...string) (*Guard, error) {
+	if dao.DB == nil || len(docIDs) == 0 {
+		return &Guard{}, nil
+	}
+	profile, err := dao.NewForkProfileDAO().Get(ctx, dao.DB, kbID)
+	if err != nil {
+		return nil, fmt.Errorf("fork profile of dataset %s: %w", kbID, err)
+	}
+	if profile == nil {
+		return &Guard{}, nil
+	}
+	targets := make([]Target, 0, len(docIDs))
+	for _, docID := range docIDs {
+		targets = append(targets, Target{TenantID: tenantID, KbID: kbID, DocID: docID})
+	}
+	if outer, ok := ctx.Value(guardKey{}).(*Guard); ok && outer.covers(docIDs) {
+		// An enclosing operation already holds these leases (WithGuard): purge
+		// under them; the enclosing guard releases them.
+		return &Guard{ctx: outer.ctx, purger: outer.purger, targets: targets}, nil
+	}
+	docEngine := engine.Get()
+	objects := storage.GetStorageFactory().GetStorage()
+	// The leases come first, so a live run is what the caller reports.
+	guard, err := HoldGuard(ctx, EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects}, targets)
+	if err != nil {
+		return nil, err
+	}
+	if docEngine == nil || objects == nil {
+		guard.Release()
+		return nil, fmt.Errorf("fork documents of dataset %s: engine and storage are required", kbID)
+	}
+	return guard, nil
+}
+
+// HoldGuard takes the run lease of every target, or none: a lease another
+// holder has makes it fail with ErrLeaseUnavailable after releasing the ones
+// it took.
+func HoldGuard(ctx context.Context, p Purger, targets []Target) (*Guard, error) {
+	held, cancel := context.WithCancelCause(ctx)
+	owner := fmt.Sprintf("guard:%d", time.Now().UnixNano())
+	var releases []func()
+	releaseAll := func() {
+		for _, release := range releases {
+			release()
+		}
+		cancel(nil)
+	}
+	seen := make(map[string]bool, len(targets))
+	for _, target := range targets {
+		if seen[target.DocID] {
+			continue
+		}
+		seen[target.DocID] = true
+		lease, release, err := HoldRunLease(held, target.DocID, owner)
+		if err != nil {
+			releaseAll()
+			if errors.Is(err, ErrLeaseUnavailable) {
+				return nil, fmt.Errorf("document %s is busy (a parse run or a purge holds it); stop any running parse and retry: %w", target.DocID, err)
+			}
+			return nil, err
+		}
+		releases = append(releases, release)
+		// A lost lease ends the whole guard, so no purge runs unguarded.
+		context.AfterFunc(lease, func() {
+			if cause := context.Cause(lease); errors.Is(cause, errLeaseLost) {
+				cancel(cause)
+			}
+		})
+	}
+	return &Guard{ctx: held, purger: p, targets: targets, release: releaseAll}, nil
+}
+
+type guardKey struct{}
+
+// WithGuard returns ctx carrying g, so nested GuardForkDocuments calls for
+// documents g already holds reuse its leases instead of being refused by them.
+func WithGuard(ctx context.Context, g *Guard) context.Context {
+	if g == nil || g.release == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, guardKey{}, g)
+}
+
+func (g *Guard) covers(docIDs []string) bool {
+	held := make(map[string]bool, len(g.targets))
+	for _, target := range g.targets {
+		held[target.DocID] = true
+	}
+	for _, docID := range docIDs {
+		if !held[docID] {
+			return false
+		}
+	}
+	return g.release != nil
+}
+
+// GuardDocumentsByID holds the run leases of those docIDs that belong to
+// fork-profile datasets, resolving each document's dataset and tenant. It
+// guards upstream operations that remove a document's source before the
+// document itself (file delete).
+func GuardDocumentsByID(ctx context.Context, docIDs []string) (*Guard, error) {
+	if dao.DB == nil || len(docIDs) == 0 {
+		return &Guard{}, nil
+	}
+	var targets []Target
+	err := dao.DB.WithContext(ctx).Raw(`SELECT d.id AS doc_id, d.kb_id AS kb_id, kb.tenant_id AS tenant_id
+		FROM document d
+		JOIN knowledgebase kb ON kb.id = d.kb_id
+		JOIN fork_dataset_profile p ON p.kb_id = d.kb_id
+		WHERE d.id IN ?`, docIDs).Scan(&targets).Error
+	if err != nil {
+		return nil, fmt.Errorf("fork documents: %w", err)
+	}
+	if len(targets) == 0 {
+		return &Guard{}, nil
+	}
+	docEngine := engine.Get()
+	objects := storage.GetStorageFactory().GetStorage()
+	guard, err := HoldGuard(ctx, EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects}, targets)
+	if err != nil {
+		return nil, err
+	}
+	if docEngine == nil || objects == nil {
+		guard.Release()
+		return nil, errors.New("fork documents: engine and storage are required")
+	}
+	return guard, nil
+}
+
+// Purge removes every target's fork output under the guard's leases.
+func (g *Guard) Purge() error {
+	for _, target := range g.targets {
+		if err := g.purger.PurgeDocument(g.ctx, target.TenantID, target.KbID, target.DocID); err != nil {
+			return fmt.Errorf("purge fork output of document %s: %w", target.DocID, err)
+		}
+	}
+	return nil
+}
+
+// Release gives the leases back; a no-op guard and a second call do nothing.
+func (g *Guard) Release() {
+	if g.release != nil {
+		g.release()
+		g.release = nil
+	}
 }

@@ -148,18 +148,19 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 		}
 
 		// Delete-only: user asked to remove prior parse results without
-		// starting a new parse. RUNNING already continued above.
+		// starting a new parse. RUNNING already continued above. The results
+		// go first, so a refused clear (rebase invariant L24) leaves the
+		// document as it was.
+		if req.Delete {
+			if err := s.clearDocumentParseResults(ctx, doc, kb.TenantID); err != nil {
+				return common.CodeExceptionError, err
+			}
+		}
 		if err = s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{
 			"progress": 0,
 		}); err != nil {
 			common.Error(fmt.Sprintf("go side, doc %s, UpdateByID failed", doc.ID), err)
 			return common.CodeExceptionError, err
-		}
-
-		if req.Delete {
-			if err := s.clearDocumentParseResults(ctx, doc, kb.TenantID); err != nil {
-				return common.CodeExceptionError, err
-			}
 		}
 	}
 

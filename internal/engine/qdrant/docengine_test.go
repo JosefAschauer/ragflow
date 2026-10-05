@@ -633,7 +633,6 @@ func TestDeleteMetadataShapesWire(t *testing.T) {
 	}{
 		{"document", map[string]any{"id": "docA", "kb_id": "kb1"}, []any{map[string]any{"key": "id", "match": map[string]any{"value": "docA"}}, kbCond("kb1")}},
 		{"id list", map[string]any{"id": []string{"docA", "docB"}}, []any{map[string]any{"key": "id", "match": map[string]any{"any": []string{"docA", "docB"}}}}},
-		{"doc_id list reads as id", map[string]any{"doc_id": []string{"docA", "docB"}}, []any{map[string]any{"key": "id", "match": map[string]any{"any": []string{"docA", "docB"}}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

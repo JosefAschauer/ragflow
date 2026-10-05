@@ -25,6 +25,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	servicepkg "ragflow/internal/service"
 	"ragflow/internal/storage"
@@ -73,7 +74,14 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 	if store == nil {
 		store = storage.GetStorageFactory().GetStorage()
 	}
-	if err := data.deleteExternalData(ctx, docEngine, store); err != nil {
+	// Fork-profile documents' run leases are taken before anything is removed
+	// and held until the user's rows are gone (rebase invariant L24).
+	forkGuard, err := data.guardForkDocuments(ctx, docEngine, store)
+	if err != nil {
+		return nil, err
+	}
+	defer forkGuard.Release()
+	if err := data.deleteExternalData(ctx, docEngine, store, forkGuard); err != nil {
 		return nil, err
 	}
 
@@ -214,7 +222,7 @@ func loadUserDeletionData(ctx context.Context, userID string) (*userDeletionData
 	return data, nil
 }
 
-func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine engine.DocEngine, store storage.Storage) error {
+func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine engine.DocEngine, store storage.Storage, forkGuard *forkrun.Guard) error {
 	// External stores cannot join the SQL transaction. Keep the user row until
 	// cleanup succeeds so a failed request can be retried.
 	if docEngine == nil && (data.ownedTenantID != "" || len(data.datasets) > 0 || len(data.documents) > 0) {
@@ -227,6 +235,9 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 	// before any external data is removed so a retry finds everything intact.
 	if docEngine != nil && docEngine.GetType() == "qdrant" && data.ownedTenantID != "" && len(data.memories) > 0 {
 		return fmt.Errorf("user owns memories, which the qdrant document engine does not support")
+	}
+	if err := forkGuard.Purge(); err != nil {
+		return err
 	}
 	datasetIDs := make(map[string]struct{}, len(data.datasetIDs))
 	for _, id := range data.datasetIDs {
@@ -387,6 +398,51 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 		}
 	}
 	return nil
+}
+
+// guardForkDocuments holds the run leases of the user's documents in
+// fork-profile datasets, whose purge removes the run images: they live
+// outside the dataset buckets, named only by the object inventory and the
+// chunks' image references.
+func (data *userDeletionData) guardForkDocuments(ctx context.Context, docEngine engine.DocEngine, store storage.Storage) (*forkrun.Guard, error) {
+	if len(data.documents) == 0 {
+		return &forkrun.Guard{}, nil
+	}
+	tenants := make(map[string]string, len(data.datasets)+len(data.docTenants))
+	for _, dataset := range data.datasets {
+		tenants[dataset.ID] = dataset.TenantID
+	}
+	for kbID, tenantID := range data.docTenants {
+		tenants[kbID] = tenantID
+	}
+	kbIDs := make([]string, 0, len(tenants))
+	for kbID := range tenants {
+		kbIDs = append(kbIDs, kbID)
+	}
+	profiled := make(map[string]bool)
+	for start := 0; start < len(kbIDs); start += 1000 {
+		end := min(start+1000, len(kbIDs))
+		var ids []string
+		if err := dao.DB.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Where("kb_id IN ?", kbIDs[start:end]).Pluck("kb_id", &ids).Error; err != nil {
+			return nil, fmt.Errorf("load fork dataset profiles: %w", err)
+		}
+		for _, id := range ids {
+			profiled[id] = true
+		}
+	}
+	var targets []forkrun.Target
+	for _, document := range data.documents {
+		if profiled[document.KbID] {
+			targets = append(targets, forkrun.Target{TenantID: tenants[document.KbID], KbID: document.KbID, DocID: document.ID})
+		}
+	}
+	if len(targets) == 0 {
+		return &forkrun.Guard{}, nil
+	}
+	if docEngine == nil || store == nil {
+		return nil, fmt.Errorf("document engine and storage are required for fork document cleanup")
+	}
+	return forkrun.HoldGuard(ctx, forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: store}, targets)
 }
 
 func dropUserChunkStore(ctx context.Context, docEngine engine.DocEngine, indexName string, ids []string) error {
@@ -683,6 +739,12 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		return err
 	}
 	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "kb_id", data.datasetIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "doc_id", data.documentIDs); err != nil {
 		return err
 	}
 	if err := removeIDs("fork dataset profiles", &entity.ForkDatasetProfile{}, "kb_id", data.datasetIDs); err != nil {

@@ -6,6 +6,10 @@ from the host. Standard library only. Usage:
     python d6_lab.py bootstrap            # user, embedding provider, dataset
     python d6_lab.py ingest <pdf>         # upload, parse, wait, print the run
     python d6_lab.py state                # dataset documents and counts
+    python d6_lab.py cancel <pdf>         # stop a run after its first range
+    python d6_lab.py delete <doc_id>      # delete one document
+    python d6_lab.py delete-running <pdf> # delete during a run (refused), stop, delete
+    python d6_lab.py stop-delete <doc_id> # stop a document's run, then delete it
 
 The lab user's password is read from /run/secrets/lab-user-password and never
 printed. State (dataset id, model id) lives in /work/lab-state.json.
@@ -128,6 +132,100 @@ def ingest(pdf):
     sys.exit(1)
 
 
+def upload_and_parse(token, state, path):
+    boundary = uuid.uuid4().hex
+    form = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{path.name}\"\r\n"
+            f"Content-Type: application/pdf\r\n\r\n").encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    status, body, _ = call("POST", f"/datasets/{state['dataset_id']}/documents", raw=form, token=token,
+                           content_type=f"multipart/form-data; boundary={boundary}")
+    doc_id = ok("upload", status, body)[0]["id"]
+    status, body, _ = call("POST", f"/datasets/{state['dataset_id']}/documents/parse", {"document_ids": [doc_id]}, token)
+    ok("parse", status, body)
+    return doc_id
+
+
+def document(token, state, doc_id):
+    status, body, _ = call("GET", f"/datasets/{state['dataset_id']}/documents?id={doc_id}", token=token)
+    data = ok("poll", status, body)
+    return (data.get("docs") or data.get("documents") or [{}])[0] if isinstance(data, dict) else data[0]
+
+
+def cancel(pdf):
+    """Upload, parse, stop once the first range has progressed; print the end state."""
+    state = json.loads(STATE.read_text())
+    token = login()
+    doc_id = upload_and_parse(token, state, Path(pdf))
+    print("uploaded", doc_id)
+    started = time.time()
+    while time.time() - started < 900:
+        time.sleep(3)
+        doc = document(token, state, doc_id)
+        if (doc.get("progress") or 0) > 0:
+            break
+    status, body, _ = call("DELETE", f"/datasets/{state['dataset_id']}/chunks", {"document_ids": [doc_id]}, token)
+    print("stop", status, body.get("code"), str(body.get("message", ""))[:120])
+    while time.time() - started < 1800:
+        time.sleep(5)
+        doc = document(token, state, doc_id)
+        if doc.get("ingestion_status") in ("STOPPED", "FAILED", "COMPLETED"):
+            break
+    print(json.dumps({k: doc.get(k) for k in ("id", "ingestion_status", "progress", "chunk_count")}))
+
+
+def delete(doc_id):
+    state = json.loads(STATE.read_text())
+    token = login()
+    status, body, _ = call("DELETE", f"/datasets/{state['dataset_id']}/documents", {"ids": [doc_id]}, token)
+    print("delete", status, body.get("code"), str(body.get("message", ""))[:160])
+    if status // 100 != 2 or body.get("code", 0) != 0:
+        sys.exit(1)
+
+
+def delete_count(token, state, doc_id):
+    """Upstream's batch delete answers success with the number deleted; a
+    refused document is counted out, not reported as an error."""
+    status, body, _ = call("DELETE", f"/datasets/{state['dataset_id']}/documents", {"ids": [doc_id]}, token)
+    deleted = (body.get("data") or {}).get("deleted") if status // 100 == 2 and body.get("code", 0) == 0 else None
+    return deleted, status, body
+
+
+def stop_and_delete(token, state, doc_id, started):
+    status, body, _ = call("DELETE", f"/datasets/{state['dataset_id']}/chunks", {"document_ids": [doc_id]}, token)
+    print("stop", status, body.get("code"), str(body.get("message", ""))[:120])
+    while time.time() - started < 1800:
+        time.sleep(5)
+        deleted, status, body = delete_count(token, state, doc_id)
+        print(f"{time.time() - started:6.1f}s delete", status, body.get("code"), "deleted", deleted)
+        if deleted == 1:
+            print("deleted", doc_id)
+            return
+    print("timed out waiting for the delete")
+    sys.exit(1)
+
+
+def delete_running(pdf):
+    """A delete during a fork run must be refused; after the stop it succeeds."""
+    state = json.loads(STATE.read_text())
+    token = login()
+    doc_id = upload_and_parse(token, state, Path(pdf))
+    print("uploaded", doc_id)
+    started = time.time()
+    while time.time() - started < 900:
+        time.sleep(3)
+        if (document(token, state, doc_id).get("progress") or 0) > 0:
+            break
+    deleted, status, body = delete_count(token, state, doc_id)
+    print("delete while running", status, body.get("code"), "deleted", deleted, "refused" if deleted == 0 else "NOT REFUSED")
+    if deleted != 0:
+        sys.exit(1)
+    stop_and_delete(token, state, doc_id, started)
+
+
+def stop_delete(doc_id):
+    state = json.loads(STATE.read_text())
+    stop_and_delete(login(), state, doc_id, time.time())
+
+
 def show_state():
     state = json.loads(STATE.read_text())
     token = login()
@@ -136,4 +234,6 @@ def show_state():
 
 
 if __name__ == "__main__":
-    {"bootstrap": bootstrap, "ingest": lambda: ingest(sys.argv[2]), "state": show_state}[sys.argv[1]]()
+    {"bootstrap": bootstrap, "ingest": lambda: ingest(sys.argv[2]), "state": show_state,
+     "cancel": lambda: cancel(sys.argv[2]), "delete": lambda: delete(sys.argv[2]),
+     "delete-running": lambda: delete_running(sys.argv[2]), "stop-delete": lambda: stop_delete(sys.argv[2])}[sys.argv[1]]()

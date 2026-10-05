@@ -41,6 +41,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 )
 
 const (
@@ -1109,7 +1110,11 @@ func (s *ConnectorService) RebuildConnector(ctx context.Context, connectorID, us
 		return false, common.CodeServerError, err
 	}
 
-	s.deleteConnectorDocumentChunks(ctx, connector.TenantID, kbID, documents)
+	forkGuard, err := s.deleteConnectorDocumentChunks(ctx, connector.TenantID, kbID, documents)
+	if err != nil {
+		return false, common.CodeServerError, err
+	}
+	defer forkGuard.Release()
 
 	taskIDs, oldSyncTaskIDs, err := s.connectorDAO.RebuildConnector(ctx, dao.DB, connector, kbID, documents)
 	if err != nil {
@@ -1238,16 +1243,37 @@ func deleteSyncCheckpoints(ctx context.Context, taskIDs []string) error {
 	return nil
 }
 
-func (s *ConnectorService) deleteConnectorDocumentChunks(ctx context.Context, tenantID, kbID string, documents []*entity.Document) {
+// deleteConnectorDocumentChunks removes the documents' indexed output before
+// the rebuild deletes their rows; a failure stops the rebuild so nothing is
+// orphaned. Fork-profile documents are purged under their run leases, which
+// the returned guard holds until the caller has removed the rows (rebase
+// invariant L24); a live fork run refuses the rebuild before anything goes.
+func (s *ConnectorService) deleteConnectorDocumentChunks(ctx context.Context, tenantID, kbID string, documents []*entity.Document) (*forkrun.Guard, error) {
+	docIDs := make([]string, 0, len(documents))
+	for _, document := range documents {
+		docIDs = append(docIDs, document.ID)
+	}
+	forkGuard, err := forkrun.GuardForkDocuments(ctx, tenantID, kbID, docIDs...)
+	if err != nil {
+		return nil, err
+	}
+	if err := forkGuard.Purge(); err != nil {
+		forkGuard.Release()
+		return nil, err
+	}
 	docEngine := engine.Get()
 	if docEngine == nil {
-		return
+		return forkGuard, nil
 	}
 
 	indexName := fmt.Sprintf("ragflow_%s", tenantID)
 	for _, document := range documents {
-		_, _ = docEngine.DeleteChunks(ctx, map[string]interface{}{"doc_id": document.ID}, indexName, kbID)
+		if _, err := docEngine.DeleteChunks(ctx, map[string]interface{}{"doc_id": document.ID}, indexName, kbID); err != nil {
+			forkGuard.Release()
+			return nil, fmt.Errorf("delete chunks of document %s: %w", document.ID, err)
+		}
 	}
+	return forkGuard, nil
 }
 
 func (s *ConnectorService) ListLog(ctx context.Context, connectorID, userID string, page, pageSize int) ([]*entity.ConnectorSyncLog, int64, common.ErrorCode, error) {

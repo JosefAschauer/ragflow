@@ -10,7 +10,7 @@ import (
 // exactly their own fork rows (rebase invariant L18).
 func TestForkProfileDeleteScopes(t *testing.T) {
 	db := setupTaskTestDB(t)
-	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}); err != nil {
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}); err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()

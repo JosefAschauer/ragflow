@@ -26,7 +26,9 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/engine"
+	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/testutil"
 	"ragflow/internal/storage"
 
@@ -68,6 +70,10 @@ func (e *deletionEngine) DeleteMetadata(_ context.Context, condition map[string]
 		e.deleted = append(e.deleted, fmt.Sprintf("metadata:%s:%v", key, value))
 	}
 	return 1, nil
+}
+
+func (e *deletionEngine) Search(context.Context, *types.SearchRequest) (*types.SearchResult, error) {
+	return &types.SearchResult{}, nil
 }
 
 type deletionStorage struct {
@@ -119,7 +125,7 @@ func setupUserDeletionDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := testutil.SetupTestDB(t,
 		&entity.User{}, &entity.Tenant{}, &entity.UserTenant{},
-		&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.Document{}, &entity.Task{}, &entity.File{}, &entity.File2Document{},
+		&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.Document{}, &entity.Task{}, &entity.File{}, &entity.File2Document{},
 		&entity.Chat{}, &entity.ChatSession{}, &entity.ConversationMessage{}, &entity.ConversationReference{},
 		&entity.API4Conversation{}, &entity.API4ConversationMessage{}, &entity.API4ConversationReference{},
 		&entity.ChatChannel{}, &entity.UserCanvas{}, &entity.UserCanvasVersion{},
@@ -461,5 +467,65 @@ func TestDeleteUserOnQdrantRefusesMemoriesBeforeTouchingStorage(t *testing.T) {
 	var count int64
 	if err := db.Model(&entity.User{}).Where("id = ?", "user-1").Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("user deleted after refusal: %d, %v", count, err)
+	}
+}
+
+type userDeleteRunLock struct{ free bool }
+
+func (l userDeleteRunLock) AcquireWithin(context.Context) (bool, error) { return l.free, nil }
+func (l userDeleteRunLock) Renew(context.Context) bool                  { return true }
+func (l userDeleteRunLock) Release(context.Context) bool                { return true }
+
+// TestDeleteUserPurgesForkDocumentOutput pins L24: a fork-profile document's
+// run images (in the shared bucket, named only by the object inventory) and
+// ledger are purged under its run lease before the user's rows go, and a
+// running fork run refuses the delete with everything intact.
+func TestDeleteUserPurgesForkDocumentOutput(t *testing.T) {
+	db := setupUserDeletionDB(t)
+	for _, query := range []string{
+		"INSERT INTO user (id, email, nickname, is_active, is_authenticated, is_anonymous) VALUES ('user-1', 'user@example.com', 'User', '0', '1', '0')",
+		"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id) VALUES ('fork-kb', 'team', 'Fork', 'embd', 'me', 'user-1', 'naive')",
+		"INSERT INTO document (id, kb_id, parser_id, parser_config, type, created_by, suffix) VALUES ('fork-doc', 'fork-kb', 'naive', '{}', 'pdf', 'user-1', 'pdf')",
+	} {
+		if err := db.Exec(query).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, row := range []any{
+		&entity.ForkDatasetProfile{KbID: "fork-kb", Profile: entity.ForkProfileV1},
+		&entity.ForkObjectInventory{DocID: "fork-doc", Bucket: "ragflow-go", Key: "fork-kb/chunk-1", KbID: "fork-kb", TaskID: "range-1"},
+		&entity.Task{ID: "range-1", DocID: "fork-doc"},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	previous := forkrun.RunLocks
+	t.Cleanup(func() { forkrun.RunLocks = previous })
+	service := NewService()
+	service.deleteEngine = &deletionEngine{}
+
+	running := &deletionStorage{}
+	service.deleteStorage = running
+	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return userDeleteRunLock{free: false}, nil }
+	if _, err := service.DeleteUser(t.Context(), "user@example.com"); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
+		t.Fatalf("DeleteUser during a fork run = %v; want ErrLeaseUnavailable", err)
+	}
+	var ledger int64
+	if err := db.Model(&entity.Task{}).Where("doc_id = ?", "fork-doc").Count(&ledger).Error; err != nil || ledger != 1 || len(running.files) != 0 {
+		t.Fatalf("a refused delete removed ledger=%d files=%v (%v)", ledger, running.files, err)
+	}
+
+	store := &deletionStorage{}
+	service.deleteStorage = store
+	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return userDeleteRunLock{free: true}, nil }
+	if _, err := service.DeleteUser(t.Context(), "user@example.com"); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if !slices.Contains(store.files, "ragflow-go/fork-kb/chunk-1") {
+		t.Fatalf("removed objects %v; want the inventoried run image", store.files)
+	}
+	if err := db.Model(&entity.Task{}).Where("doc_id = ?", "fork-doc").Count(&ledger).Error; err != nil || ledger != 0 {
+		t.Fatalf("ledger rows left: %d (%v)", ledger, err)
 	}
 }

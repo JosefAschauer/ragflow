@@ -14,6 +14,7 @@ import (
 	"ragflow/internal/dao"
 	enginetypes "ragflow/internal/engine/types"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	ingestionpipeline "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/storage"
@@ -141,10 +142,21 @@ func (s *DocumentService) clearDocumentParseResults(ctx context.Context, doc *en
 		return fmt.Errorf("get ingestion task for document %s: %w", doc.ID, err)
 	}
 	taskExisted := task != nil
+	if task != nil && (task.Status == common.RUNNING || task.Status == common.STOPPING) {
+		return fmt.Errorf("document %s ingestion task is %s; stop it and wait for a terminal state before re-parsing", doc.ID, task.Status)
+	}
+	// A fork-profile document's fork output (objects, ledger, metadata) goes
+	// with its parse results. Its run lease is taken before anything changes
+	// and held until the results are cleared (rebase invariants L23, L24).
+	forkGuard, err := forkrun.GuardForkDocuments(ctx, tenantID, doc.KbID, doc.ID)
+	if err != nil {
+		return err
+	}
+	defer forkGuard.Release()
+	if err := forkGuard.Purge(); err != nil {
+		return err
+	}
 	if task != nil {
-		if task.Status == common.RUNNING || task.Status == common.STOPPING {
-			return fmt.Errorf("document %s ingestion task is %s; stop it and wait for a terminal state before re-parsing", doc.ID, task.Status)
-		}
 		if task.Status == common.CREATED || task.Status == common.SCHEDULED {
 			if err := s.ingestionTaskSvc.SupersedeUnstartedTask(ctx, task.ID); err != nil {
 				return fmt.Errorf("supersede queued ingestion task for document %s: %w", doc.ID, err)

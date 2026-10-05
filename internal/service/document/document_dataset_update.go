@@ -13,6 +13,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/tokenizer"
 
@@ -129,6 +130,17 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 		return nil, code, err
 	}
 
+	// A request that may re-parse takes a fork-profile document's run lease
+	// before it changes anything, and holds it through the reset (rebase
+	// invariant L24): a live fork run refuses the whole update.
+	forkGuard := &forkrun.Guard{}
+	if req.ParseType != nil || (present["chunk_method"] && req.ChunkMethod != nil) {
+		if forkGuard, err = forkrun.GuardForkDocuments(ctx, kb.TenantID, doc.KbID, doc.ID); err != nil {
+			return nil, common.CodeDataError, err
+		}
+		defer forkGuard.Release()
+	}
+
 	if present["meta_fields"] {
 		if err = s.replaceDocumentMetadata(ctx, documentID, req.MetaFields); err != nil {
 			return nil, common.CodeDataError, err
@@ -215,6 +227,9 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 		}
 	}
 	if reparseParserID != nil || reparsePipelineID != nil {
+		if err = forkGuard.Purge(); err != nil {
+			return nil, common.CodeDataError, err
+		}
 		if err = s.resetDocumentForReparse(ctx, doc, kb.TenantID, reparseParserID, reparsePipelineID); err != nil {
 			return nil, common.CodeDataError, err
 		}

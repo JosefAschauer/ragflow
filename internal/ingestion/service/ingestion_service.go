@@ -116,6 +116,7 @@ type Ingestor struct {
 
 	compileWg         sync.WaitGroup
 	memoryReconcileWg sync.WaitGroup
+	forkSweepWg       sync.WaitGroup
 
 	// runDocumentTask dispatches to the migrated task handler path.
 	// Tests may override this to verify branch routing without invoking
@@ -247,6 +248,7 @@ func (e *Ingestor) start() error {
 	// these off rather than blocking on the consume loop itself.
 	e.startWorkerPool()
 	e.startMemoryTaskReconciler()
+	e.startForkPurgeSweep()
 	e.startDatasetKnowledgeCompile()
 
 	// Run the main tasks.RAGFLOW dispatcher off the caller's goroutine so Start
@@ -545,19 +547,35 @@ func (e *Ingestor) handleAndExecute(handle common.TaskHandle) {
 			e.renewDuplicateHandle(hb, handle, taskMessage.TaskID)
 			return
 		}
+		// A fork-profile document is also leased across processes (rebase
+		// invariant L24) before its document state is reset; a delivery that
+		// cannot take the lease only renews its broker lease, like a duplicate;
+		// one that cannot check it is nacked.
+		runCtx, releaseRun, leaseErr := e.leaseForkRun(task)
+		if errors.Is(leaseErr, forkrun.ErrLeaseUnavailable) {
+			e.releaseTask(task.ID)
+			e.renewDuplicateHandle(hb, handle, taskMessage.TaskID)
+			return
+		}
+		if leaseErr != nil {
+			common.Error(fmt.Sprintf("fork run lease for task %s", task.ID), leaseErr)
+			e.releaseTask(task.ID)
+			e.nackHandle(hb, handle, taskMessage.TaskID)
+			return
+		}
+		defer releaseRun()
 		// Claim the task before applying document/log side effects. A duplicate
 		// delivery must only renew its broker lease; resetting the document here
 		// would race the owning worker and erase its in-flight progress.
 		e.ingestionTaskSvc.PrepareValidatedRun(e.ctx, task)
+		taskCtx := taskpkg.NewTaskContextForScheduling(runCtx, task)
+		taskCtx.Handle = handle
+		e.executeTaskWithHeartbeat(e.ctx, taskCtx, hb)
+		return
 	default:
 		common.Warn(fmt.Sprintf("task %s in unexpected status %s, ack-skip", taskMessage.TaskID, task.Status))
 		e.ackHandle(hb, handle, taskMessage.TaskID)
-		return
 	}
-
-	taskCtx := taskpkg.NewTaskContextForScheduling(e.ctx, task)
-	taskCtx.Handle = handle
-	e.executeTaskWithHeartbeat(e.ctx, taskCtx, hb)
 }
 
 func (e *Ingestor) ackHandle(hb *Heartbeat, handle common.TaskHandle, taskID string) {
@@ -815,7 +833,7 @@ func (e *Ingestor) markFailed(ctx context.Context, taskID string) bool {
 func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool {
 	select {
 	case <-ctx.Done():
-		if e.ctx.Err() != nil || e.dispatchCtx.Err() != nil {
+		if e.ctx.Err() != nil || e.dispatchCtx.Err() != nil || forkrun.LeaseLost(ctx, nil) {
 			common.Info(fmt.Sprintf("Task %s aborted due to ingestor shutdown, leaving for redelivery", task.ID))
 			return false
 		}
@@ -845,6 +863,10 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 
 	if err := e.runDocumentTask(ctx, task); err != nil {
 		e.clearPendingCompileEvent(task.ID)
+		if forkrun.LeaseLost(ctx, err) {
+			common.Info(fmt.Sprintf("Task %s lost its fork run lease, leaving for redelivery", task.ID))
+			return false
+		}
 		if errors.Is(err, context.Canceled) {
 			if e.ctx.Err() != nil || e.dispatchCtx.Err() != nil {
 				common.Info(fmt.Sprintf("Task %s pipeline interrupted by ingestor shutdown, leaving for redelivery", task.ID))
@@ -1330,6 +1352,7 @@ func (e *Ingestor) Stop(ctx context.Context) {
 		e.workerWg.Wait()
 		e.compileWg.Wait()
 		e.memoryReconcileWg.Wait()
+		e.forkSweepWg.Wait()
 		close(waitDone)
 	}()
 

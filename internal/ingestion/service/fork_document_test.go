@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -125,5 +127,297 @@ func TestDefaultRunDocumentTaskRoutesForkProfileDatasets(t *testing.T) {
 	err = ingestor.defaultRunDocumentTask(context.Background(), task)
 	if err == nil || !strings.Contains(err.Error(), "custom pipelines are refused") || sidecar.planned != 1 {
 		t.Fatalf("canvas pipeline in a fork dataset: err = %v, plans = %d", err, sidecar.planned)
+	}
+}
+
+// fakeForkLock is a fork lease lock: acquirable or not, renewing or not.
+type fakeForkLock struct {
+	acquire, renew bool
+	err            error
+	released       *int
+	onAcquire      func()
+}
+
+func (l fakeForkLock) AcquireWithin(context.Context) (bool, error) {
+	if l.onAcquire != nil {
+		l.onAcquire()
+	}
+	return l.acquire, l.err
+}
+func (l fakeForkLock) Renew(context.Context) bool { return l.renew }
+func (l fakeForkLock) Release(context.Context) bool {
+	if l.released != nil {
+		*l.released++
+	}
+	return true
+}
+
+// useRunLocks replaces the run-lease lock factory for one test.
+func useRunLocks(t *testing.T, locks func(docID, owner string) (forkrun.Lock, error)) {
+	previous := forkrun.RunLocks
+	forkrun.RunLocks = locks
+	t.Cleanup(func() { forkrun.RunLocks = previous })
+}
+
+// TestForkRunLeaseGuardsOnlyForkDocuments pins L24: a fork-profile document is
+// run only under its lease, and a delivery that cannot take it does not run;
+// other datasets are not leased.
+func TestForkRunLeaseGuardsOnlyForkDocuments(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	t.Cleanup(testutil.ReplaceDBForTest(t, db))
+	_, kbID, docID, taskID := testutil.SeedTestData(t, db, testutil.WithTenantID("tenant-1"), testutil.WithKBID("kb-1"),
+		testutil.WithDocID("doc-1"), testutil.WithTaskID("task-1"))
+	task := &entity.IngestionTask{ID: taskID, DocumentID: docID, DatasetID: kbID}
+	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	docs := []string{}
+	useRunLocks(t, func(doc, _ string) (forkrun.Lock, error) {
+		docs = append(docs, doc)
+		return fakeForkLock{acquire: false}, nil
+	})
+	if _, _, err := ingestor.leaseForkRun(task); err != nil || len(docs) != 0 {
+		t.Fatalf("a non-fork dataset must run unleased: err=%v locks=%v", err, docs)
+	}
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ingestor.leaseForkRun(task); !errors.Is(err, forkrun.ErrLeaseUnavailable) || len(docs) != 1 || docs[0] != docID {
+		t.Fatalf("a held lease must keep this delivery from running: err=%v locks=%v", err, docs)
+	}
+	released := 0
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) {
+		return fakeForkLock{acquire: true, renew: true, released: &released}, nil
+	})
+	ctx, release, err := ingestor.leaseForkRun(task)
+	if err != nil || ctx.Err() != nil {
+		t.Fatalf("an acquirable lease: err=%v ctx=%v", err, ctx.Err())
+	}
+	release()
+	if released != 1 {
+		t.Fatalf("lease released %d times, want 1", released)
+	}
+}
+
+// TestForkRunLeaseDispositions pins the delivery path of L24: a busy lease
+// renews the broker lease (redelivered later), a lease that cannot be checked
+// nacks; neither runs the document nor settles the task.
+func TestForkRunLeaseDispositions(t *testing.T) {
+	cases := []struct {
+		name               string
+		lock               fakeForkLock
+		nacks, inProgressN int64
+	}{
+		{"busy", fakeForkLock{acquire: false}, 0, 1},
+		{"unreachable", fakeForkLock{err: errors.New("kvrocks down")}, 1, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testutil.SetupTestDB(t)
+			t.Cleanup(testutil.ReplaceDBForTest(t, db))
+			_, kbID, _, taskID := testutil.SeedTestData(t, db)
+			if err := db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Update("status", common.SCHEDULED).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			useRunLocks(t, func(string, string) (forkrun.Lock, error) { return tc.lock, nil })
+			ingestor := newUnitIngestor("test-fork-lease", 1, []string{"pdf"})
+			ingestor.runDocumentTask = func(context.Context, *entity.IngestionTask) error {
+				t.Fatal("the document ran without its lease")
+				return nil
+			}
+			handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: taskID, TaskType: common.TaskTypeIngestionTask}}
+			ingestor.handleAndExecute(handle)
+			if handle.acks.Load() != 0 || handle.nacks.Load() != tc.nacks || handle.inProgress.Load() != tc.inProgressN {
+				t.Fatalf("acks=%d nacks=%d inProgress=%d; want 0/%d/%d", handle.acks.Load(), handle.nacks.Load(),
+					handle.inProgress.Load(), tc.nacks, tc.inProgressN)
+			}
+			if !ingestor.claimTask(taskID) {
+				t.Fatal("the task claim was not released")
+			}
+		})
+	}
+}
+
+// TestLostForkLeaseLeavesTheTaskForRedelivery pins that a run whose lease was
+// lost ends without a terminal status (never recorded as a user stop).
+func TestLostForkLeaseLeavesTheTaskForRedelivery(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	t.Cleanup(testutil.ReplaceDBForTest(t, db))
+	_, kbID, docID, taskID := testutil.SeedTestData(t, db, testutil.WithTenantID("tenant-1"), testutil.WithKBID("kb-1"),
+		testutil.WithDocID("doc-1"), testutil.WithTaskID("task-1"))
+	held, release, err := forkrun.HoldLease(context.Background(), fakeForkLock{acquire: true, renew: false}, 30*time.Millisecond, 10*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor.runDocumentTask = func(ctx context.Context, _ *entity.IngestionTask) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	task := &entity.IngestionTask{ID: taskID, DocumentID: docID, DatasetID: kbID, Status: common.RUNNING}
+	if settled := ingestor.runTask(held, task); settled {
+		t.Fatal("a lost lease must leave the task for redelivery")
+	}
+	var status string
+	if err := db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Pluck("status", &status).Error; err != nil || status != common.RUNNING {
+		t.Fatalf("task status = %q, %v; want it left RUNNING", status, err)
+	}
+}
+
+type recordingPurger struct {
+	docs []string
+	err  error
+}
+
+func (p *recordingPurger) PurgeDocument(_ context.Context, _, _, docID string) error {
+	p.docs = append(p.docs, docID)
+	return p.err
+}
+
+// TestForkPurgeSweepPurgesFailedAndStoppedRuns pins L23/L24: the sweep purges
+// fork-profile documents whose run ended FAILED or STOPPED and left ledger
+// rows, zeroes their document counts, and leaves completed runs and other
+// datasets alone. The knowledge-base delta is ApplyDocCounts' own (L16).
+func TestForkPurgeSweepPurgesFailedAndStoppedRuns(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	t.Cleanup(testutil.ReplaceDBForTest(t, db))
+	seed := func(kb, doc, task, status string, fork bool) {
+		testutil.SeedTestData(t, db, testutil.WithTenantID("tenant-"+kb), testutil.WithKBID(kb), testutil.WithDocID(doc), testutil.WithTaskID(task))
+		if err := db.Model(&entity.IngestionTask{}).Where("id = ?", task).Update("status", status).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.Task{ID: "range-" + doc, DocID: doc}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(&entity.Document{}).Where("id = ?", doc).Updates(map[string]any{"chunk_num": 3, "token_num": 30}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if fork {
+			if err := db.Create(&entity.ForkDatasetProfile{KbID: kb, Profile: entity.ForkProfileV1}).Error; err != nil && !strings.Contains(err.Error(), "UNIQUE") {
+				t.Fatal(err)
+			}
+		}
+	}
+	seed("kb-fork", "doc-failed", "task-failed", common.FAILED, true)
+	seed("kb-fork2", "doc-stopped", "task-stopped", common.STOPPED, true)
+	seed("kb-fork3", "doc-done", "task-done", common.COMPLETED, true)
+	seed("kb-plain", "doc-plain", "task-plain", common.FAILED, false)
+	purger := &recordingPurger{}
+	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor.fork = &forkrun.Runner{Purger: purger}
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
+	ingestor.sweepForkPurges(db)
+	sort.Strings(purger.docs)
+	if fmt.Sprint(purger.docs) != "[doc-failed doc-stopped]" {
+		t.Fatalf("purged %v, want the failed and stopped fork documents only", purger.docs)
+	}
+	var doc entity.Document
+	if err := db.First(&doc, "id = ?", "doc-failed").Error; err != nil || doc.ChunkNum != 0 || doc.TokenNum != 0 {
+		t.Fatalf("failed document counts = %d/%d, %v; want zeroed", doc.ChunkNum, doc.TokenNum, err)
+	}
+	var done entity.Document
+	if err := db.First(&done, "id = ?", "doc-done").Error; err != nil || done.ChunkNum != 3 {
+		t.Fatalf("a completed document was touched: %d, %v", done.ChunkNum, err)
+	}
+}
+
+// TestForkPurgeSweepRechecksUnderTheLease pins L24: a rerun that completed
+// between the sweep's read and its lease is not purged.
+func TestForkPurgeSweepRechecksUnderTheLease(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	t.Cleanup(testutil.ReplaceDBForTest(t, db))
+	_, kbID, docID, taskID := testutil.SeedTestData(t, db, testutil.WithTenantID("tenant-1"), testutil.WithKBID("kb-1"),
+		testutil.WithDocID("doc-1"), testutil.WithTaskID("task-1"))
+	for _, row := range []any{&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}, &entity.Task{ID: "range-1", DocID: docID}} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Update("status", common.FAILED).Error; err != nil {
+		t.Fatal(err)
+	}
+	rerunCompletes := func() {
+		if err := db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Update("status", common.COMPLETED).Error; err != nil {
+			t.Error(err)
+		}
+	}
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) {
+		return fakeForkLock{acquire: true, renew: true, onAcquire: rerunCompletes}, nil
+	})
+	purger := &recordingPurger{}
+	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor.fork = &forkrun.Runner{Purger: purger}
+	ingestor.sweepForkPurges(db)
+	if len(purger.docs) != 0 {
+		t.Fatalf("purged %v after the rerun completed", purger.docs)
+	}
+}
+
+// TestForkPurgeZeroesCountsBeforeTheLedgerGoes pins the sweep's order: counts
+// are zeroed before the purge removes the ledger, so a failed purge leaves
+// the document a candidate with consistent counts.
+func TestForkPurgeZeroesCountsBeforeTheLedgerGoes(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	t.Cleanup(testutil.ReplaceDBForTest(t, db))
+	_, kbID, docID, taskID := testutil.SeedTestData(t, db, testutil.WithTenantID("tenant-1"), testutil.WithKBID("kb-1"),
+		testutil.WithDocID("doc-1"), testutil.WithTaskID("task-1"))
+	for _, row := range []any{&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}, &entity.Task{ID: "range-1", DocID: docID}} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Update("status", common.STOPPED).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&entity.Document{}).Where("id = ?", docID).Updates(map[string]any{"chunk_num": 3, "token_num": 30}).Error; err != nil {
+		t.Fatal(err)
+	}
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
+	purger := &recordingPurger{err: errors.New("object store down")}
+	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor.fork = &forkrun.Runner{Purger: purger}
+	ingestor.sweepForkPurges(db)
+	var doc entity.Document
+	if err := db.First(&doc, "id = ?", docID).Error; err != nil || doc.ChunkNum != 0 || doc.TokenNum != 0 || len(purger.docs) != 1 {
+		t.Fatalf("counts %d/%d (%v), purges %v; want zeroed before the failed purge", doc.ChunkNum, doc.TokenNum, err, purger.docs)
+	}
+	candidates, err := forkPurgeCandidates(t.Context(), db, docID)
+	if err != nil || len(candidates) != 1 {
+		t.Fatalf("candidates %v, %v; want the document kept for the next sweep", candidates, err)
+	}
+}
+
+// TestForkRunLeaseHeldForTheRunAndReleased pins the RUNNING case of L24: the
+// lease is taken before the document state is reset (the run sees it held)
+// and released once the delivery has settled.
+func TestForkRunLeaseHeldForTheRunAndReleased(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	t.Cleanup(testutil.ReplaceDBForTest(t, db))
+	_, kbID, _, taskID := testutil.SeedTestData(t, db)
+	if err := db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Update("status", common.SCHEDULED).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	acquired, released := 0, 0
+	useRunLocks(t, func(string, string) (forkrun.Lock, error) {
+		return fakeForkLock{acquire: true, renew: true, released: &released, onAcquire: func() { acquired++ }}, nil
+	})
+	ingestor := newUnitIngestor("test-fork-lease", 1, []string{"pdf"})
+	ran := false
+	ingestor.runDocumentTask = func(context.Context, *entity.IngestionTask) error {
+		ran = true
+		if acquired != 1 || released != 0 {
+			t.Errorf("run without its lease held: acquired=%d released=%d", acquired, released)
+		}
+		return nil
+	}
+	handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: taskID, TaskType: common.TaskTypeIngestionTask}}
+	ingestor.handleAndExecute(handle)
+	if !ran || acquired != 1 || released != 1 || handle.acks.Load() != 1 {
+		t.Fatalf("ran=%v acquired=%d released=%d acks=%d; want one leased run, released and acked", ran, acquired, released, handle.acks.Load())
 	}
 }

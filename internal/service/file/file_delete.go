@@ -7,6 +7,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/storage"
 
 	"go.uber.org/zap"
@@ -60,6 +61,20 @@ func (s *FileService) DeleteFiles(ctx context.Context, uid string, fileIDs []str
 // deleteSingleFile deletes a single file (not folder)
 // Matches Python's _delete_single_file function
 func (s *FileService) deleteSingleFile(ctx context.Context, file *entity.File) error {
+	// Documents of fork-profile datasets made from this file are guarded
+	// before their source goes: a live fork run refuses the delete with the
+	// file intact, and the document removal below reuses the leases (rebase
+	// invariant L24).
+	docIDs, err := s.fileDocumentIDs(ctx, file.ID)
+	if err != nil {
+		return err
+	}
+	forkGuard, err := forkrun.GuardDocumentsByID(ctx, docIDs)
+	if err != nil {
+		return err
+	}
+	defer forkGuard.Release()
+	ctx = forkrun.WithGuard(ctx, forkGuard)
 	storageImpl := storage.GetStorageFactory().GetStorage()
 	if err := removeFileObject(ctx, storageImpl, file); err != nil {
 		return err
@@ -129,10 +144,59 @@ func (s *FileService) deleteFolderRecursive(ctx context.Context, folder *entity.
 	if storageImpl == nil {
 		return fmt.Errorf("storage is not configured for folder %s", folder.ID)
 	}
+	// As in deleteSingleFile: fork-profile documents made from the folder's
+	// files are guarded before any source goes (rebase invariant L24).
+	docIDs, err := s.folderDocumentIDs(ctx, folder.ID)
+	if err != nil {
+		return err
+	}
+	forkGuard, err := forkrun.GuardDocumentsByID(ctx, docIDs)
+	if err != nil {
+		return err
+	}
+	defer forkGuard.Release()
+	ctx = forkrun.WithGuard(ctx, forkGuard)
 	if err := s.removeFolderObjectsRecursive(ctx, folder, storageImpl); err != nil {
 		return err
 	}
 	return s.deleteFolderRecordsRecursive(ctx, folder)
+}
+
+// fileDocumentIDs returns the documents made from a file.
+func (s *FileService) fileDocumentIDs(ctx context.Context, fileID string) ([]string, error) {
+	informs, err := s.file2DocumentDAO.GetByFileID(ctx, dao.DB, fileID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get file2document mappings: %w", err)
+	}
+	var docIDs []string
+	for _, inform := range informs {
+		if inform.DocumentID != nil {
+			docIDs = append(docIDs, *inform.DocumentID)
+		}
+	}
+	return docIDs, nil
+}
+
+// folderDocumentIDs returns the documents made from the files under a folder.
+func (s *FileService) folderDocumentIDs(ctx context.Context, folderID string) ([]string, error) {
+	subFiles, err := s.fileDAO.ListByParentID(ctx, dao.DB, folderID)
+	if err != nil {
+		return nil, err
+	}
+	var docIDs []string
+	for _, subFile := range subFiles {
+		var ids []string
+		if subFile.Type == FileTypeFolder {
+			ids, err = s.folderDocumentIDs(ctx, subFile.ID)
+		} else {
+			ids, err = s.fileDocumentIDs(ctx, subFile.ID)
+		}
+		if err != nil {
+			return nil, err
+		}
+		docIDs = append(docIDs, ids...)
+	}
+	return docIDs, nil
 }
 
 func (s *FileService) removeFolderObjectsRecursive(ctx context.Context, folder *entity.File, storageImpl storage.Storage) error {

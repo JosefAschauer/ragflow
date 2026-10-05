@@ -14,6 +14,7 @@ import (
 	"time"
 
 	agentruntime "ragflow/internal/agent/runtime"
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
@@ -27,6 +28,8 @@ import (
 	documentpkg "ragflow/internal/service/document"
 	"ragflow/internal/storage"
 	"ragflow/internal/visioncanonical"
+
+	"gorm.io/gorm"
 )
 
 // Fork sidecar bounds. Sources follow the fork's DOC_MAXIMUM_SIZE
@@ -197,4 +200,127 @@ func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, st
 	}
 	return &taskpkg.PipelineResult{DocID: docTaskCtx.Doc.ID, KbID: docTaskCtx.Doc.KbID, Metadata: out.Metadata,
 		ChunkCount: out.ChunkCount, TokenConsumption: out.TokenCount, Duration: duration, DocName: docName}
+}
+
+// forkSweepInterval paces the purge sweep for fork-profile documents (rebase
+// invariant L24).
+const forkSweepInterval = 30 * time.Second
+
+// leaseForkRun takes the per-document run lease for a fork-profile document.
+// It returns the context the run must use (cancelled with a lease-lost cause
+// when the lease may have expired) and its release. forkrun.ErrLeaseUnavailable
+// means another delivery or a purge holds the lease; any other error means the
+// lease could not be checked. Other datasets run unleased on the ingestor
+// context.
+func (e *Ingestor) leaseForkRun(task *entity.IngestionTask) (context.Context, func(), error) {
+	if dao.DB == nil {
+		return e.ctx, func() {}, nil
+	}
+	profile, err := forkProfileOf(e.ctx, task.DatasetID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read fork profile: %w", err)
+	}
+	if profile == nil {
+		return e.ctx, func() {}, nil
+	}
+	return forkrun.HoldRunLease(e.ctx, task.DocumentID, fmt.Sprintf("%s:%s:%d", e.id, task.ID, time.Now().UnixNano()))
+}
+
+// startForkPurgeSweep purges fork-profile documents whose run ended FAILED or
+// STOPPED and left ledger rows, at startup and then periodically: the fork
+// marks such a document failed first and purges it at settle
+// (_purge_document_chunks), never leaving a partial index searchable.
+func (e *Ingestor) startForkPurgeSweep() {
+	db := dao.DB
+	if db == nil {
+		return
+	}
+	e.forkSweepWg.Add(1)
+	go func() {
+		defer e.forkSweepWg.Done()
+		e.sweepForkPurges(db)
+		ticker := time.NewTicker(forkSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-e.ctx.Done():
+				return
+			case <-ticker.C:
+				e.sweepForkPurges(db)
+			}
+		}
+	}()
+}
+
+type forkPurgeCandidate struct {
+	DocID, KbID, TenantID string
+	ProcessDuration       float64
+}
+
+// forkPurgeCandidates returns the fork-profile documents with ledger rows
+// whose ingestion task is FAILED or STOPPED, optionally only docID.
+func forkPurgeCandidates(ctx context.Context, db *gorm.DB, docID string) ([]forkPurgeCandidate, error) {
+	query := `SELECT DISTINCT d.id AS doc_id, d.kb_id AS kb_id, kb.tenant_id AS tenant_id, d.process_duration AS process_duration
+		FROM task t
+		JOIN document d ON d.id = t.doc_id
+		JOIN knowledgebase kb ON kb.id = d.kb_id
+		JOIN fork_dataset_profile p ON p.kb_id = d.kb_id
+		JOIN ingestion_task it ON it.document_id = d.id
+		WHERE t.task_type = '' AND it.status IN (?, ?)`
+	args := []any{common.FAILED, common.STOPPED}
+	if docID != "" {
+		query += ` AND d.id = ?`
+		args = append(args, docID)
+	}
+	var candidates []forkPurgeCandidate
+	err := db.WithContext(ctx).Raw(query, args...).Scan(&candidates).Error
+	return candidates, err
+}
+
+func (e *Ingestor) sweepForkPurges(db *gorm.DB) {
+	candidates, err := forkPurgeCandidates(e.ctx, db, "")
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			common.Warn(fmt.Sprintf("fork purge sweep: %v", err))
+		}
+		return
+	}
+	if len(candidates) == 0 {
+		return
+	}
+	runner, err := e.forkRunner()
+	if err != nil {
+		common.Warn(fmt.Sprintf("fork purge sweep: %v", err))
+		return
+	}
+	for _, c := range candidates {
+		if err := e.purgeForkDocument(db, runner, c); err != nil && !errors.Is(err, forkrun.ErrLeaseUnavailable) {
+			common.Warn(fmt.Sprintf("fork purge of document %s: %v (retried next sweep)", c.DocID, err))
+		}
+	}
+}
+
+// purgeForkDocument purges one document under its run lease. Under the lease
+// it re-checks that the document is still a candidate, since a rerun may have
+// completed since the sweep read it; then it zeroes the counters with the
+// knowledge-base delta (ApplyDocCounts) before the purge removes the ledger,
+// so a failed count update leaves the document a candidate for the next sweep.
+func (e *Ingestor) purgeForkDocument(db *gorm.DB, runner *forkrun.Runner, c forkPurgeCandidate) error {
+	held, release, err := forkrun.HoldRunLease(e.ctx, c.DocID, fmt.Sprintf("%s:sweep:%d", e.id, time.Now().UnixNano()))
+	if err != nil {
+		return err
+	}
+	defer release()
+	current, err := forkPurgeCandidates(held, db, c.DocID)
+	if err != nil {
+		return err
+	}
+	if len(current) == 0 {
+		return nil
+	}
+	c = current[0]
+	if err := documentpkg.NewDocumentService().ApplyDocCounts(held, c.DocID, c.KbID, 0, 0, c.ProcessDuration); err != nil {
+		return err
+	}
+	return runner.Purger.PurgeDocument(held, c.TenantID, c.KbID, c.DocID)
 }
