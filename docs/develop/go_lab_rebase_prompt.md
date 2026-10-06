@@ -520,13 +520,17 @@ configured `fork_sidecar` interpreter, directory and environment, through
 - Memory is bounded by the container cgroup only. The sidecar sets no address-space limit
   (Gate D6, 2026-10-06): a 16 GiB `RLIMIT_AS` made Docling's native preprocess fail with
   `bad_alloc` and return a partial page set. The cgroup is shared with the Go ingestor and the
-  other job's sidecar, so `isolate()` sets the sidecar's `oom_score_adj` to 1000: a runaway
-  conversion is killed first. Pin: `test_canonical.py::ResourceLimitTests` (both rules).
+  other job's sidecar, so `isolate()` sets the sidecar's `oom_score_adj` to 1000: an OOM kill
+  takes a sidecar, not the Go ingestor (between two sidecars, the larger one). Pin: `test_canonical.py::ResourceLimitTests` (both rules).
 - Canonical mode wraps `DocumentConverter.convert`. A conversion whose status is not SUCCESS
   fails the range with `docling_partial`, because the vendored fork never checks the status. This
   is fork defect F-D6-1 in `audits/fork_defects_for_production.md`. Pin:
   `test_canonical.py::DoclingBoundaryTests` (dropping the wrap, or checking for PARTIAL_SUCCESS
   only, is caught: every non-SUCCESS status is exercised).
+- `isolate()` seeds Python's `random` with 0. The fork decides whether a PDF is English from an
+  unseeded `random.choices` sample, which made DeepDOC output vary run to run in spacing, chunk
+  ids and source blocks (fork defect F-D6-2). The seed fixes one outcome the fork can produce.
+  Pin: `test_canonical.py::ResourceLimitTests` (dropping the seed is caught).
 
 - Anchors: `internal/ingestion/forkrun/sidecar.go`, `lease.go`, `internal/visioncanonical/caller.go`
   (`runProcess`), `vision_sidecar/canonical.py` (`MAX_SOURCE`).

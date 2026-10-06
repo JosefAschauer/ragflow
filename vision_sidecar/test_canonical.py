@@ -591,7 +591,7 @@ except ValueError as error:
 
 class ResourceLimitTests(unittest.TestCase):
     @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
-    def test_isolate_sets_no_address_space_limit_and_is_the_first_oom_victim(self):
+    def test_isolate_sets_no_address_space_limit_raises_oom_score_and_seeds_random(self):
         script = """
 import resource, sys
 sys.path.insert(0, sys.argv[1])
@@ -599,6 +599,10 @@ import canonical_bootstrap as bootstrap
 bootstrap.isolate()
 assert resource.getrlimit(resource.RLIMIT_AS) == (resource.RLIM_INFINITY, resource.RLIM_INFINITY)
 assert open("/proc/self/oom_score_adj").read().strip() == "1000"
+import random
+first = random.random()
+random.seed(0)
+assert first == random.random(), "isolate() must seed random with 0"
 """
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
                                  capture_output=True, timeout=300)

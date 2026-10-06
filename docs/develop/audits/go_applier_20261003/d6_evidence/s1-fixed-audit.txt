@@ -28,6 +28,7 @@ meta keys ['outline'] outline [{"depth": 0, "ord": 0, "page": 1, "title": "Intro
 INVENTORIED 8d0d624bd93e41dda138c4dc4873c03b/dcb4a38e13a2077b 7796 20eb2c4fa69e68e79c83b15bf85f25f984f78a6a19564307e199ecb94892611f
 SOURCE 8d0d624bd93e41dda138c4dc4873c03b/outline-fixture.pdf 3017 a6ddce95158f9da3fc86e7d69646c686ed38569fd3bbcd6b2df21b2495adb68d
 listed 2 object(s); unaccounted 0
+inventory rows of the dataset outside its bucket: 0
 -- kvrocks run lease forkrun_ab3b97724fb54aa1bcbcef07760b5945 (1 = held)
 0
 -- nats consumer

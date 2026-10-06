@@ -1,5 +1,5 @@
 # DeepDOC run-to-run variance: lab chunks outside the stable set vs the nearest recorded chunk
-Tool: `d6_variance.py` (ratio = difflib content ratio; edit counts in characters). No document text.
+Tool: `d6_variance.py` (ratio = difflib content ratio; edit counts in characters; every edit is whitespace). No document text.
 ## o1-deepdoc
 ```
 08377df6 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
@@ -8,12 +8,12 @@ Tool: `d6_variance.py` (ratio = difflib content ratio; edit counts in characters
 1c995c9c ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 1edaf972 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 2580c535 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
-2a5553f6 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact False fields ['source_blocks_json']
+2a5553f6 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 2c10bed2 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 3fff9927 ratio 0.9998 inserted 0 deleted 1 replaced 0 exact False fields ['content_with_weight', 'id', 'img_id', 'position_int', 'source_blocks_json']
 43823008 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 43a1ad85 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
-451a5e1f ratio 1.0000 inserted 0 deleted 0 replaced 0 exact False fields ['source_blocks_json']
+451a5e1f ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 5807eb21 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 5c484b7b ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 5c935b88 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
@@ -21,7 +21,7 @@ Tool: `d6_variance.py` (ratio = difflib content ratio; edit counts in characters
 84ff5561 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 983324ba ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 9f8cf7d2 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
-aab0debb ratio 1.0000 inserted 0 deleted 0 replaced 0 exact False fields ['source_blocks_json']
+aab0debb ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 bf4d2782 ratio 1.0000 inserted 0 deleted 0 replaced 0 exact True fields []
 ```
 ## o2-deepdoc

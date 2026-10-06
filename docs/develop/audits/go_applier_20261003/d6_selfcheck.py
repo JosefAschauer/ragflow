@@ -11,7 +11,8 @@ text. Exit 0 only on SELF-CONSISTENT.
     python3 d6_selfcheck.py <record-1.json> <record-2.json> <lab points.json> <audit.txt>
 
 The audit file is d6_audit.sh's output; its inventory object lines are "bucket/key size
-sha256", and its bucket listing must end with "unaccounted 0". Values compare by JSON
+sha256", its bucket listing must end with "unaccounted 0", and no inventory row of the
+dataset may lie outside that bucket. Values compare by JSON
 type as well as value, so True never equals 1 and 1 never equals 1.0.
 """
 import json
@@ -102,6 +103,10 @@ def main():
     print(f"bucket listing: {listing.group(0) if listing else 'absent'}")
     if not listing or listing.group(2) != "0":
         lab_failures.append("the bucket holds unaccounted objects, or the audit has no bucket listing")
+    outside_bucket = re.search(r"^inventory rows of the dataset outside its bucket: (\d+)$", audit, re.MULTILINE)
+    print(f"inventory rows outside the dataset bucket: {outside_bucket.group(1) if outside_bucket else 'absent'}")
+    if not outside_bucket or outside_bucket.group(1) != "0":
+        lab_failures.append("inventory rows outside the listed bucket, or the audit does not count them")
 
     stable = sorted(i for i in set(a) & set(b) if same(strip(a[i]), strip(b[i])))
     stable_equal, stable_bad = 0, {}

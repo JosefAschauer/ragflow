@@ -57,8 +57,8 @@ compared them with the lab's Qdrant points and MinIO objects in both directions.
 field except the creation times must be present and equal in the lab, in value and JSON type. The
 only fields the lab adds are `available_int` and `text_lexical_generation_kwd`. The dataset's
 bucket listing (`d6_audit.sh`) must account for every object: inventoried, or a document's stored
-source; otherwise the self-check fails. Every inventory row in the lab (258) uses its dataset's
-bucket, so that listing covers every bucket the inventory uses. The determinism
+source; and the audit counts the dataset's inventory rows outside that bucket, which must be 0.
+Otherwise the self-check fails. The determinism
 limit is `create_time` and `create_timestamp_flt`, plus, for DeepDOC, run-to-run variance (below).
 
 | Run | Result |
@@ -127,8 +127,8 @@ Inferences:
     `vendor/`.
   - **Fixed in d1c9fd00f (L22):** the limit is removed, and a boundary guard turns a non-SUCCESS
     conversion into a failed range (`docling_partial`). The sidecar raises its own
-    `oom_score_adj` to 1000, so a runaway conversion is the first OOM victim in the shared
-    container cgroup, not the Go ingestor.
+    `oom_score_adj` to 1000, so an OOM kill in the shared container cgroup takes a sidecar,
+    not the Go ingestor. Between two sidecars the kernel picks the one using more memory.
   - Live proof: rerun-with-delete of O1 Docling COMPLETED with 44 chunks in one range over pages
     1–38; O2 Docling COMPLETED with 58 chunks (22, 17 and 19 over its three ranges). Both are
     SELF-CONSISTENT with the final tools (`d6_evidence/docling-fixed-final-check.md`).

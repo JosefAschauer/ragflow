@@ -7,6 +7,7 @@ recorded fields absent or unequal in the lab over 44 common chunks: {}
 applier additions (lab-only fields) by name and chunk count: {'available_int': 44, 'text_lexical_generation_kwd': 44}
 objects: recorded 45, stored 45, keys equal True, bytes equal True
 bucket listing: listed 46 object(s); unaccounted 0
+inventory rows outside the dataset bucket: 0
 determinism:
   stable chunks (identical minus volatile in both recordings): 44 of 44 and 44
   stable chunks in the lab with all fields equal: 44 of 44
@@ -25,6 +26,7 @@ recorded fields absent or unequal in the lab over 58 common chunks: {}
 applier additions (lab-only fields) by name and chunk count: {'available_int': 58, 'text_lexical_generation_kwd': 58}
 objects: recorded 58, stored 58, keys equal True, bytes equal True
 bucket listing: listed 59 object(s); unaccounted 0
+inventory rows outside the dataset bucket: 0
 determinism:
   stable chunks (identical minus volatile in both recordings): 58 of 58 and 58
   stable chunks in the lab with all fields equal: 58 of 58

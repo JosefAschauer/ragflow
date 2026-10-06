@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"ragflow/internal/entity"
@@ -137,7 +138,8 @@ func (recordModels) EmbeddingConfig(context.Context, string, string) (visioncano
 // D6 audit compares the recordings with each other (determinism) and with the
 // lab's Qdrant points and MinIO objects (self-consistency). Environment:
 // FORKRUN_SIDECAR_PYTHON, FORKRUN_SIDECAR_DIR (with manifest.json),
-// FORKRUN_RECORD_IN (recordIn JSON), FORKRUN_RECORD_OUT (directory).
+// FORKRUN_RECORD_IN (recordIn JSON), FORKRUN_RECORD_OUT (directory), and optionally
+// FORKRUN_SIDECAR_ENV (space-separated NAME=VALUE pairs: the sidecar's whole environment).
 func TestManualRecordTheIndexedRun(t *testing.T) {
 	python, dir, inPath, out := os.Getenv("FORKRUN_SIDECAR_PYTHON"), os.Getenv("FORKRUN_SIDECAR_DIR"),
 		os.Getenv("FORKRUN_RECORD_IN"), os.Getenv("FORKRUN_RECORD_OUT")
@@ -169,7 +171,8 @@ func TestManualRecordTheIndexedRun(t *testing.T) {
 	sum := sha256.Sum256(manifest)
 	for run := 1; run <= 2; run++ {
 		sidecar := &recordingSidecar{inner: &ProcessSidecar{Command: visioncanonical.Command{Executable: python,
-			Args: []string{"-B", filepath.Join(dir, "canonical.py")}, Dir: dir}, Limits: ProcessLimits()}}
+			Args: []string{"-B", filepath.Join(dir, "canonical.py")}, Dir: dir, Env: strings.Fields(os.Getenv("FORKRUN_SIDECAR_ENV"))},
+			Limits: ProcessLimits()}}
 		runner := &Runner{Sidecar: sidecar, Store: &recordingStore{in: in, sidecar: sidecar, source: source}, Purger: noPurge{},
 			Models: recordModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
 			Provenance: visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])}}

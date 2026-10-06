@@ -19,13 +19,11 @@ package server
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"ragflow/internal/common"
 	"ragflow/internal/server/config"
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/spf13/viper"
 	"go.uber.org/zap"
@@ -283,70 +281,60 @@ func GetAllConfigs() ([]map[string]interface{}, error) {
 
 const redactedValue = "<redacted>"
 
-// secretNouns end a key that names a secret; secretKeyQualifiers make a trailing
-// "key" a secret (api_key, http_app_key) while leaving plain keys such as
-// primary_key visible.
 var (
-	secretNouns         = map[string]bool{"password": true, "passwd": true, "passphrase": true, "secret": true, "token": true, "apikey": true, "credential": true, "credentials": true}
-	secretKeyQualifiers = map[string]bool{"api": true, "access": true, "private": true, "app": true, "secret": true}
-	envAssignment       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*=`)
+	// secretNouns end a key that names a secret. Keys are matched with their
+	// separators removed, because viper lowercases them ("dbPassword" arrives
+	// as "dbpassword").
+	secretNouns = []string{"password", "passwd", "passphrase", "pwd", "secret", "token", "apikey", "credential", "credentials"}
+	// keyQualifiers make a trailing "key" or "keyid" a secret (api_key, http_app_key,
+	// access_key_id) while plain keys such as primary_key stay visible.
+	keyQualifiers = []string{"api", "access", "private", "app", "secret", "ssh"}
+	// schemeUserinfo finds a URL's userinfo (everything between "://" and "@");
+	// its password, or a lone token, is redacted.
+	schemeUserinfo = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)([^@\s]*)@`)
+	// bareUserinfo finds "user:password@" without a scheme (u:p@tcp(h)/db, //u:p@h).
+	bareUserinfo = regexp.MustCompile(`(^//|^|[\s=,;(])([^\s:/@]*):[^\s@]*@`)
+	// queryPattern finds query parameters; secret-named ones (and SAS signatures) are redacted.
+	queryPattern  = regexp.MustCompile(`([?&;])([^=&#;\s]+)=([^&#;\s]*)`)
+	envAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*=`)
 )
 
-// keySegments lowercases key and splits it on '_', '-', '.' and camelCase boundaries.
-func keySegments(key string) []string {
-	var segs []string
-	var cur []rune
-	flush := func() {
-		if len(cur) > 0 {
-			segs = append(segs, strings.ToLower(string(cur)))
-			cur = cur[:0]
-		}
-	}
-	runes := []rune(key)
-	for i, r := range runes {
-		if r == '_' || r == '-' || r == '.' {
-			flush()
-			continue
-		}
-		if unicode.IsUpper(r) && i > 0 {
-			prev := runes[i-1]
-			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
-			if unicode.IsLower(prev) || unicode.IsDigit(prev) || (unicode.IsUpper(prev) && nextLower) {
-				flush()
-			}
-		}
-		cur = append(cur, r)
-	}
-	flush()
-	return segs
-}
-
-// isSecretKey reports whether the last key segment is a secret noun, or "key"
-// qualified by api/access/private/app/secret.
+// isSecretKey reports whether key, lowercased with '_', '-' and '.' removed, names a secret.
 func isSecretKey(key string) bool {
-	segs := keySegments(key)
-	if len(segs) == 0 {
-		return false
-	}
-	last := segs[len(segs)-1]
-	if secretNouns[last] {
+	name := strings.NewReplacer("_", "", "-", "", ".", "").Replace(strings.ToLower(key))
+	if name == "auth" {
 		return true
 	}
-	return last == "key" && len(segs) > 1 && secretKeyQualifiers[segs[len(segs)-2]]
+	for _, noun := range secretNouns {
+		if strings.HasSuffix(name, noun) {
+			return true
+		}
+	}
+	if strings.HasSuffix(name, "secretid") {
+		return true
+	}
+	for _, suffix := range []string{"keyid", "key"} {
+		if base, ok := strings.CutSuffix(name, suffix); ok {
+			for _, qualifier := range keyQualifiers {
+				if strings.HasSuffix(base, qualifier) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return false
 }
 
-// redactSettings returns a deep copy of settings with every non-empty secret value
-// replaced by "<redacted>"; the input is left untouched.
+// redactSettings returns a deep copy of settings with every secret value replaced
+// by "<redacted>"; the input is left untouched.
 func redactSettings(settings map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(settings))
-	for key, value := range settings {
-		out[key] = redactValue(value, isSecretKey(key))
-	}
-	return out
+	return redactValue(settings, false).(map[string]interface{})
 }
 
 // redactValue redacts value; secret marks everything below a secret-named key.
-// Only strings are redacted, and "" stays visible.
+// Below such a key every non-empty string and every number is redacted; booleans
+// carry no credential and stay visible, as does "".
 func redactValue(value interface{}, secret bool) interface{} {
 	switch v := value.(type) {
 	case map[string]interface{}:
@@ -369,6 +357,11 @@ func redactValue(value interface{}, secret bool) interface{} {
 		return out
 	case string:
 		return redactString(v, secret)
+	case nil, bool:
+		return value
+	}
+	if secret {
+		return redactedValue
 	}
 	return value
 }
@@ -389,53 +382,34 @@ func redactString(v string, secret bool) string {
 			}
 			return name + "=" + redactedValue
 		}
-		return name + "=" + redactURL(val)
+		return name + "=" + redactCredentials(val)
 	}
-	return redactURL(v)
+	return redactCredentials(v)
 }
 
-// redactURL hides a URL's password and its secret query values (SAS sig, tokens),
-// leaving the rest visible; strings that are not URLs come back unchanged, and a
-// URL that does not parse is redacted whole.
-func redactURL(s string) string {
-	if !strings.Contains(s, "://") {
-		return s
-	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return redactedValue
-	}
-	changed := false
-	if u.User != nil {
-		if _, has := u.User.Password(); has {
-			u.User = url.UserPassword(u.User.Username(), redactedValue)
-			changed = true
-		}
-	}
-	if u.RawQuery != "" {
-		queryChanged := false
-		q := u.Query()
-		for name, vals := range q {
-			lower := strings.ToLower(name)
-			if lower != "sig" && lower != "signature" && !isSecretKey(name) {
-				continue
+// redactCredentials hides userinfo passwords (or a lone userinfo token) and
+// secret-named query values (SAS sig, tokens) in a non-secret string, leaving the
+// rest visible.
+func redactCredentials(s string) string {
+	if strings.Contains(s, "://") {
+		s = schemeUserinfo.ReplaceAllStringFunc(s, func(match string) string {
+			m := schemeUserinfo.FindStringSubmatch(match)
+			if user, _, hasPassword := strings.Cut(m[2], ":"); hasPassword {
+				return m[1] + user + ":" + redactedValue + "@"
 			}
-			for i := range vals {
-				if vals[i] != "" {
-					vals[i] = redactedValue
-					queryChanged = true
-				}
-			}
-		}
-		if queryChanged {
-			changed = true
-			u.RawQuery = q.Encode()
-		}
+			return m[1] + redactedValue + "@"
+		})
+	} else {
+		s = bareUserinfo.ReplaceAllString(s, "${1}${2}:"+redactedValue+"@")
 	}
-	if !changed {
-		return s
-	}
-	return strings.ReplaceAll(u.String(), url.QueryEscape(redactedValue), redactedValue)
+	return queryPattern.ReplaceAllStringFunc(s, func(param string) string {
+		m := queryPattern.FindStringSubmatch(param)
+		name := strings.ToLower(m[2])
+		if m[3] == "" || (name != "sig" && name != "signature" && !isSecretKey(name)) {
+			return param
+		}
+		return m[1] + m[2] + "=" + redactedValue
+	})
 }
 
 // PrintAll prints all configuration settings with secrets redacted

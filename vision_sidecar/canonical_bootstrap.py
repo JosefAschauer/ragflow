@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import random
 import resource
 import signal
 import socket
@@ -154,6 +155,11 @@ def isolate(mode="canonical"):
     # bad_alloc and returns a partial page set). The cgroup is shared with the Go
     # ingestor and the other jobs' sidecars, so this process is the first OOM victim.
     Path("/proc/self/oom_score_adj").write_text("1000")
+    # The fork decides whether a PDF is English from an unseeded random sample of its
+    # characters (pdf_parser.py is_english), which changes word spacing, chunk ids and
+    # source blocks from run to run. A fixed seed makes the outcome reproducible; it is
+    # one of the outcomes the fork can produce (fork defect F-D6-2).
+    random.seed(0)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     wall = BUDGETS[mode]
     cpu = wall * (os.cpu_count() or 1)

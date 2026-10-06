@@ -71,6 +71,7 @@ while IFS= read -r key; do
   echo "$mark $KB/$key $size $sha"
 done <<< "$KEYS"
 echo "listed $LISTED object(s); unaccounted $UNACCOUNTED"
+echo "inventory rows of the dataset outside its bucket: $(sql "SELECT COUNT(*) FROM fork_object_inventory WHERE kb_id='$KB' AND bucket<>kb_id")"
 echo "-- kvrocks run lease forkrun_$DOC (1 = held)"
 docker exec ragflow-go-stack-kvrocks-go-1 sh -c 'REDISCLI_AUTH="$(cat /run/secrets/kvrocks-password)" redis-cli EXISTS "$0"' "forkrun_$DOC"
 echo "-- nats consumer"

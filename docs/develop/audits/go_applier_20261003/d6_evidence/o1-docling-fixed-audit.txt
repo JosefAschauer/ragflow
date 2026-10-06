@@ -114,7 +114,8 @@ INVENTORIED 6f3b5791a7da480ba5e92d3005268ba0/eedc3bd91c967b8a 67416 8598d486a11b
 INVENTORIED 6f3b5791a7da480ba5e92d3005268ba0/f00070b967aa9b01 69052 d687245e383df6734f0d135205132e74729e57529b38c0922259edc1fbb0d661
 INVENTORIED 6f3b5791a7da480ba5e92d3005268ba0/f2d8658d16e13db8 83595 fbdbd3f37840b571adc83c2e31b944287a1592d7fb2b4d2f866660205596ae57
 listed 46 object(s); unaccounted 0
+inventory rows of the dataset outside its bucket: 0
 -- kvrocks run lease forkrun_ed914b5f3b2347bab65db61001925849 (1 = held)
 0
 -- nats consumer
-{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 30}
+{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 31}
