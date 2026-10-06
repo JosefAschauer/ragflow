@@ -278,18 +278,53 @@ func GetAllConfigs() ([]map[string]interface{}, error) {
 	return allConfigs, nil
 }
 
-// PrintAll prints all configuration settings
+// secretKeyParts are the lowercase key substrings whose values never reach the log.
+var secretKeyParts = []string{"password", "secret", "token", "api_key", "apikey", "access_key", "private_key"}
+
+// redactSettings returns a deep copy of settings with every non-empty secret value
+// replaced by "<redacted>"; the input is left untouched.
+func redactSettings(settings map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(settings))
+	for key, value := range settings {
+		out[key] = redactValue(key, value)
+	}
+	return out
+}
+
+func redactValue(key string, value interface{}) interface{} {
+	switch v := value.(type) {
+	case map[string]interface{}:
+		return redactSettings(v)
+	case []interface{}:
+		out := make([]interface{}, len(v))
+		for i, item := range v {
+			out[i] = redactValue(key, item)
+		}
+		return out
+	case nil:
+		return nil
+	case string:
+		if v == "" {
+			return v
+		}
+	}
+	lower := strings.ToLower(key)
+	for _, part := range secretKeyParts {
+		if strings.Contains(lower, part) {
+			return "<redacted>"
+		}
+	}
+	return value
+}
+
+// PrintAll prints all configuration settings with secrets redacted
 func PrintAll() {
 	if globalViper == nil {
 		common.Info("Configuration not initialized")
 		return
 	}
 
-	allSettings := globalViper.AllSettings()
-	// The standalone MCP key grants every self-host client the same identity.
-	if mcp, ok := allSettings["mcp"].(map[string]interface{}); ok {
-		delete(mcp, "host_api_key")
-	}
+	allSettings := redactSettings(globalViper.AllSettings())
 	common.Info("=== All Configurations ===")
 	for key, value := range allSettings {
 		common.Info("config", zap.String("key", key), zap.Any("value", value))
