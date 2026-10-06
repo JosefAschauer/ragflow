@@ -28,27 +28,27 @@ conversation and are not repeated here.
 - **Lab boundary:** canonical mode turns a non-SUCCESS conversion into a failed range
   (`docling_partial`).
 
-## F-D6-2 — DeepDOC decides "English" from an unseeded random sample (2026-10-06)
+## F-D6-2 — DeepDOC parsing uses unseeded randomness (2026-10-06)
 
 - **Where:** `deepdoc/parser/pdf_parser.py`.
   - ~1692: a per-page `is_english` comes from `random.choices` over the page's characters.
   - ~1762: when no page has characters, `is_english` comes from `random.choices` over 30 boxes.
   - Also `rag/nlp/__init__.py` `random_choices` (~363), which `rag/app/book.py` uses for the
     contents-table language check.
-- **Effect:** the same PDF parsed twice can be classified differently. The language decision
-  drives word spacing, so the text gains or loses single spaces, and chunk ids, image ids and
-  `source_blocks_json` change with it. Re-parsing a document changes its chunk ids even when
-  nothing else changed.
+  - `_assign_column` (~928, ~956) clusters boxes into columns with `KMeans` without
+    `random_state`, so it draws from NumPy's global RNG; the column labels gate horizontal
+    merges in `_text_merge` (~992).
+- **Effect:** the same PDF parsed twice can produce different chunks. The language decision
+  drives word spacing; the column labels decide which boxes merge. Text gains or loses spaces,
+  text moves between neighbouring chunks, and chunk ids, image ids and `source_blocks_json`
+  change. Re-parsing a document changes its chunk ids even when nothing else changed.
 - **Lab evidence:** Gate D6 record `go_applier_20261003/d6-real-server-evidence.md`.
   - Two recordings of the same DeepDOC run differed: every content difference was one to five
     whitespace characters (`d6_evidence/deepdoc-variance.md`).
-  - With `PYTHONHASHSEED=0` they still differed. With `random.seed(0)` in the sidecar one pair
-    was identical apart from creation times. The `is_english` sampling is the consistent
-    explanation; no other unseeded `random` call is on the DeepDOC path.
-  - Seeding does not remove all variance: a rarer source remains, not threading alone
-    (`d6_evidence/deepdoc-variance-experiments.md`).
+  - With `PYTHONHASHSEED=0` they still differed. With `random.seed(0)` 1 of 5 pairs was
+    identical; 4 still differed (`d6_evidence/deepdoc-variance-experiments.md`). Which of the
+    two mechanisms causes which difference is not yet shown.
 - **Fix in the fork:** decide the language from a deterministic sample (for example every n-th
-  character, or a seed derived from the document), or from all characters.
-- **Lab boundary:** the sidecar seeds `random` with 0 in `isolate()`, which fixes one outcome the
-  fork can produce. Exact lab-versus-production DeepDOC comparisons stay limited by production's
-  own variance.
+  character), and pass a fixed `random_state` to `KMeans`.
+- **Lab boundary:** the sidecar seeds `random` with 0 in `isolate()`; NumPy is not seeded yet.
+  Exact lab-versus-production DeepDOC comparisons stay limited by production's own variance.

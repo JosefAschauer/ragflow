@@ -79,8 +79,8 @@ finalizer path the gateway cannot admit):
     refused.
   - Self-consistency: O1 and O2 Docling are SELF-CONSISTENT on full-coverage runs (44 chunks over
     38 pages; 58 chunks over three ranges). Both DeepDOC rows stay UNRESOLVED, because the
-    recordings still differ. In every DeepDOC run, every lab chunk equals one of the sidecar's
-    outputs exactly.
+    recordings still differ. In both seeded re-ingests, every lab chunk equals one of the
+    sidecar's outputs exactly.
   - Defects found and fixed: the sidecar's DeepDOC figure lookup (d0afa85fc, L19); two
     pre-existing sidecar test failures; silent Docling page loss (d1c9fd00f, L22): the sidecar's
     `RLIMIT_AS` truncated Docling, and the fork never checks `PARTIAL_SUCCESS`. The earlier
@@ -90,9 +90,13 @@ finalizer path the gateway cannot admit):
     Round 2 (`review_d6_followups_r2.md`): 7 findings; 3 Medium were redaction regressions or
     leaks. The redaction was rewritten for viper's lowercased keys and pinned (13 mutations
     caught); the 4 Low were fixed (05e6f6022).
-  - DeepDOC variance: the fork's unseeded `is_english` sample (F-D6-2) is seeded in the sidecar
-    (05e6f6022, L22). A rarer source remains, not threading alone.
-  - Open items: the remaining DeepDOC variance source, and the production index revision.
+  - DeepDOC variance: source not established. The fork's unseeded `is_english` sample (F-D6-2)
+    is seeded in the sidecar (05e6f6022, L22), but 4 of 5 seeded pairs still differed;
+    single-threaded inference did not help. Open candidate: unseeded `KMeans` column assignment.
+  - Round 3 (`review_d6_followups_r3.md`): 10 findings; the redaction keeps whole passwords
+    containing '@', runs the DSN rule beside URLs, decodes query names, and redacts every scalar
+    under a secret key (20 mutations caught). The variance documentation was corrected.
+  - Open items: the DeepDOC variance source, and the production index revision.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,

@@ -529,8 +529,9 @@ configured `fork_sidecar` interpreter, directory and environment, through
   only, is caught: every non-SUCCESS status is exercised).
 - `isolate()` seeds Python's `random` with 0. The fork decides whether a PDF is English from an
   unseeded `random.choices` sample, which made DeepDOC output vary run to run in spacing, chunk
-  ids and source blocks (fork defect F-D6-2). The seed fixes one outcome the fork can produce. It
-  removes the dominant variance, not all of it: a rarer source remains (Gate D6 record).
+  ids and source blocks (fork defect F-D6-2). The seed fixes one outcome the fork can produce.
+  DeepDOC output still varies with it (Gate D6 record); unseeded `KMeans` column assignment is
+  the open candidate.
   Pin: `test_canonical.py::ResourceLimitTests` (dropping the seed is caught).
 
 - Anchors: `internal/ingestion/forkrun/sidecar.go`, `lease.go`, `internal/visioncanonical/caller.go`

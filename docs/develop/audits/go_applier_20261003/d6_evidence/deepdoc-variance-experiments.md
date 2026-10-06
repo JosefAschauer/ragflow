@@ -123,3 +123,52 @@ $SCRATCH/d6-live/record-o1-deepdoc-t1b/record-1.json $SCRATCH/d6-live/record-o1-
 2 3 differ: ids common 48 of 49
 
 ```
+
+## 5. Seeded O1 pair from section 3: recording 1 chunks that differ from recording 2
+Each recording-1 chunk outside the stable set against the closest recording-2 chunk (`ws` = whitespace-only edit).
+```
+1cddbc55 pages [22, 23, 24] content edits [('insert', 'ws')] fields ['content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 9 vs 10
+22ee3e0a pages [29, 30] content edits [] fields ['source_blocks_json'] source blocks 8 vs 8
+2a371f58 pages [28, 29] content edits [] fields ['source_blocks_json'] source blocks 8 vs 8
+2a5553f6 pages [35, 36] content edits [] fields ['source_blocks_json'] source blocks 11 vs 11
+451a5e1f pages [37] content edits [] fields ['source_blocks_json'] source blocks 3 vs 3
+705d3249 pages [33, 34] content edits [] fields ['source_blocks_json'] source blocks 11 vs 11
+a2460b92 pages [24, 25, 26, 27] content edits [] fields ['source_blocks_json'] source blocks 12 vs 12
+aab0debb pages [38] content edits [] fields ['source_blocks_json'] source blocks 1 vs 1
+bfcb78bd pages [34, 35] content edits [] fields ['source_blocks_json'] source blocks 7 vs 7
+de4662b6 pages [31, 32, 33] content edits [] fields ['source_blocks_json'] source blocks 13 vs 13
+e05fde0f pages [30, 31] content edits [] fields ['source_blocks_json'] source blocks 7 vs 7
+```
+
+## Edit used in section 4 (temporary, reverted; in isolate()'s environment, which ocr.py reads after isolate())
+```diff
+-                      OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", MKL_NUM_THREADS="2",
++                      OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", OCR_INTRA_OP_NUM_THREADS="1", OCR_INTER_OP_NUM_THREADS="1",
+```
+Section 2 used `random.seed(0)` inserted after the `oom_score_adj` write in `isolate()`, the place 05e6f6022 committed it.
+
+## 6. Seeded, single-threaded pair a (section 4, recordings 0 and 1, 31 of 49 ids shared)
+Recording-0 chunks outside the stable set against the closest recording-1 chunk. Edits begin in one chunk on pages 7–9 (whitespace); every later difference is text moving across chunk boundaries (paired non-whitespace delete/insert).
+```
+1cddbc55 pages [22, 23, 24] content edits [('insert', 'non-ws'), ('insert', 'ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 9 vs 10
+22ee3e0a pages [29, 30] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 8 vs 8
+2a371f58 pages [28, 29] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 8 vs 9
+2a5553f6 pages [35, 36] content edits [] fields ['source_blocks_json'] source blocks 11 vs 11
+451a5e1f pages [37] content edits [] fields ['source_blocks_json'] source blocks 3 vs 3
+5045eeec pages [12, 13] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 9 vs 6
+5b33837b pages [18, 19, 20, 21, 22] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 16 vs 20
+63ad1d39 pages [7, 8, 9] content edits [('delete', 'ws'), ('replace', 'ws'), ('replace', 'ws'), ('replace', 'ws'), ('replace', 'ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 16 vs 12
+705d3249 pages [33, 34] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 11 vs 8
+7c9e343f pages [10, 11] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 8 vs 10
+7deda581 pages [11, 12] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 9 vs 11
+a2460b92 pages [24, 25, 26, 27] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 12 vs 10
+aab0debb pages [38] content edits [] fields ['source_blocks_json'] source blocks 1 vs 1
+bfcb78bd pages [34, 35] content edits [('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 7 vs 6
+c40596e3 pages [9, 10] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 13 vs 13
+c872b65e pages [16, 17] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 11 vs 10
+de4662b6 pages [31, 32, 33] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 13 vs 12
+e05fde0f pages [30, 31] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 7 vs 9
+ea00bc44 pages [14, 15] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 4 vs 15
+fb19d943 pages [17, 18] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 15 vs 13
+fffdcc59 pages [13, 14] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 15 vs 15
+```

@@ -19,11 +19,13 @@ package server
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"ragflow/internal/common"
 	"ragflow/internal/server/config"
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/viper"
 	"go.uber.org/zap"
@@ -288,12 +290,13 @@ var (
 	secretNouns = []string{"password", "passwd", "passphrase", "pwd", "secret", "token", "apikey", "credential", "credentials"}
 	// keyQualifiers make a trailing "key" or "keyid" a secret (api_key, http_app_key,
 	// access_key_id) while plain keys such as primary_key stay visible.
-	keyQualifiers = []string{"api", "access", "private", "app", "secret", "ssh"}
-	// schemeUserinfo finds a URL's userinfo (everything between "://" and "@");
-	// its password, or a lone token, is redacted.
-	schemeUserinfo = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)([^@\s]*)@`)
-	// bareUserinfo finds "user:password@" without a scheme (u:p@tcp(h)/db, //u:p@h).
-	bareUserinfo = regexp.MustCompile(`(^//|^|[\s=,;(])([^\s:/@]*):[^\s@]*@`)
+	keyQualifiers = []string{"api", "access", "private", "app", "secret", "ssh", "account"}
+	// schemeStart marks where each URL begins; a string is split there so every URL
+	// is redacted on its own (host lists, a URL inside a DSN's query).
+	schemeStart = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://`)
+	// bareUserinfo finds "user:password@" without a scheme (u:p@tcp(h)/db, //u:p@h);
+	// the password runs to the token's last '@', since it may contain '@' itself.
+	bareUserinfo = regexp.MustCompile(`(^//|^|[\s=,;(])([^\s:/@]*):[^\s]*@`)
 	// queryPattern finds query parameters; secret-named ones (and SAS signatures) are redacted.
 	queryPattern  = regexp.MustCompile(`([?&;])([^=&#;\s]+)=([^&#;\s]*)`)
 	envAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*=`)
@@ -333,8 +336,8 @@ func redactSettings(settings map[string]interface{}) map[string]interface{} {
 }
 
 // redactValue redacts value; secret marks everything below a secret-named key.
-// Below such a key every non-empty string and every number is redacted; booleans
-// carry no credential and stay visible, as does "".
+// Below such a key every scalar except "" is redacted: viper reads a number or a
+// boolean as the string it spells.
 func redactValue(value interface{}, secret bool) interface{} {
 	switch v := value.(type) {
 	case map[string]interface{}:
@@ -357,7 +360,7 @@ func redactValue(value interface{}, secret bool) interface{} {
 		return out
 	case string:
 		return redactString(v, secret)
-	case nil, bool:
+	case nil:
 		return value
 	}
 	if secret {
@@ -388,28 +391,66 @@ func redactString(v string, secret bool) string {
 }
 
 // redactCredentials hides userinfo passwords (or a lone userinfo token) and
-// secret-named query values (SAS sig, tokens) in a non-secret string, leaving the
-// rest visible.
+// secret-named query values (signatures, tokens, keys) in a non-secret string,
+// leaving the rest visible.
 func redactCredentials(s string) string {
-	if strings.Contains(s, "://") {
-		s = schemeUserinfo.ReplaceAllStringFunc(s, func(match string) string {
-			m := schemeUserinfo.FindStringSubmatch(match)
-			if user, _, hasPassword := strings.Cut(m[2], ":"); hasPassword {
-				return m[1] + user + ":" + redactedValue + "@"
-			}
-			return m[1] + redactedValue + "@"
-		})
-	} else {
-		s = bareUserinfo.ReplaceAllString(s, "${1}${2}:"+redactedValue+"@")
+	var out strings.Builder
+	starts := schemeStart.FindAllStringIndex(s, -1)
+	out.WriteString(redactBareUserinfo(s[:firstStart(starts, len(s))]))
+	for i, loc := range starts {
+		end := len(s)
+		if i+1 < len(starts) {
+			end = starts[i+1][0]
+		}
+		out.WriteString(redactURLUserinfo(s[loc[0]:end], loc[1]-loc[0]))
 	}
-	return queryPattern.ReplaceAllStringFunc(s, func(param string) string {
+	return queryPattern.ReplaceAllStringFunc(out.String(), func(param string) string {
 		m := queryPattern.FindStringSubmatch(param)
-		name := strings.ToLower(m[2])
-		if m[3] == "" || (name != "sig" && name != "signature" && !isSecretKey(name)) {
+		if m[3] == "" || !isSecretQueryName(m[2]) {
 			return param
 		}
 		return m[1] + m[2] + "=" + redactedValue
 	})
+}
+
+func firstStart(starts [][]int, fallback int) int {
+	if len(starts) == 0 {
+		return fallback
+	}
+	return starts[0][0]
+}
+
+// redactURLUserinfo redacts the userinfo of the URL that part starts with: everything
+// between the scheme and the last '@' before the first whitespace. Text after the
+// URL gets the bare-userinfo rule.
+func redactURLUserinfo(part string, schemeLen int) string {
+	token, rest := part, ""
+	if i := strings.IndexFunc(part, unicode.IsSpace); i >= 0 {
+		token, rest = part[:i], part[i:]
+	}
+	if at := strings.LastIndex(token, "@"); at > schemeLen {
+		userinfo := token[schemeLen:at]
+		if user, _, hasPassword := strings.Cut(userinfo, ":"); hasPassword {
+			token = token[:schemeLen] + user + ":" + redactedValue + token[at:]
+		} else {
+			token = token[:schemeLen] + redactedValue + token[at:]
+		}
+	}
+	return token + redactBareUserinfo(rest)
+}
+
+func redactBareUserinfo(s string) string {
+	return bareUserinfo.ReplaceAllString(s, "${1}${2}:"+redactedValue+"@")
+}
+
+// isSecretQueryName classifies a query parameter by its decoded name: secret key
+// names, request signatures (sig, X-Amz-Signature) and a bare "key" (API keys).
+func isSecretQueryName(name string) bool {
+	if decoded, err := url.QueryUnescape(name); err == nil {
+		name = decoded
+	}
+	lower := strings.ToLower(name)
+	return lower == "key" || lower == "sig" || strings.HasSuffix(lower, "signature") || isSecretKey(name)
 }
 
 // PrintAll prints all configuration settings with secrets redacted
