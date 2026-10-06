@@ -99,6 +99,12 @@ finalizer path the gateway cannot admit):
   - Round 4 (`review_d6_followups_r4.md`, redaction only): the query pass now runs first and URL
     schemes match only at a boundary (22 mutations caught). A password with unencoded whitespace
     is not recognised; documented, not fixed.
+  - Lab server rebuilt at 33dfafecc (LLD 20.1.8; `--help` runs) and api, ingestor and admin
+    recreated. The startup logs hold no lab secret value; scenario 1 re-ran COMPLETED on the new
+    binary (`d6_evidence/s1-postrestart-audit.txt`).
+  - Pre-existing lab wiring defect, not fixed: the ingestor posts admin reports to
+    `http://0.0.0.0:9381` (`admin.host` is also the client target), which is refused outside
+    the api container's network namespace that admin shares.
   - Open items: the DeepDOC variance source, and the production index revision.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
