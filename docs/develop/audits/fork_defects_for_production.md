@@ -42,9 +42,11 @@ conversation and are not repeated here.
 - **Lab evidence:** Gate D6 record `go_applier_20261003/d6-real-server-evidence.md`.
   - Two recordings of the same DeepDOC run differed: every content difference was one to five
     whitespace characters (`d6_evidence/deepdoc-variance.md`).
-  - With `PYTHONHASHSEED=0` they still differed. With `random.seed(0)` in the sidecar they were
-    identical apart from creation times. The `is_english` sampling is the consistent
+  - With `PYTHONHASHSEED=0` they still differed. With `random.seed(0)` in the sidecar one pair
+    was identical apart from creation times. The `is_english` sampling is the consistent
     explanation; no other unseeded `random` call is on the DeepDOC path.
+  - Seeding does not remove all variance: a rarer source remains, not threading alone
+    (`d6_evidence/deepdoc-variance-experiments.md`).
 - **Fix in the fork:** decide the language from a deterministic sample (for example every n-th
   character, or a seed derived from the document), or from all characters.
 - **Lab boundary:** the sidecar seeds `random` with 0 in `isolate()`, which fixes one outcome the

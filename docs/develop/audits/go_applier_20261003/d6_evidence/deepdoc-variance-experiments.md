@@ -1,0 +1,125 @@
+# DeepDOC variance experiments (2026-10-06, O1 Dividing the Sky, 38 pages, task_page_size 64)
+Each recording pair is one TestManualRecordTheIndexedRun (two sidecar runs on identical input). No document text.
+## 1. PYTHONHASHSEED=0, random unseeded
+```
+=== RUN   TestManualRecordTheIndexedRun
+--- PASS: TestManualRecordTheIndexedRun (417.33s)
+PASS
+$SCRATCH/d6-live/record-o1-deepdoc-seed0/record-1.json $SCRATCH/d6-live/record-o1-deepdoc-seed0/record-2.json differ: byte 1230, line 33
+```
+## 2. random.seed(0) in isolate() (temporary edit), one pair
+```
+PASS
+$SCRATCH/d6-live/record-o1-deepdoc-rseed/record-1.json $SCRATCH/d6-live/record-o1-deepdoc-rseed/record-2.json differ: byte 1229, line 33
+recordings: 49 and 49 chunks; same ids True; non-volatile fields that differ []; objects 49 and 49, equal True
+chunk ids: recorded 49, lab points 49, equal False
+recorded fields absent or unequal in the lab over 31 common chunks: {'source_blocks_json': 3}
+0
+```
+## 3. Seed committed (05e6f6022): live re-ingest of O1 and O2 DeepDOC, then one pair each
+```
+16:30:40 rerun-with-delete o1-deepdoc 2581c5bbb7f84c6491fb883db4aac71f
+rerun-delete 200 0 success
+16:35:05 status COMPLETED
+-- document (status progress chunk_num token_num process_duration)
+1	1	49	10094	252.6
+-- knowledge base counters vs sums (doc_num chunk_num token_num | docs chunks tokens)
+1	49	10094	1	49	10094
+-- ingestion task
+COMPLETED
+-- ledger (from_page to_page progress)
+0	38	1
+-- inventory rows / document config rows
+-- task log (event phase message)
+1	0	Task is queued...
+1	0	Task is running...
+0	1	Page(1~38): 49 chunks
+0	1	Page(1~38): indexed 49 chunks
+2	0	Task completed.
+-- qdrant text points / metadata point / metadata keys
+49
+--- PASS: TestManualRecordTheIndexedRun (398.23s)
+PASS
+$SCRATCH/d6-live/record-o1-deepdoc/record-1.json $SCRATCH/d6-live/record-o1-deepdoc/record-2.json differ: byte 1229, line 33
+recordings: 49 and 49 chunks; same ids False; non-volatile fields that differ ['source_blocks_json']; objects 49 and 49, equal False
+chunk ids: recorded 49, lab points 49, equal True
+recorded fields absent or unequal in the lab over 49 common chunks: {}
+applier additions (lab-only fields) by name and chunk count: {'available_int': 49, 'text_lexical_generation_kwd': 49}
+objects: recorded 49, stored 49, keys equal True, bytes equal True
+bucket listing: listed 50 object(s); unaccounted 0
+inventory rows outside the dataset bucket: 0
+determinism:
+  stable chunks (identical minus volatile in both recordings): 38 of 49 and 49
+  stable chunks in the lab with all fields equal: 38 of 38
+  stable ids missing from the lab: []
+  stable ids that differ from the lab (field names): {}
+  lab chunks outside the stable set: 11; matching a variant of either recording exactly: 11
+  stable objects (same key, size, sha in both recordings): 48 of 49 and 49; of those stored identically: 48
+UNRESOLVED (recordings differ: determinism limit not separable)
+in scope: production 29, lab 25
+matched keys 18; production only [(3, 0), (8, 0), (11, 1), (13, 1), (15, 0), (20, 0), (23, 0), (25, 0), (32, 0), (36, 0), (37, 1)]; lab only [(4, 0), (9, 0), (14, 0), (22, 0), (24, 0), (34, 0), (38, 0)]
+fields equal over matched keys: {"content_with_weight": 0, "content_ltks": 0, "content_sm_ltks": 0, "title_tks": 18, "title_sm_tks": 18, "page_num_int": 1, "position_int": 0, "top_int": 0, "available_int": 0, "source_blocks_json": 0, "img_id": 18}
+whole-scope text similarity 0.8674; identical False; sha prod 892eb31627 lab 31b3758977
+16:43:21 rerun-with-delete o2-deepdoc 364b4e53e67e40b19f10677e45c6f91f
+rerun-delete 200 0 success
+16:50:46 status COMPLETED
+-- document (status progress chunk_num token_num process_duration)
+1	1	39	11853	436.6
+-- knowledge base counters vs sums (doc_num chunk_num token_num | docs chunks tokens)
+1	39	11853	1	39	11853
+-- ingestion task
+COMPLETED
+-- ledger (from_page to_page progress)
+96	108	1
+108	120	1
+120	132	1
+-- inventory rows / document config rows
+-- task log (event phase message)
+1	0	Task is queued...
+1	0	Task is running...
+0	1	Page(97~108): 15 chunks
+0	1	Page(97~108): indexed 15 chunks
+0	1	Page(109~120): 11 chunks
+0	1	Page(109~120): indexed 11 chunks
+0	1	Page(121~132): 13 chunks
+0	1	Page(121~132): indexed 13 chunks
+2	0	Task completed.
+-- qdrant text points / metadata point / metadata keys
+39
+--- PASS: TestManualRecordTheIndexedRun (630.90s)
+PASS
+$SCRATCH/d6-live/record-o2-deepdoc/record-1.json $SCRATCH/d6-live/record-o2-deepdoc/record-2.json differ: byte 2316, line 42
+recordings: 39 and 39 chunks; same ids False; non-volatile fields that differ ['source_blocks_json']; objects 39 and 39, equal False
+chunk ids: recorded 39, lab points 39, equal False
+recorded fields absent or unequal in the lab over 38 common chunks: {'source_blocks_json': 1}
+applier additions (lab-only fields) by name and chunk count: {'available_int': 38, 'text_lexical_generation_kwd': 38}
+objects: recorded 39, stored 39, keys equal False, bytes equal False
+bucket listing: listed 40 object(s); unaccounted 0
+inventory rows outside the dataset bucket: 0
+determinism:
+  stable chunks (identical minus volatile in both recordings): 35 of 39 and 39
+  stable chunks in the lab with all fields equal: 35 of 35
+  stable ids missing from the lab: []
+  stable ids that differ from the lab (field names): {}
+  lab chunks outside the stable set: 4; matching a variant of either recording exactly: 4
+  stable objects (same key, size, sha in both recordings): 36 of 39 and 39; of those stored identically: 36
+UNRESOLVED (recordings differ: determinism limit not separable)
+in scope: production 26, lab 25
+matched keys 21; production only [(114, 0), (115, 0), (117, 0), (120, 0), (125, 0)]; lab only [(113, 0), (116, 0), (119, 0), (124, 0)]
+fields equal over matched keys: {"content_with_weight": 0, "content_ltks": 0, "content_sm_ltks": 0, "title_tks": 0, "title_sm_tks": 0, "page_num_int": 1, "position_int": 0, "top_int": 0, "available_int": 21, "source_blocks_json": 0, "img_id": 21}
+whole-scope text similarity 0.9632; identical False; sha prod 03ca69d9b4 lab a9de05f6f1
+```
+## 4. Seeded and single-threaded (OMP/OpenBLAS/MKL/ONNX intra- and inter-op = 1, temporary edit), two pairs = recordings 0–3
+```
+PASS
+$SCRATCH/d6-live/record-o1-deepdoc-t1a/record-1.json $SCRATCH/d6-live/record-o1-deepdoc-t1a/record-2.json differ: byte 1229, line 33
+PASS
+$SCRATCH/d6-live/record-o1-deepdoc-t1b/record-1.json $SCRATCH/d6-live/record-o1-deepdoc-t1b/record-2.json differ: byte 1230, line 33
+0 1 differ: ids common 31 of 49
+0 2 identical
+0 3 differ: ids common 48 of 49
+1 2 differ: ids common 31 of 49
+1 3 differ: ids common 31 of 49
+2 3 differ: ids common 48 of 49
+
+```

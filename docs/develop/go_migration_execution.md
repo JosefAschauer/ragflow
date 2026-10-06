@@ -78,18 +78,21 @@ finalizer path the gateway cannot admit):
     stay UNRESOLVED: the production revision is unknown, DeepDOC varies run to run, and stages are
     refused.
   - Self-consistency: O1 and O2 Docling are SELF-CONSISTENT on full-coverage runs (44 chunks over
-    38 pages; 58 chunks over three ranges). Both DeepDOC rows are UNRESOLVED: DeepDOC varies run
-    to run, so the variance cannot be separated from an applier defect.
+    38 pages; 58 chunks over three ranges). Both DeepDOC rows stay UNRESOLVED, because the
+    recordings still differ. In every DeepDOC run, every lab chunk equals one of the sidecar's
+    outputs exactly.
   - Defects found and fixed: the sidecar's DeepDOC figure lookup (d0afa85fc, L19); two
     pre-existing sidecar test failures; silent Docling page loss (d1c9fd00f, L22): the sidecar's
     `RLIMIT_AS` truncated Docling, and the fork never checks `PARTIAL_SUCCESS`. The earlier
     Docling rows came from those partial conversions. The startup config log leaked passwords
     (ffdb0ca75).
-  - gpt-6.1-sol review of those commits (`review_d6_followups.md`): SHIP WITH FIXES, 12 findings,
-    all fixed. Redaction: credentials in URL values, subtrees under secret keys, `KEY=VALUE`
-    lists, key matching by segment. Sidecar: `oom_score_adj` 1000, every non-SUCCESS status
-    pinned. D6 tools: unaccounted bucket objects and JSON type changes now fail the self-check.
-  - Open items: the source of the DeepDOC variance, and the production index revision.
+  - gpt-6.1-sol review round 1 (`review_d6_followups.md`): 12 findings, fixed in bfd7d5d0e.
+    Round 2 (`review_d6_followups_r2.md`): 7 findings; 3 Medium were redaction regressions or
+    leaks. The redaction was rewritten for viper's lowercased keys and pinned (13 mutations
+    caught); the 4 Low were fixed (05e6f6022).
+  - DeepDOC variance: the fork's unseeded `is_english` sample (F-D6-2) is seeded in the sidecar
+    (05e6f6022, L22). A rarer source remains, not threading alone.
+  - Open items: the remaining DeepDOC variance source, and the production index revision.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,

@@ -67,6 +67,8 @@ limit is `create_time` and `create_timestamp_flt`, plus, for DeepDOC, run-to-run
 | O1 Docling | SELF-CONSISTENT after d1c9fd00f: 44 chunks over pages 1–38; 45 objects with equal bytes (`d6_evidence/o1-docling-fixed.md`). The earlier 6-chunk run was a partial conversion (below). |
 | O2 Docling | SELF-CONSISTENT after d1c9fd00f: 58 chunks over three ranges; 58 objects with equal bytes (`d6_evidence/o2-docling-fixed.md`). The earlier 25-chunk run was also partial. |
 | O1 DeepDOC | **UNRESOLVED.** The two recordings of identical input differ, so the determinism limit cannot be separated from the applier. 28 of 49 chunks are stable across both recordings; all 28 are in the lab with every recorded field equal. Of the lab's other 21 chunks, 20 equal a variant from one recording exactly and 1 (page 7) equals neither. 3 of the 31 id-common chunks differ in `source_blocks_json`. 31 of 49 objects are stable, and all 31 are stored identically. |
+| O1 DeepDOC, seeded (05e6f6022) | **UNRESOLVED**, but every lab chunk equals a sidecar output: after a live re-ingest with `random` seeded, all 49 lab chunks and all 49 objects equal recording 1 in every field. Recording 2 differs in 11 chunks (one extra source block near pages 22–24, then shifted block ids). |
+| O2 DeepDOC, seeded (05e6f6022) | **UNRESOLVED**, likewise: 35 of 39 chunks are stable and all 35 are in the lab with every field equal; the lab's other 4 chunks each equal a recorded variant exactly. |
 | O2 DeepDOC | **UNRESOLVED**, for the same reason. 37 of 39 chunks are stable; 33 of them are in the lab with every field equal. Stable chunk `5b84827b…` differs only in `source_blocks_json` (block ids shifted by 5, text equal), and 3 stable ids are missing from the lab. Of the lab's 5 chunks outside the stable set, 1 equals a recorded variant. Every unmatched lab chunk differs from a recorded chunk by 1–5 inserted characters (content ratio 0.9988–0.9998); only content-derived fields differ, plus, for one chunk, the page span. 34 of 37 stable objects are stored identically. |
 
 DeepDOC canonical output varies from run to run, even on identical input in the same image: in
@@ -77,8 +79,19 @@ inference, not a witness. The tool output is in `d6_evidence/d6-tools-rerun.md`,
 counts against the nearest recorded chunk (`d6_variance.py`) are in
 `d6_evidence/deepdoc-variance.md`. The same
 variance limits every exact DeepDOC comparison, the production one included.
-**Open item:** find the source, likely threaded ONNX inference (the sidecar sets OMP and OpenBLAS
-to 2 threads).
+Two sources of the variance (`d6_evidence/deepdoc-variance-experiments.md`):
+- **Found:** the fork decides `is_english` from an unseeded `random.choices` sample (fork defect
+  F-D6-2), and that decision drives word spacing. `PYTHONHASHSEED=0` left a recording pair
+  different; `random.seed(0)` made one pair identical. The sidecar now seeds `random` (L22).
+- **Not found:** with `random` seeded, pairs still differ. Both live pairs (O1, O2) differed.
+  With all inference single-threaded as well (OMP, OpenBLAS, MKL, ONNX intra/inter-op = 1), both
+  of two pairs differed, while one recording of each pair matched the other pair's exactly.
+  Threading alone is therefore not the cause. Untested: the hash seed and the `random` seed
+  together.
+
+What the evidence does settle: in every DeepDOC run, every lab chunk equals one of the sidecar's
+outputs for that input exactly. The applier stores what the sidecar produced; the variance is in
+the sidecar.
 
 ## Production oracles (read-only export; parity verdict INCOMPLETE)
 
@@ -142,8 +155,9 @@ same 1 chunk and 24 tokens, bucket fully accounted (`d6_evidence/s1-fixed-audit.
 
 1. Closed: the silent Docling page loss. Fixed in d1c9fd00f; O1 and O2 Docling re-ingested with
    full coverage and are SELF-CONSISTENT.
-2. DeepDOC run-to-run variance: find the source, then make the runs deterministic or document it.
-   Until then, the DeepDOC self-consistency rows stay UNRESOLVED.
+2. DeepDOC run-to-run variance: one source found and seeded (F-D6-2); a rarer one remains,
+   not caused by threading alone. Until it is found, the DeepDOC self-consistency rows stay
+   UNRESOLVED.
 3. The production revision of the March and July indexing, needed for any drift witness.
 4. Plan v3.1 asked for an `integration`-tagged 7a. It is an untagged unit test (AGENTS.md); the
    operator is asked to acknowledge the deviation.
