@@ -71,9 +71,19 @@ finalizer path the gateway cannot admit):
   - Live: a delete during a run is refused; stop, then delete, leaves nothing; a cancelled run is
     purged by the sweep; counters stay consistent. See
     [the live record](audits/go_applier_20261003/d6-first-live-run.md).
-- Next: D6 evidence scenarios against the read-only production oracle export (multi-range, a
-  failure in range 2, rerun with delete, redelivery after a crash). After that, the remaining
-  parity gates of L11.
+- D6 (2026-10-06): real-server evidence, see
+  [the D6 record](audits/go_applier_20261003/d6-real-server-evidence.md).
+  - Scenarios 1, 3, 4, 5, 6, 7a, 7b and 8 PASS.
+  - The production-oracle parity verdict is INCOMPLETE. No lab defect is shown, but differences
+    stay UNRESOLVED: the production revision is unknown, DeepDOC varies run to run, and stages are
+    refused.
+  - Self-consistency: both Docling oracles are SELF-CONSISTENT; DeepDOC is within its run-to-run
+    variance.
+  - Defects found and fixed: the sidecar's DeepDOC figure lookup (d0afa85fc, L19), and two
+    pre-existing sidecar test failures.
+  - Open items: silent page loss in O1 Docling (pages 6–38), the source of the DeepDOC variance,
+    and the production index revision.
+- Next: the open D6 items, then the remaining parity gates of L11.
 
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,
 whereas the live fork worker (default `TE_RUN_MODE` "0") runs the refactored

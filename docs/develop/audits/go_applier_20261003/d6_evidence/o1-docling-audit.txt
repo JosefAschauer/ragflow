@@ -1,0 +1,33 @@
+doc=ed914b5f3b2347bab65db61001925849 kb=6f3b5791a7da480ba5e92d3005268ba0 tenant=b6d5c4fe0e4445399d07b8102c27d857
+-- document (status progress chunk_num token_num process_duration)
+1	1	6	1385	118.4
+-- knowledge base counters vs sums (doc_num chunk_num token_num | docs chunks tokens)
+1	6	1385	1	6	1385
+-- ingestion task
+COMPLETED
+-- ledger (from_page to_page progress)
+0	38	1
+-- inventory rows / document config rows
+7	1
+-- run log (operation_status progress_msg)
+3	
+-- task log (event phase message)
+1	0	Task is queued...
+1	0	Task is running...
+0	1	Page(1~38): 6 chunks
+0	1	Page(1~38): indexed 6 chunks
+2	0	Task completed.
+-- qdrant text points / metadata point / metadata keys
+6 0
+-- minio objects of the inventory (key size sha256); the lab stores logical bucket B under ragflow-go/B/
+6f3b5791a7da480ba5e92d3005268ba0/324c3210dae88568 81710 dd6bf656e0205217a4bb30800b2c5f95cc01499ebf37b4dd92a1ee6dd4516a64
+6f3b5791a7da480ba5e92d3005268ba0/59f90301bbfd416a 73508 3209b185d1a728b55e9abc9e7e5d17cae2a4ea71b6a4ff4d69cfbeb56152fb4a
+6f3b5791a7da480ba5e92d3005268ba0/5e480cd7f106c335 25363 727842c9a4287ad8648425131a42291c1846c9d46f0c726b0dfccdf56aac80df
+6f3b5791a7da480ba5e92d3005268ba0/5e480cd7f106c335.display.v1 25721 23432d9bff43e4205a48c167779329d6b8a0ec23180344c01f3a014bfbecf4f6
+6f3b5791a7da480ba5e92d3005268ba0/72b696ab54355590 11066 3d1e357fb6441670b75abf3176baf63a1bc2119c3e81ab39d2800f1d5ec20023
+6f3b5791a7da480ba5e92d3005268ba0/b2fd4d979e005a5b 4524 590b7cf60584fe9330446b32c0b7b6e1d87dcfd9536266e99d5fbe09fd2de0fb
+6f3b5791a7da480ba5e92d3005268ba0/be93ff0a3c89bf27 64063 e21052f437cb57203a462e87df0dab279bf5114a9202318d11b32f9f50068114
+-- kvrocks run lease forkrun_ed914b5f3b2347bab65db61001925849 (1 = held)
+0
+-- nats consumer
+{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 10}

@@ -1,0 +1,26 @@
+doc=8784571674aa4b4fbc3a0d1c11d65a7b kb=b12a22d148b74a929e3202f5989ff22e tenant=b6d5c4fe0e4445399d07b8102c27d857
+-- document (status progress chunk_num token_num process_duration)
+1	0.5	0	0	365
+-- knowledge base counters vs sums (doc_num chunk_num token_num | docs chunks tokens)
+1	0	0	1	0	0
+-- ingestion task
+FAILED
+-- ledger (from_page to_page progress)
+-- inventory rows / document config rows
+0	1
+-- run log (operation_status progress_msg)
+4	
+-- task log (event phase message)
+1	0	Task is queued...
+1	0	Task is running...
+0	1	Page(97~108): 10 chunks
+0	1	Page(97~108): indexed 10 chunks
+0	1	Page(109~120): 7 chunks
+2	0	Task failed: fork profile: range 108-120: index: canonical transport: processor failed: runtime_failure:gaierror:socket
+-- qdrant text points / metadata point / metadata keys
+0 0
+-- minio objects of the inventory (key size sha256); the lab stores logical bucket B under ragflow-go/B/
+-- kvrocks run lease forkrun_8784571674aa4b4fbc3a0d1c11d65a7b (1 = held)
+0
+-- nats consumer
+{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 16}

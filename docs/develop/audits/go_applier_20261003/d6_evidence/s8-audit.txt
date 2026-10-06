@@ -1,0 +1,23 @@
+doc=73e8674814fc4e9d900ecedf546a9fd6 kb=7d0cbf635a6f480282b32e16be80ce78 tenant=b6d5c4fe0e4445399d07b8102c27d857
+-- document (status progress chunk_num token_num process_duration)
+1	0	0	0	25.7
+-- knowledge base counters vs sums (doc_num chunk_num token_num | docs chunks tokens)
+1	0	0	1	0	0
+-- ingestion task
+FAILED
+-- ledger (from_page to_page progress)
+-- inventory rows / document config rows
+0	1
+-- run log (operation_status progress_msg)
+4	
+-- task log (event phase message)
+1	0	Task is queued...
+1	0	Task is running...
+2	0	Task failed: fork profile: stage not admitted: raptor
+-- qdrant text points / metadata point
+0 missing: 404
+-- minio objects of the inventory (key size sha256)
+-- kvrocks run lease forkrun_73e8674814fc4e9d900ecedf546a9fd6 (1 = held)
+0
+-- nats consumer
+{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 8}

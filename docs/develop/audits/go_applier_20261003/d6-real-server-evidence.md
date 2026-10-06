@@ -1,0 +1,107 @@
+# Gate D6 — real-server evidence (2026-10-06)
+
+## What was run
+
+- Plan: `gate_d6_plan_v3.1.md`. Reviews: `review_gate_d6_plan.md` (Part B, REVISE),
+  `review_gate_d6_plan_v2.md` (REVISE) and `review_gate_d6_plan_v3.md` (PROCEED WITH FIXES, folded
+  in).
+- Base: d0afa85fc. The server binary is the D5 build; the sidecar is bind-mounted live.
+- Every scenario went through the real API and NATS, using the audit driver `d6_lab.py`.
+- Per-scenario evidence (driver logs and `d6_audit.sh` outputs) is in `d6_evidence/`. It holds no
+  document text: book text stays in the session scratchpad.
+- Production was touched only by the operator-approved read-only Qdrant reads (scroll and count,
+  no vectors).
+
+## Verdicts
+
+| # | Scenario | Verdict | Evidence |
+|---|---|---|---|
+| 1 | 3-page outline PDF, Docling | PASS | COMPLETED, one range [0,3). The outline's 3 entries are in the metadata point. Counts are consistent. Self-consistency: SELF-CONSISTENT. |
+| 2 | Oracles O1/O2 (DeepDOC and Docling each) | **INCOMPLETE** (parity) / self-consistency below | Comparison tables below. No lab defect is shown; differences without a witness stay UNRESOLVED. |
+| 3 | Cancel mid-range | PASS | STOPPED, purged by the sweep within 60 s (ledger, inventory, points all 0). Counts are consistent, the lease is free and NATS shows nothing pending. |
+| 4 | Failure in range ordinal 1 | PASS | Ordinal 0 complete and ordinal 1 at progress 0 when the forwarder stopped. The run failed with `fork profile: range 108-120: index: … runtime_failure:gaierror:socket`, the sweep purged it, and the forwarder was restarted. |
+| 5 | Rerun with delete (`/documents/ingest`, `delete: true`) | PASS | New generation: ledger id `6858d55a…` replaced `487346ea…`, with a new ingestion task and pipeline log. Chunk ids are identical, counts consistent, and the inventory key equals the one MinIO object (rewritten by the new run). The script's own "FAIL" line came from its MinIO check: `awk` is absent in the MinIO image, so it counted 0. The check was redone by hand. |
+| 6 | Delete | PASS | Nothing remains: rows, ledger, inventory, points, metadata and lease. The knowledge-base counters equal the sums over the remaining documents. |
+| 7a | Crash after the count apply, before `completeTask` | PASS (unit, 8f251ed23) | `TestForkRedeliveryAfterCountsDoesNotDoubleCount`: counts equal one application over a non-zero baseline. Dropping the knowledge-base subtraction gives B+2N. |
+| 7b | `docker kill` of the ingestor during the run | PASS | The ingestor was killed after ordinal 0 completed and brought back with `compose up -d`. COMPLETED 955 s after the kill, consistent with the lease TTL plus redelivery backoff. Counts 39/39/39 with 39 points, 3 completed ledger rows, NATS ack-pending 0. |
+| 8 | Unported stage (`raptor.do_raptor`) | PASS | FAILED with "stage not admitted: raptor". Nothing written; lease free. |
+
+## Defects found by D6
+
+1. **Sidecar: every DeepDOC document with figures failed (`side_effect_denied`).** Fixed in
+   d0afa85fc and recorded in L19. DeepDOC figure description looks up the tenant's default VISION
+   model. Canonical mode's ORM guard denied that lookup with a `BaseException`, so the fork's own
+   "no default model" path never ran. Canonical mode now answers the lookup from the task's tenant
+   columns, and admission refuses `figure_description` when the tenant has a VISION default. Both
+   oracle documents were re-parsed live and completed.
+2. **Harness, not lab: the recording read `parser_config` through the mysql client, which escapes
+   backslashes.** The newline delimiter arrived as `\n` (two characters), and the recording split
+   on `\` and `n`. Fixed in `d6_record.sh`: values travel as base64, and the decoded config must
+   equal the config writer's output. This was first reported as a lab defect, and that
+   classification was wrong.
+3. **Pre-existing sidecar test failures.** Two tests failed already before any D6 change:
+   - the CLI test cannot pass inside the approved runtime, so it is skipped there;
+   - the vendor origin test compared a host path and inherited another test's project base.
+   Both fixed in d0afa85fc.
+4. **Scenario script check (S5).** `awk` is absent in the MinIO image, so the script counted 0
+   MinIO objects. Corrected by hand above.
+
+## Self-consistency oracle (does the lab store exactly what the sidecar produced?)
+
+Recordings by `TestManualRecordTheIndexedRun` used the indexed run's exact scope, read from lab
+SQL. They ran twice each, in the ingestor's image and mounts, without network. `d6_selfcheck.py`
+compared them with the lab's Qdrant points and MinIO objects in both directions. The determinism
+limit is `create_time` and `create_timestamp_flt`, plus, for DeepDOC, run-to-run variance (below).
+
+| Run | Result |
+|---|---|
+| s1 (Docling) | SELF-CONSISTENT: ids, all compared fields, and object keys and bytes are equal. |
+| O1 Docling | SELF-CONSISTENT: 6 chunks; 7 objects with equal bytes. |
+| O2 Docling | SELF-CONSISTENT: 25 chunks; 25 objects with equal bytes. |
+| O1 DeepDOC | Determinism limit, no lab defect. The two recordings of identical input agree on 28 of 49 chunks. All 28 stable chunks are in the lab with every field equal. Of the lab's other 21 chunks, 20 match a variant from one of the recordings exactly; the remaining one (page 7) matches neither. |
+| O2 DeepDOC | Determinism limit, no lab defect. The recordings agree on 37 of 39 chunks, and 34 of those are in the lab with equal fields. The lab's 4 unmatched chunks each differ from a recorded chunk by 1–5 inserted characters (content ratio 0.9988–0.9998). Only content-derived fields differ (and, for one, the page span); an applier cannot insert characters. |
+
+DeepDOC canonical output varies from run to run at the character level, even on identical input
+in the same image. This limits every exact DeepDOC comparison, the production one included.
+**Open item:** find the source, likely threaded ONNX inference (the sidecar sets OMP and OpenBLAS
+to 2 threads).
+
+## Production oracles (read-only export; parity verdict INCOMPLETE)
+
+The production configuration is not visible (production MySQL is outside the operator decision).
+It is inferred from points. The comparison uses `d6_compare.py`, keyed by (first page, ordinal).
+
+| Oracle | Lab layout | In scope prod/lab | Matched keys | Whole-scope text similarity |
+|---|---|---|---|---|
+| O1 Dividing the Sky (2026-03-09, TOC on, no vision) | Docling | 29 / 3 | 3 | 0.179 |
+| O1 | DeepDOC | 29 / 25 | 17 | 0.867 |
+| O2 Conquest pp. 97–132 (2026-07-31, vision on) | Docling | 26 / 19 | 12 | 0.555 |
+| O2 | DeepDOC | 26 / 25 | 21 | 0.963 |
+
+Inferences:
+- **Layout:** DeepDOC is the better match for both oracles. The `.docling_tmp` folder of the O1
+  source was not evidence of Docling.
+- **`title_tks`:** differs on every O2 point. The production name carries the folder prefix
+  `history_/`, and the lab's upload of that name stores another `docnm_kwd`. Config difference,
+  witness: the name.
+- **No item has a fork-drift witness.** The production revision is unknown. The drift inventory
+  (`d6_evidence/drift-inventory.md`) lists 252 and 124 candidate commits after the two index
+  dates, among them direct chunk-boundary changes (`9b05e5c67` merge_paragraphs, `d4ceeee4e`,
+  `776b9371f`, `deb3d0c20`). Per the plan (N4), candidates are not witnesses, so these
+  differences are UNRESOLVED.
+- **O1 Docling covers only pages 1–5 (6 chunks, 1,385 tokens; DeepDOC yields 49 chunks).** The
+  recordings reproduce this, so the sidecar itself returns it: not an applier defect. It is a
+  silent partial parse and is **open**: Docling in the sidecar environment may drop pages, or the
+  vendored Docling path may. Docling covered the O2 window fully.
+
+Parity verdict for both oracles: **INCOMPLETE**. No lab defect is shown, but differences remain
+UNRESOLVED (no production revision, DeepDOC variance, refused stages). This is not a parity pass.
+
+## Open items
+
+1. The silent page loss in O1 Docling (pages 6–38): root cause in the sidecar's Docling path or
+   environment.
+2. DeepDOC run-to-run variance: find the source, then make the runs deterministic or document it.
+3. The production revision of the March and July indexing, needed for any drift witness.
+4. Plan v3.1 asked for an `integration`-tagged 7a. It is an untagged unit test (AGENTS.md); the
+   operator is asked to acknowledge the deviation.

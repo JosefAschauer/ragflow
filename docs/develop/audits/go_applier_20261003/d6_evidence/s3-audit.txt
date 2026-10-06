@@ -1,0 +1,24 @@
+doc=017886f9cab54d5689f06773cb4aa375 kb=59a5111b0fd241bab3521730c5964c30 tenant=b6d5c4fe0e4445399d07b8102c27d857
+-- document (status progress chunk_num token_num process_duration)
+1	-1	0	0	78.8
+-- knowledge base counters vs sums (doc_num chunk_num token_num | docs chunks tokens)
+4	3	303	4	3	303
+-- ingestion task
+STOPPED
+-- ledger (from_page to_page progress)
+-- inventory rows / document config rows
+0	0
+-- run log (operation_status progress_msg)
+2	
+-- task log (event phase message)
+1	0	Task is queued...
+1	0	Task is running...
+0	1	Page(1~12): 1 chunks
+2	0	Task stopped by user.
+-- qdrant text points / metadata point / metadata keys
+0 0
+-- minio objects of the inventory (key size sha256); the lab stores logical bucket B under ragflow-go/B/
+-- kvrocks run lease forkrun_017886f9cab54d5689f06773cb4aa375 (1 = held)
+0
+-- nats consumer
+{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 26}
