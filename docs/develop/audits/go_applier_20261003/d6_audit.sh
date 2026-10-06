@@ -45,6 +45,31 @@ echo "-- minio objects of the inventory (key size sha256); the lab stores logica
 for key in $(sql "SELECT CONCAT(bucket,'/',object_key) FROM fork_object_inventory WHERE doc_id='$DOC' ORDER BY object_key"); do
   docker exec ragflow-go-stack-minio-go-1 sh -c 'export HOME=/tmp MC_CONFIG_DIR=/tmp/.mc$$; mc alias set lab http://127.0.0.1:9000 "$(cat /run/secrets/minio-user)" "$(cat /run/secrets/minio-password)" >/dev/null 2>&1 && printf "%s %s %s\n" "$0" "$(mc cat lab/ragflow-go/$0 | wc -c)" "$(mc cat lab/ragflow-go/$0 | sha256sum | cut -c1-64)"; rm -rf $MC_CONFIG_DIR' "$key"
 done
+echo "-- minio bucket prefix ragflow-go/$KB/ (every object: INVENTORIED for this document, INVENTORIED-OTHER for another document of the dataset, SOURCE for a .pdf, else UNACCOUNTED; key size sha256)"
+INVENTORY=$(sql "SELECT CONCAT(bucket,'/',object_key) FROM fork_object_inventory WHERE doc_id='$DOC'")
+DATASET_INVENTORY=$(sql "SELECT CONCAT(bucket,'/',object_key) FROM fork_object_inventory WHERE kb_id='$KB'")
+mc_in_minio() { docker exec ragflow-go-stack-minio-go-1 sh -c 'export HOME=/tmp MC_CONFIG_DIR=/tmp/.mc$$; mc alias set lab http://127.0.0.1:9000 "$(cat /run/secrets/minio-user)" "$(cat /run/secrets/minio-password)" >/dev/null 2>&1 && '"$1"'; rc=$?; rm -rf $MC_CONFIG_DIR; exit $rc' "${@:2}"; }
+LISTING=$(mc_in_minio 'mc ls --recursive --json "lab/ragflow-go/$0/"' "$KB")
+KEYS=$(printf '%s\n' "$LISTING" | python3 -c '
+import json, sys
+for line in sys.stdin:
+    if line.strip():
+        row = json.loads(line)
+        if row.get("status") == "success" and row.get("type", "file") == "file":
+            print(row["key"])')
+UNACCOUNTED=0 LISTED=0
+while IFS= read -r key; do
+  [ -z "$key" ] && continue
+  size=$(mc_in_minio 'mc cat "lab/ragflow-go/$0" | wc -c' "$KB/$key")
+  sha=$(mc_in_minio 'mc cat "lab/ragflow-go/$0" | sha256sum | cut -c1-64' "$KB/$key")
+  if printf '%s\n' "$INVENTORY" | grep -Fxq -- "$KB/$key"; then mark=INVENTORIED
+  elif printf '%s\n' "$DATASET_INVENTORY" | grep -Fxq -- "$KB/$key"; then mark=INVENTORIED-OTHER
+  elif [[ "$key" == *.pdf ]]; then mark=SOURCE
+  else mark=UNACCOUNTED; UNACCOUNTED=$((UNACCOUNTED + 1)); fi
+  LISTED=$((LISTED + 1))
+  echo "$mark $KB/$key $size $sha"
+done <<< "$KEYS"
+echo "listed $LISTED object(s); unaccounted $UNACCOUNTED"
 echo "-- kvrocks run lease forkrun_$DOC (1 = held)"
 docker exec ragflow-go-stack-kvrocks-go-1 sh -c 'REDISCLI_AUTH="$(cat /run/secrets/kvrocks-password)" redis-cli EXISTS "$0"' "forkrun_$DOC"
 echo "-- nats consumer"

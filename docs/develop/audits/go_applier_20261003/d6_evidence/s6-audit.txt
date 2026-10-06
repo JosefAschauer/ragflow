@@ -12,7 +12,15 @@ doc=017886f9cab54d5689f06773cb4aa375 kb=59a5111b0fd241bab3521730c5964c30 tenant=
 -- qdrant text points / metadata point / metadata keys
 0 0
 -- minio objects of the inventory (key size sha256); the lab stores logical bucket B under ragflow-go/B/
+-- minio bucket prefix ragflow-go/59a5111b0fd241bab3521730c5964c30/ (every object: INVENTORIED for this document, INVENTORIED-OTHER for another document of the dataset, SOURCE for a .pdf, else UNACCOUNTED; key size sha256)
+INVENTORIED-OTHER 59a5111b0fd241bab3521730c5964c30/1279be7784c36e74 116899 eff7c9f18bfdcc67caab423dcdcff8d03e6c17b6acebd2183a8af599f5fb4de1
+INVENTORIED-OTHER 59a5111b0fd241bab3521730c5964c30/5687fc4ae4cb095b 117899 770bb292df57d450cf139fc5d9f099f0d497ca157ff7098a40e9f429f8c0c6ca
+INVENTORIED-OTHER 59a5111b0fd241bab3521730c5964c30/67be8035fa1e4db5 65391 c689683a84663fb3d840927f328d57ac74e168ce812d8265a16318fa9db1fd35
+SOURCE 59a5111b0fd241bab3521730c5964c30/thirty-pages(1).pdf 15580 3869d82347bb200c3bf01beeb3bc119fb5b97f8246b2d24590446cbfc26049a4
+SOURCE 59a5111b0fd241bab3521730c5964c30/thirty-pages(3).pdf 15580 3869d82347bb200c3bf01beeb3bc119fb5b97f8246b2d24590446cbfc26049a4
+SOURCE 59a5111b0fd241bab3521730c5964c30/thirty-pages.pdf 15580 3869d82347bb200c3bf01beeb3bc119fb5b97f8246b2d24590446cbfc26049a4
+listed 6 object(s); unaccounted 0
 -- kvrocks run lease forkrun_017886f9cab54d5689f06773cb4aa375 (1 = held)
 0
 -- nats consumer
-{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 26}
+{"name": "RAGFLOW_CONSUMER", "pending": 0, "ack_pending": 0, "redelivered": 0, "delivered": 28}

@@ -7,8 +7,10 @@
   in).
 - Base: d0afa85fc. The server binary is the D5 build; the sidecar is bind-mounted live.
 - Every scenario went through the real API and NATS, using the audit driver `d6_lab.py`.
-- Per-scenario evidence (driver logs and `d6_audit.sh` outputs) is in `d6_evidence/`, and the
-  scenario scripts are in `d6_evidence/scripts/`. It holds no
+- Per-scenario evidence (driver logs and `d6_audit.sh` outputs) is in `d6_evidence/`. Scenarios 2,
+  4, 5 and 7b ran from the scripts in `d6_evidence/scripts/`. Scenarios 1, 3, 6 and 8 ran as
+  inline `d6_lab.py` commands (dataset, upload, `d6_config.py`, parse-wait, cancel or delete, then
+  `d6_audit.sh`), and their logs are in `d6_evidence/`. It holds no
   document text: book text stays in the session scratchpad.
 - Production was touched only by the operator-approved read-only Qdrant reads (scroll and count,
   no vectors).
@@ -22,7 +24,7 @@
 | 3 | Cancel mid-range | PASS | STOPPED, purged by the sweep within 60 s (ledger, inventory, points all 0). Counts are consistent, the lease is free and NATS shows nothing pending. |
 | 4 | Failure in range ordinal 1 | PASS | Ordinal 0 complete and ordinal 1 at progress 0 when the forwarder stopped. The run failed with `fork profile: range 108-120: index: … runtime_failure:gaierror:socket`, the sweep purged it, and the forwarder was restarted. |
 | 5 | Rerun with delete (`/documents/ingest`, `delete: true`) | PASS | First run on `s1` (1 chunk): new ledger id `6858d55a…` replaced `487346ea…`. That run's script FAIL came from its MinIO check, which ran `awk` inside the MinIO image where it is absent. The check moved to the host and the scenario re-ran on `o2-docling` (25 chunks, 3 ranges). The chunk-content hash multiset is identical, no old ledger id remains, counts are 25/25/25, and the 25 inventory keys equal the 25 MinIO keys. |
-| 6 | Delete | PASS | Nothing remains: rows, ledger, inventory, points, metadata and lease. The knowledge-base counters equal the sums over the remaining documents. |
+| 6 | Delete | PASS | Nothing remains: rows, ledger, inventory, points, metadata and lease. The knowledge-base counters equal the sums over the remaining documents. The dataset's MinIO prefix holds only the three source PDFs and three objects inventoried by another document; 0 unaccounted (`d6_evidence/s6-audit.txt`). |
 | 7a | Crash after the count apply, before `completeTask` | PASS (unit, 8f251ed23) | `TestForkRedeliveryAfterCountsDoesNotDoubleCount`: counts equal one application over a non-zero baseline. Dropping the knowledge-base subtraction gives B+2N. |
 | 7b | `docker kill` of the ingestor during the run | PASS | The ingestor was killed after ordinal 0 completed and brought back with `compose up -d`. The task log shows the redelivered run re-indexing range 97–108 (two "indexed 15 chunks" lines), then ranges 109–120 and 121–132 once. COMPLETED 955 s after the kill, consistent with the lease TTL plus redelivery backoff. Counts 39/39/39 with 39 points, 3 completed ledger rows, NATS ack-pending 0. |
 | 8 | Unported stage (`raptor.do_raptor`) | PASS | FAILED with "stage not admitted: raptor". Nothing written; lease free. |
@@ -51,19 +53,25 @@
 
 Recordings by `TestManualRecordTheIndexedRun` used the indexed run's exact scope, read from lab
 SQL. They ran twice each, in the ingestor's image and mounts, without network. `d6_selfcheck.py`
-compared them with the lab's Qdrant points and MinIO objects in both directions. The determinism
+compared them with the lab's Qdrant points and MinIO objects in both directions. Every recorded
+field except the creation times must be present and equal in the lab. The only fields the lab
+adds are `available_int` and `text_lexical_generation_kwd`. The determinism
 limit is `create_time` and `create_timestamp_flt`, plus, for DeepDOC, run-to-run variance (below).
 
 | Run | Result |
 |---|---|
-| s1 (Docling) | SELF-CONSISTENT: ids, all compared fields, and object keys and bytes are equal. |
+| s1 (Docling) | SELF-CONSISTENT: ids, every recorded field, and object keys and bytes are equal. |
 | O1 Docling | SELF-CONSISTENT: 6 chunks; 7 objects with equal bytes. |
 | O2 Docling | SELF-CONSISTENT: 25 chunks; 25 objects with equal bytes. |
-| O1 DeepDOC | Determinism limit, no lab defect. The two recordings of identical input agree on 28 of 49 chunks. All 28 stable chunks are in the lab with every field equal. Of the lab's other 21 chunks, 20 match a variant from one of the recordings exactly; the remaining one (page 7) matches neither. |
-| O2 DeepDOC | Determinism limit, no lab defect. The recordings agree on 37 of 39 chunks, and 34 of those are in the lab with equal fields. The lab's 4 unmatched chunks each differ from a recorded chunk by 1–5 inserted characters (content ratio 0.9988–0.9998). Only content-derived fields differ (and, for one, the page span); an applier cannot insert characters. |
+| O1 DeepDOC | **UNRESOLVED.** The two recordings of identical input differ, so the determinism limit cannot be separated from the applier. 28 of 49 chunks are stable across both recordings; all 28 are in the lab with every recorded field equal. Of the lab's other 21 chunks, 20 equal a variant from one recording exactly and 1 (page 7) equals neither. 3 of the 31 id-common chunks differ in `source_blocks_json`. 31 of 49 objects are stable, and all 31 are stored identically. |
+| O2 DeepDOC | **UNRESOLVED**, for the same reason. 37 of 39 chunks are stable; 33 of them are in the lab with every field equal. Stable chunk `5b84827b…` differs only in `source_blocks_json` (block ids shifted by 5, text equal), and 3 stable ids are missing from the lab. Of the lab's 5 chunks outside the stable set, 1 equals a recorded variant. Every unmatched lab chunk differs from a recorded chunk by 1–5 inserted characters (content ratio 0.9988–0.9998); only content-derived fields differ, plus, for one chunk, the page span. 34 of 37 stable objects are stored identically. |
 
-DeepDOC canonical output varies from run to run at the character level, even on identical input
-in the same image. This limits every exact DeepDOC comparison, the production one included.
+DeepDOC canonical output varies from run to run, even on identical input in the same image: in
+text (1–5 characters), in chunk ids and in `source_blocks_json`. With two recordings this cannot be
+separated from an applier defect, so both DeepDOC rows stay UNRESOLVED. The pattern points to
+variance rather than an applier defect (an applier cannot insert characters), but that is an
+inference, not a witness. The tool output is in `d6_evidence/d6-tools-rerun.md`. The same
+variance limits every exact DeepDOC comparison, the production one included.
 **Open item:** find the source, likely threaded ONNX inference (the sidecar sets OMP and OpenBLAS
 to 2 threads).
 
@@ -91,18 +99,22 @@ Inferences:
   `776b9371f`, `deb3d0c20`). Per the plan (N4), candidates are not witnesses, so these
   differences are UNRESOLVED.
 - **O1 Docling covers only pages 1–5 (6 chunks, 1,385 tokens; DeepDOC yields 49 chunks).** The
-  recordings reproduce this, so the sidecar itself returns it: not an applier defect. It is a
-  silent partial parse and is **open**: Docling in the sidecar environment may drop pages, or the
-  vendored Docling path may. Docling covered the O2 window fully.
+  recordings reproduce this, so the sidecar itself returns it: not an applier defect. 33 of 38
+  pages were lost silently and the run still reached COMPLETED. Plain Docling converts all 38
+  pages (status SUCCESS, items on every page, no errors), so the loss is in the fork's own Docling
+  post-processing. With 12-page ranges the same file is covered fully. The O1 Docling parity row
+  (0.179) follows from this loss; it is not independent evidence. **Open, blocking.**
 
 Parity verdict for both oracles: **INCOMPLETE**. No lab defect is shown, but differences remain
 UNRESOLVED (no production revision, DeepDOC variance, refused stages). This is not a parity pass.
 
 ## Open items
 
-1. The silent page loss in O1 Docling (pages 6–38): root cause in the sidecar's Docling path or
-   environment.
+1. The silent page loss in O1 Docling (pages 6–38): root cause in the fork's Docling
+   post-processing. A completed run with missing pages must fail closed. This blocks the next
+   gate.
 2. DeepDOC run-to-run variance: find the source, then make the runs deterministic or document it.
+   Until then, the DeepDOC self-consistency rows stay UNRESOLVED.
 3. The production revision of the March and July indexing, needed for any drift witness.
 4. Plan v3.1 asked for an `integration`-tagged 7a. It is an untagged unit test (AGENTS.md); the
    operator is asked to acknowledge the deviation.

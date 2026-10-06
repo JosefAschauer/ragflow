@@ -14,6 +14,8 @@ import sys
 
 FIELDS = ("content_with_weight", "content_ltks", "content_sm_ltks", "title_tks", "title_sm_tks",
           "page_num_int", "position_int", "top_int", "available_int", "source_blocks_json")
+# img_id is compared as present iff present: the object key is the lab's own.
+PRESENCE_FIELDS = ("img_id",)
 
 
 def in_scope(payload, first, last, exclude_toc):
@@ -39,6 +41,8 @@ def keyed(points, first, last, exclude_toc):
 
 
 def normalized(field, value):
+    if field in PRESENCE_FIELDS:
+        return bool(value)
     if field == "source_blocks_json" and isinstance(value, str):
         try:
             return json.loads(value)
@@ -59,9 +63,10 @@ def main():
     print(f"in scope: production {len(prod)}, lab {len(lab)}")
     matched = sorted(set(prod) & set(lab))
     print(f"matched keys {len(matched)}; production only {sorted(set(prod) - set(lab))}; lab only {sorted(set(lab) - set(prod))}")
-    equal = {field: 0 for field in FIELDS}
+    compared = FIELDS + PRESENCE_FIELDS
+    equal = {field: 0 for field in compared}
     for key in matched:
-        for field in FIELDS:
+        for field in compared:
             if normalized(field, prod[key].get(field)) == normalized(field, lab[key].get(field)):
                 equal[field] += 1
     print("fields equal over matched keys:", json.dumps(equal))
@@ -70,7 +75,7 @@ def main():
     print(f"whole-scope text similarity {difflib.SequenceMatcher(None, texts_prod, texts_lab, autojunk=False).ratio():.4f}; "
           f"identical {texts_prod == texts_lab}; sha prod {short(texts_prod)} lab {short(texts_lab)}")
     for key in matched:
-        diffs = [f for f in FIELDS if normalized(f, prod[key].get(f)) != normalized(f, lab[key].get(f))]
+        diffs = [f for f in compared if normalized(f, prod[key].get(f)) != normalized(f, lab[key].get(f))]
         if diffs:
             ratio = difflib.SequenceMatcher(None, prod[key]["content_with_weight"], lab[key]["content_with_weight"],
                                             autojunk=False).ratio()
