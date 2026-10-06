@@ -517,6 +517,13 @@ configured `fork_sidecar` interpreter, directory and environment, through
   after result validation.
 - Per-job container isolation (network none) is replaced by per-process guards: the audited
   endpoint allowlist, budgets and process recording.
+- Memory is bounded by the container cgroup only. The sidecar sets no address-space limit
+  (Gate D6, 2026-10-06): a 16 GiB `RLIMIT_AS` made Docling's native preprocess fail with
+  `bad_alloc` and return a partial page set. Pin: `test_canonical.py::ResourceLimitTests`.
+- Canonical mode wraps `DocumentConverter.convert`. A conversion whose status is not SUCCESS
+  fails the range with `docling_partial`, because the vendored fork never checks the status. This
+  is fork defect F-D6-1 in `audits/fork_defects_for_production.md`. Pin:
+  `test_canonical.py::DoclingBoundaryTests` (dropping the wrap is caught).
 
 - Anchors: `internal/ingestion/forkrun/sidecar.go`, `lease.go`, `internal/visioncanonical/caller.go`
   (`runProcess`), `vision_sidecar/canonical.py` (`MAX_SOURCE`).

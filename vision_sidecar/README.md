@@ -123,8 +123,10 @@ after parsing, which is not ported. Grouping clears that delimiter for PDFs.
 
 Fail-closed bounds: 24 MiB JSON input, 16 MiB source, depth 64, 10,000 chunks,
 2,048 objects totaling 32 MiB, 64 MiB JSON output, 150 CPU seconds, 180 wall
-seconds, 16 GiB address space, 64 MiB per temporary file, and no core dumps.
-Container limits supply the physical-memory/PID budget. Identical repeated puts
+seconds, 64 MiB per temporary file, and no core dumps. There is no address-space
+limit (it truncates native code that reserves virtual memory); container limits
+supply the memory/PID budget. A Docling conversion that is not fully successful
+fails closed with `docling_partial`. Identical repeated puts
 are accepted; conflicts, foreign scope and missing image objects are rejected.
 No data is truncated to fit limits.
 Every chunk must carry string `content_with_weight`; missing, null and other

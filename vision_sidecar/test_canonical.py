@@ -543,5 +543,62 @@ except c.SideEffectDenied as denied:
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
 
 
+class DoclingBoundaryTests(unittest.TestCase):
+    @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+    def test_partial_docling_conversion_fails_closed(self):
+        # The fork's parser never checks ConversionResult.status. The stub stands
+        # in for the real convert before the loader wraps it.
+        script = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import canonical as c, canonical_bootstrap as bootstrap
+from types import SimpleNamespace
+request = json.loads(sys.argv[2])
+bootstrap.isolate()
+from docling.document_converter import DocumentConverter
+from docling.datamodel.base_models import ConversionStatus
+state = {"status": ConversionStatus.PARTIAL_SUCCESS}
+def stub(self, *args, **kwargs):
+    if state["status"] is None:
+        raise ValueError("raised")
+    return SimpleNamespace(status=state["status"], document=object(), errors=[])
+DocumentConverter.convert = stub
+bootstrap.load_chunk_service(request, c.Closed(), c.Closed(), lambda *args, **kwargs: None)
+assert DocumentConverter.convert is not stub
+converter = object.__new__(DocumentConverter)
+try:
+    DocumentConverter.convert(converter, "x")
+    raise SystemExit("partial conversion accepted")
+except c.SideEffectDenied as denied:
+    assert str(denied) == "docling_partial", denied
+state["status"] = ConversionStatus.SUCCESS
+assert DocumentConverter.convert(converter, "x").status is ConversionStatus.SUCCESS
+state["status"] = None
+try:
+    DocumentConverter.convert(converter, "x")
+    raise SystemExit("raise swallowed")
+except ValueError as error:
+    assert str(error) == "raised"
+"""
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent), json.dumps(fixture())],
+                                 capture_output=True, timeout=300)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
+
+
+class ResourceLimitTests(unittest.TestCase):
+    @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+    def test_isolate_sets_no_address_space_limit(self):
+        script = """
+import resource, sys
+sys.path.insert(0, sys.argv[1])
+import canonical_bootstrap as bootstrap
+bootstrap.isolate()
+assert resource.getrlimit(resource.RLIMIT_AS) == (resource.RLIM_INFINITY, resource.RLIM_INFINITY)
+"""
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
+                                 capture_output=True, timeout=300)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
+
+
 if __name__ == "__main__":
     unittest.main()

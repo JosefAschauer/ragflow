@@ -100,19 +100,33 @@ Inferences:
   differences are UNRESOLVED.
 - **O1 Docling covers only pages 1–5 (6 chunks, 1,385 tokens; DeepDOC yields 49 chunks).** The
   recordings reproduce this, so the sidecar itself returns it: not an applier defect. 33 of 38
-  pages were lost silently and the run still reached COMPLETED. Plain Docling converts all 38
-  pages (status SUCCESS, items on every page, no errors), so the loss is in the fork's own Docling
-  post-processing. With 12-page ranges the same file is covered fully. The O1 Docling parity row
-  (0.179) follows from this loss; it is not independent evidence. **Open, blocking.**
+  pages were lost silently and the run still reached COMPLETED.
+  - Root cause: the sidecar's `RLIMIT_AS` (16 GiB, `canonical_bootstrap.isolate`). Docling's
+    native preprocess fails with `std::bad_alloc`, and Docling returns `PARTIAL_SUCCESS` holding
+    pages 1–5 (27 `bad_alloc` errors, 6 "pipeline terminated early").
+  - The vendored fork never reads the conversion status (`docling_parser.py:1489`/`:1499`), so
+    the partial document is chunked as if complete.
+  - With the limit not set, the same canonical path returns SUCCESS, 0 errors, all 38 pages and
+    44 chunks, within the container's 12 GiB cgroup limit. Raising the limit to 64 GiB was still
+    partial; address-space limits truncate native code that reserves virtual memory.
+  - The 12-page Docling runs were lossy too: the first range returned PARTIAL_SUCCESS with
+    `bad_alloc`, and the 23-chunk run against 44 unconstrained was never full coverage.
+  - The O1 Docling parity row (0.179) follows from this loss and is not independent evidence.
+  - Also a fork defect: production has no address-space limit, but ignoring the Docling status
+    silently truncates under any memory pressure. Added to the fork-defects list; not fixed in
+    `vendor/`.
+  - **Fix in progress:** the limit is removed and a boundary guard turns a non-SUCCESS
+    conversion into a failed range (`docling_partial`).
 
 Parity verdict for both oracles: **INCOMPLETE**. No lab defect is shown, but differences remain
 UNRESOLVED (no production revision, DeepDOC variance, refused stages). This is not a parity pass.
 
 ## Open items
 
-1. The silent page loss in O1 Docling (pages 6–38): root cause in the fork's Docling
-   post-processing. A completed run with missing pages must fail closed. This blocks the next
-   gate.
+1. The silent Docling page loss: root cause found. The sidecar's `RLIMIT_AS` truncated Docling,
+   and the unchecked `PARTIAL_SUCCESS` let the partial document through. The fix (remove the
+   limit, guard the status) blocks the next gate until O1 Docling re-ingests SELF-CONSISTENT with
+   all pages.
 2. DeepDOC run-to-run variance: find the source, then make the runs deterministic or document it.
    Until then, the DeepDOC self-consistency rows stay UNRESOLVED.
 3. The production revision of the March and July indexing, needed for any drift witness.

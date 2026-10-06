@@ -81,8 +81,9 @@ finalizer path the gateway cannot admit):
     DeepDOC varies run to run, so the variance cannot be separated from an applier defect.
   - Defects found and fixed: the sidecar's DeepDOC figure lookup (d0afa85fc, L19), and two
     pre-existing sidecar test failures.
-  - Open items: silent page loss in O1 Docling (pages 6–38; in the fork's Docling post-processing,
-    blocking), the source of the DeepDOC variance, and the production index revision. The startup
+  - Open items: silent page loss in O1 Docling (pages 6–38). The cause is the sidecar's
+    `RLIMIT_AS`, plus the fork's unchecked Docling `PARTIAL_SUCCESS`; the fix is in progress and
+    blocking. the source of the DeepDOC variance, and the production index revision. The startup
     config log leaked passwords (fixed in ffdb0ca75).
 - Next: the open D6 items, then the remaining parity gates of L11.
 

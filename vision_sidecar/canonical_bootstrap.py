@@ -1,4 +1,5 @@
 """Deny side effects before importing the unchanged fork; no parser substitutes."""
+import functools
 import hashlib
 import importlib
 import json
@@ -147,12 +148,14 @@ def isolate(mode="canonical"):
         raise BoundaryError("readonly_mounts_required")
     # Resource limits apply from here on (imports and computation); input was
     # read under arm_input_deadline. Parent enforces container memory/PIDs and
-    # cancellation; no success survives a deadline.
+    # cancellation; no success survives a deadline. There is no address-space
+    # limit: the container cgroup bounds memory, and RLIMIT_AS truncates native
+    # code that reserves virtual memory (Docling's preprocess then fails with
+    # bad_alloc and returns a partial page set).
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     wall = BUDGETS[mode]
     cpu = wall * (os.cpu_count() or 1)
     resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
-    resource.setrlimit(resource.RLIMIT_AS, (16 * 1024**3, 16 * 1024**3))
     # Docling writes the source (up to MAX_SOURCE) and page renders to /tmp;
     # files may be several sources large, never beyond the /tmp tmpfs.
     fsize = 4 * MAX_SOURCE
@@ -279,6 +282,21 @@ def load_chunk_service(request, capture, metadata, progress):
             raise SideEffectDenied("tenant_scope")
         return True, tenant_row
     tenant_model_service.TenantService = TenantLookup(tenant_lookup)
+    # The fork's Docling parser never checks ConversionResult.status; a PARTIAL
+    # conversion would complete the task with pages silently missing. Wrapping
+    # the class attribute covers every converter instance the parser builds. The
+    # remote Docling server path is already denied: it needs DOCLING_SERVER_URL
+    # (environment cleared) and a socket connect, which the audit hook refuses.
+    from docling.document_converter import DocumentConverter
+    from docling.datamodel.base_models import ConversionStatus
+    convert = DocumentConverter.convert
+    @functools.wraps(convert)
+    def checked_convert(self, *args, **kwargs):
+        result = convert(self, *args, **kwargs)
+        if result.status != ConversionStatus.SUCCESS:
+            raise SideEffectDenied("docling_partial")
+        return result
+    DocumentConverter.convert = checked_convert
     from rag.svr.task_executor_refactor import chunk_builder, chunk_service, recording_context, task_context
     for module in (chunk_builder, chunk_service, recording_context, task_context):
         if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR / "rag/svr/task_executor_refactor"):
