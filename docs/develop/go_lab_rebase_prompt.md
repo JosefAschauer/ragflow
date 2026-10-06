@@ -527,12 +527,13 @@ configured `fork_sidecar` interpreter, directory and environment, through
   is fork defect F-D6-1 in `audits/fork_defects_for_production.md`. Pin:
   `test_canonical.py::DoclingBoundaryTests` (dropping the wrap, or checking for PARTIAL_SUCCESS
   only, is caught: every non-SUCCESS status is exercised).
-- `isolate()` seeds Python's `random` with 0. The fork decides whether a PDF is English from an
-  unseeded `random.choices` sample, which made DeepDOC output vary run to run in spacing, chunk
-  ids and source blocks (fork defect F-D6-2). The seed fixes one outcome the fork can produce.
-  DeepDOC output still varies with it (Gate D6 record); unseeded `KMeans` column assignment is
-  the open candidate.
-  Pin: `test_canonical.py::ResourceLimitTests` (dropping the seed is caught).
+- `isolate()` seeds no RNG. DeepDOC output varies run to run because the fork randomizes its
+  `is_english` sample and its `KMeans` column assignment (fork defect F-D6-2). Seeding
+  `random` and NumPy made O1's DeepDOC output identical across three recording pairs (Gate D6
+  record) but only selects one outcome of those heuristics, so it is a workaround and is not carried. Take the fix from the
+  fork when it lands; do not add a seed to make a determinism verdict pass.
+  Pin: `test_canonical.py::ResourceLimitTests` (`isolate()` must leave the `random` and NumPy
+  global states unchanged: any seed or draw is caught).
 
 - Anchors: `internal/ingestion/forkrun/sidecar.go`, `lease.go`, `internal/visioncanonical/caller.go`
   (`runProcess`), `vision_sidecar/canonical.py` (`MAX_SOURCE`).

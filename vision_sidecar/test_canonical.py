@@ -591,18 +591,18 @@ except ValueError as error:
 
 class ResourceLimitTests(unittest.TestCase):
     @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
-    def test_isolate_sets_no_address_space_limit_raises_oom_score_and_seeds_random(self):
+    def test_isolate_sets_no_address_space_limit_raises_oom_score_and_seeds_no_rng(self):
         script = """
-import resource, sys
+import pickle, random, resource, sys
+import numpy
 sys.path.insert(0, sys.argv[1])
 import canonical_bootstrap as bootstrap
+before = pickle.dumps(random.getstate()), pickle.dumps(numpy.random.get_state())
 bootstrap.isolate()
 assert resource.getrlimit(resource.RLIMIT_AS) == (resource.RLIM_INFINITY, resource.RLIM_INFINITY)
 assert open("/proc/self/oom_score_adj").read().strip() == "1000"
-import random
-first = random.random()
-random.seed(0)
-assert first == random.random(), "isolate() must seed random with 0"
+assert pickle.dumps(random.getstate()) == before[0], "isolate() must not seed or draw from random (fork defect F-D6-2)"
+assert pickle.dumps(numpy.random.get_state()) == before[1], "isolate() must not seed or draw from NumPy (fork defect F-D6-2)"
 """
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
                                  capture_output=True, timeout=300)

@@ -35,7 +35,8 @@ touched only by the operator-approved read-only Qdrant reads (scroll/count, no v
 - Images (B6): each point's `img_id` resolves to `<kb>-<key>` in the dataset bucket. The object's
   size and SHA-256 must equal the canonical result's object intent for that chunk (CANONICAL.md).
   Production image bytes are not compared: production MinIO is outside the operator's read-only
-  Qdrant decision.
+  Qdrant decision. [Superseded 2026-10-06: read-only access to production is always
+  permitted; the image comparison was not run.]
 
 ## Fork document config (B2)
 `fork_document_config` replaces the profile parser_config (`runner.go:152-155`); the lab profile's
@@ -53,7 +54,9 @@ remains a parity row.
 
 ## Oracles (operator: both, each scoped)
 Production configuration is in production MySQL, which the operator decision does not cover. It is
-inferred from the points; each inference and its evidence is listed.
+inferred from the points; each inference and its evidence is listed. [Superseded 2026-10-06: the
+operator permits read-only access to production; the stored configuration was read, see
+`d6_evidence/prod-oracle-config.md`.]
 
 **O1 — "Dividing the Sky" (Plantiko).**
 - Production doc `b30afb8817bd11f192c52fc662030096`, dataset `a1da760e…`, which has no vision

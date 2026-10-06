@@ -90,9 +90,19 @@ finalizer path the gateway cannot admit):
     Round 2 (`review_d6_followups_r2.md`): 7 findings; 3 Medium were redaction regressions or
     leaks. The redaction was rewritten for viper's lowercased keys and pinned (13 mutations
     caught); the 4 Low were fixed (05e6f6022).
-  - DeepDOC variance: source not established. The fork's unseeded `is_english` sample (F-D6-2)
-    is seeded in the sidecar (05e6f6022, L22), but 4 of 5 seeded pairs still differed;
-    single-threaded inference did not help. Open candidate: unseeded `KMeans` column assignment.
+  - DeepDOC variance: source shown on O1. Seeding `random` alone left 4 of 5 pairs different;
+    seeding `random` and NumPy made three pairs and their cross-comparisons identical. The
+    variance comes from global-RNG draws; on the vendored fork path those are the F-D6-2 sites
+    (`is_english` sample, `KMeans` without `random_state`). Both seeds are a
+    workaround (operator rule, 2026-10-06) and are removed, including 05e6f6022's; L22 now pins
+    that `isolate()` leaves both global RNG states unchanged. The fix belongs in the fork; the DeepDOC rows stay UNRESOLVED.
+  - Docling OCR language detection (2026-10-06): lab and production have the same 585 Python
+    distributions (py3langid 0.3.0, langdetect 1.0.9), Tesseract 5.3.4 with the same 21 tessdata
+    entries (20 languages and `osd`), and a byte-identical `ocr_language.py`. The fork's `resolve_ocr_language` on O1's first
+    12 pages and on an image-only copy of them gives the same result in the isolated sidecar and in production
+    (`en`/`Latin`, native text and Tesseract script probe;
+    `audits/go_applier_20261003/d6_evidence/ocr-language-parity.md`). Latin script only. Production was read only
+    (operator, 2026-10-06: read-only access to production is always permitted).
   - Round 3 (`review_d6_followups_r3.md`): 10 findings; the redaction keeps whole passwords
     containing '@', runs the DSN rule beside URLs, decodes query names, and redacts every scalar
     under a secret key. The variance documentation was corrected.
@@ -105,7 +115,8 @@ finalizer path the gateway cannot admit):
   - Pre-existing lab wiring defect, not fixed: the ingestor posts admin reports to
     `http://0.0.0.0:9381` (`admin.host` is also the client target), which is refused outside
     the api container's network namespace that admin shares.
-  - Open items: the DeepDOC variance source, and the production index revision.
+  - Open items: the fork fix for F-D6-2 (then re-record O1 and O2 DeepDOC), the production
+    index revision, and the operator's acknowledgement of the untagged 7a test.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,

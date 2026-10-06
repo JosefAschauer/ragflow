@@ -172,3 +172,35 @@ ea00bc44 pages [14, 15] content edits [('insert', 'non-ws'), ('delete', 'non-ws'
 fb19d943 pages [17, 18] content edits [('insert', 'non-ws'), ('delete', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 15 vs 13
 fffdcc59 pages [13, 14] content edits [('delete', 'non-ws'), ('insert', 'non-ws')] fields ['content_ltks', 'content_sm_ltks', 'content_with_weight', 'id', 'img_id', 'page_num_int', 'position_int', 'source_blocks_json', 'top_int'] source blocks 15 vs 15
 ```
+
+## 7. random.seed(0) and numpy.random.seed(0) in isolate() (temporary edit), three pairs (2026-10-06, evening)
+NumPy is seeded after `isolate()` sets the BLAS thread variables, so the configured thread count still applies. A first attempt imported NumPy before that point; it was stopped and discarded.
+```diff
+                       TOKENIZERS_PARALLELISM="false")
++    import numpy; numpy.random.seed(0)  # TEMP experiment
+```
+`d6_selfcheck.py` on each pair, and across the first recordings of the pairs (the lab points are those of the section-3 re-ingest):
+```
+== npa
+recordings: 49 and 49 chunks; same ids True; non-volatile fields that differ []; objects 49 and 49, equal True
+  stable chunks (identical minus volatile in both recordings): 49 of 49 and 49
+  stable objects (same key, size, sha in both recordings): 49 of 49 and 49; of those stored identically: 49
+SELF-CONSISTENT
+== npb
+recordings: 49 and 49 chunks; same ids True; non-volatile fields that differ []; objects 49 and 49, equal True
+  stable chunks (identical minus volatile in both recordings): 49 of 49 and 49
+  stable objects (same key, size, sha in both recordings): 49 of 49 and 49; of those stored identically: 49
+SELF-CONSISTENT
+== npc
+recordings: 49 and 49 chunks; same ids True; non-volatile fields that differ []; objects 49 and 49, equal True
+  stable chunks (identical minus volatile in both recordings): 49 of 49 and 49
+  stable objects (same key, size, sha in both recordings): 49 of 49 and 49; of those stored identically: 49
+SELF-CONSISTENT
+== cross-pair (1st recording of each)
+  stable chunks (identical minus volatile in both recordings): 49 of 49 and 49 SELF-CONSISTENT  (npa vs npb)
+  stable chunks (identical minus volatile in both recordings): 49 of 49 and 49 SELF-CONSISTENT  (npa vs npc)
+  stable chunks (identical minus volatile in both recordings): 49 of 49 and 49 SELF-CONSISTENT  (npb vs npc)
+```
+Six recordings, one output. With `random` seeded alone, 1 of 5 pairs was identical (sections 2–4). On O1 the variance comes from draws on the global `random` and NumPy RNGs; on the vendored fork path those are the F-D6-2 sites (pdf_parser.py ~928, ~956, ~1692, ~1762; rag/nlp `random_choices`), and other in-process consumers are not excluded; NumPy was not seeded alone, so their shares are not separated. O2 was not re-recorded.
+
+Classification (operator rule, 2026-10-06): seeding the process-global RNGs selects one outcome of the fork's randomized heuristics and leaves the heuristics unchanged; it is a workaround, not a fix. Both seeds were removed from the sidecar (the committed `random.seed(0)` of 05e6f6022 included). The fix belongs in the fork (F-D6-2).

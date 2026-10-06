@@ -46,9 +46,14 @@ conversation and are not repeated here.
   - Two recordings of the same DeepDOC run differed: every content difference was one to five
     whitespace characters (`d6_evidence/deepdoc-variance.md`).
   - With `PYTHONHASHSEED=0` they still differed. With `random.seed(0)` 1 of 5 pairs was
-    identical; 4 still differed (`d6_evidence/deepdoc-variance-experiments.md`). Which of the
-    two mechanisms causes which difference is not yet shown.
+    identical. With `random` and NumPy's global RNG both seeded, three pairs and all three
+    cross-pair comparisons were identical (`d6_evidence/deepdoc-variance-experiments.md` §7):
+    the variance comes from global-RNG draws, which on this path are the sites above (other
+    in-process consumers are not excluded); their shares are not separated.
 - **Fix in the fork:** decide the language from a deterministic sample (for example every n-th
-  character), and pass a fixed `random_state` to `KMeans`.
-- **Lab boundary:** the sidecar seeds `random` with 0 in `isolate()`; NumPy is not seeded yet.
+  character), and pass a fixed `random_state` to `KMeans`. Seeding the global RNGs is not a fix:
+  it selects one outcome of the randomized heuristics.
+- **Lab boundary:** the sidecar runs the fork's heuristics unchanged and seeds nothing; the lab
+  tried both seeds as an experiment only. Lab DeepDOC output varies until the fork fix is
+  vendored.
   Exact lab-versus-production DeepDOC comparisons stay limited by production's own variance.

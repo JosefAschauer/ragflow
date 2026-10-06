@@ -12,8 +12,13 @@
   inline `d6_lab.py` commands (dataset, upload, `d6_config.py`, parse-wait, cancel or delete, then
   `d6_audit.sh`), and their logs are in `d6_evidence/`. It holds no
   document text: book text stays in the session scratchpad.
-- Production was touched only by the operator-approved read-only Qdrant reads (scroll and count,
-  no vectors).
+- Production access was read-only throughout. Until 2026-10-06 only the operator-approved Qdrant
+  reads (scroll and count, no vectors). On 2026-10-06 the operator stated that read-only access to
+  production is always permitted; under that statement this session also ran a MySQL `SELECT`
+  (`d6_evidence/prod-oracle-config.md`), `docker inspect` of `ragflow_test`, and an in-memory
+  `docker exec` probe in `ragflow_test` (memfd inputs, Tesseract over stdin/stdout, no files
+  written; `d6_evidence/ocr-language-parity.md`). Counting that probe as read-only is this
+  session's reading of the statement.
 
 ## Verdicts
 
@@ -79,18 +84,21 @@ inference, not a witness. The tool output is in `d6_evidence/d6-tools-rerun.md`,
 counts against the nearest recorded chunk (`d6_variance.py`) are in
 `d6_evidence/deepdoc-variance.md`. The same
 variance limits every exact DeepDOC comparison, the production one included.
-The source is not established (`d6_evidence/deepdoc-variance-experiments.md`):
+The source is shown for O1 (`d6_evidence/deepdoc-variance-experiments.md`):
 - `PYTHONHASHSEED=0` left a recording pair different. With `random.seed(0)`, 1 of 5 pairs was
   identical; the other 4 differed (both live pairs, O1 and O2, and both single-threaded pairs).
-  One single-threaded pair shares only 31 of 49 chunk ids, as many as unseeded runs.
-- The fork's unseeded `random.choices` sample for `is_english` (F-D6-2) is one candidate. The
-  sidecar seeds `random` (L22), but no run logged `is_english`, so its effect is not shown.
-- The other candidate is `_assign_column` (`pdf_parser.py` ~928/~956): `KMeans` without
-  `random_state` draws from NumPy's global RNG, which `random.seed` does not touch. Its column
-  labels gate horizontal merges. The 31-of-49 pair fits it: its differences begin in one chunk
-  on pages 7–9 and then move text across chunk boundaries, not spacing across the document (§6).
-  SUSPECTED, not tested.
-- Single-threaded inference (edit archived in §4) did not remove the variance.
+  Single-threaded inference (edit archived in §4) did not remove the variance.
+- With `random` and NumPy's global RNG both seeded (§7), three O1 pairs were SELF-CONSISTENT, and
+  so were the three cross-pair comparisons: six recordings, one output. The variance comes from code drawing on
+  `random` or NumPy's global RNG. On the vendored fork path those draws are the sites of fork
+  defect F-D6-2 (other in-process consumers, such as third-party libraries, are not excluded): the unseeded `random.choices` sample for
+  `is_english`, and `_assign_column`'s `KMeans` without `random_state` (`pdf_parser.py`
+  ~928/~956), which draws from NumPy's global RNG. Their shares are not separated; O2 was not
+  re-recorded.
+- The seeds were a workaround (they select one outcome of the fork's randomized heuristics) and
+  are removed from the sidecar, including the `random.seed(0)` 05e6f6022 committed. The sidecar
+  runs the fork's heuristics unchanged, so DeepDOC recordings vary again until the fork fixes
+  F-D6-2 and the vendored copy is refreshed. The DeepDOC rows stay UNRESOLVED.
 
 What the evidence settles: in both seeded re-ingests, every lab chunk equals one of the sidecar's
 outputs for that input exactly. The unseeded rows above have a few lab chunks that equal no
@@ -98,8 +106,16 @@ recorded variant; there two recordings did not capture every variant.
 
 ## Production oracles (read-only export; parity verdict INCOMPLETE)
 
-The production configuration is not visible (production MySQL is outside the operator decision).
-It is inferred from points. The comparison uses `d6_compare.py`, keyed by (first page, ordinal).
+The production configuration was first inferred from points. Read later from production MySQL
+(read-only; operator, 2026-10-06: read-only access to production is always permitted;
+`d6_evidence/prod-oracle-config.md`), it confirms the layout inferences below: O1 was indexed
+with Docling (`task_page_size` 121, one task over pages 1–38, `chunk_token_num` 513,
+`toc_extraction` on, table and image context 60); O2 with DeepDOC (vision on, 12-page tasks,
+`chunk_token_num` 512, table and image context 0). For O1 the lab config differs: `chunk_token_num`
+512 against 513, table and image context 0 against 60, TOC refused against on, `task_page_size` 64
+against 121 (both one task). For O2 the lab config equals production (512, context 0) except
+vision, which is on in production and refused in the lab; the production code revision stays unknown (the
+fork tree is bind-mounted into production and its reflog starts 2026-09-03). The comparison uses `d6_compare.py`, keyed by (first page, ordinal).
 
 | Oracle | Lab layout | In scope prod/lab | Matched keys | Whole-scope text similarity |
 |---|---|---|---|---|
@@ -158,11 +174,10 @@ same 1 chunk and 24 tokens, bucket fully accounted (`d6_evidence/s1-fixed-audit.
 
 1. Closed: the silent Docling page loss. Fixed in d1c9fd00f; O1 and O2 Docling re-ingested with
    full coverage and are SELF-CONSISTENT.
-2. DeepDOC run-to-run variance: source not established. Candidates: the unseeded
-   `is_english` sample (seeded in the sidecar, effect not shown) and unseeded `KMeans` column
-   assignment (not tested). Next test: seed NumPy as well, or log `is_english` and the per-page
-   column labels in two recordings. Until then, the DeepDOC self-consistency rows stay
-   UNRESOLVED.
+2. DeepDOC run-to-run variance: source shown on O1: global-RNG draws, which on the vendored path are
+   the F-D6-2 sites; shares not separated (§7 of `d6_evidence/deepdoc-variance-experiments.md`). The sidecar carries no seed, so the DeepDOC
+   self-consistency rows stay UNRESOLVED until the fork fixes F-D6-2 and the vendored copy is
+   refreshed; then re-record O1 and O2.
 3. The production revision of the March and July indexing, needed for any drift witness.
 4. Plan v3.1 asked for an `integration`-tagged 7a. It is an untagged unit test (AGENTS.md); the
    operator is asked to acknowledge the deviation.
