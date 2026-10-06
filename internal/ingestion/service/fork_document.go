@@ -32,24 +32,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Fork sidecar bounds. Sources follow the fork's DOC_MAXIMUM_SIZE
-// (MAX_CONTENT_LENGTH, 128 MiB); budgets follow canonical_bootstrap.BUDGETS (the
-// fork's own build_chunks and task timeouts) with margin for process start and
-// teardown, so the sidecar's own deadline always fires first.
-const (
-	forkMaxSource       = 128 << 20
-	forkMaxRequest      = (forkMaxSource+2)/3*4 + 8<<20 // base64 source plus the envelope, as canonical.py MAX_INPUT
-	forkCanonicalBudget = 80*time.Minute + time.Minute
-	forkIndexBudget     = 3*time.Hour + time.Minute
-	forkPlanBudget      = 150*time.Second + 20*time.Second
-)
-
-func forkLimits(timeout time.Duration) visioncanonical.Limits {
-	return visioncanonical.Limits{MaxRequestBytes: forkMaxRequest, MaxResultBytes: 64 << 20, MaxSourceBytes: forkMaxSource,
-		MaxObjectBytes: 32 << 20, MaxTotalObjectBytes: 64 << 20, MaxChunks: 10000, MaxObjects: 2048,
-		MaxIdentifierBytes: 255, MaxJSONDepth: 64, MaxNumberBytes: 4300, MaxStderrBytes: 64 << 10, Timeout: timeout}
-}
-
 // forkProfileOf returns the dataset's fork profile, or nil (rebase invariant L18).
 func forkProfileOf(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, error) {
 	return dao.NewForkProfileDAO().Get(ctx, dao.DB, kbID)
@@ -95,7 +77,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 		Sidecar: &forkrun.ProcessSidecar{
 			Command: visioncanonical.Command{Executable: sidecar.Python, Args: []string{"-B", filepath.Join(sidecar.Dir, "canonical.py")},
 				Env: sidecar.Env, Dir: sidecar.Dir},
-			Limits:     forkrun.Limits{Plan: forkLimits(forkPlanBudget), Canonical: forkLimits(forkCanonicalBudget), Index: forkLimits(forkIndexBudget)},
+			Limits:     forkrun.ProcessLimits(),
 			QdrantURL:  qdrant.Endpoint(),
 			HTTPClient: &http.Client{Timeout: 120 * time.Second},
 			State:      forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()},
@@ -106,7 +88,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 			CollectionLock: func(collection string) forkrun.Lock {
 				// Contention waits up to a whole index call instead of failing the
 				// document (the lock covers the call; D5 narrows it to schema steps).
-				return kvrocks.Get().NewLock("forkindex_"+collection, "", 5*time.Minute, forkIndexBudget)
+				return kvrocks.Get().NewLock("forkindex_"+collection, "", 5*time.Minute, forkrun.IndexBudget)
 			},
 			LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
 		},

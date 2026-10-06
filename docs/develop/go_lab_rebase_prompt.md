@@ -431,6 +431,16 @@ predicates: vision, TOC, RAPTOR, structure compile, artifact enrichment, visual 
 parent chunks, and any (parser, layout) pair other than the observed `naive`/`general` with
 DeepDOC/Docling on a PDF. A refusal fails the task, and the message names the stages.
 
+`figure_description` (Gate D6, 2026-10-06) is refused when a DeepDOC parse would describe figures
+with the tenant's default VISION model, i.e. the tenant has an `img2txt_id`. The predicate is
+`naive.py` `by_deepdoc` → `figure_parser.py:131`; Docling never takes that path. With no VISION
+default, canonical mode answers the fork's tenant lookup
+(`tenant_model_service.get_tenant_default_model_by_type`) from the task's own tenant model columns
+(`canonical_bootstrap.TenantRow`, scoped to the request's tenant). The fork's "No default ... model
+is set." exception then skips figure description, as it does in the fork. Before this, the ORM
+guard denied the lookup, and every DeepDOC document with figures failed with
+`side_effect_denied`.
+
 The pipeline-log row is closed by upstream's terminal write without a DSL (`{}`). There is no
 canvas. Progress counts two steps per range (canonical, index).
 
@@ -438,7 +448,8 @@ canvas. Progress counts two steps per range (canonical, index).
 - Pins: `TestDefaultRunDocumentTaskRoutesForkProfileDatasets` (removing the selector or the canvas
   refusal is caught), `TestForkRunOutlineReachesDocumentMetadata`,
   `TestRunnerFailsClosedOnRefusedStage` (ignoring a refusal is caught), and the sidecar's
-  `test_canonical_plan.py` predicate tests.
+  `test_canonical_plan.py` predicate tests (including `figure_description`; dropping the rule is
+  caught) and `test_canonical.py::TenantLookupTests` (dropping the tenant answer is caught).
 
 ## L20 — The parse-task split is the fork's own `queue_tasks` (Gate D2/D3, 2026-10-05)
 

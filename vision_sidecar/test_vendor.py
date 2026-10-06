@@ -1,6 +1,7 @@
 """Offline integrity/import boundary checks; no fork runtime imports."""
 import importlib.machinery
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -101,11 +102,15 @@ class VendorTests(unittest.TestCase):
         self.assertIn("Fork import escapes vendor", result.stderr)
 
     def test_origins_entrypoint_does_not_import_executor(self):
-        result = subprocess.run([sys.executable, "-B", "lab_imports.py"], cwd=vendor.BASE,
+        # A fresh entrypoint process: no project base another test's in-process
+        # activation exported (lab_imports refuses a foreign one).
+        env = {k: v for k, v in os.environ.items() if k not in ("RAG_PROJECT_BASE", "RAG_DEPLOY_BASE")}
+        result = subprocess.run([sys.executable, "-B", "lab_imports.py"], cwd=vendor.BASE, env=env,
                                 capture_output=True, text=True, check=True)
         output = json.loads(result.stdout)
         self.assertFalse(output["runtime_imported"])
-        self.assertTrue(all("/vision_sidecar/vendor/" in p for p in output["imported_origins"].values()))
+        vendored = (vendor.BASE / "vendor").resolve()
+        self.assertTrue(all(Path(p).resolve().is_relative_to(vendored) for p in output["imported_origins"].values()))
 
 
 if __name__ == "__main__":

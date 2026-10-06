@@ -16,6 +16,9 @@ from unittest.mock import patch
 import canonical as c
 import canonical_bootstrap as bootstrap
 
+# The approved runtime: the pinned vision image with /lab-python and /lab-assets.
+LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
+
 
 def fixture() -> dict[str, Any]:
     binary = b"%PDF-unit-boundary-only"
@@ -337,6 +340,7 @@ for attempt in (lambda: socket.getaddrinfo('localhost', 80), lambda: open('/side
             with self.subTest(event=event), self.assertRaises(c.SideEffectDenied):
                 bootstrap.audit(event, args)
 
+    @unittest.skipIf(LAB_RUNTIME, "the lab runtime is the approved runtime")
     def test_cli_fails_without_approved_runtime_and_empty_stdout(self):
         process = subprocess.run([sys.executable, "-B", str(Path(c.__file__))],
                                  input=json.dumps(fixture()).encode(), capture_output=True, timeout=10)
@@ -490,6 +494,48 @@ raise SystemExit(canonical.main())
         self.assertEqual(process.stderr, b"")
         self.assertEqual(json.loads(process.stdout)["chunks"],
                          [dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="unit")])
+
+
+class TenantLookupTests(unittest.TestCase):
+    def test_tenant_row_serves_only_the_task_model_columns(self):
+        row = bootstrap.TenantRow({"img2txt_id": "", "llm_id": "chat@Factory", "embd_id": "jina@HuggingFace"})
+        self.assertEqual((row.img2txt_id, row.llm_id, row.asr_id), ("", "chat@Factory", None))
+        with self.assertRaisesRegex(c.SideEffectDenied, "^tenant_field$"):
+            _ = row.rerank_id
+
+    @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+    def test_figure_lookup_takes_the_fork_no_default_path(self):
+        # DeepDOC figure description asks for the tenant's VISION default. With
+        # none set, the fork raises an ordinary Exception, which its caller turns
+        # into "no figure description"; a denial would fail the whole range. The
+        # real loader patches process-wide state, so it runs in a fresh process.
+        script = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import canonical as c, canonical_bootstrap as bootstrap
+request = json.loads(sys.argv[2])
+bootstrap.isolate()
+bootstrap.load_chunk_service(request, c.Closed(), c.Closed(), lambda *args, **kwargs: None)
+from api.db.joint_services import tenant_model_service
+from common.constants import LLMType
+try:
+    tenant_model_service.get_tenant_default_model_by_type("tenant", LLMType.VISION)
+    raise SystemExit("no exception")
+except c.SideEffectDenied as denied:
+    raise SystemExit("denied: %s" % denied)
+except Exception as error:
+    assert "No default" in str(error), error
+try:
+    tenant_model_service.get_tenant_default_model_by_type("foreign", LLMType.VISION)
+    raise SystemExit("foreign tenant served")
+except c.SideEffectDenied as denied:
+    assert str(denied) == "tenant_scope", denied
+"""
+        request = fixture()
+        request["task"]["img2txt_id"] = ""
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent), json.dumps(request)],
+                                 capture_output=True, timeout=300)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-2000:])
 
 
 if __name__ == "__main__":

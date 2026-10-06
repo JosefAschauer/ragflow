@@ -193,6 +193,19 @@ def _import_executor():
     return importlib.import_module("rag.svr.task_executor")
 
 
+class TenantRow:
+    """The tenant's model columns as the canonical task carries them. Any other
+    column is outside the boundary: reading it denies."""
+    FIELDS = ("llm_id", "tenant_llm_id", "embd_id", "tenant_embd_id", "img2txt_id", "tenant_img2txt_id", "asr_id")
+
+    def __init__(self, task):
+        for name in self.FIELDS:
+            object.__setattr__(self, name, task.get(name))
+
+    def __getattr__(self, name):
+        raise SideEffectDenied("tenant_field")
+
+
 def build_recording_context():
     from rag.svr.task_executor_refactor.recording_context import NullRecordingContext, recording_context_manager
     return recording_context_manager(NullRecordingContext())
@@ -246,6 +259,17 @@ def load_chunk_service(request, capture, metadata, progress):
         # Preserve the real resolver's LookupError and real parser dispatch.
         return False, None
     setattr(TenantModelService, "get_by_id", staticmethod(builtin_lookup))
+    # get_tenant_default_model_by_type reads the tenant row (DeepDOC figure
+    # description, figure_parser.py:131). The task carries the tenant's model
+    # columns; answering from them lets the fork's own "No default ... model is
+    # set." path run. Plan admission refuses a tenant with a VISION default.
+    from api.db.joint_services import tenant_model_service
+    tenant_row = TenantRow(request["task"])
+    def tenant_lookup(tenant_id):
+        if tenant_id != request["scope"]["tenant_id"]:
+            raise SideEffectDenied("tenant_scope")
+        return True, tenant_row
+    tenant_model_service.TenantService = SimpleNamespace(get_by_id=tenant_lookup)
     from rag.svr.task_executor_refactor import chunk_builder, chunk_service, recording_context, task_context
     for module in (chunk_builder, chunk_service, recording_context, task_context):
         if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR / "rag/svr/task_executor_refactor"):

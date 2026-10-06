@@ -10,6 +10,10 @@ from the host. Standard library only. Usage:
     python d6_lab.py delete <doc_id>      # delete one document
     python d6_lab.py delete-running <pdf> # delete during a run (refused), stop, delete
     python d6_lab.py stop-delete <doc_id> # stop a document's run, then delete it
+    python d6_lab.py dataset <label>      # a fresh fork-profile dataset under <label>
+    python d6_lab.py upload <label> <path> <name>   # upload under the exact file name
+    python d6_lab.py parse-wait <label> <doc_id>    # parse, wait for a terminal state
+    python d6_lab.py stop <label> <doc_id>          # stop a document's run
 
 The lab user's password is read from /run/secrets/lab-user-password and never
 printed. State (dataset id, model id) lives in /work/lab-state.json.
@@ -226,6 +230,61 @@ def stop_delete(doc_id):
     stop_and_delete(login(), state, doc_id, time.time())
 
 
+def labelled(label):
+    state = json.loads(STATE.read_text())
+    if label == "default":
+        return state, state["dataset_id"]
+    return state, state["datasets"][label]
+
+
+def new_dataset(label):
+    state = json.loads(STATE.read_text())
+    token = login()
+    status, body, _ = call("POST", "/datasets", {"name": f"{label}-{uuid.uuid4().hex[:8]}", "embedding_model": state["model_id"],
+                                                 "parser_id": "naive"}, token)
+    dataset = ok("dataset", status, body)
+    state.setdefault("datasets", {})[label] = dataset["id"]
+    STATE.write_text(json.dumps(state))
+    print("dataset", label, dataset["id"])
+
+
+def upload_named(label, path, name):
+    _, dataset_id = labelled(label)
+    token = login()
+    boundary = uuid.uuid4().hex
+    form = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n"
+            f"Content-Type: application/pdf\r\n\r\n").encode() + Path(path).read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    status, body, _ = call("POST", f"/datasets/{dataset_id}/documents", raw=form, token=token,
+                           content_type=f"multipart/form-data; boundary={boundary}")
+    doc = ok("upload", status, body)[0]
+    print("uploaded", doc["id"], json.dumps(doc.get("name"), ensure_ascii=False))
+
+
+def parse_wait(label, doc_id):
+    _, dataset_id = labelled(label)
+    token = login()
+    status, body, _ = call("POST", f"/datasets/{dataset_id}/documents/parse", {"document_ids": [doc_id]}, token)
+    ok("parse", status, body)
+    started = time.time()
+    while time.time() - started < 7200:
+        time.sleep(10)
+        status, body, _ = call("GET", f"/datasets/{dataset_id}/documents?id={doc_id}", token=token)
+        data = ok("poll", status, body)
+        doc = (data.get("docs") or data.get("documents") or [{}])[0] if isinstance(data, dict) else data[0]
+        if doc.get("ingestion_status") in ("COMPLETED", "FAILED", "STOPPED"):
+            print(f"{time.time() - started:7.1f}s", json.dumps({k: doc.get(k) for k in ("id", "ingestion_status", "progress",
+                  "chunk_count", "token_count", "progress_msg")}, ensure_ascii=False)[:1500])
+            return
+    print("timed out waiting for the run")
+    sys.exit(1)
+
+
+def stop_label(label, doc_id):
+    _, dataset_id = labelled(label)
+    status, body, _ = call("DELETE", f"/datasets/{dataset_id}/chunks", {"document_ids": [doc_id]}, login())
+    print("stop", status, body.get("code"), str(body.get("message", ""))[:120])
+
+
 def show_state():
     state = json.loads(STATE.read_text())
     token = login()
@@ -236,4 +295,6 @@ def show_state():
 if __name__ == "__main__":
     {"bootstrap": bootstrap, "ingest": lambda: ingest(sys.argv[2]), "state": show_state,
      "cancel": lambda: cancel(sys.argv[2]), "delete": lambda: delete(sys.argv[2]),
-     "delete-running": lambda: delete_running(sys.argv[2]), "stop-delete": lambda: stop_delete(sys.argv[2])}[sys.argv[1]]()
+     "delete-running": lambda: delete_running(sys.argv[2]), "stop-delete": lambda: stop_delete(sys.argv[2]),
+     "dataset": lambda: new_dataset(sys.argv[2]), "upload": lambda: upload_named(sys.argv[2], sys.argv[3], sys.argv[4]),
+     "parse-wait": lambda: parse_wait(sys.argv[2], sys.argv[3]), "stop": lambda: stop_label(sys.argv[2], sys.argv[3])}[sys.argv[1]]()

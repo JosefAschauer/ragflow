@@ -218,6 +218,13 @@ class ForkPlanTests(unittest.TestCase):
         for stage, overrides in cases.items():
             with self.subTest(stage=stage):
                 self.assertEqual(self.plan(request(pdf_bytes(3), **overrides))["refused"], [stage])
+        # A tenant VISION default makes a DeepDOC parse describe figures; Docling never does.
+        described = request(pdf_bytes(3))
+        described["chunking_config"]["img2txt_id"] = "vlm@Factory"
+        self.assertEqual(self.plan(described)["refused"], ["figure_description"])
+        docling = request(pdf_bytes(3), parser_config={"layout_recognize": "Docling"})
+        docling["chunking_config"]["img2txt_id"] = "vlm@Factory"
+        self.assertEqual(self.plan(docling)["refused"], [])
         # Fork precedence: a document opt-out wins over the dataset toggle.
         optout = request(pdf_bytes(3), parser_config=pc | {"enable_vision_rag": False},
                          kb_parser_config={"enable_vision_rag": True})

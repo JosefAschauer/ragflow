@@ -313,6 +313,12 @@ def admission(request, fork):
     if requests_model_capability(pc, kb):
         refused.append("llm_extras")
 
+    # rag/app/naive.py:174 (by_deepdoc) -> deepdoc/parser/figure_parser.py:131: a DeepDOC parse
+    # describes figures with the tenant's default VISION model when one is set
+    # (get_tenant_default_model_by_type raises "No default ... model is set." when it is empty).
+    if layout == "DeepDOC" and str(request["chunking_config"].get("img2txt_id") or "").strip():
+        refused.append("figure_description")
+
     # The effective chunker config (chunk_builder.py:91-99): table merge, OCR merge, then
     # dataset Element grouping, which clears the child delimiter for PDFs. A non-empty
     # effective children_delimiter makes naive.py:1166 emit mom rows

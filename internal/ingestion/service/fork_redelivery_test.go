@@ -88,7 +88,7 @@ func recordedForkResult(t *testing.T) *visioncanonical.Result {
 		Provenance: visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273",
 			ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"},
 		FreshDocument: true,
-	}, forkLimits(time.Minute))
+	}, forkrun.SidecarLimits(time.Minute))
 	if err != nil {
 		t.Fatalf("validate recorded result: %v", err)
 	}

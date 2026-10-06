@@ -18,6 +18,30 @@ type Limits struct {
 	Plan, Canonical, Index visioncanonical.Limits
 }
 
+// Sidecar bounds. Sources follow the fork's DOC_MAXIMUM_SIZE
+// (MAX_CONTENT_LENGTH, 128 MiB); budgets follow canonical_bootstrap.BUDGETS
+// (the fork's own build_chunks and task timeouts) with margin for process
+// start and teardown, so the sidecar's own deadline always fires first.
+const (
+	maxSource       = 128 << 20
+	maxRequest      = (maxSource+2)/3*4 + 8<<20 // base64 source plus the envelope, as canonical.py MAX_INPUT
+	PlanBudget      = 150*time.Second + 20*time.Second
+	CanonicalBudget = 80*time.Minute + time.Minute
+	IndexBudget     = 3*time.Hour + time.Minute
+)
+
+// SidecarLimits are the bounds of one sidecar call with the given budget.
+func SidecarLimits(timeout time.Duration) visioncanonical.Limits {
+	return visioncanonical.Limits{MaxRequestBytes: maxRequest, MaxResultBytes: 64 << 20, MaxSourceBytes: maxSource,
+		MaxObjectBytes: 32 << 20, MaxTotalObjectBytes: 64 << 20, MaxChunks: 10000, MaxObjects: 2048,
+		MaxIdentifierBytes: 255, MaxJSONDepth: 64, MaxNumberBytes: 4300, MaxStderrBytes: 64 << 10, Timeout: timeout}
+}
+
+// ProcessLimits are the per-mode limits the ingestor runs the sidecar with.
+func ProcessLimits() Limits {
+	return Limits{Plan: SidecarLimits(PlanBudget), Canonical: SidecarLimits(CanonicalBudget), Index: SidecarLimits(IndexBudget)}
+}
+
 // ProcessSidecar runs the sidecar as a local child process per call (operator
 // decision 2026-10-04: Python is bundled in the app image). Index calls serve
 // a forkindex gateway on a loopback port for the call's duration.
