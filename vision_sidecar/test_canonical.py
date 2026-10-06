@@ -526,6 +526,11 @@ except c.SideEffectDenied as denied:
 except Exception as error:
     assert "No default" in str(error), error
 try:
+    tenant_model_service.TenantService.get_joined_tenants_by_user_id("tenant")
+    raise SystemExit("an unrelated tenant call was served")
+except c.SideEffectDenied as denied:
+    assert str(denied) == "side_effect_denied", denied
+try:
     tenant_model_service.get_tenant_default_model_by_type("foreign", LLMType.VISION)
     raise SystemExit("foreign tenant served")
 except c.SideEffectDenied as denied:

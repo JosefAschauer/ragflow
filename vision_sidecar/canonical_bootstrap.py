@@ -206,6 +206,15 @@ class TenantRow:
         raise SideEffectDenied("tenant_field")
 
 
+class TenantLookup(Closed):
+    """TenantService for canonical mode: get_by_id answers the request's tenant;
+    every other attribute denies (SideEffectDenied, which fork handlers cannot
+    swallow)."""
+
+    def __init__(self, lookup):
+        object.__setattr__(self, "get_by_id", lookup)
+
+
 def build_recording_context():
     from rag.svr.task_executor_refactor.recording_context import NullRecordingContext, recording_context_manager
     return recording_context_manager(NullRecordingContext())
@@ -269,7 +278,7 @@ def load_chunk_service(request, capture, metadata, progress):
         if tenant_id != request["scope"]["tenant_id"]:
             raise SideEffectDenied("tenant_scope")
         return True, tenant_row
-    tenant_model_service.TenantService = SimpleNamespace(get_by_id=tenant_lookup)
+    tenant_model_service.TenantService = TenantLookup(tenant_lookup)
     from rag.svr.task_executor_refactor import chunk_builder, chunk_service, recording_context, task_context
     for module in (chunk_builder, chunk_service, recording_context, task_context):
         if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR / "rag/svr/task_executor_refactor"):
