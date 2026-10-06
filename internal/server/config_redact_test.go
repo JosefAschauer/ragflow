@@ -49,8 +49,8 @@ api_key: {value: k-nested, list: [x, ""], n: 7, on: true}
 oauth: {token_url: "https://idp.example.com/token", authorization_url: "https://idp.example.com/authorize", disable_password_login: true, client_id: cid, max_tokens: 512}
 es:
   host: "https://user:pw@es:9200"
-  hosts: ["https://u:p2@a:9200", "http://plain:9200", "https://u:p#4@a:9200", "https://TOKEN9@a:9200", "https://:pw8@a", "https://u:/p9@a/x", "https://u:p@ss@host", "http://a:9200,http://u:p@b:9200"]
-dsn: {go: "user:pw5@tcp(db:3306)/x", bare: "u:p6@db:5432", relative: "//u:p7@db/x", at: "u:p@ss@tcp(h)/db", nested: "u:pw@tcp(db)/x?cb=https://h", mixed: "https://plain:9200 u:pw@tcp(db:3306)/x"}
+  hosts: ["https://u:p2@a:9200", "http://plain:9200", "https://u:p#4@a:9200", "https://TOKEN9@a:9200", "https://:pw8@a", "https://u:/p9@a/x", "https://u:p@ss@host", "http://a:9200,http://u:p@b:9200", "https://h/path?api_key=abc@tail", "https://h/c?sig=a@b&x=1", "https://u:pre/x://tail:more@host"]
+dsn: {go: "user:pw5@tcp(db:3306)/x", bare: "u:p6@db:5432", relative: "//u:p7@db/x", at: "u:p@ss@tcp(h)/db", nested: "u:pw@tcp(db)/x?cb=https://h", mixed: "https://plain:9200 u:pw@tcp(db:3306)/x", query: "u:pw@tcp(h)/x?password=a@b"}
 blob: {sas: "https://acct.blob.core.windows.net/c?sv=1&sig=abc%2Bdef&sp=r&access_token=zz", bad: "https://h/c?sig=x%ZZ;sp=r", s3: "https://s3/x?X-Amz-Signature=abc&api%5Fkey=k1&key=g1&a=b", azure: "DefaultEndpointsProtocol=https;AccountName=n;AccountKey=ak=="}
 plain: {url: "https://host.example.com:9200/path?a=b"}
 fork_sidecar:
@@ -84,10 +84,10 @@ nodes:
 		},
 		"es": map[string]interface{}{
 			"host":  "https://user:<redacted>@es:9200",
-			"hosts": []interface{}{"https://u:<redacted>@a:9200", "http://plain:9200", "https://u:<redacted>@a:9200", "https://<redacted>@a:9200", "https://:<redacted>@a", "https://u:<redacted>@a/x", "https://u:<redacted>@host", "http://a:9200,http://u:<redacted>@b:9200"},
+			"hosts": []interface{}{"https://u:<redacted>@a:9200", "http://plain:9200", "https://u:<redacted>@a:9200", "https://<redacted>@a:9200", "https://:<redacted>@a", "https://u:<redacted>@a/x", "https://u:<redacted>@host", "http://a:9200,http://u:<redacted>@b:9200", "https://h/path?api_key=<redacted>", "https://h/c?sig=<redacted>&x=1", "https://u:<redacted>@host"},
 		},
 		"dsn": map[string]interface{}{"go": "user:<redacted>@tcp(db:3306)/x", "bare": "u:<redacted>@db:5432", "relative": "//u:<redacted>@db/x",
-			"at": "u:<redacted>@tcp(h)/db", "nested": "u:<redacted>@tcp(db)/x?cb=https://h", "mixed": "https://plain:9200 u:<redacted>@tcp(db:3306)/x"},
+			"at": "u:<redacted>@tcp(h)/db", "nested": "u:<redacted>@tcp(db)/x?cb=https://h", "mixed": "https://plain:9200 u:<redacted>@tcp(db:3306)/x", "query": "u:<redacted>@tcp(h)/x?password=<redacted>"},
 		"blob": map[string]interface{}{"sas": "https://acct.blob.core.windows.net/c?sv=1&sig=<redacted>&sp=r&access_token=<redacted>", "bad": "https://h/c?sig=<redacted>;sp=r",
 			"s3": "https://s3/x?X-Amz-Signature=<redacted>&api%5Fkey=<redacted>&key=<redacted>&a=b", "azure": "DefaultEndpointsProtocol=https;AccountName=n;AccountKey=<redacted>"},
 		"plain": map[string]interface{}{"url": "https://host.example.com:9200/path?a=b"},

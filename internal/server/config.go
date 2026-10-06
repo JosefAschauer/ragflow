@@ -291,9 +291,10 @@ var (
 	// keyQualifiers make a trailing "key" or "keyid" a secret (api_key, http_app_key,
 	// access_key_id) while plain keys such as primary_key stay visible.
 	keyQualifiers = []string{"api", "access", "private", "app", "secret", "ssh", "account"}
-	// schemeStart marks where each URL begins; a string is split there so every URL
+	// schemeStart marks where each URL begins (at the start or after whitespace, ',',
+	// '=', ';' or '('; never inside a password); a string is split there so every URL
 	// is redacted on its own (host lists, a URL inside a DSN's query).
-	schemeStart = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://`)
+	schemeStart = regexp.MustCompile(`(?:^|[\s,=;(])([A-Za-z][A-Za-z0-9+.-]*://)`)
 	// bareUserinfo finds "user:password@" without a scheme (u:p@tcp(h)/db, //u:p@h);
 	// the password runs to the token's last '@', since it may contain '@' itself.
 	bareUserinfo = regexp.MustCompile(`(^//|^|[\s=,;(])([^\s:/@]*):[^\s]*@`)
@@ -390,12 +391,24 @@ func redactString(v string, secret bool) string {
 	return redactCredentials(v)
 }
 
-// redactCredentials hides userinfo passwords (or a lone userinfo token) and
-// secret-named query values (signatures, tokens, keys) in a non-secret string,
-// leaving the rest visible.
+// redactCredentials hides secret-named query values (signatures, tokens, keys) and
+// userinfo passwords (or a lone userinfo token) in a non-secret string, leaving the
+// rest visible. The query pass runs first, so an '@' inside a query value cannot
+// pass for the end of userinfo. A password with unencoded whitespace is not
+// recognised: it cannot be told apart from separate words.
 func redactCredentials(s string) string {
+	s = queryPattern.ReplaceAllStringFunc(s, func(param string) string {
+		m := queryPattern.FindStringSubmatch(param)
+		if m[3] == "" || !isSecretQueryName(m[2]) {
+			return param
+		}
+		return m[1] + m[2] + "=" + redactedValue
+	})
 	var out strings.Builder
-	starts := schemeStart.FindAllStringIndex(s, -1)
+	var starts [][]int
+	for _, m := range schemeStart.FindAllStringSubmatchIndex(s, -1) {
+		starts = append(starts, m[2:4])
+	}
 	out.WriteString(redactBareUserinfo(s[:firstStart(starts, len(s))]))
 	for i, loc := range starts {
 		end := len(s)
@@ -404,13 +417,7 @@ func redactCredentials(s string) string {
 		}
 		out.WriteString(redactURLUserinfo(s[loc[0]:end], loc[1]-loc[0]))
 	}
-	return queryPattern.ReplaceAllStringFunc(out.String(), func(param string) string {
-		m := queryPattern.FindStringSubmatch(param)
-		if m[3] == "" || !isSecretQueryName(m[2]) {
-			return param
-		}
-		return m[1] + m[2] + "=" + redactedValue
-	})
+	return out.String()
 }
 
 func firstStart(starts [][]int, fallback int) int {

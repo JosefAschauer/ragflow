@@ -95,7 +95,10 @@ finalizer path the gateway cannot admit):
     single-threaded inference did not help. Open candidate: unseeded `KMeans` column assignment.
   - Round 3 (`review_d6_followups_r3.md`): 10 findings; the redaction keeps whole passwords
     containing '@', runs the DSN rule beside URLs, decodes query names, and redacts every scalar
-    under a secret key (20 mutations caught). The variance documentation was corrected.
+    under a secret key. The variance documentation was corrected.
+  - Round 4 (`review_d6_followups_r4.md`, redaction only): the query pass now runs first and URL
+    schemes match only at a boundary (22 mutations caught). A password with unencoded whitespace
+    is not recognised; documented, not fixed.
   - Open items: the DeepDOC variance source, and the production index revision.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
