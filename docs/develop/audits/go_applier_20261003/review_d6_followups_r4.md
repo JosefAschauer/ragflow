@@ -45,7 +45,7 @@ Verdict: SHIP WITH FIXES. Fix #1, which leaks a credential suffix and needs only
 | # | Fix |
 |---|---|
 | 1 | The query pass runs before the userinfo passes (the fix this review checked in its harness). The three inputs are pinned. |
-| 2 | `schemeStart` matches only at the start or after whitespace, ',', '=', ';' or '('. The input is pinned. This anchor was not re-reviewed. |
+| 2 | `schemeStart` matches only at the start or after whitespace, ',', '=', ';' or '('. The input is pinned. Not re-reviewed; this review's clean inputs were re-run on the anchored code without a panic or a leak: `//u:p@h x://a`, `a://b c://@`, `https://u:pw@h1, u2:pw2@h2`, `""`, `https://`, `x://@`, `https://u:p@`, `ü://u:p@h` (handled by the bare rule) and `redis://:pw@h:6379/0?password=x`. |
 | 3 | Documented in `redactCredentials`: a password with unencoded whitespace is not recognised, because it cannot be told apart from separate words. Not fixed. |
 
 22 mutations, each fails `TestRedactSettings`; the restored code passes
