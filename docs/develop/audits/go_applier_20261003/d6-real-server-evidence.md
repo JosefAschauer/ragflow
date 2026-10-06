@@ -7,7 +7,8 @@
   in).
 - Base: d0afa85fc. The server binary is the D5 build; the sidecar is bind-mounted live.
 - Every scenario went through the real API and NATS, using the audit driver `d6_lab.py`.
-- Per-scenario evidence (driver logs and `d6_audit.sh` outputs) is in `d6_evidence/`. It holds no
+- Per-scenario evidence (driver logs and `d6_audit.sh` outputs) is in `d6_evidence/`, and the
+  scenario scripts are in `d6_evidence/scripts/`. It holds no
   document text: book text stays in the session scratchpad.
 - Production was touched only by the operator-approved read-only Qdrant reads (scroll and count,
   no vectors).
@@ -20,10 +21,10 @@
 | 2 | Oracles O1/O2 (DeepDOC and Docling each) | **INCOMPLETE** (parity) / self-consistency below | Comparison tables below. No lab defect is shown; differences without a witness stay UNRESOLVED. |
 | 3 | Cancel mid-range | PASS | STOPPED, purged by the sweep within 60 s (ledger, inventory, points all 0). Counts are consistent, the lease is free and NATS shows nothing pending. |
 | 4 | Failure in range ordinal 1 | PASS | Ordinal 0 complete and ordinal 1 at progress 0 when the forwarder stopped. The run failed with `fork profile: range 108-120: index: … runtime_failure:gaierror:socket`, the sweep purged it, and the forwarder was restarted. |
-| 5 | Rerun with delete (`/documents/ingest`, `delete: true`) | PASS | New generation: ledger id `6858d55a…` replaced `487346ea…`, with a new ingestion task and pipeline log. Chunk ids are identical, counts consistent, and the inventory key equals the one MinIO object (rewritten by the new run). The script's own "FAIL" line came from its MinIO check: `awk` is absent in the MinIO image, so it counted 0. The check was redone by hand. |
+| 5 | Rerun with delete (`/documents/ingest`, `delete: true`) | PASS | First run on `s1` (1 chunk): new ledger id `6858d55a…` replaced `487346ea…`. That run's script FAIL came from its MinIO check, which ran `awk` inside the MinIO image where it is absent. The check moved to the host and the scenario re-ran on `o2-docling` (25 chunks, 3 ranges). The chunk-content hash multiset is identical, no old ledger id remains, counts are 25/25/25, and the 25 inventory keys equal the 25 MinIO keys. |
 | 6 | Delete | PASS | Nothing remains: rows, ledger, inventory, points, metadata and lease. The knowledge-base counters equal the sums over the remaining documents. |
 | 7a | Crash after the count apply, before `completeTask` | PASS (unit, 8f251ed23) | `TestForkRedeliveryAfterCountsDoesNotDoubleCount`: counts equal one application over a non-zero baseline. Dropping the knowledge-base subtraction gives B+2N. |
-| 7b | `docker kill` of the ingestor during the run | PASS | The ingestor was killed after ordinal 0 completed and brought back with `compose up -d`. COMPLETED 955 s after the kill, consistent with the lease TTL plus redelivery backoff. Counts 39/39/39 with 39 points, 3 completed ledger rows, NATS ack-pending 0. |
+| 7b | `docker kill` of the ingestor during the run | PASS | The ingestor was killed after ordinal 0 completed and brought back with `compose up -d`. The task log shows the redelivered run re-indexing range 97–108 (two "indexed 15 chunks" lines), then ranges 109–120 and 121–132 once. COMPLETED 955 s after the kill, consistent with the lease TTL plus redelivery backoff. Counts 39/39/39 with 39 points, 3 completed ledger rows, NATS ack-pending 0. |
 | 8 | Unported stage (`raptor.do_raptor`) | PASS | FAILED with "stage not admitted: raptor". Nothing written; lease free. |
 
 ## Defects found by D6
@@ -44,7 +45,7 @@
    - the vendor origin test compared a host path and inherited another test's project base.
    Both fixed in d0afa85fc.
 4. **Scenario script check (S5).** `awk` is absent in the MinIO image, so the script counted 0
-   MinIO objects. Corrected by hand above.
+   MinIO objects. The check moved to the host and the scenario was re-run on a 25-chunk document.
 
 ## Self-consistency oracle (does the lab store exactly what the sidecar produced?)
 
@@ -81,9 +82,9 @@ It is inferred from points. The comparison uses `d6_compare.py`, keyed by (first
 Inferences:
 - **Layout:** DeepDOC is the better match for both oracles. The `.docling_tmp` folder of the O1
   source was not evidence of Docling.
-- **`title_tks`:** differs on every O2 point. The production name carries the folder prefix
-  `history_/`, and the lab's upload of that name stores another `docnm_kwd`. Config difference,
-  witness: the name.
+- **`title_tks`:** differs on every O2 point. Config difference, witness: the stored names.
+  Production `docnm_kwd` is `history_/The Conquest Of Civilization -- … .pdf`; the lab's upload
+  of that name stored `The Conquest Of Civilization -- … .pdf`, without the folder prefix.
 - **No item has a fork-drift witness.** The production revision is unknown. The drift inventory
   (`d6_evidence/drift-inventory.md`) lists 252 and 124 candidate commits after the two index
   dates, among them direct chunk-boundary changes (`9b05e5c67` merge_paragraphs, `d4ceeee4e`,
