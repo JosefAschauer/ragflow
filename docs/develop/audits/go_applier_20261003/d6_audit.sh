@@ -5,7 +5,7 @@
 # no secrets. Usage: d6_audit.sh <doc_id> <lab driver wrapper>
 set -euo pipefail
 DOC=$1 PY=$2
-sql() { docker exec ragflow-go-stack-mysql-go-1 sh -c 'MYSQL_PWD="$(cat /run/secrets/mysql-password)" mysql -ugolab ragflow_go -N -e "$0"' "$1"; }
+sql() { docker exec ragflow-go-stack-mysql-go-1 sh -c 'MYSQL_PWD="$(cat /run/secrets/mysql-password)" mysql --default-character-set=utf8mb4 -ugolab ragflow_go -N -e "$0"' "$1"; }
 KB=$(sql "SELECT kb_id FROM document WHERE id='$DOC'")
 [ -z "$KB" ] && KB=$(sql "SELECT kb_id FROM pipeline_operation_log WHERE document_id='$DOC' LIMIT 1")
 TENANT=$(sql "SELECT tenant_id FROM knowledgebase WHERE id='$KB'")
@@ -45,9 +45,10 @@ echo "-- minio objects of the inventory (key size sha256); the lab stores logica
 for key in $(sql "SELECT CONCAT(bucket,'/',object_key) FROM fork_object_inventory WHERE doc_id='$DOC' ORDER BY object_key"); do
   docker exec ragflow-go-stack-minio-go-1 sh -c 'export HOME=/tmp MC_CONFIG_DIR=/tmp/.mc$$; mc alias set lab http://127.0.0.1:9000 "$(cat /run/secrets/minio-user)" "$(cat /run/secrets/minio-password)" >/dev/null 2>&1 && printf "%s %s %s\n" "$0" "$(mc cat lab/ragflow-go/$0 | wc -c)" "$(mc cat lab/ragflow-go/$0 | sha256sum | cut -c1-64)"; rm -rf $MC_CONFIG_DIR' "$key"
 done
-echo "-- minio bucket prefix ragflow-go/$KB/ (every object: INVENTORIED for this document, INVENTORIED-OTHER for another document of the dataset, SOURCE for a .pdf, else UNACCOUNTED; key size sha256)"
+echo "-- minio bucket prefix ragflow-go/$KB/ (every object: INVENTORIED for this document, INVENTORIED-OTHER for another document of the dataset, SOURCE for a document's stored source, else UNACCOUNTED; key size sha256)"
 INVENTORY=$(sql "SELECT CONCAT(bucket,'/',object_key) FROM fork_object_inventory WHERE doc_id='$DOC'")
 DATASET_INVENTORY=$(sql "SELECT CONCAT(bucket,'/',object_key) FROM fork_object_inventory WHERE kb_id='$KB'")
+SOURCES=$(sql "SELECT CONCAT(kb_id,'/',location) FROM document WHERE kb_id='$KB'")
 mc_in_minio() { docker exec ragflow-go-stack-minio-go-1 sh -c 'export HOME=/tmp MC_CONFIG_DIR=/tmp/.mc$$; mc alias set lab http://127.0.0.1:9000 "$(cat /run/secrets/minio-user)" "$(cat /run/secrets/minio-password)" >/dev/null 2>&1 && '"$1"'; rc=$?; rm -rf $MC_CONFIG_DIR; exit $rc' "${@:2}"; }
 LISTING=$(mc_in_minio 'mc ls --recursive --json "lab/ragflow-go/$0/"' "$KB")
 KEYS=$(printf '%s\n' "$LISTING" | python3 -c '
@@ -64,7 +65,7 @@ while IFS= read -r key; do
   sha=$(mc_in_minio 'mc cat "lab/ragflow-go/$0" | sha256sum | cut -c1-64' "$KB/$key")
   if printf '%s\n' "$INVENTORY" | grep -Fxq -- "$KB/$key"; then mark=INVENTORIED
   elif printf '%s\n' "$DATASET_INVENTORY" | grep -Fxq -- "$KB/$key"; then mark=INVENTORIED-OTHER
-  elif [[ "$key" == *.pdf ]]; then mark=SOURCE
+  elif printf '%s\n' "$SOURCES" | grep -Fxq -- "$KB/$key"; then mark=SOURCE
   else mark=UNACCOUNTED; UNACCOUNTED=$((UNACCOUNTED + 1)); fi
   LISTED=$((LISTED + 1))
   echo "$mark $KB/$key $size $sha"

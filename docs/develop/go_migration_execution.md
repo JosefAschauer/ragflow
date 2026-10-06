@@ -77,14 +77,19 @@ finalizer path the gateway cannot admit):
   - The production-oracle parity verdict is INCOMPLETE. No lab defect is shown, but differences
     stay UNRESOLVED: the production revision is unknown, DeepDOC varies run to run, and stages are
     refused.
-  - Self-consistency: both Docling oracles are SELF-CONSISTENT. Both DeepDOC rows are UNRESOLVED:
-    DeepDOC varies run to run, so the variance cannot be separated from an applier defect.
-  - Defects found and fixed: the sidecar's DeepDOC figure lookup (d0afa85fc, L19), and two
-    pre-existing sidecar test failures.
-  - Open items: silent page loss in O1 Docling (pages 6–38). The cause is the sidecar's
-    `RLIMIT_AS`, plus the fork's unchecked Docling `PARTIAL_SUCCESS`; the fix is in progress and
-    blocking. the source of the DeepDOC variance, and the production index revision. The startup
-    config log leaked passwords (fixed in ffdb0ca75).
+  - Self-consistency: O1 and O2 Docling are SELF-CONSISTENT on full-coverage runs (44 chunks over
+    38 pages; 58 chunks over three ranges). Both DeepDOC rows are UNRESOLVED: DeepDOC varies run
+    to run, so the variance cannot be separated from an applier defect.
+  - Defects found and fixed: the sidecar's DeepDOC figure lookup (d0afa85fc, L19); two
+    pre-existing sidecar test failures; silent Docling page loss (d1c9fd00f, L22): the sidecar's
+    `RLIMIT_AS` truncated Docling, and the fork never checks `PARTIAL_SUCCESS`. The earlier
+    Docling rows came from those partial conversions. The startup config log leaked passwords
+    (ffdb0ca75).
+  - gpt-6.1-sol review of those commits (`review_d6_followups.md`): SHIP WITH FIXES, 12 findings,
+    all fixed. Redaction: credentials in URL values, subtrees under secret keys, `KEY=VALUE`
+    lists, key matching by segment. Sidecar: `oom_score_adj` 1000, every non-SUCCESS status
+    pinned. D6 tools: unaccounted bucket objects and JSON type changes now fail the self-check.
+  - Open items: the source of the DeepDOC variance, and the production index revision.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,

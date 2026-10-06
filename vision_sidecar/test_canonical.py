@@ -566,11 +566,15 @@ DocumentConverter.convert = stub
 bootstrap.load_chunk_service(request, c.Closed(), c.Closed(), lambda *args, **kwargs: None)
 assert DocumentConverter.convert is not stub
 converter = object.__new__(DocumentConverter)
-try:
-    DocumentConverter.convert(converter, "x")
-    raise SystemExit("partial conversion accepted")
-except c.SideEffectDenied as denied:
-    assert str(denied) == "docling_partial", denied
+for status in ConversionStatus:
+    if status is ConversionStatus.SUCCESS:
+        continue
+    state["status"] = status
+    try:
+        DocumentConverter.convert(converter, "x")
+        raise SystemExit(f"{status} conversion accepted")
+    except c.SideEffectDenied as denied:
+        assert str(denied) == "docling_partial", denied
 state["status"] = ConversionStatus.SUCCESS
 assert DocumentConverter.convert(converter, "x").status is ConversionStatus.SUCCESS
 state["status"] = None
@@ -587,13 +591,14 @@ except ValueError as error:
 
 class ResourceLimitTests(unittest.TestCase):
     @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
-    def test_isolate_sets_no_address_space_limit(self):
+    def test_isolate_sets_no_address_space_limit_and_is_the_first_oom_victim(self):
         script = """
 import resource, sys
 sys.path.insert(0, sys.argv[1])
 import canonical_bootstrap as bootstrap
 bootstrap.isolate()
 assert resource.getrlimit(resource.RLIMIT_AS) == (resource.RLIM_INFINITY, resource.RLIM_INFINITY)
+assert open("/proc/self/oom_score_adj").read().strip() == "1000"
 """
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
                                  capture_output=True, timeout=300)

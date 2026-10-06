@@ -151,7 +151,9 @@ def isolate(mode="canonical"):
     # cancellation; no success survives a deadline. There is no address-space
     # limit: the container cgroup bounds memory, and RLIMIT_AS truncates native
     # code that reserves virtual memory (Docling's preprocess then fails with
-    # bad_alloc and returns a partial page set).
+    # bad_alloc and returns a partial page set). The cgroup is shared with the Go
+    # ingestor and the other jobs' sidecars, so this process is the first OOM victim.
+    Path("/proc/self/oom_score_adj").write_text("1000")
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     wall = BUDGETS[mode]
     cpu = wall * (os.cpu_count() or 1)

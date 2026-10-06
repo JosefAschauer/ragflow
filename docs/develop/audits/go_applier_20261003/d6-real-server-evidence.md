@@ -54,15 +54,18 @@
 Recordings by `TestManualRecordTheIndexedRun` used the indexed run's exact scope, read from lab
 SQL. They ran twice each, in the ingestor's image and mounts, without network. `d6_selfcheck.py`
 compared them with the lab's Qdrant points and MinIO objects in both directions. Every recorded
-field except the creation times must be present and equal in the lab. The only fields the lab
-adds are `available_int` and `text_lexical_generation_kwd`. The determinism
+field except the creation times must be present and equal in the lab, in value and JSON type. The
+only fields the lab adds are `available_int` and `text_lexical_generation_kwd`. The dataset's
+bucket listing (`d6_audit.sh`) must account for every object: inventoried, or a document's stored
+source; otherwise the self-check fails. Every inventory row in the lab (258) uses its dataset's
+bucket, so that listing covers every bucket the inventory uses. The determinism
 limit is `create_time` and `create_timestamp_flt`, plus, for DeepDOC, run-to-run variance (below).
 
 | Run | Result |
 |---|---|
 | s1 (Docling) | SELF-CONSISTENT: ids, every recorded field, and object keys and bytes are equal. |
-| O1 Docling | SELF-CONSISTENT: 6 chunks; 7 objects with equal bytes. |
-| O2 Docling | SELF-CONSISTENT: 25 chunks; 25 objects with equal bytes. |
+| O1 Docling | SELF-CONSISTENT after d1c9fd00f: 44 chunks over pages 1–38; 45 objects with equal bytes (`d6_evidence/o1-docling-fixed.md`). The earlier 6-chunk run was a partial conversion (below). |
+| O2 Docling | SELF-CONSISTENT after d1c9fd00f: 58 chunks over three ranges; 58 objects with equal bytes (`d6_evidence/o2-docling-fixed.md`). The earlier 25-chunk run was also partial. |
 | O1 DeepDOC | **UNRESOLVED.** The two recordings of identical input differ, so the determinism limit cannot be separated from the applier. 28 of 49 chunks are stable across both recordings; all 28 are in the lab with every recorded field equal. Of the lab's other 21 chunks, 20 equal a variant from one recording exactly and 1 (page 7) equals neither. 3 of the 31 id-common chunks differ in `source_blocks_json`. 31 of 49 objects are stable, and all 31 are stored identically. |
 | O2 DeepDOC | **UNRESOLVED**, for the same reason. 37 of 39 chunks are stable; 33 of them are in the lab with every field equal. Stable chunk `5b84827b…` differs only in `source_blocks_json` (block ids shifted by 5, text equal), and 3 stable ids are missing from the lab. Of the lab's 5 chunks outside the stable set, 1 equals a recorded variant. Every unmatched lab chunk differs from a recorded chunk by 1–5 inserted characters (content ratio 0.9988–0.9998); only content-derived fields differ, plus, for one chunk, the page span. 34 of 37 stable objects are stored identically. |
 
@@ -70,7 +73,9 @@ DeepDOC canonical output varies from run to run, even on identical input in the 
 text (1–5 characters), in chunk ids and in `source_blocks_json`. With two recordings this cannot be
 separated from an applier defect, so both DeepDOC rows stay UNRESOLVED. The pattern points to
 variance rather than an applier defect (an applier cannot insert characters), but that is an
-inference, not a witness. The tool output is in `d6_evidence/d6-tools-rerun.md`. The same
+inference, not a witness. The tool output is in `d6_evidence/d6-tools-rerun.md`, and the edit
+counts against the nearest recorded chunk (`d6_variance.py`) are in
+`d6_evidence/deepdoc-variance.md`. The same
 variance limits every exact DeepDOC comparison, the production one included.
 **Open item:** find the source, likely threaded ONNX inference (the sidecar sets OMP and OpenBLAS
 to 2 threads).
@@ -82,14 +87,19 @@ It is inferred from points. The comparison uses `d6_compare.py`, keyed by (first
 
 | Oracle | Lab layout | In scope prod/lab | Matched keys | Whole-scope text similarity |
 |---|---|---|---|---|
-| O1 Dividing the Sky (2026-03-09, TOC on, no vision) | Docling | 29 / 3 | 3 | 0.179 |
+| O1 Dividing the Sky (2026-03-09, TOC on, no vision) | Docling | 29 / 30 | 23 | 0.958 |
 | O1 | DeepDOC | 29 / 25 | 17 | 0.867 |
-| O2 Conquest pp. 97–132 (2026-07-31, vision on) | Docling | 26 / 19 | 12 | 0.555 |
+| O2 Conquest pp. 97–132 (2026-07-31, vision on) | Docling | 26 / 38 | 24 | 0.842 |
 | O2 | DeepDOC | 26 / 25 | 21 | 0.963 |
 
+The Docling rows are from the full-coverage runs after d1c9fd00f. Before it, they read 29 / 3,
+3, 0.179 (O1) and 26 / 19, 12, 0.555 (O2), from partial conversions.
+
 Inferences:
-- **Layout:** DeepDOC is the better match for both oracles. The `.docling_tmp` folder of the O1
-  source was not evidence of Docling.
+- **Layout:** O1 matches Docling better: 0.958 against DeepDOC's 0.867, and `content_with_weight`
+  is equal on 6 of 23 matched keys, where DeepDOC matches none. O2 matches DeepDOC better: 0.963
+  against 0.842. The earlier inference that DeepDOC matched both came from the partial Docling
+  runs.
 - **`title_tks`:** differs on every O2 point. Config difference, witness: the stored names.
   Production `docnm_kwd` is `history_/The Conquest Of Civilization -- … .pdf`; the lab's upload
   of that name stored `The Conquest Of Civilization -- … .pdf`, without the folder prefix.
@@ -98,8 +108,8 @@ Inferences:
   dates, among them direct chunk-boundary changes (`9b05e5c67` merge_paragraphs, `d4ceeee4e`,
   `776b9371f`, `deb3d0c20`). Per the plan (N4), candidates are not witnesses, so these
   differences are UNRESOLVED.
-- **O1 Docling covers only pages 1–5 (6 chunks, 1,385 tokens; DeepDOC yields 49 chunks).** The
-  recordings reproduce this, so the sidecar itself returns it: not an applier defect. 33 of 38
+- **Before d1c9fd00f, O1 Docling covered only pages 1–5 (6 chunks, 1,385 tokens).** The
+  recordings reproduced this, so the sidecar itself returned it: not an applier defect. 33 of 38
   pages were lost silently and the run still reached COMPLETED.
   - Root cause: the sidecar's `RLIMIT_AS` (16 GiB, `canonical_bootstrap.isolate`). Docling's
     native preprocess fails with `std::bad_alloc`, and Docling returns `PARTIAL_SUCCESS` holding
@@ -111,22 +121,27 @@ Inferences:
     partial; address-space limits truncate native code that reserves virtual memory.
   - The 12-page Docling runs were lossy too: the first range returned PARTIAL_SUCCESS with
     `bad_alloc`, and the 23-chunk run against 44 unconstrained was never full coverage.
-  - The O1 Docling parity row (0.179) follows from this loss and is not independent evidence.
+  - The pre-fix O1 Docling parity row (0.179) followed from this loss.
   - Also a fork defect: production has no address-space limit, but ignoring the Docling status
     silently truncates under any memory pressure. Added to the fork-defects list; not fixed in
     `vendor/`.
-  - **Fix in progress:** the limit is removed and a boundary guard turns a non-SUCCESS
-    conversion into a failed range (`docling_partial`).
+  - **Fixed in d1c9fd00f (L22):** the limit is removed, and a boundary guard turns a non-SUCCESS
+    conversion into a failed range (`docling_partial`). The sidecar raises its own
+    `oom_score_adj` to 1000, so a runaway conversion is the first OOM victim in the shared
+    container cgroup, not the Go ingestor.
+  - Live proof: rerun-with-delete of O1 Docling COMPLETED with 44 chunks in one range over pages
+    1–38; O2 Docling COMPLETED with 58 chunks (22, 17 and 19 over its three ranges). Both are
+    SELF-CONSISTENT with the final tools (`d6_evidence/docling-fixed-final-check.md`).
 
 Parity verdict for both oracles: **INCOMPLETE**. No lab defect is shown, but differences remain
 UNRESOLVED (no production revision, DeepDOC variance, refused stages). This is not a parity pass.
+Scenario 1 (3 pages, Docling) was re-run after d1c9fd00f: COMPLETED through the guard with the
+same 1 chunk and 24 tokens, bucket fully accounted (`d6_evidence/s1-fixed-audit.txt`).
 
 ## Open items
 
-1. The silent Docling page loss: root cause found. The sidecar's `RLIMIT_AS` truncated Docling,
-   and the unchecked `PARTIAL_SUCCESS` let the partial document through. The fix (remove the
-   limit, guard the status) blocks the next gate until O1 Docling re-ingests SELF-CONSISTENT with
-   all pages.
+1. Closed: the silent Docling page loss. Fixed in d1c9fd00f; O1 and O2 Docling re-ingested with
+   full coverage and are SELF-CONSISTENT.
 2. DeepDOC run-to-run variance: find the source, then make the runs deterministic or document it.
    Until then, the DeepDOC self-consistency rows stay UNRESOLVED.
 3. The production revision of the March and July indexing, needed for any drift witness.

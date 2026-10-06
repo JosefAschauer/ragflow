@@ -10,7 +10,9 @@ text. Exit 0 only on SELF-CONSISTENT.
 
     python3 d6_selfcheck.py <record-1.json> <record-2.json> <lab points.json> <audit.txt>
 
-The audit file is d6_audit.sh's output; its object lines are "bucket/key size sha256".
+The audit file is d6_audit.sh's output; its inventory object lines are "bucket/key size
+sha256", and its bucket listing must end with "unaccounted 0". Values compare by JSON
+type as well as value, so True never equals 1 and 1 never equals 1.0.
 """
 import json
 import re
@@ -35,9 +37,20 @@ def strip(row):
     return {k: v for k, v in row.items() if k not in VOLATILE}
 
 
+def same(x, y):
+    """Equal in value and JSON type at every level (Python's == has True == 1 == 1.0)."""
+    if type(x) is not type(y):
+        return False
+    if isinstance(x, dict):
+        return x.keys() == y.keys() and all(same(x[k], y[k]) for k in x)
+    if isinstance(x, list):
+        return len(x) == len(y) and all(same(i, j) for i, j in zip(x, y))
+    return x == y
+
+
 def compare(rec, lab):
     """(recorded fields absent or unequal in the lab payload, lab-only fields)."""
-    differ = sorted(k for k in rec if k not in VOLATILE and (k not in lab or rec[k] != lab[k]))
+    differ = sorted(k for k in rec if k not in VOLATILE and (k not in lab or not same(rec[k], lab[k])))
     return differ, sorted(k for k in lab if k not in rec and k not in VOLATILE)
 
 
@@ -55,7 +68,7 @@ def main():
     objs1, objs2 = objects(first), objects(second)
 
     drift = sorted({k for i in set(a) & set(b) for k in set(a[i]) | set(b[i])
-                    if k not in VOLATILE and (k not in a[i] or k not in b[i] or a[i][k] != b[i][k])})
+                    if k not in VOLATILE and (k not in a[i] or k not in b[i] or not same(a[i][k], b[i][k]))})
     recordings_differ = set(a) != set(b) or bool(drift) or objs1 != objs2
     print(f"recordings: {len(a)} and {len(b)} chunks; same ids {set(a) == set(b)}; "
           f"non-volatile fields that differ {drift}; objects {len(objs1)} and {len(objs2)}, equal {objs1 == objs2}")
@@ -85,8 +98,12 @@ def main():
           f"bytes equal {recorded == stored}")
     if recorded != stored:
         lab_failures.append("stored objects differ from the sidecar's objects")
+    listing = re.search(r"^listed (\d+) object\(s\); unaccounted (\d+)$", audit, re.MULTILINE)
+    print(f"bucket listing: {listing.group(0) if listing else 'absent'}")
+    if not listing or listing.group(2) != "0":
+        lab_failures.append("the bucket holds unaccounted objects, or the audit has no bucket listing")
 
-    stable = sorted(i for i in set(a) & set(b) if strip(a[i]) == strip(b[i]))
+    stable = sorted(i for i in set(a) & set(b) if same(strip(a[i]), strip(b[i])))
     stable_equal, stable_bad = 0, {}
     stable_missing = []
     for cid in stable:
