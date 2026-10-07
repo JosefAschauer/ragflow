@@ -155,3 +155,15 @@ Also needed: a chat-model resolver analogous to `VisionModelResolver` (`Tenant.l
 - `toc_extraction` strings: stored as boolean; `pc.get("toc_extraction", False)` truthiness is the fork's own expression (`"false"` string would be truthy in both).
 - Only parser `naive` builds TOC; the lab admits `naive`/`general` PDFs (`general` is not matched by `parser_id.lower() == "naive"`, so a `general` document with `toc_extraction` plans one task but builds no TOC chunk in the fork; the sidecar currently refuses it either way). Verify before admitting `general`.
 - Fork latent issues seen (report only): the TOC chunk carries the last chunk's `img_id`/positions/vector; `ids` range bound `min(next_idx+1, len(docs))` double-assigns the boundary chunk; an entry with unparsable `chunk_id` is kept without `ids`; `split_chunks` can append an empty first batch when the first chunk alone exceeds the budget (harmless, skipped).
+
+## Corrections (gate_t_plan_v2.md, review_gate_t_plan_v1.md)
+- §1.3 / line 39: `gen_toc_from_text` catches every batch exception (`generator.py:1954-1967`):
+  a failed batch is dropped; all failing gives no TOC chunk and a successful task. Only the
+  level-assignment call (`:2037`) fails the task.
+- §1.4 / line 49: the TOC row is a copy of the last row after a stable (page, top) sort, vectors
+  included; `content_with_weight` is not a text-lexical source, so its `text_lexical` equals the
+  copied row's.
+- §1.6 / lines 63-64: the status toggle sets `available_int` on every non-compiled row, so disable
+  then enable leaves the TOC row at 1 (fork defect F-T-1).
+- §1.1: `toc_extraction` maximises the page size but the fork still queues one task per `pages`
+  entry, each with its own TOC chunk; the TOC predicate is `parser_id.lower() == "naive"`.
