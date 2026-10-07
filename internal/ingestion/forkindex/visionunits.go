@@ -22,21 +22,30 @@ type visionChunk struct {
 
 // visionUnitSet is the admission superset of the fork's vision unit ids of one
 // range, by kind: page units (id -> 1-based page), region units (id -> the
-// canonical chunk id) and structural units.
+// canonical chunk id) and structural units (id -> chunk, block and page).
 type visionUnitSet struct {
 	pages      map[string]int
 	regions    map[string]string
-	structural map[string]struct{}
+	structural map[string]structuralUnit
+}
+
+// structuralUnit is what a structural unit id was derived from; the fork
+// writes exactly this chunk, block and page into the point.
+type structuralUnit struct {
+	chunkID string
+	blockID string
+	page    int
 }
 
 // classifyVisionUnits is the admission superset of the fork's vision unit
 // ids for the 1-based page interval (fromPage, toPage]: a page unit per page,
 // a region unit per chunk and a structural unit per (chunk, parsed block,
-// page of one of the block's positions). It ports task_executor.py
+// page of one of the block's positions inside the range: the fork builds
+// units only for rendered pages). It ports task_executor.py
 // (_parse_chunk_source_blocks, the structural/region/page id expressions)
 // without _is_visual_block, crop success or native-prose page skipping.
 func classifyVisionUnits(docID string, fromPage, toPage int, chunks []visionChunk) visionUnitSet {
-	set := visionUnitSet{pages: map[string]int{}, regions: map[string]string{}, structural: map[string]struct{}{}}
+	set := visionUnitSet{pages: map[string]int{}, regions: map[string]string{}, structural: map[string]structuralUnit{}}
 	for page := fromPage + 1; page <= toPage; page++ {
 		set.pages[visionUnitHash("vision::"+docID+"::"+strconv.Itoa(page))] = page
 	}
@@ -47,7 +56,12 @@ func classifyVisionUnits(docID string, fromPage, toPage int, chunks []visionChun
 		set.regions[visionUnitHash("vision::"+docID+"::region::"+chunk.ID)] = chunk.ID
 		for _, block := range parseChunkSourceBlocks(chunk.SourceBlocks) {
 			for _, page := range block.pages {
-				set.structural[visionUnitHash("vision::"+docID+"::block::"+chunk.ID+"::"+block.id+"::"+page)] = struct{}{}
+				n, ok := new(big.Int).SetString(page, 10)
+				if !ok || n.Cmp(big.NewInt(int64(fromPage))) <= 0 || n.Cmp(big.NewInt(int64(toPage))) > 0 {
+					continue
+				}
+				set.structural[visionUnitHash("vision::"+docID+"::block::"+chunk.ID+"::"+block.id+"::"+page)] =
+					structuralUnit{chunkID: chunk.ID, blockID: block.id, page: int(n.Int64())}
 			}
 		}
 	}

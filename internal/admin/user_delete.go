@@ -354,6 +354,12 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 	}
 	for _, dataset := range data.datasets {
 		if dataset.TenantID != data.ownedTenantID {
+			// A fork-profile dataset the user created in another tenant loses its
+			// vision collection and legacy points as well (L27); the profile rows
+			// are removed later, so the profile gate still passes here.
+			if err := forkrun.DropDatasetVision(ctx, docEngine, dataset.TenantID, dataset.ID); err != nil {
+				return fmt.Errorf("remove dataset vision %s: %w", dataset.ID, err)
+			}
 			indexName := servicepkg.IndexName(dataset.TenantID)
 			exists, err := docEngine.ChunkStoreExists(ctx, indexName, dataset.ID)
 			if err != nil {

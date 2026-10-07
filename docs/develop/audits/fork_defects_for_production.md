@@ -78,3 +78,22 @@ conversation and are not repeated here.
 - **Lab boundary:** recorded deviation of parity, not fixed in the lab: the lab mirrors the fork.
   The lab's status toggle (slice 4b, `SetVisionDocAvailability`) rewrites the vision points'
   `available_int` in both directions, so the window lasts until the next toggle, as in the fork.
+
+## F-V-2 — A failed vision availability update leaves stale points and the retry is a no-op (2026-10-07)
+
+- **Where:** `api/apps/restful_apis/document_api.py` (batch status, ~2184-2222) and
+  `api/apps/services/document_api_service.py` (single document, ~196-210); `DocumentService.update_vision_doc_availability`
+  (`document_service.py:122-150`).
+- **Effect:** `update_vision_doc_availability` catches every exception and returns `False`; the single path
+  ignores the return value, and the batch path only catches exceptions the function never raises. The SQL status
+  and the text `available_int` have already changed. A retry of the same request meets the equal-status early return
+  (`current_status == status`, ~2184-2186) and reports success, so the vision points keep the old `available_int`
+  until a toggle in the other direction. A disabled document stays retrievable through vision (or an enabled one
+  stays hidden) with no error shown.
+- **Lab evidence:** `internal/service/document/document_vision_status_test.go`
+  (`TestDocumentStatusToggleReportsVisionFailure`, `TestDocumentStatusToggleRetryAfterVisionRecovery`,
+  `TestUpdateDocumentStatusOnly`).
+- **Fix in the fork:** treat a `False` return as a failure, revert the status and the text availability (as the
+  text-store failure branch does) or reconcile the vision points on equal-status requests.
+- **Lab boundary:** the lab reports the failure and reverts the status and the written availability, so the retry
+  re-applies every store; this is a deliberate deviation from the fork (rebase prompt L27).

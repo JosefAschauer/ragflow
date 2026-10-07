@@ -58,6 +58,8 @@ def expected(doc_id, from_page, to_page, chunks):
             for pos in block.get("positions") or []:
                 pages[int(pos[0])].append(pos)
             for page_num in pages:
+                if not from_page < page_num <= to_page:
+                    continue  # the fork builds units only for rendered pages (page_image_map.get(page_num) is None -> continue)
                 ids.add(h(f"vision::{doc_id}::block::{chunk_id}::{block.get('id')}::{page_num}"))
     return sorted(ids)
 

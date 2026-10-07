@@ -93,13 +93,17 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, userID,
 				hasError = true
 				continue
 			}
-		}
-		// Vision points follow the text availability (document_api.py:2209-2217);
-		// like the fork, a failure is reported and the status stays changed.
-		if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, kb.TenantID, doc.KbID, docID, statusInt); err != nil {
-			result[docID] = map[string]string{"error": "Vision availability update failed: " + err.Error()}
-			hasError = true
-			continue
+			// Vision points follow the text availability, inside the same
+			// chunk_num guard as the fork (document_api.py:2192-2222). Unlike the
+			// fork, a failure restores the status and the availability written so
+			// far, so the retry is not answered by the equal-status early return
+			// while the vision points keep the old availability (fork defect F-V-2).
+			if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, kb.TenantID, doc.KbID, docID, statusInt); err != nil {
+				s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, docID, previousStatus, true)
+				result[docID] = map[string]string{"error": "Vision availability update failed: " + err.Error()}
+				hasError = true
+				continue
+			}
 		}
 		// A status transition changes document availability, not its parsed
 		// content. The status event handles dataset-level retraction/re-enable;
@@ -113,6 +117,35 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, userID,
 		return result, common.CodeServerError, fmt.Errorf("partial failure")
 	}
 	return result, common.CodeSuccess, nil
+}
+
+// revertStatusToggle undoes a status toggle whose vision update failed: the SQL
+// status returns to its previous value and, best effort, the text and vision
+// availability written before the failure return to the previous availability.
+// The retry then re-applies every store instead of meeting the equal-status
+// early return.
+func (s *DocumentService) revertStatusToggle(ctx context.Context, tenantID, datasetID, documentID string, previousStatus interface{}, storesWritten bool) {
+	if err := s.documentDAO.UpdateByID(ctx, dao.DB, documentID, map[string]interface{}{"status": previousStatus}); err != nil {
+		common.Warn("document status toggle: failed to restore the status",
+			zap.String("document_id", documentID), zap.Error(err))
+	}
+	if !storesWritten || s.docEngine == nil {
+		return
+	}
+	previous := 1
+	if text, ok := previousStatus.(string); ok {
+		if n, convErr := strconv.Atoi(text); convErr == nil {
+			previous = n
+		}
+	}
+	if err := s.updateDocumentChunkAvailability(ctx, tenantID, datasetID, documentID, previous); err != nil {
+		common.Warn("document status toggle: failed to restore the text availability",
+			zap.String("document_id", documentID), zap.Error(err))
+	}
+	if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, tenantID, datasetID, documentID, previous); err != nil {
+		common.Warn("document status toggle: failed to restore the vision availability",
+			zap.String("document_id", documentID), zap.Error(err))
+	}
 }
 
 func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, datasetID, documentID string, req *UpdateDatasetDocumentRequest, present map[string]bool) (*UpdateDatasetDocumentResponse, common.ErrorCode, error) {

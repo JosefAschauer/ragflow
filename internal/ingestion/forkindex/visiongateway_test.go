@@ -41,8 +41,8 @@ type visionHarness struct {
 func visionAttempt(quantization string) Attempt {
 	return Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []Chunk{
-			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1"},
-			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1]]}]`)},
+			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
+			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
 		},
 		Objects:          [][2]string{{"kb1", "canon1"}},
 		ObjectKeys:       [][2]string{{"kb1", "canon1"}},
@@ -110,6 +110,10 @@ func unitHashes(doc string) (page1, page2, region1, structural2 string) {
 	return visionUnitHash("vision::" + doc + "::1"), visionUnitHash("vision::" + doc + "::2"),
 		visionUnitHash("vision::" + doc + "::region::c1"), visionUnitHash("vision::" + doc + "::block::c2::b1::2")
 }
+
+// structuralOutOfRange is the unit id of c2's block b1 on page 7, outside
+// the attempt's (0, 3] range.
+func structuralOutOfRange() string { return visionUnitHash("vision::doc1::block::c2::b1::7") }
 
 func (h *visionHarness) putImage(t *testing.T, key string) {
 	t.Helper()
@@ -460,54 +464,73 @@ func TestVisionUpsertChecks(t *testing.T) {
 		unit   string
 		mutate mod
 	}{
-		"unit outside the range":                {foreignPage, func(p map[string]any) { payloadOf(p)["id"] = foreignPage; p["id"] = visionStorageID(foreignPage) }},
-		"storage id of another unit":            {page1, func(p map[string]any) { p["id"] = visionStorageID(page2) }},
-		"payload id of another unit":            {page1, func(p map[string]any) { payloadOf(p)["id"] = page2 }},
-		"payload id missing":                    {page1, func(p map[string]any) { delete(payloadOf(p), "id") }},
-		"payload id empty":                      {page1, func(p map[string]any) { payloadOf(p)["id"] = "" }},
-		"chunk id as point":                     {page1, func(p map[string]any) { p["id"] = visionStorageID("c1"); payloadOf(p)["id"] = "c1" }},
-		"foreign dataset":                       {page1, func(p map[string]any) { payloadOf(p)["kb_id"] = "kb2" }},
-		"foreign document":                      {page1, func(p map[string]any) { payloadOf(p)["doc_id"] = "doc2" }},
-		"available 0":                           {page1, func(p map[string]any) { payloadOf(p)["available_int"] = 0 }},
-		"available missing":                     {page1, func(p map[string]any) { delete(payloadOf(p), "available_int") }},
-		"page below range":                      {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{0} }},
-		"page above range":                      {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{4} }},
-		"page of another unit":                  {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{2} }},
-		"two pages":                             {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{1, 2} }},
-		"page not a list":                       {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = 1 }},
-		"page is a string":                      {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{"1"} }},
-		"region page above range":               {region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{9} }},
-		"region page zero":                      {region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{0} }},
-		"region page past the range":            {region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{4} }},
-		"structural page past range":            {structural2, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{4} }},
-		"source chunk foreign":                  {page1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c1", "zz"} }},
-		"source chunks not a list":              {page1, func(p map[string]any) { payloadOf(p)[visionSourceField] = "c1" }},
-		"source chunk number":                   {page1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{1} }},
-		"page scope region":                     {page1, func(p map[string]any) { payloadOf(p)[visionScopeField] = "region" }},
-		"structural scope page":                 {structural2, func(p map[string]any) { payloadOf(p)[visionScopeField] = "page" }},
-		"region scope page":                     {region1, func(p map[string]any) { payloadOf(p)[visionScopeField] = "page" }},
-		"scope missing":                         {page1, func(p map[string]any) { delete(payloadOf(p), visionScopeField) }},
-		"foreign vector name":                   {page1, func(p map[string]any) { p["vector"].(map[string]any)["dense"] = []any{0.1} }},
-		"text lexical vector":                   {page1, func(p map[string]any) { p["vector"].(map[string]any)["text_lexical"] = map[string]any{} }},
-		"missing late vector":                   {page1, func(p map[string]any) { delete(p["vector"].(map[string]any), "vision_late") }},
-		"missing dense vector":                  {page1, func(p map[string]any) { delete(p["vector"].(map[string]any), "vision_dense") }},
-		"vector not an object":                  {page1, func(p map[string]any) { p["vector"] = []any{0.1} }},
-		"page image of another unit":            {page1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-" + page2 }},
-		"page image of another kb":              {page1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb2-" + page1 }},
-		"page image arbitrary":                  {page1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-canon1" }},
-		"page display image":                    {page1, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb1-canon1" }},
-		"structural image arbitrary":            {structural2, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-canon1" }},
-		"structural without image":              {structural2, func(p map[string]any) { delete(payloadOf(p), "img_id") }},
-		"structural display image":              {structural2, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb1-disp1" }},
-		"region image of the chunk's neighbour": {region1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-" + region1 }},
-		"region image empty":                    {region1, func(p map[string]any) { payloadOf(p)["img_id"] = "" }},
-		"region image missing":                  {region1, func(p map[string]any) { delete(payloadOf(p), "img_id") }},
-		"region display image":                  {region1, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb1-other" }},
-		"region source other chunk":             {region1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c2"} }},
-		"region two sources":                    {region1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c1", "c2"} }},
-		"region chunk id field":                 {region1, func(p map[string]any) { payloadOf(p)[visionRegionField] = "c2" }},
-		"point extra key":                       {page1, func(p map[string]any) { p["shard_key"] = "x" }},
-		"point without payload":                 {page1, func(p map[string]any) { delete(p, "payload") }},
+		"unit outside the range":                   {foreignPage, func(p map[string]any) { payloadOf(p)["id"] = foreignPage; p["id"] = visionStorageID(foreignPage) }},
+		"storage id of another unit":               {page1, func(p map[string]any) { p["id"] = visionStorageID(page2) }},
+		"payload id of another unit":               {page1, func(p map[string]any) { payloadOf(p)["id"] = page2 }},
+		"payload id missing":                       {page1, func(p map[string]any) { delete(payloadOf(p), "id") }},
+		"payload id empty":                         {page1, func(p map[string]any) { payloadOf(p)["id"] = "" }},
+		"chunk id as point":                        {page1, func(p map[string]any) { p["id"] = visionStorageID("c1"); payloadOf(p)["id"] = "c1" }},
+		"foreign dataset":                          {page1, func(p map[string]any) { payloadOf(p)["kb_id"] = "kb2" }},
+		"foreign document":                         {page1, func(p map[string]any) { payloadOf(p)["doc_id"] = "doc2" }},
+		"available 0":                              {page1, func(p map[string]any) { payloadOf(p)["available_int"] = 0 }},
+		"available missing":                        {page1, func(p map[string]any) { delete(payloadOf(p), "available_int") }},
+		"page below range":                         {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{0} }},
+		"page above range":                         {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{4} }},
+		"page of another unit":                     {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{2} }},
+		"two pages":                                {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{1, 2} }},
+		"page not a list":                          {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = 1 }},
+		"page is a string":                         {page1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{"1"} }},
+		"region page above range":                  {region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{9} }},
+		"region page zero":                         {region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{0} }},
+		"region page past the range":               {region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{4} }},
+		"structural page past range":               {structural2, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{4} }},
+		"source chunk foreign":                     {page1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c1", "zz"} }},
+		"source chunks not a list":                 {page1, func(p map[string]any) { payloadOf(p)[visionSourceField] = "c1" }},
+		"source chunk number":                      {page1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{1} }},
+		"page scope region":                        {page1, func(p map[string]any) { payloadOf(p)[visionScopeField] = "region" }},
+		"structural scope page":                    {structural2, func(p map[string]any) { payloadOf(p)[visionScopeField] = "page" }},
+		"region scope page":                        {region1, func(p map[string]any) { payloadOf(p)[visionScopeField] = "page" }},
+		"scope missing":                            {page1, func(p map[string]any) { delete(payloadOf(p), visionScopeField) }},
+		"foreign vector name":                      {page1, func(p map[string]any) { p["vector"].(map[string]any)["dense"] = []any{0.1} }},
+		"text lexical vector":                      {page1, func(p map[string]any) { p["vector"].(map[string]any)["text_lexical"] = map[string]any{} }},
+		"missing late vector":                      {page1, func(p map[string]any) { delete(p["vector"].(map[string]any), "vision_late") }},
+		"missing dense vector":                     {page1, func(p map[string]any) { delete(p["vector"].(map[string]any), "vision_dense") }},
+		"vector not an object":                     {page1, func(p map[string]any) { p["vector"] = []any{0.1} }},
+		"page image of another unit":               {page1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-" + page2 }},
+		"page image of another kb":                 {page1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb2-" + page1 }},
+		"page image arbitrary":                     {page1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-canon1" }},
+		"page display image":                       {page1, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb1-canon1" }},
+		"structural image arbitrary":               {structural2, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-canon1" }},
+		"structural without image":                 {structural2, func(p map[string]any) { delete(payloadOf(p), "img_id") }},
+		"structural display image":                 {structural2, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb1-disp1" }},
+		"region image of the chunk's neighbour":    {region1, func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-" + region1 }},
+		"region image empty":                       {region1, func(p map[string]any) { payloadOf(p)["img_id"] = "" }},
+		"region image missing":                     {region1, func(p map[string]any) { delete(payloadOf(p), "img_id") }},
+		"region display image":                     {region1, func(p map[string]any) { payloadOf(p)["display_img_id"] = "kb1-other" }},
+		"region source other chunk":                {region1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c2"} }},
+		"region two sources":                       {region1, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c1", "c2"} }},
+		"region chunk id field":                    {region1, func(p map[string]any) { payloadOf(p)[visionRegionField] = "c2" }},
+		"structural page forged":                   {structural2, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{1} }},
+		"structural page in range but not its own": {structural2, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{3} }},
+		"structural foreign chunk":                 {structural2, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c1"} }},
+		"structural two chunks":                    {structural2, func(p map[string]any) { payloadOf(p)[visionSourceField] = []any{"c2", "c1"} }},
+		"structural no chunk":                      {structural2, func(p map[string]any) { delete(payloadOf(p), visionSourceField) }},
+		"structural region chunk id other block":   {structural2, func(p map[string]any) { payloadOf(p)[visionRegionField] = "c2::b2::2" }},
+		"structural region chunk id other page":    {structural2, func(p map[string]any) { payloadOf(p)[visionRegionField] = "c2::b1::1" }},
+		"structural region chunk id bare chunk":    {structural2, func(p map[string]any) { payloadOf(p)[visionRegionField] = "c2" }},
+		"structural region chunk id missing":       {structural2, func(p map[string]any) { delete(payloadOf(p), visionRegionField) }},
+		"structural out of range page": {structuralOutOfRange(), func(p map[string]any) {
+			payloadOf(p)["page_num_int"] = []any{7}
+			payloadOf(p)[visionRegionField] = "c2::b1::7"
+		}},
+		"structural out of range forged in range": {structuralOutOfRange(), func(p map[string]any) {
+			payloadOf(p)["page_num_int"] = []any{1}
+			payloadOf(p)[visionSourceField] = []any{"c1"}
+			payloadOf(p)[visionRegionField] = "c2::b1::7"
+		}},
+		"region page of another chunk's page": {region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{2} }},
+		"point extra key":                     {page1, func(p map[string]any) { p["shard_key"] = "x" }},
+		"point without payload":               {page1, func(p map[string]any) { delete(p, "payload") }},
 	}
 	for name, c := range bad {
 		t.Run("refuses "+name, func(t *testing.T) {
@@ -541,10 +564,10 @@ func TestVisionUpsertChecks(t *testing.T) {
 			t.Fatal("region unit without a canonical image admitted")
 		}
 	})
-	t.Run("region and structural units on the last page of the range", func(t *testing.T) {
+	t.Run("region unit on the last page of the range but not its chunk's page", func(t *testing.T) {
 		last := visionPoint(region1, func(p map[string]any) { payloadOf(p)["page_num_int"] = []any{3} })
-		if code, body := h.request(t, http.MethodPut, visionPoints, upsertBody(t, last)); code != 200 {
-			t.Fatalf("region unit on page 3 refused: %d %s", code, body)
+		if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, last)); code/100 == 2 {
+			t.Fatal("region unit on a page other than its chunk's admitted")
 		}
 	})
 	t.Run("admits an optional global vector and a page without a rendered image", func(t *testing.T) {
@@ -655,6 +678,9 @@ func TestVisionObjectPut(t *testing.T) {
 	var reply map[string]string
 	if err := json.Unmarshal([]byte(body), &reply); err != nil || reply["bucket"] != "kb1" || reply["key"] != page1 || len(reply) != 2 {
 		t.Fatalf("reply = %s", body)
+	}
+	if put("bucket=kb1&key="+structuralOutOfRange(), jpegBytes) == 200 {
+		t.Fatal("structural unit of a page outside the range put")
 	}
 	if put("bucket=kb1&key="+structural2, jpegBytes) != 200 {
 		t.Fatal("structural unit put refused")
@@ -878,7 +904,7 @@ func TestVisionCompensateReportsFailures(t *testing.T) {
 
 func TestVisionUnitsAreWhatGoComputed(t *testing.T) {
 	h := newVisionHarness(t, visionAttempt("none"))
-	chunks := []visionChunk{{ID: "c1"}, {ID: "c2", SourceBlocks: []byte(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1]]}]`)}}
+	chunks := []visionChunk{{ID: "c1"}, {ID: "c2", SourceBlocks: []byte(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)}}
 	want := expectedVisionUnits("doc1", 0, 3, chunks)
 	got := h.gateway.VisionUnits()
 	if len(got) != 6 {
@@ -937,6 +963,24 @@ func TestChunkFromRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Chunk{ID: "c1", AvailableInt: "0", Compiled: true, SourceBlocks: json.RawMessage(`"[{\"id\":1}]"`), ImgID: "kb-a", DisplayImgID: "kb-b"}
+	for raw, page := range map[string]int{
+		`{"id":"c","page_num_int":[4,5]}`:                                4,
+		`{"id":"c","page_num_int":4}`:                                    4,
+		`{"id":"c","page_num_int":["6"]}`:                                6,
+		`{"id":"c","page_num_int":[null,3]}`:                             3,
+		`{"id":"c","page_num_int":null,"position_int":[[8,0,1,0,1]]}`:    8,
+		`{"id":"c","position_int":[[9],[2,0,1,0,1]]}`:                    9,
+		`{"id":"c","page_num_int":[],"position_int":[[3],[2,0,1,0,1]]}`:  2,
+		`{"id":"c","page_num_int":[],"position_int":[[3,0,1]]}`:          0,
+		`{"id":"c","page_num_int":["x"],"position_int":[[3,0,1,0,1]]}`:   0,
+		`{"id":"c","page_num_int":{"a":1},"position_int":[[3,0,1,0,1]]}`: 3,
+		`{"id":"c"}`: 0,
+	} {
+		chunk, err := ChunkFromRow(json.RawMessage(raw))
+		if err != nil || chunk.RegionPage != page {
+			t.Fatalf("%s: region page %d (%v), want %d", raw, chunk.RegionPage, err, page)
+		}
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("chunk = %+v", got)
 	}

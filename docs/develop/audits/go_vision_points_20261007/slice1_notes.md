@@ -1,7 +1,7 @@
 # Gate V slice 1 — vision unit ids (progress log, 2026-10-07)
 
 Files: `internal/ingestion/forkindex/visionunits.go`, `visionunits_test.go`,
-`testdata/vision_unit_ids.json` (30 cases, 173 ids), `gen_unit_ids.py` (this directory).
+`testdata/vision_unit_ids.json` (30 cases, 159 ids; structural pages filtered to the range, review fix 1), `gen_unit_ids.py` (this directory).
 
 ## Port
 - `expectedVisionUnits(docID, fromPage, toPage, []visionChunk)`: page ids for pages fromPage+1..toPage,
@@ -22,7 +22,7 @@ vendor sources. Run in the lab image (vendor tree there is byte-identical to the
 `docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 --tmpfs /tmp
 --mount type=bind,src=<dir>,dst=/gen,readonly --mount type=bind,src=<outdir>,dst=/out
 --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B /gen/gen_unit_ids.py /out/out.json`
-Output: `30 cases 173 ids`.
+Output: `30 cases 159 ids`.
 
 ## Test run
 `bash build.sh --test ./internal/ingestion/forkindex/...` cannot run on this host: it stops at

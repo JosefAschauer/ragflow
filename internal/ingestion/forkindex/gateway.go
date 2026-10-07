@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -78,6 +80,10 @@ type Chunk struct {
 	// vision unit reuses exactly these.
 	ImgID        string `json:"img_id,omitempty"`
 	DisplayImgID string `json:"display_img_id,omitempty"`
+	// RegionPage is the page the fork gives the chunk's region unit (its first
+	// page_num_int entry, else its first position's page), or 0 when the row
+	// yields none.
+	RegionPage int `json:"region_page,omitempty"`
 }
 
 // Attempt is the trusted scope of one index attempt, built by the coordinator.
@@ -683,5 +689,71 @@ func ChunkFromRow(raw json.RawMessage) (Chunk, error) {
 			}
 		}
 	}
+	chunk.RegionPage = regionPage(row["page_num_int"], row["position_int"])
 	return chunk, nil
+}
+
+// regionPage ports _chunk_pages and the page choice of _load_region_vision_units
+// (pages[0] if pages else positions[0][0]) for one row; 0 when the fork would
+// raise or find no page.
+func regionPage(pageNum, positionInt json.RawMessage) int {
+	var pages []*big.Int
+	value, _ := pyJSONLoads(string(pageNum))
+	switch v := value.(type) {
+	case []any:
+		for _, item := range v {
+			if item == nil {
+				continue
+			}
+			n, ok := pyInt(item)
+			if !ok {
+				return 0
+			}
+			pages = append(pages, n)
+		}
+	case nil:
+		positions, _ := pyJSONLoads(string(positionInt))
+		list, _ := positions.([]any)
+		for _, pos := range list {
+			if first, ok := pos.([]any); ok && len(first) > 0 {
+				if n, ok := pyInt(first[0]); ok {
+					pages = append(pages, n)
+				}
+			}
+		}
+	default:
+		if n, ok := pyInt(v); ok {
+			pages = append(pages, n)
+		}
+	}
+	if len(pages) == 0 {
+		list, _ := pyJSONLoads(string(positionInt))
+		positions, _ := list.([]any)
+		for _, pos := range positions {
+			first, ok := pos.([]any)
+			if !ok || len(first) < 5 {
+				continue
+			}
+			var n0 *big.Int
+			valid := true
+			for i := 0; i < 5; i++ {
+				n, ok := pyInt(first[i])
+				if !ok {
+					valid = false
+					break
+				}
+				if i == 0 {
+					n0 = n
+				}
+			}
+			if valid {
+				pages = append(pages, n0)
+				break
+			}
+		}
+	}
+	if len(pages) == 0 || !pages[0].IsInt64() || pages[0].Int64() < 0 || pages[0].Int64() > math.MaxInt32 {
+		return 0
+	}
+	return int(pages[0].Int64())
 }

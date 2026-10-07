@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -451,8 +452,8 @@ type qdrantVisionDeletionEngine struct {
 func (e *qdrantVisionDeletionEngine) VisionStore() *qdrant.Client { return e.client }
 
 // TestDeleteUserDropsOwnedDatasetVision pins L27 for admin user deletion: an
-// owned fork-profile dataset's vision collection is dropped; the shared legacy
-// collection is not.
+// owned or other-tenant fork-profile dataset's vision collection is dropped and
+// its legacy points are deleted by kb_id; the shared legacy collection is not.
 func TestDeleteUserDropsOwnedDatasetVision(t *testing.T) {
 	db := setupUserDeletionDB(t)
 	for _, q := range [][]interface{}{
@@ -461,19 +462,38 @@ func TestDeleteUserDropsOwnedDatasetVision(t *testing.T) {
 		{"INSERT INTO user_tenant (id, user_id, tenant_id, role, invited_by) VALUES (?, ?, ?, ?, ?)", "owner", "user-1", "user-1", "owner", "user-1"},
 		{"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id) VALUES (?, ?, ?, ?, ?, ?, ?)", "own-kb", "user-1", "Own", "embd", "me", "user-1", "general"},
 		{"INSERT INTO fork_dataset_profile (kb_id, profile) VALUES (?, ?)", "own-kb", entity.ForkProfileV1},
+		{"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id) VALUES (?, ?, ?, ?, ?, ?, ?)", "team-kb", "team", "Team", "embd", "team", "user-1", "general"},
+		{"INSERT INTO fork_dataset_profile (kb_id, profile) VALUES (?, ?)", "team-kb", entity.ForkProfileV1},
 	} {
 		if err := db.Exec(q[0].(string), q[1:]...).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	var calls []string
+	legacyDeletes := map[string]string{} // legacy collection -> request body
+	legacyPoints := map[string]bool{"ragflow_user-1_vision": true, "ragflow_team_vision": true}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/exists"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"exists": true}})
 		case strings.HasSuffix(r.URL.Path, "/points/scroll"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"points": []any{}, "next_page_offset": nil}})
+			points := []any{}
+			for legacy, present := range legacyPoints {
+				if present && strings.Contains(r.URL.Path, "/"+legacy+"/") {
+					points = append(points, map[string]any{"id": "legacy-" + legacy, "payload": map[string]any{}})
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"points": points, "next_page_offset": nil}})
+		case strings.HasSuffix(r.URL.Path, "/points/delete"):
+			body, _ := io.ReadAll(r.Body)
+			for legacy := range legacyPoints {
+				if strings.Contains(r.URL.Path, "/"+legacy+"/") {
+					legacyDeletes[legacy] = string(body)
+					legacyPoints[legacy] = false
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": true})
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": true})
 		}
@@ -489,11 +509,21 @@ func TestDeleteUserDropsOwnedDatasetVision(t *testing.T) {
 	if _, err := service.DeleteUser(t.Context(), "user@example.com"); err != nil {
 		t.Fatalf("DeleteUser: %v", err)
 	}
-	if !slices.Contains(calls, "DELETE /collections/ragflow_user-1_own-kb_vision") {
-		t.Fatalf("calls = %v; want the owned dataset's vision collection dropped", calls)
+	for _, dropped := range []string{"DELETE /collections/ragflow_user-1_own-kb_vision", "DELETE /collections/ragflow_team_team-kb_vision"} {
+		if !slices.Contains(calls, dropped) {
+			t.Fatalf("calls = %v; want %s", calls, dropped)
+		}
 	}
-	if slices.Contains(calls, "DELETE /collections/ragflow_user-1_vision") {
-		t.Fatalf("the shared legacy collection must never be dropped: %v", calls)
+	for _, shared := range []string{"DELETE /collections/ragflow_user-1_vision", "DELETE /collections/ragflow_team_vision"} {
+		if slices.Contains(calls, shared) {
+			t.Fatalf("the shared legacy collection must never be dropped: %v", calls)
+		}
+	}
+	for legacy, kb := range map[string]string{"ragflow_user-1_vision": "own-kb", "ragflow_team_vision": "team-kb"} {
+		body := legacyDeletes[legacy]
+		if !strings.Contains(body, `"key":"kb_id"`) || !strings.Contains(body, kb) || !strings.Contains(body, "legacy-"+legacy) {
+			t.Fatalf("legacy delete on %s = %q; want the %s filter and the scrolled point", legacy, body, kb)
+		}
 	}
 }
 

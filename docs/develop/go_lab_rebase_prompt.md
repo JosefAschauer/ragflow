@@ -755,11 +755,18 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   `ragflow_<tenant>_<kb>_vision` (never the legacy `ragflow_<tenant>_vision`), the create body the
   fork's own qdrant_client sends for the dataset's quantization, the sparse patch, upserts of at
   most four points whose ids are unit ids Go computed for the range (`VisionUnits`: pages,
-  regions, structural blocks, ports of the fork's id functions), and objects keyed by those unit
+  regions, structural blocks, ports of the fork's id functions; a structural unit exists only for
+  a page in `(FromPage, ToPage]`, as the fork builds units for rendered pages only), and objects keyed by those unit
   ids (`/objects/put`, JPEG) or by the range's canonical `ObjectKeys` (`/objects/get`, read-only).
   The attempt carries `FromPage`/`ToPage` as the fork's task does; the plan's ranges are already
   clamped to the PDF's pages by `queue_tasks`, and the runner refuses a vision range longer than
   `forkindex.MaxVisionRangePages` before any work.
+- Unit binding. A page unit's `page_num_int` is its page. A structural unit is bound to the
+  chunk, block and page its id was derived from: `page_num_int == [page]`,
+  `source_chunk_ids_kwd == [chunk]` and `vision_region_chunk_id_kwd == chunk::block::page` (the
+  fork's values, `task_executor.py` ~824). A region unit's `page_num_int` is its chunk's own
+  first page (`Chunk.RegionPage`, from `_chunk_pages` / `_region_position_int`), with the chunk's
+  own `img_id`/`display_img_id`.
 - Journal. Every vision write is journalled by (collection, storage id) and every put object by
   key before it is forwarded; `Compensate` deletes journalled points from both collections and
   the objects the attempt put (not the canonical objects). A put inventories the object
@@ -798,7 +805,11 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   `TestVisionLeaseOrderIsRunVisionTenant`, `TestVisionRuntimeExcludesTwoTenants`,
   `TestLostVisionLeaseStopsTheRange`, `TestIndexRefusesWhatItCannotRunSafely`,
   `TestVisionSettingsGate`, `TestNewGatewayWiresTheVisionRoutes`, `TestVisionAttemptRoutes`,
-  `TestForkProfileVisionSettingsRecord`, `TestForkProfileMigrationAddsTheVisionSettingsColumn`.
+  `TestForkProfileVisionSettingsRecord`, `TestForkProfileMigrationAddsTheVisionSettingsColumn`;
+  unit binding: `TestVisionUpsertChecks` (structural and region page/chunk/region-id refusals),
+  `TestVisionObjectPut` (out-of-range structural key), `TestClassifyVisionUnitsFiltersStructuralPagesToTheRange`,
+  `TestExpectedVisionUnitsMatchForkFixture` (fixture filters structural pages to the range),
+  `TestChunkFromRow` (`RegionPage`).
 - Recorded deviations: the lab refuses a settings change the fork accepts silently
   (`qdrant_conn.py:1032-1071`); a vision range waits for the lease while holding the run lease
   (up to `VisionWait`), and several waiters can starve one another (the lock is unfair), failing
@@ -817,12 +828,16 @@ stays and the purge retries. Dataset delete and admin user delete drop each fork
 own vision collection and delete its legacy points by `kb_id` (as the fork; legacy points without
 `kb_id` survive); the shared legacy collection is never dropped. The document status toggle
 writes `available_int` on the document's vision points (per-dataset and legacy, payload only,
-waited) after the text update. Vision never changes `chunk_num`/`token_num`.
+waited) after the text update, inside the fork's `chunk_num > 0` guard on the batch path and
+unconditionally on the single-document path. Vision never changes `chunk_num`/`token_num`. Admin
+user delete also drops the vision of fork-profile datasets the user created in other tenants.
 
-- Recorded deviation: the fork's `update_vision_doc_availability` swallows every error; the lab
-  reports it (batch path: per-document "Vision availability update failed", partial-failure code,
-  status not reverted; single path: returned), because a silent failure leaves points whose
-  availability disagrees with the document.
+- Recorded deviation (fork defect F-V-2): the fork's `update_vision_doc_availability` swallows
+  every error and its equal-status early return then answers the retry; the lab reports the error
+  (batch path: per-document "Vision availability update failed", partial-failure code; single path:
+  returned) and reverts the SQL status and the text and vision availability written so far
+  (`revertStatusToggle`), so the retry re-applies every store. No compile-status event is published
+  for a failed toggle, as on the text-failure branch.
 - Anchors: `internal/engine/qdrant/vision_lifecycle.go`; `internal/ingestion/forkrun/purge.go`
   (`EnginePurger`, `DropDatasetVision`, `SetVisionDocAvailability`); `internal/service/dataset/crud.go`
   (`deleteDataset`); `internal/admin/user_delete.go`; `internal/service/document/`
@@ -838,5 +853,7 @@ waited) after the text update. Vision never changes `chunk_num`/`token_num`.
   `TestPurgeDocumentVisionFailuresKeepTheLedger`, `TestPurgerTakesTheVisionStoreFromTheEngine`,
   `TestVisionAvailabilityAndDropGateOnForkProfileAndStore`, `TestVisionLifecycleNeverTouchesDocumentCounts`,
   `TestDocumentStatusToggleMirrorsToVisionPoints`, `TestDocumentStatusToggleSkipsVisionForPlainDatasets`,
-  `TestDocumentStatusToggleReportsVisionFailure`, `TestDeleteDatasetDropsVisionData`,
+  `TestDocumentStatusToggleReportsVisionFailure`, `TestDocumentStatusToggleRetryAfterVisionRecovery`,
+  `TestDocumentStatusToggleSkipsVisionForEmptyDocuments`, `TestUpdateDocumentStatusOnly`,
+  `TestDeleteDatasetDropsVisionData`,
   `TestDeleteDatasetWithoutForkProfileNeverReachesVision`, `TestDeleteUserDropsOwnedDatasetVision`.

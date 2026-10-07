@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"strconv"
 	"testing"
 )
 
@@ -64,5 +65,22 @@ func TestExpectedVisionUnitsMatchForkFixture(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Structural units exist only for pages inside (fromPage, toPage]: the fork
+// builds them from the rendered pages only, and each id records the chunk,
+// block and page it was derived from.
+func TestClassifyVisionUnitsFiltersStructuralPagesToTheRange(t *testing.T) {
+	chunks := []visionChunk{{ID: "c1", SourceBlocks: []byte(`[{"id":"b","positions":[[1,0,0,1,1],[2,0,0,1,1],[3,0,0,1,1],[0,0,0,1,1],[7,0,0,1,1]]}]`)}}
+	set := classifyVisionUnits("d", 1, 3, chunks)
+	if len(set.structural) != 2 {
+		t.Fatalf("structural = %v, want pages 2 and 3 only", set.structural)
+	}
+	for _, page := range []int{2, 3} {
+		id := visionUnitHash("vision::d::block::c1::b::" + strconv.Itoa(page))
+		if got := set.structural[id]; got != (structuralUnit{chunkID: "c1", blockID: "b", page: page}) {
+			t.Fatalf("page %d unit = %+v", page, got)
+		}
 	}
 }

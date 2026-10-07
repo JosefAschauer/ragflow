@@ -33,14 +33,19 @@ delete and document status toggle call sites. No 4a-owned file was edited.
 3. Toggle errors: the fork's `update_vision_doc_availability` catches every exception and returns a bool that its
    callers ignore, so a failure is only logged there. Go returns the error: the batch path reports
    "Vision availability update failed: ..." for that document (the fork's `document_api.py:2216-2222` shape), sets the
-   partial-failure code, and does not revert the status; `updateDocumentStatusOnly` returns the error. Stricter than
-   the fork, in line with "nothing reported done that is not".
-4. The toggle runs outside the `ChunkNum > 0` guard (as the fork), but only when the engine has a vision store.
+   partial-failure code; `updateDocumentStatusOnly` returns the error. Both revert the SQL status and the text
+   availability (best effort, also the vision availability) written so far (`revertStatusToggle`), so the retry is
+   not answered by the equal-status early return (review finding 2; the fork keeps the status changed and swallows the
+   error: F-V-2 in `fork_defects_for_production.md`). No compile-status event is published for a failed toggle. The
+   single path now also reverts on a text-store failure. Stricter than the fork, in line with "nothing reported done
+   that is not".
+4. Batch toggle: the vision call sits inside the `ChunkNum > 0` guard, as the fork's `document_api.py:2192-2222`. The
+   single-document path (`updateDocumentStatusOnly`) is unconditional, as `document_api_service.py:208`; both only
+   when the engine has a vision store.
 5. Images: vision page/crop objects live in the dataset bucket (map 3.4), which `deleteDataset` already removes.
    Not verified against a live bucket here; the unit tier covers the purge path only.
-6. Gap outside this slice's paths: `admin/user_delete.go` removes users' datasets without dropping their vision
-   collections. Its purger already covers vision points per document (store comes from the engine), but the
-   per-dataset collections remain. Report, not fixed.
+6. Admin user delete drops the per-dataset vision collection and legacy points of owned datasets and, since the
+   review fixes (finding 3), of fork-profile datasets the user created in other tenants (`dataset.TenantID`).
 7. `Guard`/`holdConfiguredGuard` unchanged. Chunk-level vision operations (inv 167/168) are out of scope.
 
 ## Accounting pin

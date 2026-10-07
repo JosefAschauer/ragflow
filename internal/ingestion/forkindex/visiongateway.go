@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -292,6 +293,11 @@ func (g *Gateway) checkVisionPoint(point map[string]any) error {
 	if payload[visionScopeField] != g.scopeOf(unit) {
 		return errors.New("vision point scope differs from its unit kind")
 	}
+	if structural, ok := g.units.structural[unit]; ok {
+		if err := checkStructuralUnit(payload, page, structural, sources); err != nil {
+			return err
+		}
+	}
 	if g.units.pages[unit] != 0 && g.units.pages[unit] != page {
 		return errors.New("vision page unit id does not match its page")
 	}
@@ -319,9 +325,27 @@ func (g *Gateway) visionPage(payload map[string]any) (int, error) {
 	return int(page64), nil
 }
 
+// checkStructuralUnit binds a structural unit to the chunk, block and page its
+// id was derived from, as the fork writes them (task_executor.py: page_num_int
+// [page_num], source chunk ids [chunk_id], region chunk id
+// chunk_id::block_id::page_num).
+func checkStructuralUnit(payload map[string]any, page int, unit structuralUnit, sources []string) error {
+	if page != unit.page {
+		return errors.New("vision structural unit page does not match its id")
+	}
+	if len(sources) != 1 || sources[0] != unit.chunkID {
+		return errors.New("vision structural unit must name its own chunk")
+	}
+	if payload[visionRegionField] != unit.chunkID+"::"+unit.blockID+"::"+strconv.Itoa(unit.page) {
+		return errors.New("vision structural unit region chunk id differs from its id")
+	}
+	return nil
+}
+
 // checkRegionUnit judges a region unit: it reuses the canonical chunk's image,
-// so img_id and display_img_id must be the chunk's own and no object is put.
-func (g *Gateway) checkRegionUnit(payload map[string]any, _ int, chunkID string, sources []string) error {
+// so img_id and display_img_id must be the chunk's own and no object is put,
+// and its page is the chunk's own first page.
+func (g *Gateway) checkRegionUnit(payload map[string]any, page int, chunkID string, sources []string) error {
 	if payload[visionScopeField] != visionScopeRegion {
 		return errors.New("vision region unit scope must be region")
 	}
@@ -329,6 +353,9 @@ func (g *Gateway) checkRegionUnit(payload map[string]any, _ int, chunkID string,
 		return errors.New("vision region unit must name its own chunk")
 	}
 	chunk := g.chunks[chunkID]
+	if chunk.RegionPage == 0 || page != chunk.RegionPage {
+		return errors.New("vision region unit page is not the chunk's own")
+	}
 	if chunk.ImgID == "" || payload["img_id"] != chunk.ImgID {
 		return errors.New("vision region unit image is not the chunk's own")
 	}

@@ -123,9 +123,27 @@ func TestDocumentStatusToggleSkipsVisionForPlainDatasets(t *testing.T) {
 	}
 }
 
-// TestDocumentStatusToggleReportsVisionFailure pins the fork's per-document
-// error (document_api.py:2216-2222): the failure is reported, the status stays
-// changed, and the text update had already happened.
+func documentStatus(t *testing.T) string {
+	t.Helper()
+	var doc entity.Document
+	if err := dao.DB.First(&doc, "id = ?", "doc-1").Error; err != nil || doc.Status == nil {
+		t.Fatalf("status %v err %v", doc.Status, err)
+	}
+	return *doc.Status
+}
+
+func lastTextAvailability(t *testing.T, engine *visionStatusEngine) any {
+	t.Helper()
+	if len(engine.updateValues) == 0 {
+		t.Fatal("no text availability update")
+	}
+	return engine.updateValues[len(engine.updateValues)-1]["available_int"]
+}
+
+// TestDocumentStatusToggleReportsVisionFailure pins that a vision failure is
+// reported per document and undone: the status and the text availability return
+// to their previous values (the fork keeps the status changed, F-V-2), and the
+// text update had happened before the vision update.
 func TestDocumentStatusToggleReportsVisionFailure(t *testing.T) {
 	seedVisionStatusDoc(t, true)
 	rec := &visionRecorder{fail: true}
@@ -140,11 +158,108 @@ func TestDocumentStatusToggleReportsVisionFailure(t *testing.T) {
 	if !strings.HasPrefix(entry["error"], "Vision availability update failed") {
 		t.Fatalf("result %v", result)
 	}
-	if len(engine.updateValues) != 1 {
-		t.Fatal("the text update must precede the vision update")
+	if len(engine.updateValues) != 2 || engine.updateValues[0]["available_int"] != 0 {
+		t.Fatalf("text updates %v, want the toggle to 0 then the restore", engine.updateValues)
 	}
+	if got := lastTextAvailability(t, engine); got != 1 {
+		t.Fatalf("text availability after the failure = %v, want the previous 1", got)
+	}
+	if got := documentStatus(t); got != "1" {
+		t.Fatalf("status %s, want 1 restored", got)
+	}
+}
+
+// TestDocumentStatusToggleRetryAfterVisionRecovery pins the repair path: the
+// retry of a failed toggle is not an equal-status no-op, so it writes the vision
+// points once the store is back.
+func TestDocumentStatusToggleRetryAfterVisionRecovery(t *testing.T) {
+	seedVisionStatusDoc(t, true)
+	rec := &visionRecorder{fail: true}
+	engine := newVisionStatusEngine(t, rec)
+	svc := testDocumentService(t)
+	svc.docEngine = engine
+	if _, _, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"}); err == nil {
+		t.Fatal("the failing toggle reported success")
+	}
+	rec.mu.Lock()
+	rec.fail = false
+	rec.mu.Unlock()
+	result, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"})
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("retry: code %v err %v result %v", code, err, result)
+	}
+	if len(rec.writes) != 2 {
+		t.Fatalf("retry wrote %d vision payloads, want 2", len(rec.writes))
+	}
+	if payload := rec.writes[1]["payload"].(map[string]any); payload["available_int"].(float64) != 0 {
+		t.Fatalf("vision payload %v, want available_int 0", payload)
+	}
+	if got := documentStatus(t); got != "0" {
+		t.Fatalf("status %s, want 0", got)
+	}
+}
+
+// TestDocumentStatusToggleSkipsVisionForEmptyDocuments pins the fork's batch
+// guard (document_api.py:2192): a document without chunks reaches neither store.
+func TestDocumentStatusToggleSkipsVisionForEmptyDocuments(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertTestKB(t, "kb-1", "tenant-1", 1, 0, 0)
+	insertTestDoc(t, "doc-1", "kb-1", 0, 0)
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	rec := &visionRecorder{fail: true}
+	svc := testDocumentService(t)
+	svc.docEngine = newVisionStatusEngine(t, rec)
+	if _, code, err := svc.BatchUpdateDocumentStatus(t.Context(), "tenant-1", "kb-1", "0", []string{"doc-1"}); err != nil || code != common.CodeSuccess {
+		t.Fatalf("code %v err %v: a document without chunks must not need the vision store", code, err)
+	}
+}
+
+// TestUpdateDocumentStatusOnly pins the single-document path: the vision points
+// follow the text availability unconditionally, a failure restores the status
+// and the text availability, and the retry after recovery succeeds.
+func TestUpdateDocumentStatusOnly(t *testing.T) {
+	seedVisionStatusDoc(t, true)
+	rec := &visionRecorder{fail: true}
+	engine := newVisionStatusEngine(t, rec)
+	svc := testDocumentService(t)
+	svc.docEngine = engine
 	var doc entity.Document
-	if err := dao.DB.First(&doc, "id = ?", "doc-1").Error; err != nil || doc.Status == nil || *doc.Status != "0" {
-		t.Fatalf("status %v err %v, want 0 kept", doc.Status, err)
+	if err := dao.DB.First(&doc, "id = ?", "doc-1").Error; err != nil {
+		t.Fatal(err)
+	}
+	var kb entity.Knowledgebase
+	if err := dao.DB.First(&kb, "id = ?", "kb-1").Error; err != nil {
+		t.Fatal(err)
+	}
+	err := svc.updateDocumentStatusOnly(t.Context(), &doc, &kb, 0)
+	if err == nil || !strings.Contains(err.Error(), "vision availability update failed") {
+		t.Fatalf("err %v, want the vision failure", err)
+	}
+	if got := documentStatus(t); got != "1" {
+		t.Fatalf("status %s after the failure, want 1 restored", got)
+	}
+	if got := lastTextAvailability(t, engine); got != 1 {
+		t.Fatalf("text availability %v after the failure, want 1", got)
+	}
+	rec.mu.Lock()
+	rec.fail = false
+	rec.mu.Unlock()
+	if err := svc.updateDocumentStatusOnly(t.Context(), &doc, &kb, 0); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if len(rec.writes) != 2 {
+		t.Fatalf("retry wrote %d vision payloads, want 2", len(rec.writes))
+	}
+	if got := documentStatus(t); got != "0" {
+		t.Fatalf("status %s after the retry, want 0", got)
+	}
+	// A toggle to the status the document already has changes nothing.
+	doc.Status = sptr("0")
+	before := len(rec.writes)
+	if err := svc.updateDocumentStatusOnly(t.Context(), &doc, &kb, 0); err != nil || len(rec.writes) != before {
+		t.Fatalf("equal-status toggle: err %v writes %d -> %d", err, before, len(rec.writes))
 	}
 }

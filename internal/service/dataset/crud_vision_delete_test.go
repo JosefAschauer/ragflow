@@ -21,7 +21,13 @@ type visionDatasetEngine struct {
 
 func (e visionDatasetEngine) VisionStore() *qdrant.Client { return e.client }
 
-func deleteDatasetWithVision(t *testing.T, forkProfile bool) (calls []string) {
+// legacyDeleteBody is the body of a points/delete request on the legacy collection.
+type deleteCall struct {
+	path string
+	body map[string]any
+}
+
+func deleteDatasetWithVision(t *testing.T, forkProfile bool) (calls []string, deletes []deleteCall) {
 	t.Helper()
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
@@ -35,13 +41,25 @@ func deleteDatasetWithVision(t *testing.T, forkProfile bool) (calls []string) {
 	previous := factory.GetStorage()
 	factory.SetStorage(storage.NewMemoryStorage())
 	t.Cleanup(func() { factory.SetStorage(previous) })
+	// The legacy collection holds one point of the dataset until it is deleted.
+	legacyPoint := true
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/exists"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"exists": true}})
 		case strings.HasSuffix(r.URL.Path, "/points/scroll"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"points": []any{}, "next_page_offset": nil}})
+			points := []any{}
+			if legacyPoint && strings.Contains(r.URL.Path, "/ragflow_tenant-1_vision/") {
+				points = append(points, map[string]any{"id": "legacy-1", "payload": map[string]any{"kb_id": "kb-1"}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"points": points, "next_page_offset": nil}})
+		case strings.HasSuffix(r.URL.Path, "/points/delete"):
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			deletes = append(deletes, deleteCall{path: r.URL.Path, body: body})
+			legacyPoint = false
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": true})
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": true})
 		}
@@ -60,33 +78,39 @@ func deleteDatasetWithVision(t *testing.T, forkProfile bool) (calls []string) {
 	if err := service.deleteDataset(t.Context(), "tenant-1", kb); err != nil {
 		t.Fatal(err)
 	}
-	return calls
+	return calls, deletes
 }
 
 // TestDeleteDatasetDropsVisionData pins L27 (review 10): a fork-profile
-// dataset's own vision collection is dropped and its legacy points removed;
-// the shared legacy collection is never dropped. Plain datasets never reach
-// Qdrant. The vision images live in the dataset bucket that the delete removes.
+// dataset's own vision collection is dropped and its legacy points removed by
+// a points/delete on the legacy collection filtered by kb_id; the shared legacy
+// collection is never dropped. Plain datasets never reach Qdrant. The vision
+// images live in the dataset bucket that the delete removes.
 func TestDeleteDatasetDropsVisionData(t *testing.T) {
-	calls := deleteDatasetWithVision(t, true)
-	var drops, legacyDeletes int
+	calls, deletes := deleteDatasetWithVision(t, true)
+	var drops int
 	for _, call := range calls {
-		switch {
-		case call == "DELETE /collections/ragflow_tenant-1_kb-1_vision":
+		switch call {
+		case "DELETE /collections/ragflow_tenant-1_kb-1_vision":
 			drops++
-		case call == "DELETE /collections/ragflow_tenant-1_vision":
+		case "DELETE /collections/ragflow_tenant-1_vision":
 			t.Fatalf("the shared legacy collection must never be dropped: %v", calls)
-		case call == "POST /collections/ragflow_tenant-1_vision/points/scroll":
-			legacyDeletes++
 		}
 	}
-	if drops != 1 || legacyDeletes == 0 {
-		t.Fatalf("drops %d, legacy point scans %d; calls %v", drops, legacyDeletes, calls)
+	if drops != 1 {
+		t.Fatalf("drops %d; calls %v", drops, calls)
+	}
+	if len(deletes) != 1 || deletes[0].path != "/collections/ragflow_tenant-1_vision/points/delete" {
+		t.Fatalf("deletes %v, want one points/delete on the legacy collection", deletes)
+	}
+	raw, _ := json.Marshal(deletes[0].body)
+	if !strings.Contains(string(raw), `"key":"kb_id"`) || !strings.Contains(string(raw), `"kb-1"`) || !strings.Contains(string(raw), "legacy-1") {
+		t.Fatalf("legacy delete body %s, want the kb_id filter and the scrolled point", raw)
 	}
 }
 
 func TestDeleteDatasetWithoutForkProfileNeverReachesVision(t *testing.T) {
-	if plain := deleteDatasetWithVision(t, false); len(plain) != 0 {
+	if plain, _ := deleteDatasetWithVision(t, false); len(plain) != 0 {
 		t.Fatalf("a plain dataset reached Qdrant: %v", plain)
 	}
 }
