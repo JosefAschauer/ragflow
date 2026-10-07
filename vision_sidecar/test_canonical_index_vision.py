@@ -778,12 +778,12 @@ assert programs, "the spawned renderer was not recorded"
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
 
     def test_pdf_renderer_child_runs_under_isolate(self):
-        # The fork's own spawn child, unreplaced. Process creation by
-        # multiprocessing's spawn goes through _posixsubprocess.fork_exec, which
-        # raises no audit event, so the executed list cannot show it; the
-        # wrapper below counts the creation instead. Rlimits are inherited.
+        # The fork's own spawn child, unreplaced. multiprocessing's spawn goes
+        # through _posixsubprocess.fork_exec, which raises no audit event;
+        # isolate() records it, so the process inventory shows the child.
+        # Rlimits are inherited.
         script = """
-import io, multiprocessing, concurrent.futures, resource, _posixsubprocess
+import io, multiprocessing, concurrent.futures, resource
 from reportlab.pdfgen import canvas
 buffer = io.BytesIO()
 page = canvas.Canvas(buffer)
@@ -791,17 +791,12 @@ for number in (1, 2, 3):
     page.drawString(72, 720, "page %d" % number)
     page.showPage()
 page.save()
-created = []
-real = _posixsubprocess.fork_exec
-def counting(*args, **kwargs):
-    created.append(args[0][0] if args and args[0] else None)
-    return real(*args, **kwargs)
-_posixsubprocess.fork_exec = counting
 from rag.utils.pdf_render_isolated import render_pdf_pages_isolated
 pages, attempted, failures = render_pdf_pages_isolated(buffer.getvalue(), from_page=0, to_page=2, dpi=50)
 assert attempted == 2 and not failures, (attempted, failures)
 assert [p[0] for p in pages] == [1, 2] and all(p[1][:8] == b"\\x89PNG\\r\\n\\x1a\\n" for p in pages)
-assert any(str(program).endswith("python") or "python" in str(program) for program in created), created
+programs = [e["program"] for e in b.executed()]
+assert any(p.startswith("/lab-python/bin/python") for p in programs), programs
 with concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
     for limit in (resource.RLIMIT_CPU, resource.RLIMIT_FSIZE, resource.RLIMIT_CORE):
         assert pool.submit(resource.getrlimit, limit).result() == resource.getrlimit(limit), limit

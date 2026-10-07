@@ -58,7 +58,9 @@ processes are not covered by the audit hook. The container bounds them: network 
 mounts, no capabilities, a PID limit, and a writable tmpfs `/tmp`. In the Go-caller runner the
 trial directory is writable too; the helper reads its inputs before the processor starts and
 creates its result exclusively afterwards. `executed` lists the programs the Python process starts
-directly, as named in their arguments. A rebase
+directly, as named in their arguments. multiprocessing's spawn (the fork's isolated PDF renderer)
+creates its child through `_posixsubprocess.fork_exec`, which raises no audit event, so `isolate()`
+wraps `multiprocessing.util.spawnv_passfds` to record it (Gate V, 2026-10-07). A rebase
 must not reintroduce a blanket subprocess ban, which breaks Docling's Tesseract OCR, and must not
 drop the inventory.
 
@@ -66,8 +68,8 @@ drop the inventory.
   `record_process`, `executed`); `internal/visioncanonical/validate.go` (`validExecuted`).
 - Pins: `test_audit_denials_are_not_swallowed_by_exception_handlers`,
   `test_process_creation_is_recorded_not_denied`,
-  `test_process_inventory_program_names_and_bounds`, `test_result_records_executed_programs` and
-  `TestExecutedInventoryKept`.
+  `test_process_inventory_program_names_and_bounds`, `test_result_records_executed_programs`,
+  `test_pdf_renderer_child_runs_under_isolate` (spawn recorded) and `TestExecutedInventoryKept`.
 
 ## L4 — Fork rows reach Qdrant only through the sidecar's index mode (rewritten 2026-10-05)
 

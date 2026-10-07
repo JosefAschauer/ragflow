@@ -182,6 +182,16 @@ def isolate(mode="canonical"):
     socket.has_ipv6 = False
     write_inert_config()
     sys.addaudithook(audit)
+    # multiprocessing's spawn (the fork's isolated PDF renderer) creates its
+    # child through _posixsubprocess.fork_exec, which raises no audit event;
+    # record it here so the process inventory stays complete.
+    import multiprocessing.util as mp_util
+    spawn = mp_util.spawnv_passfds
+
+    def recorded_spawn(path, args, passfds):
+        record_process("multiprocessing.spawn", (path,))
+        return spawn(path, args, passfds)
+    mp_util.spawnv_passfds = recorded_spawn
 
 
 def write_inert_config():
