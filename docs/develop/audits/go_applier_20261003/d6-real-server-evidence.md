@@ -115,9 +115,9 @@ with Docling (`task_page_size` 121, one task over pages 1–38, `chunk_token_num
 512 against 513, table and image context 0 against 60, TOC refused against on, `task_page_size` 64
 against 121 (both one task). For O2 the lab config equals production (512, context 0) except
 vision, which is on in production and refused in the lab; the production code revision was recovered from
-dated snapshots and the Docker journal (`d6_evidence/prod-index-revision.md`): O2 ran `b086aeef2`;
-O1 ran the pre-fork tree `/home/jo/rf/ragflow` at `4765ff4ee`..`8fc028180`, whose parse path is
-upstream `d0465ba90`. The comparison uses `d6_compare.py`, keyed by (first page, ordinal).
+dated snapshots and the Docker journal (`d6_evidence/prod-index-revision.md`): O2 ran `b086aeef2`
+(refactored executor); O1 ran the pre-fork tree `/home/jo/rf/ragflow` (an uncommitted state
+between `4765ff4ee` and `8fc028180`, parse path upstream `d0465ba90`, Docling 2.71.0). The comparison uses `d6_compare.py`, keyed by (first page, ordinal).
 
 | Oracle | Lab layout | In scope prod/lab | Matched keys | Whole-scope text similarity |
 |---|---|---|---|---|
@@ -183,7 +183,7 @@ same 1 chunk and 24 tokens, bucket fully accounted (`d6_evidence/s1-fixed-audit.
    self-consistency rows stay UNRESOLVED until the fork fixes F-D6-2 and the vendored copy is
    refreshed; then re-record O1 and O2.
 3. Production revision recovered (2026-10-07, `d6_evidence/prod-index-revision.md`): O2
-   `b086aeef2`; O1 the pre-fork tree at `4765ff4ee`..`8fc028180` (upstream `d0465ba90` parse
-   path). Drift witnesses can now be built against these revisions; none is built yet.
+   `b086aeef2`; O1 the pre-fork tree between `4765ff4ee` and `8fc028180` (upstream `d0465ba90`
+   parse path, Docling 2.71.0). Drift witnesses can now be built against these revisions; none is built yet.
 4. Closed: plan v3.1 asked for an `integration`-tagged 7a; it is an untagged unit test
    (AGENTS.md). The operator accepted the deviation (2026-10-07).

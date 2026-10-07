@@ -116,9 +116,9 @@ finalizer path the gateway cannot admit):
     `http://0.0.0.0:9381` (`admin.host` is also the client target), which is refused outside
     the api container's network namespace that admin shares.
   - Production index revision recovered (2026-10-07,
-    `audits/go_applier_20261003/d6_evidence/prod-index-revision.md`): O2 `b086aeef2`; O1 the
-    pre-fork tree `/home/jo/rf/ragflow` at `4765ff4ee`..`8fc028180` (upstream `d0465ba90` parse
-    path). The operator accepted the untagged 7a test (2026-10-07).
+    `audits/go_applier_20261003/d6_evidence/prod-index-revision.md`): O2 `b086aeef2`
+    (refactored executor); O1 the pre-fork tree `/home/jo/rf/ragflow` between `4765ff4ee` and
+    `8fc028180` (upstream `d0465ba90` parse path, Docling 2.71.0). The operator accepted the untagged 7a test (2026-10-07).
   - Open items: the fork fix for F-D6-2 (then re-record O1 and O2 DeepDOC), and drift witnesses
     against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
