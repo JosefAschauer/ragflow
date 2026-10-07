@@ -1,0 +1,16 @@
+# SPLADE weights: lab cache (.runtime/vision/hf-cache) vs production cache (/home/jo/rf/.hf-cache), read-only sha256 of resolved files
+# refs: naver/splade-v3-distilbert main -> 2db06b86d65e316e2ca9907aa1aa8be6f8c4e739 (production refs/main; the older snapshot f640f1fd… is not copied)
+models--naver--splade-v3-distilbert 07580f9ee2553c16b418853be6811a7b0abd7393ee96c487f32b6b0ba1a5e6b4 106 ./1_SpladePooling/config.json
+models--naver--splade-v3-distilbert 74a907fbab3a02dd98242f4e934360cd0e969c251eb0356c1de873bcb64ae335 524 ./config.json
+models--naver--splade-v3-distilbert 44e5b5295415281c3f61341f0670bf6752ce1d85880380faeebae3752889d718 274 ./config_sentence_transformers.json
+models--naver--splade-v3-distilbert 49d17c5888db1d0f18dde2855770b5f796240df89ddf56f8589380072479e1e3 274 ./modules.json
+models--naver--splade-v3-distilbert ec4c6e9c997b7c61297759ad529ef7ed4f056491aa9fb536c21e26ff7f11ca77 267984305 ./pytorch_model.bin
+models--naver--splade-v3-distilbert ec21aad117a8f6630d1ba86d880621f23308ba04219a30cfb4fe9a582ac13bfd 3643 ./README.md
+models--naver--splade-v3-distilbert 948201d8329907aae938fa62f9ceeed53f5694dacc2b87b9f3b78b37ee986529 57 ./sentence_bert_config.json
+models--naver--splade-v3-distilbert b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3 125 ./special_tokens_map.json
+models--naver--splade-v3-distilbert bb75bf4f97f4a69e71313e8f3e55b8387075b369ea2f5c75aae416ace006f2c2 320 ./tokenizer_config.json
+models--naver--splade-v3-distilbert 2fc687b11de0bc1b3d8348f92e3b49ef1089a621506c7661fbf3248fcd54947e 711649 ./tokenizer.json
+# diff vs production: none (10 files identical)
+# load check (2026-10-07): lab image, --network none, HF_HOME=/lab-hf, HF_HUB_OFFLINE=1, no GPU;
+# fork SentenceTransformersSparseModel("naver/splade-v3-distilbert"): load 6.9 s on cpu,
+# encode 8 short texts 0.08 s, peak RSS 1369 MiB.
