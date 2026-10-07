@@ -13,6 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
+
+	"ragflow/internal/common"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
 )
@@ -148,6 +151,11 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		}
 		defer releaseVision()
 		runCtx = leased
+		// Under the lease (a waiting range touches nothing) and before the
+		// tenant lock, any write or any render.
+		if err := p.earlySettingsCheck(runCtx, vision); err != nil {
+			return nil, err
+		}
 	}
 	held, release, err := hold(runCtx, p.CollectionLock(attempt.Collection), p.LockTTL, p.LockRenewEvery)
 	if err != nil {
@@ -182,6 +190,15 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	// A lost lease cancels the call; report it as such, never as a user stop
 	// (upstream maps context.Canceled to STOPPED).
 	callErr = leaseError(held, callErr)
+	if refusal := gateway.Refusal(); refusal != nil {
+		common.Warn("fork index gateway refused a sidecar request", zap.String("task_id", attempt.TaskID),
+			zap.String("doc_id", attempt.DocID), zap.Error(refusal))
+		if callErr != nil && !LeaseLost(held, callErr) {
+			// The sidecar reduces its failure to a code; the refusal is the
+			// reason the document's failure message names.
+			callErr = fmt.Errorf("%w (sidecar: %w)", refusal, callErr)
+		}
+	}
 	if callErr == nil && stopErr == nil {
 		return result, nil
 	}
@@ -269,18 +286,47 @@ func (p *ProcessSidecar) visionSettingsGate(vision *VisionAttempt) func(context.
 		if len(recorded) == 0 {
 			return ErrVisionSettingsUnrecorded
 		}
-		keys := make([]string, 0, len(snapshot))
-		for key := range snapshot {
-			keys = append(keys, key)
+		return compareVisionSettings(recorded, snapshot)
+	}
+}
+
+// compareVisionSettings compares a snapshot with the recorded settings key by
+// key in sorted order, so the first mismatch is deterministic.
+func compareVisionSettings(recorded, snapshot map[string]string) error {
+	keys := make([]string, 0, len(snapshot))
+	for key := range snapshot {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if recorded[key] != snapshot[key] {
+			return &VisionSettingsMismatch{Key: key, Recorded: recorded[key], Requested: snapshot[key]}
 		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			if recorded[key] != snapshot[key] {
-				return &VisionSettingsMismatch{Key: key, Recorded: recorded[key], Requested: snapshot[key]}
-			}
-		}
+	}
+	return nil
+}
+
+// earlySettingsCheck fails a vision range whose settings differ from the record
+// of an existing vision collection before any write or render.
+// It records nothing (the gateway records before the create) and leaves an
+// unreadable state or an unrecorded collection to the gateway's own check,
+// which stays as defence in depth.
+func (p *ProcessSidecar) earlySettingsCheck(ctx context.Context, vision *VisionAttempt) error {
+	if vision.Recorded == nil || p.HTTPClient == nil {
 		return nil
 	}
+	exists, err := p.collectionExists(ctx, vision.Collection)
+	if err != nil || !exists {
+		return nil
+	}
+	recorded, err := vision.Recorded(ctx)
+	if err != nil || len(recorded) == 0 {
+		return nil
+	}
+	if err := compareVisionSettings(recorded, vision.Settings); err != nil {
+		return fmt.Errorf("vision range refused before any write: %w", err)
+	}
+	return nil
 }
 
 // collectionExists asks Qdrant whether the collection exists.

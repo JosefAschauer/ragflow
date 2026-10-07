@@ -790,6 +790,18 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   `ErrVisionRuntimeBusy` before any lock of the tenant, any gateway or any write. A lost vision
   lease cancels the call as a lost lease (no compensation, L24). A range with vision and no
   configured lease, or a request and attempt that disagree on vision, fails before any lock.
+- Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
+  by design (no fork exception text crosses the boundary), so Go names the reason itself. The
+  gateway keeps its first admission refusal (403, 405, 413, 404; not a cancelled attempt or a
+  backend failure) as `forkindex.Refusal` (`Gateway.Refusal()`), wrapping the typed check error
+  (`VisionSettingsMismatch` stays reachable with `errors.As`); texts carry ids, setting names and
+  values, never document text. When the index call fails after a refusal, `ProcessSidecar.Index`
+  returns `gateway refused: <reason> (sidecar: <code>)`, which reaches the ingestor's
+  `Task ... failed` log and the pipeline log's `Task failed: ...` text; it also logs the refusal
+  at warn. A lost lease is not rewritten. Before the vision lease's tenant lock, `earlySettingsCheck`
+  compares an existing collection's recorded settings with the range's and fails the range with
+  the named `VisionSettingsMismatch` before any write or render; it records nothing and leaves an
+  unreadable or unrecorded state to the gateway check, which stays.
 - Anchors:
   - `internal/ingestion/forkindex/visiongateway.go`, `gateway.go` (`Attempt`, `ChunkFromRow`,
     `Compensate` in `state.go`);
@@ -809,7 +821,9 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   unit binding: `TestVisionUpsertChecks` (structural and region page/chunk/region-id refusals),
   `TestVisionObjectPut` (out-of-range structural key), `TestClassifyVisionUnitsFiltersStructuralPagesToTheRange`,
   `TestExpectedVisionUnitsMatchForkFixture` (fixture filters structural pages to the range),
-  `TestChunkFromRow` (`RegionPage`).
+  `TestChunkFromRow` (`RegionPage`); named refusals: `TestGatewayKeepsItsFirstRefusal`,
+  `TestIndexNamesTheGatewayRefusal`, `TestIndexRefusesChangedVisionSettingsBeforeAnyCall`
+  (`d1_fix_notes.md`).
 - Recorded deviations: the lab refuses a settings change the fork accepts silently
   (`qdrant_conn.py:1032-1071`); a vision range waits for the lease while holding the run lease
   (up to `VisionWait`), and several waiters can starve one another (the lock is unfair), failing

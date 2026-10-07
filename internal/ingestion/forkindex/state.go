@@ -41,14 +41,14 @@ func readStrictObject(body io.Reader, allowed ...string) (map[string]string, err
 func (g *Gateway) serveState(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/state/")
 	if name != g.stateName {
-		refuse(w, http.StatusForbidden, "foreign migration state")
+		g.refuse(w, http.StatusForbidden, "foreign migration state")
 		return
 	}
 	ctx := r.Context()
 	if r.Method == http.MethodGet {
 		rows, err := g.state.Get(ctx, name)
 		if err != nil {
-			refuse(w, http.StatusInternalServerError, "state read failed")
+			g.refuse(w, http.StatusInternalServerError, "state read failed")
 			return
 		}
 		records := make([]map[string]string, 0, len(rows))
@@ -59,7 +59,7 @@ func (g *Gateway) serveState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !g.beginMutation() {
-		refuse(w, http.StatusConflict, "attempt cancelled or stopping")
+		g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 		return
 	}
 	defer g.endMutation()
@@ -68,7 +68,7 @@ func (g *Gateway) serveState(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost, http.MethodPut:
 		var row StateRow
 		if row, err = g.readStateRecord(name, r.Body); err != nil {
-			refuse(w, http.StatusForbidden, err.Error())
+			g.refuseErr(w, http.StatusForbidden, err)
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -79,11 +79,11 @@ func (g *Gateway) serveState(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		err = g.state.Delete(ctx, name)
 	default:
-		refuse(w, http.StatusMethodNotAllowed, "state method not admitted")
+		g.refuse(w, http.StatusMethodNotAllowed, "state method not admitted")
 		return
 	}
 	if err != nil {
-		refuse(w, http.StatusInternalServerError, "state write failed")
+		g.refuse(w, http.StatusInternalServerError, "state write failed")
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
@@ -115,16 +115,16 @@ func (g *Gateway) readStateRecord(name string, body io.Reader) (StateRow, error)
 // value for compensation.
 func (g *Gateway) serveCheckpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
-		refuse(w, http.StatusMethodNotAllowed, "checkpoint method not admitted")
+		g.refuse(w, http.StatusMethodNotAllowed, "checkpoint method not admitted")
 		return
 	}
 	req, err := readStrictObject(r.Body, "task_id", "chunk_ids")
 	if err != nil || req["task_id"] != g.attempt.TaskID {
-		refuse(w, http.StatusForbidden, "checkpoint not admitted")
+		g.refuse(w, http.StatusForbidden, "checkpoint not admitted")
 		return
 	}
 	if !g.beginMutation() {
-		refuse(w, http.StatusConflict, "attempt cancelled or stopping")
+		g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 		return
 	}
 	defer g.endMutation()
@@ -134,14 +134,14 @@ func (g *Gateway) serveCheckpoint(w http.ResponseWriter, r *http.Request) {
 	if !g.checkpointSet {
 		prior, err := g.tasks.ChunkIDs(ctx, g.attempt.TaskID)
 		if err != nil {
-			refuse(w, http.StatusInternalServerError, "checkpoint read failed")
+			g.refuse(w, http.StatusInternalServerError, "checkpoint read failed")
 			return
 		}
 		g.checkpointWas, g.checkpointSet = prior, true
 	}
 	ids := req["chunk_ids"]
 	if err := g.tasks.SetChunkIDs(ctx, g.attempt.TaskID, &ids); err != nil {
-		refuse(w, http.StatusInternalServerError, "checkpoint write failed")
+		g.refuse(w, http.StatusInternalServerError, "checkpoint write failed")
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
@@ -151,25 +151,25 @@ func (g *Gateway) serveCheckpoint(w http.ResponseWriter, r *http.Request) {
 // this attempt's own objects.
 func (g *Gateway) serveObjectDelete(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		refuse(w, http.StatusMethodNotAllowed, "object delete method not admitted")
+		g.refuse(w, http.StatusMethodNotAllowed, "object delete method not admitted")
 		return
 	}
 	req, err := readStrictObject(r.Body, "bucket", "key")
 	if err != nil {
-		refuse(w, http.StatusForbidden, "object delete not admitted")
+		g.refuse(w, http.StatusForbidden, "object delete not admitted")
 		return
 	}
 	if _, ok := g.objects[[2]string{req["bucket"], req["key"]}]; !ok {
-		refuse(w, http.StatusForbidden, "object outside this attempt")
+		g.refuse(w, http.StatusForbidden, "object outside this attempt")
 		return
 	}
 	if !g.beginMutation() {
-		refuse(w, http.StatusConflict, "attempt cancelled or stopping")
+		g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 		return
 	}
 	defer g.endMutation()
 	if err := g.remove(r.Context(), req["bucket"], req["key"]); err != nil {
-		refuse(w, http.StatusInternalServerError, "object delete failed")
+		g.refuse(w, http.StatusInternalServerError, "object delete failed")
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
@@ -180,7 +180,7 @@ func (g *Gateway) serveObjectDelete(w http.ResponseWriter, r *http.Request) {
 // the attempt's inserts must carry.
 func (g *Gateway) serveDocumentStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		refuse(w, http.StatusMethodNotAllowed, "document status method not admitted")
+		g.refuse(w, http.StatusMethodNotAllowed, "document status method not admitted")
 		return
 	}
 	status := "0"
@@ -190,7 +190,7 @@ func (g *Gateway) serveDocumentStatus(w http.ResponseWriter, r *http.Request) {
 	if g.Status != nil {
 		live, err := g.Status(r.Context())
 		if err != nil || (live != "0" && live != "1") {
-			refuse(w, http.StatusInternalServerError, "document status read failed")
+			g.refuse(w, http.StatusInternalServerError, "document status read failed")
 			return
 		}
 		status = live

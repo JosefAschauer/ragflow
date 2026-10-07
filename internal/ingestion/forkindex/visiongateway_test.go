@@ -994,3 +994,51 @@ func TestChunkFromRow(t *testing.T) {
 		}
 	}
 }
+
+// TestGatewayKeepsItsFirstRefusal pins D-1: the first admission refusal is
+// kept as a typed error that names the check and wraps the callback's error;
+// later refusals do not replace it, and a cancelled attempt is not a refusal.
+func TestGatewayKeepsItsFirstRefusal(t *testing.T) {
+	raw, _ := os.ReadFile("testdata/vision_qdrant_bodies.json")
+	var recorded struct {
+		Cases map[string][]struct{ Body json.RawMessage }
+	}
+	_ = json.Unmarshal(raw, &recorded)
+	create := recorded.Cases["create_none_g0"][0].Body
+	page1, _, _, _ := unitHashes("doc1")
+	sentinel := errors.New("settings differ")
+
+	h := newVisionHarness(t, visionAttempt("none"))
+	if h.gateway.Refusal() != nil {
+		t.Fatal("a fresh gateway reports a refusal")
+	}
+	h.settErr = sentinel
+	h.putImage(t, page1)
+	h.request(t, http.MethodPut, "/qdrant/collections/"+visionTestCollection, create)
+	var refusal *Refusal
+	err := h.gateway.Refusal()
+	if !errors.As(err, &refusal) || !errors.Is(err, sentinel) || !strings.Contains(err.Error(), "vision settings refused: settings differ") {
+		t.Fatalf("Refusal() = %v; want a typed refusal wrapping the settings error", err)
+	}
+	// A later, different refusal does not replace the first.
+	h.request(t, http.MethodPut, "/qdrant/collections/ragflow_other/points", []byte(`{"points":[]}`))
+	if again := h.gateway.Refusal(); again != err {
+		t.Fatalf("Refusal() changed to %v", again)
+	}
+
+	// A point whose id is not a unit of the range names the unit.
+	u := newVisionHarness(t, visionAttempt("none"))
+	u.putImage(t, page1)
+	u.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, func(p map[string]any) { p["id"] = visionStorageID("someotherunit") })))
+	if err := u.gateway.Refusal(); err == nil || !strings.Contains(err.Error(), page1) {
+		t.Fatalf("Refusal() = %v; want it to name unit %s", err, page1)
+	}
+
+	// A cancelled attempt is not a refusal of the request.
+	c := newVisionHarness(t, visionAttempt("none"))
+	c.canceled = true
+	c.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, nil)))
+	if err := c.gateway.Refusal(); err != nil {
+		t.Fatalf("a cancelled attempt recorded %v", err)
+	}
+}

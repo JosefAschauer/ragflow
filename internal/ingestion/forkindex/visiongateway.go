@@ -262,10 +262,10 @@ func (g *Gateway) checkVisionPoint(point map[string]any) error {
 		return errors.New("vision point payload has no unit id")
 	}
 	if mapped, known := g.unitByStorage[pointKey(point["id"])]; !known || mapped != unit {
-		return errors.New("vision point id is not a unit of this range")
+		return fmt.Errorf("vision unit %q is not admitted: its point id is not a unit of this range", unit)
 	}
 	if payload["kb_id"] != g.attempt.KBID || payload["doc_id"] != g.attempt.DocID {
-		return errors.New("vision point outside this attempt's dataset or document")
+		return fmt.Errorf("vision unit %q is outside this attempt's dataset or document", unit)
 	}
 	if available, ok := payload["available_int"].(json.Number); !ok || available.String() != "1" {
 		return errors.New("vision point availability differs from the fork's")
@@ -422,25 +422,25 @@ func objectQuery(r *http.Request) (bucket, key string, err error) {
 // ObjectKeys; reads stay open after cancellation, like the Qdrant reads.
 func (g *Gateway) serveObjectGet(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		refuse(w, http.StatusMethodNotAllowed, "object get method not admitted")
+		g.refuse(w, http.StatusMethodNotAllowed, "object get method not admitted")
 		return
 	}
 	bucket, key, err := objectQuery(r)
 	if err != nil {
-		refuse(w, http.StatusForbidden, err.Error())
+		g.refuseErr(w, http.StatusForbidden, err)
 		return
 	}
 	if _, ok := g.objectKeys[[2]string{bucket, key}]; !ok {
-		refuse(w, http.StatusForbidden, "object outside this attempt's readable set")
+		g.refuse(w, http.StatusForbidden, "object outside this attempt's readable set")
 		return
 	}
 	if g.GetObject == nil {
-		refuse(w, http.StatusForbidden, "object reads are not available")
+		g.refuse(w, http.StatusForbidden, "object reads are not available")
 		return
 	}
 	data, err := g.GetObject(r.Context(), bucket, key)
 	if err != nil || len(data) > MaxObjectBytes {
-		refuse(w, http.StatusInternalServerError, "object read failed")
+		g.refuse(w, http.StatusInternalServerError, "object read failed")
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -452,33 +452,33 @@ func (g *Gateway) serveObjectGet(w http.ResponseWriter, r *http.Request) {
 // coordinator is asked to store it.
 func (g *Gateway) serveObjectPut(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		refuse(w, http.StatusMethodNotAllowed, "object put method not admitted")
+		g.refuse(w, http.StatusMethodNotAllowed, "object put method not admitted")
 		return
 	}
 	bucket, key, err := objectQuery(r)
 	if err != nil {
-		refuse(w, http.StatusForbidden, err.Error())
+		g.refuseErr(w, http.StatusForbidden, err)
 		return
 	}
 	if bucket != g.attempt.KBID || !g.imageUnit(key) {
-		refuse(w, http.StatusForbidden, "object is not an image unit of this attempt")
+		g.refuse(w, http.StatusForbidden, "object is not an image unit of this attempt")
 		return
 	}
 	if g.PutObject == nil {
-		refuse(w, http.StatusForbidden, "object writes are not available")
+		g.refuse(w, http.StatusForbidden, "object writes are not available")
 		return
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, MaxObjectBytes+1))
 	if err != nil || len(body) > MaxObjectBytes {
-		refuse(w, http.StatusRequestEntityTooLarge, "object too large")
+		g.refuse(w, http.StatusRequestEntityTooLarge, "object too large")
 		return
 	}
 	if !bytes.HasPrefix(body, jpegMagic) {
-		refuse(w, http.StatusForbidden, "object is not a JPEG")
+		g.refuse(w, http.StatusForbidden, "object is not a JPEG")
 		return
 	}
 	if !g.beginMutation() {
-		refuse(w, http.StatusConflict, "attempt cancelled or stopping")
+		g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 		return
 	}
 	defer g.endMutation()
@@ -487,7 +487,7 @@ func (g *Gateway) serveObjectPut(w http.ResponseWriter, r *http.Request) {
 	g.putJournal[object] = struct{}{}
 	g.mu.Unlock()
 	if err := g.PutObject(r.Context(), bucket, key, body); err != nil {
-		refuse(w, http.StatusInternalServerError, "object put failed")
+		g.refuse(w, http.StatusInternalServerError, "object put failed")
 		return
 	}
 	g.mu.Lock()

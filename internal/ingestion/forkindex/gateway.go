@@ -168,6 +168,7 @@ type Gateway struct {
 	written       map[journalKey]struct{} // (collection, storage id) possibly written, journalled before forwarding
 	putJournal    map[[2]string]struct{}  // objects an /objects/put may have stored (journalled before the put)
 	putStored     map[[2]string]struct{}  // objects whose put succeeded
+	firstRefusal  *Refusal
 	checkpointSet bool
 	checkpointWas *string
 }
@@ -273,12 +274,58 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/document/status":
 		g.serveDocumentStatus(w, r)
 	default:
-		refuse(w, http.StatusNotFound, "unknown endpoint")
+		g.refuse(w, http.StatusNotFound, "unknown endpoint")
 	}
 }
 
-func refuse(w http.ResponseWriter, status int, reason string) {
+// Refusal is the first request an attempt's gateway refused as not admitted.
+// Reason names the check; Err, when the refusal came from a typed check (for
+// example a vision settings mismatch), is that error and stays reachable
+// through errors.Is and errors.As. The text carries ids, setting names and
+// values, never document text or secrets.
+type Refusal struct {
+	Status int
+	Reason string
+	Err    error
+}
+
+func (r *Refusal) Error() string { return "gateway refused: " + r.Reason }
+
+func (r *Refusal) Unwrap() error { return r.Err }
+
+// Refusal returns the attempt's first refusal, or nil.
+func (g *Gateway) Refusal() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.firstRefusal == nil {
+		return nil
+	}
+	return g.firstRefusal
+}
+
+// record keeps the first admission refusal (forbidden, method, size); a
+// cancelled attempt or a failing backend is not a refusal of the request.
+func (g *Gateway) record(status int, reason string, err error) {
+	switch status {
+	case http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge, http.StatusNotFound:
+	default:
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.firstRefusal == nil {
+		g.firstRefusal = &Refusal{Status: status, Reason: reason, Err: err}
+	}
+}
+
+func (g *Gateway) refuse(w http.ResponseWriter, status int, reason string) {
+	g.record(status, reason, nil)
 	http.Error(w, "forkindex: "+reason, status)
+}
+
+func (g *Gateway) refuseErr(w http.ResponseWriter, status int, err error) {
+	g.record(status, err.Error(), err)
+	http.Error(w, "forkindex: "+err.Error(), status)
 }
 
 type route struct {
@@ -423,7 +470,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if matched == nil {
-		refuse(w, http.StatusForbidden, "request not admitted")
+		g.refuse(w, http.StatusForbidden, "request not admitted")
 		return
 	}
 	vision := false
@@ -433,7 +480,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		case g.attempt.VisionCollection != "" && groups[1] == g.attempt.VisionCollection:
 			vision = true
 		default:
-			refuse(w, http.StatusForbidden, "foreign collection")
+			g.refuse(w, http.StatusForbidden, "foreign collection")
 			return
 		}
 	}
@@ -441,35 +488,35 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 	if vision {
 		check = matched.visionCheck
 		if matched.mutation && check == nil {
-			refuse(w, http.StatusForbidden, "request not admitted on the vision collection")
+			g.refuse(w, http.StatusForbidden, "request not admitted on the vision collection")
 			return
 		}
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBytes+1))
 	if err != nil || len(body) > maxRequestBytes {
-		refuse(w, http.StatusRequestEntityTooLarge, "request body too large")
+		g.refuse(w, http.StatusRequestEntityTooLarge, "request body too large")
 		return
 	}
 	if matched.mutation {
 		if !g.beginMutation() {
-			refuse(w, http.StatusConflict, "attempt cancelled or stopping")
+			g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 			return
 		}
 		defer g.endMutation()
 		parsed, err := strictJSON(body)
 		if err != nil {
-			refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
+			g.refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
 			return
 		}
 		if check != nil {
 			if err := check(g, parsed, groups); err != nil {
-				refuse(w, http.StatusForbidden, err.Error())
+				g.refuseErr(w, http.StatusForbidden, err)
 				return
 			}
 		}
 		if vision && matched.visionSettings {
 			if err := g.checkVisionSettings(r.Context()); err != nil {
-				refuse(w, http.StatusForbidden, err.Error())
+				g.refuseErr(w, http.StatusForbidden, err)
 				return
 			}
 		}
@@ -484,7 +531,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		refuse(w, http.StatusBadGateway, "qdrant unavailable")
+		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
 		return
 	}
 	if ct := header.Get("Content-Type"); ct != "" {
