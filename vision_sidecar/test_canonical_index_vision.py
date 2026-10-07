@@ -56,6 +56,17 @@ class RequestTests(unittest.TestCase):
         self.assertIsNone(parsed["source"])  # one resident copy
         self.assertEqual(parsed["object_keys"], [["kb", "region-1"]])
 
+    def test_go_runner_request_is_admitted(self):
+        # The vision index request Go's runner sends, pinned byte for byte on the
+        # Go side (TestVisionIndexRequestIsWhatTheSidecarReads): this reader must
+        # admit it and decode the same source. A drift on either side fails one.
+        blob = (Path(HERE) / "testdata" / "go_vision_index_request.json").read_bytes()
+        source = json.loads(blob)["source"]
+        parsed, binary = ci.read_index_request(blob)
+        self.assertEqual(binary, base64.b64decode(source["bytes_b64"]))
+        self.assertEqual(c.sha256(binary), source["sha256"])
+        self.assertIsNotNone(parsed["vision_model_config"])
+
     def test_text_only_request_has_no_source(self):
         parsed, binary = ci.read_index_request(encode(request()))
         self.assertIsNone(binary)

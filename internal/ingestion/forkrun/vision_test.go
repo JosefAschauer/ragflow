@@ -1,8 +1,11 @@
 package forkrun
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,8 +65,10 @@ func TestRunnerVisionRangesCarryTheVisionInputs(t *testing.T) {
 		wantObjects = append(wantObjects, [2]string{o.Bucket, o.Key})
 	}
 	for i, request := range sidecar.requests {
-		if request.Source == nil || *request.Source != base64.StdEncoding.EncodeToString([]byte("%PDF-fixture")) {
-			t.Fatalf("range %d source = %v; want the base64 PDF", i, request.Source)
+		sum := sha256.Sum256([]byte("%PDF-fixture"))
+		if request.Source == nil || request.Source.BytesB64 != base64.StdEncoding.EncodeToString([]byte("%PDF-fixture")) ||
+			request.Source.SHA256 != hex.EncodeToString(sum[:]) || request.Source.Name == "" {
+			t.Fatalf("range %d source = %+v; want the PDF as a canonical request carries it", i, request.Source)
 		}
 		if !reflect.DeepEqual(request.ObjectKeys, wantObjects) || request.VisionModelConfig == nil || request.VisionModelConfig.Ref != "jina@default@HuggingFace" {
 			t.Fatalf("range %d object keys = %v, model = %+v", i, request.ObjectKeys, request.VisionModelConfig)
@@ -75,6 +80,43 @@ func TestRunnerVisionRangesCarryTheVisionInputs(t *testing.T) {
 			!reflect.DeepEqual(attempt.Vision.Settings, visionSettings().Map()) || !reflect.DeepEqual(attempt.Objects, wantObjects) {
 			t.Fatalf("range %d vision attempt = %+v", i, attempt.Vision)
 		}
+	}
+}
+
+// goldenIndexRequest is the vision index request the real runner sends,
+// shared with the sidecar's tests (vision_sidecar/testdata): Go pins that it
+// sends exactly these bytes, Python that its reader admits them. A contract
+// drift on either side fails one of the two (Gate V acceptance 3 found one).
+const goldenIndexRequest = "../../../vision_sidecar/testdata/go_vision_index_request.json"
+
+func TestVisionIndexRequestIsWhatTheSidecarReads(t *testing.T) {
+	sidecar := &fakeSidecar{plan: visionPlan(), canonical: recordedDocling(t)}
+	runner := testRunner(sidecar, visionStore(), &fakePurger{})
+	runner.Models = &fakeModels{}
+	in := testInput()
+	language := "English" // dataset create defaults it; the sidecar refuses an empty language
+	in.KB.Language = &language
+	if _, err := runner.Run(context.Background(), in, nil); err != nil {
+		t.Fatal(err)
+	}
+	request := sidecar.requests[0]
+	// ProcessSidecar.Index sets the attempt's gateway URL; any http URL.
+	request.GatewayURL = "http://gateway:8080"
+	got, err := json.MarshalIndent(request, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("FORKRUN_UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(goldenIndexRequest, append(got, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(goldenIndexRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(append(got, '\n'), want) {
+		t.Fatalf("the vision index request differs from %s (the sidecar's reader is pinned against that file)", goldenIndexRequest)
 	}
 }
 
@@ -464,7 +506,8 @@ func (l *memLock) Release(context.Context) bool {
 // vision for tenant, whose canonical row id is the helper's.
 func visionIndexInputs(tenant string) (visioncanonical.IndexRequest, IndexAttempt) {
 	row, _ := json.Marshal(map[string]any{"id": "89ec5e71634ee480"})
-	source := base64.StdEncoding.EncodeToString([]byte("%PDF-fixture"))
+	sum := sha256.Sum256([]byte("%PDF-fixture"))
+	source := visioncanonical.Source{Name: "doc.pdf", SHA256: hex.EncodeToString(sum[:]), BytesB64: base64.StdEncoding.EncodeToString([]byte("%PDF-fixture"))}
 	profile := "p"
 	collection := "ragflow_" + tenant
 	request := visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r-" + tenant,

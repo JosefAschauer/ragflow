@@ -357,7 +357,8 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		// A range with vision carries the source, the objects the sidecar may
 		// read and the vision model, all three or none.
 		model := vision.model
-		request.Source, request.ObjectKeys, request.VisionModelConfig = &src.BytesB64, objects, &model
+		source := src
+		request.Source, request.ObjectKeys, request.VisionModelConfig = &source, objects, &model
 		attempt.Vision = r.visionAttempt(scope, taskID, rng, collection, vision)
 	}
 	result, err := r.Sidecar.Index(ctx, request, attempt)

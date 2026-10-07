@@ -43,7 +43,8 @@ type VisionModelConfig struct {
 // IndexRequest is one range's index-mode request. Chunks are the range's
 // Go-validated canonical rows, unchanged. Source, ObjectKeys and
 // VisionModelConfig are all set for a range with vision and all null
-// otherwise (the sidecar refuses a mix): Source is the base64 PDF, ObjectKeys
+// otherwise (the sidecar refuses a mix): Source is the PDF exactly as a
+// canonical request carries it ({name, sha256, bytes_b64}), ObjectKeys
 // the range's canonical objects the sidecar may read (non-nil, possibly empty).
 type IndexRequest struct {
 	Schema             string             `json:"schema"`
@@ -57,7 +58,7 @@ type IndexRequest struct {
 	EmbeddingBatchSize int                `json:"embedding_batch_size"`
 	DocBulkSize        int                `json:"doc_bulk_size"`
 	GatewayURL         string             `json:"gateway_url"`
-	Source             *string            `json:"source"`
+	Source             *Source            `json:"source"`
 	ObjectKeys         [][2]string        `json:"object_keys"`
 	VisionModelConfig  *VisionModelConfig `json:"vision_model_config"`
 }
@@ -133,7 +134,7 @@ func validVisionFields(r IndexRequest, l Limits) bool {
 	if r.Source == nil || r.ObjectKeys == nil || m == nil || len(r.ObjectKeys) > l.MaxObjects {
 		return false
 	}
-	if len(*r.Source) > (l.MaxSourceBytes+2)/3*4 || *r.Source == "" {
+	if len(r.Source.BytesB64) > (l.MaxSourceBytes+2)/3*4 || r.Source.BytesB64 == "" || r.Source.Name == "" || r.Source.SHA256 == "" {
 		return false
 	}
 	if m.ModelType != VisionModelType || !identifier(m.LLMFactory, l) || !identifier(m.LLMName, l) || !identifier(m.APIBase, l) ||

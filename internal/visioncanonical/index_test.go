@@ -64,7 +64,7 @@ func TestValidateIndexResult(t *testing.T) {
 
 func visionIndexRequest() IndexRequest {
 	r := recordedIndexRequest()
-	source := "JVBERi0="
+	source := Source{Name: "doc.pdf", SHA256: "0e4e0ac2ec3b5ad3f07bc6f5bb8b8d0b0d4fb0ad7c8cb8e2b0db7f7a1e7c7e4d", BytesB64: "JVBERi0="}
 	profile := "jina-v4"
 	r.Task = []byte(`{}`)
 	r.Source = &source
@@ -88,8 +88,11 @@ func TestIndexVisionFieldsAreAllOrNone(t *testing.T) {
 		t.Fatal("a vision range without canonical objects carries [] and must be admitted")
 	}
 	for name, mutate := range map[string]func(*IndexRequest){
-		"source only": func(r *IndexRequest) { *r = recordedIndexRequest(); s := "x"; r.Source = &s },
-		"keys only":   func(r *IndexRequest) { *r = recordedIndexRequest(); r.ObjectKeys = [][2]string{} },
+		"source only": func(r *IndexRequest) {
+			*r = recordedIndexRequest()
+			r.Source = &Source{Name: "a", SHA256: "b", BytesB64: "x"}
+		},
+		"keys only": func(r *IndexRequest) { *r = recordedIndexRequest(); r.ObjectKeys = [][2]string{} },
 		"config only": func(r *IndexRequest) {
 			*r = recordedIndexRequest()
 			r.VisionModelConfig = visionIndexRequest().VisionModelConfig
@@ -97,8 +100,10 @@ func TestIndexVisionFieldsAreAllOrNone(t *testing.T) {
 		"no source":        func(r *IndexRequest) { r.Source = nil },
 		"no keys":          func(r *IndexRequest) { r.ObjectKeys = nil },
 		"no config":        func(r *IndexRequest) { r.VisionModelConfig = nil },
-		"empty source":     func(r *IndexRequest) { s := ""; r.Source = &s },
-		"oversized source": func(r *IndexRequest) { s := strings.Repeat("A", (limits.MaxSourceBytes+2)/3*4+1); r.Source = &s },
+		"empty source":     func(r *IndexRequest) { r.Source.BytesB64 = "" },
+		"no source name":   func(r *IndexRequest) { r.Source.Name = "" },
+		"no source digest": func(r *IndexRequest) { r.Source.SHA256 = "" },
+		"oversized source": func(r *IndexRequest) { r.Source.BytesB64 = strings.Repeat("A", (limits.MaxSourceBytes+2)/3*4+1) },
 		"embedding type":   func(r *IndexRequest) { r.VisionModelConfig.ModelType = "embedding" },
 		"legacy ref":       func(r *IndexRequest) { r.VisionModelConfig.Ref = "jina@HuggingFace" },
 		"bare ref":         func(r *IndexRequest) { r.VisionModelConfig.Ref = "jina" },
