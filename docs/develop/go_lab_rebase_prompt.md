@@ -25,6 +25,12 @@ runtime.
 
 - Why: the user requires the fork's vision behaviour to be preserved. Copying
   again or patching in place breaks provenance.
+- Operator exception (2026-10-07, Gate T): P1 commit `2d3c63ea4` (invariant 170), the only commit
+  after `3ce39fb67`, is re-vendored: its 14 vendorable files (9 code, 5 tests) are copied from
+  committed blobs (`git --no-optional-locks show 2d3c63ea4:<path>`, never the working tree) by the
+  vendor tool's verified update action, and the manifest records `2d3c63ea4`. Scope: that commit
+  only; any later fork commit needs a new operator decision. Record:
+  `audits/go_toc_20261007/revendor_inv170_map.md`, `gate_t_plan_v3.md` A1.
 - Pins: `vision_sidecar/test_vendor.py`
   (`test_real_manifest_bytes_and_origins`, `test_byte_drift_and_missing_and_unexpected`,
   `test_cached_foreign_module_fails`).

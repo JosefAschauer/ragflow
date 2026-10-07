@@ -160,3 +160,104 @@ Can be applied during implementation without another plan round: 20, 21, 22, 23,
 the Corrections fix and F-T-3), 25, 26, 28, 29, 30, 31, 32, 34, 35, 36, and 33 if it is mirrored
 (the pre-work refusal variant needs the deviation recorded). Needs an operator decision before
 implementation: 27.
+
+---
+
+# Round 3 (plan v3)
+
+Reviewer: codex gpt-6.1-sol (profile: default)
+
+Read-only review, 2026-10-07, of `gate_t_plan_v3.md` (`v3:` below; the "Amendments (v3)" section,
+lines 135-185, supersedes the v2 body) against the vendored fork, P1 at `2d3c63ea4` (read with
+`git --no-optional-locks show`), the lab seam code, `toc_map.md`, `revendor_inv170_map.md`, L1-L27,
+AGENTS.md and `.claude/CLAUDE.md`. No LLM, Jina runtime or network service was called. Codex left the
+tree unchanged (`git status --short`: only `.codegraph/`, `.serena/`). Codex returned the status table
+and findings 37-39; the orchestrator opened every cited anchor, confirmed them, and added 40-46.
+
+## Round-2 status against v3
+
+| # | Status | Evidence |
+|---|---|---|
+| 20 | PARTIAL | v3:167-168 requires equality with "the source row's vision-step value", which the gateway never observes for every valid row (finding 39). |
+| 21 | PARTIAL | v3:170 adds https/443, but `_model_endpoint` is shared by embedding and vision (`canonical_index.py:47-51`, `endpoints()` :541-552). Limit the https rule to the chat config and pin that embedding/vision stay http-only. |
+| 22 | RESOLVED | v3:170-171. |
+| 23 | RESOLVED | v3:163-165 (separate `toc` field, `chunk_count` unchanged, live doc/KB counters). |
+| 24 | PARTIAL | Escaping exceptions are now separated, but A3 says any chat failure gives no TOC, which is wrong for one failed batch (finding 38). |
+| 25 | PARTIAL | v3:172-174 adds request-hash multisets, levels call, retry env. Still name identical factory, bare `llm_name`, `is_tools`, expected multiplicities and expected levels/`ids` (`chat_model.py:932-939`, `:2840-2850`). |
+| 26 | RESOLVED | v3:175-177. |
+| 27 | PARTIAL | A1 closes the source lag (verified below); A2 closes the cold cache in concept, but its route is unscoped (finding 37). Checkpoint and TOC redelivery need their own acceptance: the Gate V comparator compares points/objects/vectors, not task bookkeeping. |
+| 28 | RESOLVED | v3:166. |
+| 29 | RESOLVED | v3:169. |
+| 30 | PARTIAL | v3:160 names the `IndexError`, but the exact key port (missing -> 0, scalar, list -> `[0]`, empty list -> failure) for both `page_num_int` and `top_int` is not restated (`task_handler.py:1288-1294`). |
+| 31 | PARTIAL | Static forwarder IP and ingestor-wide resolution covered (v3:175-177). The local TLS/SNI/cert-verification pin and a readable CA path under the audit hook are still unspecified. |
+| 32 | RESOLVED as a recorded risk | v3:160; it stays SUSPECTED, not a demonstrated fork failure. |
+| 33 | RESOLVED | v3:161-162. |
+| 34 | PARTIAL | v3:178 adds the re-decision. Loading `task_handler`/`post_processor` in `load_index_modules` (`canonical_bootstrap.py:332-380`) with an import-side-effect pin, and the refusal when the decision disagrees with `chat_model_config` presence, are not stated. |
+| 35 | PARTIAL | v3:178-179 pins equality only. Defaults stay 600 s x up to 5 retries (`chat_model.py:316-326`) against the 3 h index budget; no chosen bound and no "insert fails while a batch is outstanding" pin. |
+| 36 | OPEN | v3:180 claims the correction, but `toc_map.md` Corrections (:170-172) speak about cached failures and do not correct :43 (SQL usage accounting) or :86 ("the cache call raises unless adapted"). Corrections bullet 1 (:160-162) still says "only the level-assignment call fails the task", contradicting :170-172; the v3 body (Failure semantics, Map corrections) repeats it. |
+
+## Findings
+
+| # | Severity | File:Line | Issue | Fix | Status |
+|---|---|---|---|---|---|
+| 37 | High | v3:151-153 | `GET`/`PUT /llm_cache?key=` lets the sidecar read and overwrite any 16-hex key in a store shared by every tenant and document, with no binding to this attempt's TOC work. Every other gateway mutation is attempt-scoped (`forkindex/state.go:113-148` pattern). A faulty sidecar can store an error string or forged headings under another document's digest; that document's next TOC within 24 h uses it without calling its model. Answer to the operator's question: the fork's executor has the same unrestricted Redis access, so poisoning by faulty code is also the fork's exposure, and cross-tenant sharing is fork behaviour (key has no tenant, `rag/graphrag/utils.py:201-218`). In the lab it is a gateway-contract gap, not a parity gap. Exploitability is bounded: a victim key needs the victim's exact prompt bytes and bare model name. | Specify an admission rule before implementing the route. A lighter option that keeps fork semantics: the sidecar sends `(llm_name, system, user, str(gen_conf))`; Go recomputes `xxh64` (seed 0, lowercase hex) over the UTF-8 concatenation (byte-exact, no dict interpretation); require `llm_name` == the attempt's resolved chat model; admit only attempts with `chat_model_config`; admit a PUT only for a key that missed on GET in the same attempt; mutation fence on PUT. Residual risk then equals the fork's. Tenant scoping would change parity and needs a separate operator decision. | VERIFIED |
+| 38 | Medium | v3:158-162; `toc_map.md:160-162,170-172` | A3 says any chat failure gives no TOC, and acceptance 3 expects "stub HTTP 500 on a batch -> no TOC". With several batches, `gen_toc_from_text` drops only the failed batch (`generator.py:1954-1967`) and `run_toc_from_text` keeps the others (`:2013-2037`): a partial TOC is written. Implementing or asserting A3 literally contradicts the fork. | Restore the four-case matrix: one batch fails -> TOC from surviving batches, success; all batches fail -> no TOC, success; levels call HTTP-fails -> no TOC, success; escaping exception -> task fails, Go compensates. Pin a mixed success/failure run. Fix the toc_map Corrections bullet 1 and the v3 body. | VERIFIED |
+| 39 | Medium | v3:167-168 | Unconditional equality with "the source row's vision-step value" is not checkable. The fork stamps `source_region_provenance` on chunk dicts only after the text upsert (`task_executor.py:1234-1241`), and never re-upserts text points; region units skip native-prose chunks (`_region_chunk_candidates`, :603-620); structural units classify block positions, not the chunk's (:1334-1336). A native-prose last row has provenance but no matching point. | Keep finding 20's conditional rule: exact shape always; compare against an ordinary region unit only when one exists with the same source positions; never against page or structural provenance; compare the value in the oracle when both sides carry it. Pin native-prose and structural cases. | VERIFIED |
+| 40 | Medium | v3:151-153 (adapters); `vendor:rag/prompts/generator.py:1461,1470-1475`; `vendor:rag/utils/redis_conn.py:182-217` | Adapter error semantics are unspecified. `get_llm_cache` is called outside `gen_json`'s try, `set_llm_cache` inside it; the fork's `RedisDB.get/set` swallow every error. If the adapter raises on a gateway 409 (stopping), 5xx or the planned size-cap refusal: a failed `set` is caught as "Loading json failure", triggers a second model call with the error-feedback prompt, then returns `None`; a failed `get` drops a batch, and on the levels call escapes `run_toc_from_text` and fails the task where the fork succeeds. | Adapters mirror `RedisDB`: log, return `None`/`False`, never raise; record a cache-error count in the index result (no hidden failures). Over-cap value = silent non-write, recorded; choose the cap above the largest answer `max_tokens` allows. Prefer patching `rag.graphrag.utils.REDIS_CONN` with a gateway-backed `get`/`set` so the vendored key derivation runs unchanged. Pin 409/5xx/over-cap. | VERIFIED |
+| 41 | Medium | v3:151-155; `vendor:rag/graphrag/utils.py:201-218` | Stub and cloud answers share one store. The key has no endpoint, factory or base URL, and the stub serves the tenant's real model name; stub fixtures cached under `forkllm:*` would answer a later `cloud` run with identical prompts for 24 h. The plan flushes only before recordings. | Go namespaces the store by `fork_sidecar.chat_model` mode (`forkllm:stub:` / `forkllm:cloud:`), set by Go, never by the sidecar; or flush on every mode change. Pin. | VERIFIED |
+| 42 | Low | v3:138-148; `vendor:...` vs P1 `document_service.py:1230-1253` | The `credit_task_chunks` adapter is described as recording "deltas". The fork returns new minus stored phase total (0 on an unchanged repeat). A stateless adapter returning its arguments differs on a repeated call within an attempt. No persistent Go `chunk_credit` column is needed: Go purges and rebuilds per run and `ApplyDocCounts` (`internal/service/document/document_crud.go:164-200`) applies absolute document totals and only the difference to the KB. | Adapter keeps per-phase totals for the attempt, returns fork-equal deltas, refuses phases other than `toc` and foreign ids, and the result carries the final phase totals. Extend `fork_redelivery_test.go` with a TOC range, including an unrelated document's KB baseline. | VERIFIED |
+| 43 | Low | v3:138-141; `go_lab_rebase_prompt.md:18-27`; `.claude/CLAUDE.md` Boundary; `go_migration_execution.md` | The exception is "recorded" only in the plan. L1 still names `3ce39fb67` and says "Never re-copy"; the CLAUDE.md boundary and the ledger are unchanged. The exception itself is justified and narrow (one commit, the 14 allowlisted files, committed blobs). | Before any copy: amend L1 and add a ledger entry naming `2d3c63ea4`, the 14 paths, the committed-blob method, and that later P1 commits need a new decision and that it grants no runtime import/mount or production write. The CLAUDE.md line is operator-owned: the operator edits it. | VERIFIED |
+| 44 | Low | `vision_sidecar/vendor_tool.py:59-60,123-127,173,181`; v3:138-141 | The tool cannot do A1: `audit` reads working-tree bytes and writes the manifest with mode `x`, `copy` refuses an existing vendor root, `verify` does not prove `source_head` owns the bytes. Its `git()` calls lack `--no-optional-locks`, so `audit`'s `git diff HEAD` on P1 can refresh P1's index (write effect SUSPECTED). | Add a verified `update` action (check current vendor against the old manifest, write exactly the 14 blobs from `git --no-optional-locks show 2d3c63ea4:<path>`, re-hash unchanged files against the new commit, recompute dependencies, write the new manifest); add `--no-optional-locks` to every git call. | VERIFIED (tool), SUSPECTED (index write) |
+| 45 | Low | `internal/ingestion/forkrun/runner.go:203-207`; `internal/ingestion/service/fork_document.go:101` | After the re-vendor the fork FAILs a zero-range document with "Nothing to parse: ..." (P1 `task_service.py` zero-range branch, after `reset_chunk_counts(doc, 0, 0)`); Go's comment says the fork leaves it RUNNING and its error text differs. Go also derives provenance from the manifest at runtime, so the lab app image must be rebuilt before the Gate D trial. | Mirror the fork's FAIL state and message, update the comment, pin with a zero-range plan through the strict plan contract (no ledger rows, no counter seed). Rebuild the app image before the regression runs and record its build. | VERIFIED |
+| 46 | Low | v3:145-148; `revendor_inv170_map.md:322-323` | The regression set omits the five vendored inv-170 tests (`test_lifecycle_inv170.py`, `test_chunk_checkpoint_inv170.py`, `test_post_processor.py`, `test_task_executor.py`, `test_document_service_purge.py`; SQLite-based, runnable offline in the lab runtime) and a duplicate-id fixture for the `dict.fromkeys` checkpoint change. The map says "the oracle side (production) must have its Redis flushed": the oracle is the throwaway `compose.gate-v-oracle.yml` Redis (`harness/oracle.sh:40`, `down -v`); production `rf-redis-1` must never be touched. | Add the tests and the fixture; reword the map line. | VERIFIED |
+
+## A1 verification (re-vendor)
+
+- P1 `git log 3ce39fb67..HEAD` lists only `2d3c63ea4`. All 1231 manifest entries re-hashed against
+  `2d3c63ea4` blobs: exactly the 12 modified files differ; none missing. Of the 18 changed files, 14
+  pass `vendor_tool.safe_name` (9 code, 5 tests incl. 2 new); docs and `scripts/verify_vision_rebase.sh`
+  do not.
+- A scratch copy of the vendor tree with the 14 blobs replaced has 1233 files, and
+  `vendor_tool.dependencies` over it equals the current manifest's `dependencies` block (the 3
+  pre-existing `missing_local_imports` unchanged). The 14 files are the full static closure.
+- Index mode reaches the new code only through `insert_toc_chunk` (`append_task_chunk_ids=True` ->
+  `TaskService.get_by_id`, then `credit_task_chunks`). The main insert writes the deduplicated list
+  only. Index mode never calls `credit_task_chunks("chunking")` (it computes accounting itself,
+  `canonical_index.py:524-529`). `TaskService.get_by_id` has no other reachable caller in index mode
+  (`task_executor.py:326,341` and `document_service.py:1671` are executor/settle paths). The vision step
+  does not write `chunk_ids`.
+- The oracle builds its schema with `init_database_tables()` (`harness/oracle_run.py:240-241`), so the
+  re-vendored `Task.chunk_credit` column exists there; no lab MySQL column is needed.
+
+## Verified clean (round 3)
+
+- A2 key: `xxh64()` seed 0 over UTF-8 `str(llm_name)+str(system)+str(user)+str(gen_conf)`, 16 lowercase
+  hex; read and write keys use the same tuple (`generator.py:1462,1472`). TOC `gen_conf` is
+  `{"temperature": 0.0, "top_p": 0.9}` with no `max_tokens`, so `_clean_conf`'s in-place `del`
+  (`chat_model.py:359-364`) never mutates it between get and set; `str()` is the insertion-ordered repr.
+  Value is the post-regex answer; empty is a miss; TTL 86400 s reset on every set, not on get; error
+  answers cached (F-T-3). A `forkllm:` prefix is safe: the stores never meet production.
+- Poisoned cache content cannot add foreign `ids`: `ids` are attached from the current document's
+  chunk indices after the model answer (`toc_map.md` post-processing), so finding 37's harm is forged
+  titles or a suppressed TOC, not cross-document ids.
+- Gateway `GET /task/chunk_ids` + replace `PUT` is consistent with `serveCheckpoint`
+  (`state.go:113-148`): the fork writes the merged string itself; compensation keeps the first prior
+  value.
+- A4 order is sound once 37-46 are folded in.
+
+## Tests touched
+
+None (plan review). Pins the fixes add: four-case failure matrix incl. a mixed batch run; conditional
+provenance (native-prose, structural); cache adapter 409/5xx/over-cap non-fatal; stub/cloud namespace;
+cache admission (key recompute, model binding, GET-miss binding); credit adapter deltas and TOC
+redelivery; zero-range plan and Go FAIL text; vendored inv-170 tests; duplicate-id checkpoint fixture;
+https only for chat.
+
+## Verdict
+
+DO NOT SHIP as written: finding 37 needs a reviewed cache-admission design before the A2 route is
+built. A1 is correct in scope and may proceed.
+
+May go into implementation without another plan round: A1 with 43 (record first), 44, 45, 46 and 42;
+38; 39 (conditional rule); 40; 41; and the PARTIAL mechanical items 21, 25, 30, 31, 34, 35, 36. Needs
+a plan amendment and review first: 37 (A4 step 3 is blocked until then; steps 1-2 are not).

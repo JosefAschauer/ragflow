@@ -123,6 +123,12 @@ finalizer path the gateway cannot admit):
     against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
+**Gate T — TOC (2026-10-07, in progress).** Plan v3 (`audits/go_toc_20261007/`); operator: close
+both parity gaps now (LLM cache, invariant 170). Operator exception to L1 and the project
+CLAUDE.md "never re-copy": P1 commit `2d3c63ea4` (the only commit after the vendored head) is
+re-vendored from committed blobs, 14 files; later fork commits need a new decision. The cloud chat
+model is wired but never used to build test products.
+
 **Gate V — vision points (2026-10-07).** All commits local and unpushed. Record:
 `audits/go_vision_points_20261007/`.
 - Plan: v1 and v2 DO NOT SHIP, v3 SHIP WITH FIXES, v3.1 folds the round-3 fixes
