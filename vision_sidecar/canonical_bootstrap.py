@@ -109,7 +109,8 @@ def audit(event, args):
         allowed = ("/sidecar", "/lab-python", "/lab-assets", "/lab-hf", "/tmp", "/usr", "/lib", "/lib64", "/proc", "/sys", "/dev")
         if not any(path.is_relative_to(root) for root in (*allowed, RUNTIME_STDLIB)) and path not in {
                 RUNTIME_ARCHIVE, Path("/etc/ld.so.cache"), Path("/etc/localtime"), Path("/etc/os-release"),
-                Path("/etc/mime.types"), Path("/run/secrets/model-api-key")}:
+                Path("/etc/mime.types"), Path("/run/secrets/model-api-key"),
+                Path("/run/secrets/chat-model-api-key")}:
             raise SideEffectDenied("file_read_denied")
         if path.is_relative_to("/lab-assets/conf") and path.name != "llm_factories.json":
             raise SideEffectDenied("config_read_denied")

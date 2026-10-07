@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	"ragflow/internal/engine/qdrant"
@@ -113,6 +114,10 @@ type Attempt struct {
 	// VisionSettings is the create-time snapshot of exactly the keys in
 	// visionSettingKeys, required when VisionCollection is set.
 	VisionSettings map[string]string `json:"vision_settings,omitempty"`
+
+	// Chat is the tenant chat model of a range that builds a TOC, nil otherwise.
+	// Only such an attempt may use the LLM cache route.
+	Chat *ChatModel `json:"chat,omitempty"`
 }
 
 // Gateway serves one attempt. It is safe for concurrent requests.
@@ -145,6 +150,12 @@ type Gateway struct {
 	// and before each vision upsert. nil refuses both.
 	VisionSettings func(ctx context.Context, snapshot map[string]string) error
 
+	// LLMCacheGet and LLMCacheSet are the shared LLM cache (Kvrocks); the gateway
+	// passes them the namespaced key. A missing value reads as "". nil refuses
+	// the route. The coordinator sets them like PutObject.
+	LLMCacheGet func(ctx context.Context, key string) (string, error)
+	LLMCacheSet func(ctx context.Context, key, value string, ttl time.Duration) error
+
 	// Status, when set, reads the document's status ("1" enabled, "0"
 	// disabled) live. The fork reads it when an insert starts
 	// (_apply_document_availability); the sidecar asks /document/status at
@@ -175,6 +186,10 @@ type Gateway struct {
 	firstBackend  string
 	checkpointSet bool
 	checkpointWas *string
+	// cacheNamespace prefixes the attempt's cache keys; cacheMisses are the keys
+	// that missed on a GET of this attempt (guarded by mu).
+	cacheNamespace string
+	cacheMisses    map[string]struct{}
 }
 
 // New builds a gateway. canceled reports a cancelled or superseded attempt;
@@ -197,7 +212,7 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	g := &Gateway{attempt: attempt, qdrantURL: base, client: client, state: state, tasks: tasks, remove: remove,
 		canceled: canceled, chunks: map[string]Chunk{}, pointIDs: map[string]string{}, objects: map[[2]string]struct{}{},
 		objectKeys: map[[2]string]struct{}{}, stateName: StatePrefix + attempt.Collection, written: map[journalKey]struct{}{},
-		putJournal: map[[2]string]struct{}{}, putStored: map[[2]string]struct{}{}}
+		putJournal: map[[2]string]struct{}{}, putStored: map[[2]string]struct{}{}, cacheMisses: map[string]struct{}{}}
 	for _, chunk := range attempt.Chunks {
 		storage, err := qdrant.StorageID(chunk.ID)
 		if err != nil {
@@ -211,6 +226,13 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	}
 	for _, object := range attempt.ObjectKeys {
 		g.objectKeys[object] = struct{}{}
+	}
+	if attempt.Chat != nil {
+		namespace, ok := llmCacheNamespace(attempt.Chat.Mode)
+		if !ok || attempt.Chat.Name == "" || attempt.Chat.MaxTokens < 0 {
+			return nil, errors.New("forkindex: invalid chat model")
+		}
+		g.cacheNamespace = namespace
 	}
 	if attempt.VisionCollection != "" {
 		if err := g.initVision(); err != nil {
@@ -275,6 +297,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveObjectGet(w, r)
 	case r.URL.Path == "/objects/put":
 		g.serveObjectPut(w, r)
+	case r.URL.Path == "/llm_cache":
+		g.serveLLMCache(w, r)
 	case r.URL.Path == "/document/status":
 		g.serveDocumentStatus(w, r)
 	default:

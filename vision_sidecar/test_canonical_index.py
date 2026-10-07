@@ -18,6 +18,7 @@ def request():
                 scope=dict(tenant_id="tenant", kb_id="kb", doc_id="doc", generation="1"),
                 task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", parser_id="naive"),
                 chunks=[chunk], collection="ragflow_tenant", source=None, object_keys=None, vision_model_config=None,
+                chat_model_config=None,
                 model_config=dict(llm_factory="HuggingFace", llm_name="jinaai/jina-embeddings-v4",
                                   model_type="embedding", api_base="http://model-egress:18080", max_tokens=4096),
                 embedding_batch_size=16, doc_bulk_size=4, gateway_url="http://forkindex:18090")

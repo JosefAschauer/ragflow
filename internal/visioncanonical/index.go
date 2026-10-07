@@ -41,6 +41,27 @@ type VisionModelConfig struct {
 	RuntimeModelName *string `json:"runtime_model_name"`
 }
 
+// ChatModelType is the model_type of the tenant chat model's config.
+const ChatModelType = "chat"
+
+// ChatModelConfig is the credential-free config of the tenant's chat model, the
+// model the fork's TOC step builds (canonical_index.py CHAT_MODEL_FIELDS): Ref is
+// the task's llm_id as Go resolved it and LLMName the bare model name the LLM
+// cache key binds. There is no id, no key and no key payload; the chat key is a
+// separate secret the sidecar reads. Profile, RuntimeModelName and IsTools are
+// the optional keys of the fork's resolved dict, omitted when unset.
+type ChatModelConfig struct {
+	Ref              string  `json:"ref"`
+	LLMFactory       string  `json:"llm_factory"`
+	LLMName          string  `json:"llm_name"`
+	ModelType        string  `json:"model_type"`
+	APIBase          string  `json:"api_base"`
+	MaxTokens        int     `json:"max_tokens"`
+	Profile          *string `json:"profile,omitempty"`
+	RuntimeModelName *string `json:"runtime_model_name,omitempty"`
+	IsTools          *bool   `json:"is_tools,omitempty"`
+}
+
 // IndexRequest is one range's index-mode request. Chunks are the range's
 // Go-validated canonical rows, unchanged. Source, ObjectKeys and
 // VisionModelConfig are all set for a range with vision and all null
@@ -62,6 +83,7 @@ type IndexRequest struct {
 	Source             *Source            `json:"source"`
 	ObjectKeys         [][2]string        `json:"object_keys"`
 	VisionModelConfig  *VisionModelConfig `json:"vision_model_config"`
+	ChatModelConfig    *ChatModelConfig   `json:"chat_model_config"`
 }
 
 // IndexAccounting is what the fork's handler tail applies for the range.
@@ -103,6 +125,10 @@ type IndexResult struct {
 	// Credit is the final credited total per phase. Go does not store it: it
 	// applies absolute counts per run (there is no chunk_credit column).
 	Credit map[string]CreditTotals `json:"credit,omitempty"`
+	// CacheErrors counts the LLM cache transport or gateway errors the sidecar
+	// swallowed (the fork's Redis wrapper swallows them too). It is present
+	// exactly for a request with a chat model; acceptance runs require 0.
+	CacheErrors *int64 `json:"cache_errors,omitempty"`
 }
 
 // CallIndex runs index mode for one range. Its Qdrant writes happen through
@@ -116,7 +142,7 @@ func CallIndex(ctx context.Context, command Command, request IndexRequest, limit
 		return nil, ErrRequest
 	}
 	ids, err := chunkIDs(request.Chunks)
-	if err != nil || !validVisionFields(request, limits) {
+	if err != nil || !validVisionFields(request, limits) || !validChatField(request.ChatModelConfig, limits) {
 		return nil, ErrRequest
 	}
 	data, err := json.Marshal(request)
@@ -166,6 +192,25 @@ func validVisionFields(r IndexRequest, l Limits) bool {
 	return true
 }
 
+// validChatField admits no chat model or one without a credential, an id or a
+// key payload (the struct has no field for them), of model type chat, a
+// non-empty llm_id reference and a name the LLM cache key can bind.
+func validChatField(m *ChatModelConfig, l Limits) bool {
+	if m == nil {
+		return true
+	}
+	if m.ModelType != ChatModelType || !identifier(m.Ref, l) || !identifier(m.LLMFactory, l) || !identifier(m.LLMName, l) ||
+		!identifier(m.APIBase, l) || m.MaxTokens < 0 {
+		return false
+	}
+	for _, optional := range []*string{m.Profile, m.RuntimeModelName} {
+		if optional != nil && !identifier(*optional, l) {
+			return false
+		}
+	}
+	return true
+}
+
 // chunkIDs returns the distinct ids of the rows, as the fork counts them.
 func chunkIDs(chunks []json.RawMessage) (map[string]bool, error) {
 	ids := make(map[string]bool, len(chunks))
@@ -199,6 +244,9 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 			return nil, ErrResult
 		}
 	}
+	if request.ChatModelConfig != nil {
+		fields = append(fields, "cache_errors")
+	}
 	if !exactObject(data, fields...) || !exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
 		!exactObject(rawField(data, "accounting"), "token_count", "chunk_count", "duration") {
 		return nil, ErrResult
@@ -227,6 +275,10 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 		return nil, ErrResult
 	}
 	if result.Accounting != (IndexAccounting{TokenCount: result.TokenCount, ChunkCount: result.ChunkCount}) {
+		return nil, ErrResult
+	}
+	// Presence follows the request (the envelope check above); the count is never negative.
+	if result.CacheErrors != nil && *result.CacheErrors < 0 {
 		return nil, ErrResult
 	}
 	for _, e := range result.EmbeddingEvents {

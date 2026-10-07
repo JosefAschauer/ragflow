@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
                        _constant, _pairs, fields, finite_tree, identifier, read_source, requests_model_capability)
-from canonical_index import SPLADE_MODEL
+from canonical_index import SPLADE_MODEL, toc_requested
 
 SCHEMA = "fork-plan.v1"
 PROFILE = "fork-python-v1"
@@ -370,7 +370,9 @@ def admission(request, fork):
     vision_refused, vision_settings = vision_admission(request, fork, pdf)
     refused.extend(vision_refused)
 
-    # task_service.py:642 (one task for the whole document) and task_handler.py:1001 (TOC build).
+    # task_service.py:642 (one task for the whole document) and task_handler.py:1003 (TOC build).
+    # Refused by name until the TOC step and its gateway point admission land (Gate T); the plan
+    # result already carries the exact per-document flag (toc_requested). That slice deletes this refusal.
     if pc.get("toc_extraction", False):
         refused.append("toc")
 
@@ -426,16 +428,18 @@ def plan(request, binary):
     fork["task_service"].queue_tasks(copy.deepcopy(request["doc"]), SOURCE_BUCKET, request["source"]["name"], PRIORITY)
     refused, vision_settings = admission(request, fork)
     return {"ranges": recorder.ranges(), "refused": refused, "queue_suffix": recorder.queue_suffix(),
-            "vision": vision_settings is not None, "vision_settings": vision_settings}
+            "vision": vision_settings is not None, "vision_settings": vision_settings,
+            "toc": toc_requested(request["doc"])}
 
 
 def serialize_plan_result(request, outcome):
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
     result.update(ranges=outcome["ranges"], refused=outcome["refused"], queue_suffix=outcome["queue_suffix"],
-                  vision=outcome["vision"], vision_settings=outcome["vision_settings"])
+                  vision=outcome["vision"], vision_settings=outcome["vision_settings"], toc=outcome.get("toc"))
     settings = result["vision_settings"]
     if (result["queue_suffix"] not in ("common", "resume") or len(set(result["refused"])) != len(result["refused"])
             or type(result["vision"]) is not bool or result["vision"] != (settings is not None)
+            or type(result["toc"]) is not bool
             or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
                                           or any(not isinstance(v, str) for v in settings.values())))):
         raise BoundaryError("plan_result")

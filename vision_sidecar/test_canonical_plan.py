@@ -105,10 +105,12 @@ class PlanBoundaryTests(unittest.TestCase):
 
     def test_result_shape(self):
         req = request()
-        base = {"ranges": [], "refused": ["toc"], "queue_suffix": "common", "vision": False, "vision_settings": None}
+        base = {"ranges": [], "refused": ["toc"], "queue_suffix": "common", "vision": False, "vision_settings": None,
+                "toc": True}
         out = json.loads(cp.serialize_plan_result(req, base))
         self.assertEqual(out, dict(schema=cp.SCHEMA, request_id="plan-1", scope=req["scope"], profile=cp.PROFILE,
-                                   ranges=[], refused=["toc"], queue_suffix="common", vision=False, vision_settings=None))
+                                   ranges=[], refused=["toc"], queue_suffix="common", vision=False, vision_settings=None,
+                                   toc=True))
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
         admitted = json.loads(cp.serialize_plan_result(req, dict(base, refused=[], vision=True, vision_settings=settings)))
@@ -119,6 +121,8 @@ class PlanBoundaryTests(unittest.TestCase):
                 "flag without settings": dict(base, vision=True),
                 "settings without flag": dict(base, vision_settings=settings),
                 "flag not a bool": dict(base, vision=1, vision_settings=settings),
+                "toc not a bool": dict(base, toc=1),
+                "toc missing": {k: v for k, v in base.items() if k != "toc"},
                 "missing key": dict(base, vision=True, vision_settings={k: v for k, v in settings.items() if k != "vision_quantization"}),
                 "extra key": dict(base, vision=True, vision_settings=dict(settings, extra="x")),
                 "non-string value": dict(base, vision=True, vision_settings=dict(settings, vision_sparse_model_id=None))}.items():
@@ -262,6 +266,23 @@ class ForkPlanTests(unittest.TestCase):
         outcome = self.plan(request(pdf_bytes(30), parser_config={"layout_recognize": "DeepDOC", "toc_extraction": True}))
         self.assertEqual(self.pages(outcome), [(0, 30)])
         self.assertEqual(outcome["refused"], ["toc"])
+        self.assertIs(outcome["toc"], True)
+
+    def test_toc_flag_is_the_forks_predicate(self):
+        # task_handler.py:1003: parser_id.lower() == "naive" and parser_config.get("toc_extraction", False).
+        cases = [("naive", {"toc_extraction": True}, True), ("NAIVE", {"toc_extraction": True}, True),
+                 ("Naive", {"toc_extraction": 1}, True), ("naive", {"toc_extraction": False}, False),
+                 ("naive", {}, False), ("naive", {"toc_extraction": 0}, False), ("naive", {"toc_extraction": None}, False),
+                 ("general", {"toc_extraction": True}, False), ("naivex", {"toc_extraction": True}, False),
+                 (7, {"toc_extraction": True}, False)]
+        for parser_id, config, expected in cases:
+            with self.subTest(parser_id=parser_id, config=config):
+                self.assertIs(cp.toc_requested({"parser_id": parser_id, "parser_config": config}), expected)
+        # The plan carries it, and an admitted document without TOC carries False.
+        self.assertIs(self.plan(request(pdf_bytes(3), parser_config={"layout_recognize": "DeepDOC"}))["toc"], False)
+        outcome = self.plan(request(pdf_bytes(3), parser_id="general",
+                                    parser_config={"layout_recognize": "DeepDOC", "toc_extraction": True}))
+        self.assertEqual((outcome["toc"], outcome["refused"]), (False, ["toc"]))
 
     def test_zero_pages_is_a_valid_empty_plan(self):
         for binary in (pdf_bytes(0), b"%PDF-not-a-real-pdf"):
@@ -544,7 +565,7 @@ class ForkPlanTests(unittest.TestCase):
         self.assertEqual(done.stderr, b"")
         result = json.loads(done.stdout)
         self.assertEqual([(r["from_page"], r["to_page"]) for r in result["ranges"]], [(0, 30)])
-        self.assertEqual((result["refused"], result["queue_suffix"]), (["toc"], "common"))
+        self.assertEqual((result["refused"], result["queue_suffix"], result["toc"]), (["toc"], "common", True))
         foreign = copy.deepcopy(req)
         foreign["chunking_config"]["tenant_id"] = "foreign"
         done = subprocess.run([sys.executable, "-B", str(Path(cp.__file__).resolve().parent / "canonical.py")],

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkindex"
@@ -51,6 +52,23 @@ type IndexAttempt struct {
 	Objects [][2]string
 	// Vision is nil for a range without vision.
 	Vision *VisionAttempt
+	// Chat is nil for a range that builds no TOC.
+	Chat *ChatAttempt
+}
+
+// ChatAttempt is what the gateway admits of a range's TOC step: the tenant
+// chat model (whose bare name binds the LLM cache key) and the shared cache's
+// store, already namespaced by the chat mode inside the gateway.
+type ChatAttempt struct {
+	Model forkindex.ChatModel
+	Get   func(ctx context.Context, key string) (string, error)
+	Set   func(ctx context.Context, key, value string, ttl time.Duration) error
+}
+
+// LLMCache is the shared LLM answer cache (Kvrocks); a missing key reads as "".
+type LLMCache interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string, ttl time.Duration) error
 }
 
 // VisionAttempt is what the gateway admits of a range's vision step: the
@@ -106,6 +124,9 @@ type Models interface {
 	EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error)
 	// VisionConfig resolves a vision_retrieval_id (model@instance@provider).
 	VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error)
+	// ChatConfig resolves the tenant's llm_id the way the fork's TOC build does,
+	// without a credential and with the resolved (cloud) endpoint.
+	ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error)
 }
 
 // Progress receives run progress; nil drops it.
@@ -125,6 +146,11 @@ type Runner struct {
 	// EmbeddingBatchSize and DocBulkSize are the fork's EMBEDDING_BATCH_SIZE
 	// and DOC_BULK_SIZE (production 16 and 4).
 	EmbeddingBatchSize, DocBulkSize int
+	// ChatMode is fork_sidecar.chat_model ("stub" or "cloud") and ChatStubURL
+	// fork_sidecar.chat_stub_url. They decide the chat endpoint and the cache
+	// namespace of a document with TOC; LLMCache is that cache's store.
+	ChatMode, ChatStubURL string
+	LLMCache              LLMCache
 }
 
 // Input is one ingestion task's loaded context.
@@ -223,6 +249,13 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		}
 	}
 
+	var chat *visioncanonical.ChatModelConfig
+	if plan.TOC {
+		if chat, err = r.chatRun(ctx, scope.TenantID, in.Tenant.LLMID); err != nil {
+			return nil, err
+		}
+	}
+
 	ledger := make([]*entity.Task, len(plan.Ranges))
 	for i, rng := range plan.Ranges {
 		digest := rng.Digest
@@ -250,7 +283,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks", rng.FromPage+1, rng.ToPage, len(chunks.Chunks)))
 		}
-		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision)
+		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat)
 		if err != nil {
 			return nil, fmt.Errorf("fork profile: range %d-%d: %w", rng.FromPage, rng.ToPage, err)
 		}
@@ -340,9 +373,29 @@ func (r *Runner) visionRun(ctx context.Context, scope visioncanonical.Scope, pla
 	return &visionRun{settings: plan.VisionSettings.Map(), model: model}, nil
 }
 
+// chatRun resolves the tenant's chat model for a document the plan marked as
+// TOC, before the ledger is written. The endpoint follows the lab's chat mode:
+// the configured stub, or the resolved cloud base_url.
+func (r *Runner) chatRun(ctx context.Context, tenantID, ref string) (*visioncanonical.ChatModelConfig, error) {
+	if r.LLMCache == nil {
+		return nil, errors.New("fork profile: a TOC document needs the LLM cache")
+	}
+	model, err := r.Models.ChatConfig(ctx, tenantID, ref)
+	if err != nil {
+		return nil, fmt.Errorf("fork profile: chat model: %w", err)
+	}
+	if model.Ref != ref || model.ModelType != visioncanonical.ChatModelType {
+		return nil, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, ref)
+	}
+	if model, err = ChatEndpoint(model, r.ChatMode, r.ChatStubURL); err != nil {
+		return nil, err
+	}
+	return &model, nil
+}
+
 func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical.Scope, src visioncanonical.Source, task map[string]any,
 	taskID string, rng visioncanonical.PlanRange, canonical *visioncanonical.Result, modelConfig visioncanonical.IndexModelConfig,
-	vision *visionRun) (*visioncanonical.IndexResult, error) {
+	vision *visionRun, chat *visioncanonical.ChatModelConfig) (*visioncanonical.IndexResult, error) {
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return nil, err
@@ -370,6 +423,14 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		source := src
 		request.Source, request.ObjectKeys, request.VisionModelConfig = &source, objects, &model
 		attempt.Vision = r.visionAttempt(scope, taskID, rng, collection, vision)
+	}
+	if chat != nil {
+		// Every range of a document with TOC builds one TOC chunk with the tenant's
+		// chat model; the cache route is bound to that model's bare name.
+		model := *chat
+		request.ChatModelConfig = &model
+		attempt.Chat = &ChatAttempt{Model: forkindex.ChatModel{Name: model.LLMName, MaxTokens: model.MaxTokens, Mode: r.ChatMode},
+			Get: r.LLMCache.Get, Set: r.LLMCache.Set}
 	}
 	result, err := r.Sidecar.Index(ctx, request, attempt)
 	if err != nil {

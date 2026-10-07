@@ -213,3 +213,108 @@ func TestCallIndexRequestCapBoundary(t *testing.T) {
 		t.Fatalf("a half-set vision request: err = %v, want ErrRequest", err)
 	}
 }
+
+// A request with a bad chat model is refused before any process starts.
+func TestCallIndexRefusesABadChatModel(t *testing.T) {
+	limits := testLimits()
+	request := chatIndexRequest()
+	request.Collection = "ragflow_" + request.Scope.TenantID
+	request.Task = []byte(`{}`)
+	command := Command{Executable: "/bin/true"}
+	if _, err := CallIndex(context.Background(), command, request, limits); errors.Is(err, ErrRequest) || errors.Is(err, ErrLimit) {
+		t.Fatalf("a sane chat request: err = %v, want it sent", err)
+	}
+	request.ChatModelConfig.ModelType = "embedding"
+	if _, err := CallIndex(context.Background(), command, request, limits); !errors.Is(err, ErrRequest) {
+		t.Fatalf("a chat model of type embedding: err = %v, want ErrRequest", err)
+	}
+}
+
+func chatIndexRequest() IndexRequest {
+	r := recordedIndexRequest()
+	profile, runtime, tools := "p", "gpt-x-rt", true
+	r.ChatModelConfig = &ChatModelConfig{Ref: "gpt-x@default@OpenAI-API-Compatible", LLMFactory: "OpenAI-API-Compatible", LLMName: "gpt-x",
+		ModelType: ChatModelType, APIBase: "https://api.cloud.example/v1", MaxTokens: 8192, Profile: &profile, RuntimeModelName: &runtime, IsTools: &tools}
+	return r
+}
+
+// TestIndexChatField pins the chat_model_config request field: null without TOC,
+// otherwise a credential-free chat config of the right type; optional keys are
+// omitted when unset and the key is always present on the wire.
+func TestIndexChatField(t *testing.T) {
+	limits := testLimits()
+	if !validChatField(nil, limits) || !validChatField(chatIndexRequest().ChatModelConfig, limits) {
+		t.Fatal("no chat model and a sane chat model must be admitted")
+	}
+	for name, mutate := range map[string]func(*ChatModelConfig){
+		"embedding type":      func(m *ChatModelConfig) { m.ModelType = "embedding" },
+		"vision type":         func(m *ChatModelConfig) { m.ModelType = VisionModelType },
+		"no type":             func(m *ChatModelConfig) { m.ModelType = "" },
+		"no ref":              func(m *ChatModelConfig) { m.Ref = "" },
+		"no factory":          func(m *ChatModelConfig) { m.LLMFactory = "" },
+		"no name":             func(m *ChatModelConfig) { m.LLMName = "" },
+		"no api base":         func(m *ChatModelConfig) { m.APIBase = "" },
+		"negative tokens":     func(m *ChatModelConfig) { m.MaxTokens = -1 },
+		"padded name":         func(m *ChatModelConfig) { m.LLMName = " gpt-x" },
+		"newline in base":     func(m *ChatModelConfig) { m.APIBase = "https://x\n/v1" },
+		"empty profile":       func(m *ChatModelConfig) { empty := ""; m.Profile = &empty },
+		"empty runtime name":  func(m *ChatModelConfig) { empty := ""; m.RuntimeModelName = &empty },
+		"oversized reference": func(m *ChatModelConfig) { m.Ref = strings.Repeat("r", limits.MaxIdentifierBytes+1) },
+	} {
+		r := chatIndexRequest()
+		mutate(r.ChatModelConfig)
+		if validChatField(r.ChatModelConfig, limits) {
+			t.Errorf("%s: admitted", name)
+		}
+	}
+	wire, err := json.Marshal(chatIndexRequest())
+	if err != nil || !strings.Contains(string(wire), `"chat_model_config":{"ref":"gpt-x@default@OpenAI-API-Compatible"`) ||
+		strings.Contains(string(wire), `"id"`) || strings.Contains(string(wire), "api_key") {
+		t.Fatalf("chat request wire = %s, %v", wire, err)
+	}
+	minimal := chatIndexRequest()
+	minimal.ChatModelConfig.Profile, minimal.ChatModelConfig.RuntimeModelName, minimal.ChatModelConfig.IsTools = nil, nil, nil
+	wire, _ = json.Marshal(minimal)
+	var decoded struct {
+		Chat map[string]any `json:"chat_model_config"`
+	}
+	if json.Unmarshal(wire, &decoded) != nil || len(decoded.Chat) != 6 {
+		t.Fatalf("unset optional keys must be omitted: %s", wire)
+	}
+	if wire, _ := json.Marshal(recordedIndexRequest()); !strings.Contains(string(wire), `"chat_model_config":null`) {
+		t.Fatalf("a request without TOC must send null: %s", wire)
+	}
+}
+
+// TestValidateIndexResultCacheErrors pins cache_errors: present exactly for a
+// request with a chat model, a non-negative integer.
+func TestValidateIndexResultCacheErrors(t *testing.T) {
+	limits := testLimits()
+	good := recordedIndexResult(t)
+	with := func(value string) string {
+		return strings.Replace(good, `"vector_size"`, `"cache_errors":`+value+`,"vector_size"`, 1)
+	}
+	got, err := validateIndexResult([]byte(with("0")), chatIndexRequest(), 6, limits)
+	if err != nil || got.CacheErrors == nil || *got.CacheErrors != 0 {
+		t.Fatalf("chat result = %+v, %v", got, err)
+	}
+	if got, err := validateIndexResult([]byte(with("3")), chatIndexRequest(), 6, limits); err != nil || *got.CacheErrors != 3 {
+		t.Fatalf("counted errors = %+v, %v", got, err)
+	}
+	for name, c := range map[string]struct {
+		result  string
+		request IndexRequest
+	}{
+		"missing for a chat request": {good, chatIndexRequest()},
+		"present without a chat":     {with("0"), recordedIndexRequest()},
+		"negative":                   {with("-1"), chatIndexRequest()},
+		"fractional":                 {with("1.5"), chatIndexRequest()},
+		"string":                     {with(`"0"`), chatIndexRequest()},
+		"null":                       {with("null"), chatIndexRequest()},
+		"duplicate key":              {strings.Replace(with("0"), `"vector_size"`, `"cache_errors":0,"vector_size"`, 1), chatIndexRequest()},
+	} {
+		if _, err := validateIndexResult([]byte(c.result), c.request, 6, limits); !errors.Is(err, ErrResult) {
+			t.Errorf("%s: err = %v, want ErrResult", name, err)
+		}
+	}
+}

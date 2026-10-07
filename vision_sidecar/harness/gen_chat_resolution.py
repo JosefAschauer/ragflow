@@ -1,0 +1,201 @@
+"""Fork-side oracle of the chat model resolution (Gate T, finding 51).
+
+Runs the vendored `resolve_model_config(tenant, CHAT, llm_id)` unchanged over
+in-memory stand-ins for the model tables and prints testdata/chat_resolution_cases.json:
+each case's rows, reference and catalog, and the credential-free fields the fork
+resolves (or that it fails). Go's ChatModelResolver is pinned against that file.
+
+Run in the lab image (the audit hook is not installed, only the ORM guard):
+    docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
+      --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar \
+      --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B harness/gen_chat_resolution.py
+"""
+import copy
+import json
+import sys
+from types import SimpleNamespace
+
+sys.path.insert(0, "/sidecar")
+import canonical_bootstrap as b  # noqa: E402
+
+b.isolate("index")
+b.load_index_modules()
+import importlib  # noqa: E402
+
+svc = importlib.import_module("api.db.joint_services.tenant_model_service")
+from api.utils.model_utils import calculate_model_type  # noqa: E402
+from api.db.services.tenant_llm_service import TenantLLMService as RealTenantLLMService  # noqa: E402
+
+CHAT, VISION, EMBEDDING, VISION_RETRIEVAL = 1, 8, 2, 128
+
+
+def rows():
+    return dict(
+        providers=[dict(id="prov1", provider_name="OpenAI-API-Compatible", tenant_id="t1"),
+                   dict(id="prov2", provider_name="OpenAI-API-Compatible", tenant_id="t2")],
+        instances=[dict(id="inst1", instance_name="default", provider_id="prov1", api_key="", status="active",
+                        extra=json.dumps({"base_url": "https://api.cloud.example/v1"}))],
+        models=[dict(id="m1", model_name="gpt-x", provider_id="prov1", instance_id="inst1", model_type=CHAT,
+                     status="active", extra="{}")])
+
+
+def case(name, ref="gpt-x@default@OpenAI-API-Compatible", tenant="t1", catalog=None, instance=None, model=None,
+         model_extra=None, instance_extra=None, **extra_rows):
+    data = rows()
+    if instance:
+        data["instances"][0].update(instance)
+    if model:
+        data["models"][0].update(model)
+    if model_extra is not None:
+        data["models"][0]["extra"] = model_extra if isinstance(model_extra, str) else json.dumps(model_extra)
+    if instance_extra is not None:
+        data["instances"][0]["extra"] = instance_extra if isinstance(instance_extra, str) else json.dumps(instance_extra)
+    for key, value in extra_rows.items():
+        data[key] = value
+    return dict(name=name, tenant=tenant, ref=ref, rows=data, catalog=catalog or {})
+
+
+BASE = "https://api.cloud.example/v1"
+CASES = [
+    case("provider path, defaults"),
+    case("provider path, model extra", model_extra=dict(max_tokens=4096, runtime_model_name="gpt-x-rt", profile="p1", is_tools=True)),
+    case("catalog max_tokens", catalog={"OpenAI-API-Compatible": {"gpt-x": 32000}}),
+    case("catalog lists another model", catalog={"OpenAI-API-Compatible": {"other": 32000}}),
+    case("model extra beats the catalog", model_extra=dict(max_tokens=100), catalog={"OpenAI-API-Compatible": {"gpt-x": 32000}}),
+    case("zero max_tokens falls to the catalog", model_extra=dict(max_tokens=0), catalog={"OpenAI-API-Compatible": {"gpt-x": 32000}}),
+    case("instance extra: runtime name, profile, is_tools",
+         instance_extra=dict(base_url=BASE, runtime_model_name="inst-rt", profile="inst-p", is_tools=True)),
+    case("model extra beats instance extra",
+         instance_extra=dict(base_url=BASE, runtime_model_name="inst-rt", profile="inst-p", is_tools=True),
+         model_extra=dict(runtime_model_name="model-rt", profile="model-p", is_tools=False)),
+    case("explicit null profile on the model wins", instance_extra=dict(base_url=BASE, profile="inst-p"), model_extra=dict(profile=None)),
+    case("explicit null is_tools on the model wins", instance=dict(api_key=json.dumps(dict(api_key="k", is_tools=True))),
+         model_extra=dict(is_tools=None)),
+    case("is_tools from the stored key", instance=dict(api_key=json.dumps(dict(api_key="k", is_tools=True)))),
+    case("is_tools false from the stored key", instance=dict(api_key=json.dumps(dict(is_tools=False)))),
+    case("instance is_tools beats the stored key", instance=dict(api_key=json.dumps(dict(api_key="k", is_tools=True))),
+         instance_extra=dict(base_url=BASE, is_tools=False)),
+    case("plain stored key", instance=dict(api_key="sk-secret")),
+    case("model extra that is not json is empty on this path", model_extra="{"),
+    case("two-part reference uses the default instance", ref="gpt-x@OpenAI-API-Compatible"),
+    case("default instance falls back to the only active one", instance=dict(instance_name="main")),
+    case("@ inside the model name", ref="gpt@q8@default@OpenAI-API-Compatible", model=dict(model_name="gpt@q8")),
+    case("image2text-only model is a chat model", model=dict(model_type=VISION)),
+    case("chat and image2text bits", model=dict(model_type=CHAT | VISION)),
+    case("chat and embedding bits", model=dict(model_type=CHAT | EMBEDDING)),
+    case("no base_url", instance_extra={}),
+    # by tenant_model id (no '@')
+    case("by id", ref="m1"),
+    case("by id, defaults ignore the catalog", ref="m1", catalog={"OpenAI-API-Compatible": {"gpt-x": 32000}}),
+    case("by id, model extra", ref="m1", model_extra=dict(max_tokens=2048, runtime_model_name="rt", profile="p", is_tools=True)),
+    case("by id, instance is_tools is not consulted", ref="m1", instance_extra=dict(base_url=BASE, is_tools=True)),
+    case("by id, stored key is_tools", ref="m1", instance=dict(api_key=json.dumps(dict(api_key="k", is_tools=True)))),
+    case("by id, profile from the instance", ref="m1", instance_extra=dict(base_url=BASE, profile="inst-p", runtime_model_name="inst-rt")),
+    # refusals the fork shares
+    case("bare unknown name", ref="gpt-x"),
+    case("unknown model", ref="other@default@OpenAI-API-Compatible"),
+    case("unknown instance", ref="gpt-x@other@OpenAI-API-Compatible"),
+    case("unknown provider", ref="gpt-x@default@Other"),
+    case("another tenant", tenant="t2"),
+    case("disabled model", model=dict(status="inactive")),
+    case("unsupported model", model=dict(status="unsupported")),
+    case("embedding-only model", model=dict(model_type=EMBEDDING)),
+    case("vision_retrieval-only model", model=dict(model_type=VISION_RETRIEVAL)),
+    case("instance extra that is not json", instance_extra="{"),
+    case("by id, disabled", ref="m1", model=dict(status="inactive")),
+    case("by id, embedding-only", ref="m1", model=dict(model_type=EMBEDDING)),
+    case("by id, image2text-only (no fallback by id)", ref="m1", model=dict(model_type=VISION)),
+    case("by id, model extra that is not json", ref="m1", model_extra="{"),
+    case("by id, provider of another tenant", ref="m1",
+         providers=[dict(id="prov1", provider_name="OpenAI-API-Compatible", tenant_id="t2")]),
+]
+
+
+class Table:
+    def __init__(self, items):
+        self.items = [SimpleNamespace(**item) for item in items]
+
+    def one(self, predicate):
+        for item in self.items:
+            if predicate(item):
+                return item
+        return None
+
+
+def install(case_rows, catalog, tenant):
+    providers, instances, models = Table(case_rows["providers"]), Table(case_rows["instances"]), Table(case_rows["models"])
+
+    class ProviderService:
+        @staticmethod
+        def get_by_tenant_id_and_provider_name(tenant_id, name):
+            return providers.one(lambda p: p.tenant_id == tenant_id and p.provider_name == name)
+
+        @staticmethod
+        def get_by_id(id):
+            row = providers.one(lambda p: p.id == id)
+            return (row is not None), row
+
+    class InstanceService:
+        @staticmethod
+        def get_by_provider_id_and_instance_name(provider_id, name):
+            return instances.one(lambda i: i.provider_id == provider_id and i.instance_name == name)
+
+        @staticmethod
+        def get_all_by_provider_id(provider_id):
+            return [i for i in instances.items if i.provider_id == provider_id]
+
+        @staticmethod
+        def get_by_id(id):
+            row = instances.one(lambda i: i.id == id)
+            return (row is not None), row
+
+    class ModelService:
+        @staticmethod
+        def get_by_id(id):
+            row = models.one(lambda m: m.id == id)
+            return (row is not None), row
+
+        @staticmethod
+        def get_by_provider_id_and_instance_id_and_model_type_and_model_name(provider_id, instance_id, model_type, name):
+            if isinstance(model_type, str):
+                model_type = calculate_model_type([model_type])
+            return models.one(lambda m: m.provider_id == provider_id and m.instance_id == instance_id
+                              and m.model_type & model_type > 0 and m.model_name == name)
+
+    class TenantService:
+        @staticmethod
+        def get_joined_tenants_by_user_id(user_id):
+            return []
+
+    class TenantLLMService:
+        _decode_api_key_config = staticmethod(RealTenantLLMService._decode_api_key_config)
+        split_model_name_and_factory = staticmethod(RealTenantLLMService.split_model_name_and_factory)
+
+        @staticmethod
+        def get_by_id(id):
+            return False, None
+
+        @staticmethod
+        def get_api_key(*args, **kwargs):
+            return None
+
+    svc.TenantModelProviderService, svc.TenantModelInstanceService = ProviderService, InstanceService
+    svc.TenantModelService, svc.TenantService, svc.TenantLLMService = ModelService, TenantService, TenantLLMService
+    svc.settings.FACTORY_LLM_INFOS = [dict(name=provider, llm=[dict(llm_name=name, max_tokens=tokens) for name, tokens in models_.items()])
+                                      for provider, models_ in catalog.items()]
+
+
+FIELDS = ("llm_factory", "llm_name", "api_base", "model_type", "is_tools", "max_tokens", "runtime_model_name", "profile")
+output = []
+for item in CASES:
+    install(item["rows"], item["catalog"], item["tenant"])
+    result = dict(item)
+    try:
+        config = svc.resolve_model_config(item["tenant"], "chat", item["ref"])
+        result["fork"] = {key: config.get(key) for key in FIELDS}
+        result["fork_payload"] = "api_key_payload" in config
+    except Exception as error:
+        result["fork"] = None
+        result["fork_error"] = type(error).__name__
+    output.append(result)
+print(json.dumps(output, ensure_ascii=False, indent=1, sort_keys=True))

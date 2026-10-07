@@ -193,6 +193,10 @@ func (s *replaySidecar) Index(ctx context.Context, request visioncanonical.Index
 // config through the lab's model solver, the vision config through the provider-instance resolver.
 type labModels struct{ vision forkrun.VisionModelResolver }
 
+func (labModels) ChatConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the vision replay has no chat model")
+}
+
 func (m labModels) VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error) {
 	return m.vision.VisionConfig(ctx, tenantID, ref)
 }

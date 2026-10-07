@@ -83,6 +83,10 @@ func (redeliveryModels) VisionConfig(context.Context, string, string) (visioncan
 	return visioncanonical.VisionModelConfig{}, errors.New("the redelivery fixture has no vision model")
 }
 
+func (redeliveryModels) ChatConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the redelivery fixture has no chat model")
+}
+
 // countingDocStateSvc applies counts with the real document service and keeps
 // metadata in memory (the metadata store is the doc engine).
 type countingDocStateSvc struct {

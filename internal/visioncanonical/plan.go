@@ -59,7 +59,9 @@ func (v VisionSettings) Map() map[string]string {
 // PlanResult is the fork's split, in queue_tasks order, and the stages the
 // document needs that are not admitted yet (fail closed). Vision is the
 // per-document predicate: the fork runs its vision step for the document's
-// ranges, with VisionSettings as its effective settings (nil otherwise).
+// ranges, with VisionSettings as its effective settings (nil otherwise). TOC is
+// the fork's per-document predicate for building a table-of-contents chunk in
+// each range (task_handler.py:1003).
 type PlanResult struct {
 	Schema         string          `json:"schema"`
 	RequestID      string          `json:"request_id"`
@@ -70,6 +72,7 @@ type PlanResult struct {
 	QueueSuffix    string          `json:"queue_suffix"`
 	Vision         bool            `json:"vision"`
 	VisionSettings *VisionSettings `json:"vision_settings"`
+	TOC            bool            `json:"toc"`
 }
 
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -157,10 +160,10 @@ func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanR
 // may be null.
 func planEnvelope(data []byte) bool {
 	var m map[string]json.RawMessage
-	if json.Unmarshal(data, &m) != nil || len(m) != 9 {
+	if json.Unmarshal(data, &m) != nil || len(m) != 10 {
 		return false
 	}
-	for _, field := range []string{"schema", "request_id", "scope", "profile", "ranges", "refused", "queue_suffix", "vision"} {
+	for _, field := range []string{"schema", "request_id", "scope", "profile", "ranges", "refused", "queue_suffix", "vision", "toc"} {
 		if v, ok := m[field]; !ok || isNull(v) {
 			return false
 		}

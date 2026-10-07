@@ -24,6 +24,7 @@ import (
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	taskpkg "ragflow/internal/ingestion/task"
 	"ragflow/internal/server"
+	"ragflow/internal/server/config"
 	servicepkg "ragflow/internal/service"
 	documentpkg "ragflow/internal/service/document"
 	"ragflow/internal/storage"
@@ -55,6 +56,9 @@ func newForkRunner() (*forkrun.Runner, error) {
 		return nil, errors.New("fork profile: fork_sidecar is not configured")
 	}
 	sidecar := cfg.GetForkSidecarConfig()
+	if sidecar.ChatModel != config.ForkChatModelStub && sidecar.ChatModel != config.ForkChatModelCloud {
+		return nil, fmt.Errorf("fork profile: fork_sidecar.chat_model %q is neither stub nor cloud", sidecar.ChatModel)
+	}
 	manifest, err := os.ReadFile(filepath.Join(sidecar.Dir, "manifest.json"))
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: read sidecar manifest: %w", err)
@@ -95,9 +99,13 @@ func newForkRunner() (*forkrun.Runner, error) {
 			},
 			LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
 		},
-		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
-		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
-		Models:             forkModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalogMaxTokens}},
+		Store:  forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
+		Purger: forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
+		Models: forkModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalogMaxTokens},
+			chat: forkrun.ChatModelResolver{DB: dao.DB, CatalogMaxTokens: catalogMaxTokens}},
+		ChatMode:           sidecar.ChatModel,
+		ChatStubURL:        sidecar.ChatStubURL,
+		LLMCache:           kvrocksLLMCache{},
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},
 		EmbeddingBatchSize: 16,
 		DocBulkSize:        4,
@@ -109,6 +117,33 @@ func newForkRunner() (*forkrun.Runner, error) {
 // credential yet (the lab's local Jina takes none).
 type forkModels struct {
 	vision forkrun.VisionModelResolver
+	chat   forkrun.ChatModelResolver
+}
+
+// ChatConfig resolves the tenant's llm_id as the fork's TOC build does; it never
+// carries a credential.
+func (m forkModels) ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
+	return m.chat.ChatConfig(ctx, tenantID, ref)
+}
+
+// kvrocksLLMCache is the fork's shared LLM answer cache on Kvrocks (the lab's
+// store; keys are namespaced by chat mode by the gateway).
+type kvrocksLLMCache struct{}
+
+func (kvrocksLLMCache) Get(ctx context.Context, key string) (string, error) {
+	client := kvrocks.Get()
+	if client == nil {
+		return "", errors.New("fork profile: no Kvrocks client for the LLM cache")
+	}
+	return client.Get(ctx, key)
+}
+
+func (kvrocksLLMCache) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	client := kvrocks.Get()
+	if client == nil || !client.Set(ctx, key, value, ttl) {
+		return errors.New("fork profile: LLM cache write failed")
+	}
+	return nil
 }
 
 // VisionConfig resolves the dataset's vision_retrieval_id through the

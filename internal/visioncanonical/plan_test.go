@@ -13,7 +13,7 @@ func planRequest() PlanRequest {
 
 const goodPlan = `{"schema":"fork-plan.v1","request_id":"req-1","scope":{"tenant_id":"t1","kb_id":"kb1","doc_id":"doc1","generation":"g1"},` +
 	`"profile":"fork-python-v1","ranges":[{"from_page":0,"to_page":12,"digest":"0123456789abcdef"},{"from_page":12,"to_page":20,"digest":"fedcba9876543210"}],` +
-	`"refused":[],"queue_suffix":"common","vision":false,"vision_settings":null}`
+	`"refused":[],"queue_suffix":"common","vision":false,"vision_settings":null,"toc":false}`
 
 const visionSettingsJSON = `{"vision_quantization":"int8","vision_sparse_mode":"sentence_transformers",` +
 	`"vision_sparse_model_id":"naver/splade-v3-distilbert","vision_retrieval_id":"jina@default@HuggingFace"}`
@@ -44,7 +44,15 @@ func TestValidatePlanResult(t *testing.T) {
 	if got, err := validatePlanResult([]byte(off), planRequest(), limits); err != nil || got.VisionSettings.SparseMode != "off" {
 		t.Fatalf("sparse-off vision plan = %+v, %v", got, err)
 	}
+	toc := strings.Replace(goodPlan, `"toc":false`, `"toc":true`, 1)
+	if got, err := validatePlanResult([]byte(toc), planRequest(), limits); err != nil || !got.TOC {
+		t.Fatalf("toc plan = %+v, %v", got, err)
+	}
 	for name, bad := range map[string]string{
+		"toc not a bool":               strings.Replace(goodPlan, `"toc":false`, `"toc":0`, 1),
+		"toc null":                     strings.Replace(goodPlan, `"toc":false`, `"toc":null`, 1),
+		"toc missing":                  strings.Replace(goodPlan, `,"toc":false`, ``, 1),
+		"toc string":                   strings.Replace(goodPlan, `"toc":false`, `"toc":"true"`, 1),
 		"vision flag without settings": strings.Replace(goodPlan, `"vision":false`, `"vision":true`, 1),
 		"settings without flag":        strings.Replace(vision, `"vision":true`, `"vision":false`, 1),
 		"vision not a bool":            strings.Replace(goodPlan, `"vision":false`, `"vision":0`, 1),

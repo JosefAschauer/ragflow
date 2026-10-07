@@ -173,6 +173,22 @@ type fakeModels struct {
 	visionErr error
 	vision    *visioncanonical.VisionModelConfig
 	asked     []string
+	chatErr   error
+	chat      *visioncanonical.ChatModelConfig
+	chatAsked []string
+}
+
+func (m *fakeModels) ChatConfig(_ context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
+	m.chatAsked = append(m.chatAsked, tenantID+"|"+ref)
+	if m.chatErr != nil {
+		return visioncanonical.ChatModelConfig{}, m.chatErr
+	}
+	if m.chat != nil {
+		return *m.chat, nil
+	}
+	runtime := "chat-model"
+	return visioncanonical.ChatModelConfig{Ref: ref, LLMFactory: "OpenAI-API-Compatible", LLMName: "chat-model", ModelType: visioncanonical.ChatModelType,
+		APIBase: "https://api.cloud.example/v1", MaxTokens: 16384, RuntimeModelName: &runtime}, nil
 }
 
 func (m *fakeModels) VisionConfig(_ context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error) {

@@ -1,0 +1,256 @@
+{
+ "schema": "fork-index.v1",
+ "request_id": "index-1b07c4a052ab18220907feaf5844238a",
+ "scope": {
+  "tenant_id": "trial-tenant",
+  "kb_id": "trial-kb",
+  "doc_id": "docling_outline",
+  "generation": "log-1"
+ },
+ "profile": "fork-python-v1",
+ "task": {
+  "asr_id": "",
+  "doc_id": "docling_outline",
+  "embd_id": "embd",
+  "from_page": 0,
+  "generation": "log-1",
+  "id": "1b07c4a052ab18220907feaf5844238a",
+  "img2txt_id": "",
+  "kb_id": "trial-kb",
+  "kb_parser_config": {
+   "toc_extraction": true
+  },
+  "language": "English",
+  "llm_id": "chat-model@default@OpenAI-API-Compatible",
+  "location": "",
+  "name": "outline-fixture.pdf",
+  "pagerank": 0,
+  "parser_config": {
+   "toc_extraction": true
+  },
+  "parser_id": "naive",
+  "size": 12,
+  "tenant_embd_id": "",
+  "tenant_id": "trial-tenant",
+  "tenant_llm_id": "",
+  "to_page": 12,
+  "type": "pdf"
+ },
+ "chunks": [
+  {
+   "doc_id": "docling_outline",
+   "kb_id": "trial-kb",
+   "docnm_kwd": "outline-fixture.pdf",
+   "title_tks": "outlin fixtur",
+   "title_sm_tks": "outlin fixtur",
+   "page_num_int": [
+    1
+   ],
+   "position_int": [
+    [
+     1,
+     30,
+     111,
+     39,
+     52
+    ]
+   ],
+   "top_int": [
+    39
+   ],
+   "source_blocks_json": "[{\"id\": \"block-0\", \"text\": \"Introduction\", \"layout\": \"section_header\", \"positions\": [[1, 30.0, 111.0, 39.0, 52.0]], \"flow_ord\": 0, \"self_ref\": \"#/texts/0\", \"matched_by_tag\": true}]",
+   "chunk_order_int": 0,
+   "chunk_sub_ord_int": 0,
+   "content_with_weight": "\nIntroduction",
+   "content_ltks": "introduct",
+   "content_sm_ltks": "introduct",
+   "id": "c6163a4d964b96cb",
+   "create_time": "2026-10-03 13:09:09",
+   "create_timestamp_flt": 1791032949.628596,
+   "img_id": "trial-kb-c6163a4d964b96cb"
+  },
+  {
+   "doc_id": "docling_outline",
+   "kb_id": "trial-kb",
+   "docnm_kwd": "outline-fixture.pdf",
+   "title_tks": "outlin fixtur",
+   "title_sm_tks": "outlin fixtur",
+   "page_num_int": [
+    1
+   ],
+   "position_int": [
+    [
+     1,
+     30,
+     180,
+     72,
+     82
+    ]
+   ],
+   "top_int": [
+    72
+   ],
+   "source_blocks_json": "[{\"id\": \"block-1\", \"text\": \"Outline fixture first section text.\", \"layout\": \"text\", \"positions\": [[1, 30.0, 180.0, 72.0, 82.0]], \"flow_ord\": 1, \"self_ref\": \"#/texts/1\", \"matched_by_tag\": true}]",
+   "chunk_order_int": 1,
+   "chunk_sub_ord_int": 1,
+   "content_with_weight": "\nOutline fixture first section text.",
+   "content_ltks": "outlin fixtur first section text",
+   "content_sm_ltks": "outlin fixtur first section text",
+   "id": "97a93bfefbb78339",
+   "create_time": "2026-10-03 13:09:09",
+   "create_timestamp_flt": 1791032949.628922,
+   "img_id": "trial-kb-97a93bfefbb78339"
+  },
+  {
+   "doc_id": "docling_outline",
+   "kb_id": "trial-kb",
+   "docnm_kwd": "outline-fixture.pdf",
+   "title_tks": "outlin fixtur",
+   "title_sm_tks": "outlin fixtur",
+   "page_num_int": [
+    2
+   ],
+   "position_int": [
+    [
+     2,
+     30,
+     79,
+     39,
+     52
+    ]
+   ],
+   "top_int": [
+    39
+   ],
+   "source_blocks_json": "[{\"id\": \"block-2\", \"text\": \"Method\", \"layout\": \"section_header\", \"positions\": [[2, 30.0, 79.0, 39.0, 52.0]], \"flow_ord\": 2, \"self_ref\": \"#/texts/2\", \"matched_by_tag\": true}]",
+   "chunk_order_int": 2,
+   "chunk_sub_ord_int": 2,
+   "content_with_weight": "\nMethod",
+   "content_ltks": "method",
+   "content_sm_ltks": "method",
+   "id": "187fe7313bf02aa3",
+   "create_time": "2026-10-03 13:09:09",
+   "create_timestamp_flt": 1791032949.629177,
+   "img_id": "trial-kb-187fe7313bf02aa3"
+  },
+  {
+   "doc_id": "docling_outline",
+   "kb_id": "trial-kb",
+   "docnm_kwd": "outline-fixture.pdf",
+   "title_tks": "outlin fixtur",
+   "title_sm_tks": "outlin fixtur",
+   "page_num_int": [
+    2
+   ],
+   "position_int": [
+    [
+     2,
+     30,
+     278,
+     72,
+     82
+    ]
+   ],
+   "top_int": [
+    72
+   ],
+   "source_blocks_json": "[{\"id\": \"block-3\", \"text\": \"Second section explains the method in a sentence.\", \"layout\": \"text\", \"positions\": [[2, 30.0, 278.0, 72.0, 82.0]], \"flow_ord\": 3, \"self_ref\": \"#/texts/3\", \"matched_by_tag\": true}]",
+   "chunk_order_int": 3,
+   "chunk_sub_ord_int": 3,
+   "content_with_weight": "\nSecond section explains the method in a sentence.",
+   "content_ltks": "second section explain the method in a sentenc",
+   "content_sm_ltks": "second section explain the method in a sentenc",
+   "id": "2da3d5afb38f6e70",
+   "create_time": "2026-10-03 13:09:09",
+   "create_timestamp_flt": 1791032949.629371,
+   "img_id": "trial-kb-2da3d5afb38f6e70"
+  },
+  {
+   "doc_id": "docling_outline",
+   "kb_id": "trial-kb",
+   "docnm_kwd": "outline-fixture.pdf",
+   "title_tks": "outlin fixtur",
+   "title_sm_tks": "outlin fixtur",
+   "page_num_int": [
+    3
+   ],
+   "position_int": [
+    [
+     3,
+     30,
+     80,
+     39,
+     52
+    ]
+   ],
+   "top_int": [
+    39
+   ],
+   "source_blocks_json": "[{\"id\": \"block-4\", \"text\": \"Results\", \"layout\": \"section_header\", \"positions\": [[3, 30.0, 80.0, 39.0, 52.0]], \"flow_ord\": 4, \"self_ref\": \"#/texts/4\", \"matched_by_tag\": true}]",
+   "chunk_order_int": 4,
+   "chunk_sub_ord_int": 4,
+   "content_with_weight": "\nResults",
+   "content_ltks": "result",
+   "content_sm_ltks": "result",
+   "id": "35dcb9ab767ad275",
+   "create_time": "2026-10-03 13:09:09",
+   "create_timestamp_flt": 1791032949.629646,
+   "img_id": "trial-kb-35dcb9ab767ad275"
+  },
+  {
+   "doc_id": "docling_outline",
+   "kb_id": "trial-kb",
+   "docnm_kwd": "outline-fixture.pdf",
+   "title_tks": "outlin fixtur",
+   "title_sm_tks": "outlin fixtur",
+   "page_num_int": [
+    3
+   ],
+   "position_int": [
+    [
+     3,
+     30,
+     236,
+     72,
+     82
+    ]
+   ],
+   "top_int": [
+    72
+   ],
+   "source_blocks_json": "[{\"id\": \"block-5\", \"text\": \"Third section reports results for the fixture.\", \"layout\": \"text\", \"positions\": [[3, 30.0, 236.0, 72.0, 82.0]], \"flow_ord\": 5, \"self_ref\": \"#/texts/5\", \"matched_by_tag\": true}]",
+   "chunk_order_int": 5,
+   "chunk_sub_ord_int": 5,
+   "content_with_weight": "\nThird section reports results for the fixture.",
+   "content_ltks": "third section report result for the fixtur",
+   "content_sm_ltks": "third section report result for the fixtur",
+   "id": "dcfbdb6d1031ea8b",
+   "create_time": "2026-10-03 13:09:09",
+   "create_timestamp_flt": 1791032949.629861,
+   "img_id": "trial-kb-dcfbdb6d1031ea8b"
+  }
+ ],
+ "collection": "ragflow_trial-tenant",
+ "model_config": {
+  "llm_factory": "HuggingFace",
+  "llm_name": "m",
+  "model_type": "embedding",
+  "api_base": "http://egress:1",
+  "max_tokens": 1
+ },
+ "embedding_batch_size": 16,
+ "doc_bulk_size": 4,
+ "gateway_url": "http://gateway:8080",
+ "source": null,
+ "object_keys": null,
+ "vision_model_config": null,
+ "chat_model_config": {
+  "ref": "chat-model@default@OpenAI-API-Compatible",
+  "llm_factory": "OpenAI-API-Compatible",
+  "llm_name": "chat-model",
+  "model_type": "chat",
+  "api_base": "http://chat-stub:8080",
+  "max_tokens": 16384,
+  "runtime_model_name": "chat-model"
+ }
+}

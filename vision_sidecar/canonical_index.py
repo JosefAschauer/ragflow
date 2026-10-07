@@ -10,6 +10,7 @@ Nothing here writes a datastore directly.
 import contextlib
 import copy
 import json
+import logging
 import math
 import re
 import sys
@@ -23,13 +24,18 @@ from canonical import (BoundaryError, MAX_CHUNKS, MAX_OBJECT_BYTES, MAX_OBJECTS,
 SCHEMA = "fork-index.v1"
 PROFILE = "fork-python-v1"
 MODEL_KEY_FILE = "/run/secrets/model-api-key"
+# The chat model's key is a separate secret, read only for the chat model (never the
+# embedding/vision key above, and those two never read this one).
+CHAT_KEY_FILE = "/run/secrets/chat-model-api-key"
+CHAT_KEY_PLACEHOLDER = "lab-chat-stub-no-key"
 # Index mode carries the source PDF (base64) for ranges with vision, plus the
 # canonical result the chunks field can hold (MAX_OUTPUT) and the JSON envelope.
 # Paired with the Go request cap; pinned at 254,454,444.
 INDEX_MAX_INPUT = (MAX_SOURCE + 2) // 3 * 4 + MAX_OUTPUT + 8 * 1024 * 1024
 VISION_FIELDS = ("source", "object_keys", "vision_model_config")
 REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "chunks", "collection",
-                  "model_config", "embedding_batch_size", "doc_bulk_size", "gateway_url") + VISION_FIELDS
+                  "model_config", "embedding_batch_size", "doc_bulk_size", "gateway_url",
+                  "chat_model_config") + VISION_FIELDS
 MODEL_FIELDS = {"llm_factory", "llm_name", "model_type", "api_base", "max_tokens"}
 MODEL_OPTIONAL = {"profile", "runtime_model_name", "is_tools"}
 # The vision model's credential-free config: exactly these fields, and ref is the
@@ -39,6 +45,14 @@ VISION_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base
 VISION_MODEL_TYPE = "vision_retrieval"
 VISION_MODEL_REFUSED = (("api_key", "vision_model_credential"), ("api_key_payload", "api_key_payload"),
                         ("id", "vision_legacy_model"))
+# The tenant chat model's credential-free config (what the fork's LLMBundle constructor reads from the
+# resolved dict): ref is the task's llm_id Go resolved; llm_name is the bare name the LLM cache key
+# binds. No id (legacy usage accounting), no key, no key payload. null when no TOC is built.
+CHAT_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens"}
+CHAT_MODEL_OPTIONAL = {"profile", "runtime_model_name", "is_tools"}
+CHAT_MODEL_TYPE = "chat"
+CHAT_MODEL_REFUSED = (("api_key", "chat_model_credential"), ("api_key_payload", "chat_model_payload"),
+                      ("id", "chat_model_id"))
 # The only learned-sparse model whose weights the lab provisions.
 SPLADE_MODEL = "naver/splade-v3-distilbert"
 OBJECT_KEY = re.compile(r"[A-Za-z0-9_.:-]{1,255}")
@@ -48,11 +62,58 @@ OBJECT_KEY = re.compile(r"[A-Za-z0-9_.:-]{1,255}")
 CREDIT_PHASES = ("toc",)
 
 
-def _model_endpoint(config):
+def _model_endpoint(config, schemes=("http",)):
+    """The model's host:port. Embedding and vision endpoints are plain http; only the chat model may
+    be https (a cloud endpoint, port 443 by default)."""
     model = urlsplit(config["api_base"])
-    if model.scheme != "http" or not model.hostname or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", model.hostname):
+    if model.scheme not in schemes or not model.hostname or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", model.hostname):
         raise BoundaryError("model_endpoint")
-    return model.hostname, model.port or 80
+    return model.hostname, model.port or (443 if model.scheme == "https" else 80)
+
+
+def toc_requested(doc):
+    """Whether the fork builds a TOC chunk for a range: the exact predicate of task_handler.py:1003
+    (`ctx.parser_id.lower() == "naive" and ctx.parser_config.get("toc_extraction", False)`) on the
+    task's raw parser_id and parser_config."""
+    parser_id, config = doc.get("parser_id"), doc.get("parser_config")
+    return isinstance(parser_id, str) and parser_id.lower() == "naive" and isinstance(config, dict) \
+        and bool(config.get("toc_extraction", False))
+
+
+def _read_chat_config(request):
+    """Validate chat_model_config (null, or exactly the credential-free fields) and its agreement
+    with the task: the model is the tenant's llm_id, and exactly the ranges the fork builds a TOC
+    for carry it (the fork's own predicate, decided again here)."""
+    chat, task = request["chat_model_config"], request["task"]
+    if (chat is not None) != toc_requested(task):
+        raise BoundaryError("toc_inputs")
+    if chat is None:
+        return
+    if not isinstance(chat, dict):
+        raise BoundaryError("chat_model_config")
+    for named, code in CHAT_MODEL_REFUSED:
+        if named in chat:
+            raise BoundaryError(code)
+    if not CHAT_MODEL_FIELDS <= set(chat) or set(chat) - CHAT_MODEL_FIELDS - CHAT_MODEL_OPTIONAL:
+        raise BoundaryError("chat_model_config")
+    if chat["model_type"] != CHAT_MODEL_TYPE:
+        raise BoundaryError("chat_model_type")
+    ref = chat["ref"]
+    if not isinstance(ref, str) or not ref or len(ref) > 512:
+        raise BoundaryError("chat_model_config")
+    if task.get("llm_id") != ref:
+        raise BoundaryError("chat_model_ref")
+    for key in ("llm_factory", "llm_name", "api_base"):
+        if not isinstance(chat[key], str) or not chat[key]:
+            raise BoundaryError("chat_model_config")
+    for key in ("profile", "runtime_model_name"):
+        if chat.get(key) is not None and (not isinstance(chat[key], str) or len(chat[key]) > 512):
+            raise BoundaryError("chat_model_config")
+    if chat.get("is_tools") is not None and type(chat["is_tools"]) is not bool:
+        raise BoundaryError("chat_model_config")
+    if type(chat["max_tokens"]) is not int or chat["max_tokens"] < 0:
+        raise BoundaryError("chat_model_config")
+    _model_endpoint(chat, ("http", "https"))
 
 
 def _read_vision_inputs(request):
@@ -162,7 +223,17 @@ def read_index_request(blob):
     gateway = urlsplit(request["gateway_url"])
     if gateway.scheme != "http" or not gateway.hostname or gateway.path not in ("", "/"):
         raise BoundaryError("gateway_url")
+    _read_chat_config(request)
     return request, _read_vision_inputs(request)
+
+
+class GatewayError(Exception):
+    """A non-200 answer of the gateway's cache route (an Exception, unlike SideEffectDenied)."""
+
+
+def cache_frame(parts):
+    """Length-prefixed body of the cache route: each part is a 4-byte big-endian length and its bytes."""
+    return b"".join(len(part).to_bytes(4, "big") + part for part in parts)
 
 
 class Gateway:
@@ -202,6 +273,16 @@ class Gateway:
         if status not in ("0", "1"):
             raise SideEffectDenied("document_status")
         return status
+
+    def llm_cache(self, method, parts):
+        """The scoped LLM cache route (GET: the inputs; PUT: the inputs and the value). The inputs
+        travel as length-prefixed UTF-8 in the body, never in the URL. Returns the decoded JSON
+        answer; any status other than 200 is a plain error for the caller to count."""
+        response = self.client.request(method, self.base + "/llm_cache", content=cache_frame(parts),
+                                       headers={"Content-Type": "application/octet-stream"})
+        if response.status_code != 200:
+            raise GatewayError(response.status_code)
+        return response.json()
 
     def delete_object(self, bucket, key):
         self._call("POST", "/objects/delete", {"bucket": bucket, "key": key})
@@ -501,17 +582,119 @@ def qdrant_connection(gateway_url):
     return conn
 
 
-def model_key():
-    """The model API key from the trusted secret mount; the lab's local Jina
-    runtime takes none, so no mount means an empty key."""
+def _secret(path, code):
+    """A trusted secret mount's text, or None when nothing is mounted."""
     import os
-    if not os.path.exists(MODEL_KEY_FILE):
-        return ""
+    if not os.path.exists(path):
+        return None
     try:
-        with open(MODEL_KEY_FILE, encoding="utf-8") as stream:
+        with open(path, encoding="utf-8") as stream:
             return stream.read().strip()
     except OSError as error:
-        raise BoundaryError("model_key") from error
+        raise BoundaryError(code) from error
+
+
+def model_key():
+    """The embedding/vision model API key; the lab's local Jina runtime takes none, so no mount
+    means an empty key."""
+    return _secret(MODEL_KEY_FILE, "model_key") or ""
+
+
+def chat_model_key():
+    """The chat model API key, from its own secret and only for the chat model. The stub takes no
+    key, but the fork's OpenAI-compatible client refuses an empty one, so with no mount the
+    placeholder stands in (a keyed cloud endpoint rejects it: the failure is closed). An
+    operator mounts /run/secrets/chat-model-api-key to use a keyed endpoint; a mounted empty
+    file is refused."""
+    key = _secret(CHAT_KEY_FILE, "chat_model_key")
+    if key is None:
+        return CHAT_KEY_PLACEHOLDER
+    if not key:
+        raise BoundaryError("chat_model_key")
+    return key
+
+
+def chat_model_lookup(request):
+    """resolve_model_config for the TOC step (task_handler._build_toc), answered from the request:
+    exactly the tenant's chat model, with the chat key injected; every other lookup denies."""
+    scope = request["scope"]
+    chat = request["chat_model_config"]
+    config = {key: value for key, value in chat.items() if key != "ref"}
+
+    def resolve(tenant_id, model_type, model_ref):
+        if tenant_id != scope["tenant_id"]:
+            raise SideEffectDenied("tenant_scope")
+        if getattr(model_type, "value", model_type) != CHAT_MODEL_TYPE:
+            raise SideEffectDenied("chat_model_type")
+        if model_ref != chat["ref"]:
+            raise SideEffectDenied("chat_model_ref")
+        return dict(config, api_key=chat_model_key(), model_type=CHAT_MODEL_TYPE)
+
+    return resolve
+
+
+class LLMCacheAdapters:
+    """The fork's get_llm_cache / set_llm_cache (rag/graphrag/utils.py:201-218) over the gateway's
+    scoped cache route, with the same signatures. The inputs are encoded strictly as UTF-8 first
+    and an encoding error propagates, as the fork's own encode does before Redis is reached; only
+    transport and gateway errors are swallowed, logged and counted (the fork's Redis wrapper
+    swallows every error). The key is never named here: Go derives it from the inputs."""
+
+    def __init__(self, gateway):
+        self.gateway = gateway
+        self.errors = 0
+        self._lock = threading.Lock()
+
+    def _failed(self, operation, error):
+        with self._lock:
+            self.errors += 1
+        logging.getLogger("ragflow.llm_cache").warning("LLM cache %s failed: %s", operation, type(error).__name__)
+
+    @staticmethod
+    def _inputs(llmnm, txt, history, genconf):
+        # str() of each argument, then the strict encode of the fork's concatenation, part by part.
+        return [str(part).encode("utf-8") for part in (llmnm, txt, history, genconf)]
+
+    def get(self, llmnm, txt, history, genconf):
+        parts = self._inputs(llmnm, txt, history, genconf)
+        try:
+            answer = self.gateway.llm_cache("GET", parts)
+            value = answer["value"] if answer["hit"] else None
+            if value is not None and not isinstance(value, str):
+                raise GatewayError(0)
+        except Exception as error:
+            self._failed("get", error)
+            return None
+        # `if not bin: return None`: an empty stored value is a miss.
+        return value or None
+
+    def set(self, llmnm, txt, v, history, genconf):
+        parts = self._inputs(llmnm, txt, history, genconf)
+        parts.append(v.encode("utf-8"))
+        try:
+            self.gateway.llm_cache("PUT", parts)
+        except Exception as error:
+            self._failed("set", error)
+        return None
+
+
+def install_chat_adapters(request, gateway, graphrag_utils):
+    """The TOC step's chat-model side effects, replaced by name at the function boundary
+    (gen_json imports both cache names at call time). REDIS_CONN is not touched. Without a chat
+    config nothing is replaced and the fork's Redis stays denied by the audit hook. Returns the
+    cache adapters (their error count goes into the result), or None."""
+    if request["chat_model_config"] is None:
+        return None
+    cache = LLMCacheAdapters(gateway)
+    graphrag_utils.get_llm_cache = cache.get
+    graphrag_utils.set_llm_cache = cache.set
+    return cache
+
+
+def install_chat_resolver(request, task_handler):
+    """resolve_model_config in task_handler's namespace answers the tenant's chat model from the
+    request; LLMBundle (patched by install_adapters at the constructor boundary) builds from it."""
+    task_handler.resolve_model_config = chat_model_lookup(request)
 
 
 async def index(request, binary=None):
@@ -526,6 +709,10 @@ async def index(request, binary=None):
     vision = vision_decision(request, executor, vision_rag)
     gateway = Gateway(request["gateway_url"])
     credits = install_adapters(request, gateway)
+    cache = None
+    if request["chat_model_config"] is not None:
+        from rag.graphrag import utils as graphrag_utils
+        cache = install_chat_adapters(request, gateway, graphrag_utils)
     task_context = modules["task_context"]
     recorder = ProgressRecorder()
     with build_recording_context():
@@ -579,6 +766,8 @@ async def index(request, binary=None):
                    "chunk_count": len({c["id"] for c in chunks}), "embedding_events": events.events}
         if credits.totals:
             outcome["credit"] = credits.report()
+        if cache is not None:
+            outcome["cache_errors"] = cache.errors
         return outcome
 
 
@@ -593,6 +782,11 @@ def serialize_index_result(request, outcome, executed):
     for key in ("token_count", "vector_size", "chunk_count"):
         if type(result[key]) is not int or result[key] < 0 or not math.isfinite(result[key]):
             raise BoundaryError(key)
+    if request["chat_model_config"] is not None:
+        # Present exactly for a request with a chat model; the acceptance runs assert it is 0.
+        result.setdefault("cache_errors", 0)
+        if type(result["cache_errors"]) is not int or result["cache_errors"] < 0:
+            raise BoundaryError("cache_errors")
     credit = result.get("credit")
     if credit is not None and (not credit or not isinstance(credit, dict) or set(credit) - set(CREDIT_PHASES) or any(
             not isinstance(v, dict) or set(v) != {"chunk_num", "token_num"}
@@ -606,16 +800,21 @@ def serialize_index_result(request, outcome, executed):
 
 def endpoints(request):
     """The trusted host:port pairs index mode may reach: the gateway, the
-    embedding model, and the vision model when it is a different endpoint."""
+    embedding model, and the vision and chat models when they are different endpoints."""
     gateway = urlsplit(request["gateway_url"])
     pairs = [(gateway.hostname, gateway.port or 80), _model_endpoint(request["model_config"])]
     if request["vision_model_config"] is not None:
         pair = _model_endpoint(request["vision_model_config"])
         if pair not in pairs:
             pairs.append(pair)
+    if request["chat_model_config"] is not None:
+        pair = _model_endpoint(request["chat_model_config"], ("http", "https"))
+        if pair not in pairs:
+            pairs.append(pair)
     return pairs
 
 
 __all__ = ["SCHEMA", "INDEX_MAX_INPUT", "read_index_request", "index", "serialize_index_result", "endpoints",
-           "install_adapters", "install_vision_adapters", "vision_decision", "vision_engine", "qdrant_connection",
+           "install_adapters", "install_vision_adapters", "install_chat_adapters", "install_chat_resolver", "chat_model_lookup",
+           "chat_model_key", "toc_requested", "LLMCacheAdapters", "cache_frame", "vision_decision", "vision_engine", "qdrant_connection",
            "EmbeddingEvents", "Gateway", "Storage", "ProgressRecorder", "sys"]

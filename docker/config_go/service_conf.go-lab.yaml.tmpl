@@ -72,3 +72,12 @@ fork_sidecar:
   python: /lab-python/bin/python
   dir: /sidecar
   env: []
+  # Chat endpoint of a document with TOC extraction (Gate T). "stub" (the default)
+  # sends chat_stub_url, a local http stub; "cloud" keeps the tenant chat model's own
+  # base_url and is an explicit operator change. The lab compose mounts no chat key:
+  # the stub needs none. To use a keyed endpoint the operator adds a Docker/compose
+  # secret (or a read-only file bind) at /run/secrets/chat-model-api-key in the app
+  # container; the sidecar reads it only for the chat model, never the embedding/vision
+  # key file. Set chat_stub_url in the same change when the stub is started.
+  chat_model: stub
+  chat_stub_url: ""

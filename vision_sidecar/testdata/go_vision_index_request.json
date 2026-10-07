@@ -277,5 +277,6 @@
   "max_tokens": 8192,
   "profile": "p",
   "runtime_model_name": null
- }
+ },
+ "chat_model_config": null
 }

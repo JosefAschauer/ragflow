@@ -137,6 +137,9 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	if (vision != nil) != (request.VisionModelConfig != nil) {
 		return nil, errors.New("index: the request and the attempt disagree on vision")
 	}
+	if (attempt.Chat != nil) != (request.ChatModelConfig != nil) {
+		return nil, errors.New("index: the request and the attempt disagree on the chat model")
+	}
 	runCtx := ctx
 	if vision != nil {
 		if p.VisionLock == nil {
@@ -262,11 +265,18 @@ func (p *ProcessSidecar) newGateway(attempt IndexAttempt, canceled func() bool) 
 		gatewayAttempt.ObjectKeys = attempt.Objects
 		gatewayAttempt.VisionSettings = vision.Settings
 	}
+	if attempt.Chat != nil {
+		model := attempt.Chat.Model
+		gatewayAttempt.Chat = &model
+	}
 	gateway, err := forkindex.New(gatewayAttempt, p.QdrantURL, p.HTTPClient, p.State, p.Tasks, p.RemoveObj, canceled)
 	if err != nil {
 		return nil, err
 	}
 	gateway.Status = attempt.Status
+	if attempt.Chat != nil {
+		gateway.LLMCacheGet, gateway.LLMCacheSet = attempt.Chat.Get, attempt.Chat.Set
+	}
 	if vision != nil {
 		gateway.PutObject, gateway.GetObject = vision.PutObject, vision.GetObject
 		gateway.VisionSettings = p.visionSettingsGate(vision)

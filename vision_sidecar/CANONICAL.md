@@ -73,6 +73,17 @@ unchanged.
 - `embedding_batch_size` and `doc_bulk_size`: production's `EMBEDDING_BATCH_SIZE=16` and
   `DOC_BULK_SIZE=4`.
 - `gateway_url`.
+- `chat_model_config` (Gate T): `null`, or exactly for the ranges the fork builds a TOC chunk for
+  (`task_handler.py:1003`, decided again from the task: `parser_id.lower() == "naive"` and a
+  truthy `parser_config.toc_extraction`; a mismatch is `toc_inputs`). Required keys `ref` (equal to
+  the task's `llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
+  `model_type` `"chat"`, `api_base` (`http` or `https`; `https` defaults to port 443, and only the
+  chat model may be `https`) and `max_tokens`; optional `profile`, `runtime_model_name`, `is_tools`.
+  Never an `id`, a key or a key payload (each refused by its own name). The chat key is a separate
+  secret `/run/secrets/chat-model-api-key`, read only for the chat model; without a mount a
+  placeholder stands in (the fork's OpenAI-compatible client refuses an empty key, the stub takes
+  none), and a mounted empty file is refused. The chat `api_base` host:port joins the endpoint
+  allowlist only when the field is present.
 
 **Side effects.**
 - Every Qdrant request goes through the Go fork-index gateway (`internal/ingestion/forkindex`).
@@ -88,6 +99,19 @@ unchanged.
   phases, foreign task, document or dataset ids, and non-integer or negative values are refused.
   The result's optional `credit` field carries the final totals per phase. Go does not store
   them: it applies absolute counts per run and has no `chunk_credit` column.
+- With a `chat_model_config`, `rag.graphrag.utils.get_llm_cache`/`set_llm_cache` are replaced by
+  adapters of the same signatures (`gen_json` imports both names at call time; `REDIS_CONN` is
+  never touched). They send the inputs (`llm_name`, `system`, `user`, `str(gen_conf)`) as
+  length-prefixed UTF-8 in the body of `GET`/`PUT /llm_cache` (never in the URL; a `PUT` adds the
+  value); Go derives the fork's key `xxh64(llm_name + system + user + gen_conf)`, binds `llm_name`
+  to the attempt's chat model, admits a `PUT` only for a key that missed on a `GET` of the same
+  attempt (absent or empty value) under the mutation fence, caps the value at
+  `32 * max_tokens + 1024` bytes (a larger one is a silent non-write, `max_tokens` 0 meaning the
+  fork's 8192), sets a 24 hour TTL and namespaces by the lab's chat mode (`forkllm:stub:` /
+  `forkllm:cloud:`). The inputs are encoded strictly first and an encode error propagates (the
+  fork's own `encode` fails before Redis); transport and gateway errors are swallowed, logged by
+  type and counted. `resolve_model_config` for the chat model is answered from the request
+  (`install_chat_resolver`, applied by the TOC step's slice); every other lookup denies.
 - `DocumentService.get_by_id` asks the gateway's `/document/status` when the fork's insert reads
   it; Go answers with the document's live status and validates the inserts against that value.
 - Model construction runs the body of `model_instance` without its `@DB.connection_context()`
@@ -105,7 +129,8 @@ unchanged.
   applies in its handler tail. Go sums the ranges' accounting and applies it as the document's
   absolute counts through `ApplyDocCounts` (rebase invariants L16, L19);
 - `embedding_events`, recording each encode call;
-- `executed`.
+- `executed`;
+- `cache_errors` (a request with a `chat_model_config` only): the swallowed LLM cache errors.
 
 The fork's model-sparse vector stays empty on this live path, and `text_lexical` is computed by
 `_make_point`. Zero chunks means no embedding and no insert, as in the fork. The fork's
@@ -165,6 +190,9 @@ denied. There is no network: the audit hook admits no endpoint.
 - `refused`: the stages below, in a fixed order.
 - `queue_suffix`: `"common"` or `"resume"` (the fork expression at `task_service.py:664`),
   present even with zero ranges.
+- `toc`: whether the fork builds a TOC chunk in each range, the predicate of `task_handler.py:1003`
+  on the document's raw `parser_id` and `parser_config`. The `toc` admission refusal stays until
+  the TOC step lands.
 
 **Digests are informational.** The fork hashes `str(value)` of every chunking-config field, so a
 digest depends on the `parser_config` key order and number spelling (`1` against `1.0`) as Go

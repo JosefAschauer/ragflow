@@ -63,7 +63,7 @@ func (v VisionModelResolver) VisionConfig(ctx context.Context, tenantID, ref str
 	if err != nil {
 		return none, fmt.Errorf("vision model %q: provider %q: %w", ref, providerName, err)
 	}
-	instance, err := v.instance(ctx, provider.ID, instanceName)
+	instance, err := resolveInstance(ctx, v.DB, provider.ID, instanceName)
 	if err != nil {
 		return none, fmt.Errorf("vision model %q: instance %q: %w", ref, instanceName, err)
 	}
@@ -99,14 +99,8 @@ func (v VisionModelResolver) VisionConfig(ctx context.Context, tenantID, ref str
 	if maxTokens == 0 {
 		maxTokens = defaultVisionMaxTokens
 	}
-	runtimeName := model.ModelName
-	for _, source := range []map[string]any{modelExtra, instanceExtra} {
-		if name, ok := source["runtime_model_name"].(string); ok && name != "" {
-			runtimeName = name
-			break
-		}
-	}
-	profile, err := visionProfile(modelExtra, instanceExtra)
+	runtimeName := runtimeModelName(model.ModelName, modelExtra, instanceExtra)
+	profile, err := modelProfile(modelExtra, instanceExtra)
 	if err != nil {
 		return none, fmt.Errorf("vision model %q: %w", ref, err)
 	}
@@ -115,18 +109,18 @@ func (v VisionModelResolver) VisionConfig(ctx context.Context, tenantID, ref str
 		RuntimeModelName: &runtimeName}, nil
 }
 
-// instance is _resolve_instance_for_model: the named instance, or for the
+// resolveInstance is _resolve_instance_for_model: the named instance, or for the
 // legacy name "default" the provider's only active instance.
-func (v VisionModelResolver) instance(ctx context.Context, providerID, name string) (*entity.TenantModelInstance, error) {
+func resolveInstance(ctx context.Context, db *gorm.DB, providerID, name string) (*entity.TenantModelInstance, error) {
 	instances := dao.NewTenantModelInstanceDAO()
-	instance, err := instances.GetByProviderIDAndInstanceName(ctx, v.DB, providerID, name)
+	instance, err := instances.GetByProviderIDAndInstanceName(ctx, db, providerID, name)
 	if err == nil {
 		return instance, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) || name != "default" {
 		return nil, err
 	}
-	all, err := instances.GetAllInstancesByProviderID(ctx, v.DB, providerID)
+	all, err := instances.GetAllInstancesByProviderID(ctx, db, providerID)
 	if err != nil {
 		return nil, err
 	}
@@ -167,9 +161,20 @@ func checkInstanceKey(raw string) error {
 	return ErrVisionAPIKey
 }
 
-// visionProfile is model_extra.get("profile", instance_extra.get("profile")):
+// runtimeModelName is `model_extra.get("runtime_model_name") or
+// instance_extra.get("runtime_model_name") or model_name`.
+func runtimeModelName(modelName string, modelExtra, instanceExtra map[string]any) string {
+	for _, source := range []map[string]any{modelExtra, instanceExtra} {
+		if name, ok := source["runtime_model_name"].(string); ok && name != "" {
+			return name
+		}
+	}
+	return modelName
+}
+
+// modelProfile is model_extra.get("profile", instance_extra.get("profile")):
 // the model's own key wins when present, even as null.
-func visionProfile(modelExtra, instanceExtra map[string]any) (*string, error) {
+func modelProfile(modelExtra, instanceExtra map[string]any) (*string, error) {
 	value, present := modelExtra["profile"]
 	if !present {
 		value = instanceExtra["profile"]

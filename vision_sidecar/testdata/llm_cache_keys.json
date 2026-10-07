@@ -1,0 +1,74 @@
+[
+ {
+  "name": "plain",
+  "llm_name": "model-a",
+  "system": "system prompt",
+  "user": "user prompt",
+  "gen_conf": "{'temperature': 0.0, 'top_p': 0.9}",
+  "key": "1daabdae6ccd08ba"
+ },
+ {
+  "name": "toc gen_conf reordered",
+  "llm_name": "model-a",
+  "system": "system prompt",
+  "user": "user prompt",
+  "gen_conf": "{'top_p': 0.9, 'temperature': 0.0}",
+  "key": "0d2cce7de144d4ac"
+ },
+ {
+  "name": "empty system",
+  "llm_name": "gpt-x",
+  "system": "",
+  "user": "u",
+  "gen_conf": "{'temperature': 0.0, 'top_p': 0.9}",
+  "key": "fe0cc324549a560a"
+ },
+ {
+  "name": "empty conf",
+  "llm_name": "gpt-x",
+  "system": "s",
+  "user": "u",
+  "gen_conf": "{}",
+  "key": "5a802ad814642343"
+ },
+ {
+  "name": "non-ascii",
+  "llm_name": "qwen-max",
+  "system": "你好，世界 éè ü 😀",
+  "user": "章节 Ångström — café",
+  "gen_conf": "{'temperature': 0.0, 'top_p': 0.9}",
+  "key": "48754091382f2752"
+ },
+ {
+  "name": "quotes and newlines",
+  "llm_name": "m",
+  "system": "line1\nline2 \"q\" 's' \\ \t",
+  "user": "```json\n{}\n```",
+  "gen_conf": "{'temperature': 0.5, 'max_tokens': 4096, 'stop': ['a', 'b']}",
+  "key": "5e66c8cf848ce8c0"
+ },
+ {
+  "name": "nested conf",
+  "llm_name": "m",
+  "system": "s",
+  "user": "u",
+  "gen_conf": "{'a': {'b': [1, 2.5, None, True]}, 'z': 'x'}",
+  "key": "90ffec3b65194d4d"
+ },
+ {
+  "name": "boundary ambiguity a",
+  "llm_name": "ab",
+  "system": "c",
+  "user": "d",
+  "gen_conf": "{}",
+  "key": "ad46440ecd88a7fc"
+ },
+ {
+  "name": "boundary ambiguity b",
+  "llm_name": "a",
+  "system": "bc",
+  "user": "d",
+  "gen_conf": "{}",
+  "key": "ad46440ecd88a7fc"
+ }
+]
