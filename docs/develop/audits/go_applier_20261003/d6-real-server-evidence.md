@@ -114,8 +114,10 @@ with Docling (`task_page_size` 121, one task over pages 1–38, `chunk_token_num
 `chunk_token_num` 512, table and image context 0). For O1 the lab config differs: `chunk_token_num`
 512 against 513, table and image context 0 against 60, TOC refused against on, `task_page_size` 64
 against 121 (both one task). For O2 the lab config equals production (512, context 0) except
-vision, which is on in production and refused in the lab; the production code revision stays unknown (the
-fork tree is bind-mounted into production and its reflog starts 2026-09-03). The comparison uses `d6_compare.py`, keyed by (first page, ordinal).
+vision, which is on in production and refused in the lab; the production code revision was recovered from
+dated snapshots and the Docker journal (`d6_evidence/prod-index-revision.md`): O2 ran `b086aeef2`;
+O1 ran the pre-fork tree `/home/jo/rf/ragflow` at `4765ff4ee`..`8fc028180`, whose parse path is
+upstream `d0465ba90`. The comparison uses `d6_compare.py`, keyed by (first page, ordinal).
 
 | Oracle | Lab layout | In scope prod/lab | Matched keys | Whole-scope text similarity |
 |---|---|---|---|---|
@@ -135,7 +137,9 @@ Inferences:
 - **`title_tks`:** differs on every O2 point. Config difference, witness: the stored names.
   Production `docnm_kwd` is `history_/The Conquest Of Civilization -- … .pdf`; the lab's upload
   of that name stored `The Conquest Of Civilization -- … .pdf`, without the folder prefix.
-- **No item has a fork-drift witness.** The production revision is unknown. The drift inventory
+- **No item has a fork-drift witness.** The production revision was unknown when the comparison
+  ran; it is now recovered (`d6_evidence/prod-index-revision.md`), but no witness is built. The
+  drift inventory
   (`d6_evidence/drift-inventory.md`) lists 252 and 124 candidate commits after the two index
   dates, among them direct chunk-boundary changes (`9b05e5c67` merge_paragraphs, `d4ceeee4e`,
   `776b9371f`, `deb3d0c20`). Per the plan (N4), candidates are not witnesses, so these
@@ -178,6 +182,8 @@ same 1 chunk and 24 tokens, bucket fully accounted (`d6_evidence/s1-fixed-audit.
    the F-D6-2 sites; shares not separated (§7 of `d6_evidence/deepdoc-variance-experiments.md`). The sidecar carries no seed, so the DeepDOC
    self-consistency rows stay UNRESOLVED until the fork fixes F-D6-2 and the vendored copy is
    refreshed; then re-record O1 and O2.
-3. The production revision of the March and July indexing, needed for any drift witness.
-4. Plan v3.1 asked for an `integration`-tagged 7a. It is an untagged unit test (AGENTS.md); the
-   operator is asked to acknowledge the deviation.
+3. Production revision recovered (2026-10-07, `d6_evidence/prod-index-revision.md`): O2
+   `b086aeef2`; O1 the pre-fork tree at `4765ff4ee`..`8fc028180` (upstream `d0465ba90` parse
+   path). Drift witnesses can now be built against these revisions; none is built yet.
+4. Closed: plan v3.1 asked for an `integration`-tagged 7a; it is an untagged unit test
+   (AGENTS.md). The operator accepted the deviation (2026-10-07).

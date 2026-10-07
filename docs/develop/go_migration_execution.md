@@ -115,8 +115,12 @@ finalizer path the gateway cannot admit):
   - Pre-existing lab wiring defect, not fixed: the ingestor posts admin reports to
     `http://0.0.0.0:9381` (`admin.host` is also the client target), which is refused outside
     the api container's network namespace that admin shares.
-  - Open items: the fork fix for F-D6-2 (then re-record O1 and O2 DeepDOC), the production
-    index revision, and the operator's acknowledgement of the untagged 7a test.
+  - Production index revision recovered (2026-10-07,
+    `audits/go_applier_20261003/d6_evidence/prod-index-revision.md`): O2 `b086aeef2`; O1 the
+    pre-fork tree `/home/jo/rf/ragflow` at `4765ff4ee`..`8fc028180` (upstream `d0465ba90` parse
+    path). The operator accepted the untagged 7a test (2026-10-07).
+  - Open items: the fork fix for F-D6-2 (then re-record O1 and O2 DeepDOC), and drift witnesses
+    against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,
