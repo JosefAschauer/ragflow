@@ -167,3 +167,6 @@ Also needed: a chat-model resolver analogous to `VisionModelResolver` (`Tenant.l
   then enable leaves the TOC row at 1 (fork defect F-T-1).
 - §1.1: `toc_extraction` maximises the page size but the fork still queues one task per `pages`
   entry, each with its own TOC chunk; the TOC predicate is `parser_id.lower() == "naive"`.
+- line 43 / line 86 (round-2 finding 36): chat failures come back as `**ERROR**` text after the
+  client's retries (`rag/llm/chat_model.py:950-971, 2266-2289`), are parsed without raising and
+  cached 24 h; no TOC results and the task succeeds.

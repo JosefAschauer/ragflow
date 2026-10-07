@@ -53,3 +53,110 @@ None; this is a plan review, not a code change. Pins the plan must add are liste
 ## Verdict
 
 DO NOT SHIP (plan). Findings 1, 3, 4, 5, 7, 8, 9, 10, 11 and 12 must be resolved in a v2: range shape, count and checkpoint adapters, a precise T4 inheritance rule, correct failure and toggle semantics, a working oracle, the egress transport, and a structural no-cloud proof. Correct `toc_map.md` lines 39, 49 and 63-64 in the same change.
+
+---
+
+# Round 2 (plan v2)
+
+Reviewer: codex gpt-6.1-sol (profile: default)
+
+Read-only review, 2026-10-07, of `gate_t_plan_v2.md` against the vendored fork, P1 (read only), the
+lab seam code, `toc_map.md` (with its Corrections section), L1-L27 and AGENTS.md. No LLM, Jina runtime
+or network service was called. Codex left the tree unchanged (`git status --short`: only `.codegraph/`
+and `.serena/`). Codex returned the status table and findings 20-27; the orchestrator opened every
+cited anchor and confirmed it, adjusted severities where noted, and added findings 28-36 from its own
+pass. `plan:` means `gate_t_plan_v2.md`.
+
+Correction to round 1: finding 7 (c) said a levels-call error fails the task. That holds only for an
+exception that escapes `assign_toc_levels`. An HTTP error does not escape: the chat client turns it into
+`**ERROR**` text (finding 24). v2 and the `toc_map.md` Corrections section (lines 160-162) carried that
+error forward.
+
+## Round-1 status against v2
+
+| # | Status | Evidence |
+|---|---|---|
+| 1 | RESOLVED | plan:28-32. Plan mode already runs the vendored `queue_tasks` through recording adapters (`canonical_plan.py:393-399`), one task per `pages` entry (`vendor:api/db/services/task_service.py:635-650`). |
+| 2 | RESOLVED | plan:19-21 uses `parser_id.lower() == "naive"` (`task_handler.py:1001`). Index mode should also re-decide it (finding 34). |
+| 3 | RESOLVED | plan:45-47. `has_canceled` is already `lambda *a: False` in index mode (`canonical_bootstrap.py:351`), and `write_interceptor` is unset, so `insert_toc_chunk` calls the patched `DocumentService` directly. |
+| 4 | PARTIAL | plan:72-76 chooses the vendored overwrite. No comparison rule for the task row is given, and the parity gap stays open (finding 27). |
+| 5 | PARTIAL | The inheritance rule is now precise (plan:60-69). Admission details remain: findings 20, 29 and 30. |
+| 6 | PARTIAL | +1 chunk/0 tokens is right, but the Go result validator rejects it and there is no live counter acceptance (finding 23). |
+| 7 | PARTIAL | Batch-exception handling is right. HTTP failures and escaping exceptions are conflated (finding 24). |
+| 8 | RESOLVED | plan:87-91, 0 -> 0 -> 1, F-T-1. |
+| 9 | PARTIAL | Model rows, `llm_id` and `max_tokens` are seeded (plan:105-107). Request equality and retry-environment equality are unspecified (finding 25). |
+| 10 | PARTIAL | Hostname resolution to the forwarder keeps SNI and the certificate valid, but the endpoint rule still refuses https (finding 21). The forwarder needs a static address (finding 31). |
+| 11 | PARTIAL | The forwarder is stopped, but there are no probes of the acceptance topology and no allowlist evidence (finding 26). |
+| 12 | PARTIAL | The presence race is admitted, but the value is unchecked and the fork's deepcopy race is not recorded (findings 20 and 32). |
+| 13 | RESOLVED as a recorded deviation | plan:42-44. Patching `rag.graphrag.utils` by name works because `gen_json` imports both functions inside its body (`vendor:rag/prompts/generator.py:1460`). The parity gap remains (finding 27). |
+| 14 | PARTIAL | Zero misses is specified. Equal request multisets, mandatory levels calls and expected TOC contents are not (finding 25). |
+| 15 | PARTIAL | A separate key path is specified, but the audit hook denies reading it (finding 22). |
+| 16 | RESOLVED | plan:52-56. Finding 33 (unresolvable model) is a gap next to it. |
+| 17 | RESOLVED | plan:38. |
+| 18 | OPEN | v2 has no chat timeout or retry bound, and no pin for a slow TOC thread during an insert failure (finding 35). |
+| 19 | RESOLVED | L11 (`go_lab_rebase_prompt.md:234-235`) and the Gate D operator decision (`go_migration_execution.md:18-22`: content-bearing inserts run fork code in the sidecar) cover the TOC glue. |
+
+## Findings
+
+| # | Severity | File:Line | Issue | Fix | Status |
+|---|---|---|---|---|---|
+| 20 | Medium | plan:66-68, 111 | Any `source_region_provenance` value is admitted, and the oracle comparison excludes it. The fork stamps a deterministic value: `region_provenance(source_pages, _region_position_int(chunk))` (`vendor:rag/svr/task_executor.py:1240-1241`, `rag/utils/vision_provenance.py:74`). A sidecar fault could plant arbitrary content under that key without being detected. | Allow absence, or a value of the `region_provenance` shape. Cross-check it against the attempt's region vision point for the same chunk when one exists (`task_executor.py:1336` derives the same function from the unit's positions). In the oracle comparison, compare the value whenever both sides carry it. | VERIFIED |
+| 21 | Medium | plan:78-84; `vision_sidecar/canonical_index.py:47-51` | `_model_endpoint` accepts only `http`, and its default port is 80. `https://openrouter.ai/...` raises `model_endpoint`, and an https URL without a port would be allowlisted as :80 while the client dials :443. Only the cloud path is affected, and it fails loudly. | Add https admission for the chat config only, with default port 443 and certificate verification kept. Leave the embedding and vision rules unchanged. Pin scheme, port and host without calling the provider. | VERIFIED |
+| 22 | Low | plan:39-40; `vision_sidecar/canonical_bootstrap.py:109-113` | The audit hook admits only `/run/secrets/model-api-key`, so opening `/run/secrets/chat-model-api-key` raises `file_read_denied`. The failure is loud and limited to the cloud path: with no mount, `os.path.exists` does not open the file. | Add that exact path. Pin that neighbouring paths stay denied and that the embedding and vision models never receive the chat key. | VERIFIED |
+| 23 | Medium | plan:45-47, 100; `internal/visioncanonical/index.go:204-209` | `CallIndex` requires `chunk_count == distinct input ids` and `accounting` equal to it, so an N+1 result is rejected with `ErrResult` and every successful TOC attempt is compensated. The failure is loud, but the contract change is missing from the plan. | Add a separate field, for example `toc: {inserted, id}`. Validate it against the TOC id the gateway admitted. Keep `chunk_count` as the main path's count. Go adds +1 per successful TOC. Update `CANONICAL.md`. Add live doc/KB counter checks (O1 `chunk_num` 44) for success, empty TOC, failure, rerun and delete. | VERIFIED |
+| 24 | High | plan:93-96, 112-113, 121; `toc_map.md:160-162` | After its retries, the chat client returns `**ERROR**: ...` text instead of raising (`vendor:rag/llm/chat_model.py:950-971` Base, `:2266-2289`/`:2400-2417` LiteLLM). `gen_json` parses that text and caches it (`generator.py:1470-1475`). A batch therefore yields `[]`, and the levels call ends at `return []` (`:2037-2056`): no TOC, task succeeds. "Level call failing -> task fails" cannot be produced by a stub HTTP error. The task fails only on an exception that escapes, such as an unresolvable model (finding 33), an empty `page_num_int` list in the sort (finding 30), a `SideEffectDenied`, or the deepcopy race (finding 32). | Rewrite the failure matrix: (a) one batch HTTP-fails -> TOC without it, success; (b) all batches fail -> no TOC, success; (c) the levels call HTTP-fails -> no TOC, success; (d) an escaping exception (unresolvable chat model, denial) -> task fails, Go compensates. Pin the retry count of the selected client class. Correct the plan and `toc_map.md` Corrections. Record that the fork caches error answers for 24 h (a rerun within a day reuses the failure) as fork defect F-T-3. | VERIFIED (code path; `json_repair` output on the error string not executed. Every non-list result gives `[]`.) |
+| 25 | Medium | plan:105-111 | The stub key and request equality are undefined. The request body depends on the model name, through `_apply_model_family_policies` (`chat_model.py:932-939`, `:2840-2850`), and on `_clean_conf`. Request counts depend on `LLM_MAX_RETRIES`/`LLM_BASE_DELAY`/`LLM_TIMEOUT_SECONDS` (`chat_model.py:316-326`). Batches arrive concurrently. Zero misses alone can pass with missing headings. | Key the stub on the canonicalised actual request body. Record full bodies, and require equal request-hash multisets on both sides, with expected multiplicities, zero misses and a mandatory levels call. Assert the TOC point's expected entries, levels and `ids` from the fixtures. Pin identical factory, model name, `max_tokens`, `is_tools` and LLM retry/timeout environment on lab and oracle. Render fixtures through `split_chunks`, the Jinja prompt builders and `message_fit_in`, from the stably sorted canonical texts. Flush the oracle's LLM cache before each recording, including between failure-mode runs (F-T-3). | VERIFIED |
+| 26 | Medium | plan:81-84, 117; L14 (`go_lab_rebase_prompt.md:273-284`) | L14 says "single-destination" and requires probes after every topology change. The stub, reachable from the lab ingestor and the oracle runner, and the `extra_hosts` mapping are topology changes made during acceptance. Transcripts show which calls reached the stub, but not that no other destination was reachable. | Amend L14 together with L28 in `go_lab_rebase_prompt.md`. Probe the acceptance topology with the cloud forwarder stopped. Record each attempt's endpoint allowlist (`endpoints()`) as evidence that `stub` mode admits only gateway, embedding, vision and stub. | VERIFIED |
+| 27 | High (for a 100 % parity claim) | plan:42-44, 72-76 | Two parity gaps are deliberately left open. (1) Cold cache per attempt, against the fork's 24 h key `xxh64(model+system+user+gen_conf)` (`vendor:rag/graphrag/utils.py:201-218`). (2) TOC-only `chunk_ids`, against P1 invariant 170 (`P1:rag/svr/task_executor_refactor/chunk_service.py` `append_task_chunk_ids`; `P1:docs/develop/vision_rag_rebase_prompt.md:3495-3500`). Keeping the vendored bytes satisfies L1. L13 ("if the fork changes these files, re-vendor them") already applies to the `chunk_service.py` drift that predates Gate T. Nothing in Go reads `chunk_ids` beyond gateway compensation and the fresh-document guard (`forkindex/sql.go:56`, `state.go:132-139`), so there is no purge leak. | Operator decision: accept Gate T as bounded, with both gaps in the parity inventory and the vendor-refresh gate named in the ledger. Or close (1) now with a Go-side cache route (fork key, 24 h TTL, Kvrocks) and schedule (2). | VERIFIED |
+| 28 | Medium | plan:63, 114; `vendor:rag/utils/qdrant_conn.py:54,1573-1583` | `insert` retries `upsert` with the same points (`ATTEMPT_TIME = 2`), and the gateway journals and forwards both copies. Under "exactly one TOC point per attempt", a resend after a transport error is refused as a second TOC point, so a fork-valid attempt fails. | Admit one distinct TOC id per attempt. Accept a byte-identical re-upsert of that id. Refuse a different second id. Pin both cases. | VERIFIED |
+| 29 | Low | plan:62-63; `internal/ingestion/forkindex/gateway.go:68-88` | Keeping every admitted point's payload and vectors is linear in memory (up to `MAX_CHUNKS` 10,000 points of 2048-d JSON numbers as decoded `any`). `Chunk` has no `page_num_int`/`top_int`, so the sort cannot be ported without new fields. | Compute the source chunk id before the attempt from the canonical rows' sort keys (stable, canonical order, missing value -> 0). Retain only that point's admitted payload and vectors (last admitted copy). Vision points never take part. | VERIFIED (cost estimated, not measured) |
+| 30 | Low | plan:60-63; `task_handler.py:1288-1294` | The fork's sort raises `IndexError` on an empty `page_num_int`/`top_int` list, which fails the task after insert and vision. The port must expect no TOC point and a failure there, not pick a row. | Port the Python key exactly (list -> `[0]`, missing -> 0, empty list -> failure) and pin it with an empty-list row. | VERIFIED |
+| 31 | Low | plan:79-81; L22 (`go_lab_rebase_prompt.md:501-505`) | The sidecar is a child process of the Go ingestor (L22), so `extra_hosts` applies to the whole ingestor container, including Go's own resolution of that hostname. It also needs a fixed forwarder IP on a fixed-subnet network. The CA-bundle path must be readable under the audit hook. | Specify the static address and network. Record that Go's own resolution of the cloud host is redirected too. Pin a TLS handshake against a local test certificate, not the provider. | SUSPECTED (CA path not traced) |
+| 32 | Low | plan:67-68 | Fork race beyond F-T-2: the TOC thread's `copy.deepcopy(docs[-1])` (`task_handler.py:1329`) iterates the dict in pure Python while the event-loop thread may be adding `source_region_provenance` to the same dict (`task_executor.py:1241`). That can raise `RuntimeError: dictionary changed size during iteration`, which fails the task. | Add it to F-T-2 in `fork_defects_for_production.md`. Do not try to reproduce it. | SUSPECTED (reasoned from CPython `_deepcopy_dict`, not exercised) |
+| 33 | Medium | plan:52-56 | v2 does not say what happens when TOC is on but `Tenant.llm_id` is empty or does not resolve. The fork's `resolve_model_config` raises inside the TOC thread, so the task fails after insert and vision (`task_handler.py:1286`, `tenant_model_service.py:515-521`). | Mirror it. Go sends `chat_model_config: null` with the reason, the patched resolver raises the fork's `LookupError`, and Go compensates. Or refuse before any work, recorded as a timing deviation with the same end state. Pin either. | VERIFIED |
+| 34 | Low | plan:31, 35-37 | Index mode should re-decide TOC from its own task (`parser_id.lower() == "naive"` and truthy `toc_extraction`), as `vision_decision` does, and refuse when the result disagrees with whether `chat_model_config` is present (`canonical_index.py:299` pattern). Index mode imports neither `task_handler` nor `post_processor` today (`canonical_bootstrap.py:332-380`). Importing them adds import-time surface. | Add the re-decision and refusal. Load both modules in `load_index_modules`, and pin that the process record shows no new side effect at import. | VERIFIED |
+| 35 | Low | plan (absent); `vendor:rag/llm/chat_model.py:316-326`; `internal/ingestion/forkrun/sidecar.go:43` | Round-1 #18 is still open. One call can take up to 6 x 600 s plus up to about 62 s of backoff, and the levels call runs after the batches, against a 3 h index budget. A failed insert waits for outstanding chat calls. | Set `LLM_TIMEOUT_SECONDS`/`LLM_MAX_RETRIES` for the sidecar explicitly (equal on the oracle). Pin a delayed stub batch together with an insert failure. Record that the cloud path can keep calling after a failure until the calls end. | VERIFIED (code), shutdown wait SUSPECTED |
+| 36 | Low | `toc_map.md:43,86` | The map still says `async_chat` does SQL usage accounting (line 43) and that the cache call "raises unless adapted" (line 86). Round 1 (#13, clean list) showed both are wrong, and the Corrections section does not fix them. | Add both to the Corrections section. | VERIFIED |
+
+## Verified clean (round 2)
+
+- T1: plan mode already calls the vendored `queue_tasks` without a DB. The inputs are the doc dict, the
+  chunking config, the source bytes for `total_page_number`, the kb parser config and the composite
+  model names. Inserts, Redis counters and `queue_product` are recorded (`canonical_plan.py:115-233`).
+  `get_tasks` returns None, so reuse is unreachable. The TOC page-size rule fires on truthy
+  `toc_extraction` regardless of parser, so `general` gets one task per entry.
+- T2 adapter closure: `_build_toc` reads `ctx.tenant_id/llm_id/language` (`task_context.py:301-370`;
+  the Go task dict carries `llm_id` and `language`, `runner.go:415-421`).
+  `insert_toc_chunk -> insert_chunks` reuses the adapted `DocumentService.get_by_id`,
+  `TaskService.update_chunk_ids` (vendored overwrite), Qdrant via the gateway and `has_canceled`.
+  `LLMBundle` construction and Langfuse are already adapted. `progress_cb` from the thread goes to the
+  locked `ProgressRecorder`. `_create_mother_chunks` is inert: `mom` is refused at request read.
+- T4: between the main insert and the TOC copy, the only mutations of the chunk dicts are availability
+  (before insert) and `source_region_provenance` (vision step). `_make_point` deep-copies before
+  popping vectors (`qdrant_conn.py:858-905`). `text_lexical` sources exclude `content_with_weight`,
+  `toc_kwd` and `page_num_int` (`text_lexical.py:26-34`). The TOC goes through the same `_make_point`
+  (same `kb_id`, `text_lexical_generation_kwd`), so equality with the source point's admitted upsert
+  is the right rule.
+- `_build_toc`, `generator.py` and `chat_model.py` are byte-identical in P1 and the vendor (checked
+  2026-10-07). Only `chunk_service.py`, `post_processor.py` and the task-handler credit differ
+  (invariant 170).
+- T7 toggle and the T4 id formula are as in round 1.
+
+## Tests touched
+
+None (plan review). Pins the fixes add: the TOC result field and its validator (Go + sidecar), the
+failure matrix (a)-(d), idempotent TOC re-upsert, the source-row sort including an empty list,
+provenance value checks, https/443 chat endpoint rule, chat key path in the audit hook, request-body
+stub transcripts with retry environment parity, the index-mode TOC re-decision, and L14 probes of the
+acceptance topology.
+
+## Verdict
+
+SHIP WITH FIXES as a bounded gate, if the operator accepts finding 27's two recorded parity gaps.
+DO NOT SHIP if Gate T is to claim 100 % TOC parity: that needs finding 27 closed first (Go-side
+fork-keyed TTL cache, and the invariant-170 re-vendor gate).
+
+Can be applied during implementation without another plan round: 20, 21, 22, 23, 24 (including
+the Corrections fix and F-T-3), 25, 26, 28, 29, 30, 31, 32, 34, 35, 36, and 33 if it is mirrored
+(the pre-work refusal variant needs the deviation recorded). Needs an operator decision before
+implementation: 27.
