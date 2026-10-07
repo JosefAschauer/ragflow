@@ -1,0 +1,865 @@
+{
+ "cases": [
+  {
+   "name": "empty_chunks_pages_only",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 3,
+   "chunks": [],
+   "unit_ids": [
+    "56b636e422765104",
+    "66a62adaf551e46c",
+    "c3222c56219c3f41"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "66a62adaf551e46c": "a243e34c-a613-596b-a51d-f26f6cc15ecd",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829"
+   }
+  },
+  {
+   "name": "range_bounds_start",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 1,
+   "chunks": [],
+   "unit_ids": [
+    "56b636e422765104"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3"
+   }
+  },
+  {
+   "name": "range_empty",
+   "doc_id": "doc1",
+   "from_page": 5,
+   "to_page": 5,
+   "chunks": [],
+   "unit_ids": [],
+   "storage_ids": {}
+  },
+  {
+   "name": "range_inverted",
+   "doc_id": "doc1",
+   "from_page": 5,
+   "to_page": 2,
+   "chunks": [],
+   "unit_ids": [],
+   "storage_ids": {}
+  },
+  {
+   "name": "range_mid",
+   "doc_id": "doc1",
+   "from_page": 2,
+   "to_page": 4,
+   "chunks": [],
+   "unit_ids": [
+    "66a62adaf551e46c",
+    "e741fae7cf9e51f7"
+   ],
+   "storage_ids": {
+    "66a62adaf551e46c": "a243e34c-a613-596b-a51d-f26f6cc15ecd",
+    "e741fae7cf9e51f7": "80a142e4-441f-5cb3-b4b4-c478e4288938"
+   }
+  },
+  {
+   "name": "no_source_blocks",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "null"
+    },
+    {
+     "id": "c2",
+     "source_blocks_raw": "\"\""
+    },
+    {
+     "id": "c3",
+     "source_blocks_raw": "[]"
+    },
+    {
+     "id": "c4",
+     "source_blocks_raw": "0"
+    },
+    {
+     "id": "c5",
+     "source_blocks_raw": "{}"
+    }
+   ],
+   "unit_ids": [
+    "2175a58537bd7df4",
+    "56b636e422765104",
+    "b14ea8397253a255",
+    "c3222c56219c3f41",
+    "cadbf8e1269b891c",
+    "cdfbb2c63e7cbf98",
+    "ddf226ff40b6043f"
+   ],
+   "storage_ids": {
+    "2175a58537bd7df4": "75341e3e-318d-50dd-ba70-99c87a12aac6",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "b14ea8397253a255": "24b66f41-a106-517e-bd92-403c172a31a2",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cadbf8e1269b891c": "6a33f835-24bb-54cd-86f0-c2ca987a529d",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "ddf226ff40b6043f": "7de1975e-c399-5583-8f65-87d4bb598ff6"
+   }
+  },
+  {
+   "name": "non_list_truthy",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "5"
+    },
+    {
+     "id": "c2",
+     "source_blocks_raw": "{\"a\":1}"
+    },
+    {
+     "id": "c3",
+     "source_blocks_raw": "true"
+    },
+    {
+     "id": "c4",
+     "source_blocks_raw": "\"{\\\"a\\\":[1]}\""
+    },
+    {
+     "id": "c5",
+     "source_blocks_raw": "\"5\""
+    },
+    {
+     "id": "c6",
+     "source_blocks_raw": "\"not json\""
+    }
+   ],
+   "unit_ids": [
+    "2175a58537bd7df4",
+    "56b636e422765104",
+    "8c718af1842f1d9f",
+    "b14ea8397253a255",
+    "c3222c56219c3f41",
+    "cadbf8e1269b891c",
+    "cdfbb2c63e7cbf98",
+    "ddf226ff40b6043f"
+   ],
+   "storage_ids": {
+    "2175a58537bd7df4": "75341e3e-318d-50dd-ba70-99c87a12aac6",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "8c718af1842f1d9f": "6a3a24e9-8325-5332-bad5-94ccc4aab78e",
+    "b14ea8397253a255": "24b66f41-a106-517e-bd92-403c172a31a2",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cadbf8e1269b891c": "6a33f835-24bb-54cd-86f0-c2ca987a529d",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "ddf226ff40b6043f": "7de1975e-c399-5583-8f65-87d4bb598ff6"
+   }
+  },
+  {
+   "name": "string_form_basic",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "\"[{\\\"id\\\":\\\"b1\\\",\\\"positions\\\":[[1,0,0,10,10]]},{\\\"id\\\":\\\"b2\\\",\\\"positions\\\":[[2,0,0,1,1]]}]\""
+    }
+   ],
+   "unit_ids": [
+    "02b2bfa7a2a27afe",
+    "56b636e422765104",
+    "77b2e2b9e4b99fdf",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "02b2bfa7a2a27afe": "9b23b1a7-42eb-5309-a080-785ae403659d",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "77b2e2b9e4b99fdf": "b18579bf-ca0e-5188-98a2-1d4d9a8fd9e5",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "list_form_basic",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"b1\",\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "02b2bfa7a2a27afe",
+    "56b636e422765104",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "02b2bfa7a2a27afe": "9b23b1a7-42eb-5309-a080-785ae403659d",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "int_id",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":7,\"positions\":[[1,0,0,10,10]]},{\"id\":-3,\"positions\":[[1,0,0,10,10]]},{\"id\":12345678901234567890123,\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "5648f5f7a9e20f5e",
+    "56b636e422765104",
+    "7bc11e66b0aaadd9",
+    "c3222c56219c3f41",
+    "cd386b4500b572c6",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "5648f5f7a9e20f5e": "e004a9f8-2ca1-5405-9514-658492a8c9ae",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "7bc11e66b0aaadd9": "39a16063-6094-505b-8bb6-ca6b715262ec",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cd386b4500b572c6": "a9e3bd3f-82cd-5aab-a3c9-3cee3f49f9b4",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "falsy_ids_fallback",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":0,\"positions\":[[1,0,0,10,10]]},{\"id\":0.0,\"positions\":[[1,0,0,10,10]]},{\"id\":null,\"positions\":[[1,0,0,10,10]]},{\"id\":false,\"positions\":[[1,0,0,10,10]]},{\"id\":\"\",\"positions\":[[1,0,0,10,10]]},{\"id\":[],\"positions\":[[1,0,0,10,10]]},{\"id\":{},\"positions\":[[1,0,0,10,10]]},{\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "2a0fdb38423d5648",
+    "2fcac3fc7ba40e49",
+    "56b636e422765104",
+    "5feceb6c6cf795ec",
+    "6eddb94b023f6031",
+    "7e61a09dad478c14",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98",
+    "d6488fa11c5e844b",
+    "d77a1182e267e1c6",
+    "f233c164e91eb6b7"
+   ],
+   "storage_ids": {
+    "2a0fdb38423d5648": "d24722fd-72e0-5643-b9b4-d7718c263cbc",
+    "2fcac3fc7ba40e49": "2802791a-84ef-5123-b351-3668be5af7a1",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "5feceb6c6cf795ec": "dbb11ff5-d972-5d5e-ada2-eda6024f844e",
+    "6eddb94b023f6031": "62aa5f5f-b4a1-5970-985e-dafc47d44c11",
+    "7e61a09dad478c14": "050d010f-27d1-5cf0-b941-4d23edabeaef",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "d6488fa11c5e844b": "720080fd-6ba2-5ed0-a1be-c9732ab3740f",
+    "d77a1182e267e1c6": "2d855b6b-fb1e-58c4-8c01-6d15f5e927b3",
+    "f233c164e91eb6b7": "5c7ad45d-d351-5fc3-b036-b2c4b4af94a0"
+   }
+  },
+  {
+   "name": "float_ids",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":1.0,\"positions\":[[1,0,0,10,10]]},{\"id\":1.5,\"positions\":[[1,0,0,10,10]]},{\"id\":1e16,\"positions\":[[1,0,0,10,10]]},{\"id\":1e15,\"positions\":[[1,0,0,10,10]]},{\"id\":1E22,\"positions\":[[1,0,0,10,10]]},{\"id\":1e-5,\"positions\":[[1,0,0,10,10]]},{\"id\":0.0001,\"positions\":[[1,0,0,10,10]]},{\"id\":0.00001,\"positions\":[[1,0,0,10,10]]},{\"id\":123456789012345680000,\"positions\":[[1,0,0,10,10]]},{\"id\":1e400,\"positions\":[[1,0,0,10,10]]},{\"id\":-1e400,\"positions\":[[1,0,0,10,10]]},{\"id\":-2.50,\"positions\":[[1,0,0,10,10]]},{\"id\":5e-324,\"positions\":[[1,0,0,10,10]]},{\"id\":1.7976931348623157e308,\"positions\":[[1,0,0,10,10]]},{\"id\":0.1,\"positions\":[[1,0,0,10,10]]},{\"id\":100.0,\"positions\":[[1,0,0,10,10]]},{\"id\":1e2,\"positions\":[[1,0,0,10,10]]},{\"id\":NaN,\"positions\":[[1,0,0,10,10]]},{\"id\":Infinity,\"positions\":[[1,0,0,10,10]]},{\"id\":-Infinity,\"positions\":[[1,0,0,10,10]]},{\"id\":0.30000000000000004,\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "11c92db60f1419b8",
+    "44b4cfe0e99b86b3",
+    "529de511a58b7f61",
+    "56b636e422765104",
+    "708e676c2ae9088f",
+    "8041373f5f3bcc1b",
+    "8b9eff2bb4f64977",
+    "90b127c75518257a",
+    "b2dcbc67e7e711f4",
+    "bc1ad2dcb7a7b0e3",
+    "bf2fafa014879f38",
+    "c1ff3f27bbe70a83",
+    "c3222c56219c3f41",
+    "c762dd8c6c2c9958",
+    "cdfbb2c63e7cbf98",
+    "d879be5dd5101ada",
+    "e8328b30325eb4d9",
+    "edb9ee00e43310a2",
+    "f9e6c10d4d1463fa",
+    "fba1df15eb87738b"
+   ],
+   "storage_ids": {
+    "11c92db60f1419b8": "0c7dc7c4-b34a-5404-a299-47abd39ed351",
+    "44b4cfe0e99b86b3": "99b08209-c11a-5cfe-a100-6f3f57046382",
+    "529de511a58b7f61": "8a3dee46-1064-5776-be05-0d2e13a8922a",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "708e676c2ae9088f": "fbe6a1dd-4da9-5b3f-b18a-e88eb92b95ea",
+    "8041373f5f3bcc1b": "96358783-32cd-50f2-9de5-e944b6d13f2e",
+    "8b9eff2bb4f64977": "6a46a9a1-e7cc-59b3-b371-e78a4db2df93",
+    "90b127c75518257a": "ebd951c5-e65c-521f-beab-c726cd8acf9b",
+    "b2dcbc67e7e711f4": "25c49d51-7c00-550f-8cac-c351745f4830",
+    "bc1ad2dcb7a7b0e3": "dd09cd22-d3cc-594c-83e8-9423f5d6f2a8",
+    "bf2fafa014879f38": "368f344b-9b63-5bc5-8dbc-d7f40a17d1b1",
+    "c1ff3f27bbe70a83": "cf3a160c-ab91-5722-b47b-98d7af774a2d",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "c762dd8c6c2c9958": "d18b2871-c4c2-56b1-959c-b42212a097e9",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "d879be5dd5101ada": "60f4a710-30c0-53e0-ad30-2894237f0479",
+    "e8328b30325eb4d9": "9fc20ada-28f5-5408-b195-0c190f46492b",
+    "edb9ee00e43310a2": "f12ae8c0-ec8d-572e-a016-ec3ecd190433",
+    "f9e6c10d4d1463fa": "b62454a6-7d2a-5155-b89f-6125c3f0bb99",
+    "fba1df15eb87738b": "f2a1a32f-e98e-57c3-a7d4-aa72d0d12ed0"
+   }
+  },
+  {
+   "name": "bool_true_id",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":true,\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "40820c71e5f0002e",
+    "56b636e422765104",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "40820c71e5f0002e": "583b0bbc-3a1d-588c-814e-a28f4f26d5bd",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "container_ids",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":[1,\"a\",null,true,1.5],\"positions\":[[1,0,0,10,10]]},{\"id\":{\"k\":\"it's\",\"j\":[1,2]},\"positions\":[[1,0,0,10,10]]},{\"id\":[\"a\\\"b\"],\"positions\":[[1,0,0,10,10]]},{\"id\":{\"a\":1,\"b\":2,\"a\":3},\"positions\":[[1,0,0,10,10]]},{\"id\":[\"\\n\\t\\u00e9\\u0001\\u200b\\ud800\"],\"positions\":[[1,0,0,10,10]]},{\"id\":[\"x'y\\\"z\"],\"positions\":[[1,0,0,10,10]]},{\"id\":[[]],\"positions\":[[1,0,0,10,10]]},{\"id\":[{}],\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "3774c4c6dabe95e0",
+    "56b636e422765104",
+    "56cdb81803b548f7",
+    "56d695b5b14d846a",
+    "7eb63aac0ba93114",
+    "9ad7bcc133dcca57",
+    "9d27deebb780d12e",
+    "b0127e3522d8e48f",
+    "bedb3b91bd85c30b",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "3774c4c6dabe95e0": "97c85eae-66be-5db1-9a26-34e94f2be5de",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "56cdb81803b548f7": "37b5c3d7-e005-5a5a-9448-fcd06dfb1db5",
+    "56d695b5b14d846a": "d046ae06-4108-5656-b257-94082dd9e202",
+    "7eb63aac0ba93114": "ea78a329-3316-5f14-a381-2d44bc374fe3",
+    "9ad7bcc133dcca57": "f3d1c0f8-ba2f-54c5-a38e-b7de7eb5f6fa",
+    "9d27deebb780d12e": "114e0173-f345-53b9-aab4-6cac067a11e6",
+    "b0127e3522d8e48f": "c8e1b64a-5bcb-5902-a47a-58c2f9b829e8",
+    "bedb3b91bd85c30b": "1753200f-b356-5826-82d7-7c4b30555362",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "idx_counts_all_elements",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[1,\"x\",null,[],{\"positions\":[[1,0,0,10,10]]},{\"text\":\"  \"},{\"text\":\"t\"},{\"id\":\"keep\",\"text\":\"t\"},{\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "bcf3ca9963111ed5",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98",
+    "f233c164e91eb6b7"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "bcf3ca9963111ed5": "2b2a4c4d-5f3d-5413-9a4d-48b3987c9653",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "f233c164e91eb6b7": "5c7ad45d-d351-5fc3-b036-b2c4b4af94a0"
+   }
+  },
+  {
+   "name": "whitespace_text_only",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"w\",\"text\":\"  \\t\\n \"},{\"id\":\"w2\",\"text\":\"\\u00a0\\u2003\"},{\"id\":\"w3\",\"text\":\"\\u200b\"},{\"id\":\"w4\",\"text\":\"\\u001c\\u001f\"}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "text_nonstring",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"n1\",\"text\":5},{\"id\":\"n2\",\"text\":[\"\"]},{\"id\":\"n3\",\"text\":true},{\"id\":\"n4\",\"text\":0},{\"id\":\"n5\",\"text\":[]},{\"id\":\"n6\",\"text\":{\"a\":\" \"}}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "duplicate_block_ids",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"d\",\"positions\":[[1,0,0,10,10]]},{\"id\":\"d\",\"positions\":[[1,0,0,10,10]]},{\"id\":\"d\",\"positions\":[[2,0,0,1,1]]}]"
+    },
+    {
+     "id": "c2",
+     "source_blocks_raw": "[{\"id\":\"d\",\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "5ef5ad50051c4520",
+    "65135ddf9e55c36e",
+    "96da7b76f2fb8e07",
+    "b14ea8397253a255",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "5ef5ad50051c4520": "c32555d1-1127-5a68-9dd8-99eb6c73d7ab",
+    "65135ddf9e55c36e": "abfa0361-0d73-5d3c-a08b-a095e2b8ea0f",
+    "96da7b76f2fb8e07": "7edd93b0-5e6b-5840-b3d4-11e4164c60a2",
+    "b14ea8397253a255": "24b66f41-a106-517e-bd92-403c172a31a2",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "duplicate_chunk_ids",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "same",
+     "source_blocks_raw": "[{\"id\":\"a\",\"positions\":[[1,0,0,10,10]]}]"
+    },
+    {
+     "id": "same",
+     "source_blocks_raw": "[{\"id\":\"a\",\"positions\":[[1,0,0,10,10]]}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "bc862dccaa33b764",
+    "c3222c56219c3f41",
+    "d0e2041ab699f28b"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "bc862dccaa33b764": "497be528-5ec1-56d1-8e9e-4fe66f89a989",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "d0e2041ab699f28b": "74f2430d-988b-55fd-aaf9-a035f7763d1b"
+   }
+  },
+  {
+   "name": "positions_shapes",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 1,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"p1\",\"positions\":\"abc\"},{\"id\":\"p2\",\"positions\":{\"a\":1}},{\"id\":\"p3\",\"positions\":5},{\"id\":\"p4\",\"positions\":[[1,2,3]]},{\"id\":\"p5\",\"text\":\"t\",\"positions\":[[1,2,3,4]]},{\"id\":\"p6\",\"positions\":[[1,2,3,4,5,6]]},{\"id\":\"p7\",\"positions\":[[\"3\",0,0,1,1]]},{\"id\":\"p8\",\"positions\":[[3.9,0,0,1,1]]},{\"id\":\"p9\",\"positions\":[[true,0,0,0,0]]},{\"id\":\"p10\",\"positions\":[[null,0,0,1,1]]},{\"id\":\"p11\",\"positions\":[[\" 4 \",0,0,1,1]]},{\"id\":\"p12\",\"positions\":[[\"1_0\",0,0,1,1]]},{\"id\":\"p13\",\"positions\":[[\"+5\",0,0,1,1]]},{\"id\":\"p14\",\"positions\":[[\"1.5\",0,0,1,1]]},{\"id\":\"p15\",\"positions\":[[\"\\u0663\",0,0,1,1]]},{\"id\":\"p16\",\"positions\":[[100000000000000000000,0,0,1,1]]},{\"id\":\"p17\",\"positions\":[[-2.7,0,0,1,1]]},{\"id\":\"p18\",\"positions\":[[1,0,0,1,\"x\"]]},{\"id\":\"p19\",\"positions\":[[\"1__0\",0,0,1,1]]},{\"id\":\"p20\",\"positions\":[[\"_1\",0,0,1,1]]},{\"id\":\"p21\",\"positions\":[[1e400,0,0,1,1]]},{\"id\":\"p22\",\"positions\":[[NaN,0,0,1,1]]},{\"id\":\"p23\",\"positions\":[[\"\\u00a07\\u2003\",0,0,1,1]]},{\"id\":\"p24\",\"positions\":[[[1],0,0,1,1]]},{\"id\":\"p25\",\"positions\":[[1.0e2,0,0,1,1]]},{\"id\":\"p26\",\"positions\":[[\"0x10\",0,0,1,1]]},{\"id\":\"p27\",\"positions\":[[\"-0\",0,0,1,1]]},{\"id\":\"p28\",\"positions\":[[0,0,0,1,1],[0,1,1,1,1]]}]"
+    }
+   ],
+   "unit_ids": [
+    "07b2f7f7af3e5d6d",
+    "0bbef4de62bd4910",
+    "0ce33922adbdef55",
+    "212e2680359c6663",
+    "414e86a91f698db9",
+    "5430140323784098",
+    "56b636e422765104",
+    "599c67218a553b62",
+    "59cacd1166d66dfe",
+    "5f802bc3891f68b3",
+    "a71650c5871549e2",
+    "a82881a0f962fb05",
+    "b5774b3a7d86319c",
+    "cdfbb2c63e7cbf98",
+    "d0abf29ce7b07cc3",
+    "e6578b41776e600e"
+   ],
+   "storage_ids": {
+    "07b2f7f7af3e5d6d": "8f717194-9b17-5dd1-83fc-7da949e1b99f",
+    "0bbef4de62bd4910": "26749731-60b3-5466-8ffd-c7cde48dca46",
+    "0ce33922adbdef55": "02c53df8-526a-52bb-88ef-b11c0131e3be",
+    "212e2680359c6663": "b05f369b-3784-55ea-85cf-b79d93838186",
+    "414e86a91f698db9": "eb38c363-d120-586a-8128-0218667817dc",
+    "5430140323784098": "f6c226c4-1fd9-501a-ae2f-ad177372da0f",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "599c67218a553b62": "59370a63-471f-55da-be61-2d8bde8efeae",
+    "59cacd1166d66dfe": "3b7d7a11-7ccb-5b6b-b842-9839ff275a82",
+    "5f802bc3891f68b3": "1efe95a3-4436-537d-a2d3-12819ac2418d",
+    "a71650c5871549e2": "1ab9197c-8b7d-595b-8a74-91f3d63f23a0",
+    "a82881a0f962fb05": "f747390f-3b3a-581d-8195-66b952c9b24d",
+    "b5774b3a7d86319c": "8f3b3667-56fd-548b-8f3d-58e0f5085713",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "d0abf29ce7b07cc3": "77cb3d3c-42bc-52e7-9c89-2dd5b09abdc0",
+    "e6578b41776e600e": "4c8250c4-8190-5760-8315-151d5ea1c103"
+   }
+  },
+  {
+   "name": "mixed_pages_one_block",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"m\",\"positions\":[[1,0,0,1,1],[2,0,0,1,1],[1,5,5,6,6],[3,0,0,1,1],[7,0,0,0,0]]}]"
+    }
+   ],
+   "unit_ids": [
+    "098b8c528424f027",
+    "56b636e422765104",
+    "64a5bf5024e48c24",
+    "a39986524a294a42",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98",
+    "f1151875e5271f15"
+   ],
+   "storage_ids": {
+    "098b8c528424f027": "24f953b1-d595-5629-9ae8-ad0fdc3b8ba0",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "64a5bf5024e48c24": "6ae46035-9580-5e3c-bc53-deecd111ff69",
+    "a39986524a294a42": "b6539ad7-fa5a-5d3c-a4c4-8c1eb73ee4e4",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "f1151875e5271f15": "f140f74b-5d8a-5c29-a9b5-26e7a787f2b7"
+   }
+  },
+  {
+   "name": "unicode_ids",
+   "doc_id": "d\u00f6c\u4e2d\ud83d\ude00",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c\u00e9\u4e2d\ud83d\ude00",
+     "source_blocks_raw": "[{\"id\":\"b\u00e9\u4e2d\ud83d\ude00\",\"positions\":[[1,0,0,1,1]]},{\"id\":\"\\ud83d\\ude00\",\"positions\":[[1,0,0,1,1]]}]"
+    }
+   ],
+   "unit_ids": [
+    "13df72964036b34c",
+    "45c059bfdc1a9d6c",
+    "680c813e413f357c",
+    "820562abe2775c2d",
+    "903ed44637dfca35"
+   ],
+   "storage_ids": {
+    "13df72964036b34c": "1471d2e5-f38e-52a8-8c99-f4c700df4b5b",
+    "45c059bfdc1a9d6c": "3bc428bf-77fc-5a08-8aff-1c792f74d098",
+    "680c813e413f357c": "7a7dcad1-5fb3-510d-9ead-bcb35b82c583",
+    "820562abe2775c2d": "355c2cfb-7468-5c49-b050-9902528a6f21",
+    "903ed44637dfca35": "00af7a92-a85f-50f6-b1f1-68f977335bb0"
+   }
+  },
+  {
+   "name": "lone_surrogate_escape_list_form",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"a\\ud800b\",\"positions\":[[1,0,0,1,1]]},{\"id\":\"\\udc00\",\"positions\":[[1,0,0,1,1]]},{\"id\":\"\\ud800\\u0041\",\"positions\":[[1,0,0,1,1]]},{\"id\":\"\\ud83d\\ud83d\\ude00\",\"positions\":[[1,0,0,1,1]]}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "6a7e9163ad37e378",
+    "9625438efc242091",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98",
+    "da77911dd7215ba5",
+    "ff1b3e7f88c620d0"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "6a7e9163ad37e378": "c644e37e-11c3-5f04-b657-caf47d3e145a",
+    "9625438efc242091": "d49e597d-e493-58ac-bcef-56b6cf6889b2",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "da77911dd7215ba5": "f17e7b1a-f94d-508b-a074-6ba64d029bda",
+    "ff1b3e7f88c620d0": "63d91297-6d73-5693-bc41-74bbb6c80931"
+   }
+  },
+  {
+   "name": "lone_surrogate_in_str_form_inner_escape",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "\"[{\\\"id\\\":\\\"a\\\\ud800b\\\",\\\"positions\\\":[[1,0,0,1,1]]},{\\\"id\\\":\\\"\\\\ude00x\\\",\\\"positions\\\":[[1,0,0,1,1]]}]\""
+    }
+   ],
+   "unit_ids": [
+    "163fe7c315c8c10f",
+    "56b636e422765104",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98",
+    "da77911dd7215ba5"
+   ],
+   "storage_ids": {
+    "163fe7c315c8c10f": "b486556b-bd4b-5ee2-8ac4-132d2cd9a542",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "da77911dd7215ba5": "f17e7b1a-f94d-508b-a074-6ba64d029bda"
+   }
+  },
+  {
+   "name": "lone_surrogate_in_str_form_outer_escape",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "\"[{\\\"id\\\":\\\"a\\ud800b\\\",\\\"positions\\\":[[1,0,0,1,1]]}]\""
+    },
+    {
+     "id": "c2",
+     "source_blocks_raw": "\"[{\\\"id\\\":\\\"\\ud83d\\\\ude00\\\",\\\"positions\\\":[[1,0,0,1,1]]}]\""
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "aa7f16bfd9b3c0ba",
+    "b14ea8397253a255",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98",
+    "da77911dd7215ba5"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "aa7f16bfd9b3c0ba": "73214b5f-5e09-54bc-8562-eef001c73851",
+    "b14ea8397253a255": "24b66f41-a106-517e-bd92-403c172a31a2",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc",
+    "da77911dd7215ba5": "f17e7b1a-f94d-508b-a074-6ba64d029bda"
+   }
+  },
+  {
+   "name": "invalid_json_str_form",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "\"[{\\\"id\\\":\\\"a\\\"\""
+    },
+    {
+     "id": "c2",
+     "source_blocks_raw": "\"[{\\\"id\\\":\\\"a\\\",\\\"positions\\\":[[1,0,0,1,1]]}] x\""
+    },
+    {
+     "id": "c3",
+     "source_blocks_raw": "\"[NaN]\""
+    },
+    {
+     "id": "c4",
+     "source_blocks_raw": "\"[{'id':1}]\""
+    }
+   ],
+   "unit_ids": [
+    "2175a58537bd7df4",
+    "56b636e422765104",
+    "b14ea8397253a255",
+    "c3222c56219c3f41",
+    "cadbf8e1269b891c",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "2175a58537bd7df4": "75341e3e-318d-50dd-ba70-99c87a12aac6",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "b14ea8397253a255": "24b66f41-a106-517e-bd92-403c172a31a2",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cadbf8e1269b891c": "6a33f835-24bb-54cd-86f0-c2ca987a529d",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "big_page_ranges",
+   "doc_id": "doc1",
+   "from_page": 1,
+   "to_page": 3,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"b\",\"positions\":[[2,0,0,1,1]]}]"
+    }
+   ],
+   "unit_ids": [
+    "1a100cfc4262561d",
+    "66a62adaf551e46c",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "1a100cfc4262561d": "bf238fba-fb2f-5992-bd66-b223020b4fbd",
+    "66a62adaf551e46c": "a243e34c-a613-596b-a51d-f26f6cc15ecd",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "chunk_ids_special",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "a::b",
+     "source_blocks_raw": "[{\"id\":\"x::y\",\"positions\":[[1,0,0,1,1]]}]"
+    },
+    {
+     "id": "a",
+     "source_blocks_raw": "[{\"id\":\"b::x::y\",\"positions\":[[1,0,0,1,1]]}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "c3222c56219c3f41",
+    "cf46861634d64c45",
+    "f6ddc14a2a133529",
+    "fa6bc5583c3a0100"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cf46861634d64c45": "52ada080-29c4-587d-84e0-ca03f328b824",
+    "f6ddc14a2a133529": "afed88d5-4756-55b4-ae5a-169770980e06",
+    "fa6bc5583c3a0100": "8d942c1f-dcac-5633-ad37-ae970e9cdac3"
+   }
+  },
+  {
+   "name": "escaped_text_and_id",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":\"q\\\"\\\\\\/\\b\\f\\n\\r\\t\",\"text\":\"x\",\"positions\":[[1,0,0,1,1]]}]"
+    }
+   ],
+   "unit_ids": [
+    "51f9718af27bd7a9",
+    "56b636e422765104",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "51f9718af27bd7a9": "62344276-fcd7-5932-8187-8b726470d81d",
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  },
+  {
+   "name": "deep_nesting_id",
+   "doc_id": "doc1",
+   "from_page": 0,
+   "to_page": 2,
+   "chunks": [
+    {
+     "id": "c1",
+     "source_blocks_raw": "[{\"id\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"positions\":[[1,0,0,1,1]]}]"
+    }
+   ],
+   "unit_ids": [
+    "56b636e422765104",
+    "788bf6e7d740d3e4",
+    "c3222c56219c3f41",
+    "cdfbb2c63e7cbf98"
+   ],
+   "storage_ids": {
+    "56b636e422765104": "5ff20d68-938e-5ecd-91fc-b8d45bc7c8d3",
+    "788bf6e7d740d3e4": "62e0bb63-3e2f-52d1-84f0-52fb0c314ea1",
+    "c3222c56219c3f41": "278d25c0-0a6e-5a2d-8cef-712b1ccaa829",
+    "cdfbb2c63e7cbf98": "35883110-c497-5bec-99f4-9ec4972327dc"
+   }
+  }
+ ]
+}
