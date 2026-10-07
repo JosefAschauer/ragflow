@@ -147,3 +147,43 @@ Peak memory not measured here.
 ## Cleanup
 All six `gv-a5-*` datasets deleted through the API (state verified: no SQL rows, no bucket prefix, no vision collection, no text points for them), the hand-made legacy collection dropped,
 `fork_vision_runtime` key absent, zero non-terminal ingestion tasks. `lab-state.json` still lists the labels (harmless).
+
+## D-1 live re-check (93aa2fec5) - 2026-10-07
+
+Verdict: PASS (checks 8 and 6b, plus the normal-document control). Not committed; no code changed. Lab containers (api, admin, ingestor) were started 13:15 on the
+binary at `/ragflow-go/bin/ragflow_server` (contains the string "gateway refused"). Datasets `gv-d1-a` 973fbdcb... and `gv-d1-b` fcd6f150... (both deleted at the end);
+gv-o2-*, gv-jung-formula and Gate D datasets untouched, production untouched, runs strictly serial (one vision range at a time). Drivers and raw outputs in the a5 scratchpad
+(`d1_*.txt`); setup as above (`setup.sh`/`adddoc.sh`/`flip.sh`/`poll.py`/`a5state.sh`), Docling, Conquest, stages 2, task log read from `ingestion_task_log`, ingestor log from `docker logs`.
+
+### Control: normal vision document still completes (gv-d1-a doc A fbd9a7de..., int8, pages `[[97,101]]`)
+`setup.sh gv-d1-a Docling 97 101 2 0 int8 on`, then `a5ctl.py parse` + `wait`: COMPLETED in 142 s, chunk_num 6, token_num 1313, kb counters 1/6/1313, text 6, vision 10 (`available_int` 1, 4 page + 6 region),
+ledger `(96,100)=1`, inventory 12, bucket 13 objects, recorded `vision_quantization` `int8`. Task log: `Task is queued...`, `Task is running...`, `Page(97~100): 6 chunks` 13:18:11, `Page(97~100): indexed 6 chunks` 13:19:05, `Task completed.` 13:19:06. PASS.
+
+### Check 8: recorded int8, document requests binary (doc B 045fc847..., same dataset, `adddoc.sh ... Docling 97 101 2 0 binary on`)
+Run 13:19:25; `poll.py` sampled the text collection and the dataset vision collection every second for the whole run.
+- Result: FAILED 81 s after parse (13:20:47), document progress 0.5, chunk_num 0. The failure came the second the parse produced its 6 chunks; no index phase ran.
+- Task/pipeline log row 246 (`ingestion_task_log`, event_type 2), verbatim:
+  `Task failed: fork profile: range 96-100: index: vision range refused before any write: fork profile: vision setting vision_quantization is "binary", the dataset's vision collection was created with "int8"`
+- Ingestor log, verbatim:
+  `2026-10-07 13:20:47.517+00:00	error	ingestor_server	Task e8710c9ac2c74a91a9c6da6d70f33b35 failed, fork profile: range 96-100: index: vision range refused before any write: fork profile: vision setting vision_quantization is "binary", the dataset's vision collection was created with "int8"	{"pid": 1}`
+  (names the setting and both values; the early check, `VisionSettingsMismatch`, not a gateway 403, and no "gateway refused" warn line, as expected since the gateway was never called.)
+- No text point ever written: poll printed one line only, `13:19:25 text 0 vision(doc) 0 vision(coll total) 10` (10 = doc A's points), no change through the failure; text collection total 314 before and after.
+  After: ledger rows NULL (never created), inventory 0, bucket = doc A's 13 objects + doc B's source (14; no canonical or vision object stored), vision collection total still 10, `vision_settings` record still int8, doc A unchanged.
+- Compared with 6a/8 before the fix (`runtime_failure:Exception:rag.svr.task_executor`, text rows written for 17 s then rolled back, ~16 s of render/encode work): now named, and no write.
+PASS.
+
+### Check 6b: 2-range document, recorded setting flipped after range 1 (gv-d1-b doc 46a93778..., int8, `[[97,105]]`, `task_page_size` 4)
+`flip.sh` saw ledger `(96,100)=1` at 13:23:32.518 and changed the recorded `vision_quantization` int8 -> binary 157 ms later (13:23:32.676). Run 13:21:19 -> FAILED 13:24:30, 192 s total.
+- Range 1: text 4 then 6 at 13:23:16-17, vision 0 -> 8 -> 10 at 13:23:28-30, `indexed 6 chunks` 13:23:32. Range 2: parsed 8 chunks 13:24:29, then refused at 13:24:30.
+- Task/pipeline log row 252, verbatim:
+  `Task failed: fork profile: range 100-104: index: vision range refused before any write: fork profile: vision setting vision_quantization is "int8", the dataset's vision collection was created with "binary"`
+- Ingestor log, verbatim:
+  `2026-10-07 13:24:30.039+00:00	error	ingestor_server	Task 85fa0e1c98894b0d8de329ad31326570 failed, fork profile: range 100-104: index: vision range refused before any write: fork profile: vision setting vision_quantization is "int8", the dataset's vision collection was created with "binary"	{"pid": 1}`
+- Range 2 wrote nothing: the poll shows text stuck at 6 and vision at 10 from 13:23:30 until the purge; range 2's 8 text rows never appeared (before the fix they appeared and were compensated). Progress 0.75, chunk_num 0.
+- Right after (13:24:37): ledger `(96,100)=1 (100,104)=0`, inventory 20, text 6, vision 10, bucket 21 objects (range 1 intact). Sweep: first read 13:24:58 (+28 s) ledger NULL, inventory 0, text 0, vision 0 (collection total 0), bucket 1 (source only); same at 13:25:19. Poll saw text and vision reach 0 at 13:24:51 (+21 s). Range 1 purged. PASS.
+
+### Timings
+Normal doc 142 s; check 8 refusal 81 s (all of it the parse; refusal immediate); 6b 192 s with the refusal at +1 s after range-2 parse; purge sweep 21-28 s after the terminal state.
+
+### Cleanup
+`gv-d1-a` and `gv-d1-b` deleted via the API (`success_count` 1 each); verified: kb/documents/profile/inventory/doc_config/tasks 0, bucket prefixes 0 entries, text points by `kb_id` 0, their vision collections dropped (lab holds the 4 other vision collections: three gv-o2-* and gv-jung-formula), zero non-terminal ingestion tasks, no `gv-d1*` knowledge base left.
