@@ -193,6 +193,11 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	// A lost lease cancels the call; report it as such, never as a user stop
 	// (upstream maps context.Canceled to STOPPED).
 	callErr = leaseError(held, callErr)
+	cacheRefusals := gateway.CacheRefusals()
+	if len(cacheRefusals) > 0 {
+		common.Warn("fork index gateway counted LLM cache failures", zap.String("task_id", attempt.TaskID),
+			zap.String("doc_id", attempt.DocID), zap.Any("refusals", cacheRefusals))
+	}
 	if refusal := gateway.Refusal(); refusal != nil {
 		common.Warn("fork index gateway refused a sidecar request", zap.String("task_id", attempt.TaskID),
 			zap.String("doc_id", attempt.DocID), zap.Error(refusal))
@@ -214,6 +219,7 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		}
 	}
 	if callErr == nil && stopErr == nil {
+		result.CacheRefusals = cacheRefusals
 		return result, nil
 	}
 	if stopErr != nil {

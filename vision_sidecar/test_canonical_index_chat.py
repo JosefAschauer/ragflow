@@ -31,7 +31,7 @@ logging.getLogger("ragflow.llm_cache").setLevel(logging.CRITICAL)
 def chat_config(**changes):
     config = dict(ref=REF, llm_factory="OpenAI-API-Compatible", llm_name="gpt-x", model_type="chat",
                   api_base="http://chat-stub:8080", max_tokens=16384, runtime_model_name="gpt-x", profile=None,
-                  is_tools=False)
+                  is_tools=False, mode="stub")
     config.update(changes)
     return config
 
@@ -66,6 +66,7 @@ class ChatRequestTests(unittest.TestCase):
         self.assertEqual(parsed["task"]["llm_id"], chat["ref"])
         self.assertTrue(ci.toc_requested(parsed["task"]))
         self.assertEqual(chat["model_type"], "chat")
+        self.assertEqual(chat["mode"], "stub")
         self.assertEqual(set(chat) - ci.CHAT_MODEL_FIELDS - ci.CHAT_MODEL_OPTIONAL, set())
         self.assertEqual(ci.endpoints(parsed)[-1], ("chat-stub", 8080))
 
@@ -85,6 +86,10 @@ class ChatRequestTests(unittest.TestCase):
             "chat_model_credential": [lambda r: r["chat_model_config"].update(api_key="k")],
             "chat_model_payload": [lambda r: r["chat_model_config"].update(api_key_payload="k")],
             "chat_model_id": [lambda r: r["chat_model_config"].update(id=7)],
+            "chat_model_mode": [lambda r: r["chat_model_config"].update(mode="live"),
+                                lambda r: r["chat_model_config"].update(mode="Stub"),
+                                lambda r: r["chat_model_config"].update(mode=None),
+                                lambda r: r["chat_model_config"].update(mode=["stub"])],
             "chat_model_type": [lambda r: r["chat_model_config"].update(model_type="embedding"),
                                 lambda r: r["chat_model_config"].update(model_type="vision_retrieval")],
             "chat_model_ref": [lambda r: r["task"].update(llm_id="other@default@OpenAI-API-Compatible"),
@@ -92,6 +97,7 @@ class ChatRequestTests(unittest.TestCase):
             "chat_model_config": [lambda r: r["chat_model_config"].update(extra=1),
                                   lambda r: r["chat_model_config"].pop("llm_name"),
                                   lambda r: r["chat_model_config"].pop("api_base"),
+                                  lambda r: r["chat_model_config"].pop("mode"),
                                   lambda r: r["chat_model_config"].update(max_tokens="1"),
                                   lambda r: r["chat_model_config"].update(max_tokens=True),
                                   lambda r: r["chat_model_config"].update(max_tokens=-1),
@@ -114,6 +120,14 @@ class ChatRequestTests(unittest.TestCase):
                 mutate(req)
                 with self.subTest(code=code, case=number), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
                     ci.read_index_request(encode(req))
+
+    def test_strings_the_fork_admits_are_admitted(self):
+        # Python's own rule (and Go's validChatField): profile and runtime_model_name are any string of
+        # at most 512 characters, the empty string included; names are non-empty strings of any content.
+        for changes in (dict(profile=""), dict(runtime_model_name=""), dict(runtime_model_name=" rt "),
+                        dict(profile="é" * 512), dict(llm_name=" gpt-x "), dict(llm_factory=" Factory ")):
+            with self.subTest(changes=changes):
+                ci.read_index_request(encode(toc_request(**changes)))
 
     def test_named_reasons_come_before_the_generic_field_check(self):
         req = toc_request()
@@ -203,8 +217,8 @@ class ChatKeyTests(unittest.TestCase):
         paths = self.secrets(embedding="embed-key", chat="chat-key")
         with patch.object(ci, "MODEL_KEY_FILE", paths["model-api-key"]), patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]):
             self.assertEqual(ci.model_key(), "embed-key")
-            self.assertEqual(ci.chat_model_key(), "chat-key")
-            req, _ = ci.read_index_request(encode(toc_request()))
+            self.assertEqual(ci.chat_model_key("cloud"), "chat-key")
+            req, _ = ci.read_index_request(encode(toc_request(mode="cloud", api_base="https://api.cloud.example/v1")))
             resolved = ci.chat_model_lookup(req)("tenant", "chat", REF)
             self.assertEqual(resolved["api_key"], "chat-key")
             # The embedding/vision lookups keep the embedding key and never see the chat key.
@@ -212,24 +226,59 @@ class ChatKeyTests(unittest.TestCase):
             by_name, _ = ci.vision_model_lookup(vision)
             self.assertEqual(by_name("tenant", "vision_retrieval", vision["vision_model_config"]["ref"])["api_key"], "embed-key")
 
+    def test_stub_mode_never_reads_the_chat_key_and_sends_the_placeholder(self):
+        # A real key mounted next to a stub request must never travel to the stub (plain http).
+        paths = self.secrets(chat="real-key-must-not-leave")
+
+        def forbidden(path, code):
+            self.fail("stub mode read a secret: " + path)
+        with patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]), patch.object(ci, "_secret", forbidden):
+            self.assertEqual(ci.chat_model_key("stub"), ci.CHAT_KEY_PLACEHOLDER)
+            req, _ = ci.read_index_request(encode(toc_request()))
+            resolved = ci.chat_model_lookup(req)("tenant", "chat", REF)
+        self.assertEqual(resolved["api_key"], ci.CHAT_KEY_PLACEHOLDER)
+        self.assertNotIn("real-key-must-not-leave", json.dumps(resolved))
+        self.assertNotIn("mode", resolved)
+
+    def test_cloud_mode_without_a_key_is_refused_before_any_work(self):
+        # The request is refused at the boundary (read_index_request), not when the TOC step resolves the model.
+        base = "https://api.cloud.example/v1"
+        for label, chat in (("absent", None), ("empty", ""), ("blank", "  ")):
+            paths = self.secrets(chat=chat)
+            with self.subTest(key=label), patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]), \
+                    self.assertRaisesRegex(c.BoundaryError, "^chat_model_key$"):
+                ci.read_index_request(encode(toc_request(mode="cloud", api_base=base)))
+        paths = self.secrets(chat="chat-key")
+        with patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]):
+            ci.read_index_request(encode(toc_request(mode="cloud", api_base=base)))
+        with self.assertRaisesRegex(c.BoundaryError, "^chat_model_mode$"):
+            ci.chat_model_key("live")
+
+    def test_cloud_mode_never_sends_the_placeholder(self):
+        paths = self.secrets(chat=None)
+        with patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]), self.assertRaisesRegex(c.BoundaryError, "^chat_model_key$"):
+            ci.chat_model_key("cloud")
+
     def test_no_mount_means_an_empty_embedding_key_and_the_chat_placeholder(self):
         # The OpenAI-compatible chat client refuses an empty key (Missing credentials), the stub
         # takes none: the placeholder is what a keyless lab sends. Embedding/vision keep "".
         paths = self.secrets()
         with patch.object(ci, "MODEL_KEY_FILE", paths["model-api-key"]), patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]):
-            self.assertEqual(ci.chat_model_key(), ci.CHAT_KEY_PLACEHOLDER)
+            self.assertEqual(ci.chat_model_key("stub"), ci.CHAT_KEY_PLACEHOLDER)
             self.assertNotEqual(ci.CHAT_KEY_PLACEHOLDER, "")
             self.assertEqual(ci.model_key(), "")
 
     def test_a_mounted_empty_chat_key_is_refused(self):
         paths = self.secrets(chat="")
         with patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]), self.assertRaisesRegex(c.BoundaryError, "^chat_model_key$"):
-            ci.chat_model_key()
+            ci.chat_model_key("cloud")
 
     def test_each_key_reads_only_its_own_file(self):
         paths = self.secrets(embedding="embed-key", chat=None)
         with patch.object(ci, "MODEL_KEY_FILE", paths["model-api-key"]), patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]):
-            self.assertEqual(ci.chat_model_key(), ci.CHAT_KEY_PLACEHOLDER, "the chat key must not fall back to the embedding key")
+            self.assertEqual(ci.chat_model_key("stub"), ci.CHAT_KEY_PLACEHOLDER, "the chat key must not fall back to the embedding key")
+            with self.assertRaisesRegex(c.BoundaryError, "^chat_model_key$"):
+                ci.chat_model_key("cloud")
         paths = self.secrets(embedding=None, chat="chat-key")
         with patch.object(ci, "MODEL_KEY_FILE", paths["model-api-key"]), patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]):
             self.assertEqual(ci.model_key(), "", "the embedding key must not fall back to the chat key")
@@ -240,7 +289,7 @@ class ChatKeyTests(unittest.TestCase):
         if os.access(paths["chat-model-api-key"], os.R_OK):
             self.skipTest("running with permission to read mode-0 files")
         with patch.object(ci, "CHAT_KEY_FILE", paths["chat-model-api-key"]), self.assertRaisesRegex(c.BoundaryError, "^chat_model_key$"):
-            ci.chat_model_key()
+            ci.chat_model_key("cloud")
 
     def test_audit_hook_admits_the_chat_key_file_and_nothing_else_in_secrets(self):
         bootstrap.audit("open", ("/run/secrets/chat-model-api-key", "r", 0))
@@ -297,6 +346,7 @@ class FakeCacheGateway:
 
     def __init__(self):
         self.calls, self.store, self.fail = [], {}, None
+        self.put_answer = {"stored": True}
 
     def llm_cache(self, method, parts):
         self.calls.append((method, parts))
@@ -307,7 +357,7 @@ class FakeCacheGateway:
             value = self.store.get(key, b"").decode()
             return {"hit": value != "", "value": value}
         self.store[key] = parts[4]
-        return {"stored": True}
+        return self.put_answer
 
 
 class CacheAdapterTests(unittest.TestCase):
@@ -396,6 +446,20 @@ class CacheAdapterTests(unittest.TestCase):
         self.assertEqual(len(logs.output), 1)
         self.assertIn("GatewayError", logs.output[0])
         self.assertNotIn("secret", logs.output[0])
+
+    def test_a_write_the_gateway_did_not_store_is_counted(self):
+        # Go answers {"stored": true} for a write it made. Anything else is an answer that stayed uncached
+        # and must show in cache_errors, not pass silently.
+        for answer in ({"stored": False}, {}, {"stored": "true"}, {"stored": 1}, {"stored": None}, [], None, "stored"):
+            self.gateway.put_answer = answer
+            cache = ci.LLMCacheAdapters(self.gateway)
+            with self.subTest(answer=answer):
+                self.assertIsNone(cache.set("m", "s", "v", "u", {}))
+                self.assertEqual(cache.errors, 1)
+        self.gateway.put_answer = {"stored": True}
+        cache = ci.LLMCacheAdapters(self.gateway)
+        cache.set("m", "s", "v", "u", {})
+        self.assertEqual(cache.errors, 0)
 
     def test_set_returns_none_and_never_raises_for_the_gateway(self):
         self.gateway.fail = ci.GatewayError(409)
@@ -530,6 +594,12 @@ class CacheTransportTests(unittest.TestCase):
         _, gateway = self.serve(lambda method, body: (409, {"hit": True, "value": "stale"}))
         cache = ci.LLMCacheAdapters(gateway)
         self.assertIsNone(cache.get("m", "s", "u", {}))
+        self.assertEqual(cache.errors, 1)
+
+    def test_a_200_that_did_not_store_is_counted(self):
+        _, gateway = self.serve(lambda method, body: (200, {"stored": False}))
+        cache = ci.LLMCacheAdapters(gateway)
+        cache.set("m", "s", "v", "u", {})
         self.assertEqual(cache.errors, 1)
 
     def test_connection_failure_is_counted(self):

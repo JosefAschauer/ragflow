@@ -78,12 +78,17 @@ unchanged.
   truthy `parser_config.toc_extraction`; a mismatch is `toc_inputs`). Required keys `ref` (equal to
   the task's `llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
   `model_type` `"chat"`, `api_base` (`http` or `https`; `https` defaults to port 443, and only the
-  chat model may be `https`) and `max_tokens`; optional `profile`, `runtime_model_name`, `is_tools`.
-  Never an `id`, a key or a key payload (each refused by its own name). The chat key is a separate
-  secret `/run/secrets/chat-model-api-key`, read only for the chat model; without a mount a
-  placeholder stands in (the fork's OpenAI-compatible client refuses an empty key, the stub takes
-  none), and a mounted empty file is refused. The chat `api_base` host:port joins the endpoint
-  allowlist only when the field is present.
+  chat model may be `https`), `max_tokens` and `mode` (`"stub"` or `"cloud"`, the lab's chat mode;
+  anything else is `chat_model_mode`); optional `profile`, `runtime_model_name`, `is_tools`.
+  `profile` and `runtime_model_name` are any string of at most 512 characters, the empty string
+  included; the names are non-empty strings of any content. Never an `id`, a key or a key payload
+  (each refused by its own name). The chat key is a separate secret
+  `/run/secrets/chat-model-api-key`, read only for the chat model and only in cloud mode: a stub
+  request never reads the file and always sends the placeholder (the fork's OpenAI-compatible
+  client refuses an empty key, the stub takes none), so a mounted real key is never sent to the
+  stub; a cloud request requires the file to be present and non-empty, and is refused with
+  `chat_model_key` before any work otherwise (the placeholder is never sent to a real endpoint).
+  The chat `api_base` host:port joins the endpoint allowlist only when the field is present.
 
 **Side effects.**
 - Every Qdrant request goes through the Go fork-index gateway (`internal/ingestion/forkindex`).
@@ -105,12 +110,16 @@ unchanged.
   length-prefixed UTF-8 in the body of `GET`/`PUT /llm_cache` (never in the URL; a `PUT` adds the
   value); Go derives the fork's key `xxh64(llm_name + system + user + gen_conf)`, binds `llm_name`
   to the attempt's chat model, admits a `PUT` only for a key that missed on a `GET` of the same
-  attempt (absent or empty value) under the mutation fence, caps the value at
-  `32 * max_tokens + 1024` bytes (a larger one is a silent non-write, `max_tokens` 0 meaning the
-  fork's 8192), sets a 24 hour TTL and namespaces by the lab's chat mode (`forkllm:stub:` /
-  `forkllm:cloud:`). The inputs are encoded strictly first and an encode error propagates (the
-  fork's own `encode` fails before Redis); transport and gateway errors are swallowed, logged by
-  type and counted. `resolve_model_config` for the chat model is answered from the request
+  attempt (absent or empty value) under the mutation fence, bounds the four inputs together by the
+  index request cap (the fork hashes the raw prompts, which come from the document) and the answer
+  by the gateway's transport limit (64 MiB) only, so it never declines a write the fork would make;
+  a larger body is a `413`, counted and logged, never a silent non-write. It sets a 24 hour TTL and
+  namespaces by the lab's chat mode (`forkllm:stub:` / `forkllm:cloud:`). Every cache refusal is
+  counted by reason apart from the attempt's first refusal, which a later refusal of another route
+  must still be able to claim. The inputs are encoded strictly first and an encode error propagates (the
+  fork's own `encode` fails before Redis); transport and gateway errors, and a `PUT` answer
+  that is not `{"stored": true}`, are swallowed, logged by type and counted.
+  `resolve_model_config` for the chat model is answered from the request
   (`install_chat_resolver`, applied by the TOC step's slice); every other lookup denies.
 - `DocumentService.get_by_id` asks the gateway's `/document/status` when the fork's insert reads
   it; Go answers with the document's live status and validates the inserts against that value.
@@ -130,7 +139,9 @@ unchanged.
   absolute counts through `ApplyDocCounts` (rebase invariants L16, L19);
 - `embedding_events`, recording each encode call;
 - `executed`;
-- `cache_errors` (a request with a `chat_model_config` only): the swallowed LLM cache errors.
+- `cache_errors` (a request with a `chat_model_config` only): the swallowed LLM cache errors. Go
+  logs it with the task and document ids when it is above 0 and writes it, with the gateway's own
+  cache-refusal counts by reason, into the range's progress event text.
 
 The fork's model-sparse vector stays empty on this live path, and `text_lexical` is computed by
 `_make_point`. Zero chunks means no embedding and no insert, as in the fork. The fork's

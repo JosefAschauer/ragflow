@@ -47,6 +47,9 @@ type fakeSidecar struct {
 	indexed   []IndexAttempt
 	requests  []visioncanonical.IndexRequest
 	indexErr  error
+	// cacheErrors and cacheRefusals are what a range with a chat model reports.
+	cacheErrors   int64
+	cacheRefusals map[string]int
 }
 
 func (f *fakeSidecar) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
@@ -87,8 +90,13 @@ func (f *fakeSidecar) Index(_ context.Context, request visioncanonical.IndexRequ
 	f.indexed = append(f.indexed, attempt)
 	f.requests = append(f.requests, request)
 	n := int64(len(request.Chunks))
-	return &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
-		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}, nil
+	result := &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
+		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}
+	if request.ChatModelConfig != nil {
+		errs := f.cacheErrors
+		result.CacheErrors, result.CacheRefusals = &errs, f.cacheRefusals
+	}
+	return result, nil
 }
 
 type fakeStore struct {

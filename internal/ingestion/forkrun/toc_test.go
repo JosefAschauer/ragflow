@@ -10,12 +10,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
+	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
@@ -79,6 +84,24 @@ func tocRunner(sidecar *fakeSidecar, store *fakeStore, models *fakeModels, cache
 	return runner
 }
 
+// keyFile returns the path of a chat key file holding content, or of a file that
+// does not exist when present is false.
+func keyFile(t *testing.T, content string, present bool) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "chat-model-api-key")
+	if present {
+		must(t, os.WriteFile(path, []byte(content), 0o600))
+	}
+	return path
+}
+
+type recordedProgress struct{ steps []string }
+
+func (p *recordedProgress) Total(context.Context, int) {}
+func (p *recordedProgress) Step(_ context.Context, name, message string) {
+	p.steps = append(p.steps, name+"|"+message)
+}
+
 func TestTOCIndexRequestIsWhatTheSidecarReads(t *testing.T) {
 	sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
 	runner := tocRunner(sidecar, tocStore(), &fakeModels{}, newMemLLMCache())
@@ -125,6 +148,7 @@ func TestRunnerTOCRangesCarryTheChatModel(t *testing.T) {
 		models := &fakeModels{}
 		runner := tocRunner(sidecar, tocStore(), models, cache)
 		runner.ChatMode = mode
+		runner.ChatKeyFile = keyFile(t, "k-"+mode+"\n", true)
 		if _, err := runner.Run(context.Background(), tocInput(), nil); err != nil {
 			t.Fatalf("%s: %v", mode, err)
 		}
@@ -133,11 +157,11 @@ func TestRunnerTOCRangesCarryTheChatModel(t *testing.T) {
 		}
 		for i, request := range sidecar.requests {
 			chat := request.ChatModelConfig
-			if chat == nil || chat.Ref != tocChatRef || chat.LLMName != "chat-model" || chat.APIBase != wantBase || chat.ModelType != "chat" || chat.MaxTokens != 16384 {
+			if chat == nil || chat.Ref != tocChatRef || chat.LLMName != "chat-model" || chat.APIBase != wantBase || chat.ModelType != "chat" || chat.MaxTokens != 16384 || chat.Mode != mode {
 				t.Fatalf("%s range %d chat config = %+v", mode, i, chat)
 			}
 			attempt := sidecar.indexed[i].Chat
-			if attempt == nil || attempt.Model != (forkindex.ChatModel{Name: "chat-model", MaxTokens: 16384, Mode: mode}) || attempt.Get == nil || attempt.Set == nil {
+			if attempt == nil || attempt.Model != (forkindex.ChatModel{Name: "chat-model", Mode: mode, InputLimit: maxIndexRequest}) || attempt.Get == nil || attempt.Set == nil {
 				t.Fatalf("%s range %d chat attempt = %+v", mode, i, attempt)
 			}
 		}
@@ -213,6 +237,7 @@ func TestRunnerRefusesTOCBeforeTheLedger(t *testing.T) {
 		sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
 		runner := tocRunner(sidecar, store, c.models, c.cache)
 		runner.ChatMode, runner.ChatStubURL = c.mode, c.stub
+		runner.ChatKeyFile = keyFile(t, "a-key", true)
 		in := tocInput()
 		in.Tenant.LLMID = c.llmID
 		_, err := runner.Run(context.Background(), in, nil)
@@ -222,14 +247,148 @@ func TestRunnerRefusesTOCBeforeTheLedger(t *testing.T) {
 	}
 }
 
+// Cloud mode needs a non-empty chat key in this container before any work: the
+// sidecar would otherwise send the document text to the tenant's endpoint with a
+// placeholder and lose the TOC silently. Stub mode never reads the file.
+func TestRunnerCloudModeRefusesWithoutAChatKeyBeforeAnyWork(t *testing.T) {
+	for name, path := range map[string]string{
+		"absent":      keyFile(t, "", false),
+		"empty":       keyFile(t, "", true),
+		"blank":       keyFile(t, " \n\t\n", true),
+		"a directory": t.TempDir(),
+	} {
+		store := tocStore()
+		sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
+		models := &fakeModels{}
+		runner := tocRunner(sidecar, store, models, newMemLLMCache())
+		runner.ChatMode, runner.ChatKeyFile = "cloud", path
+		_, err := runner.Run(context.Background(), tocInput(), nil)
+		if err == nil || !strings.Contains(err.Error(), "chat key file") || len(models.chatAsked) != 0 || len(store.ledger) != 0 ||
+			len(sidecar.canonCall) != 0 || len(sidecar.requests) != 0 {
+			t.Errorf("%s: err = %v, chat lookups %v, ledger %d, canonical %d, index %d; want a refusal before any work", name, err,
+				models.chatAsked, len(store.ledger), len(sidecar.canonCall), len(sidecar.requests))
+		}
+	}
+	// Unset, the key is the secret mount of the ingestor's container (absent here).
+	if _, err := func() (*Output, error) {
+		runner := tocRunner(&fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}, tocStore(), &fakeModels{}, newMemLLMCache())
+		runner.ChatMode = "cloud"
+		return runner.Run(context.Background(), tocInput(), nil)
+	}(); err == nil || !strings.Contains(err.Error(), ChatKeyPath) {
+		t.Errorf("unset key file: err = %v, want a refusal naming %s", err, ChatKeyPath)
+	}
+	// A key makes the same run proceed.
+	sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
+	runner := tocRunner(sidecar, tocStore(), &fakeModels{}, newMemLLMCache())
+	runner.ChatMode, runner.ChatKeyFile = "cloud", keyFile(t, "sk-live", true)
+	if _, err := runner.Run(context.Background(), tocInput(), nil); err != nil {
+		t.Fatalf("cloud with a key: %v", err)
+	}
+	// Stub mode never touches the file: a missing one changes nothing.
+	sidecar = &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
+	runner = tocRunner(sidecar, tocStore(), &fakeModels{}, newMemLLMCache())
+	runner.ChatKeyFile = keyFile(t, "", false)
+	if _, err := runner.Run(context.Background(), tocInput(), nil); err != nil {
+		t.Fatalf("stub with no key file: %v", err)
+	}
+}
+
+// The range's LLM cache failures (the sidecar's swallowed errors and the
+// gateway's refusals) reach the log and the range's progress event, so an
+// acceptance run can read them; a clean TOC range reports a zero count.
+func TestRunnerReportsLLMCacheFailures(t *testing.T) {
+	core, logs := observer.New(zap.WarnLevel)
+	previous := common.Logger
+	common.Logger = zap.New(core)
+	t.Cleanup(func() { common.Logger = previous })
+
+	indexSteps := func(progress *recordedProgress) []string {
+		var out []string
+		for _, step := range progress.steps {
+			if strings.HasPrefix(step, "index ") {
+				out = append(out, step)
+			}
+		}
+		return out
+	}
+	sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t), cacheErrors: 3,
+		cacheRefusals: map[string]int{forkindex.CacheModel: 1, forkindex.CacheValueLarge: 2}}
+	progress := &recordedProgress{}
+	if _, err := tocRunner(sidecar, tocStore(), &fakeModels{}, newMemLLMCache()).Run(context.Background(), tocInput(), progress); err != nil {
+		t.Fatal(err)
+	}
+	steps := indexSteps(progress)
+	if len(steps) != 2 {
+		t.Fatalf("index steps = %v", progress.steps)
+	}
+	for _, step := range steps {
+		if !strings.HasSuffix(step, ", LLM cache errors: 3, LLM cache refusals: model_name=1 value_too_large=2") {
+			t.Errorf("step %q does not carry the cache failures", step)
+		}
+	}
+	entries := logs.FilterMessage("fork index LLM cache failures").All()
+	if len(entries) != 2 {
+		t.Fatalf("%d cache warnings, want one per range", len(entries))
+	}
+	fields := entries[0].ContextMap()
+	if id, _ := fields["task_id"].(string); id == "" || fields["doc_id"] != tocInput().Doc.ID || fields["cache_errors"] != int64(3) {
+		t.Fatalf("warning fields = %v; want the range task id, the document id and the count", fields)
+	}
+
+	// Gateway refusals alone (no sidecar-side error) are logged too.
+	logs.TakeAll()
+	refused := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t), cacheRefusals: map[string]int{forkindex.CacheTooLarge: 1}}
+	if _, err := tocRunner(refused, tocStore(), &fakeModels{}, newMemLLMCache()).Run(context.Background(), tocInput(), &recordedProgress{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := logs.FilterMessage("fork index LLM cache failures").Len(); got != 2 {
+		t.Fatalf("%d warnings for refusals without errors, want 2", got)
+	}
+
+	// And the sidecar's errors alone.
+	logs.TakeAll()
+	failed := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t), cacheErrors: 2}
+	if _, err := tocRunner(failed, tocStore(), &fakeModels{}, newMemLLMCache()).Run(context.Background(), tocInput(), &recordedProgress{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := logs.FilterMessage("fork index LLM cache failures").Len(); got != 2 {
+		t.Fatalf("%d warnings for errors without refusals, want 2", got)
+	}
+
+	// A clean TOC range reports zero and logs nothing.
+	logs.TakeAll()
+	progress = &recordedProgress{}
+	clean := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
+	if _, err := tocRunner(clean, tocStore(), &fakeModels{}, newMemLLMCache()).Run(context.Background(), tocInput(), progress); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range indexSteps(progress) {
+		if !strings.HasSuffix(step, ", LLM cache errors: 0") {
+			t.Errorf("a clean range must report a zero count: %q", step)
+		}
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("a clean range logged %v", logs.All())
+	}
+	// A range without a chat model says nothing about the cache.
+	progress = &recordedProgress{}
+	plain := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	if _, err := tocRunner(plain, visionStore(), &fakeModels{}, newMemLLMCache()).Run(context.Background(), testInput(), progress); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(progress.steps, "\n"), "LLM cache") {
+		t.Fatalf("a range without TOC reports the cache: %v", progress.steps)
+	}
+}
+
 func TestChatEndpointAppliesTheChatMode(t *testing.T) {
 	cloud := visioncanonical.ChatModelConfig{Ref: "r", LLMName: "m", APIBase: "https://api.cloud.example/v1"}
 	got, err := ChatEndpoint(cloud, "stub", "http://chat-stub:8080")
-	if err != nil || got.APIBase != "http://chat-stub:8080" || got.LLMName != "m" || got.Ref != "r" {
+	if err != nil || got.APIBase != "http://chat-stub:8080" || got.LLMName != "m" || got.Ref != "r" || got.Mode != "stub" {
 		t.Fatalf("stub = %+v, %v; want the stub URL and the tenant's own model name", got, err)
 	}
 	got, err = ChatEndpoint(cloud, "cloud", "")
-	if err != nil || got.APIBase != "https://api.cloud.example/v1" {
+	if err != nil || got.APIBase != "https://api.cloud.example/v1" || got.Mode != "cloud" {
 		t.Fatalf("cloud = %+v, %v; want the resolved https base_url kept", got, err)
 	}
 	if got, err = ChatEndpoint(visioncanonical.ChatModelConfig{APIBase: "http://llm.local:11434/v1"}, "cloud", ""); err != nil || got.APIBase != "http://llm.local:11434/v1" {
@@ -261,7 +420,7 @@ func TestProcessSidecarWiresTheLLMCacheRoute(t *testing.T) {
 	cache := newMemLLMCache()
 	attempt := IndexAttempt{Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []json.RawMessage{json.RawMessage(`{"id":"89ec5e71634ee480"}`)},
-		Chat:   &ChatAttempt{Model: forkindex.ChatModel{Name: "chat-model", MaxTokens: 100, Mode: "cloud"}, Get: cache.Get, Set: cache.Set}}
+		Chat:   &ChatAttempt{Model: forkindex.ChatModel{Name: "chat-model", Mode: "cloud", InputLimit: maxIndexRequest}, Get: cache.Get, Set: cache.Set}}
 	gateway, err := p.newGateway(attempt, func() bool { return false })
 	if err != nil {
 		t.Fatal(err)

@@ -84,6 +84,18 @@ CASES = [
     case("chat and image2text bits", model=dict(model_type=CHAT | VISION)),
     case("chat and embedding bits", model=dict(model_type=CHAT | EMBEDDING)),
     case("no base_url", instance_extra={}),
+    case("empty profile string", model_extra=dict(profile="")),
+    case("empty profile string on the instance", instance_extra=dict(base_url=BASE, profile="")),
+    case("runtime name with surrounding spaces", model_extra=dict(runtime_model_name=" rt ")),
+    case("blank runtime name is kept", model_extra=dict(runtime_model_name="  ")),
+    case("empty runtime name falls to the model name", model_extra=dict(runtime_model_name="")),
+    case("model name with surrounding spaces", ref=" gpt-x @default@OpenAI-API-Compatible", model=dict(model_name=" gpt-x ")),
+    case("provider spelled in another case, catalog under the stored name", ref="gpt-x@default@openai-api-compatible",
+         catalog={"OpenAI-API-Compatible": {"gpt-x": 32000}}),
+    case("provider spelled in another case, catalog under the reference spelling", ref="gpt-x@default@openai-api-compatible",
+         catalog={"openai-api-compatible": {"gpt-x": 32000}}),
+    case("provider spelled in another case, model extra wins", ref="gpt-x@default@openai-api-compatible",
+         model_extra=dict(max_tokens=100), catalog={"openai-api-compatible": {"gpt-x": 32000}}),
     # by tenant_model id (no '@')
     case("by id", ref="m1"),
     case("by id, defaults ignore the catalog", ref="m1", catalog={"OpenAI-API-Compatible": {"gpt-x": 32000}}),
@@ -128,7 +140,9 @@ def install(case_rows, catalog, tenant):
     class ProviderService:
         @staticmethod
         def get_by_tenant_id_and_provider_name(tenant_id, name):
-            return providers.one(lambda p: p.tenant_id == tenant_id and p.provider_name == name)
+            # The production table compares provider names case-insensitively (MySQL's default
+            # collation), so a reference may spell the provider in another case than the row.
+            return providers.one(lambda p: p.tenant_id == tenant_id and p.provider_name.lower() == name.lower())
 
         @staticmethod
         def get_by_id(id):

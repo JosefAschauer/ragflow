@@ -70,6 +70,12 @@ func newForkRunner() (*forkrun.Runner, error) {
 		return nil, errors.New("fork profile: sidecar manifest has no source_head")
 	}
 	sum := sha256.Sum256(manifest)
+	// max_tokens falls back to the catalog the vendored fork loads, not to the Go
+	// server's provider catalog.
+	catalog, err := forkrun.LoadFactoryCatalog(sidecar.Dir, manifest)
+	if err != nil {
+		return nil, err
+	}
 	objects := storage.GetStorageFactory().GetStorage()
 	docEngine := engine.Get()
 	if objects == nil || docEngine == nil {
@@ -101,8 +107,8 @@ func newForkRunner() (*forkrun.Runner, error) {
 		},
 		Store:  forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
 		Purger: forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
-		Models: forkModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalogMaxTokens},
-			chat: forkrun.ChatModelResolver{DB: dao.DB, CatalogMaxTokens: catalogMaxTokens}},
+		Models: forkModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens},
+			chat: forkrun.ChatModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens}},
 		ChatMode:           sidecar.ChatModel,
 		ChatStubURL:        sidecar.ChatStubURL,
 		LLMCache:           kvrocksLLMCache{},
@@ -150,15 +156,6 @@ func (kvrocksLLMCache) Set(ctx context.Context, key, value string, ttl time.Dura
 // provider-instance tables, as the fork does; it never carries a credential.
 func (m forkModels) VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error) {
 	return m.vision.VisionConfig(ctx, tenantID, ref)
-}
-
-// catalogMaxTokens is the provider catalog's max_tokens for a model, or 0.
-func catalogMaxTokens(provider, model string) int {
-	info, err := dao.GetModelProviderManager().GetModelByName(provider, model)
-	if err != nil || info == nil || info.MaxTokens == nil {
-		return 0
-	}
-	return *info.MaxTokens
 }
 
 func (forkModels) EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error) {

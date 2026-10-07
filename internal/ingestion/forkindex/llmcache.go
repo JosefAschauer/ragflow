@@ -29,43 +29,40 @@ const (
 	ChatModeCloud = "cloud"
 )
 
-const (
-	// cacheBytesPerToken bounds the UTF-8 bytes of one model token: a token spans
-	// at most eight characters, each at most four bytes.
-	cacheBytesPerToken = 32
-	// cacheSlackBytes covers JSON syntax and whitespace around an answer.
-	cacheSlackBytes = 1024
-	// defaultChatMaxTokens is the fork's fallback when a model sets no max_tokens
-	// (LLM4Tenant: model_config.get("max_tokens") or 8192).
-	defaultChatMaxTokens = 8192
-	cacheInputFields     = 4
-)
+const cacheInputFields = 4
 
 // ChatModel is the attempt's chat model, set exactly when the range builds a TOC.
-// Name is the bare model name the fork's cache key binds (chat_mdl.llm_name) and
-// MaxTokens the model's limit; Mode is ChatModeStub or ChatModeCloud.
+// Name is the bare model name the fork's cache key binds (chat_mdl.llm_name),
+// Mode is ChatModeStub or ChatModeCloud, and InputLimit bounds the four cache
+// inputs together in bytes: the fork hashes the raw prompts, which come from the
+// document the index request carries, so the index request cap bounds them.
 type ChatModel struct {
-	Name      string `json:"name"`
-	MaxTokens int    `json:"max_tokens"`
-	Mode      string `json:"mode"`
+	Name       string `json:"name"`
+	Mode       string `json:"mode"`
+	InputLimit int    `json:"input_limit"`
 }
 
-// LLMCacheValueCap is the largest answer the route stores: an answer cannot
-// exceed the model's token limit, at cacheBytesPerToken bytes per token plus
-// cacheSlackBytes. A larger value is a silent non-write, as a failed Redis set
-// is in the fork. A model without max_tokens uses the fork's 8192.
-func LLMCacheValueCap(maxTokens int) int {
-	if maxTokens <= 0 {
-		maxTokens = defaultChatMaxTokens
-	}
-	return maxTokens*cacheBytesPerToken + cacheSlackBytes
-}
+// The route never declines a cache write the fork would make. An answer is
+// stored up to the gateway's transport limit (maxRequestBytes, the limit of every
+// other gateway body); a larger one is refused with 413 and counted (a cache
+// error the sidecar sees), never a silent non-write. cacheFramePrefix is the
+// length prefix of one frame part.
+const cacheFramePrefix = 4
 
-// llmCacheBodyCap bounds a request body: the four inputs and the value, each at
-// most the value cap, plus their length prefixes.
-func llmCacheBodyCap(maxTokens int) int {
-	return (cacheInputFields + 1) * (LLMCacheValueCap(maxTokens) + 4)
-}
+// Reasons a cache request is refused or fails, counted per attempt by
+// CacheRefusals. They are kept apart from the attempt's first refusal: a cache
+// problem never masks the refusal the task reports.
+const (
+	CacheNoRoute     = "no_cache"
+	CacheMethod      = "method"
+	CacheTooLarge    = "inputs_too_large"
+	CacheValueLarge  = "value_too_large"
+	CacheFrame       = "frame"
+	CacheModel       = "model_name"
+	CacheNoMiss      = "write_without_miss"
+	CacheStopping    = "stopping"
+	CacheStoreFailed = "store_failed"
+)
 
 // LLMCacheKey is the fork's cache key for the inputs: xxh64 (seed 0) of the
 // UTF-8 concatenation, as 16 lowercase hex digits.
@@ -113,39 +110,67 @@ func splitCacheFrame(body []byte, count int) ([]string, error) {
 	return parts, nil
 }
 
+// refuseCache answers a cache request with an error and counts it under reason.
+// It never reaches record: a cache refusal is not the attempt's first refusal.
+func (g *Gateway) refuseCache(w http.ResponseWriter, status int, reason, text string) {
+	g.mu.Lock()
+	g.cacheRefusals[reason]++
+	g.mu.Unlock()
+	http.Error(w, "forkindex: "+text, status)
+}
+
+// CacheRefusals returns how often each cache failure happened in this attempt,
+// by reason (the Cache* constants). The map is a copy; empty means none.
+func (g *Gateway) CacheRefusals() map[string]int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := make(map[string]int, len(g.cacheRefusals))
+	for reason, count := range g.cacheRefusals {
+		out[reason] = count
+	}
+	return out
+}
+
 // serveLLMCache answers the sidecar's cache adapters. GET carries the four
 // inputs and answers {"hit", "value"}; a stored empty value is a miss (the
 // fork's `if not bin`), and every miss is remembered for this attempt. PUT
-// carries the inputs and the value and answers {"stored"}; it is admitted only
-// for a key that missed on a GET of this attempt, under the mutation fence. The
-// inputs travel in the body, never in the URL.
+// carries the inputs and the value and answers {"stored": true}; it is admitted
+// only for a key that missed on a GET of this attempt, under the mutation fence.
+// The inputs travel in the body, never in the URL. Every refusal is counted by
+// reason and none becomes the attempt's first refusal.
 func (g *Gateway) serveLLMCache(w http.ResponseWriter, r *http.Request) {
 	chat := g.attempt.Chat
 	if chat == nil || g.LLMCacheGet == nil || g.LLMCacheSet == nil {
-		g.refuse(w, http.StatusForbidden, "this attempt has no LLM cache")
+		g.refuseCache(w, http.StatusForbidden, CacheNoRoute, "this attempt has no LLM cache")
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodPut {
-		g.refuse(w, http.StatusMethodNotAllowed, "LLM cache method not admitted")
+		g.refuseCache(w, http.StatusMethodNotAllowed, CacheMethod, "LLM cache method not admitted")
 		return
 	}
-	limit := llmCacheBodyCap(chat.MaxTokens)
+	// The body holds the inputs and, for a write, the answer, each with a length
+	// prefix. The answer is bounded by the transport limit, the inputs together by
+	// the index request cap.
+	count, limit := cacheInputFields, chat.InputLimit+cacheInputFields*cacheFramePrefix
+	if r.Method == http.MethodPut {
+		count, limit = count+1, limit+cacheFramePrefix+g.cacheValueLimit
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
 	if err != nil || len(body) > limit {
-		g.refuse(w, http.StatusRequestEntityTooLarge, "LLM cache request too large")
+		g.refuseCache(w, http.StatusRequestEntityTooLarge, CacheTooLarge, "LLM cache request too large")
 		return
-	}
-	count := cacheInputFields
-	if r.Method == http.MethodPut {
-		count++
 	}
 	parts, err := splitCacheFrame(body, count)
 	if err != nil {
-		g.refuseErr(w, http.StatusForbidden, err)
+		g.refuseCache(w, http.StatusForbidden, CacheFrame, err.Error())
+		return
+	}
+	if inputs := len(parts[0]) + len(parts[1]) + len(parts[2]) + len(parts[3]); inputs > chat.InputLimit {
+		g.refuseCache(w, http.StatusRequestEntityTooLarge, CacheTooLarge, "LLM cache inputs too large")
 		return
 	}
 	if parts[0] != chat.Name {
-		g.refuse(w, http.StatusForbidden, "LLM cache model is not the attempt's chat model")
+		g.refuseCache(w, http.StatusForbidden, CacheModel, "LLM cache model is not the attempt's chat model")
 		return
 	}
 	key := LLMCacheKey(parts[0], parts[1], parts[2], parts[3])
@@ -153,7 +178,7 @@ func (g *Gateway) serveLLMCache(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		value, err := g.LLMCacheGet(r.Context(), stored)
 		if err != nil {
-			g.refuse(w, http.StatusInternalServerError, "LLM cache read failed")
+			g.refuseCache(w, http.StatusInternalServerError, CacheStoreFailed, "LLM cache read failed")
 			return
 		}
 		hit := value != ""
@@ -169,21 +194,21 @@ func (g *Gateway) serveLLMCache(w http.ResponseWriter, r *http.Request) {
 	_, missed := g.cacheMisses[key]
 	g.mu.Unlock()
 	if !missed {
-		g.refuse(w, http.StatusForbidden, "LLM cache write without a miss of this attempt")
+		g.refuseCache(w, http.StatusForbidden, CacheNoMiss, "LLM cache write without a miss of this attempt")
 		return
 	}
 	value := parts[4]
-	if len(value) > LLMCacheValueCap(chat.MaxTokens) {
-		writeJSON(w, map[string]any{"stored": false})
+	if len(value) > g.cacheValueLimit {
+		g.refuseCache(w, http.StatusRequestEntityTooLarge, CacheValueLarge, "LLM cache answer exceeds the transport limit")
 		return
 	}
 	if !g.beginMutation() {
-		g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
+		g.refuseCache(w, http.StatusConflict, CacheStopping, "attempt cancelled or stopping")
 		return
 	}
 	defer g.endMutation()
 	if err := g.LLMCacheSet(r.Context(), stored, value, LLMCacheTTL); err != nil {
-		g.refuse(w, http.StatusInternalServerError, "LLM cache write failed")
+		g.refuseCache(w, http.StatusInternalServerError, CacheStoreFailed, "LLM cache write failed")
 		return
 	}
 	writeJSON(w, map[string]any{"stored": true})

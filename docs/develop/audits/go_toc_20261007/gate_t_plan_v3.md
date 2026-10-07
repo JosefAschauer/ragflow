@@ -159,7 +159,8 @@ recording; a rerun test proves the second run reuses the cached answers (no stub
   task succeeds. Only an escaping exception (unresolvable chat model, denied side effect, the empty
   `page_num_int` sort `IndexError` (30), the suspected deepcopy race (32)) fails the task. Acceptance 3
   rewritten: stub HTTP 500 on a batch / on the levels call → no TOC, success; unresolvable chat model
-  → mirrors the fork (fails after insert and vision) (33).
+  → mirrors the fork (fails after insert and vision) (33). **Superseded by v3.3: Go fails the
+  document before the ledger instead (recorded deviation).**
 - Result contract (23): the index result gains a separate `toc` field (the TOC id and the credited
   deltas) checked against the TOC id the gateway admitted; `chunk_count` stays the canonical count;
   doc/KB counters checked live.
@@ -194,7 +195,8 @@ toggle (T7); 6 stub oracle and acceptance; reviews per slice.
   model. Only attempts that carry `chat_model_config` may use the route.
 - GET returns the cached string or a miss. PUT is admitted only for a key that missed on GET in the
   same attempt, under the attempt's mutation fence, with a size cap; an over-cap value is a silent
-  non-write (as a failed Redis set in the fork). The store stays shared across tenants as in
+  non-write (as a failed Redis set in the fork). **Superseded by v3.3: no model-derived cap, and an
+  oversize answer is a counted error, not a silent non-write.** The store stays shared across tenants as in
   production (reads of other tenants' entries are the fork's behaviour; writes are limited to this
   attempt's own misses). Tenant scoping would change parity and is not done.
 - Namespaces by chat mode: `forkllm:stub:` and `forkllm:cloud:` (finding 41), so stub answers never
@@ -228,8 +230,41 @@ toggle (T7); 6 stub oracle and acceptance; reviews per slice.
   encode error propagate (the fork's behaviour before Redis is reached); only transport and gateway
   errors are swallowed (logged, counted). Bytes travel in the request body, not a query string.
   Pinned with a lone surrogate.
-- Finding 50: the value cap is derived from the chat model's `max_tokens`; acceptance runs assert a
-  cache-error count of 0.
+- Finding 50: ~~the value cap is derived from the chat model's `max_tokens`~~ (superseded by v3.3);
+  acceptance runs assert a cache-error count of 0.
 - Finding 51: the seam patches `resolve_model_config` for chat to return Go's config; the model name
   used for the key is pinned through that path and against the fork's resolution for the oracle
   tenant.
+
+## Amendments (v3.3; slice T-a review fixes, findings 1-9 of `review_slice_ta.md`)
+- Cache bounds (findings 1, 2): the lab never declines a cache write the fork would make. The four
+  inputs together are bounded by the index request cap (the fork hashes the raw prompts, which come
+  from the document the request carries); the stored answer only by the gateway's transport limit
+  (64 MiB). The `32 B/token + 1 KiB` formula is dropped. An answer beyond the transport limit is a
+  `413`, counted and logged, never a silent non-write.
+- Adapter counts (finding 3): a `PUT` reply whose `stored` is not `true`, and any non-200, counts in
+  `cache_errors`.
+- Request strings (finding 4): Go's `validChatField` follows the sidecar's rule: ref non-empty up to
+  512 characters, names non-empty of any content, `profile` and `runtime_model_name` any string up
+  to 512 characters (empty allowed). The resolver fixture covers the empty profile, padded names and
+  runtime names.
+- `cache_errors` has a consumer (finding 5): Go logs it with the range's task id and the document id
+  when above 0 and writes it (always for a TOC range, so a clean run reads 0) with the gateway's cache
+  refusal counts into the range's `index` progress event text.
+- Chat mode in the request (finding 6): `chat_model_config.mode` is `stub` or `cloud`. The sidecar
+  never reads the chat key in stub mode and requires a non-empty key file in cloud mode
+  (`chat_model_key`, before any work). Go refuses a cloud-mode TOC document before the ledger when the
+  key file in its own container (L22) is absent or empty.
+- Catalog (finding 7): `max_tokens` falls back to the vendored `llm_factories.json` (the file the fork
+  loads as `FACTORY_LLM_INFOS`), read from `<sidecar dir>/vendor/conf/` and checked against the
+  manifest's recorded size and sha256, matched by the provider as the reference spells it
+  (case-sensitive), 8192 for an unlisted model; a catalog entry of 0 is refused. The chat and the
+  vision resolver share it.
+- **Recorded deviation (finding 8):** an unresolvable chat model fails the document before the ledger,
+  before any work (plan, canonical, embedding, insert, vision). The fork fails after the insert and the
+  vision step; the lab chooses the early failure to avoid wasted work. Go cleans up a failed attempt
+  either way. Acceptance 3 therefore expects a failed task with an empty ledger, not a failure after
+  insert.
+- Cache refusals (finding 9): counted by reason apart from the attempt's first refusal, so a later
+  TOC-point or other refusal is the one the task reports; a wrong model name from the sidecar is its
+  own reason (`model_name`).

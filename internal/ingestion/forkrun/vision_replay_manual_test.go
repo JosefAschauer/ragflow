@@ -216,14 +216,6 @@ func (labModels) EmbeddingConfig(ctx context.Context, tenantID, embdID string) (
 		APIBase: *target.APIConfig.BaseURL, MaxTokens: target.MaxTokens}, nil
 }
 
-func catalogMaxTokens(provider, model string) int {
-	info, err := dao.GetModelProviderManager().GetModelByName(provider, model)
-	if err != nil || info == nil || info.MaxTokens == nil {
-		return 0
-	}
-	return *info.MaxTokens
-}
-
 // TestManualReplayTheOracleRange stores one oracle-recorded range in the LAB stack through the lab's real
 // run path: Runner.Run (plan, ledger, objects, indexRange: sidecar index mode and the forkindex gateway,
 // run lease, vision runtime lease, tenant lock), with the range's canonical result replaced by the oracle's
@@ -327,6 +319,10 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 	if err := json.Unmarshal(manifest, &head); err != nil || head.SourceHead == "" {
 		t.Fatal("sidecar manifest has no source_head")
 	}
+	catalog, err := forkrun.LoadFactoryCatalog(sidecar.Dir, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
 	objects := storage.GetStorageFactory().GetStorage()
 	docEngine := engine.Get()
 	if objects == nil || docEngine == nil {
@@ -352,7 +348,7 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 		Sidecar:            replay,
 		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documentpkg.NewDocumentService().GetDocumentStorageAddress},
 		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
-		Models:             labModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalogMaxTokens}},
+		Models:             labModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens}},
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},
 		EmbeddingBatchSize: 16, DocBulkSize: 4,
 	}

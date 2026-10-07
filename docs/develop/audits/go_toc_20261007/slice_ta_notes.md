@@ -213,3 +213,51 @@ change the outcome (mutation corrected), non-200 with a hit-shaped body (test ad
 - Joined-tenant providers, legacy `tenant_llm` models and `api_key_payload` models are refused by design.
 - Template `chat_stub_url: ""` must be set together with the stub; the running lab config was not changed (the
   ingestor must be restarted by the operator to read new settings; nothing was restarted).
+
+## Review fixes (2026-10-07, findings 1-9 of `review_slice_ta.md`; not committed)
+
+Every finding was re-verified against the code before the change (all nine reproduced as written).
+
+| # | Fix |
+|---|---|
+| 1, 2 | `forkindex/llmcache.go`: the 32 B/token formula and `LLMCacheValueCap` are gone. `ChatModel{Name, Mode, InputLimit}` (`MaxTokens` removed): the four inputs together are bounded by `InputLimit`, which the runner sets to `maxIndexRequest` (the index request cap, 254,454,444 B, same value as the sidecar's `INDEX_MAX_INPUT`); the answer only by the gateway transport limit (`maxRequestBytes`, 64 MiB, field `cacheValueLimit`). A larger body or answer is a `413` counted as `inputs_too_large` / `value_too_large`; the silent `stored:false` path no longer exists. `New` refuses a chat model without an input limit. |
+| 3 | `LLMCacheAdapters.set`: a reply that is not `{"stored": true}` (stored false/absent/non-bool, non-dict) raises `GatewayError` inside the existing try, so it counts in `cache_errors` and is logged by type. Non-200 was already counted. |
+| 4 | `visioncanonical.validChatField` follows `_read_chat_config`: ref non-empty, at most 512 characters; factory and model name non-empty of any content (surrounding spaces admitted); `profile`/`runtime_model_name` any string up to 512 characters, empty allowed (characters, not bytes); `api_base` keeps the identifier rule (the sidecar's endpoint check rejects it anyway). Resolver fixture extended (empty profile on model and instance, padded runtime name, blank runtime name kept, empty runtime name falls back, padded model name in the ref) and regenerated in the lab image (`gen_chat_resolution.py`, 52 cases). |
+| 5 | Consumer for `cache_errors`: `forkrun.cacheReport` logs a warning (`fork index LLM cache failures`: range task id, document id, count, refusal reasons) when the sidecar's count or the gateway's refusals are above 0, and appends `, LLM cache errors: N[, LLM cache refusals: reason=count ...]` to the range's `index a-b` progress event text for every TOC range (a clean range reads 0; ranges without TOC say nothing). `ProcessSidecar.Index` fills the new `IndexResult.CacheRefusals` (`json:"-"`) from the gateway and logs it. |
+| 6 | `chat_model_config.mode` (`stub`\|`cloud`) is a required key of the request (Go `ChatModelConfig.Mode`, set by `ChatEndpoint`; both goldens: the vision golden carries null, the TOC golden gained `"mode": "stub"`). Sidecar: `chat_model_key(mode)`: stub never reads the secret and always returns the placeholder (a mounted real key is never sent to the stub); cloud requires a non-empty file; `_read_chat_config` calls it, so a cloud request without a key is `BoundaryError("chat_model_key")` before any work. Unknown mode: `chat_model_mode`. The mode is not forwarded to the fork's config dict. Go: `Runner.requireChatKey` (field `ChatKeyFile`, default `ChatKeyPath` = `/run/secrets/chat-model-api-key`, the ingestor's own container, L22) runs first in `chatRun` for cloud mode, before the chat lookup, the ledger or any sidecar call; stub never reads the file; error texts never contain key text. |
+| 7 | `forkrun/factorycatalog.go`: `LoadFactoryCatalog(dir, manifest)` reads `<dir>/vendor/conf/llm_factories.json` (the same file the sidecar sees as `/lab-assets/conf`, a bind of `vendor/conf`; `/sidecar` is mounted in the ingestor) and checks size and sha256 against the manifest entry `conf/llm_factories.json`. `MaxTokens(factory, model)` is `_resolve_factory_max_tokens`: exact (case-sensitive) factory name, first match wins, entry without `max_tokens` or unlisted model gives 8192. Both resolvers pass the reference's spelling of the provider (`providerName`), not `provider.ProviderName`; `llm_factory` in the config stays the stored name. A catalog entry of 0 (GreenPT `green-s`, `green-s-pro` in the vendored file) is refused (`ErrCatalogMaxTokens`) instead of becoming the model's limit. `newForkRunner` loads the catalog (error = no fork runner) and `service.catalogMaxTokens` (upstream provider catalog) is deleted. |
+| 8 | `gate_t_plan_v3.md`: new amendments v3.3 records the pre-ledger failure of an unresolvable chat model as a deviation from the fork (which fails after the insert and the vision step), and marks the superseded A3/33, A2' and finding 50 texts. The L25/L26 text lives in the Gate V plan and the rebase prompt, which carries no TOC invariant yet (L28 is a deferred item of this slice); nothing was changed there. |
+| 9 | `refuseCache` counts a cache failure under its reason and never calls `record`, so it cannot become `firstRefusal`; `CacheRefusals()` returns a copy. Reasons: `no_cache`, `method`, `inputs_too_large`, `value_too_large`, `frame`, `model_name` (the sidecar named another model), `write_without_miss`, `stopping`, `store_failed`. |
+
+Also: `record_manual_test.go` did not compile under the `manual` tag since T-a (`recordModels` lacked `ChatConfig`); fixed, and the manual tier now compiles (`build.sh --test-manual ./internal/ingestion/forkrun/ -run '^$'`).
+`CANONICAL.md` (request/mode/cache text) updated.
+
+### Verification
+- Builder `./internal/ingestion/... ./internal/visioncanonical/... ./internal/server/config/...`: all packages ok (forkindex, forkrun, service, visioncanonical, config included).
+- Sidecar suite (lab image, six modules): OK, see the report; the lab test regenerates `chat_resolution_cases.json` and fails if it differs from the vendored resolver.
+- Assumption to confirm at acceptance: the production `tenant_model_provider.provider_name` compares case-insensitively (MySQL default collation); the fixture and the Go test emulate that (`caseInsensitiveProviders` rebuilds the SQLite column with `COLLATE NOCASE`), which is what makes a differently spelled reference reach a catalog entry in the fork.
+
+### Mutation table (review fixes)
+Each row: one mutation applied to the source, the owning package's tests run, file restored. Go through the builder (`forkindex`, `forkrun`, `visioncanonical`); Python through the lab image (chat test classes).
+
+| Pin | Mutation | Failing test |
+|---|---|---|
+| 1 inputs bound | body bound 4096; inputs check off; PUT body allowance off | TestLLMCacheAdmitsWhatTheForkCaches, TestLLMCacheRefusals, TestLLMCacheAnswerBeyondTheTransportLimitIsACountedError |
+| 2 answer bound | answer cap 4224; default limit 1 MiB; over-limit answered `stored:false` | TestLLMCacheAdmitsWhatTheForkCaches, TestLLMCacheAnswerBeyondTheTransportLimitIsACountedError |
+| 3 adapter | stored unchecked; truthy `stored`; `or {"stored": True}` | test_a_write_the_gateway_did_not_store_is_counted, test_a_200_that_did_not_store_is_counted |
+| 4 string rules | ref length off / bytes not characters; name or factory as identifier; optional as identifier / bytes / unbounded; mode unchecked / stub only / not on the wire | TestIndexChatField |
+| 4 fork parity | empty profile dropped; runtime name trimmed / empty kept; model name trimmed | TestChatModelResolverMatchesTheFork |
+| 5 consumer | report empty; log at debug; log always / only on errors / only on refusals; refusals not in text; note always; refusals not attached to the result | TestRunnerReportsLLMCacheFailures; TestIndexReturnsTheGatewayCacheRefusals |
+| 6 Go | key check off / always; blank key admitted; default path ignored; mode not set (stub, cloud); input limit in the attempt | TestRunnerCloudModeRefusesWithoutAChatKeyBeforeAnyWork, TestChatEndpointAppliesTheChatMode, TestRunnerTOCRangesCarryTheChatModel, TestTOCIndexRequestIsWhatTheSidecarReads |
+| 6 sidecar | stub reads the key; cloud sends the placeholder / accepts an empty file / no early check; lookup ignores the mode; mode forwarded to the fork; mode optional | test_stub_mode_never_reads_the_chat_key_and_sends_the_placeholder, test_cloud_mode_without_a_key_is_refused_before_any_work, test_cloud_mode_never_sends_the_placeholder, test_a_mounted_empty_chat_key_is_refused, test_the_resolved_config_is_what_the_bundle_constructor_reads, test_rejections |
+| 7 catalog | resolver uses the stored name (chat, vision); zero not refused (chat, vision); factory case-folded; default 4096; size / sha256 / provenance unchecked; last match wins; entry without max_tokens skipped | TestChatModelResolverCatalogFollowsTheReferenceSpelling, TestVisionModelResolverCatalogFollowsTheReferenceSpelling, TestChatModelResolverMatchesTheFork, TestFactoryCatalogIsTheVendoredFile, TestFactoryCatalogParse |
+| 9 counting | refusal also recorded as first; model reason merged with frame; input limit unvalidated; counter map shared | TestLLMCacheRefusals, TestLLMCacheRefusalsAreCountedApartFromTheFirstRefusal, TestNewRefusesAnInvalidChatModel |
+
+Survivors, all equivalent: removing the manifest-entry-present guard in `LoadFactoryCatalog` (a missing entry reads size 0 and fails the size check anyway); removing the `isinstance(answer, dict)` guard in `set` (a non-dict reply raises inside the same try); removing the explicit mode check in `_read_chat_config` (`chat_model_key` then raises the same `chat_model_mode`); tagging `CacheRefusals` for JSON (the result envelope check is an exact field list, so a sidecar-supplied key is rejected either way). Not pinned (as before): `kvrocksLLMCache`, and `newForkRunner`'s catalog load and mode check (need a Kvrocks client and a server config).
+
+## Main-session change after the review fixes
+The fixer refused a factory-catalog `max_tokens` of 0 (`ErrCatalogMaxTokens`). The fork's
+`_resolve_factory_max_tokens` (`api/db/joint_services/tenant_model_service.py:561-568`) returns the
+listed value as is and the caller (`:594`) applies no further default, so a listed 0 stays 0. Both
+resolvers now mirror that (chat and vision; vision still refuses a negative value); the two tests
+assert 0. Builder (ingestion, visioncanonical, server/config) ok; sidecar suite 200 OK (skipped 1).

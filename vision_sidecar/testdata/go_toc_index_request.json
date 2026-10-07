@@ -251,6 +251,7 @@
   "model_type": "chat",
   "api_base": "http://chat-stub:8080",
   "max_tokens": 16384,
-  "runtime_model_name": "chat-model"
+  "runtime_model_name": "chat-model",
+  "mode": "stub"
  }
 }

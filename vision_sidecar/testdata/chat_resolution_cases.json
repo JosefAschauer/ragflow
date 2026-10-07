@@ -1168,6 +1168,486 @@
    "llm_name": "gpt-x",
    "max_tokens": 8192,
    "model_type": "chat",
+   "profile": "",
+   "runtime_model_name": "gpt-x"
+  },
+  "fork_payload": false,
+  "name": "empty profile string",
+  "ref": "gpt-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{\"profile\": \"\"}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 8192,
+   "model_type": "chat",
+   "profile": "",
+   "runtime_model_name": "gpt-x"
+  },
+  "fork_payload": false,
+  "name": "empty profile string on the instance",
+  "ref": "gpt-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\", \"profile\": \"\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 8192,
+   "model_type": "chat",
+   "profile": null,
+   "runtime_model_name": " rt "
+  },
+  "fork_payload": false,
+  "name": "runtime name with surrounding spaces",
+  "ref": "gpt-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{\"runtime_model_name\": \" rt \"}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 8192,
+   "model_type": "chat",
+   "profile": null,
+   "runtime_model_name": "  "
+  },
+  "fork_payload": false,
+  "name": "blank runtime name is kept",
+  "ref": "gpt-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{\"runtime_model_name\": \"  \"}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 8192,
+   "model_type": "chat",
+   "profile": null,
+   "runtime_model_name": "gpt-x"
+  },
+  "fork_payload": false,
+  "name": "empty runtime name falls to the model name",
+  "ref": "gpt-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{\"runtime_model_name\": \"\"}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": " gpt-x ",
+   "max_tokens": 8192,
+   "model_type": "chat",
+   "profile": null,
+   "runtime_model_name": " gpt-x "
+  },
+  "fork_payload": false,
+  "name": "model name with surrounding spaces",
+  "ref": " gpt-x @default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": " gpt-x ",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {
+   "OpenAI-API-Compatible": {
+    "gpt-x": 32000
+   }
+  },
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 8192,
+   "model_type": "chat",
+   "profile": null,
+   "runtime_model_name": "gpt-x"
+  },
+  "fork_payload": false,
+  "name": "provider spelled in another case, catalog under the stored name",
+  "ref": "gpt-x@default@openai-api-compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {
+   "openai-api-compatible": {
+    "gpt-x": 32000
+   }
+  },
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 32000,
+   "model_type": "chat",
+   "profile": null,
+   "runtime_model_name": "gpt-x"
+  },
+  "fork_payload": false,
+  "name": "provider spelled in another case, catalog under the reference spelling",
+  "ref": "gpt-x@default@openai-api-compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {
+   "openai-api-compatible": {
+    "gpt-x": 32000
+   }
+  },
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 100,
+   "model_type": "chat",
+   "profile": null,
+   "runtime_model_name": "gpt-x"
+  },
+  "fork_payload": false,
+  "name": "provider spelled in another case, model extra wins",
+  "ref": "gpt-x@default@openai-api-compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{\"max_tokens\": 100}",
+     "id": "m1",
+     "instance_id": "inst1",
+     "model_name": "gpt-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "gpt-x",
+   "max_tokens": 8192,
+   "model_type": "chat",
    "profile": null,
    "runtime_model_name": "gpt-x"
   },

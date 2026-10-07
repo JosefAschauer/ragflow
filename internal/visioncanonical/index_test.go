@@ -234,7 +234,7 @@ func chatIndexRequest() IndexRequest {
 	r := recordedIndexRequest()
 	profile, runtime, tools := "p", "gpt-x-rt", true
 	r.ChatModelConfig = &ChatModelConfig{Ref: "gpt-x@default@OpenAI-API-Compatible", LLMFactory: "OpenAI-API-Compatible", LLMName: "gpt-x",
-		ModelType: ChatModelType, APIBase: "https://api.cloud.example/v1", MaxTokens: 8192, Profile: &profile, RuntimeModelName: &runtime, IsTools: &tools}
+		ModelType: ChatModelType, APIBase: "https://api.cloud.example/v1", MaxTokens: 8192, Profile: &profile, RuntimeModelName: &runtime, IsTools: &tools, Mode: ChatModeStub}
 	return r
 }
 
@@ -255,16 +255,37 @@ func TestIndexChatField(t *testing.T) {
 		"no name":             func(m *ChatModelConfig) { m.LLMName = "" },
 		"no api base":         func(m *ChatModelConfig) { m.APIBase = "" },
 		"negative tokens":     func(m *ChatModelConfig) { m.MaxTokens = -1 },
-		"padded name":         func(m *ChatModelConfig) { m.LLMName = " gpt-x" },
+		"no mode":             func(m *ChatModelConfig) { m.Mode = "" },
+		"unknown mode":        func(m *ChatModelConfig) { m.Mode = "live" },
 		"newline in base":     func(m *ChatModelConfig) { m.APIBase = "https://x\n/v1" },
-		"empty profile":       func(m *ChatModelConfig) { empty := ""; m.Profile = &empty },
-		"empty runtime name":  func(m *ChatModelConfig) { empty := ""; m.RuntimeModelName = &empty },
-		"oversized reference": func(m *ChatModelConfig) { m.Ref = strings.Repeat("r", limits.MaxIdentifierBytes+1) },
+		"oversized reference": func(m *ChatModelConfig) { m.Ref = strings.Repeat("r", 513) },
+		"oversized profile":   func(m *ChatModelConfig) { long := strings.Repeat("p", 513); m.Profile = &long },
+		"oversized runtime":   func(m *ChatModelConfig) { long := strings.Repeat("é", 513); m.RuntimeModelName = &long },
 	} {
 		r := chatIndexRequest()
 		mutate(r.ChatModelConfig)
 		if validChatField(r.ChatModelConfig, limits) {
 			t.Errorf("%s: admitted", name)
+		}
+	}
+	// The sidecar's string rules (canonical_index._read_chat_config): the empty
+	// string and surrounding spaces are fork-valid for these fields, the bounds are
+	// in characters, and the mode is either of the two.
+	for name, mutate := range map[string]func(*ChatModelConfig){
+		"empty profile":       func(m *ChatModelConfig) { empty := ""; m.Profile = &empty },
+		"empty runtime name":  func(m *ChatModelConfig) { empty := ""; m.RuntimeModelName = &empty },
+		"padded runtime name": func(m *ChatModelConfig) { padded := " rt "; m.RuntimeModelName = &padded },
+		"padded model name":   func(m *ChatModelConfig) { m.LLMName = " gpt-x " },
+		"padded factory":      func(m *ChatModelConfig) { m.LLMFactory = " Factory " },
+		"512 character name":  func(m *ChatModelConfig) { long := strings.Repeat("é", 512); m.Profile = &long },
+		"512 character ref":   func(m *ChatModelConfig) { m.Ref = strings.Repeat("r", 512) },
+		"multibyte ref":       func(m *ChatModelConfig) { m.Ref = strings.Repeat("é", 512) },
+		"cloud mode":          func(m *ChatModelConfig) { m.Mode = ChatModeCloud },
+	} {
+		r := chatIndexRequest()
+		mutate(r.ChatModelConfig)
+		if !validChatField(r.ChatModelConfig, limits) {
+			t.Errorf("%s: refused, but the sidecar admits it", name)
 		}
 	}
 	wire, err := json.Marshal(chatIndexRequest())
@@ -278,7 +299,7 @@ func TestIndexChatField(t *testing.T) {
 	var decoded struct {
 		Chat map[string]any `json:"chat_model_config"`
 	}
-	if json.Unmarshal(wire, &decoded) != nil || len(decoded.Chat) != 6 {
+	if json.Unmarshal(wire, &decoded) != nil || len(decoded.Chat) != 7 {
 		t.Fatalf("unset optional keys must be omitted: %s", wire)
 	}
 	if wire, _ := json.Marshal(recordedIndexRequest()); !strings.Contains(string(wire), `"chat_model_config":null`) {

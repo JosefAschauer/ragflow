@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -84,7 +85,13 @@ func newCacheHarness(t *testing.T, chat *ChatModel) *cacheHarness {
 	return h
 }
 
-func stubChat() *ChatModel { return &ChatModel{Name: "chat-model", MaxTokens: 100, Mode: ChatModeStub} }
+// testInputLimit is far above the 32-bytes-per-token formula the first version
+// bounded the route with, so the pins below fail if a model-derived bound returns.
+const testInputLimit = 1 << 20
+
+func stubChat() *ChatModel {
+	return &ChatModel{Name: "chat-model", Mode: ChatModeStub, InputLimit: testInputLimit}
+}
 
 // call sends method /llm_cache with the body and returns the status and the decoded answer.
 func (h *cacheHarness) call(t *testing.T, method string, body []byte) (int, map[string]any) {
@@ -143,15 +150,6 @@ func TestLLMCacheKeyMatchesTheFork(t *testing.T) {
 	}
 }
 
-func TestLLMCacheValueCapFormula(t *testing.T) {
-	// 32 bytes per token plus 1 KiB; the fork's 8192 when the model sets no limit.
-	for tokens, want := range map[int]int{100: 100*32 + 1024, 8192: 8192*32 + 1024, 0: 8192*32 + 1024, -1: 8192*32 + 1024} {
-		if got := LLMCacheValueCap(tokens); got != want {
-			t.Errorf("cap(%d) = %d, want %d", tokens, got, want)
-		}
-	}
-}
-
 func TestLLMCacheMissThenPutThenHit(t *testing.T) {
 	h := newCacheHarness(t, stubChat())
 	status, answer := h.get(t, "chat-model", "sys", "usr", "{'temperature': 0.0}")
@@ -178,7 +176,7 @@ func TestLLMCacheMissThenPutThenHit(t *testing.T) {
 
 func TestLLMCacheNamespacesFollowTheChatMode(t *testing.T) {
 	for mode, prefix := range map[string]string{ChatModeStub: "forkllm:stub:", ChatModeCloud: "forkllm:cloud:"} {
-		h := newCacheHarness(t, &ChatModel{Name: "chat-model", MaxTokens: 100, Mode: mode})
+		h := newCacheHarness(t, &ChatModel{Name: "chat-model", Mode: mode, InputLimit: testInputLimit})
 		h.get(t, "chat-model", "s", "u", "{}")
 		h.put(t, "chat-model", "s", "u", "{}", "v")
 		want := prefix + LLMCacheKey("chat-model", "s", "u", "{}")
@@ -189,7 +187,7 @@ func TestLLMCacheNamespacesFollowTheChatMode(t *testing.T) {
 	// A stub answer never serves a cloud run.
 	stub := newMemCache()
 	stub.values["forkllm:stub:"+LLMCacheKey("chat-model", "s", "u", "{}")] = "stub answer"
-	cloud := newCacheHarness(t, &ChatModel{Name: "chat-model", MaxTokens: 100, Mode: ChatModeCloud})
+	cloud := newCacheHarness(t, &ChatModel{Name: "chat-model", Mode: ChatModeCloud, InputLimit: testInputLimit})
 	cloud.cache.values = stub.values
 	if _, answer := cloud.get(t, "chat-model", "s", "u", "{}"); answer["hit"] != false {
 		t.Fatalf("a cloud run read the stub namespace: %v", answer)
@@ -246,22 +244,23 @@ func TestLLMCacheRefusals(t *testing.T) {
 		body   []byte
 		want   int
 	}{
-		"other model, get":   {http.MethodGet, frame("other-model", "s", "u", "{}"), 403},
-		"other model, put":   {http.MethodPut, frame("other-model", "s", "u", "{}", "v"), 403},
-		"model prefix":       {http.MethodGet, frame("chat-mod", "s", "u", "{}"), 403},
-		"truncated":          {http.MethodGet, frame("chat-model", "s", "u", "{}")[:20], 403},
-		"too few parts":      {http.MethodGet, frame("chat-model", "s", "u"), 403},
-		"put as get":         {http.MethodPut, frame("chat-model", "s", "u", "{}"), 403},
-		"get as put":         {http.MethodGet, frame("chat-model", "s", "u", "{}", "v"), 403},
-		"trailing bytes":     {http.MethodGet, append(frame("chat-model", "s", "u", "{}"), 0), 403},
-		"empty body":         {http.MethodGet, nil, 403},
-		"invalid utf-8":      {http.MethodGet, frame("chat-model", "\xff\xfe", "u", "{}"), 403},
-		"lone surrogate":     {http.MethodGet, frame("chat-model", "\xed\xa0\x80", "u", "{}"), 403},
-		"length beyond body": {http.MethodGet, append([]byte{0xff, 0xff, 0xff, 0xff}, "chat-model"...), 403},
-		"post":               {http.MethodPost, frame("chat-model", "s", "u", "{}"), 405},
-		"delete":             {http.MethodDelete, frame("chat-model", "s", "u", "{}"), 405},
-		"body above the cap": {http.MethodGet, bytes.Repeat([]byte("x"), llmCacheBodyCap(100)+1), 413},
-		"body at the cap":    {http.MethodGet, bytes.Repeat([]byte("x"), llmCacheBodyCap(100)), 403}, // admitted by size, malformed by shape
+		"other model, get":     {http.MethodGet, frame("other-model", "s", "u", "{}"), 403},
+		"other model, put":     {http.MethodPut, frame("other-model", "s", "u", "{}", "v"), 403},
+		"model prefix":         {http.MethodGet, frame("chat-mod", "s", "u", "{}"), 403},
+		"truncated":            {http.MethodGet, frame("chat-model", "s", "u", "{}")[:20], 403},
+		"too few parts":        {http.MethodGet, frame("chat-model", "s", "u"), 403},
+		"put as get":           {http.MethodPut, frame("chat-model", "s", "u", "{}"), 403},
+		"get as put":           {http.MethodGet, frame("chat-model", "s", "u", "{}", "v"), 403},
+		"trailing bytes":       {http.MethodGet, append(frame("chat-model", "s", "u", "{}"), 0), 403},
+		"empty body":           {http.MethodGet, nil, 403},
+		"invalid utf-8":        {http.MethodGet, frame("chat-model", "\xff\xfe", "u", "{}"), 403},
+		"lone surrogate":       {http.MethodGet, frame("chat-model", "\xed\xa0\x80", "u", "{}"), 403},
+		"length beyond body":   {http.MethodGet, append([]byte{0xff, 0xff, 0xff, 0xff}, "chat-model"...), 403},
+		"post":                 {http.MethodPost, frame("chat-model", "s", "u", "{}"), 405},
+		"delete":               {http.MethodDelete, frame("chat-model", "s", "u", "{}"), 405},
+		"body above the cap":   {http.MethodGet, bytes.Repeat([]byte("x"), testInputLimit+16+1), 413},
+		"body at the cap":      {http.MethodGet, bytes.Repeat([]byte("x"), testInputLimit+16), 403}, // admitted by size, malformed by shape
+		"inputs above the cap": {http.MethodGet, frame("chat-model", strings.Repeat("s", testInputLimit), "u", "{}"), 413},
 	}
 	for name, c := range cases {
 		before := len(h.cache.setKeys)
@@ -271,6 +270,10 @@ func TestLLMCacheRefusals(t *testing.T) {
 		if len(h.cache.setKeys) != before {
 			t.Errorf("%s: wrote to the store", name)
 		}
+	}
+	// The inputs are bounded together on a write too, where the body also holds the answer.
+	if status, _ := h.put(t, "chat-model", strings.Repeat("s", testInputLimit), "u", "{}", "v"); status != 413 {
+		t.Errorf("put with inputs above the cap = %d, want 413", status)
 	}
 	// The inputs never travel in the URL: a query without a body is refused.
 	req, _ := http.NewRequest(http.MethodGet, h.server.URL+"/llm_cache?key=0123456789abcdef", nil)
@@ -282,8 +285,11 @@ func TestLLMCacheRefusals(t *testing.T) {
 	if resp.StatusCode != 403 {
 		t.Fatalf("query-only get = %d", resp.StatusCode)
 	}
-	if err := h.gateway.Refusal(); err == nil {
-		t.Fatal("refusals must be recorded")
+	if len(h.gateway.CacheRefusals()) == 0 {
+		t.Fatal("refusals must be counted")
+	}
+	if err := h.gateway.Refusal(); err != nil {
+		t.Fatalf("cache refusals must not be the attempt's first refusal: %v", err)
 	}
 }
 
@@ -303,21 +309,85 @@ func TestLLMCacheRouteIsOnlyForAnAttemptWithAChatModel(t *testing.T) {
 	}
 }
 
-func TestLLMCacheValueCapIsASilentNonWrite(t *testing.T) {
-	h := newCacheHarness(t, stubChat()) // max_tokens 100: cap 4224
-	limit := LLMCacheValueCap(100)
+// The fork hashes the raw prompts and caches whatever answer it gets, so the
+// route bounds the inputs by the index request cap and the answer by the
+// transport limit only: an input far above the old 32-bytes-per-token bound and
+// a long answer are both admitted and stored.
+func TestLLMCacheAdmitsWhatTheForkCaches(t *testing.T) {
+	h := newCacheHarness(t, stubChat())
+	if h.gateway.cacheValueLimit != maxRequestBytes {
+		t.Fatalf("answer limit %d, want the transport limit %d", h.gateway.cacheValueLimit, maxRequestBytes)
+	}
+	big := strings.Repeat("c", 300_000) // one chunk longer than any model-derived bound of the old route
+	status, answer := h.get(t, "chat-model", big, big, "{}")
+	if status != 200 || answer["hit"] != false {
+		t.Fatalf("large inputs: get = %d %v", status, answer)
+	}
+	long := strings.Repeat("é", 2<<20) // 4 MiB answer, over any token-derived bound
+	if status, answer := h.put(t, "chat-model", big, big, "{}", long); status != 200 || answer["stored"] != true || h.cache.values["forkllm:stub:"+LLMCacheKey("chat-model", big, big, "{}")] != long {
+		t.Fatalf("long answer: put = %d %v", status, answer)
+	}
+	if refusals := h.gateway.CacheRefusals(); len(refusals) != 0 {
+		t.Fatalf("refusals = %v", refusals)
+	}
+}
+
+// An answer beyond the transport limit is an error: refused with 413, counted
+// under its own reason, never stored and never reported as stored.
+func TestLLMCacheAnswerBeyondTheTransportLimitIsACountedError(t *testing.T) {
+	h := newCacheHarness(t, stubChat())
+	h.gateway.cacheValueLimit = 1 << 20
 	h.get(t, "chat-model", "s", "big", "{}")
 	h.get(t, "chat-model", "s", "fit", "{}")
-	if status, answer := h.put(t, "chat-model", "s", "big", "{}", strings.Repeat("x", limit+1)); status != 200 || answer["stored"] != false || len(h.cache.values) != 0 {
-		t.Fatalf("over-cap put = %d %v, store %v; want a silent non-write", status, answer, h.cache.values)
+	status, answer := h.put(t, "chat-model", "s", "big", "{}", strings.Repeat("x", 1<<20+1))
+	if status != 413 || answer["stored"] == true || len(h.cache.values) != 0 {
+		t.Fatalf("over-limit put = %d %v, store %v", status, answer, h.cache.values)
 	}
-	if status, answer := h.put(t, "chat-model", "s", "fit", "{}", strings.Repeat("x", limit)); status != 200 || answer["stored"] != true || len(h.cache.values) != 1 {
-		t.Fatalf("at-cap put = %d %v", status, answer)
+	if got := h.gateway.CacheRefusals(); !reflect.DeepEqual(got, map[string]int{CacheValueLarge: 1}) {
+		t.Fatalf("refusals = %v", got)
 	}
-	// The cap is in bytes: multi-byte text counts its UTF-8 length.
+	if status, answer := h.put(t, "chat-model", "s", "fit", "{}", strings.Repeat("x", 1<<20)); status != 200 || answer["stored"] != true {
+		t.Fatalf("at-limit put = %d %v", status, answer)
+	}
+	// The limit is in bytes, not characters.
 	h.get(t, "chat-model", "s", "bytes", "{}")
-	if _, answer := h.put(t, "chat-model", "s", "bytes", "{}", strings.Repeat("é", limit/2+1)); answer["stored"] != false {
-		t.Fatalf("a value of %d bytes was stored under a %d byte cap", 2*(limit/2+1), limit)
+	if status, _ := h.put(t, "chat-model", "s", "bytes", "{}", strings.Repeat("é", 1<<19+1)); status != 413 {
+		t.Fatalf("a value of %d bytes was admitted under a %d byte limit", 2*(1<<19+1), 1<<20)
+	}
+}
+
+// Cache failures are counted by reason and never become the attempt's first
+// refusal, so a later refusal of another route is the one the task reports.
+func TestLLMCacheRefusalsAreCountedApartFromTheFirstRefusal(t *testing.T) {
+	h := newCacheHarness(t, stubChat())
+	h.get(t, "chat-model", "s", "u", "{}")
+	h.get(t, "other-model", "s", "u", "{}")              // the sidecar names a wrong model
+	h.put(t, "chat-model", "s", "never-read", "{}", "v") // a write without a miss
+	h.call(t, http.MethodGet, frame("chat-model", "s"))  // a malformed frame
+	h.call(t, http.MethodPost, frame("chat-model", "s", "u", "{}"))
+	h.cache.getErr = errors.New("down")
+	h.get(t, "chat-model", "s", "other", "{}")
+	want := map[string]int{CacheModel: 1, CacheNoMiss: 1, CacheFrame: 1, CacheMethod: 1, CacheStoreFailed: 1}
+	if got := h.gateway.CacheRefusals(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("cache refusals = %v, want %v", got, want)
+	}
+	if refusal := h.gateway.Refusal(); refusal != nil {
+		t.Fatalf("a cache failure became the attempt's first refusal: %v", refusal)
+	}
+	// A refusal of another route is then the first one.
+	req, _ := http.NewRequest(http.MethodGet, h.server.URL+"/not-a-route", nil)
+	resp, err := h.server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if refusal := h.gateway.Refusal(); refusal == nil {
+		t.Fatal("the refusal of an unknown route must be recorded")
+	}
+	// The returned map is a copy.
+	h.gateway.CacheRefusals()[CacheModel] = 99
+	if h.gateway.CacheRefusals()[CacheModel] != 1 {
+		t.Fatal("CacheRefusals shares its map")
 	}
 }
 
@@ -371,10 +441,11 @@ func TestLLMCacheReadsOtherTenantsEntries(t *testing.T) {
 
 func TestNewRefusesAnInvalidChatModel(t *testing.T) {
 	for name, chat := range map[string]*ChatModel{
-		"no mode":      {Name: "m", MaxTokens: 1},
-		"unknown mode": {Name: "m", MaxTokens: 1, Mode: "live"},
-		"no name":      {MaxTokens: 1, Mode: ChatModeStub},
-		"negative":     {Name: "m", MaxTokens: -1, Mode: ChatModeStub},
+		"no mode":        {Name: "m", InputLimit: 1},
+		"unknown mode":   {Name: "m", InputLimit: 1, Mode: "live"},
+		"no name":        {InputLimit: 1, Mode: ChatModeStub},
+		"no input limit": {Name: "m", Mode: ChatModeStub},
+		"negative":       {Name: "m", InputLimit: -1, Mode: ChatModeStub},
 	} {
 		_, err := New(Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", Chat: chat},
 			"http://qdrant.invalid", http.DefaultClient, nil, nil, nil, nil)

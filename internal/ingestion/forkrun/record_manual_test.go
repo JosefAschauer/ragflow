@@ -146,6 +146,10 @@ func (recordModels) VisionConfig(context.Context, string, string) (visioncanonic
 	return visioncanonical.VisionModelConfig{}, errors.New("the recording runs no vision step")
 }
 
+func (recordModels) ChatConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the recording runs no chat model")
+}
+
 // TestManualRecordTheIndexedRun reproduces an indexed lab run's plan and
 // canonical calls through the real sidecar with the run's exact scope, twice,
 // and writes what each range sent to the index stage and to storage. The Gate

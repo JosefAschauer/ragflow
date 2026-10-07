@@ -15,9 +15,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"sort"
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
+
+	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
@@ -151,7 +156,15 @@ type Runner struct {
 	// namespace of a document with TOC; LLMCache is that cache's store.
 	ChatMode, ChatStubURL string
 	LLMCache              LLMCache
+	// ChatKeyFile is the chat model's key secret (default ChatKeyPath). Cloud mode
+	// refuses a document with TOC before any work unless it holds a non-empty key;
+	// stub mode never reads it.
+	ChatKeyFile string
 }
+
+// ChatKeyPath is the chat model key's secret mount, in the ingestor's own
+// container (the sidecar is its child, L22) and the path the sidecar reads.
+const ChatKeyPath = "/run/secrets/chat-model-api-key"
 
 // Input is one ingestion task's loaded context.
 type Input struct {
@@ -291,7 +304,8 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 			return nil, fmt.Errorf("fork profile: complete range: %w", err)
 		}
 		if progress != nil {
-			progress.Step(ctx, fmt.Sprintf("index %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): indexed %d chunks", rng.FromPage+1, rng.ToPage, indexed.ChunkCount))
+			progress.Step(ctx, fmt.Sprintf("index %d-%d", rng.FromPage, rng.ToPage),
+				fmt.Sprintf("Page(%d~%d): indexed %d chunks%s", rng.FromPage+1, rng.ToPage, indexed.ChunkCount, cacheReport(in, ledger[i].ID, indexed)))
 		}
 		out.ChunkCount += int(indexed.Accounting.ChunkCount)
 		out.TokenCount += int(indexed.Accounting.TokenCount)
@@ -380,6 +394,11 @@ func (r *Runner) chatRun(ctx context.Context, tenantID, ref string) (*visioncano
 	if r.LLMCache == nil {
 		return nil, errors.New("fork profile: a TOC document needs the LLM cache")
 	}
+	if r.ChatMode == visioncanonical.ChatModeCloud {
+		if err := r.requireChatKey(); err != nil {
+			return nil, err
+		}
+	}
 	model, err := r.Models.ChatConfig(ctx, tenantID, ref)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: chat model: %w", err)
@@ -391,6 +410,53 @@ func (r *Runner) chatRun(ctx context.Context, tenantID, ref string) (*visioncano
 		return nil, err
 	}
 	return &model, nil
+}
+
+// requireChatKey refuses cloud mode without a non-empty chat key before any work:
+// the sidecar would otherwise send the document text to the tenant's real
+// endpoint with a placeholder and lose the TOC silently. The key is never read
+// into an error text.
+func (r *Runner) requireChatKey() error {
+	path := r.ChatKeyFile
+	if path == "" {
+		path = ChatKeyPath
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the chat key file %s is not readable (%s)", path, errors.Unwrap(err))
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the chat key file %s is empty", path)
+	}
+	return nil
+}
+
+// cacheReport logs the range's LLM cache failures (the sidecar's swallowed
+// errors and the gateway's refusals) and returns the text the range's progress
+// event carries so an acceptance run can read them; "" for a range without a
+// chat model. A clean range reports a zero count.
+func cacheReport(in Input, rangeTaskID string, result *visioncanonical.IndexResult) string {
+	if result == nil || result.CacheErrors == nil {
+		return ""
+	}
+	note := fmt.Sprintf(", LLM cache errors: %d", *result.CacheErrors)
+	reasons := make([]string, 0, len(result.CacheRefusals))
+	for reason, count := range result.CacheRefusals {
+		reasons = append(reasons, fmt.Sprintf("%s=%d", reason, count))
+	}
+	sort.Strings(reasons)
+	if len(reasons) > 0 {
+		note += ", LLM cache refusals: " + strings.Join(reasons, " ")
+	}
+	if *result.CacheErrors > 0 || len(reasons) > 0 {
+		docID := ""
+		if in.Doc != nil {
+			docID = in.Doc.ID
+		}
+		common.Warn("fork index LLM cache failures", zap.String("task_id", rangeTaskID), zap.String("doc_id", docID),
+			zap.Int64("cache_errors", *result.CacheErrors), zap.Strings("refusals", reasons))
+	}
+	return note
 }
 
 func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical.Scope, src visioncanonical.Source, task map[string]any,
@@ -429,7 +495,7 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		// chat model; the cache route is bound to that model's bare name.
 		model := *chat
 		request.ChatModelConfig = &model
-		attempt.Chat = &ChatAttempt{Model: forkindex.ChatModel{Name: model.LLMName, MaxTokens: model.MaxTokens, Mode: r.ChatMode},
+		attempt.Chat = &ChatAttempt{Model: forkindex.ChatModel{Name: model.LLMName, Mode: r.ChatMode, InputLimit: maxIndexRequest},
 			Get: r.LLMCache.Get, Set: r.LLMCache.Set}
 	}
 	result, err := r.Sidecar.Index(ctx, request, attempt)

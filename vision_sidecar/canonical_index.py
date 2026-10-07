@@ -48,7 +48,9 @@ VISION_MODEL_REFUSED = (("api_key", "vision_model_credential"), ("api_key_payloa
 # The tenant chat model's credential-free config (what the fork's LLMBundle constructor reads from the
 # resolved dict): ref is the task's llm_id Go resolved; llm_name is the bare name the LLM cache key
 # binds. No id (legacy usage accounting), no key, no key payload. null when no TOC is built.
-CHAT_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens"}
+# mode is the lab's chat mode: stub never reads the chat key (the placeholder stands in), cloud requires it.
+CHAT_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens", "mode"}
+CHAT_MODES = ("stub", "cloud")
 CHAT_MODEL_OPTIONAL = {"profile", "runtime_model_name", "is_tools"}
 CHAT_MODEL_TYPE = "chat"
 CHAT_MODEL_REFUSED = (("api_key", "chat_model_credential"), ("api_key_payload", "chat_model_payload"),
@@ -98,6 +100,8 @@ def _read_chat_config(request):
         raise BoundaryError("chat_model_config")
     if chat["model_type"] != CHAT_MODEL_TYPE:
         raise BoundaryError("chat_model_type")
+    if chat["mode"] not in CHAT_MODES:
+        raise BoundaryError("chat_model_mode")
     ref = chat["ref"]
     if not isinstance(ref, str) or not ref or len(ref) > 512:
         raise BoundaryError("chat_model_config")
@@ -114,6 +118,8 @@ def _read_chat_config(request):
     if type(chat["max_tokens"]) is not int or chat["max_tokens"] < 0:
         raise BoundaryError("chat_model_config")
     _model_endpoint(chat, ("http", "https"))
+    # Cloud mode needs its key before any work: no placeholder ever stands in for a real endpoint's key.
+    chat_model_key(chat["mode"])
 
 
 def _read_vision_inputs(request):
@@ -600,15 +606,16 @@ def model_key():
     return _secret(MODEL_KEY_FILE, "model_key") or ""
 
 
-def chat_model_key():
-    """The chat model API key, from its own secret and only for the chat model. The stub takes no
-    key, but the fork's OpenAI-compatible client refuses an empty one, so with no mount the
-    placeholder stands in (a keyed cloud endpoint rejects it: the failure is closed). An
-    operator mounts /run/secrets/chat-model-api-key to use a keyed endpoint; a mounted empty
-    file is refused."""
-    key = _secret(CHAT_KEY_FILE, "chat_model_key")
-    if key is None:
+def chat_model_key(mode):
+    """The chat model API key, from its own secret and only for the chat model. Stub mode never reads
+    the secret (a mounted real key is never sent to the stub): the fork's OpenAI-compatible client
+    refuses an empty key, so the placeholder stands in. Cloud mode requires the secret, a non-empty
+    file, and refuses otherwise: the placeholder is never sent to a real endpoint."""
+    if mode == "stub":
         return CHAT_KEY_PLACEHOLDER
+    if mode != "cloud":
+        raise BoundaryError("chat_model_mode")
+    key = _secret(CHAT_KEY_FILE, "chat_model_key")
     if not key:
         raise BoundaryError("chat_model_key")
     return key
@@ -619,7 +626,7 @@ def chat_model_lookup(request):
     exactly the tenant's chat model, with the chat key injected; every other lookup denies."""
     scope = request["scope"]
     chat = request["chat_model_config"]
-    config = {key: value for key, value in chat.items() if key != "ref"}
+    config = {key: value for key, value in chat.items() if key not in ("ref", "mode")}
 
     def resolve(tenant_id, model_type, model_ref):
         if tenant_id != scope["tenant_id"]:
@@ -628,7 +635,7 @@ def chat_model_lookup(request):
             raise SideEffectDenied("chat_model_type")
         if model_ref != chat["ref"]:
             raise SideEffectDenied("chat_model_ref")
-        return dict(config, api_key=chat_model_key(), model_type=CHAT_MODEL_TYPE)
+        return dict(config, api_key=chat_model_key(chat["mode"]), model_type=CHAT_MODEL_TYPE)
 
     return resolve
 
@@ -672,7 +679,10 @@ class LLMCacheAdapters:
         parts = self._inputs(llmnm, txt, history, genconf)
         parts.append(v.encode("utf-8"))
         try:
-            self.gateway.llm_cache("PUT", parts)
+            answer = self.gateway.llm_cache("PUT", parts)
+            # Go answers {"stored": true} for a write it made; anything else is an uncached answer.
+            if not isinstance(answer, dict) or answer.get("stored") is not True:
+                raise GatewayError(0)
         except Exception as error:
             self._failed("set", error)
         return None

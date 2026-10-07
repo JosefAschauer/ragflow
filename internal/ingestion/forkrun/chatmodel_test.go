@@ -6,10 +6,13 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
 	"ragflow/internal/entity"
+
+	"gorm.io/gorm"
 )
 
 // chatCases is the fork-side oracle of the chat model resolution: each case's
@@ -41,15 +44,59 @@ func loadChatCases(t *testing.T) []chatCase {
 		t.Fatal(err)
 	}
 	var cases []chatCase
-	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < 40 {
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < 50 {
 		t.Fatalf("fixture: %d cases, %v", len(cases), err)
 	}
 	return cases
 }
 
+// caseInsensitiveProviders rebuilds tenant_model_provider with a case-insensitive
+// provider_name, as the production MySQL column compares (its default collation is
+// case-insensitive); SQLite compares bytes. A reference may then spell the provider
+// in another case than the stored row, as in the fork.
+func caseInsensitiveProviders(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	var ddl string
+	must(t, db.Raw("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tenant_model_provider'").Scan(&ddl).Error)
+	rebuilt := regexp.MustCompile("(`?provider_name`? +[a-z]+(\\([0-9]+\\))?)").ReplaceAllString(ddl, "$1 COLLATE NOCASE")
+	if rebuilt == ddl {
+		t.Fatalf("provider_name column not found in %s", ddl)
+	}
+	must(t, db.Exec("DROP TABLE tenant_model_provider").Error)
+	must(t, db.Exec(rebuilt).Error)
+}
+
+// catalogOf is the fixture's catalog in the shape of llm_factories.json, loaded
+// by the production parser, so the fixture's lookups go through FactoryCatalog.
+func catalogOf(t *testing.T, catalog map[string]map[string]int) *FactoryCatalog {
+	t.Helper()
+	type model struct {
+		Name      string `json:"llm_name"`
+		MaxTokens int    `json:"max_tokens"`
+	}
+	type factory struct {
+		Name string  `json:"name"`
+		LLM  []model `json:"llm"`
+	}
+	infos := []factory{{Name: "Placeholder"}}
+	for name, models := range catalog {
+		entry := factory{Name: name}
+		for modelName, tokens := range models {
+			entry.LLM = append(entry.LLM, model{modelName, tokens})
+		}
+		infos = append(infos, entry)
+	}
+	raw, err := json.Marshal(map[string]any{"factory_llm_infos": infos})
+	must(t, err)
+	parsed, err := parseFactoryCatalog(raw)
+	must(t, err)
+	return parsed
+}
+
 func seedChat(t *testing.T, c chatCase) *ChatModelResolver {
 	t.Helper()
 	db := modelDB(t)
+	caseInsensitiveProviders(t, db)
 	for i := range c.Rows.Providers {
 		must(t, db.Create(&c.Rows.Providers[i]).Error)
 	}
@@ -59,7 +106,7 @@ func seedChat(t *testing.T, c chatCase) *ChatModelResolver {
 	for i := range c.Rows.Models {
 		must(t, db.Create(&c.Rows.Models[i]).Error)
 	}
-	return &ChatModelResolver{DB: db, CatalogMaxTokens: func(provider, model string) int { return c.Catalog[provider][model] }}
+	return &ChatModelResolver{DB: db, CatalogMaxTokens: catalogOf(t, c.Catalog).MaxTokens}
 }
 
 func must(t *testing.T, err error) {
@@ -210,6 +257,149 @@ func TestChatModelResolverFallsBackToImageToText(t *testing.T) {
 		c := chatRows(base, func(c *chatCase) { c.Rows.Models[0].ModelType = bit })
 		if _, err := seedChat(t, c).ChatConfig(context.Background(), c.Tenant, c.Ref); err == nil {
 			t.Errorf("model type bit %d resolved as a chat model", bit)
+		}
+	}
+}
+
+// The catalog fallback is the fork's: the vendored llm_factories.json, looked up
+// by the provider as the reference spells it (case-sensitive), 8192 when the
+// model is not listed or lists no max_tokens, and a refusal for a listed 0.
+func TestChatModelResolverCatalogFollowsTheReferenceSpelling(t *testing.T) {
+	base := baseChatCase(t)
+	catalog := catalogOf(t, map[string]map[string]int{"OpenAI-API-Compatible": {"gpt-x": 32000}, "openai-api-compatible": {"gpt-x": 64000}})
+	cases := map[string]struct {
+		ref  string
+		want int
+	}{
+		"stored spelling":    {"gpt-x@default@OpenAI-API-Compatible", 32000},
+		"reference spelling": {"gpt-x@default@openai-api-compatible", 64000},
+		"unlisted spelling":  {"gpt-x@default@OPENAI-API-COMPATIBLE", 8192},
+	}
+	for name, c := range cases {
+		seeded := chatRows(base, func(cc *chatCase) { cc.Ref = c.ref })
+		resolver := seedChat(t, seeded)
+		resolver.CatalogMaxTokens = catalog.MaxTokens
+		got, err := resolver.ChatConfig(context.Background(), seeded.Tenant, seeded.Ref)
+		if err != nil || got.MaxTokens != c.want || got.LLMFactory != "OpenAI-API-Compatible" {
+			t.Errorf("%s: max_tokens %d factory %q (%v), want %d with the stored factory name", name, got.MaxTokens, got.LLMFactory, err, c.want)
+		}
+	}
+	zero := catalogOf(t, map[string]map[string]int{"OpenAI-API-Compatible": {"gpt-x": 0}})
+	resolver := seedChat(t, base)
+	resolver.CatalogMaxTokens = zero.MaxTokens
+	// The fork takes a listed 0 as is (_resolve_factory_max_tokens, no further default).
+	if got, err := resolver.ChatConfig(context.Background(), base.Tenant, base.Ref); err != nil || got.MaxTokens != 0 {
+		t.Fatalf("a catalog max_tokens of 0: %+v (%v), want 0 as the fork resolves it", got, err)
+	}
+	// A model with its own max_tokens never asks the catalog.
+	own := chatRows(base, func(c *chatCase) { c.Rows.Models[0].Extra = `{"max_tokens":777}` })
+	resolver = seedChat(t, own)
+	resolver.CatalogMaxTokens = func(string, string) int { t.Error("the catalog was consulted"); return 1 }
+	if got, err := resolver.ChatConfig(context.Background(), own.Tenant, own.Ref); err != nil || got.MaxTokens != 777 {
+		t.Fatalf("own max_tokens = %+v, %v", got, err)
+	}
+}
+
+// The catalog Go reads is the vendored file the fork loads, checked against the
+// sidecar manifest; a changed file, a missing entry or a malformed catalog is
+// refused.
+func TestFactoryCatalogIsTheVendoredFile(t *testing.T) {
+	const sidecarDir = "../../../vision_sidecar"
+	manifest, err := os.ReadFile(sidecarDir + "/manifest.json")
+	must(t, err)
+	catalog, err := LoadFactoryCatalog(sidecarDir, manifest)
+	must(t, err)
+	// Entries read from the vendored file by an independent decode.
+	var infos struct {
+		Factories []struct {
+			Name string `json:"name"`
+			LLM  []struct {
+				Name      string `json:"llm_name"`
+				MaxTokens *int   `json:"max_tokens"`
+			} `json:"llm"`
+		} `json:"factory_llm_infos"`
+	}
+	raw, err := os.ReadFile(sidecarDir + "/vendor/conf/llm_factories.json")
+	must(t, err)
+	must(t, json.Unmarshal(raw, &infos))
+	checked, unlisted := 0, 0
+	for _, factory := range infos.Factories {
+		for _, model := range factory.LLM {
+			want := 8192
+			if model.MaxTokens != nil {
+				want = *model.MaxTokens
+			}
+			if got := catalog.MaxTokens(factory.Name, model.Name); got != want {
+				t.Errorf("%s/%s = %d, want %d", factory.Name, model.Name, got, want)
+			}
+			checked++
+			if model.MaxTokens == nil {
+				unlisted++
+			}
+		}
+	}
+	if checked < 100 || unlisted == 0 {
+		t.Fatalf("checked %d entries, %d without max_tokens", checked, unlisted)
+	}
+	if catalog.MaxTokens("NoSuchFactory", "m") != 8192 || catalog.MaxTokens(infos.Factories[0].Name, "no-such-model") != 8192 {
+		t.Fatal("unlisted models must read 8192")
+	}
+	// Provenance: a catalog that differs from the manifest's record is refused.
+	dir := t.TempDir()
+	must(t, os.MkdirAll(dir+"/vendor/conf", 0o755))
+	must(t, os.WriteFile(dir+"/vendor/conf/llm_factories.json", append(raw, ' '), 0o644))
+	if _, err := LoadFactoryCatalog(dir, manifest); err == nil || !strings.Contains(err.Error(), "differs from the sidecar manifest") {
+		t.Fatalf("changed catalog: err = %v", err)
+	}
+	must(t, os.WriteFile(dir+"/vendor/conf/llm_factories.json", raw, 0o644))
+	if _, err := LoadFactoryCatalog(dir, manifest); err != nil {
+		t.Fatalf("the same bytes elsewhere: %v", err)
+	}
+	// Each recorded value is checked on its own: the right bytes with a wrong size, and the right size with a wrong digest.
+	var recorded struct {
+		Files map[string]map[string]any `json:"files"`
+	}
+	must(t, json.Unmarshal(manifest, &recorded))
+	entry := recorded.Files[factoryCatalogManifestKey]
+	for field, wrong := range map[string]any{"bytes": entry["bytes"].(float64) + 1, "sha256": strings.Repeat("0", 64)} {
+		changed := map[string]any{}
+		for k, v := range entry {
+			changed[k] = v
+		}
+		changed[field] = wrong
+		doctored, err := json.Marshal(map[string]any{"files": map[string]any{factoryCatalogManifestKey: changed}})
+		must(t, err)
+		if _, err := LoadFactoryCatalog(dir, doctored); err == nil {
+			t.Errorf("a manifest with a wrong %s was accepted", field)
+		}
+	}
+	if _, err := LoadFactoryCatalog(dir, []byte(`{"files":{}}`)); err == nil {
+		t.Fatal("a manifest without the catalog entry was accepted")
+	}
+	if _, err := LoadFactoryCatalog(t.TempDir(), manifest); err == nil {
+		t.Fatal("a missing catalog file was accepted")
+	}
+	if _, err := LoadFactoryCatalog(dir, []byte(`not json`)); err == nil {
+		t.Fatal("a malformed manifest was accepted")
+	}
+}
+
+// First match wins, as in the fork's loop, with its default when that entry
+// lists no max_tokens; a malformed max_tokens is refused at load.
+func TestFactoryCatalogParse(t *testing.T) {
+	catalog, err := parseFactoryCatalog([]byte(`{"factory_llm_infos":[
+		{"name":"F","llm":[{"llm_name":"a","max_tokens":10},{"llm_name":"a","max_tokens":20},{"llm_name":"b"},{"llm_name":"b","max_tokens":30}]},
+		{"name":"F","llm":[{"llm_name":"a","max_tokens":40},{"llm_name":"c","max_tokens":50}]}]}`))
+	must(t, err)
+	for model, want := range map[string]int{"a": 10, "b": 8192, "c": 50, "d": 8192} {
+		if got := catalog.MaxTokens("F", model); got != want {
+			t.Errorf("F/%s = %d, want %d", model, got, want)
+		}
+	}
+	for _, bad := range []string{`{"factory_llm_infos":[]}`, `[]`, `{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":"7"}]}]}`,
+		`{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":1.5}]}]}`, `{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":-1}]}]}`} {
+		if _, err := parseFactoryCatalog([]byte(bad)); err == nil {
+			t.Errorf("%s: admitted", bad)
 		}
 	}
 }

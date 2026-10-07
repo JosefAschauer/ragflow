@@ -3,6 +3,7 @@ package forkrun
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -494,5 +495,68 @@ func TestIndexServesSettingsBackendFailuresAsFailures(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestForkIndexCacheHelperProcess is a fake index-mode sidecar with a chat model:
+// it asks the cache route for a model that is not the attempt's, then reports
+// one cache error like the real adapters do.
+func TestForkIndexCacheHelperProcess(t *testing.T) {
+	if os.Getenv("FORKRUN_INDEX_CACHE_HELPER") != "1" {
+		return
+	}
+	var request visioncanonical.IndexRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
+		os.Exit(3)
+	}
+	var body bytes.Buffer
+	for _, part := range []string{"another-model", "s", "u", "{}"} {
+		var size [4]byte
+		binary.BigEndian.PutUint32(size[:], uint32(len(part)))
+		body.Write(size[:])
+		body.WriteString(part)
+	}
+	req, _ := http.NewRequest(http.MethodGet, request.GatewayURL+"/llm_cache", &body)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		os.Exit(4)
+	}
+	fmt.Println(`{"schema":"fork-index.v1","request_id":"r1","scope":{"tenant_id":"t1","kb_id":"kb1","doc_id":"doc1","generation":"g1"},` +
+		`"profile":"p","token_count":4,"vector_size":2048,"chunk_count":1,"embedding_events":[{"texts":1,"outcome":"ok"}],` +
+		`"accounting":{"token_count":4,"chunk_count":1,"duration":0},"cache_errors":1}`)
+	os.Exit(0)
+}
+
+// The gateway's cache refusals come back with the range's result, counted by
+// reason, and the sidecar's reply is otherwise untouched.
+func TestIndexReturnsTheGatewayCacheRefusals(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(&recordingQdrant{upserted: make(chan struct{})})
+	t.Cleanup(upstream.Close)
+	sidecar := &ProcessSidecar{
+		Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexCacheHelperProcess$"},
+			Env: []string{"FORKRUN_INDEX_CACHE_HELPER=1"}},
+		Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(), State: noState{}, Tasks: noTasks{},
+		RemoveObj:      func(context.Context, string, string) error { return nil },
+		CollectionLock: func(string) Lock { return &flakyLock{} },
+		LockTTL:        time.Second, LockRenewEvery: 100 * time.Millisecond, StopTimeout: 5 * time.Second,
+	}
+	cache := newMemLLMCache()
+	row, _ := json.Marshal(map[string]any{"id": "89ec5e71634ee480"})
+	scope := visioncanonical.Scope{TenantID: "t1", KBID: "kb1", DocID: "doc1", Generation: "g1"}
+	chat := &visioncanonical.ChatModelConfig{Ref: "chat-model@default@F", LLMFactory: "F", LLMName: "chat-model", ModelType: "chat",
+		APIBase: "http://chat-stub:8080", MaxTokens: 8192, Mode: "stub"}
+	result, err := sidecar.Index(context.Background(), visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1",
+		Scope: scope, Profile: "p", Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1", ChatModelConfig: chat},
+		IndexAttempt{Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true, Chunks: []json.RawMessage{bytes.Clone(row)},
+			Chat: &ChatAttempt{Model: forkindex.ChatModel{Name: "chat-model", Mode: "stub", InputLimit: maxIndexRequest}, Get: cache.Get, Set: cache.Set}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.CacheErrors == nil || *result.CacheErrors != 1 || !reflect.DeepEqual(result.CacheRefusals, map[string]int{forkindex.CacheModel: 1}) {
+		t.Fatalf("cache errors %v, refusals %v; want the sidecar's count and the gateway's wrong-model refusal", result.CacheErrors, result.CacheRefusals)
 	}
 }

@@ -43,8 +43,9 @@ const defaultVisionMaxTokens = 8192
 // and produces the credential-free config the sidecar takes.
 type VisionModelResolver struct {
 	DB *gorm.DB
-	// CatalogMaxTokens returns the factory catalog's max_tokens for a model, or
-	// 0 when it lists none.
+	// CatalogMaxTokens is the fork's _resolve_factory_max_tokens(model) of the
+	// provider named as the reference spells it: the catalog's max_tokens, else
+	// 8192. A nil function means 8192.
 	CatalogMaxTokens func(provider, model string) int
 }
 
@@ -93,11 +94,14 @@ func (v VisionModelResolver) VisionConfig(ctx context.Context, tenantID, ref str
 		return none, fmt.Errorf("vision model %q: instance base_url %q is not an http endpoint", ref, apiBase)
 	}
 	maxTokens := positiveInt(modelExtra["max_tokens"])
-	if maxTokens == 0 && v.CatalogMaxTokens != nil {
-		maxTokens = v.CatalogMaxTokens(provider.ProviderName, model.ModelName)
-	}
-	if maxTokens == 0 {
+	if maxTokens == 0 && v.CatalogMaxTokens == nil {
 		maxTokens = defaultVisionMaxTokens
+	} else if maxTokens == 0 {
+		// By the reference's spelling of the provider, as the fork looks it up; the
+		// catalog's value as is (a listed 0 stays 0, as in the fork).
+		if maxTokens = v.CatalogMaxTokens(providerName, model.ModelName); maxTokens < 0 {
+			return none, fmt.Errorf("vision model %q: %w", ref, ErrCatalogMaxTokens)
+		}
 	}
 	runtimeName := runtimeModelName(model.ModelName, modelExtra, instanceExtra)
 	profile, err := modelProfile(modelExtra, instanceExtra)

@@ -187,9 +187,13 @@ type Gateway struct {
 	checkpointSet bool
 	checkpointWas *string
 	// cacheNamespace prefixes the attempt's cache keys; cacheMisses are the keys
-	// that missed on a GET of this attempt (guarded by mu).
+	// that missed on a GET of this attempt; cacheRefusals counts the cache
+	// route's failures by reason, apart from firstRefusal (all guarded by mu).
 	cacheNamespace string
 	cacheMisses    map[string]struct{}
+	cacheRefusals  map[string]int
+	// cacheValueLimit is the largest answer the cache route stores.
+	cacheValueLimit int
 }
 
 // New builds a gateway. canceled reports a cancelled or superseded attempt;
@@ -212,7 +216,7 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	g := &Gateway{attempt: attempt, qdrantURL: base, client: client, state: state, tasks: tasks, remove: remove,
 		canceled: canceled, chunks: map[string]Chunk{}, pointIDs: map[string]string{}, objects: map[[2]string]struct{}{},
 		objectKeys: map[[2]string]struct{}{}, stateName: StatePrefix + attempt.Collection, written: map[journalKey]struct{}{},
-		putJournal: map[[2]string]struct{}{}, putStored: map[[2]string]struct{}{}, cacheMisses: map[string]struct{}{}}
+		putJournal: map[[2]string]struct{}{}, putStored: map[[2]string]struct{}{}, cacheMisses: map[string]struct{}{}, cacheRefusals: map[string]int{}, cacheValueLimit: maxRequestBytes}
 	for _, chunk := range attempt.Chunks {
 		storage, err := qdrant.StorageID(chunk.ID)
 		if err != nil {
@@ -229,7 +233,7 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	}
 	if attempt.Chat != nil {
 		namespace, ok := llmCacheNamespace(attempt.Chat.Mode)
-		if !ok || attempt.Chat.Name == "" || attempt.Chat.MaxTokens < 0 {
+		if !ok || attempt.Chat.Name == "" || attempt.Chat.InputLimit <= 0 {
 			return nil, errors.New("forkindex: invalid chat model")
 		}
 		g.cacheNamespace = namespace

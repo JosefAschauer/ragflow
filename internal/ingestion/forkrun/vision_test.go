@@ -326,6 +326,29 @@ func TestVisionModelResolverDefaults(t *testing.T) {
 	}
 }
 
+// The vision resolver shares the fork's catalog rule: the factory is looked up by
+// the provider as the reference spells it (not the stored name), and a listed 0
+// is refused.
+func TestVisionModelResolverCatalogFollowsTheReferenceSpelling(t *testing.T) {
+	db := modelDB(t)
+	caseInsensitiveProviders(t, db)
+	seedVisionModel(t, db, modelRows{})
+	var asked []string
+	resolver := VisionModelResolver{DB: db, CatalogMaxTokens: func(provider, model string) int {
+		asked = append(asked, provider+"/"+model)
+		return 32768
+	}}
+	ref := "jina-embeddings-v4@default@huggingface"
+	got, err := resolver.VisionConfig(context.Background(), "t1", ref)
+	if err != nil || got.MaxTokens != 32768 || got.LLMFactory != "HuggingFace" || !reflect.DeepEqual(asked, []string{"huggingface/jina-embeddings-v4"}) {
+		t.Fatalf("config %+v (%v), catalog asked %v; want the reference's spelling asked and the stored name reported", got, err, asked)
+	}
+	resolver.CatalogMaxTokens = func(string, string) int { return 0 }
+	if got, err := resolver.VisionConfig(context.Background(), "t1", ref); err != nil || got.MaxTokens != 0 {
+		t.Fatalf("a catalog max_tokens of 0: %+v (%v), want 0 as the fork resolves it", got, err)
+	}
+}
+
 func TestVisionModelResolverProfilePrecedence(t *testing.T) {
 	db := modelDB(t)
 	seedVisionModel(t, db, modelRows{instanceExtra: `{"base_url":"http://egress:8080","profile":"inst"}`, modelExtra: `{"profile":null}`})

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // IndexSchema selects the sidecar's index mode: the fork's embed, create_idx
@@ -60,7 +61,19 @@ type ChatModelConfig struct {
 	Profile          *string `json:"profile,omitempty"`
 	RuntimeModelName *string `json:"runtime_model_name,omitempty"`
 	IsTools          *bool   `json:"is_tools,omitempty"`
+	// Mode is the lab's chat mode: ChatModeStub or ChatModeCloud. The sidecar
+	// never reads the chat key in stub mode and requires it in cloud mode.
+	Mode string `json:"mode"`
 }
+
+// The lab's chat modes (fork_sidecar.chat_model).
+const (
+	ChatModeStub  = "stub"
+	ChatModeCloud = "cloud"
+)
+
+// maxChatOptionalRunes is the sidecar's bound on profile and runtime_model_name.
+const maxChatOptionalRunes = 512
 
 // IndexRequest is one range's index-mode request. Chunks are the range's
 // Go-validated canonical rows, unchanged. Source, ObjectKeys and
@@ -129,6 +142,10 @@ type IndexResult struct {
 	// swallowed (the fork's Redis wrapper swallows them too). It is present
 	// exactly for a request with a chat model; acceptance runs require 0.
 	CacheErrors *int64 `json:"cache_errors,omitempty"`
+	// CacheRefusals counts the gateway's LLM cache failures of the attempt by
+	// reason. The caller of the sidecar fills it from the gateway; it is not part
+	// of the sidecar's output.
+	CacheRefusals map[string]int `json:"-"`
 }
 
 // CallIndex runs index mode for one range. Its Qdrant writes happen through
@@ -193,18 +210,22 @@ func validVisionFields(r IndexRequest, l Limits) bool {
 }
 
 // validChatField admits no chat model or one without a credential, an id or a
-// key payload (the struct has no field for them), of model type chat, a
-// non-empty llm_id reference and a name the LLM cache key can bind.
+// key payload (the struct has no field for them), of model type chat and a known
+// mode, with the sidecar's own string rules: ref a non-empty string of at most
+// 512 characters; factory and model name non-empty strings of any content (a
+// name with surrounding spaces is a fork-valid name); profile and runtime name
+// any string of at most 512 characters, the empty string included.
 func validChatField(m *ChatModelConfig, l Limits) bool {
 	if m == nil {
 		return true
 	}
-	if m.ModelType != ChatModelType || !identifier(m.Ref, l) || !identifier(m.LLMFactory, l) || !identifier(m.LLMName, l) ||
-		!identifier(m.APIBase, l) || m.MaxTokens < 0 {
+	if m.ModelType != ChatModelType || (m.Mode != ChatModeStub && m.Mode != ChatModeCloud) ||
+		m.Ref == "" || utf8.RuneCountInString(m.Ref) > maxChatOptionalRunes ||
+		m.LLMFactory == "" || m.LLMName == "" || !identifier(m.APIBase, l) || m.MaxTokens < 0 {
 		return false
 	}
 	for _, optional := range []*string{m.Profile, m.RuntimeModelName} {
-		if optional != nil && !identifier(*optional, l) {
+		if optional != nil && utf8.RuneCountInString(*optional) > maxChatOptionalRunes {
 			return false
 		}
 	}

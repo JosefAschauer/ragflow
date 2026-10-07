@@ -39,6 +39,9 @@ var (
 	// ErrChatForeignProvider is a tenant_model whose provider belongs to another
 	// tenant (the fork also admits joined tenants; the lab does not).
 	ErrChatForeignProvider = errors.New("fork profile: chat model provider belongs to another tenant")
+	// ErrCatalogMaxTokens is a negative factory catalog max_tokens,
+	// which the fork would take literally as the model's limit (chat and vision).
+	ErrCatalogMaxTokens = errors.New("fork profile: the factory catalog lists max_tokens 0 for the model")
 )
 
 // ChatModelResolver resolves the tenant's llm_id the way the fork's
@@ -49,8 +52,9 @@ var (
 // chat key is a separate secret the sidecar reads.
 type ChatModelResolver struct {
 	DB *gorm.DB
-	// CatalogMaxTokens returns the factory catalog's max_tokens for a model, or
-	// 0 when it lists none.
+	// CatalogMaxTokens is the fork's _resolve_factory_max_tokens(model) of the
+	// provider named as the reference spells it: the catalog's max_tokens, else
+	// 8192. A nil function means 8192.
 	CatalogMaxTokens func(provider, model string) int
 }
 
@@ -178,11 +182,15 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 	if err != nil {
 		return none, fmt.Errorf("chat model %q: %w", ref, err)
 	}
-	if maxTokens == 0 && c.CatalogMaxTokens != nil {
-		maxTokens = c.CatalogMaxTokens(provider.ProviderName, model.ModelName)
-	}
 	if maxTokens == 0 {
-		maxTokens = defaultChatMaxTokens
+		if c.CatalogMaxTokens != nil {
+			// The fork looks the factory up by the reference's spelling of the provider,
+			// not by the stored name, and takes the catalog's value as is (a listed 0
+			// stays 0: the fork applies no further default).
+			maxTokens = c.CatalogMaxTokens(providerName, model.ModelName)
+		} else {
+			maxTokens = defaultChatMaxTokens
+		}
 	}
 	tools, err := chatIsTools(modelExtra, instanceExtra, decodedTools)
 	if err != nil {
@@ -308,12 +316,13 @@ func ChatEndpoint(config visioncanonical.ChatModelConfig, mode, stubURL string) 
 		if err != nil || parsed.Scheme != "http" || parsed.Hostname() == "" {
 			return config, fmt.Errorf("fork profile: fork_sidecar.chat_stub_url %q is not an http URL", stubURL)
 		}
-		config.APIBase = stubURL
+		config.APIBase, config.Mode = stubURL, visioncanonical.ChatModeStub
 	case "cloud":
 		parsed, err := url.Parse(config.APIBase)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
 			return config, fmt.Errorf("fork profile: chat model %q base_url %q is not an http(s) endpoint", config.Ref, config.APIBase)
 		}
+		config.Mode = visioncanonical.ChatModeCloud
 	default:
 		return config, fmt.Errorf("fork profile: fork_sidecar.chat_model %q is neither stub nor cloud", mode)
 	}
