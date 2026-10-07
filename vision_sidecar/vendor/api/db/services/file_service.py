@@ -767,9 +767,11 @@ class FileService(CommonService):
 
                 b, n = File2DocumentService.get_storage_address(doc_id=doc_id)
 
-                TaskService.filter_delete([Task.doc_id == doc_id])
+                # Task rows are the drain barrier: remove_document cancels the
+                # workers they name, waits while any is unsettled, and drops the
+                # rows itself after every store purge succeeded (invariant 170).
                 if not DocumentService.remove_document(doc, tenant_id):
-                    raise RuntimeError("Database error (Document removal)!")
+                    raise RuntimeError(f"Document {doc_id} was not removed: ingestion is still settling or cleanup failed; retry shortly.")
 
                 f2d = File2DocumentService.get_by_document_id(doc_id)
                 deleted_file_count = 0

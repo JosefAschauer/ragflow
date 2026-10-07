@@ -1,6 +1,6 @@
 """Plan mode (fork-plan.v1): the fork's own parse-task split and an admission verdict.
 
-Runs the vendored fork's queue_tasks (api/db/services/task_service.py:578-732)
+Runs the vendored fork's queue_tasks (api/db/services/task_service.py:585-766)
 unchanged. Its side effects are replaced by recording adapters bound on the
 task_service module's globals; every other call stays denied. The task rows
 queue_tasks inserts are the plan. Nothing here contacts a database, Redis,
@@ -27,6 +27,10 @@ CHUNKING_FIELDS = ("id", "kb_id", "parser_id", "parser_config", "size", "content
 SOURCE_BUCKET = "plan-source"
 # DocumentService.run queues every parse at priority 0 (document_service.py:1998).
 PRIORITY = 0
+# The progress_msg queue_tasks gives a document with no parse task, after its
+# HH:MM:SS prefix (task_service.py:728-734, invariant 170).
+NOTHING_TO_PARSE = "Nothing to parse: the document has no readable pages or rows in the configured range."
+_NOTHING_TO_PARSE_MSG = re.compile(r"\d{2}:\d{2}:\d{2} " + re.escape(NOTHING_TO_PARSE))
 MAX_RANGES = 100000
 # The settings Go records per dataset (the gateway's visionSettingKeys).
 VISION_SETTING_KEYS = ("vision_quantization", "vision_sparse_mode", "vision_sparse_model_id", "vision_retrieval_id")
@@ -107,7 +111,7 @@ class SourceStorage(Closed):
 
 class DeniedDocStore(Closed):
     """settings.docStoreConn: queue_tasks deletes previous chunk ids only when
-    prev_tasks is non-empty (task_service.py:705-710), which get_tasks never returns."""
+    prev_tasks is non-empty (task_service.py:712-718), which get_tasks never returns."""
 
     def delete(self, *args, **kwargs):
         raise SideEffectDenied("chunk_delete_denied")
@@ -126,6 +130,7 @@ class PlanRecorder:
         self.aborted_key = ts._doc_chunking_aborted_key(self.doc_id)
         self.inserts = []
         self.doc_updates = []
+        self.count_resets = []
         self.begun = 0
         self.redis = []
         self.messages = []
@@ -135,11 +140,15 @@ class PlanRecorder:
         if doc_id != self.doc_id:
             raise SideEffectDenied("document_scope")
 
-    # DocumentService (task_service.py:666, 711, 714)
+    # DocumentService (task_service.py:673, 722, 728, 739)
     def get_chunking_config(self, doc_id):
         self._doc(doc_id)
         # queue_tasks deletes raptor/graphrag from parser_config while hashing.
         return copy.deepcopy(self.request["chunking_config"])
+
+    def reset_chunk_counts(self, doc_id, chunk_num, token_num):
+        self._doc(doc_id)
+        self.count_resets.append((chunk_num, token_num))
 
     def update_by_id(self, doc_id, data):
         self._doc(doc_id)
@@ -150,7 +159,7 @@ class PlanRecorder:
         self._doc(doc_id)
         self.begun += 1
 
-    # TaskService (task_service.py:682)
+    # TaskService (task_service.py:689)
     def get_tasks(self, doc_id):
         self._doc(doc_id)
         # Reuse is unreachable under the upstream lifecycle: a rerun deletes the
@@ -160,13 +169,13 @@ class PlanRecorder:
         # Those calls stay denied.
         return None
 
-    # KnowledgebaseService (task_service.py:695, reuse vision gate)
+    # KnowledgebaseService (task_service.py:701, reuse vision gate)
     def get_kb(self, kb_id):
         if kb_id != self.kb_id:
             raise SideEffectDenied("kb_scope")
         return True, SimpleNamespace(id=kb_id, parser_config=copy.deepcopy(self.request["kb_parser_config"]))
 
-    # bulk_insert_into_db (task_service.py:713)
+    # bulk_insert_into_db (task_service.py:738)
     def bulk_insert(self, model, data_source, replace_on_conflict=False):
         if model is not self.fork["task_service"].Task:
             raise SideEffectDenied("insert_model")
@@ -175,14 +184,14 @@ class PlanRecorder:
             raise SideEffectDenied("document_scope")
         self.inserts.append(rows)
 
-    # get_composite_model_name_by_id (task_service.py:624-632)
+    # get_composite_model_name_by_id (task_service.py:635)
     def composite_name(self, model_id):
         try:
             return self.request["composite_models"][model_id]
         except KeyError:
             raise LookupError(model_id) from None
 
-    # REDIS_CONN: seed/abort counters (task_service.py:77-112) and queue_product (:729)
+    # REDIS_CONN: seed/abort counters (task_service.py:77-112) and queue_product (:755)
     def redis_delete(self, key):
         if key not in (self.pending_key, self.aborted_key):
             raise SideEffectDenied("redis_key")
@@ -209,6 +218,7 @@ class PlanRecorder:
 
         class Documents(Closed):
             get_chunking_config = staticmethod(self.get_chunking_config)
+            reset_chunk_counts = staticmethod(self.reset_chunk_counts)
             update_by_id = staticmethod(self.update_by_id)
             begin2parse = staticmethod(self.begin2parse)
 
@@ -231,8 +241,26 @@ class PlanRecorder:
         ts.get_composite_model_name_by_id = self.composite_name
 
     def ranges(self):
-        """The inserted task rows in queue_tasks order, checked against what it queued."""
-        if len(self.inserts) != 1 or self.doc_updates != [{"chunk_num": 0}] or self.begun != 1:
+        """The inserted task rows in queue_tasks order, checked against what it queued.
+
+        queue_tasks first resets the document's counts to what the reused tasks hold; reuse
+        is unreachable here, so exactly (0, 0). A document with no parse task is then failed
+        with the fork's message and nothing else happens: no rows, no begin2parse, no seed,
+        no message. That is a valid empty plan (the caller fails the run), and anything
+        short of that exact record fails closed."""
+        if self.count_resets != [(0, 0)]:
+            raise BoundaryError("plan_record")
+        if not self.inserts:
+            fail = self.doc_updates[0] if len(self.doc_updates) == 1 else None
+            if (self.begun or self.redis or self.messages or fail is None
+                    or set(fail) != {"run", "progress", "progress_msg"}
+                    or fail["run"] != self.fork["task_service"].TaskStatus.FAIL.value
+                    or type(fail["progress"]) is not int or fail["progress"] != -1
+                    or not isinstance(fail["progress_msg"], str)
+                    or not _NOTHING_TO_PARSE_MSG.fullmatch(fail["progress_msg"])):
+                raise BoundaryError("plan_record")
+            return []
+        if len(self.inserts) != 1 or self.doc_updates or self.begun != 1:
             raise BoundaryError("plan_record")
         rows = self.inserts[0]
         if len(rows) > MAX_RANGES:
@@ -240,8 +268,7 @@ class PlanRecorder:
         # No reuse: every row is unfinished, seeded and queued once, in order.
         if [m["id"] for _, m in self.messages] != [r["id"] for r in rows]:
             raise BoundaryError("plan_record")
-        seeded = [("delete", self.aborted_key), ("set", self.pending_key, str(len(rows)))] if rows else []
-        if self.redis != seeded:
+        if not rows or self.redis != [("delete", self.aborted_key), ("set", self.pending_key, str(len(rows)))]:
             raise BoundaryError("plan_record")
         ranges = []
         for row in rows:
@@ -253,7 +280,7 @@ class PlanRecorder:
         return ranges
 
     def queue_suffix(self):
-        # task_service.py:664, the same expression; reported even when nothing
+        # task_service.py:671, the same expression; reported even when nothing
         # was queued. Queued messages must agree with it.
         suffix = "common" if self.request["doc"]["parser_id"] != "resume" else "resume"
         expected = self.fork["settings"].get_svr_queue_name(PRIORITY, suffix)
@@ -343,7 +370,7 @@ def admission(request, fork):
     vision_refused, vision_settings = vision_admission(request, fork, pdf)
     refused.extend(vision_refused)
 
-    # task_service.py:635 (one task for the whole document) and task_handler.py:1001 (TOC build).
+    # task_service.py:642 (one task for the whole document) and task_handler.py:1001 (TOC build).
     if pc.get("toc_extraction", False):
         refused.append("toc")
 

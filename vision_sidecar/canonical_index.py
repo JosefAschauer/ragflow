@@ -15,7 +15,7 @@ import re
 import sys
 import threading
 from types import SimpleNamespace
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from canonical import (BoundaryError, MAX_CHUNKS, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, MAX_SOURCE,
                        SideEffectDenied, _constant, _pairs, fields, finite_tree, identifier, read_source)
@@ -42,6 +42,10 @@ VISION_MODEL_REFUSED = (("api_key", "vision_model_credential"), ("api_key_payloa
 # The only learned-sparse model whose weights the lab provisions.
 SPLADE_MODEL = "naver/splade-v3-distilbert"
 OBJECT_KEY = re.compile(r"[A-Za-z0-9_.:-]{1,255}")
+# The phases DocumentService.credit_task_chunks is called with on the path index mode runs:
+# insert_toc_chunk credits "toc". "chunking" is accounted by Go from the result (absolute
+# counts) and "raptor" is not an index-mode stage, so any other phase is refused.
+CREDIT_PHASES = ("toc",)
 
 
 def _model_endpoint(config):
@@ -185,6 +189,13 @@ class Gateway:
     def set_chunk_ids(self, task_id, chunk_ids):
         self._call("PUT", "/task/chunk_ids", {"task_id": task_id, "chunk_ids": chunk_ids})
 
+    def chunk_ids(self, task_id):
+        """The chunk_ids the attempt's task has recorded: a string, or None for SQL NULL."""
+        value = self._call("GET", "/task/chunk_ids?task_id=" + quote(task_id, safe=""))["chunk_ids"]
+        if value is not None and not isinstance(value, str):
+            raise SideEffectDenied("gateway_refused")
+        return value
+
     def document_status(self):
         """The document's live status, read by Go when the fork's insert asks."""
         status = self._call("GET", "/document/status").get("status")
@@ -208,6 +219,42 @@ class Gateway:
                                     content=data, headers={"Content-Type": "image/jpeg"})
         if response.status_code // 100 != 2:
             raise SideEffectDenied("gateway_refused")
+
+
+class CreditLedger:
+    """DocumentService.credit_task_chunks (document_service.py:1230-1253) for one attempt.
+
+    The fork keeps each phase's credited [chunks, tokens] on the task row and returns the
+    difference to the stored total, so a repeated credit of the same work counts once. Here
+    the totals live for the attempt only: Go applies absolute counts per run and purges
+    and rebuilds on a rerun, so there is no persistent credit. The final totals are
+    reported in the index result."""
+
+    def __init__(self, request):
+        self.task_id = request["task"]["id"]
+        self.doc_id = request["scope"]["doc_id"]
+        self.kb_id = request["scope"]["kb_id"]
+        self.totals = {}
+
+    def credit(self, task_id, doc_id, kb_id, phase, chunk_num, token_num, duration=0):
+        if task_id != self.task_id:
+            raise SideEffectDenied("task_scope")
+        if doc_id != self.doc_id or kb_id != self.kb_id:
+            raise SideEffectDenied("document_scope")
+        if phase not in CREDIT_PHASES:
+            raise SideEffectDenied("credit_phase")
+        for value in (chunk_num, token_num):
+            if type(value) is not int or value < 0:
+                raise SideEffectDenied("credit_value")
+        if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not 0 <= duration < math.inf:
+            raise SideEffectDenied("credit_value")
+        old_chunks, old_tokens = self.totals.get(phase, (0, 0))
+        self.totals[phase] = (chunk_num, token_num)
+        return chunk_num - old_chunks, token_num - old_tokens
+
+    def report(self):
+        """The result's credit field: the final totals per phase."""
+        return {phase: {"chunk_num": chunks, "token_num": tokens} for phase, (chunks, tokens) in self.totals.items()}
 
 
 class EmbeddingEvents:
@@ -414,8 +461,18 @@ def install_adapters(request, gateway):
             raise SideEffectDenied("task_scope")
         gateway.set_chunk_ids(task_id, chunk_ids)
 
+    def task_get_by_id(task_id):
+        # The append path (ChunkService._recorded_task_chunk_ids) reads the ids the task has
+        # recorded; Go answers with its checkpoint for this attempt's task only.
+        if task_id != request["task"]["id"]:
+            raise SideEffectDenied("task_scope")
+        return True, SimpleNamespace(id=task_id, chunk_ids=gateway.chunk_ids(task_id))
+
+    credits = CreditLedger(request)
     DocumentService.get_by_id = staticmethod(get_by_id)
+    TaskService.get_by_id = staticmethod(task_get_by_id)
     TaskService.update_chunk_ids = staticmethod(update_chunk_ids)
+    DocumentService.credit_task_chunks = staticmethod(credits.credit)
     # Model construction: the @DB.connection_context() wrapper and the Langfuse
     # lookup are side effects; the constructor body runs unchanged.
     TenantLLMService.model_instance = classmethod(TenantLLMService.__dict__["model_instance"].__func__.__wrapped__)
@@ -424,6 +481,7 @@ def install_adapters(request, gateway):
     settings.STORAGE_IMPL = Storage(gateway, request)
     settings.EMBEDDING_BATCH_SIZE = request["embedding_batch_size"]
     settings.DOC_BULK_SIZE = request["doc_bulk_size"]
+    return credits
 
 
 def qdrant_connection(gateway_url):
@@ -467,7 +525,7 @@ async def index(request, binary=None):
     # Refusals that need the fork's own config resolution come before any work.
     vision = vision_decision(request, executor, vision_rag)
     gateway = Gateway(request["gateway_url"])
-    install_adapters(request, gateway)
+    credits = install_adapters(request, gateway)
     task_context = modules["task_context"]
     recorder = ProgressRecorder()
     with build_recording_context():
@@ -517,8 +575,11 @@ async def index(request, binary=None):
                     ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
                     raise
             recorder.check()
-        return {"token_count": token_count, "vector_size": vector_size,
-                "chunk_count": len({c["id"] for c in chunks}), "embedding_events": events.events}
+        outcome = {"token_count": token_count, "vector_size": vector_size,
+                   "chunk_count": len({c["id"] for c in chunks}), "embedding_events": events.events}
+        if credits.totals:
+            outcome["credit"] = credits.report()
+        return outcome
 
 
 def serialize_index_result(request, outcome, executed):
@@ -532,6 +593,11 @@ def serialize_index_result(request, outcome, executed):
     for key in ("token_count", "vector_size", "chunk_count"):
         if type(result[key]) is not int or result[key] < 0 or not math.isfinite(result[key]):
             raise BoundaryError(key)
+    credit = result.get("credit")
+    if credit is not None and (not credit or not isinstance(credit, dict) or set(credit) - set(CREDIT_PHASES) or any(
+            not isinstance(v, dict) or set(v) != {"chunk_num", "token_num"}
+            or any(type(n) is not int or n < 0 for n in v.values()) for v in credit.values())):
+        raise BoundaryError("credit")
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     if len(encoded) > MAX_OUTPUT:
         raise BoundaryError("output_limit")

@@ -2374,7 +2374,7 @@ async def run_dataflow(task: dict):
     time_cost = timer() - start_ts
     task_time_cost = timer() - task_start_ts
     try:
-        ret = DocumentService.increment_chunk_num(doc_id, task_dataset_id, embedding_token_consumption, len(chunks), task_time_cost)
+        ret = DocumentService.credit_task_chunks(task_id, doc_id, task_dataset_id, "chunking", len(chunks), embedding_token_consumption, task_time_cost)
     except Exception:
         logging.exception("increment_chunk_num failed for doc %s", doc_id)
         ret = None
@@ -2732,7 +2732,7 @@ async def delete_image(kb_id, chunk_id):
 
 
 @timed_with_recording
-async def insert_chunks(task_id, task_tenant_id, task_dataset_id, chunks, progress_callback):
+async def insert_chunks(task_id, task_tenant_id, task_dataset_id, chunks, progress_callback, append_task_chunk_ids=False):
     """
     Insert chunks into document store (Elasticsearch OR Infinity).
 
@@ -2742,10 +2742,16 @@ async def insert_chunks(task_id, task_tenant_id, task_dataset_id, chunks, progre
         task_dataset_id: Dataset/knowledge base ID
         chunks: List of chunk dictionaries to insert
         progress_callback: Callback function for progress updates
+        append_task_chunk_ids: Add to the task's recorded chunk ids instead of
+            replacing them (TOC written after the main chunks; invariant 170).
     """
     from rag.svr.task_executor_refactor.chunk_service import apply_source_chunks_document_availability
 
     apply_source_chunks_document_availability(chunks)
+    recorded_ids = []
+    if append_task_chunk_ids:
+        ok, recorded_task = TaskService.get_by_id(task_id)
+        recorded_ids = (recorded_task.chunk_ids or "").split() if ok and recorded_task else []
 
     mothers = []
     mother_ids = set([])
@@ -2823,7 +2829,7 @@ async def insert_chunks(task_id, task_tenant_id, task_dataset_id, chunks, progre
             progress_callback(-1, msg=error_message)
             raise Exception(error_message)
         chunk_ids = [chunk["id"] for chunk in chunks[: b + settings.DOC_BULK_SIZE]]
-        chunk_ids_str = " ".join(chunk_ids)
+        chunk_ids_str = " ".join(dict.fromkeys([*recorded_ids, *chunk_ids]))
         try:
             TaskService.update_chunk_ids(task_id, chunk_ids_str)
             get_recording_context().save_func_return_value("TaskService.update_chunk_ids", None)
@@ -3090,11 +3096,11 @@ async def do_handle_task(task):
         logging.info(msg)
         progress_callback(msg=msg)
 
-    async def _maybe_insert_chunks(_chunks):
+    async def _maybe_insert_chunks(_chunks, append_task_chunk_ids=False):
         if has_canceled(task_id):
             progress_callback(-1, msg="Task has been canceled.")
             return False
-        insert_result = await insert_chunks(task_id, task_tenant_id, task_dataset_id, _chunks, progress_callback)
+        insert_result = await insert_chunks(task_id, task_tenant_id, task_dataset_id, _chunks, progress_callback, append_task_chunk_ids)
         return bool(insert_result)
 
     inserted_text_chunks = False
@@ -3141,7 +3147,7 @@ async def do_handle_task(task):
             )
         )
 
-        ret = DocumentService.increment_chunk_num(task_doc_id, task_dataset_id, token_count, chunk_count, 0)
+        ret = DocumentService.credit_task_chunks(task_id, task_doc_id, task_dataset_id, "chunking", chunk_count, token_count)
         get_recording_context().save_func_return_value("DocumentService.increment_chunk_num", ret)
 
         # Table parser: push metadata/both column values to document-level metadata for UI / chat filters
@@ -3191,11 +3197,11 @@ async def do_handle_task(task):
             d = await toc_thread
             if d:
                 get_recording_context().record("toc_chunk", [d])
-                if not await _maybe_insert_chunks([d]):
+                if not await _maybe_insert_chunks([d], append_task_chunk_ids=True):
                     get_recording_context().record("toc_inserted", False)
                     return
                 get_recording_context().record("toc_inserted", True)
-                ret = DocumentService.increment_chunk_num(task_doc_id, task_dataset_id, 0, 1, 0)
+                ret = DocumentService.credit_task_chunks(task_id, task_doc_id, task_dataset_id, "toc", 1, 0)
                 get_recording_context().save_func_return_value("DocumentService.increment_chunk_num", ret)
 
         if has_canceled(task_id):
@@ -3523,6 +3529,22 @@ async def task_manager():
         task_limiter.release()
 
 
+async def _wait_for_task_schema(poll_seconds: float = 5.0) -> None:
+    """Hold this executor until the API server's migrate_db has added the task
+    columns it writes (invariant 170: ``task.chunk_credit``). Only the API
+    server migrates. An executor that started first would index a task's
+    chunks and then fail to credit them, and the read paths would swallow the
+    missing column."""
+    while True:
+        try:
+            with TaskService.model._meta.database.connection_context():
+                list(TaskService.model.select(TaskService.model.chunk_credit).limit(1))
+            return
+        except Exception as e:
+            logging.warning("Waiting for the API server to migrate the task table: %s", e)
+            await asyncio.sleep(poll_seconds)
+
+
 async def main():
     # Stagger executor startup to prevent connection storm to Infinity
     # Extract worker number from CONSUMER_NAME (e.g., "task_executor_abc123_5" -> 5)
@@ -3548,6 +3570,7 @@ async def main():
     logging.info(f"RAGFlow ingestion version: {get_ragflow_version()}")
     show_configs()
     settings.init_settings()
+    await _wait_for_task_schema()
     settings.check_and_install_torch()
     logging.info(f"default embedding config: {settings.EMBEDDING_CFG}")
     settings.print_rag_settings()

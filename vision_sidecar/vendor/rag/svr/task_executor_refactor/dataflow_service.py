@@ -185,7 +185,7 @@ class DataflowService:
                 ctx.write_interceptor.intercept("DocumentService.increment_chunk_num")
             else:
                 try:
-                    DocumentService.increment_chunk_num(doc_id, task_dataset_id, embedding_token_consumption, len(chunks), task_time_cost)
+                    DocumentService.credit_task_chunks(task_id, doc_id, task_dataset_id, "chunking", len(chunks), embedding_token_consumption, task_time_cost)
                 except Exception:
                     logging.exception("increment_chunk_num failed for doc %s", doc_id)
 

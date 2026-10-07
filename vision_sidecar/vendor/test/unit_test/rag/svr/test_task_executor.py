@@ -226,6 +226,7 @@ async def test_do_handle_task_aborts_when_vision_indexing_fails(monkeypatch):
     monkeypatch.setattr(task_executor, "set_progress", _fake_set_progress)
     monkeypatch.setattr(task_executor, "has_canceled", lambda *_args, **_kwargs: False)
     monkeypatch.setattr(task_executor.DocumentService, "increment_chunk_num", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(task_executor.DocumentService, "credit_task_chunks", lambda *_args, **_kwargs: None)
     # This test is about abort/cleanup behavior after a vision-indexing error.
     # The sidecar's production GC sweep can finalize unrelated pytest/asyncio
     # runtime resources before the injected failure path is asserted.
@@ -308,6 +309,7 @@ async def test_do_handle_task_indexes_unsupported_vision_doc_as_text_only(monkey
     monkeypatch.setattr(task_executor, "set_progress", _fake_set_progress)
     monkeypatch.setattr(task_executor, "has_canceled", lambda *_args, **_kwargs: False)
     monkeypatch.setattr(task_executor.DocumentService, "increment_chunk_num", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(task_executor.DocumentService, "credit_task_chunks", lambda *_args, **_kwargs: None)
 
     task = {
         "id": "task-1",

@@ -23,8 +23,8 @@ operations like table parser metadata aggregation and TOC insertion.
 import logging
 from typing import Dict, List, Optional
 
-from api.db.services.document_service import DocumentService
 from api.db.services.doc_metadata_service import DocMetadataService
+from api.db.services.document_service import DocumentService
 from common.metadata_utils import update_metadata_to
 from rag.svr.task_executor_refactor.task_context import TaskContext
 from rag.utils.table_es_metadata import (
@@ -140,7 +140,9 @@ class PostProcessor:
             self._task_context.progress_cb(-1, msg="Task has been canceled.")
             return False
 
-        insert_result = await chunk_service.insert_chunks(ctx.id, ctx.tenant_id, ctx.kb_id, [toc_chunk])
+        # The TOC chunk joins the task's recorded ids instead of replacing them,
+        # and is credited once per task even when redelivered (invariant 170).
+        insert_result = await chunk_service.insert_chunks(ctx.id, ctx.tenant_id, ctx.kb_id, [toc_chunk], append_task_chunk_ids=True)
 
         if not insert_result:
             self._task_context.recording_context.record("toc_inserted", False)
@@ -151,7 +153,7 @@ class PostProcessor:
         if self._task_context.write_interceptor:
             self._task_context.write_interceptor.intercept("DocumentService.increment_chunk_num")
         else:
-            DocumentService.increment_chunk_num(ctx.doc_id, ctx.kb_id, 0, 1, 0)
+            DocumentService.credit_task_chunks(ctx.id, ctx.doc_id, ctx.kb_id, "toc", 1, 0)
 
         return True
 

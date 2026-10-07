@@ -1083,43 +1083,50 @@ class DocumentService(CommonService):
     def increment_chunk_num(cls, doc_id, kb_id, token_num, chunk_num, duration):
         """Atomically add chunk/token counters on the document and its knowledge base."""
         with DB.atomic():
-            num = (
-                cls.model.update(
-                    token_num=cls.model.token_num + token_num,
-                    chunk_num=cls.model.chunk_num + chunk_num,
-                    process_duration=cls.model.process_duration + duration,
-                )
-                .where((cls.model.id == doc_id) & (cls.model.kb_id == kb_id))
-                .execute()
+            return cls._add_chunk_counts(doc_id, kb_id, token_num, chunk_num, duration)
+
+    @classmethod
+    def _add_chunk_counts(cls, doc_id, kb_id, token_num, chunk_num, duration):
+        """The counter UPDATEs, for callers already inside a transaction. Must stay
+        undecorated: a nested ``connection_context`` closes the connection on exit
+        and peewee refuses to close it while a transaction is open (invariant 170)."""
+        num = (
+            cls.model.update(
+                token_num=cls.model.token_num + token_num,
+                chunk_num=cls.model.chunk_num + chunk_num,
+                process_duration=cls.model.process_duration + duration,
             )
-            if num == 0:
-                logging.error(
-                    "increment_chunk_num: no document matched doc_id=%s kb_id=%s token_num=%s chunk_num=%s duration=%s",
-                    doc_id,
-                    kb_id,
-                    token_num,
-                    chunk_num,
-                    duration,
-                )
-                raise LookupError("Document not found which is supposed to be there")
-            num = (
-                Knowledgebase.update(
-                    token_num=Knowledgebase.token_num + token_num,
-                    chunk_num=Knowledgebase.chunk_num + chunk_num,
-                )
-                .where(Knowledgebase.id == kb_id)
-                .execute()
+            .where((cls.model.id == doc_id) & (cls.model.kb_id == kb_id))
+            .execute()
+        )
+        if num == 0:
+            logging.error(
+                "increment_chunk_num: no document matched doc_id=%s kb_id=%s token_num=%s chunk_num=%s duration=%s",
+                doc_id,
+                kb_id,
+                token_num,
+                chunk_num,
+                duration,
             )
-            if num == 0:
-                logging.error(
-                    "increment_chunk_num: no knowledgebase matched kb_id=%s for doc_id=%s token_num=%s chunk_num=%s duration=%s",
-                    kb_id,
-                    doc_id,
-                    token_num,
-                    chunk_num,
-                    duration,
-                )
-                raise LookupError("Knowledgebase not found which is supposed to be there")
+            raise LookupError("Document not found which is supposed to be there")
+        num = (
+            Knowledgebase.update(
+                token_num=Knowledgebase.token_num + token_num,
+                chunk_num=Knowledgebase.chunk_num + chunk_num,
+            )
+            .where(Knowledgebase.id == kb_id)
+            .execute()
+        )
+        if num == 0:
+            logging.error(
+                "increment_chunk_num: no knowledgebase matched kb_id=%s for doc_id=%s token_num=%s chunk_num=%s duration=%s",
+                kb_id,
+                doc_id,
+                token_num,
+                chunk_num,
+                duration,
+            )
+            raise LookupError("Knowledgebase not found which is supposed to be there")
         return num
 
     @classmethod
@@ -1190,6 +1197,60 @@ class DocumentService(CommonService):
                 doc_num=Knowledgebase.doc_num - 1,
             ).where(Knowledgebase.id == doc.kb_id).execute()
         return True
+
+    @classmethod
+    @retry_deadlock_operation()
+    @DB.connection_context()
+    def reset_chunk_counts(cls, doc_id, chunk_num=0, token_num=0) -> bool:
+        """Set the document's chunk/token counters and move the KB totals by the
+        same delta in one transaction (invariant 170). A bare document write
+        leaves the knowledge base counting chunks that no longer exist."""
+        with DB.atomic():
+            doc = (
+                cls.model.select(cls.model.id, cls.model.kb_id, cls.model.token_num, cls.model.chunk_num)
+                .where(cls.model.id == doc_id)
+                .for_update()
+                .get_or_none()
+            )
+            if doc is None:
+                return False
+            chunk_delta = chunk_num - (doc.chunk_num or 0)
+            token_delta = token_num - (doc.token_num or 0)
+            cls.model.update(chunk_num=chunk_num, token_num=token_num).where(cls.model.id == doc_id).execute()
+            if chunk_delta or token_delta:
+                Knowledgebase.update(
+                    chunk_num=Knowledgebase.chunk_num + chunk_delta,
+                    token_num=Knowledgebase.token_num + token_delta,
+                ).where(Knowledgebase.id == doc.kb_id).execute()
+        return True
+
+    @classmethod
+    @retry_deadlock_operation()
+    @DB.connection_context()
+    def credit_task_chunks(cls, task_id, doc_id, kb_id, phase, chunk_num, token_num, duration=0):
+        """Credit what one phase of a task wrote to its document and knowledge
+        base counters exactly once (invariant 170).
+
+        The task row records each phase's credited ``[chunk_num, token_num]``.
+        A call sets that phase's totals and moves the counters only by the
+        difference, so a redelivered or retried task re-crediting the same work
+        does not count it twice, and one phase never overwrites another's."""
+        with DB.atomic():
+            task = Task.select(Task.id, Task.chunk_credit).where(Task.id == task_id).for_update().get_or_none()
+            if task is None:
+                raise LookupError(f"Task {task_id} not found while crediting chunk counts")
+            credit = dict(task.chunk_credit or {})
+            already_credited = phase in credit
+            old_chunks, old_tokens = credit.get(phase) or (0, 0)
+            credit[phase] = [chunk_num, token_num]
+            Task.update(chunk_credit=credit).where(Task.id == task_id).execute()
+            chunk_delta = chunk_num - old_chunks
+            token_delta = token_num - old_tokens
+            # Duration counts once per phase too: a replayed, unchanged phase adds nothing.
+            duration = 0 if already_credited and not (chunk_delta or token_delta) else duration
+            if chunk_delta or token_delta or duration:
+                cls._add_chunk_counts(doc_id, kb_id, token_delta, chunk_delta, duration)
+        return chunk_delta, token_delta
 
     @classmethod
     @DB.connection_context()
@@ -1598,9 +1659,17 @@ class DocumentService(CommonService):
 
                 info = {"process_duration": max(datetime.timestamp(datetime.now()) - begin_at.timestamp(), 0), "run": status}
                 if purged_failed_doc:
-                    # Chunks were wiped — don't leave a stale visible count.
-                    info["chunk_num"] = 0
-                    info["token_num"] = 0
+                    # Chunks were wiped — zero the document's counters and take
+                    # them back out of the knowledge base totals (invariant 170).
+                    # The purge already dropped the task rows, so this settle
+                    # write is the last chance: on failure still zero the
+                    # document rather than leave it unsettled.
+                    try:
+                        cls.reset_chunk_counts(doc.id, 0, 0)
+                    except Exception:
+                        logging.exception("Failed-doc cleanup: knowledge base counters for %s were not adjusted", doc.id)
+                        info["chunk_num"] = 0
+                        info["token_num"] = 0
                 if prg != 0 and not freeze_progress:
                     info["progress"] = prg
                 if msg:

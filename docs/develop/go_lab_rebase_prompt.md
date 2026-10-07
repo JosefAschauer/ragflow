@@ -18,7 +18,7 @@ as possible. Diverge from upstream only by an operator decision recorded here.
 ## L1 — The vendored fork source stays byte-identical
 
 `vision_sidecar/vendor/` must match `vision_sidecar/manifest.json`, which records
-fork commit `3ce39fb67`. Never edit a vendored algorithm to make an integration
+fork commit `2d3c63ea4` (invariant 170; first vendored at `3ce39fb67`). Never edit a vendored algorithm to make an integration
 pass. Adapt it in `canonical_bootstrap.py` or `canonical.py` instead. Never
 re-copy from `/home/jo/rf/ragflow_p1`. Never import or mount that tree at
 runtime.
@@ -272,7 +272,14 @@ these files, re-vendor them; the trial below re-proves the seam.
   (`load_index_modules`, `allow_endpoint`, `BUDGETS`).
 - Pins:
   - `vision_sidecar/test_canonical_index.py`: request validation, the endpoint allowlist through
-    a real child process, embedding events and the result shape;
+    a real child process, embedding events and the result shape, the `CreditLedger` (the fork's
+    `credit_task_chunks` difference, `toc` phase only) and the `GET /task/chunk_ids` client;
+  - `vision_sidecar/test_canonical_index_vision.py` `test_checkpoint_append_and_credit_on_the_real_fork`
+    (lab runtime): the fork's `insert_chunks` writes a de-duplicated checkpoint, `insert_toc_chunk`
+    appends to the gateway's recorded ids and credits once, a redelivered TOC adds nothing;
+  - `internal/ingestion/forkindex` `TestGatewayCheckpointRead*`: the scoped read, PUT stays a replace;
+  - `internal/ingestion/service` `TestGoTaskTableHasNoChunkCredit` and the redelivery test: Go keeps
+    no `chunk_credit` and applies absolute counts;
   - the isolated trial `docs/develop/audits/go_applier_20261003/index_trial.py` with
     `verify_index_readback.py`.
 
@@ -472,6 +479,10 @@ computes ranges. A fork run purges any prior fork output of the document before 
   - `TestValidatePlanResult`;
   - `test_canonical_plan.py`: in the lab container, a 30-page PDF splits into `[0,12] [12,24]
     [24,30]`, digests equal a direct `queue_tasks` call, and every predicate is covered;
+  - `test_canonical_plan.py` `PlanRecordTests` and the zero-range lab test (invariant 170): the
+    recorder accepts exactly one `reset_chunk_counts(0, 0)` and either the queued record or the
+    fork's "Nothing to parse" failure of a document with no task (`ranges: []`), and refuses
+    every other shape, including the pre-170 `{"chunk_num": 0}` update;
   - `TestManualPlanThroughTheRealSidecar` (manual tag): Go's own request through the production
     caller and the real sidecar.
 
@@ -493,7 +504,8 @@ earlier range's scalar and then a later range's list, keeps the earlier scalar i
 where the fork drops it. The only producer today is the whole-file outline, which is identical in
 every range. A document's status is read live when the fork's insert asks (`/document/status` on
 the gateway, after embedding, as in the fork), and the inserts are validated against that value. A source the fork plans no task for (0 pages, unreadable, empty)
-fails the run rather than finishing empty. The document's
+ends as the fork ends it (invariant 170): `forkrun.ErrNothingToParse` carries the fork's "Nothing to parse" message, the run writes no ledger, the document's counts go to zero with the
+knowledge base moving by the same delta, and the task fails. The document's
 stored size must equal its source's size, because the fork's task and digest carry it.
 
 - Anchors: `internal/ingestion/forkrun/runner.go`, `store.go`.
@@ -501,7 +513,7 @@ stored size must equal its source's size, because the fork's task and digest car
   (storing before inventorying is caught), `TestRunnerRefusesASourceOfAnotherSize`,
   `TestFoldEqualsApplyingEachRangeInTurn` (reversing the fold is caught),
   `TestRunnerReadsAvailabilityPerRange` (reading the status once is caught),
-  `TestLedgerIDsDistinguishOverlappingRanges`, `TestRunnerFailsWhenTheForkPlansNoTask`. The fake
+  `TestLedgerIDsDistinguishOverlappingRanges`, `TestRunnerFailsWithTheForksMessageWhenItPlansNoTask`, `TestForkRunWithNoParseTaskFailsLikeTheFork`. The fake
   canonical call runs the real `ValidateRequest`, so an invalid trusted expectation fails the tests.
 
 ## L22 — The ingestor runs the sidecar as a local child process (operator, 2026-10-04)

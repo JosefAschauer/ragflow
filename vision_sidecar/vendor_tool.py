@@ -3,8 +3,12 @@ import argparse
 import ast
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
+import re
+import shutil
 import subprocess
+import tempfile
 import urllib.parse
 
 BASE = Path(__file__).resolve().parent
@@ -57,7 +61,12 @@ def sha(blob):
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args])
+    # --no-optional-locks: the source tree is read-only for us; never let git refresh its index.
+    return subprocess.check_output(["git", "--no-optional-locks", "-C", str(root), *args])
+
+
+def git_blob_id(blob):
+    return hashlib.sha1(b"blob %d\0" % len(blob) + blob).hexdigest()
 
 
 def review_metadata(name, blob):
@@ -160,10 +169,106 @@ def verify(root, manifest):
             "missing_local_imports": deps["missing_local_imports"]}
 
 
+def render_manifest(manifest):
+    return json.dumps(manifest, indent=2, sort_keys=True) + "\n"
+
+
+def replace_file(path, blob):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # mkstemp creates 0600; the vendor tree is read by the sidecar's other uid, so keep the
+    # target's mode (0644 for a new file).
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".update-")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(blob)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def plan_update(source, commit, paths, root, manifest):
+    """Check everything and return (new manifest, {path: blob}) without writing to the vendor.
+
+    The vendor must equal the old manifest. Blobs come only from the committed tree of
+    `commit` (git show), never the working tree, and each is checked against the tree's blob id.
+    Every other allowlisted file at the commit must already match the vendor, so the new
+    manifest is exactly the audit of that commit."""
+    verify(root, manifest)
+    if any(e.get("dirty") for e in manifest["files"].values()):
+        raise ValueError("Old manifest records dirty files")
+    head = git(source, "rev-parse", "--verify", commit + "^{commit}").decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ValueError("Commit does not resolve: " + commit)
+    paths = sorted(set(paths))
+    if not paths:
+        raise ValueError("update requires at least one path")
+    for name in paths:
+        if not safe_name(name):
+            raise ValueError("Not allowlisted: " + name)
+    tree = {}
+    for record in git(source, "ls-tree", "-r", "-z", head).decode().split("\0"):
+        if not record:
+            continue
+        meta, name = record.split("\t", 1)
+        mode, kind, oid = meta.split()
+        if kind == "blob" and safe_name(name):
+            if mode not in ("100644", "100755"):
+                raise ValueError("Links and special files forbidden: " + name)
+            tree[name] = oid
+    blobs = {}
+    for name in paths:
+        if name not in tree:
+            raise ValueError("Not in commit: " + name)
+        blob = git(source, "show", head + ":" + name)
+        if git_blob_id(blob) != tree[name]:
+            raise ValueError("Blob hash mismatch: " + name)
+        review_metadata(name, blob)
+        blobs[name] = blob
+    files = {}
+    for name, oid in sorted(tree.items()):
+        if name in blobs:
+            blob = blobs[name]
+        else:
+            if name not in manifest["files"]:
+                raise ValueError("Unlisted new file in commit: " + name)
+            blob = regular(root, name).read_bytes()
+            if git_blob_id(blob) != oid:
+                raise ValueError("Unlisted file differs from commit: " + name)
+        files[name] = {"sha256": sha(blob), "bytes": len(blob), "dirty": False}
+    if set(manifest["files"]) - set(tree):
+        raise ValueError("Vendored file missing from commit: " + repr(sorted(set(manifest["files"]) - set(tree))))
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "vendor"
+        shutil.copytree(root, scratch, symlinks=True)
+        for name, blob in blobs.items():
+            replace_file(scratch / name, blob)
+        deps = dependencies(scratch, sorted(files))
+    new = dict(manifest)
+    new.update({"source_head": head, "files": files, "dependencies": deps})
+    return new, blobs
+
+
+def update(source, commit, paths, root, manifest_path):
+    manifest = json.loads(manifest_path.read_text())
+    new, blobs = plan_update(source, commit, paths, root, manifest)
+    for name, blob in blobs.items():
+        replace_file(root / name, blob)
+    replace_file(manifest_path, render_manifest(new).encode())
+    result = verify(root, new)
+    result.update({"source_head": new["source_head"], "updated": sorted(blobs)})
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("audit", "copy", "verify"))
+    parser.add_argument("action", choices=("audit", "copy", "verify", "update"))
     parser.add_argument("--source", type=Path)
+    parser.add_argument("--commit")
+    parser.add_argument("--path", action="append", default=[])
     parser.add_argument("--manifest", type=Path, default=BASE / "manifest.json")
     args = parser.parse_args()
     if args.action == "audit":
@@ -174,6 +279,10 @@ def main():
             json.dump(manifest, stream, indent=2, sort_keys=True)
             stream.write("\n")
         print(json.dumps({"files": len(manifest["files"]), "dependencies": manifest["dependencies"]}))
+    elif args.action == "update":
+        if args.source is None or not args.commit:
+            parser.error("update requires --source, --commit and --path")
+        print(json.dumps(update(args.source, args.commit, args.path, BASE / "vendor", args.manifest)))
     else:
         manifest = json.loads(args.manifest.read_text())
         root = BASE / "vendor"

@@ -28,7 +28,7 @@ func recordedDocling(t *testing.T) *visioncanonical.Result {
 		RequestID:     "pin-docling_outline",
 		Scope:         visioncanonical.Scope{TenantID: "trial-tenant", KBID: "trial-kb", DocID: "docling_outline", Generation: "pin"},
 		SourceSHA256:  "a6ddce95158f9da3fc86e7d69646c686ed38569fd3bbcd6b2df21b2495adb68d",
-		Provenance:    visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273", ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"},
+		Provenance:    visioncanonical.Provenance{ForkCommit: "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae", ManifestSHA256: "e7050632f5620965066563704023567804ed6ee5788dc5b3bf21d33b3bf8ca12"},
 		FreshDocument: true,
 	}, visioncanonical.Limits{MaxRequestBytes: 1 << 24, MaxResultBytes: 1 << 26, MaxSourceBytes: 1 << 24,
 		MaxObjectBytes: 1 << 25, MaxTotalObjectBytes: 1 << 25, MaxChunks: 10000, MaxObjects: 2048,
@@ -210,8 +210,8 @@ func testInput() Input {
 
 func testRunner(sidecar *fakeSidecar, store *fakeStore, purger *fakePurger) *Runner {
 	return &Runner{Sidecar: sidecar, Store: store, Purger: purger, Models: &fakeModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
-		Provenance: visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273",
-			ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"}}
+		Provenance: visioncanonical.Provenance{ForkCommit: "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
+			ManifestSHA256: "e7050632f5620965066563704023567804ed6ee5788dc5b3bf21d33b3bf8ca12"}}
 }
 
 func twoRanges() *visioncanonical.PlanResult {
@@ -271,13 +271,30 @@ func TestRunnerFailsClosedOnRefusedStage(t *testing.T) {
 	}
 }
 
-// A source the fork cannot page must fail, never finish empty.
-func TestRunnerFailsWhenTheForkPlansNoTask(t *testing.T) {
-	plan := twoRanges()
-	plan.Ranges = []visioncanonical.PlanRange{}
-	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}}
-	if _, err := testRunner(&fakeSidecar{plan: plan}, store, &fakePurger{}).Run(context.Background(), testInput(), nil); err == nil || len(store.ledger) != 0 {
-		t.Fatalf("zero ranges: err = %v, ledger = %v; want a failure and no ledger", err, store.ledger)
+// A source the fork plans no task for ends as the fork ends it (invariant 170):
+// the run fails with the fork's "Nothing to parse" message, writes no ledger
+// row, calls neither canonical nor index, and a prior run is purged first so the
+// document's counts are already zero (the fork resets them to 0 and 0).
+func TestRunnerFailsWithTheForksMessageWhenItPlansNoTask(t *testing.T) {
+	const forkMessage = "Nothing to parse: the document has no readable pages or rows in the configured range."
+	for name, prior := range map[string][]*entity.Task{"first run": nil, "rerun": {{ID: "old-range"}}} {
+		t.Run(name, func(t *testing.T) {
+			plan := twoRanges()
+			plan.Ranges = []visioncanonical.PlanRange{}
+			sidecar := &fakeSidecar{plan: plan}
+			store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}, prior: prior}
+			purger := &fakePurger{}
+			_, err := testRunner(sidecar, store, purger).Run(context.Background(), testInput(), nil)
+			if !errors.Is(err, ErrNothingToParse) || err.Error() != forkMessage {
+				t.Fatalf("err = %v, want exactly the fork's message %q", err, forkMessage)
+			}
+			if len(store.ledger) != 0 || len(sidecar.canonCall) != 0 || len(sidecar.indexed) != 0 {
+				t.Fatalf("a document with no task must write no ledger and run no range: %v %v %v", store.ledger, sidecar.canonCall, sidecar.indexed)
+			}
+			if want := len(prior); purger.calls != want {
+				t.Fatalf("purges = %d, want %d (a prior run is purged before the plan)", purger.calls, want)
+			}
+		})
 	}
 }
 

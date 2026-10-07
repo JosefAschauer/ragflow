@@ -305,16 +305,22 @@ def test_cancelled_document_purges_only_after_every_ingestion_task_is_terminal(m
     )
     monkeypatch.setattr(DocumentService, "_maybe_queue_visual_graph", lambda row: graph_calls.append(row))
     monkeypatch.setattr(document_service, "get_queue_length", lambda _priority: 0)
+    resets = []
+    monkeypatch.setattr(DocumentService, "reset_chunk_counts", lambda doc_id, chunk_num=0, token_num=0: resets.append((doc_id, chunk_num, token_num)) or True)
 
     row = {"id": "doc-1", "kb_id": "kb-1", "process_begin_at": datetime.now()}
     DocumentService._sync_progress([row])
     assert purge_calls == []
+    assert resets == []
     assert updates[-1]["run"] == TaskStatus.CANCEL.value
 
     DocumentService._sync_progress([row])
     assert purge_calls == [("doc-1", "tenant-1")]
     assert updates[-1]["run"] == TaskStatus.CANCEL.value
-    assert updates[-1]["chunk_num"] == 0
+    # Invariant 170: the purge zeroes the counters through reset_chunk_counts,
+    # which also takes them back out of the knowledge base totals.
+    assert resets == [("doc-1", 0, 0)]
+    assert "chunk_num" not in updates[-1]
     assert graph_calls == []
 
 
@@ -379,6 +385,7 @@ def _install_settle_harness(monkeypatch, doc, tsks):
     monkeypatch.setattr(DocumentService, "_maybe_queue_visual_graph", lambda row: None)
     monkeypatch.setattr(DocumentService, "_maybe_queue_artifact_enrichment", lambda row, doc: None)
     monkeypatch.setattr(document_service, "get_queue_length", lambda _priority: 0)
+    monkeypatch.setattr(DocumentService, "reset_chunk_counts", lambda *_args, **_kwargs: True)
     return updates
 
 

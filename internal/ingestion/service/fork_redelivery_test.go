@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,18 +18,26 @@ import (
 	"ragflow/internal/visioncanonical"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
-// redeliverySidecar replays the recorded fork result for every range.
+// redeliverySidecar replays the recorded fork result for every range. ranges
+// overrides the planned ranges (a non-nil empty slice plans none) and credit
+// makes the index step report the TOC credit the fork's insert_toc_chunk makes.
 type redeliverySidecar struct {
 	canonical *visioncanonical.Result
 	planned   int
+	ranges    []visioncanonical.PlanRange
+	credit    bool
 }
 
 func (s *redeliverySidecar) Plan(context.Context, visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	s.planned++
-	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: []visioncanonical.PlanRange{
-		{FromPage: 0, ToPage: 12, Digest: "0123456789abcdef"}, {FromPage: 12, ToPage: 20, Digest: "fedcba9876543210"}}}, nil
+	ranges := s.ranges
+	if ranges == nil {
+		ranges = []visioncanonical.PlanRange{{FromPage: 0, ToPage: 12, Digest: "0123456789abcdef"}, {FromPage: 12, ToPage: 20, Digest: "fedcba9876543210"}}
+	}
+	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges}, nil
 }
 
 func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.Expected) (*visioncanonical.Result, error) {
@@ -37,8 +46,12 @@ func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.E
 
 func (s *redeliverySidecar) Index(_ context.Context, request visioncanonical.IndexRequest, _ forkrun.IndexAttempt) (*visioncanonical.IndexResult, error) {
 	n := int64(len(request.Chunks))
-	return &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
-		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}, nil
+	result := &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
+		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}
+	if s.credit {
+		result.Credit = map[string]visioncanonical.CreditTotals{"toc": {ChunkNum: 1}}
+	}
+	return result, nil
 }
 
 // ledgerPurger removes the run's ledger and inventory rows, as
@@ -90,8 +103,8 @@ func recordedForkResult(t *testing.T) *visioncanonical.Result {
 		RequestID:    "pin-docling_outline",
 		Scope:        visioncanonical.Scope{TenantID: "trial-tenant", KBID: "trial-kb", DocID: "docling_outline", Generation: "pin"},
 		SourceSHA256: "a6ddce95158f9da3fc86e7d69646c686ed38569fd3bbcd6b2df21b2495adb68d",
-		Provenance: visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273",
-			ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"},
+		Provenance: visioncanonical.Provenance{ForkCommit: "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
+			ManifestSHA256: "e7050632f5620965066563704023567804ed6ee5788dc5b3bf21d33b3bf8ca12"},
 		FreshDocument: true,
 	}, forkrun.SidecarLimits(time.Minute))
 	if err != nil {
@@ -100,20 +113,26 @@ func recordedForkResult(t *testing.T) *visioncanonical.Result {
 	return result
 }
 
-// TestForkRedeliveryAfterCountsDoesNotDoubleCount pins the double-count window
-// (Gate D6 scenario 7a, rebase invariants L16 and L24): a worker that dies
-// after the run applied the document's counts and before completeTask leaves
-// the task RUNNING; the redelivered run takes the counts back out of the
-// knowledge base, purges the first run's ledger, runs again and applies its
-// counts once. The knowledge base keeps a non-zero baseline from another
-// document, so a double subtraction or a double addition both show.
-func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
+const redeliveryBaseChunks, redeliveryBaseTokens = 5, 50
+
+// redeliveryFixture is a fork-profile document queued for its first run beside
+// another document that gives the knowledge base a non-zero baseline.
+type redeliveryFixture struct {
+	db       *gorm.DB
+	ingestor *Ingestor
+	purger   *ledgerPurger
+	kbID     string
+	docID    string
+	taskID   string
+}
+
+func newRedeliveryFixture(t *testing.T, sidecar *redeliverySidecar) *redeliveryFixture {
+	t.Helper()
 	db := testutil.SetupTestDB(t)
 	t.Cleanup(testutil.ReplaceDBForTest(t, db))
 	_, kbID, docID, taskID := testutil.SeedTestData(t, db, testutil.WithTenantID("trial-tenant"), testutil.WithKBID("trial-kb"),
 		testutil.WithDocID("docling_outline"), testutil.WithTaskID("task-1"))
 	source := []byte("%PDF-fixture")
-	const baseChunks, baseTokens = 5, 50
 	other := "other.pdf"
 	for _, step := range []func() error{
 		func() error {
@@ -124,11 +143,11 @@ func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
 		},
 		func() error {
 			return db.Create(&entity.Document{ID: "doc-other", KbID: kbID, Name: &other, ParserID: "naive", Type: "pdf",
-				ParserConfig: entity.JSONMap{}, ChunkNum: baseChunks, TokenNum: baseTokens}).Error
+				ParserConfig: entity.JSONMap{}, ChunkNum: redeliveryBaseChunks, TokenNum: redeliveryBaseTokens}).Error
 		},
 		func() error {
 			return db.Model(&entity.Knowledgebase{}).Where("id = ?", kbID).
-				Updates(map[string]any{"doc_num": 2, "chunk_num": baseChunks, "token_num": baseTokens}).Error
+				Updates(map[string]any{"doc_num": 2, "chunk_num": redeliveryBaseChunks, "token_num": redeliveryBaseTokens}).Error
 		},
 		func() error {
 			return db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Update("status", common.SCHEDULED).Error
@@ -144,7 +163,6 @@ func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
 	}
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
 
-	sidecar := &redeliverySidecar{canonical: recordedForkResult(t)}
 	purger := &ledgerPurger{db: db}
 	ingestor := newUnitIngestor("test-redelivery", 1, []string{"pdf"})
 	ingestor.fork = &forkrun.Runner{Sidecar: sidecar, Purger: purger, Models: redeliveryModels{},
@@ -152,10 +170,37 @@ func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
 			return doc.KbID, *doc.Location, nil
 		}},
 		EmbeddingBatchSize: 16, DocBulkSize: 4,
-		Provenance: visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273",
-			ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"}}
+		Provenance: visioncanonical.Provenance{ForkCommit: "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
+			ManifestSHA256: "e7050632f5620965066563704023567804ed6ee5788dc5b3bf21d33b3bf8ca12"}}
 	ingestor.docState = &docStateUpdater{docSvc: &countingDocStateSvc{}}
+	return &redeliveryFixture{db: db, ingestor: ingestor, purger: purger, kbID: kbID, docID: docID, taskID: taskID}
+}
 
+// TestForkRedeliveryAfterCountsDoesNotDoubleCount pins the double-count window
+// (Gate D6 scenario 7a, rebase invariants L16 and L24): a worker that dies
+// after the run applied the document's counts and before completeTask leaves
+// the task RUNNING; the redelivered run takes the counts back out of the
+// knowledge base, purges the first run's ledger, runs again and applies its
+// counts once. The knowledge base keeps a non-zero baseline from another
+// document, so a double subtraction or a double addition both show. The index
+// step also reports the TOC credit the fork makes (invariant 170): Go applies
+// absolute counts per run and has no chunk_credit column, so a credit never
+// accumulates across the redelivery.
+func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
+	for name, credit := range map[string]bool{"without credit": false, "with a TOC credit": true} {
+		t.Run(name, func(t *testing.T) {
+			sidecar := &redeliverySidecar{canonical: recordedForkResult(t), credit: credit}
+			f := newRedeliveryFixture(t, sidecar)
+			runRedelivery(t, f, sidecar)
+		})
+	}
+}
+
+func runRedelivery(t *testing.T, f *redeliveryFixture, sidecar *redeliverySidecar) {
+	t.Helper()
+	db, ingestor, purger := f.db, f.ingestor, f.purger
+	kbID, docID, taskID := f.kbID, f.docID, f.taskID
+	const baseChunks, baseTokens = redeliveryBaseChunks, redeliveryBaseTokens
 	counts := func() (doc, kb entity.Document) {
 		t.Helper()
 		var k entity.Knowledgebase
@@ -183,6 +228,13 @@ func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
 		t.Fatalf("first run: acks=%d doc=%d/%d kb=%d/%d ranges=%d", first.acks.Load(), n, tokens, kb.ChunkNum, kb.TokenNum, completedRanges())
 	}
 
+	// Absolute counts: the run's accounting totals (two ranges of six rows, four
+	// tokens each), whether or not the index step reported a TOC credit. The credit
+	// does not enter the counts until the TOC slice applies the TOC chunk itself.
+	if n != 12 || tokens != 48 {
+		t.Fatalf("document counts %d/%d, want the accounting totals 12/48", n, tokens)
+	}
+
 	// The worker died after the counts were applied and before completeTask.
 	if err := db.Model(&entity.IngestionTask{}).Where("id = ?", taskID).Update("status", common.RUNNING).Error; err != nil {
 		t.Fatal(err)
@@ -198,5 +250,87 @@ func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
 	if doc.ChunkNum != n || doc.TokenNum != tokens || kb.ChunkNum != baseChunks+n || kb.TokenNum != baseTokens+tokens {
 		t.Fatalf("after redelivery doc=%d/%d kb=%d/%d; want doc %d/%d and kb %d/%d (one application)",
 			doc.ChunkNum, doc.TokenNum, kb.ChunkNum, kb.TokenNum, n, tokens, baseChunks+n, baseTokens+tokens)
+	}
+}
+
+// TestForkRunWithNoParseTaskFailsLikeTheFork pins the zero-range document
+// (invariant 170): the fork resets the document's counts to zero and fails it
+// with "Nothing to parse"; Go fails the task (upstream's failed-run state, with
+// the same text as the terminal event), writes no ledger row and moves the
+// knowledge base by the same delta.
+func TestForkRunWithNoParseTaskFailsLikeTheFork(t *testing.T) {
+	sidecar := &redeliverySidecar{canonical: recordedForkResult(t), ranges: []visioncanonical.PlanRange{}}
+	f := newRedeliveryFixture(t, sidecar)
+	// A previous run left counts on the document, as a rerun finds it.
+	if err := f.db.Model(&entity.Document{}).Where("id = ?", f.docID).Updates(map[string]any{"chunk_num": 3, "token_num": 30}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Model(&entity.Knowledgebase{}).Where("id = ?", f.kbID).
+		Updates(map[string]any{"chunk_num": redeliveryBaseChunks + 3, "token_num": redeliveryBaseTokens + 30}).Error; err != nil {
+		t.Fatal(err)
+	}
+	ledgerRows := func() int64 {
+		var n int64
+		if err := f.db.Model(&entity.Task{}).Where("doc_id = ?", f.docID).Count(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := ledgerRows()
+	handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}}
+	f.ingestor.handleAndExecute(handle)
+
+	var task entity.IngestionTask
+	if err := f.db.First(&task, "id = ?", f.taskID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var doc entity.Document
+	if err := f.db.First(&doc, "id = ?", f.docID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if handle.acks.Load() != 1 || task.Status != common.FAILED || ledgerRows() != before || sidecar.planned != 1 {
+		t.Fatalf("acks=%d task status=%v task rows %d (was %d) planned=%d; want a settled failed task and no new task row",
+			handle.acks.Load(), task.Status, ledgerRows(), before, sidecar.planned)
+	}
+	events, err := dao.NewIngestionTaskLogDAO().ListLogsByPipelineLogID(t.Context(), f.db, *task.PipelineLogID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var terminal []string
+	for _, event := range events {
+		if event.EventType == dao.EventTypeTerminal {
+			terminal = append(terminal, event.Message)
+		}
+	}
+	if want := "Task failed: " + forkrun.ErrNothingToParse.Error(); len(terminal) != 1 || terminal[0] != want {
+		t.Fatalf("terminal events = %q, want exactly %q", terminal, want)
+	}
+	var kb entity.Knowledgebase
+	if err := f.db.First(&kb, "id = ?", f.kbID).Error; err != nil {
+		t.Fatal(err)
+	}
+	// reset_chunk_counts(doc, 0, 0): the run start (L16) took the document's counts
+	// out of the knowledge base, back to the other document's baseline.
+	if doc.ChunkNum != 0 || doc.TokenNum != 0 || kb.ChunkNum != redeliveryBaseChunks || kb.TokenNum != redeliveryBaseTokens {
+		t.Fatalf("counts after a zero-range run: doc %d/%d kb %d/%d; want doc 0/0 and kb %d/%d",
+			doc.ChunkNum, doc.TokenNum, kb.ChunkNum, kb.TokenNum, redeliveryBaseChunks, redeliveryBaseTokens)
+	}
+}
+
+// TestGoTaskTableHasNoChunkCredit pins that Go keeps no per-phase chunk credit
+// (invariant 170 adds task.chunk_credit on the Python side only): Go applies
+// absolute counts per run (ApplyDocCounts, redelivery test above), so neither
+// the entity nor the migrated table carries the column.
+func TestGoTaskTableHasNoChunkCredit(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	if db.Migrator().HasColumn(&entity.Task{}, "chunk_credit") {
+		t.Fatal("the Go task table has a chunk_credit column; Go applies absolute counts and must not mirror the fork's credit ledger")
+	}
+	parsed, err := schema.Parse(&entity.Task{}, &sync.Map{}, schema.NamingStrategy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if field := parsed.LookUpField("chunk_credit"); field != nil {
+		t.Fatalf("entity.Task declares %s", field.Name)
 	}
 }

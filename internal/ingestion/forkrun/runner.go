@@ -22,6 +22,12 @@ import (
 	"ragflow/internal/visioncanonical"
 )
 
+// ErrNothingToParse is the fork's verdict on a document it plans no parse task
+// for (task_service.py queue_tasks, invariant 170). The text is the fork's
+// progress_msg without its HH:MM:SS prefix, which the terminal event carries as
+// its own timestamp.
+var ErrNothingToParse = errors.New("Nothing to parse: the document has no readable pages or rows in the configured range.") //nolint:staticcheck // the fork's message, verbatim
+
 // ErrNotAdmitted reports a document that needs a fork stage not yet ported to
 // the Go lifecycle. The run fails closed; the message names the stages.
 var ErrNotAdmitted = errors.New("fork profile: stage not admitted")
@@ -201,10 +207,14 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		return nil, fmt.Errorf("%w: %s", ErrNotAdmitted, strings.Join(plan.Refused, ", "))
 	}
 	if len(plan.Ranges) == 0 {
-		// The fork queues no task for a source it cannot page (0 pages, an
-		// unreadable PDF, an empty table) and leaves the document running
-		// forever. Reporting it done would hide a broken input: fail instead.
-		return nil, errors.New("fork profile: the fork planned no parse task (0 pages or rows, or an unreadable source)")
+		// The fork's queue_tasks resets the document's counts to zero and fails the
+		// document with this message when it queues no task (0 pages, an unreadable
+		// PDF, an empty range, an empty table), writing no task row and seeding no
+		// counter. Go ends the run the same way: no ledger, and the failed task
+		// carries this text as its terminal message. The document's counts are
+		// already zero, with the knowledge base moved by the same delta: the run
+		// start took them out (L16, resetDocumentForRun).
+		return nil, ErrNothingToParse
 	}
 	var vision *visionRun
 	if plan.Vision {

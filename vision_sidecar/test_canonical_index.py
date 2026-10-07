@@ -1,9 +1,11 @@
 """Index-mode boundary units (no fork imports, no network)."""
 import copy
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import unittest
 
 import canonical as c
@@ -107,6 +109,112 @@ else:
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
                                  capture_output=True, timeout=20)
         self.assertEqual(process.returncode, 0, process.stderr.decode())
+
+
+class CreditLedgerTests(unittest.TestCase):
+    """credit_task_chunks for one attempt: the fork's per-phase difference semantics
+    (document_service.py:1230-1253) with the scope and phase refusals around it."""
+
+    def ledger(self):
+        return ci.CreditLedger(request())
+
+    def credit(self, ledger, *args, **kwargs):
+        return ledger.credit("task", "doc", "kb", *args, **kwargs)
+
+    def test_returns_the_difference_to_the_phase_total(self):
+        ledger = self.ledger()
+        self.assertEqual((1, 0), self.credit(ledger, "toc", 1, 0))
+        # A repeated credit of the same work is nothing new (a redelivered TOC counts once).
+        self.assertEqual((0, 0), self.credit(ledger, "toc", 1, 0))
+        # The call sets the phase total; it never adds to it, and it may lower it.
+        self.assertEqual((2, 5), self.credit(ledger, "toc", 3, 5))
+        self.assertEqual((-2, -5), self.credit(ledger, "toc", 1, 0))
+        self.assertEqual({"toc": {"chunk_num": 1, "token_num": 0}}, ledger.report())
+
+    def test_nothing_is_reported_until_something_is_credited(self):
+        ledger = self.ledger()
+        self.assertEqual({}, ledger.totals)
+        self.assertEqual((0, 0), self.credit(ledger, "toc", 0, 0))
+        self.assertEqual({"toc": {"chunk_num": 0, "token_num": 0}}, ledger.report())
+
+    def test_attempts_do_not_share_credit(self):
+        first, second = self.ledger(), self.ledger()
+        self.credit(first, "toc", 1, 0)
+        self.assertEqual((1, 0), self.credit(second, "toc", 1, 0))
+
+    def test_refuses_phases_the_path_does_not_use(self):
+        for phase in ("chunking", "raptor", "", "TOC", "toc ", None, 1):
+            with self.subTest(phase=phase), self.assertRaisesRegex(c.SideEffectDenied, "^credit_phase$"):
+                self.credit(self.ledger(), phase, 1, 0)
+
+    def test_refuses_foreign_ids(self):
+        ledger = self.ledger()
+        for ids in (("other", "doc", "kb"), ("task", "other", "kb"), ("task", "doc", "other")):
+            with self.subTest(ids=ids), self.assertRaises(c.SideEffectDenied):
+                ledger.credit(*ids, "toc", 1, 0)
+        self.assertEqual({}, ledger.totals)
+
+    def test_refuses_malformed_values(self):
+        for args in ((True, 0), (1, False), (-1, 0), (0, -1), (1.0, 0), ("1", 0), (None, 0), (1, 0, -1), (1, 0, float("inf")),
+                     (1, 0, True), (1, 0, "1")):
+            with self.subTest(args=args), self.assertRaisesRegex(c.SideEffectDenied, "^credit_value$"):
+                self.credit(self.ledger(), "toc", *args)
+
+    def test_result_carries_the_totals_and_rejects_anything_else(self):
+        outcome = {"token_count": 5, "vector_size": 2048, "chunk_count": 1, "embedding_events": []}
+        good = {"toc": {"chunk_num": 1, "token_num": 0}}
+        out = json.loads(ci.serialize_index_result(request(), dict(outcome, credit=good), []))
+        self.assertEqual(good, out["credit"])
+        self.assertNotIn("credit", json.loads(ci.serialize_index_result(request(), outcome, [])))
+        for name, credit in {"empty": {}, "phase": {"raptor": good["toc"]}, "extra field": {"toc": dict(good["toc"], duration=0)},
+                             "missing field": {"toc": {"chunk_num": 1}}, "negative": {"toc": {"chunk_num": -1, "token_num": 0}},
+                             "boolean": {"toc": {"chunk_num": True, "token_num": 0}}, "not a dict": {"toc": [1, 0]},
+                             "list": [good]}.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "^credit$"):
+                ci.serialize_index_result(request(), dict(outcome, credit=credit), [])
+
+
+class CheckpointHandler(BaseHTTPRequestHandler):
+    seen = []
+    status = 200
+    reply = b'{"chunk_ids":"a b"}'
+
+    def do_GET(self):
+        CheckpointHandler.seen.append(self.path)
+        self.send_response(CheckpointHandler.status)
+        self.send_header("Content-Length", str(len(CheckpointHandler.reply)))
+        self.end_headers()
+        self.wfile.write(CheckpointHandler.reply)
+
+    def log_message(self, *args):
+        pass
+
+
+class GatewayCheckpointReadTests(unittest.TestCase):
+    def setUp(self):
+        CheckpointHandler.seen, CheckpointHandler.status, CheckpointHandler.reply = [], 200, b'{"chunk_ids":"a b"}'
+        self.server = HTTPServer(("127.0.0.1", 0), CheckpointHandler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.gateway = ci.Gateway("http://127.0.0.1:%d" % self.server.server_port)
+
+    def test_reads_the_attempts_ids_by_task_id(self):
+        self.assertEqual("a b", self.gateway.chunk_ids("task"))
+        self.assertEqual(["/task/chunk_ids?task_id=task"], CheckpointHandler.seen)
+
+    def test_null_is_none_and_the_id_is_quoted(self):
+        CheckpointHandler.reply = b'{"chunk_ids":null}'
+        self.assertIsNone(self.gateway.chunk_ids("t&x=1"))
+        self.assertEqual(["/task/chunk_ids?task_id=t%26x%3D1"], CheckpointHandler.seen)
+
+    def test_refusals_and_odd_replies_fail_closed(self):
+        CheckpointHandler.status = 403
+        with self.assertRaisesRegex(c.SideEffectDenied, "gateway_refused"):
+            self.gateway.chunk_ids("task")
+        CheckpointHandler.status, CheckpointHandler.reply = 200, b'{"chunk_ids":["a"]}'
+        with self.assertRaisesRegex(c.SideEffectDenied, "gateway_refused"):
+            self.gateway.chunk_ids("task")
 
 
 if __name__ == "__main__":

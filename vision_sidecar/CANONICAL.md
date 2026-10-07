@@ -79,8 +79,15 @@ unchanged.
   The fork's real `QdrantClient` is built over REST with `__new__`, so the constructor's health
   checks are skipped. Go validates, executes and journals each mutation.
 - `SqlMigrationStateStore`'s four `_database_*` seams call the gateway's `/state` endpoint.
-- `TaskService.update_chunk_ids` calls `/task/chunk_ids`, and the rollback image delete calls
-  `/objects/delete`.
+- `TaskService.update_chunk_ids` calls `PUT /task/chunk_ids` (a replace: the fork writes the
+  merged string itself), `TaskService.get_by_id` calls `GET /task/chunk_ids?task_id=` (the ids
+  the attempt's task has recorded, for the append path; this attempt's task only, a read that
+  changes nothing), and the rollback image delete calls `/objects/delete`.
+- `DocumentService.credit_task_chunks` (invariant 170) is a per-attempt ledger: the phase's new
+  total minus its stored total, as the fork returns it. Only the `toc` phase is admitted; other
+  phases, foreign task, document or dataset ids, and non-integer or negative values are refused.
+  The result's optional `credit` field carries the final totals per phase. Go does not store
+  them: it applies absolute counts per run and has no `chunk_credit` column.
 - `DocumentService.get_by_id` asks the gateway's `/document/status` when the fork's insert reads
   it; Go answers with the document's live status and validates the inserts against that value.
 - Model construction runs the body of `model_instance` without its `@DB.connection_context()`
@@ -140,18 +147,21 @@ denied. There is no network: the audit hook admits no endpoint.
   rerun deletes task rows first (`fork_lifecycle_map.md` 4.1 step 4). The reuse branch's
   `filter_delete` and `docStoreConn.delete` stay denied.
 - `KnowledgebaseService.get_by_id` returns the KB parser config.
-- Before a result is produced, the recording is checked:
-  - one insert;
-  - `chunk_num: 0`;
-  - one `begin2parse`;
-  - one queued message per row, in order, on the expected queue;
-  - a counter seeded with the row count.
+- `DocumentService.reset_chunk_counts` is captured (scoped to the document).
+- Before a result is produced, the recording is checked. The counts are reset exactly once, to
+  zero and zero (invariant 170), then either:
+  - one insert, no other document update, one `begin2parse`, one queued message per row, in
+    order, on the expected queue, and a counter seeded with the row count; or
+  - for a document with no parse task: no insert, no `begin2parse`, no counter, no message, and
+    exactly one update failing the document (`run` "4", `progress` -1, `progress_msg` the
+    fork's `HH:MM:SS Nothing to parse: …`). The plan is empty (`ranges: []`).
 - Budget: 150 s wall clock; CPU time is never tighter than the wall clock on every core.
 
 **Result.**
 - `schema`, `request_id`, `scope` and `profile`.
 - `ranges`: `[{from_page, to_page, digest}]` in `queue_tasks` order. `digest` is the 16-hex
-  xxh64 the fork computed. Zero ranges is valid (a 0-page or unreadable PDF, an empty table).
+  xxh64 the fork computed. Zero ranges is valid (a 0-page or unreadable PDF, an empty range or
+  table): the fork fails such a document with "Nothing to parse", and Go fails the run the same way.
 - `refused`: the stages below, in a fixed order.
 - `queue_suffix`: `"common"` or `"resume"` (the fork expression at `task_service.py:664`),
   present even with zero ranges.

@@ -328,7 +328,7 @@ def stub_fork():
     """Stub fork modules for index(): records the order and identities of calls."""
     log = SimpleNamespace(events=[], seen={}, script=SimpleNamespace(
         insert_progress=None, insert_result=True, insert_raises=None, vision_raises=None,
-        vision_progress=None, vision_enabled=True, embed_raises=None))
+        vision_progress=None, vision_enabled=True, embed_raises=None, insert_hook=None))
 
     class Ctx:
         def __init__(self, task, limiters, callbacks, recording_context):
@@ -345,6 +345,8 @@ def stub_fork():
 
         async def insert_chunks(self, task_id, tenant, kb, chunks):
             log.events.append("insert")
+            if log.script.insert_hook is not None:
+                log.script.insert_hook(log)
             log.seen["inserted"] = chunks
             for chunk in chunks:
                 chunk["q_4_vec"] = [0.0]
@@ -414,7 +416,7 @@ def stubbed_index(log, modules, settings, vision_rag, llm):
         stack.enter_context(patch.object(bootstrap, "load_index_modules", lambda: modules))
         stack.enter_context(patch.object(bootstrap, "build_recording_context", contextlib.nullcontext))
         stack.enter_context(patch.object(ci, "Gateway", lambda url: FakeGateway()))
-        stack.enter_context(patch.object(ci, "install_adapters", lambda req, gw: None))
+        stack.enter_context(patch.object(ci, "install_adapters", lambda req, gw: setattr(log, "ledger", ci.CreditLedger(req)) or log.ledger))
         stack.enter_context(patch.object(ci, "qdrant_connection", lambda url: conn))
         stack.enter_context(patch.object(ci, "model_key", lambda: "key"))
         yield
@@ -458,6 +460,16 @@ class IndexFlowTests(unittest.TestCase):
         self.assertEqual(settings.QDRANT, {})
         log, settings, _, error, _ = run_index(vision_request(), PDF, vision_raises=RuntimeError("boom"))
         self.assertIs(settings.DOC_ENGINE_QDRANT, False)
+
+    def test_credit_recorded_by_the_fork_reaches_the_result(self):
+        log, _, outcome, error, _ = run_index(request(), None)
+        self.assertIsNone(error)
+        self.assertNotIn("credit", outcome)
+        log, _, outcome, error, _ = run_index(
+            request(), None, insert_hook=lambda log: log.ledger.credit("task", "doc", "kb", "toc", 1, 0))
+        self.assertIsNone(error)
+        self.assertEqual({"toc": {"chunk_num": 1, "token_num": 0}}, outcome["credit"])
+        self.assertEqual(1, outcome["chunk_count"])
 
     def test_text_only_range_never_calls_vision(self):
         log, settings, outcome, error, _ = run_index(request(), None)
@@ -758,6 +770,77 @@ for mode in ("bm25", "fastembed", "minicoil"):
         custom = vision_request()
         custom["vision_model_config"].update(llm_name="lab-custom/vision", runtime_model_name="lab-custom/vision")
         process = lab(script, custom)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    def test_checkpoint_append_and_credit_on_the_real_fork(self):
+        # The fork's own ChunkService.insert_chunks and PostProcessor.insert_toc_chunk (inv 170)
+        # through the adapters: the main insert replaces the checkpoint with a de-duplicated
+        # string, a TOC insert appends to what the gateway holds, a redelivered TOC appends
+        # nothing new and credits nothing new, and only the attempt's task is readable.
+        script = """
+import importlib
+class Gw:
+    def __init__(self):
+        self.ids, self.puts = None, []
+    def set_chunk_ids(self, task_id, ids):
+        self.puts.append(ids); self.ids = ids
+    def chunk_ids(self, task_id):
+        return self.ids
+    def document_status(self):
+        return "1"
+    def __getattr__(self, name):
+        def call(*a, **k):
+            raise AssertionError("unexpected gateway call " + name)
+        return call
+gw = Gw()
+credits = ci.install_adapters(req, gw)
+task_context = modules["task_context"]
+recorder = ci.ProgressRecorder()
+inserted = []
+class Store:
+    def insert(self, chunks, index, kb, refresh):
+        inserted.extend(c["id"] for c in chunks)
+        return []
+settings.docStoreConn = Store()
+with b.build_recording_context():
+    ctx = task_context.TaskContext(
+        task=req["task"],
+        limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,
+                                           chunk=executor.chunk_limiter, embed=executor.embed_limiter, kg=executor.kg_limiter),
+        callbacks=task_context.TaskCallbacks(progress=recorder.progress, has_canceled=executor.has_canceled),
+        recording_context=modules["recording_context"].get_recording_context())
+    chunk_service = modules["chunk_service"].ChunkService(ctx)
+    post = importlib.import_module("rag.svr.task_executor_refactor.post_processor").PostProcessor(ctx)
+    def row(i):
+        return dict(id=i, doc_id="doc", kb_id="kb", content_with_weight="t " + i)
+    # Duplicate ids (equal content hashes): the checkpoint holds each id once, in first-seen order.
+    assert asyncio.run(chunk_service.insert_chunks("task", "tenant", "kb", [row("a"), row("b"), row("a")]))
+    assert gw.puts == ["a b"], gw.puts
+    # The TOC chunk joins the recorded ids and is credited once.
+    assert asyncio.run(post.insert_toc_chunk(row("toc"), chunk_service))
+    assert gw.puts == ["a b", "a b toc"], gw.puts
+    assert credits.totals == {"toc": (1, 0)}
+    # Redelivered TOC work: the id is not listed twice, the credit does not grow.
+    assert asyncio.run(post.insert_toc_chunk(row("toc"), chunk_service))
+    assert gw.puts[-1] == "a b toc" and credits.totals == {"toc": (1, 0)}, (gw.puts, credits.totals)
+    assert credits.report() == {"toc": {"chunk_num": 1, "token_num": 0}}
+    # A NULL checkpoint appends to nothing.
+    gw.ids = None
+    assert asyncio.run(chunk_service.insert_chunks("task", "tenant", "kb", [row("t2")], append_task_chunk_ids=True))
+    assert gw.puts[-1] == "t2"
+from api.db.services.task_service import TaskService
+from api.db.services.document_service import DocumentService
+assert TaskService.get_by_id("task")[1].chunk_ids == "t2"
+for call in (lambda: TaskService.get_by_id("other"),
+             lambda: DocumentService.credit_task_chunks("other", "doc", "kb", "toc", 1, 0),
+             lambda: DocumentService.credit_task_chunks("task", "doc", "kb", "chunking", 5, 40),
+             lambda: DocumentService.credit_task_chunks("task", "doc", "kb", "raptor", 1, 0)):
+    try:
+        call(); raise SystemExit("admitted")
+    except c.SideEffectDenied:
+        pass
+"""
+        process = lab(script, request())
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
 
     def test_real_vision_step_failure_reaches_the_caller_untouched(self):

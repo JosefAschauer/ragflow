@@ -1174,9 +1174,9 @@
       "sha256": "1f4ad1d2d37cfb2c4e9546e4475227216cd84df69973cf9a0d2ba790d01fd8a1"
     },
     "api/db/db_models.py": {
-      "bytes": 131465,
+      "bytes": 131830,
       "dirty": false,
-      "sha256": "062a61a88a4dbcab92ca165643d2118a317cd5f75e163a2e89ca8ad9ebc3f901"
+      "sha256": "aff64a98536444336edbe9320c178bc8f09f3f267f1b30d56fdb6a06b9035747"
     },
     "api/db/db_utils.py": {
       "bytes": 6138,
@@ -1309,9 +1309,9 @@
       "sha256": "0d72458412784003fd93874544fd7cb190b9622f7a8271e478daf22bee168636"
     },
     "api/db/services/document_service.py": {
-      "bytes": 107991,
+      "bytes": 111732,
       "dirty": false,
-      "sha256": "65334d127fabcd127def8eccfc4183e416ec560fdd06d08786b4b2dc8ef8f97a"
+      "sha256": "819345c388f2eb35813cb78a853e855aa8c9bc3cf4f1960d9e7d1b6714c52169"
     },
     "api/db/services/eval_feedback_service.py": {
       "bytes": 10199,
@@ -1339,9 +1339,9 @@
       "sha256": "8f65c0dff7c6eaf2141748da7b40dab5fa3586ccb29f2499334ecb5d1f245a84"
     },
     "api/db/services/file_service.py": {
-      "bytes": 40432,
+      "bytes": 40669,
       "dirty": false,
-      "sha256": "a32544732de846660b8b0f43a3fe74392884eab8c54ef7c44f8a77f51154339e"
+      "sha256": "50131230a3e2e106206280ec13c17a01b4e24e515d2709c24eede63c6b3dbb53"
     },
     "api/db/services/follow_up.py": {
       "bytes": 93143,
@@ -1409,9 +1409,9 @@
       "sha256": "0309db8e09dff50a0311efee99b5aad875964548f41db8b0e67747f99288ed29"
     },
     "api/db/services/task_service.py": {
-      "bytes": 37539,
+      "bytes": 41382,
       "dirty": false,
-      "sha256": "a9e0ca6d797d5c11c9f217104890a9248ae45c0728d1db085b05cc1ad4e419eb"
+      "sha256": "7ef57e9df8c0e3a5438e28c3ff72984a487698ee8354815c7b6f3e4d6359adf3"
     },
     "api/db/services/tenant_llm_service.py": {
       "bytes": 33818,
@@ -3664,9 +3664,9 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 169891,
+      "bytes": 171254,
       "dirty": false,
-      "sha256": "396db92f96c54d7d0ed2da0651347c0adb83278ed841a048a575f92b5572eebe"
+      "sha256": "c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -3689,9 +3689,9 @@
       "sha256": "3c32d625928f18b372080d93f541c12297876807ec6bcde36e56c792785cbfe5"
     },
     "rag/svr/task_executor_refactor/chunk_service.py": {
-      "bytes": 23021,
+      "bytes": 23813,
       "dirty": false,
-      "sha256": "1846a29ecc747a9b65f2c39ff334ebbe0df5d4dd9e27647dacbf306dfc486537"
+      "sha256": "488b6222eb34c8fa9c56582dca9929e670e463ba1f284c33c22ad12b06078964"
     },
     "rag/svr/task_executor_refactor/comparator.py": {
       "bytes": 19866,
@@ -3704,9 +3704,9 @@
       "sha256": "057110c31e610a8df259aebd0ce7502d211e34f1be5e2e93093ec70da46c42cb"
     },
     "rag/svr/task_executor_refactor/dataflow_service.py": {
-      "bytes": 17317,
+      "bytes": 17337,
       "dirty": false,
-      "sha256": "ccb4891fcec727c64c6c8f8af1c2b3663261aada1082a39403230195189d238b"
+      "sha256": "88e510feb63c05760651d7d4066d154e409663033c6b06e79b728a5d7cb8a0e5"
     },
     "rag/svr/task_executor_refactor/dataset_skill_generator.py": {
       "bytes": 25139,
@@ -3739,9 +3739,9 @@
       "sha256": "2bf3df811e8768413f410d3719f4369619d9a1adbcc104f49732cd179dfc22f8"
     },
     "rag/svr/task_executor_refactor/post_processor.py": {
-      "bytes": 6118,
+      "bytes": 6317,
       "dirty": false,
-      "sha256": "4712ed7a6cb5b79bed32731624ed4fb01a7e824c5ecdfdeee90a94b4c2c3b25d"
+      "sha256": "5c430e5b7396fbecec9b345341694db8fc2df61a9cd192683aec609cec592538"
     },
     "rag/svr/task_executor_refactor/raptor_service.py": {
       "bytes": 34855,
@@ -3769,9 +3769,9 @@
       "sha256": "90bfbf145d3d21cfd8df5dfb5cfc0c542f299c50c6dc1733347d8c1065fa6a60"
     },
     "rag/svr/task_executor_refactor/task_handler.py": {
-      "bytes": 68143,
+      "bytes": 68427,
       "dirty": false,
-      "sha256": "eeff6283841e66e48d1c510235a420ed47809216f31475e40a4664221cc51410"
+      "sha256": "efe117b844c7b6b9eb86022d395994e26520da7c310d461371faa73f8e742bb4"
     },
     "rag/svr/task_executor_refactor/task_manager.py": {
       "bytes": 7276,
@@ -4629,9 +4629,9 @@
       "sha256": "d1b2e50fae72345f88ec2e6336484d8e5f9e28d623a9586a5cdd8ea2b1973560"
     },
     "test/unit_test/api/db/services/test_document_service_purge.py": {
-      "bytes": 19771,
+      "bytes": 20251,
       "dirty": false,
-      "sha256": "df0977496628b6f8861144e76bc5aa17607b7eb94370988516dd02622fc9cbcf"
+      "sha256": "e61e03c65a6419896b850ceb46bed4f2f46ce27bf5c55acf62906325733eda74"
     },
     "test/unit_test/api/db/services/test_ensure_vision_retrieval_from_env.py": {
       "bytes": 5583,
@@ -4712,6 +4712,11 @@
       "bytes": 6609,
       "dirty": false,
       "sha256": "0698df44ab831f112d7d519d32191613621f9973b3522bdd2ffb7a6fcdab6db9"
+    },
+    "test/unit_test/api/db/services/test_lifecycle_inv170.py": {
+      "bytes": 13439,
+      "dirty": false,
+      "sha256": "73e9042a0308863ee349089b990a649179b1247e7f54d9dc8056056fc99d9534"
     },
     "test/unit_test/api/db/services/test_llm_bundle_tool_routing.py": {
       "bytes": 3591,
@@ -5943,6 +5948,11 @@
       "dirty": false,
       "sha256": "605f4c6399012d22dbc3f5fa4baf49b953e8654c04f2123e1e2812ae098af8ca"
     },
+    "test/unit_test/rag/svr/task_executor_refactor/test_chunk_checkpoint_inv170.py": {
+      "bytes": 5389,
+      "dirty": false,
+      "sha256": "67dd8949e53b3966427632b6b2d3d30485011ae8ba333c01160f38d98ba554c3"
+    },
     "test/unit_test/rag/svr/task_executor_refactor/test_chunk_post_processor.py": {
       "bytes": 8032,
       "dirty": false,
@@ -5999,9 +6009,9 @@
       "sha256": "08ae70ff22cbfe0c05742affeda185e489a9164a68613a95d8709f9ab49904f1"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_post_processor.py": {
-      "bytes": 7224,
+      "bytes": 7361,
       "dirty": false,
-      "sha256": "8eaf283336812aab0fa750d04ef9426a5c1ac49f00e6755bc5b1549d6b78ea9b"
+      "sha256": "93b2c1d48dcda30fe1e859974a2cb45575c743030226885b108520b8776842d1"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_raptor_service.py": {
       "bytes": 19033,
@@ -6084,9 +6094,9 @@
       "sha256": "8606f20fedba63bd317e166e93c3514c7cc8333ad0360ba56eca12082b2f4474"
     },
     "test/unit_test/rag/svr/test_task_executor.py": {
-      "bytes": 45941,
+      "bytes": 46159,
       "dirty": false,
-      "sha256": "dbd75d4b68aa0e5b51ba8e805956583fd9caf57d69d8360a29a20b76bbdd5366"
+      "sha256": "9d31fe83abe4fa675492d4ecfc009472d1ce11ca77acf8298873773a481560e0"
     },
     "test/unit_test/rag/svr/test_vision_optout_visibility.py": {
       "bytes": 2349,
@@ -6507,5 +6517,5 @@
     "native renderers",
     "installed third-party dependencies"
   ],
-  "source_head": "3ce39fb67e231f572526e019041b60dc4eddc273"
+  "source_head": "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae"
 }

@@ -160,7 +160,9 @@ class TestPostProcessorInsertTocChunk:
         result = await service.insert_toc_chunk(toc_chunk, chunk_service)
 
         assert result is True
-        chunk_service.insert_chunks.assert_called_once_with("task_1", "tenant_1", "kb_1", [toc_chunk])
+        # Invariant 170: the TOC id joins the task's recorded chunk ids instead
+        # of replacing them.
+        chunk_service.insert_chunks.assert_called_once_with("task_1", "tenant_1", "kb_1", [toc_chunk], append_task_chunk_ids=True)
 
     @pytest.mark.asyncio
     async def test_handles_insert_failure(self):

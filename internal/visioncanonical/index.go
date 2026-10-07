@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -76,6 +77,17 @@ type EmbeddingEvent struct {
 	Outcome string `json:"outcome"`
 }
 
+// CreditPhases are the phases the fork's DocumentService.credit_task_chunks is
+// called with on the path index mode runs: insert_toc_chunk credits "toc".
+var CreditPhases = []string{"toc"}
+
+// CreditTotals is the chunks and tokens the fork credited for one phase of the
+// range's task (the phase's final total, not a delta).
+type CreditTotals struct {
+	ChunkNum int64 `json:"chunk_num"`
+	TokenNum int64 `json:"token_num"`
+}
+
 // IndexResult is the validated index-mode result.
 type IndexResult struct {
 	Schema          string           `json:"schema"`
@@ -88,6 +100,9 @@ type IndexResult struct {
 	EmbeddingEvents []EmbeddingEvent `json:"embedding_events"`
 	Accounting      IndexAccounting  `json:"accounting"`
 	Executed        []Execution      `json:"executed,omitempty"`
+	// Credit is the final credited total per phase. Go does not store it: it
+	// applies absolute counts per run (there is no chunk_credit column).
+	Credit map[string]CreditTotals `json:"credit,omitempty"`
 }
 
 // CallIndex runs index mode for one range. Its Qdrant writes happen through
@@ -178,6 +193,12 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 			return nil, ErrResult
 		}
 	}
+	if raw := rawField(data, "credit"); raw != nil {
+		fields = append(fields, "credit")
+		if !validCredit(raw) {
+			return nil, ErrResult
+		}
+	}
 	if !exactObject(data, fields...) || !exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
 		!exactObject(rawField(data, "accounting"), "token_count", "chunk_count", "duration") {
 		return nil, ErrResult
@@ -214,4 +235,23 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 		}
 	}
 	return &result, nil
+}
+
+// validCredit accepts a nonempty object of fork phases, each exactly
+// {chunk_num, token_num} as non-negative integers.
+func validCredit(raw json.RawMessage) bool {
+	var phases map[string]json.RawMessage
+	if json.Unmarshal(raw, &phases) != nil || len(phases) == 0 {
+		return false
+	}
+	for phase, totals := range phases {
+		if !slices.Contains(CreditPhases, phase) || !exactObject(totals, "chunk_num", "token_num") {
+			return false
+		}
+		var parsed CreditTotals
+		if json.Unmarshal(totals, &parsed) != nil || parsed.ChunkNum < 0 || parsed.TokenNum < 0 {
+			return false
+		}
+	}
+	return true
 }

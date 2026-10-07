@@ -110,11 +110,18 @@ func (g *Gateway) readStateRecord(name string, body io.Reader) (StateRow, error)
 	return StateRow{Name: name, Value: record["value"], Source: record["source"], DataType: record["data_type"]}, nil
 }
 
-// serveCheckpoint replaces this attempt's task chunk_ids checkpoint, as the
-// fork's TaskService.update_chunk_ids does. The first write saves the prior
-// value for compensation.
+// serveCheckpoint replaces this attempt's task chunk_ids checkpoint (PUT), as the
+// fork's TaskService.update_chunk_ids does, and reads it back (GET). The first
+// write saves the prior value for compensation. A replace, never a server-side
+// append: the fork writes the merged string itself, and a server-side append
+// would apply twice on redelivery.
 func (g *Gateway) serveCheckpoint(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
+	switch r.Method {
+	case http.MethodGet:
+		g.serveCheckpointRead(w, r)
+		return
+	case http.MethodPut:
+	default:
 		g.refuse(w, http.StatusMethodNotAllowed, "checkpoint method not admitted")
 		return
 	}
@@ -145,6 +152,25 @@ func (g *Gateway) serveCheckpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// serveCheckpointRead returns the chunk_ids this attempt's task has recorded,
+// the read behind the fork's TaskService.get_by_id on the append path (a TOC
+// chunk joins the ids the main insert wrote). It serves only the attempt's own
+// task, takes no mutation fence and changes nothing. The value is the stored
+// string, or null for SQL NULL.
+func (g *Gateway) serveCheckpointRead(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	if len(query) != 1 || len(query["task_id"]) != 1 || query["task_id"][0] != g.attempt.TaskID {
+		g.refuse(w, http.StatusForbidden, "checkpoint read not admitted")
+		return
+	}
+	ids, err := g.tasks.ChunkIDs(r.Context(), g.attempt.TaskID)
+	if err != nil {
+		g.refuse(w, http.StatusInternalServerError, "checkpoint read failed")
+		return
+	}
+	writeJSON(w, map[string]any{"chunk_ids": ids})
 }
 
 // serveObjectDelete admits the fork's insertion-rollback image deletes for

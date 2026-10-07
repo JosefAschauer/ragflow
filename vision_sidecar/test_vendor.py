@@ -3,6 +3,7 @@ import importlib.machinery
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -111,6 +112,157 @@ class VendorTests(unittest.TestCase):
         self.assertFalse(output["runtime_imported"])
         vendored = (vendor.BASE / "vendor").resolve()
         self.assertTrue(all(Path(p).resolve().is_relative_to(vendored) for p in output["imported_origins"].values()))
+
+
+@unittest.skipUnless(shutil.which("git"), "git required")
+class UpdateTests(unittest.TestCase):
+    """The verified update action against a throwaway source repository."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.src, self.root, self.manifest = base / "src", base / "vendor", base / "manifest.json"
+        self.src.mkdir()
+        self.git("init", "-q")
+        for name, text in {"rag/__init__.py": "", "rag/a.py": "import rag.b\n", "rag/b.py": "X = 1\n",
+                           "test/unit_test/rag/test_b.py": "import rag.b\n"}.items():
+            self.write(name, text)
+        self.commit("one")
+        self.first = self.git("rev-parse", "HEAD").strip()
+        manifest = vendor.audit(self.src)
+        for name in manifest["files"]:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.src / name, self.root / name)
+        self.manifest.write_text(vendor.render_manifest(manifest))
+
+    def git(self, *args):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+               "GIT_COMMITTER_EMAIL": "t@t"}
+        return subprocess.run(["git", "-C", str(self.src), *args], env=env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def write(self, name, text):
+        path = self.src / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def second_commit(self):
+        self.write("rag/b.py", "X = 2\n")
+        self.write("test/unit_test/rag/test_new.py", "import rag.b\n")
+        self.commit("two")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def run_update(self, commit, paths):
+        return vendor.update(self.src, commit, paths, self.root, self.manifest)
+
+    def snapshot(self):
+        return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, \
+            self.manifest.read_bytes()
+
+    def test_update_rewrites_listed_blobs_and_manifest(self):
+        head = self.second_commit()
+        # A dirty working tree must not leak into the vendor: only committed blobs count.
+        self.write("rag/b.py", "X = 3\n")
+        result = self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
+        self.assertEqual(head, result["source_head"])
+        self.assertEqual(b"X = 2\n", (self.root / "rag/b.py").read_bytes())
+        manifest = json.loads(self.manifest.read_text())
+        self.assertEqual(head, manifest["source_head"])
+        self.assertEqual(5, len(manifest["files"]))
+        self.assertEqual(vendor.render_manifest(manifest), self.manifest.read_text())
+        self.assertFalse(any(e["dirty"] for e in manifest["files"].values()))
+        self.assertEqual(vendor.sha(b"X = 2\n"), manifest["files"]["rag/b.py"]["sha256"])
+        self.assertEqual(vendor.verify(self.root, manifest)["files"], 5)
+
+    def test_written_files_keep_the_vendor_modes(self):
+        # The sidecar reads the tree as another uid: a 0600 temp file must not survive the rename.
+        (self.root / "rag/b.py").chmod(0o664)
+        self.manifest.chmod(0o664)
+        self.second_commit()
+        self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
+        modes = {p: (self.root / p).stat().st_mode & 0o777 for p in ("rag/b.py", "test/unit_test/rag/test_new.py")}
+        self.assertEqual({"rag/b.py": 0o664, "test/unit_test/rag/test_new.py": 0o644}, modes)
+        self.assertEqual(0o664, self.manifest.stat().st_mode & 0o777)
+
+    def test_refuses_unlisted_change_and_leaves_vendor_untouched(self):
+        self.second_commit()
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "Unlisted new file"):
+            self.run_update("HEAD", ["rag/b.py"])
+        with self.assertRaisesRegex(ValueError, "Unlisted file differs"):
+            self.run_update("HEAD", ["test/unit_test/rag/test_new.py"])
+        self.assertEqual(before, self.snapshot())
+
+    def test_refuses_non_allowlisted_path_missing_blob_and_drifted_vendor(self):
+        self.write("conf/service_conf.yaml", "secret: x\n")
+        self.write("rag/b.py", "X = 2\n")
+        self.commit("two")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "Not allowlisted"):
+            self.run_update("HEAD", ["conf/service_conf.yaml"])
+        with self.assertRaisesRegex(ValueError, "Not in commit"):
+            self.run_update("HEAD", ["rag/nope.py"])
+        with self.assertRaises(ValueError):
+            self.run_update("HEAD", ["../rag/b.py"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_update("no-such-commit", ["rag/b.py"])
+        self.assertEqual(before, self.snapshot())
+        (self.root / "rag/a.py").write_text("tampered\n")
+        with self.assertRaisesRegex(ValueError, "Byte drift"):
+            self.run_update("HEAD", ["rag/b.py"])
+
+    def test_refuses_blob_hash_mismatch(self):
+        self.second_commit()
+        real = vendor.git
+
+        def lying(root, *args):
+            out = real(root, *args)
+            return b"X = 9\n" if args[:1] == ("show",) else out
+        vendor.git = lying
+        self.addCleanup(setattr, vendor, "git", real)
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "Blob hash mismatch"):
+            self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
+        self.assertEqual(before, self.snapshot())
+
+    def test_git_calls_never_take_optional_locks(self):
+        calls = []
+        real = subprocess.check_output
+        subprocess.check_output = lambda cmd, *a, **k: (calls.append(cmd), real(cmd, *a, **k))[1]
+        self.addCleanup(setattr, subprocess, "check_output", real)
+        self.second_commit()
+        self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
+        vendor.audit(self.src)
+        self.assertGreater(len(calls), 4)
+        for cmd in calls:
+            self.assertEqual(["git", "--no-optional-locks"], cmd[:2], cmd)
+
+    def test_dependency_block_is_recomputed(self):
+        self.write("rag/b.py", "import rag.gone\n")
+        self.commit("two")
+        result = self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(["rag/b.py: rag.gone"], result["missing_local_imports"])
+
+    def test_refuses_a_vendored_file_the_commit_no_longer_has(self):
+        self.write("rag/b.py", "X = 2\n")
+        (self.src / "rag/a.py").unlink()
+        self.commit("two")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "missing from commit"):
+            self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(before, self.snapshot())
+
+    def test_refuses_link_in_commit(self):
+        self.write("rag/b.py", "X = 2\n")
+        (self.src / "rag/c.py").symlink_to("b.py")
+        self.commit("two")
+        with self.assertRaisesRegex(ValueError, "Links and special"):
+            self.run_update("HEAD", ["rag/b.py"])
 
 
 if __name__ == "__main__":

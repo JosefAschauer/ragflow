@@ -135,6 +135,97 @@ class PlanBoundaryTests(unittest.TestCase):
                 call()
 
 
+class PlanRecordTests(unittest.TestCase):
+    """The recorder's verdict on what queue_tasks did, with a stand-in fork module (no runtime)."""
+
+    FAIL = {"run": "4", "progress": -1, "progress_msg": "12:34:56 " + cp.NOTHING_TO_PARSE}
+
+    def recorder(self):
+        ts = MagicMock()
+        ts.TaskStatus.FAIL.value = "4"
+        ts._doc_chunking_pending_key = lambda doc_id: "pending:" + doc_id
+        ts._doc_chunking_aborted_key = lambda doc_id: "aborted:" + doc_id
+        return cp.PlanRecorder(request(), b"%PDF-unit-boundary-only", {"task_service": ts})
+
+    def zero(self, **changes):
+        r = self.recorder()
+        r.reset_chunk_counts("doc", 0, 0)
+        r.update_by_id("doc", dict(self.FAIL))
+        for key, value in changes.items():
+            setattr(r, key, value)
+        return r
+
+    def queued(self, **changes):
+        r = self.recorder()
+        r.reset_chunk_counts("doc", 0, 0)
+        row = {"id": "t1", "doc_id": "doc", "from_page": 0, "to_page": 12, "digest": "0123456789abcdef"}
+        r.bulk_insert(r.fork["task_service"].Task, [row])
+        r.begin2parse("doc")
+        r.redis_delete(r.aborted_key)
+        r.redis_set(r.pending_key, "1")
+        r.queue_product("q", {"id": "t1"})
+        for key, value in changes.items():
+            setattr(r, key, value)
+        return r
+
+    def test_queued_plan_is_recorded(self):
+        self.assertEqual([(0, 12)], [(x["from_page"], x["to_page"]) for x in self.queued().ranges()])
+
+    def test_zero_range_plan_is_a_valid_empty_plan(self):
+        self.assertEqual([], self.zero().ranges())
+
+    def test_reset_chunk_counts_is_scoped_and_recorded(self):
+        r = self.recorder()
+        with self.assertRaises(c.SideEffectDenied):
+            r.reset_chunk_counts("other", 0, 0)
+        r.reset_chunk_counts("doc", 3, 4)
+        self.assertEqual([(3, 4)], r.count_resets)
+
+    def test_count_reset_must_be_exactly_zero_and_once(self):
+        for name, resets in {"missing": [], "non-zero chunks": [(1, 0)], "non-zero tokens": [(0, 1)],
+                             "twice": [(0, 0), (0, 0)]}.items():
+            for build in (self.zero, self.queued):
+                with self.subTest(name, build=build.__name__), self.assertRaisesRegex(c.BoundaryError, "plan_record"):
+                    build(count_resets=resets).ranges()
+
+    def test_zero_range_record_fails_closed_on_any_other_shape(self):
+        bad = {
+            "wrong state": [dict(self.FAIL, run="3")],
+            "progress not -1": [dict(self.FAIL, progress=0)],
+            "progress boolean-ish": [dict(self.FAIL, progress=-1.0)],
+            "other message": [dict(self.FAIL, progress_msg="12:34:56 Nothing to parse")],
+            "no timestamp": [dict(self.FAIL, progress_msg=cp.NOTHING_TO_PARSE)],
+            "extra field": [dict(self.FAIL, chunk_num=0)],
+            "no update": [],
+            "two updates": [dict(self.FAIL), dict(self.FAIL)],
+            "the pre-170 zeroing alone": [{"chunk_num": 0}],
+        }
+        for name, updates in bad.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "plan_record"):
+                self.zero(doc_updates=updates).ranges()
+        for name, changes in {"begun": {"begun": 1}, "seeded": {"redis": [("delete", "aborted:doc")]},
+                              "queued": {"messages": [("q", {"id": "t"})]}}.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "plan_record"):
+                self.zero(**changes).ranges()
+
+    def test_queued_record_fails_closed_on_any_other_shape(self):
+        for name, changes in {"zeroing update (pre-170 shape)": {"doc_updates": [{"chunk_num": 0}]},
+                              "fail update beside rows": {"doc_updates": [dict(self.FAIL)]},
+                              "not begun": {"begun": 0},
+                              "no seed": {"redis": []}}.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "plan_record"):
+                self.queued(**changes).ranges()
+        # An insert of no rows is not a plan: the fork never inserts an empty task array.
+        r = self.recorder()
+        r.reset_chunk_counts("doc", 0, 0)
+        r.bulk_insert(r.fork["task_service"].Task, [])
+        r.begin2parse("doc")
+        r.redis_delete(r.aborted_key)
+        r.redis_set(r.pending_key, "0")
+        with self.assertRaisesRegex(c.BoundaryError, "plan_record"):
+            r.ranges()
+
+
 @unittest.skipUnless(LAB_RUNTIME, "the vendored fork imports only in the lab runtime")
 class ForkPlanTests(unittest.TestCase):
     fork: dict
@@ -178,6 +269,31 @@ class ForkPlanTests(unittest.TestCase):
                 outcome = self.plan(request(binary))
                 self.assertEqual(outcome["ranges"], [])
                 self.assertEqual(outcome["queue_suffix"], "common")
+
+    def test_zero_range_document_is_failed_by_the_fork_with_its_message(self):
+        # What the re-vendored queue_tasks does, observed on the recorder: counts reset to zero,
+        # the document failed with the fork's message, and nothing queued, begun or seeded.
+        req = request(pdf_bytes(0))
+        parsed, binary = cp.read_plan_request(encode(req))
+        recorder = cp.PlanRecorder(parsed, binary, self.fork)
+        recorder.install()
+        self.fork["task_service"].queue_tasks(copy.deepcopy(parsed["doc"]), cp.SOURCE_BUCKET, parsed["source"]["name"], cp.PRIORITY)
+        self.assertEqual([(0, 0)], recorder.count_resets)
+        self.assertEqual([], recorder.inserts)
+        self.assertEqual((0, [], []), (recorder.begun, recorder.redis, recorder.messages))
+        self.assertEqual(["progress", "progress_msg", "run"], sorted(recorder.doc_updates[0]))
+        self.assertEqual(("4", -1), (recorder.doc_updates[0]["run"], recorder.doc_updates[0]["progress"]))
+        self.assertTrue(recorder.doc_updates[0]["progress_msg"].endswith(" " + cp.NOTHING_TO_PARSE))
+        self.assertEqual([], recorder.ranges())
+
+    def test_paged_document_zeroes_counts_through_reset_chunk_counts(self):
+        req = request(pdf_bytes(3))
+        parsed, binary = cp.read_plan_request(encode(req))
+        recorder = cp.PlanRecorder(parsed, binary, self.fork)
+        recorder.install()
+        self.fork["task_service"].queue_tasks(copy.deepcopy(parsed["doc"]), cp.SOURCE_BUCKET, parsed["source"]["name"], cp.PRIORITY)
+        self.assertEqual(([(0, 0)], []), (recorder.count_resets, recorder.doc_updates))
+        self.assertEqual([(0, 3)], [(r["from_page"], r["to_page"]) for r in recorder.ranges()])
 
     def test_digest_equals_direct_fork_call(self):
         req = request(pdf_bytes(30), parser_config={"layout_recognize": "DeepDOC", "raptor": {"use_raptor": True}})

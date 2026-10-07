@@ -62,6 +62,45 @@ func TestValidateIndexResult(t *testing.T) {
 	}
 }
 
+// TestValidateIndexResultCredit pins the optional credit field: the final
+// per-phase totals of the fork's credit_task_chunks, only for the phases the
+// index path uses, exact keys, non-negative integers. It is not an accounting
+// input: the result's accounting still has to equal token_count and chunk_count.
+func TestValidateIndexResultCredit(t *testing.T) {
+	limits := testLimits()
+	good := recordedIndexResult(t)
+	with := func(credit string) string {
+		return strings.Replace(good, `"vector_size"`, `"credit":`+credit+`,"vector_size"`, 1)
+	}
+	got, err := validateIndexResult([]byte(with(`{"toc":{"chunk_num":1,"token_num":0}}`)), recordedIndexRequest(), 6, testLimits())
+	if err != nil || got.Credit["toc"] != (CreditTotals{ChunkNum: 1}) || got.ChunkCount != 6 || got.Accounting.ChunkCount != 6 {
+		t.Fatalf("credit result = %+v, %v; want the toc total carried beside unchanged accounting", got, err)
+	}
+	if got, err := validateIndexResult([]byte(good), recordedIndexRequest(), 6, limits); err != nil || got.Credit != nil {
+		t.Fatalf("no credit field: %+v, %v", got, err)
+	}
+	for name, credit := range map[string]string{
+		"null":            `null`,
+		"empty":           `{}`,
+		"chunking phase":  `{"chunking":{"chunk_num":1,"token_num":0}}`,
+		"raptor phase":    `{"raptor":{"chunk_num":1,"token_num":0}}`,
+		"case variant":    `{"TOC":{"chunk_num":1,"token_num":0}}`,
+		"extra key":       `{"toc":{"chunk_num":1,"token_num":0,"duration":0}}`,
+		"missing key":     `{"toc":{"chunk_num":1}}`,
+		"negative chunks": `{"toc":{"chunk_num":-1,"token_num":0}}`,
+		"negative tokens": `{"toc":{"chunk_num":1,"token_num":-1}}`,
+		"fractional":      `{"toc":{"chunk_num":1.5,"token_num":0}}`,
+		"string":          `{"toc":{"chunk_num":"1","token_num":0}}`,
+		"list":            `[{"chunk_num":1,"token_num":0}]`,
+		"null total":      `{"toc":null}`,
+		"duplicate phase": `{"toc":{"chunk_num":1,"token_num":0},"toc":{"chunk_num":2,"token_num":0}}`,
+	} {
+		if _, err := validateIndexResult([]byte(with(credit)), recordedIndexRequest(), 6, limits); !errors.Is(err, ErrResult) {
+			t.Errorf("%s: err = %v, want ErrResult", name, err)
+		}
+	}
+}
+
 func visionIndexRequest() IndexRequest {
 	r := recordedIndexRequest()
 	source := Source{Name: "doc.pdf", SHA256: "0e4e0ac2ec3b5ad3f07bc6f5bb8b8d0b0d4fb0ad7c8cb8e2b0db7f7a1e7c7e4d", BytesB64: "JVBERi0="}

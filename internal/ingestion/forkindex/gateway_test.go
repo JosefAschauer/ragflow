@@ -111,6 +111,19 @@ func (h *harness) do(t *testing.T, method, path, body string) int {
 	return resp.StatusCode
 }
 
+// read returns the status and body of a request without a body.
+func (h *harness) read(t *testing.T, method, path string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(method, h.server.URL+path, nil)
+	resp, err := h.server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, strings.TrimSpace(string(body))
+}
+
 func storage(t *testing.T, id string) string {
 	t.Helper()
 	s, err := qdrant.StorageID(id)
@@ -519,5 +532,76 @@ func TestDocumentStatusIsReadLiveAndGovernsInserts(t *testing.T) {
 	h.gateway.Status = func(context.Context) (string, error) { return "", errors.New("db down") }
 	if resp, err := h.server.Client().Get(h.server.URL + "/document/status"); err != nil || resp.StatusCode != 500 {
 		t.Fatalf("a failed status read must fail closed: %v %v", resp, err)
+	}
+}
+
+// TestGatewayCheckpointReadReturnsTheAttemptsRecordedIDs pins GET /task/chunk_ids:
+// the read behind the fork's TaskService.get_by_id on the append path. It serves
+// the attempt's own task only, reflects the attempt's replace writes, and
+// changes nothing (no mutation fence, no saved prior value).
+func TestGatewayCheckpointReadReturnsTheAttemptsRecordedIDs(t *testing.T) {
+	h := newHarness(t, true)
+	if code, body := h.read(t, http.MethodGet, "/task/chunk_ids?task_id=task1"); code != 200 || body != `{"chunk_ids":null}` {
+		t.Fatalf("NULL checkpoint = %d %s", code, body)
+	}
+	// PUT stays a replace: the second write replaces the first, it never appends.
+	for _, ids := range []string{"89ec5e71634ee480", "89ec5e71634ee480 aa"} {
+		if code := h.do(t, http.MethodPut, "/task/chunk_ids", fmt.Sprintf(`{"task_id":"task1","chunk_ids":%q}`, ids)); code != 200 {
+			t.Fatalf("checkpoint write = %d", code)
+		}
+	}
+	if code := h.do(t, http.MethodPut, "/task/chunk_ids", `{"task_id":"task1","chunk_ids":"aa"}`); code != 200 {
+		t.Fatalf("checkpoint write = %d", code)
+	}
+	if code, body := h.read(t, http.MethodGet, "/task/chunk_ids?task_id=task1"); code != 200 || body != `{"chunk_ids":"aa"}` {
+		t.Fatalf("after replace = %d %s, want exactly the last write", code, body)
+	}
+	if code, body := h.read(t, http.MethodGet, "/task/chunk_ids?task_id=task1"); code != 200 || body != `{"chunk_ids":"aa"}` {
+		t.Fatalf("repeated read = %d %s", code, body)
+	}
+}
+
+func TestGatewayCheckpointReadRefusals(t *testing.T) {
+	h := newHarness(t, true)
+	other := "other-task-ids"
+	h.tasks.ids["task2"] = &other
+	for name, c := range map[string][2]string{
+		"foreign task":     {http.MethodGet, "/task/chunk_ids?task_id=task2"},
+		"no task":          {http.MethodGet, "/task/chunk_ids"},
+		"empty task":       {http.MethodGet, "/task/chunk_ids?task_id="},
+		"two task ids":     {http.MethodGet, "/task/chunk_ids?task_id=task1&task_id=task2"},
+		"extra parameter":  {http.MethodGet, "/task/chunk_ids?task_id=task1&x=1"},
+		"case-variant key": {http.MethodGet, "/task/chunk_ids?Task_id=task1"},
+		"post":             {http.MethodPost, "/task/chunk_ids?task_id=task1"},
+		"delete":           {http.MethodDelete, "/task/chunk_ids?task_id=task1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, body := h.read(t, c[0], c[1])
+			if code/100 == 2 || strings.Contains(body, other) {
+				t.Fatalf("%s %s admitted: %d %s", c[0], c[1], code, body)
+			}
+		})
+	}
+	if *h.tasks.ids["task2"] != other || h.tasks.ids["task1"] != nil {
+		t.Fatalf("a read changed a checkpoint: %v", h.tasks.ids)
+	}
+}
+
+// A read is not a mutation: it is served after cancellation and leaves the
+// compensation baseline alone (only the first write saves a prior value).
+func TestGatewayCheckpointReadIsNotAMutation(t *testing.T) {
+	h := newHarness(t, true)
+	prior := "prior"
+	h.tasks.ids["task1"] = &prior
+	h.canceled = true
+	if code, body := h.read(t, http.MethodGet, "/task/chunk_ids?task_id=task1"); code != 200 || body != `{"chunk_ids":"prior"}` {
+		t.Fatalf("read after cancel = %d %s", code, body)
+	}
+	h.tasks.ids["task1"] = nil
+	if err := h.gateway.Compensate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if h.tasks.ids["task1"] != nil {
+		t.Fatalf("compensation restored a checkpoint the attempt never wrote: %v", *h.tasks.ids["task1"])
 	}
 }

@@ -478,7 +478,9 @@ class TaskHandler:
             if chunks:
                 task_doc_id = (ctx.doc_ids or [ctx.doc_id] or [GRAPH_RAPTOR_FAKE_DOC_ID])[0]
                 chunk_service = ChunkService(ctx=ctx)
-                insert_result = await chunk_service.insert_chunks(ctx.id, task_tenant_id, task_dataset_id, chunks)
+                # Inline RAPTOR (mark_done=False) writes under the last chunking
+                # task's id: add to its recorded ids, never replace its chunks'.
+                insert_result = await chunk_service.insert_chunks(ctx.id, task_tenant_id, task_dataset_id, chunks, append_task_chunk_ids=not mark_done)
                 if insert_result:
                     ctx.recording_context.record("insertion_result", "success")
                 else:
@@ -517,7 +519,7 @@ class TaskHandler:
                 if ctx.write_interceptor:
                     ctx.write_interceptor.intercept("DocumentService.increment_chunk_num")
                 else:
-                    DocumentService.increment_chunk_num(task_doc_id, task_dataset_id, token_count, len(chunks), 0)
+                    DocumentService.credit_task_chunks(ctx.id, task_doc_id, task_dataset_id, "raptor", len(chunks), token_count)
 
             if mark_done:
                 ctx.recording_context.record("task_status", "completed")
@@ -1068,11 +1070,11 @@ class TaskHandler:
             ctx.progress_cb(-1, msg="Task has been canceled.")
             return
 
-        # Update document stats
+        # Update document stats once per task, even when redelivered (invariant 170).
         if ctx.write_interceptor:
             ctx.write_interceptor.intercept("DocumentService.increment_chunk_num")
         else:
-            DocumentService.increment_chunk_num(task_doc_id, task_dataset_id, token_count, chunk_count, 0)
+            DocumentService.credit_task_chunks(task_id, task_doc_id, task_dataset_id, "chunking", chunk_count, token_count)
 
         if not await self._run_document_post_chunking_if_last(
             embedding_model,

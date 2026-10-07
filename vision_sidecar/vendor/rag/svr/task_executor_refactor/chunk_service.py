@@ -310,6 +310,7 @@ class ChunkService:
         task_dataset_id: str,
         chunks: List[Dict[str, Any]],
         doc_bulk_size: int = None,
+        append_task_chunk_ids: bool = False,
     ) -> bool:
         """Insert chunks into document store.
 
@@ -319,6 +320,10 @@ class ChunkService:
             task_dataset_id: Dataset/knowledge base ID.
             chunks: List of chunk dictionaries to insert.
             doc_bulk_size: Batch size for document store inserts.
+            append_task_chunk_ids: Keep the ids the task already recorded and add
+                these to them. A follow-up write under the same task (TOC, inline
+                RAPTOR) must not replace the task's main chunk ids, which rerun
+                cleanup and reuse rely on (invariant 170).
 
         Returns:
             True if all chunks were inserted successfully, False otherwise.
@@ -335,7 +340,14 @@ class ChunkService:
             return False
 
         # Insert main chunks
-        return await self._insert_main_chunks(task_id, task_tenant_id, task_dataset_id, chunks, doc_bulk_size)
+        recorded_ids = self._recorded_task_chunk_ids(task_id) if append_task_chunk_ids else []
+        return await self._insert_main_chunks(task_id, task_tenant_id, task_dataset_id, chunks, doc_bulk_size, recorded_ids)
+
+    def _recorded_task_chunk_ids(self, task_id: str) -> List[str]:
+        if self._task_context.write_interceptor:
+            return []
+        ok, task = TaskService.get_by_id(task_id)
+        return (task.chunk_ids or "").split() if ok and task else []
 
     def _apply_document_availability(self, chunks: List[Dict[str, Any]]) -> None:
         """Hide source chunks when the owning document is disabled (status=0).
@@ -435,6 +447,7 @@ class ChunkService:
         task_dataset_id: str,
         chunks: List[Dict],
         doc_bulk_size: int,
+        recorded_ids: List[str] = (),
     ) -> bool:
         """Insert main chunks in batches with cancellation handling."""
         # Persist task chunk IDs periodically instead of once per bulk request.
@@ -466,7 +479,7 @@ class ChunkService:
             is_last_batch = batch_end == len(chunks)
             if is_last_batch or batch_end - last_checkpoint >= checkpoint_batches * doc_bulk_size:
                 chunk_ids = [chunk["id"] for chunk in chunks[:batch_end]]
-                if not await self._update_task_chunk_ids(task_id, chunk_ids):
+                if not await self._update_task_chunk_ids(task_id, list(dict.fromkeys([*recorded_ids, *chunk_ids]))):
                     # Roll back on failure
                     await self._rollback_insertion(task_tenant_id, task_dataset_id, chunk_ids)
                     self._task_context.progress_cb(-1, msg=f"Chunk updates failed since task {task_id} is unknown.")

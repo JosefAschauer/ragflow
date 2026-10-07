@@ -126,23 +126,29 @@ def credit_doc_chunking_task(doc_id: str, task_id: str) -> int | None:
     """Credit one completed standard chunking task.
 
     Returns the post-decrement pending count when this task was credited for
-    the first time. Returns a positive value when this task was already
-    credited, so callers treat retries as not-last.
+    the first time. A task that was already credited returns a positive value
+    (not last), except the task whose credit reached zero: while the pending
+    counter still exists its finalizer has not completed (the finalizer clears
+    the counter), so it returns 0 and the finalizer runs again (invariant 170).
+    Redelivery is a startup replay of the consumer's own pending entries, so
+    the earlier attempt's process is gone and cannot still be finalizing.
     """
     if not doc_id or not task_id:
         return None
+    done_key = _doc_chunking_done_key(task_id)
+    pending_key = _doc_chunking_pending_key(doc_id)
     try:
-        first_credit = REDIS_CONN.set_if_absent(
-            _doc_chunking_done_key(task_id),
-            "1",
-            exp=DOC_CHUNKING_COUNTER_TTL_SECONDS,
-        )
+        first_credit = REDIS_CONN.set_if_absent(done_key, "1", exp=DOC_CHUNKING_COUNTER_TTL_SECONDS)
         if not first_credit:
+            if REDIS_CONN.get(done_key) == "last" and REDIS_CONN.get(pending_key) is not None:
+                return 0
             return 1
-        pending_key = _doc_chunking_pending_key(doc_id)
         if REDIS_CONN.get(pending_key) is None:
             return -1
-        return REDIS_CONN.decrby(pending_key, 1)
+        remaining = REDIS_CONN.decrby(pending_key, 1)
+        if remaining == 0:
+            REDIS_CONN.set(done_key, "last", exp=DOC_CHUNKING_COUNTER_TTL_SECONDS)
+        return remaining
     except Exception:
         logging.exception("Failed to credit chunking task %s for doc %s", task_id, doc_id)
         return None
@@ -366,6 +372,7 @@ class TaskService(CommonService):
             cls.model.progress,
             cls.model.digest,
             cls.model.chunk_ids,
+            cls.model.chunk_credit,
         ]
         tasks = cls.model.select(*fields).order_by(cls.model.from_page.asc(), cls.model.create_time.desc()).where(cls.model.doc_id == doc_id)
         tasks = list(tasks.dicts())
@@ -680,7 +687,6 @@ def queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str |
         task["priority"] = priority
 
     prev_tasks = TaskService.get_tasks(doc["id"])
-    ck_num = 0
     if prev_tasks:
         # Vision-enabled docs NEVER reuse prior task rows (all-or-nothing:
         # partial resume is meaningless for them). reuse_prev_task_chunks
@@ -700,24 +706,44 @@ def queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str |
             logging.exception("queue_tasks: vision reuse-gate check failed; defaulting to reuse")
         if not vision_doc:
             for task in parse_task_array:
-                ck_num += reuse_prev_task_chunks(task, prev_tasks, chunking_config)
+                reuse_prev_task_chunks(task, prev_tasks, chunking_config)
         TaskService.filter_delete([Task.doc_id == doc["id"]])
         pre_chunk_ids = []
         for pre_task in prev_tasks:
             if pre_task["chunk_ids"]:
                 pre_chunk_ids.extend(pre_task["chunk_ids"].split())
         if pre_chunk_ids:
-            settings.docStoreConn.delete({"id": pre_chunk_ids}, search.index_name(chunking_config["tenant_id"]), chunking_config["kb_id"])
-    DocumentService.update_by_id(doc["id"], {"chunk_num": ck_num})
+            tenant_index = search.index_name(chunking_config["tenant_id"])
+            pre_chunk_ids.extend(_orphaned_mother_ids(doc["id"], chunking_config["tenant_id"], chunking_config["kb_id"], pre_chunk_ids))
+            settings.docStoreConn.delete({"id": pre_chunk_ids}, tenant_index, chunking_config["kb_id"])
+    # The document now holds exactly the reused tasks' chunks; move the knowledge
+    # base totals with it (invariant 170).
+    reused = [task_credit_totals(task) for task in parse_task_array if task["progress"] >= 1.0]
+    DocumentService.reset_chunk_counts(doc["id"], sum(c for c, _ in reused), sum(t for _, t in reused))
+
+    if not parse_task_array:
+        # Nothing to parse (no readable pages, an empty page range, no rows).
+        # Without task rows the settle loop never revisits the document, so it
+        # would stay RUNNING forever; fail it now with the reason (invariant 170).
+        DocumentService.update_by_id(
+            doc["id"],
+            {
+                "run": TaskStatus.FAIL.value,
+                "progress": -1,
+                "progress_msg": f"{datetime.now().strftime('%H:%M:%S')} Nothing to parse: the document has no readable pages or rows in the configured range.",
+            },
+        )
+        return
 
     bulk_insert_into_db(Task, parse_task_array, True)
     DocumentService.begin2parse(doc["id"])
 
     unfinished_task_array = [task for task in parse_task_array if task["progress"] < 1.0]
     chunking_n = sum(1 for task in unfinished_task_array if not task.get("task_type"))
-    if chunking_n > 0:
-        assert seed_doc_chunking_counter(doc["id"], chunking_n), "Can't access Redis. Please check the Redis' status."
+    queued_ids = set()
     try:
+        if chunking_n > 0:
+            assert seed_doc_chunking_counter(doc["id"], chunking_n), "Can't access Redis. Please check the Redis' status."
         llm_user_id = normalize_llm_user_id(user_id) or normalize_llm_user_id(doc.get("llm_user_id"))
         for unfinished_task in unfinished_task_array:
             message = dict(unfinished_task)
@@ -727,8 +753,15 @@ def queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str |
                 # so embedding HTTP calls can forward OpenAI ``user``.
                 message["user_id"] = llm_user_id
             assert REDIS_CONN.queue_product(settings.get_svr_queue_name(priority, suffix), message=message), "Can't access Redis. Please check the Redis' status."
-    except Exception:
+            queued_ids.add(unfinished_task["id"])
+    except Exception as e:
         abort_doc_chunking_counter(doc["id"])
+        # No worker will ever pick up the rows that never reached the queue.
+        # Settle them failed so the document FAILs (and purges) once any queued
+        # siblings finish, instead of staying RUNNING forever (invariant 170).
+        unqueued_ids = [task["id"] for task in unfinished_task_array if task["id"] not in queued_ids]
+        if unqueued_ids:
+            TaskService.model.update(progress=-1, progress_msg=f"Task could not be queued: {e}").where(TaskService.model.id.in_(unqueued_ids)).execute()
         raise
 
 
@@ -772,9 +805,39 @@ def reuse_prev_task_chunks(task: dict, prev_tasks: list[dict], chunking_config: 
     else:
         task["progress_msg"] = ""
     task["progress_msg"] = " ".join([datetime.now().strftime("%H:%M:%S"), task["progress_msg"], "Reused previous task's chunks."])
+    # The reused chunks stay counted: carry what the previous task credited.
+    task["chunk_credit"] = dict(prev_task.get("chunk_credit") or {})
     prev_task["chunk_ids"] = ""
 
-    return len(task["chunk_ids"].split())
+    return task_credit_totals(task)[0]
+
+
+def task_credit_totals(task: dict) -> tuple[int, int]:
+    """Chunks and tokens a task row has credited to its document. Rows written
+    before invariant 170 carry no credit; their chunk count is the number of
+    recorded chunk ids and their tokens are unknown."""
+    credit = task.get("chunk_credit") or {}
+    if credit:
+        return sum(int(c) for c, _ in credit.values()), sum(int(t) for _, t in credit.values())
+    return len((task.get("chunk_ids") or "").split()), 0
+
+
+def _orphaned_mother_ids(doc_id: str, tenant_id: str, kb_id: str, deleted_ids: list[str]) -> list[str]:
+    """Mother chunks that only the deleted chunks point at.
+
+    Mother chunks are written beside a task's chunks but are not in its recorded
+    ids, so deleting those ids alone leaves the mothers behind. A mother still
+    referenced by a surviving (reused) chunk is kept; a re-run task re-writes
+    the mothers it needs (invariant 170)."""
+    deleted = set(deleted_ids)
+    deleted_moms, kept_moms = set(), set()
+    # doc_id is always present, so every row comes back and paging cannot stop
+    # early on a page where few rows carry a mom_id.
+    for chunk in settings.retriever.chunk_list(doc_id, tenant_id, [kb_id], fields=["doc_id", "mom_id"], retrieve_all=True):
+        mom_id = chunk.get("mom_id")
+        if mom_id:
+            (deleted_moms if chunk.get("id") in deleted else kept_moms).add(mom_id)
+    return sorted(deleted_moms - kept_moms - deleted)
 
 
 def cancel_all_task_of(doc_id):
