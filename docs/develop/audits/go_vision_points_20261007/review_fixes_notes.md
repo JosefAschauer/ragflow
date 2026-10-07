@@ -60,3 +60,32 @@ were valid. Nothing committed.
 | M14 | same mutation (admin test) | FAIL: TestDeleteUserDropsOwnedDatasetVision |
 
 First attempts of M4 and M12 failed to compile (unused import / variable); they were redone as compiling mutations.
+
+## Round 2 residuals (R2-1..R2-5)
+
+All five verified against the code first; fixed in `internal/service/document/`.
+
+- R2-1 + R2-4: one revert path. `revertStatusToggle(ctx, tenant, dataset, doc, newStatus, previousStatus, textWritten, visionWritten) error`
+  is called by the batch text-failure, nil-engine and vision-failure branches and by both single-path failures. It runs on
+  `context.WithTimeout(context.WithoutCancel(ctx), 30s)`; failed restores are returned (batch: appended to the per-document
+  error; single: `errors.Join`). `textWritten`/`visionWritten` replace the single `storesWritten`: text failure = text only
+  (earlier 1,000-id batches may be written, vision untouched), vision failure = both, nil engine = neither.
+- R2-2: SQL restore is `WHERE id = ? AND status = <new>`; stores are restored only when it affected a row. Unserialized store
+  writes of concurrent toggles recorded in L27.
+- R2-3: `textWritten=true` on the single-path text failure (justified above); deviation recorded in L27.
+- R2-5: (a) `TestUpdateDocumentStatusOnly` re-reads the document before the retry; (b) `TestDocumentStatusTogglePartialVisionFailureRestoresTheWrittenCollection`
+  fails only the legacy collection and asserts per-dataset writes `[0, 1]`; (c) failed vision restore and failed SQL restore
+  (`...RevertReportsAFailedStatusRestore`, table dropped mid-request) are reported; cancelled-context pin for batch and single.
+
+| # | Mutation (alone, package run, file restored) | Result |
+|---|---|---|
+| N1 | revert on the request ctx (no `WithoutCancel`) | FAIL: RevertSurvivesACancelledRequest (batch, single) |
+| N2 | SQL restore without `status = new` condition | FAIL: RevertKeepsAConcurrentToggle |
+| N3 | failed SQL restore not returned | FAIL: RevertReportsAFailedStatusRestore |
+| N4 | vision restore dropped | FAIL: PartialVisionFailureRestoresTheWrittenCollection, RevertSurvivesACancelledRequest |
+| N5 | batch text failure passes textWritten=false | FAIL: RestoresOnTextFailure (batch text failure, failed restore) |
+| N6 | single text failure passes textWritten=false | FAIL: RestoresOnTextFailure/single_text_failure |
+| N7 | single vision failure: no revert | FAIL: TestUpdateDocumentStatusOnly (re-read status), RevertSurvivesACancelledRequest/single |
+| N8 | batch nil engine: no revert | FAIL: RestoresOnTextFailure/batch_nil_engine |
+| N9 | batch vision failure: revert error not reported | FAIL: PartialVisionFailure..., RevertReportsAFailedStatusRestore |
+| N10 | text restore dropped | FAIL: ReportsVisionFailure, RestoresOnTextFailure, RevertSurvivesACancelledRequest, TestUpdateDocumentStatusOnly |

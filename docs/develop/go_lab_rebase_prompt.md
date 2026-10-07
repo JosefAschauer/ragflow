@@ -837,7 +837,20 @@ user delete also drops the vision of fork-profile datasets the user created in o
   (batch path: per-document "Vision availability update failed", partial-failure code; single path:
   returned) and reverts the SQL status and the text and vision availability written so far
   (`revertStatusToggle`), so the retry re-applies every store. No compile-status event is published
-  for a failed toggle, as on the text-failure branch.
+  for a failed toggle, as on the text-failure branch. Every revert branch (batch text failure, nil
+  engine, vision failure; single text and vision failure) uses that one function. It runs on
+  `context.WithoutCancel` bounded to 30s, so a cancelled request still restores, and a failed
+  restore is part of the returned or per-document error. The SQL restore is
+  `UPDATE ... WHERE id = ? AND status = <value this request wrote>`: when a concurrent toggle
+  changed the status, that value stands and the text and vision availability are not restored. The
+  store writes of two concurrent toggles are not serialized (no per-document lock, same as the
+  fork), so opposite toggles that both fail can still leave the stores disagreeing with SQL.
+- Recorded deviation (single-document path, outside the fork seam): a text-store failure now
+  reverts the SQL status for every dataset, fork-profile or not; before, the status stayed changed
+  and a retry of the same request was a no-op. The revert re-writes the previous text availability
+  (`textWritten=true`) because `updateDocumentChunkAvailability` writes 1,000-id batches
+  sequentially and earlier batches may already carry the new value; the batch path does the same.
+  A rebase must keep this revert.
 - Anchors: `internal/engine/qdrant/vision_lifecycle.go`; `internal/ingestion/forkrun/purge.go`
   (`EnginePurger`, `DropDatasetVision`, `SetVisionDocAvailability`); `internal/service/dataset/crud.go`
   (`deleteDataset`); `internal/admin/user_delete.go`; `internal/service/document/`
@@ -855,5 +868,9 @@ user delete also drops the vision of fork-profile datasets the user created in o
   `TestDocumentStatusToggleMirrorsToVisionPoints`, `TestDocumentStatusToggleSkipsVisionForPlainDatasets`,
   `TestDocumentStatusToggleReportsVisionFailure`, `TestDocumentStatusToggleRetryAfterVisionRecovery`,
   `TestDocumentStatusToggleSkipsVisionForEmptyDocuments`, `TestUpdateDocumentStatusOnly`,
+  `TestDocumentStatusTogglePartialVisionFailureRestoresTheWrittenCollection`,
+  `TestDocumentStatusToggleRevertSurvivesACancelledRequest`,
+  `TestDocumentStatusToggleRevertReportsAFailedStatusRestore`,
+  `TestDocumentStatusToggleRevertKeepsAConcurrentToggle`, `TestDocumentStatusToggleRestoresOnTextFailure`,
   `TestDeleteDatasetDropsVisionData`,
   `TestDeleteDatasetWithoutForkProfileNeverReachesVision`, `TestDeleteUserDropsOwnedDatasetVision`.

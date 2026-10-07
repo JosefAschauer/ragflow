@@ -605,15 +605,15 @@ func (s *DocumentService) updateDocumentStatusOnly(ctx context.Context, doc *ent
 
 	if s.docEngine != nil {
 		if err := s.updateDocumentChunkAvailability(ctx, kb.TenantID, doc.KbID, doc.ID, status); err != nil {
-			s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, previousStatus, false)
-			return err
+			// Earlier 1,000-id batches may already carry the new availability.
+			return errors.Join(err, s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, statusStr, previousStatus, true, false))
 		}
 		// The single-document path updates the vision points unconditionally
 		// (document_api_service.py:208); a failure restores what was written so
 		// a retry is not answered by the equal-status early return.
 		if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, kb.TenantID, doc.KbID, doc.ID, status); err != nil {
-			s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, previousStatus, true)
-			return fmt.Errorf("vision availability update failed: %w", err)
+			return errors.Join(fmt.Errorf("vision availability update failed: %w", err),
+				s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, statusStr, previousStatus, true, true))
 		}
 	}
 	// A status transition changes document availability, not its parsed
