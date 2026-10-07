@@ -189,6 +189,16 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual({"rag/b.py": 0o664, "test/unit_test/rag/test_new.py": 0o644}, modes)
         self.assertEqual(0o664, self.manifest.stat().st_mode & 0o777)
 
+    def test_refuses_an_executable_blob(self):
+        # The manifest records no modes: an executable blob would land non-executable.
+        self.write("rag/b.py", "X = 2\n")
+        (self.src / "rag/b.py").chmod(0o755)
+        self.commit("two")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "Executable files are not vendored"):
+            self.run_update("HEAD", ["rag/b.py"])
+        self.assertEqual(before, self.snapshot())
+
     def test_refuses_unlisted_change_and_leaves_vendor_untouched(self):
         self.second_commit()
         before = self.snapshot()

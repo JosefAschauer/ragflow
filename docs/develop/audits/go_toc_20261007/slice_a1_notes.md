@@ -1,6 +1,6 @@
 # Gate T slice A1 notes: re-vendor P1 invariant 170 (2026-10-07)
 
-Not committed. Plan: `gate_t_plan_v3.md` A1; map: `revendor_inv170_map.md`; review findings 42-46.
+Committed in dd947e1c7. Plan: `gate_t_plan_v3.md` A1; map: `revendor_inv170_map.md`; review findings 42-46.
 
 ## Decisions
 
@@ -136,5 +136,15 @@ P1 `git status` read only; P1 untouched.
 - A fully orphan TOC path is not exercised end to end: nothing in index mode calls `insert_toc_chunk` yet (T2). The adapters
   are exercised by the real fork's `PostProcessor.insert_toc_chunk` in the lab test.
 - The CLAUDE.md "never re-copy" boundary line is operator-owned; unchanged. L1 in `go_lab_rebase_prompt.md` already carried the
-  exception text; I updated only the head commit. The ledger (`go_migration_execution.md`) entry for the exception was not
-  added (finding 43 asks for one before copying; L1 has it, the ledger does not).
+  exception text; I updated only the head commit. The ledger entry for the exception is the Gate T paragraph of
+  `go_migration_execution.md` (committed 4098b318c, before the copy).
+
+## Review follow-ups (review_slice_a1.md, SHIP)
+- A1-1: notes corrected (commit and ledger references).
+- A1-2: `vendor_tool update` refuses a non-100644 blob ("Executable files are not vendored"):
+  the manifest records no modes and the sidecar executes no vendored file. Pin
+  `test_refuses_an_executable_blob`; disabling the check fails it. test_vendor: 19 OK.
+- A1-3: finding 46 is PARTIAL: 7 of 12 tests of `test_document_service_purge.py` need MySQL and
+  have not run green (same on the pre-170 bytes). They are to run against the oracle stack's
+  throwaway MySQL in the Gate T acceptance slice.
+- A1-4: accepted divergence (document row vs terminal event for "Nothing to parse"), recorded.

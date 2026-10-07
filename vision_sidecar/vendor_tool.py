@@ -209,7 +209,7 @@ def plan_update(source, commit, paths, root, manifest):
     for name in paths:
         if not safe_name(name):
             raise ValueError("Not allowlisted: " + name)
-    tree = {}
+    tree, modes = {}, {}
     for record in git(source, "ls-tree", "-r", "-z", head).decode().split("\0"):
         if not record:
             continue
@@ -219,10 +219,14 @@ def plan_update(source, commit, paths, root, manifest):
             if mode not in ("100644", "100755"):
                 raise ValueError("Links and special files forbidden: " + name)
             tree[name] = oid
+            modes[name] = mode
     blobs = {}
     for name in paths:
         if name not in tree:
             raise ValueError("Not in commit: " + name)
+        if modes[name] != "100644":
+            # The manifest records no modes and the sidecar executes no vendored file.
+            raise ValueError("Executable files are not vendored: " + name)
         blob = git(source, "show", head + ":" + name)
         if git_blob_id(blob) != tree[name]:
             raise ValueError("Blob hash mismatch: " + name)
