@@ -1,0 +1,555 @@
+{
+ "failure": null,
+ "final": {
+  "document": {
+   "artifact_enrichment_version": "",
+   "chunk_num": 3,
+   "content_hash": "",
+   "create_date": "2026-10-07T10:46:02",
+   "create_time": 1791369962463,
+   "created_by": "08ca089b93b14cc18b94b4ec5dcd6d4b",
+   "id": "ccccccccccccccccccccccccccccccc1",
+   "kb_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "location": "oracle-smoke.pdf",
+   "name": "oracle-smoke.pdf",
+   "parser_config": {
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 512,
+    "delimiter": "\n",
+    "enable_vision_rag": true,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community_timeout_seconds": 1800,
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": false
+    },
+    "html4excel": false,
+    "image_context_size": 0,
+    "layout_recognize": "DeepDOC",
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "use_raptor": false
+    },
+    "table_context_size": 0,
+    "tenant_vision_retrieval_id": null,
+    "topn_tags": 3,
+    "vision_answer_expansion": false,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_page_dpi": 144,
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_search_stages": 3,
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_topk": 20
+   },
+   "parser_id": "general",
+   "pipeline_id": null,
+   "process_begin_at": "2026-10-07T10:46:09",
+   "process_duration": 0.0,
+   "progress": 0.00898348,
+   "progress_msg": "Task is queued...",
+   "run": "1",
+   "size": 36723,
+   "source_type": "local",
+   "status": "1",
+   "suffix": "pdf",
+   "token_num": 102,
+   "type": "pdf",
+   "update_date": "2026-10-07T10:46:43",
+   "update_time": 1791370003163
+  },
+  "knowledgebase": {
+   "avatar": null,
+   "chunk_num": 3,
+   "create_date": "2026-10-07T10:46:02",
+   "create_time": 1791369962461,
+   "created_by": "08ca089b93b14cc18b94b4ec5dcd6d4b",
+   "description": null,
+   "doc_num": 1,
+   "embd_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+   "graphrag_task_finish_at": null,
+   "graphrag_task_id": null,
+   "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "language": "English",
+   "mindmap_task_finish_at": null,
+   "mindmap_task_id": null,
+   "name": "oracle",
+   "pagerank": 0,
+   "parser_config": {
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 512,
+    "delimiter": "\n",
+    "enable_vision_rag": true,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community_timeout_seconds": 1800,
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": false
+    },
+    "html4excel": false,
+    "image_context_size": 0,
+    "layout_recognize": "DeepDOC",
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "use_raptor": false
+    },
+    "table_context_size": 0,
+    "tenant_vision_retrieval_id": null,
+    "topn_tags": 3,
+    "vision_answer_expansion": false,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_page_dpi": 144,
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_search_stages": 3,
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_topk": 20
+   },
+   "parser_id": "general",
+   "permission": "me",
+   "pipeline_id": null,
+   "raptor_task_finish_at": null,
+   "raptor_task_id": null,
+   "session_essence_task_finish_at": null,
+   "session_essence_task_id": null,
+   "session_graph_task_finish_at": null,
+   "session_graph_task_id": null,
+   "similarity_threshold": 0.2,
+   "skill_task_finish_at": null,
+   "skill_task_id": null,
+   "status": "1",
+   "structure_graph_task_finish_at": null,
+   "structure_graph_task_id": null,
+   "structure_mindmap_task_finish_at": null,
+   "structure_mindmap_task_id": null,
+   "structure_task_finish_at": null,
+   "structure_task_id": null,
+   "tenant_embd_id": "2c388462a7a111f19b903bcfa63b3c9b",
+   "tenant_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+   "timeline_task_finish_at": null,
+   "timeline_task_id": null,
+   "token_num": 102,
+   "update_date": "2026-10-07T10:46:43",
+   "update_time": 1791370003164,
+   "vector_similarity_weight": 0.3,
+   "visual_graph_task_id": null,
+   "wiki_task_finish_at": null,
+   "wiki_task_id": null
+  },
+  "system_settings": [
+   {
+    "create_date": "2026-10-07T10:46:27",
+    "create_time": 1791369987992,
+    "data_type": "json",
+    "name": "qdrant.text_lexical_migration.ragflow_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+    "source": "qdrant_text_lexical_migration",
+    "update_date": "2026-10-07T10:46:28",
+    "update_time": 1791369988111,
+    "value": "{\"collection\":\"ragflow_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1\",\"counts\":{\"conflicting\":0,\"marked\":0,\"total\":0},\"error\":null,\"fenced\":false,\"generation\":\"rag_tokenizer-nfkc-blake2b32-logtf-v2\",\"intent\":\"new_empty_collection\",\"phase\":\"complete\"}"
+   }
+  ],
+  "task": {
+   "begin_at": "2026-10-07T10:46:09",
+   "chunk_ids": "0a3b26bed7dd252f f4a877a302ab370e 95d91659b4cd523e",
+   "create_date": "2026-10-07T10:46:09",
+   "create_time": 1791369969496,
+   "digest": "19443e6bef46484b",
+   "doc_id": "ccccccccccccccccccccccccccccccc1",
+   "from_page": 0,
+   "id": "d07bcc8bb6e963768321d488ff390ce7",
+   "priority": 0,
+   "process_duration": 36.8253,
+   "progress": 1.0,
+   "progress_msg": "\n10:46:27 Task has been received.\n10:46:28 Page(1~3): Start to parse.\n10:46:28 Page(1~3): OCR started\n10:46:32 Page(1~3): OCR finished (4.56s)\n10:46:35 Page(1~3): Layout analysis (2.66s)\n10:46:37 Page(1~3): Table analysis (1.51s)\n10:46:37 Page(1~3): Text merged (0.02s)\n10:46:37 Page(1~3): Finish parsing.\n10:46:37 Page(1~3): Generate 3 chunks\n10:46:37 Page(1~3): Embedding chunks (0.23s)\n10:46:38 Page(1~3): Loading vision model...\n10:46:39 Page(1~3): Vision multivector encoding: 6 units...\n10:46:42 Page(1~3): Vision sparse encoding (SentenceTransformersSparseModel): 6 units...\n10:46:42 Page(1~3): Inserting 6 vision points...\n10:46:43 Page(1~3): Indexing done (5.60s).\n10:46:45 Page(1~3): Task done (17.70s)",
+   "retry_count": 1,
+   "task_type": "",
+   "to_page": 3,
+   "update_date": "2026-10-07T10:46:45",
+   "update_time": 1791370005825
+  }
+ },
+ "object_gets": [
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "oracle-smoke.pdf",
+   "phase": "canonical"
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "0a3b26bed7dd252f",
+   "phase": "vision"
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "f4a877a302ab370e",
+   "phase": "vision"
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "95d91659b4cd523e",
+   "phase": "vision"
+  }
+ ],
+ "object_puts": [
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "0a3b26bed7dd252f",
+   "phase": "canonical",
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f10fea6a710>",
+   "sha256": "823eab424f48d4aebae651f115711227c380953a86e09ac7689534f5bfd88a18",
+   "size": 30238
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "f4a877a302ab370e",
+   "phase": "canonical",
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f10fea6a710>",
+   "sha256": "1fac2adb804dab2e20fe90808cae1a5c1034637a84c2073fe27bc3f5943e56a9",
+   "size": 24643
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "95d91659b4cd523e",
+   "phase": "canonical",
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f10fea67490>",
+   "sha256": "0d93e3f37f4214291150c601c9ef0e8e67458ba1be5a2fa4b375d2d9fe253e23",
+   "size": 97605
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "6701888cf7a59cdd",
+   "phase": "vision",
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f1103066d70>",
+   "sha256": "8b391cb5d2c738c9eaf034ce39941823d706a060ed5fbcf429fcd26e8f918c3a",
+   "size": 59110
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "427b02d2e0222761",
+   "phase": "vision",
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f11038d3890>",
+   "sha256": "f7f4473d2e2c0f37c672353a5f61e9169b1885178d43ad4e07a2d07703da067d",
+   "size": 33176
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "key": "d037a77fc8263423",
+   "phase": "vision",
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f1102a4e8b0>",
+   "sha256": "512c6d16036d09422d2d862ef3abf699526a170dd694f38b886251ff121908c3",
+   "size": 38339
+  }
+ ],
+ "peak_rss_mib": {
+  "children": 3050,
+  "self": 3050
+ },
+ "progress": [
+  {
+   "msg": "Start to parse.",
+   "prog": 0.1,
+   "t": 1791369988.138
+  },
+  {
+   "msg": "OCR started",
+   "prog": null,
+   "t": 1791369988.407
+  },
+  {
+   "msg": "OCR finished (4.56s)",
+   "prog": null,
+   "t": 1791369992.964
+  },
+  {
+   "msg": "Layout analysis (2.66s)",
+   "prog": 0.63,
+   "t": 1791369995.628
+  },
+  {
+   "msg": "Table analysis (1.51s)",
+   "prog": 0.65,
+   "t": 1791369997.146
+  },
+  {
+   "msg": "Text merged (0.02s)",
+   "prog": 0.67,
+   "t": 1791369997.174
+  },
+  {
+   "msg": "Finish parsing.",
+   "prog": 0.8,
+   "t": 1791369997.236
+  },
+  {
+   "msg": "Generate 3 chunks",
+   "prog": null,
+   "t": 1791369997.316
+  },
+  {
+   "msg": "",
+   "prog": 0.7666666666666666,
+   "t": 1791369997.55
+  },
+  {
+   "msg": "Embedding chunks (0.23s)",
+   "prog": null,
+   "t": 1791369997.553
+  },
+  {
+   "msg": "",
+   "prog": 0.8333333333333334,
+   "t": 1791369997.711
+  },
+  {
+   "msg": "Loading vision model...",
+   "prog": null,
+   "t": 1791369998.186
+  },
+  {
+   "msg": "Vision multivector encoding: 6 units...",
+   "prog": null,
+   "t": 1791369999.568
+  },
+  {
+   "msg": "Vision sparse encoding (SentenceTransformersSparseModel): 6 units...",
+   "prog": null,
+   "t": 1791370002.022
+  },
+  {
+   "msg": "Inserting 6 vision points...",
+   "prog": null,
+   "t": 1791370002.737
+  },
+  {
+   "msg": "Indexing done (5.60s).",
+   "prog": null,
+   "t": 1791370003.159
+  },
+  {
+   "msg": "Task done (17.70s)",
+   "prog": 1.0,
+   "t": 1791370005.822
+  }
+ ],
+ "ranges": [
+  {
+   "chunks": "<3 rows; see recording.json in the export>",
+   "from_page": 0,
+   "task_id": "d07bcc8bb6e963768321d488ff390ce7",
+   "to_page": 3
+  }
+ ],
+ "redis_keys": [
+  "doc:chunking_done:d07bcc8bb6e963768321d488ff390ce7",
+  "ragflow:system:secret_key"
+ ],
+ "run_seconds": 18.0,
+ "task_dict": {
+  "asr_id": "",
+  "doc_id": "ccccccccccccccccccccccccccccccc1",
+  "doc_progress": 0.00898348,
+  "doc_run": "1",
+  "embd_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+  "from_page": 0,
+  "id": "d07bcc8bb6e963768321d488ff390ce7",
+  "img2txt_id": "",
+  "kb_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+  "kb_parser_config": {
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 512,
+   "delimiter": "\n",
+   "enable_vision_rag": true,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": false
+   },
+   "html4excel": false,
+   "image_context_size": 0,
+   "layout_recognize": "DeepDOC",
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": false
+   },
+   "table_context_size": 0,
+   "tenant_vision_retrieval_id": null,
+   "topn_tags": 3,
+   "vision_answer_expansion": false,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_page_dpi": 144,
+   "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_search_stages": 3,
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_topk": 20
+  },
+  "language": "English",
+  "llm_id": "",
+  "location": "oracle-smoke.pdf",
+  "name": "oracle-smoke.pdf",
+  "pagerank": 0,
+  "parser_config": {
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 512,
+   "delimiter": "\n",
+   "enable_vision_rag": true,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": false
+   },
+   "html4excel": false,
+   "image_context_size": 0,
+   "layout_recognize": "DeepDOC",
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": false
+   },
+   "table_context_size": 0,
+   "tenant_vision_retrieval_id": null,
+   "topn_tags": 3,
+   "vision_answer_expansion": false,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_page_dpi": 144,
+   "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_search_stages": 3,
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_topk": 20
+  },
+  "parser_id": "general",
+  "retry_count": 0,
+  "size": 36723,
+  "task_type": "",
+  "tenant_embd_id": "2c388462a7a111f19b903bcfa63b3c9b",
+  "tenant_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+  "tenant_llm_id": null,
+  "to_page": 3,
+  "type": "pdf",
+  "update_time": 1791369969496
+ },
+ "task_id": "d07bcc8bb6e963768321d488ff390ce7",
+ "total_seconds": 65.7
+}

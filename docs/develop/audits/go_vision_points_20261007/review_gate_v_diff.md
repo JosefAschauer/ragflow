@@ -98,3 +98,77 @@ L26's "ids Go computed for the range". Fix findings 2 and 3 before the lifecycle
 harness (A) is planned work for the acceptance slices, not a reason to revert this diff. (Codex's own verdict was
 DO NOT SHIP, partly because of A; after verification, A is an open gate and findings 2-3 are lifecycle gaps with
 small fixes.)
+
+## Round 2 (fixes, 0632cb6eb)
+
+Reviewer: codex gpt-6.1-sol (profile: default)
+
+Scope: `git --no-optional-locks show 0632cb6eb` (1,320 patch lines; fixer log `review_fixes_notes.md`). Codex ran
+`codex exec -s read-only` (exit 0; `git status --short` afterwards shows only the pre-existing untracked
+`.codegraph/`, `.serena/`, `docker/compose.gate-v-oracle.yml`, `vision_sidecar/harness/`). Every Codex claim was
+re-checked against the Go code and the vendored fork; items marked "(Claude)" come from that pass. No tests were
+run, no containers touched.
+
+### Round 1 findings
+
+| # | Status | Grounds |
+|---|---|---|
+| 1 | RESOLVED | `visionunits.go:60` keeps only block pages in `(FromPage, ToPage]` (fork `task_executor.py:788-789`, `page_image_map` holds only rendered pages, :1227); `structuralUnit{chunkID, blockID, page}` per id; `checkStructuralUnit` (`visiongateway.go:332`) requires `page_num_int == [page]`, `source_chunk_ids_kwd == [chunk]`, `vision_region_chunk_id_kwd == chunk::block::page` (fork :813, :824-825). `/objects/put` uses the same filtered set. Fixture generator filters the same way. |
+| 2 | RESOLVED for the reviewed scenario; residuals R2-1, R2-2 | Batch (`document_dataset_update.go:102`) and single path (`document_parse.go:615`) revert the SQL status and re-write the previous text and vision availability, so a retry after recovery re-applies every store (pinned by `TestDocumentStatusToggleRetryAfterVisionRecovery`). F-V-2 recorded. The revert itself can fail and is only logged (R2-1). |
+| 3 | RESOLVED | `user_delete.go:360` drops the vision of non-owned datasets with `dataset.TenantID`, before `ChunkStoreExists` (correct: the collection can exist without a text store), and before profile removal, so the `hasForkProfile` gate passes and an error aborts with the profile still present (retryable). |
+| 4 | RESOLVED | Batch vision call now inside `if doc.ChunkNum > 0` (fork `document_api.py:2192-2222`); single path unconditional (fork `document_api_service.py:208`). Notes and L27 corrected. |
+| 5 | RESOLVED | `slice4b_notes.md` item 6 rewritten. |
+| 6 | RESOLVED | Both delete pins serve one legacy point and assert a `points/delete` on the legacy collection with the `kb_id` filter and the scrolled id. |
+
+### New findings
+
+| # | Severity | File:Line | Issue | Fix | Status |
+|---|---|---|---|---|---|
+| R2-1 | Medium | internal/service/document/document_dataset_update.go:127-149 | `revertStatusToggle` runs on the request context (`c.Request.Context()`, handler/document.go:569 batch, :1845 single) and only logs its own failures. When the toggle failed *because* the context was cancelled (client disconnect, proxy timeout), `DocumentDAO.UpdateByID` (`db.WithContext(ctx)`, dao/document.go:86) fails too: the SQL status stays at the new value, the vision points keep the old availability, and the retry meets the equal-status early return (:63) and reports success: the F-V-2 state the fix set out to remove. Same for any other failed revert (DB down). The batch text-failure branch (:79, :86) has the same pre-existing shape. | Run the revert on `context.WithTimeout(context.WithoutCancel(ctx), <bounded>)`; on a failed SQL restore, return that fact in the per-document error instead of only a warning. Pin with a cancelled-context case. | VERIFIED |
+| R2-2 | Low | internal/service/document/document_dataset_update.go:127-149, document_parse.go:592-622 | The revert writes the remembered previous status unconditionally, and neither toggle path serializes per document. A (disable, previous 1) writes SQL 0; B (disable) reads 0, returns success via the equal-status shortcut; A's vision update fails and restores SQL, text and vision to 1. B's reported disable is undone. Under an outage, two opposite toggles that both fail can also end with SQL and vision availability disagreeing. Fork-shared race (no lock there either) and the same shape as the pre-existing batch text-failure revert. | Make the SQL restore conditional (`WHERE id = ? AND status = <new status>`) so it cannot overwrite a status another request has set since; full protection of the store writes needs a per-document toggle lock. Record as a known limit in L27 otherwise. | VERIFIED |
+| R2-3 | Low | internal/service/document/document_parse.go:606-609 | Behaviour change outside the fork seam: the single-document text-store failure now reverts the SQL status for every dataset (no fork-profile gate), with `storesWritten=false`, although `updateDocumentChunkAvailability` (wiki_refresh.go:48-57) writes 1,000-id batches sequentially and may have changed earlier batches. Codex graded this Medium; after verification it is not a regression: before, the SQL status stayed changed and the retry of the same request was a no-op; now the retry re-applies every chunk. What remains is that an opposite toggle (the one SQL now shows as a no-op) does not repair partially written chunks, which is pre-existing in the batch path. The change matches the upstream batch path's existing revert but is recorded only in slice4b_notes item 3, not in L27's recorded deviation. | Add the single-path text-failure revert to L27 (it touches non-fork datasets and a rebase can drop it); optionally pass `storesWritten=true` there so the earlier batches are restored as well. | VERIFIED |
+| R2-4 | Low (Claude) | internal/service/document/document_dataset_update.go:79, :86 vs :102 | Two revert mechanisms in one function: the text-failure branches keep their bare `_ = UpdateByID(...)` while the vision branch uses `revertStatusToggle`. AGENTS.md "one path"; it also means the R2-1 fix would land in only one of them. | Call `revertStatusToggle(..., false)` in the text-failure and nil-engine branches. | VERIFIED |
+| R2-5 | Low (Claude) | internal/service/document/document_vision_status_test.go:223-263 | Pin gaps. (a) `TestUpdateDocumentStatusOnly` retries with the same in-memory `doc` (still `Status "1"` from the first read), so its retry half passes whether or not the SQL status was restored; M10 is caught only by the `documentStatus == "1"` assertion. The real caller re-reads the document per request. (b) The vision restore inside `revertStatusToggle` is unobservable with the all-or-nothing fake (failing writes are not recorded), so a mutant that drops it survives; it only matters for a partial failure (per-dataset collection written, legacy collection failed). (c) No pin for a failed revert or a cancelled context (R2-1). | (a) Re-read `doc` from the DB before the retry. (b) Let the fake fail only the legacy collection and assert the per-dataset collection gets the restore write. (c) Add with the R2-1 fix. | VERIFIED |
+
+### New behaviour scrutinised
+
+- Region page (`gateway.go:699-759`, `visiongateway.go:356`). Exact port for admissible pages. Fork:
+  `page_num = pages[0] if pages else positions[0][0]` with `pages = _chunk_pages(chunk)`,
+  `positions = _region_position_int(chunk)` (task_executor.py:565-584, 587-600, 844-846). Go matches each branch:
+  list (skip `None`, `int()` of int/float/bool/str, a non-convertible item raises in the fork, so the whole vision run
+  fails, and Go returns 0 and refuses: same outcome), `None`/absent (positions loop with `pos` non-empty, `int(pos[0])`
+  errors skipped), scalar (`int(value)`, errors -> `[]`), then the first position with five convertible ints. The
+  `TestChunkFromRow` table covers list, scalar, string item, `null` item, `null` with positions, short first position,
+  empty list, malformed item, dict, absent. Which chunks get a region unit at all: unique id, non-empty `img_id`, not a
+  native-provenance prose preview, at least one valid 5-int position (`_region_chunk_candidates`, :602-622), not a chunk
+  that produced a structural unit, image readable. Every fork candidate therefore has a computable page, so
+  `RegionPage == 0` refuses nothing the fork would write except page 0/negative/huge values, which the pre-existing
+  `visionPage` range check already refused. The fork's chunks are `copy.deepcopy(request["chunks"])` (canonical_index.py:482),
+  the same `canonical.Chunks` Go reads (runner.go:352/355); the text insert and embedding do not rewrite
+  `page_num_int`/`position_int` (only raptor/graph summaries set `[100000000]`, not canonical rows).
+- Pre-existing live risk (not introduced here, watch in the oracle run): region units are not range-filtered by the
+  fork (no `page_image_map` check in `_load_region_vision_units`); a canonical chunk of the range whose first page lies
+  outside `(FromPage, ToPage]` would be written by the fork and refused by Go's `visionPage`.
+- Structural units. `parseChunkSourceBlocks` uses the raw `enumerate` index for `block-{idx}` (non-dict and empty blocks
+  still advance it), the decimal string of `int(pos[0])` as the page key (equal to the fork's f-string), and one id per
+  distinct page of a multi-page block. Duplicate block ids on the same chunk and page (different bboxes) give the fork
+  two crops with one unit id (the later upsert wins); Go keeps one map entry with identical `{chunk, block, page}`, so
+  both pass the binding checks: no new refusal. The `_is_visual_block`/bbox/crop filters stay out (admission superset).
+- `revertStatusToggle`: R2-1, R2-2, R2-4. A `NULL` previous status is written back as `NULL` and the availability
+  defaults to 1. Non-fork datasets: the vision calls no-op (`hasForkProfile` false), so the only behaviour change is
+  R2-3. No compile-status event on a failed toggle, consistent with the text-failure branch.
+- User delete placement: correct (finding 3 row).
+- Pins: the structural/region refusal cases, `TestClassifyVisionUnitsFiltersStructuralPagesToTheRange`, the out-of-range
+  object put and the delete pins are real (the fixer's mutation table M1-M5, M11-M15 is consistent with the assertions).
+  `TestVisionUnitsAreWhatGoComputed` compares the gateway with `expectedVisionUnits`, which calls the same
+  `classifyVisionUnits` (visionunits.go:72-73): a wiring pin, not a correctness pin. `gen_unit_ids.py` runs the fork's
+  block parser but hand-copies the unit loop and the new range filter, so the fixture is an independent check of
+  hashing and parsing, not of range semantics; acceptance 3 (oracle) remains the real check. Toggle pins: R2-5.
+
+### Verdict
+
+SHIP WITH FIXES. Findings 1, 3-6 are resolved and finding 1 no longer blocks a live vision range. Fix R2-1 (revert on a
+non-cancellable bounded context, together with R2-4 so both revert sites share it) before lifecycle acceptance (5);
+R2-2, R2-3 and R2-5 are small follow-ups (conditional restore or recorded limit, L27 wording, pins). Codex's verdict was
+also SHIP WITH FIXES (finding 2 PARTIAL); its partial-text-write finding is downgraded to Low (R2-3) because the change
+gains a repair path rather than losing one.

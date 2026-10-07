@@ -1,0 +1,60 @@
+{
+ "collections": {
+  "config_differs": [],
+  "ok": true,
+  "only_a": [],
+  "only_b": []
+ },
+ "ignored_payload_fields": [
+  "create_time",
+  "create_timestamp_flt"
+ ],
+ "objects": {
+  "a": 7,
+  "b": 7,
+  "bytes_differ": [],
+  "ok": true,
+  "only_a": [],
+  "only_b": [],
+  "phase_differs": []
+ },
+ "ok": true,
+ "sparse": "exact",
+ "text_points": {
+  "ok": true,
+  "only_a": [],
+  "only_b": [],
+  "payload_mismatch": [],
+  "payload_mismatch_count": 0,
+  "points_a": 3,
+  "points_b": 3,
+  "vectors": {
+   "checked": 9,
+   "kinds": {
+    "dense": 3,
+    "sparse": 6
+   },
+   "mismatch": []
+  }
+ },
+ "vision_points": {
+  "ragflow_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1_vision": {
+   "ok": true,
+   "only_a": [],
+   "only_b": [],
+   "payload_mismatch": [],
+   "payload_mismatch_count": 0,
+   "points_a": 6,
+   "points_b": 6,
+   "vectors": {
+    "checked": 24,
+    "kinds": {
+     "dense": 6,
+     "multi": 12,
+     "sparse": 6
+    },
+    "mismatch": []
+   }
+  }
+ }
+}

@@ -1,0 +1,125 @@
+# Gate V acceptance-3 oracle: throwaway stores for one recording of the vendored
+# fork's own TaskHandler (plan v3.1, R3-2/R3-3). Nothing here is the lab stack,
+# nothing is production, nothing is published:
+#   - own project (ragflow-go-oracle) and own internal bridge network;
+#   - anonymous volumes (removed by `docker compose down -v`), no host binds for data;
+#   - images pinned to the lab's own (mysql 8.4, qdrant 1.19.0 = qdrant-go, pgsty/minio) and the local redis 7.4;
+#   - only the runner joins the lab's internal model-egress network, to reach the
+#     single-destination Jina forwarder (model-egress:18080). Start only while no
+#     lab vision range is in flight, one range at a time (operator rule).
+# Drive it with vision_sidecar/harness/oracle.sh. Never combine with other files.
+# Required variables: ORACLE_SECRETS_DIR (files oracle-mysql, oracle-redis, oracle-minio-user,
+# oracle-minio-password), ORACLE_IN (read-only inputs), ORACLE_OUT (evidence, writable).
+name: ragflow-go-oracle
+
+x-infra: &infra
+  restart: "no"
+  pull_policy: never
+  security_opt: ["no-new-privileges:true"]
+  networks: [oracle]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+networks:
+  oracle:
+    name: ragflow-go-oracle_net
+    driver: bridge
+    internal: true
+  model-egress:
+    name: ragflow-go-lab_model-egress
+    external: true
+
+services:
+  oracle-mysql:
+    <<: *infra
+    image: mysql@sha256:2764fe573c51062d1eadd39a78cc60aa85359bffec2451b7a9660f531bcfb53e
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: 2
+    pids_limit: 512
+    environment:
+      MYSQL_DATABASE: oracle_rag
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/oracle-mysql
+    command: ["--max-connections=100", "--innodb-buffer-pool-size=512M", "--character-set-server=utf8mb4",
+              "--collation-server=utf8mb4_unicode_ci", "--max-allowed-packet=67108864"]
+    volumes:
+      - /var/lib/mysql
+      - {type: bind, source: "${ORACLE_SECRETS_DIR:?}/oracle-mysql", target: /run/secrets/oracle-mysql, read_only: true}
+
+  oracle-redis:
+    <<: *infra
+    image: redis@sha256:7df1eeff67eb0ba84f6b9d2940765a6bb1158081426745c185a03b1507de6a09
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    entrypoint: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$(cat /run/secrets/oracle-redis)\""]
+    volumes:
+      - {type: bind, source: "${ORACLE_SECRETS_DIR:?}/oracle-redis", target: /run/secrets/oracle-redis, read_only: true}
+
+  oracle-qdrant:
+    <<: *infra
+    # Same image as the lab's qdrant-go.
+    image: qdrant/qdrant@sha256:057ee3a8da769fe7310dd3537b4dc7583bf87a95ce8ac43c0af5a46bc580d1fc
+    mem_limit: 4g
+    memswap_limit: 4g
+    cpus: 2
+    pids_limit: 256
+    expose: ["6333"]
+    volumes:
+      - /qdrant/storage
+      - {type: bind, source: /home/jo/rf/config_go/qdrant-go.yaml, target: /qdrant/config/production.yaml, read_only: true}
+
+  oracle-minio:
+    <<: *infra
+    image: pgsty/minio@sha256:a72bf37c235a83a73890d2a46c5b36801fed61c335175e0396070bf84a8bbb98
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/oracle-minio-user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/oracle-minio-password
+    command: ["server", "/data"]
+    volumes:
+      - /data
+      - {type: bind, source: "${ORACLE_SECRETS_DIR:?}/oracle-minio-user", target: /run/secrets/oracle-minio-user, read_only: true}
+      - {type: bind, source: "${ORACLE_SECRETS_DIR:?}/oracle-minio-password", target: /run/secrets/oracle-minio-password, read_only: true}
+
+  # The recording runner: the lab image and the lab's read-only Python/asset mounts,
+  # the vendored fork under /sidecar/vendor (read-only), the harness under /sidecar/harness.
+  runner:
+    profiles: ["run"]
+    image: ragflow-go-lab-app:local
+    pull_policy: never
+    restart: "no"
+    read_only: true
+    user: "0:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,size=4g,mode=1777
+    mem_limit: 12g
+    memswap_limit: 12g
+    cpus: 8
+    pids_limit: 512
+    entrypoint: ["/lab-python/bin/python"]
+    networks: [oracle, model-egress]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/assets, target: /lab-assets, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/rag-res, target: /lab-assets/rag/res, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/nltk-data, target: /lab-assets/ragflow_deps/nltk_data, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf, target: /lab-assets/conf, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts, target: /lab-assets/rag/prompts, read_only: true}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/hf-cache, target: /lab-hf, read_only: true}
+      - {type: bind, source: "${ORACLE_SECRETS_DIR:?}", target: /run/oracle-secrets, read_only: true}
+      - {type: bind, source: "${ORACLE_IN:?}", target: /oracle-in, read_only: true}
+      - {type: bind, source: "${ORACLE_OUT:?}", target: /oracle-out}
+    depends_on: [oracle-mysql, oracle-redis, oracle-qdrant, oracle-minio]

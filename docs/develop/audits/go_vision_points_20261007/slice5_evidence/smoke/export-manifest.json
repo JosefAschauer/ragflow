@@ -1,0 +1,308 @@
+{
+ "collections": {
+  "ragflow_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1": {
+   "config": {
+    "hnsw_config": {
+     "ef_construct": 100,
+     "full_scan_threshold": 10000,
+     "inline_storage": null,
+     "m": 16,
+     "max_indexing_threads": 0,
+     "on_disk": false,
+     "payload_m": null
+    },
+    "metadata": null,
+    "optimizer_config": {
+     "default_segment_number": 0,
+     "deleted_threshold": 0.2,
+     "flush_interval_sec": 5,
+     "indexing_threshold": 10000,
+     "max_optimization_threads": null,
+     "max_segment_size": null,
+     "memmap_threshold": null,
+     "prevent_unoptimized": null,
+     "vacuum_min_vector_number": 1000
+    },
+    "params": {
+     "on_disk_payload": true,
+     "read_fan_out_delay_ms": null,
+     "read_fan_out_factor": null,
+     "replication_factor": 1,
+     "shard_number": 1,
+     "sharding_method": null,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "datatype": null,
+        "full_scan_threshold": null,
+        "on_disk": true
+       },
+       "modifier": "idf"
+      },
+      "text_lexical": {
+       "index": {
+        "datatype": null,
+        "full_scan_threshold": null,
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "dense": {
+       "datatype": null,
+       "distance": "Cosine",
+       "hnsw_config": null,
+       "multivector_config": null,
+       "on_disk": null,
+       "quantization_config": null,
+       "size": 2048
+      }
+     },
+     "write_consistency_factor": 1
+    },
+    "quantization_config": null,
+    "strict_mode_config": null,
+    "wal_config": {
+     "wal_capacity_mb": 32,
+     "wal_retain_closed": 1,
+     "wal_segments_ahead": 0
+    }
+   },
+   "points": 3
+  },
+  "ragflow_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1_vision": {
+   "config": {
+    "hnsw_config": {
+     "ef_construct": 100,
+     "full_scan_threshold": 10000,
+     "inline_storage": null,
+     "m": 16,
+     "max_indexing_threads": 0,
+     "on_disk": false,
+     "payload_m": null
+    },
+    "metadata": null,
+    "optimizer_config": {
+     "default_segment_number": 0,
+     "deleted_threshold": 0.2,
+     "flush_interval_sec": 5,
+     "indexing_threshold": 10000,
+     "max_optimization_threads": null,
+     "max_segment_size": null,
+     "memmap_threshold": null,
+     "prevent_unoptimized": null,
+     "vacuum_min_vector_number": 1000
+    },
+    "params": {
+     "on_disk_payload": true,
+     "read_fan_out_delay_ms": null,
+     "read_fan_out_factor": null,
+     "replication_factor": 1,
+     "shard_number": 1,
+     "sharding_method": null,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "datatype": null,
+        "full_scan_threshold": null,
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "vision_dense": {
+       "datatype": null,
+       "distance": "Cosine",
+       "hnsw_config": {
+        "ef_construct": null,
+        "full_scan_threshold": null,
+        "inline_storage": null,
+        "m": 0,
+        "max_indexing_threads": null,
+        "on_disk": null,
+        "payload_m": null
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": null,
+       "quantization_config": null,
+       "size": 128
+      },
+      "vision_global": {
+       "datatype": null,
+       "distance": "Cosine",
+       "hnsw_config": {
+        "ef_construct": null,
+        "full_scan_threshold": null,
+        "inline_storage": null,
+        "m": 16,
+        "max_indexing_threads": null,
+        "on_disk": null,
+        "payload_m": null
+       },
+       "multivector_config": null,
+       "on_disk": null,
+       "quantization_config": null,
+       "size": 128
+      },
+      "vision_late": {
+       "datatype": null,
+       "distance": "Cosine",
+       "hnsw_config": {
+        "ef_construct": null,
+        "full_scan_threshold": null,
+        "inline_storage": null,
+        "m": 0,
+        "max_indexing_threads": null,
+        "on_disk": null,
+        "payload_m": null
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": null,
+       "quantization_config": null,
+       "size": 128
+      }
+     },
+     "write_consistency_factor": 1
+    },
+    "quantization_config": null,
+    "strict_mode_config": null,
+    "wal_config": {
+     "wal_capacity_mb": 32,
+     "wal_retain_closed": 1,
+     "wal_segments_ahead": 0
+    }
+   },
+   "points": 6
+  }
+ },
+ "counts": {
+  "canonical_chunks": [
+   3
+  ],
+  "objects": {
+   "canonical": 3,
+   "source": 1,
+   "vision": 3
+  },
+  "text_points": 3,
+  "vision_collections": {
+   "ragflow_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1_vision": 6
+  }
+ },
+ "files": {
+  "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/0a3b26bed7dd252f": {
+   "sha256": "823eab424f48d4aebae651f115711227c380953a86e09ac7689534f5bfd88a18",
+   "size": 30238
+  },
+  "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/427b02d2e0222761": {
+   "sha256": "f7f4473d2e2c0f37c672353a5f61e9169b1885178d43ad4e07a2d07703da067d",
+   "size": 33176
+  },
+  "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/6701888cf7a59cdd": {
+   "sha256": "8b391cb5d2c738c9eaf034ce39941823d706a060ed5fbcf429fcd26e8f918c3a",
+   "size": 59110
+  },
+  "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/95d91659b4cd523e": {
+   "sha256": "0d93e3f37f4214291150c601c9ef0e8e67458ba1be5a2fa4b375d2d9fe253e23",
+   "size": 97605
+  },
+  "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/d037a77fc8263423": {
+   "sha256": "512c6d16036d09422d2d862ef3abf699526a170dd694f38b886251ff121908c3",
+   "size": 38339
+  },
+  "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/f4a877a302ab370e": {
+   "sha256": "1fac2adb804dab2e20fe90808cae1a5c1034637a84c2073fe27bc3f5943e56a9",
+   "size": 24643
+  },
+  "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/oracle-smoke.pdf": {
+   "sha256": "80f19e702d3a59be7617a6d47079b14e9238019a314953cecde4fe112c9d520a",
+   "size": 36723
+  },
+  "recording.json": {
+   "sha256": "510b644eca896fbca55443894df7bdfad67576700fdf3c4772ced00f2cedabe0",
+   "size": 10457
+  },
+  "text_points.json": {
+   "sha256": "7bd7947238103a0c1c29337243ec5edbe4b794f4611bef895d2e033e4f180022",
+   "size": 5357
+  },
+  "vectors.npz": {
+   "sha256": "c3783b5dacfcfead6b03b9b2a09e83e31a36dbcd496ceca783bb04418ea94c7a",
+   "size": 1688853
+  },
+  "vision_points.json": {
+   "sha256": "df2fac3602d7294dbd7fa9e413bf5a56a948bc2ddf790ce1045aa217e85a407d",
+   "size": 13165
+  }
+ },
+ "objects": [
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "file": "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/0a3b26bed7dd252f",
+   "key": "0a3b26bed7dd252f",
+   "phase": "canonical",
+   "sha256": "823eab424f48d4aebae651f115711227c380953a86e09ac7689534f5bfd88a18",
+   "size": 30238
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "file": "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/427b02d2e0222761",
+   "key": "427b02d2e0222761",
+   "phase": "vision",
+   "sha256": "f7f4473d2e2c0f37c672353a5f61e9169b1885178d43ad4e07a2d07703da067d",
+   "size": 33176
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "file": "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/6701888cf7a59cdd",
+   "key": "6701888cf7a59cdd",
+   "phase": "vision",
+   "sha256": "8b391cb5d2c738c9eaf034ce39941823d706a060ed5fbcf429fcd26e8f918c3a",
+   "size": 59110
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "file": "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/95d91659b4cd523e",
+   "key": "95d91659b4cd523e",
+   "phase": "canonical",
+   "sha256": "0d93e3f37f4214291150c601c9ef0e8e67458ba1be5a2fa4b375d2d9fe253e23",
+   "size": 97605
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "file": "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/d037a77fc8263423",
+   "key": "d037a77fc8263423",
+   "phase": "vision",
+   "sha256": "512c6d16036d09422d2d862ef3abf699526a170dd694f38b886251ff121908c3",
+   "size": 38339
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "file": "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/f4a877a302ab370e",
+   "key": "f4a877a302ab370e",
+   "phase": "canonical",
+   "sha256": "1fac2adb804dab2e20fe90808cae1a5c1034637a84c2073fe27bc3f5943e56a9",
+   "size": 24643
+  },
+  {
+   "bucket": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+   "file": "objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1/oracle-smoke.pdf",
+   "key": "oracle-smoke.pdf",
+   "phase": "source",
+   "sha256": "80f19e702d3a59be7617a6d47079b14e9238019a314953cecde4fe112c9d520a",
+   "size": 36723
+  }
+ ],
+ "schema": "gate-v-oracle-recording/1",
+ "scope": {
+  "doc_id": "ccccccccccccccccccccccccccccccc1",
+  "kb_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+  "tenant_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+ }
+}

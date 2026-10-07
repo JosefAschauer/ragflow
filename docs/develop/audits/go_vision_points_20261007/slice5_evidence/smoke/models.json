@@ -1,0 +1,28 @@
+{
+ "instance": {
+  "api_key": "REDACTED",
+  "api_key_present": true,
+  "extra": "{\"base_url\": \"http://jina-hf-runtime:8080\"}",
+  "id": "290fe40f604311f1a650e1f56dd3f4e6",
+  "instance_name": "default",
+  "provider_id": "290df49c604311f184c8e1f56dd3f4e6",
+  "status": "active"
+ },
+ "models": [
+  {
+   "extra": "{\"max_tokens\": 4096}",
+   "id": "2c388462a7a111f19b903bcfa63b3c9b",
+   "instance_id": "290fe40f604311f1a650e1f56dd3f4e6",
+   "model_name": "jinaai/jina-embeddings-v4",
+   "model_type": 130,
+   "provider_id": "290df49c604311f184c8e1f56dd3f4e6",
+   "status": "active"
+  }
+ ],
+ "provider": {
+  "id": "290df49c604311f184c8e1f56dd3f4e6",
+  "provider_name": "HuggingFace",
+  "tenant_id": "18ae692a25c011f0b40b0242ac140007"
+ },
+ "source": "production rf-mysql-1/rag_flow, read-only SELECT"
+}
