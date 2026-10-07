@@ -810,6 +810,11 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   `VisionSettingsMismatch` before any write or render; it records nothing and leaves a missing
   collection, an unreachable Qdrant, an unreadable record and an unrecorded collection to the
   gateway check, which stays.
+  A backend failure inside a gateway check (502) is not a refusal and keeps no error chain, but
+  its text is kept (first one, capped) and appended to the Index error as
+  `(after gateway backend failure: <text>)` and logged at warn, so it reaches the task log
+  (review_d1_fix.md R2-1). Pin: `TestGatewayServesSettingsBackendFailuresAsFailures`,
+  `TestIndexServesSettingsBackendFailuresAsFailures`.
 - Anchors:
   - `internal/ingestion/forkindex/visiongateway.go`, `gateway.go` (`Attempt`, `ChunkFromRow`,
     `Compensate` in `state.go`);

@@ -165,11 +165,14 @@ type Gateway struct {
 	stopping bool
 	inflight sync.WaitGroup
 
-	mu            sync.Mutex
-	written       map[journalKey]struct{} // (collection, storage id) possibly written, journalled before forwarding
-	putJournal    map[[2]string]struct{}  // objects an /objects/put may have stored (journalled before the put)
-	putStored     map[[2]string]struct{}  // objects whose put succeeded
-	firstRefusal  *Refusal
+	mu           sync.Mutex
+	written      map[journalKey]struct{} // (collection, storage id) possibly written, journalled before forwarding
+	putJournal   map[[2]string]struct{}  // objects an /objects/put may have stored (journalled before the put)
+	putStored    map[[2]string]struct{}  // objects whose put succeeded
+	firstRefusal *Refusal
+	// firstBackend is the text of the first backend failure of a check (502):
+	// not a refusal, kept so the failure is not lost behind the sidecar's code.
+	firstBackend  string
 	checkpointSet bool
 	checkpointWas *string
 }
@@ -356,6 +359,24 @@ func (g *Gateway) record(status int, reason string, err error) {
 	if g.firstRefusal == nil {
 		g.firstRefusal = &Refusal{Status: status, Reason: capReason(reason), Err: err}
 	}
+}
+
+// recordBackend keeps the first backend failure's text. It takes g.mu, so
+// callers must not hold it.
+func (g *Gateway) recordBackend(text string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.firstBackend == "" {
+		g.firstBackend = capReason(text)
+	}
+}
+
+// BackendFailure is the text of the attempt's first backend failure in a
+// gateway check, or "". It is text only: no error chain crosses.
+func (g *Gateway) BackendFailure() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.firstBackend
 }
 
 func (g *Gateway) refuse(w http.ResponseWriter, status int, reason string) {
@@ -565,7 +586,9 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			if err := g.checkVisionSettings(r.Context()); err != nil {
 				var backend *backendError
 				if errors.As(err, &backend) {
-					// A backend failure says nothing about the request: not a refusal.
+					// A backend failure says nothing about the request: not a refusal,
+					// but its text is kept (flattened, capped) for the caller.
+					g.recordBackend(err.Error())
 					g.refuse(w, http.StatusBadGateway, err.Error())
 					return
 				}

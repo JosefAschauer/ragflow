@@ -1090,6 +1090,9 @@ func TestGatewayServesSettingsBackendFailuresAsFailures(t *testing.T) {
 			if err := h.gateway.Refusal(); err != nil {
 				t.Fatalf("a backend failure was recorded as a refusal: %v", err)
 			}
+			if got := h.gateway.BackendFailure(); !strings.Contains(got, failure.Error()) {
+				t.Fatalf("backend failure text = %q; want it kept (%q)", got, failure.Error())
+			}
 			if len(h.qdrant.requests) != 0 || len(h.gateway.VisionUpserted()) != 0 {
 				t.Fatal("a failed settings check reached Qdrant or the journal")
 			}

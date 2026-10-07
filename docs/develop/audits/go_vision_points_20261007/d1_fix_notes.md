@@ -76,3 +76,12 @@ Mutation table (each applied, observed failing, restored):
 | early check refuses an unrecorded collection | `TestEarlySettingsCheckLeavesUnclearStatesToTheGateway` |
 | early check refuses on a Qdrant error | `TestEarlySettingsCheckLeavesUnclearStatesToTheGateway` and the lease-order tests |
 | early check records | `TestIndexRefusesChangedVisionSettingsBeforeAnyCall` |
+
+## Review round 2 fix (R2-1, main session)
+A backend failure in the settings check (502) left no trace: not recorded, not logged, and the
+sidecar reduces its own failure to a code. The gateway now keeps the first backend failure's text
+(`BackendFailure()`, capped, text only) and `Index` logs it at warn and appends
+`(after gateway backend failure: <text>)` with `%s`, so no context error chain crosses.
+Pins: the gateway test asserts the kept text; the Index test asserts the appended text while the
+error still neither matches `context.Canceled`/`DeadlineExceeded` nor yields a `*Refusal`.
+Mutation: dropping `recordBackend` fails both (shown). Builder: forkindex, forkrun, service ok.

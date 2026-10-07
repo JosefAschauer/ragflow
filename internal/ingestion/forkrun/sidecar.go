@@ -201,6 +201,15 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 			callErr = fmt.Errorf("%w (after gateway refusal: %w)", callErr, refusal)
 		}
 	}
+	if backend := gateway.BackendFailure(); backend != "" {
+		common.Warn("fork index gateway check failed on a backend", zap.String("task_id", attempt.TaskID),
+			zap.String("doc_id", attempt.DocID), zap.String("failure", backend))
+		if callErr != nil && !LeaseLost(held, callErr) {
+			// Text only (%s): a backend failure must never carry a context
+			// error that the ingestor would read as a user stop.
+			callErr = fmt.Errorf("%w (after gateway backend failure: %s)", callErr, backend)
+		}
+	}
 	if callErr == nil && stopErr == nil {
 		return result, nil
 	}

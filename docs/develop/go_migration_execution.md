@@ -123,6 +123,38 @@ finalizer path the gateway cannot admit):
     against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
+**Gate V — vision points (2026-10-07).** All commits local and unpushed. Record:
+`audits/go_vision_points_20261007/`.
+- Plan: v1 and v2 DO NOT SHIP, v3 SHIP WITH FIXES, v3.1 folds the round-3 fixes
+  (`gate_v_plan_v3.md`, `review_gate_v_plan_v1.md`). Operator: the lab shares production's Jina
+  runtime, one vision range at a time (lab-wide `fork_vision_runtime` lease).
+- Code: slice 1 unit-id port (8022dd3b7), slice 2 gateway vision routes (07b0606da), slice 3
+  sidecar index mode runs the fork's vision step (4aad78081), spawn inventory fix (a1c224286),
+  slice 4 run path, lease, purge, toggle (9c9aa99f5); diff review fixes (0632cb6eb, 8c803ef79);
+  source contract fix with a Go/Python golden request (b261b0749); D-1 named refusals and early
+  settings check (e8d32aa73 + review fixes). Invariants L25–L27; fork defects F-V-1, F-V-2.
+- SPLADE weights copied read-only from production (refs/main `2db06b86`, sha256-identical).
+  Calibration: identical page images give bitwise-identical Jina vectors (also inside a batch);
+  SPLADE on CPU is bitwise reproducible across processes.
+- Acceptance 2: s1, O1 and O2 Docling text self-consistency holds on the Gate V binary.
+- Acceptance 3 (lab replay vs the unadapted fork on throwaway stores, exact): EQUAL on Conquest
+  pp. 97–108 Docling (22 text, 36 vision, 43 objects, 174 vectors) and DeepDOC (15, 27, 28, 126),
+  pp. 97–100 with `vision_global` (6, 10, 13, 58) and Jung pp. 154–158 with formula and caption
+  structural units (9, 18, 21, 81). The gateway refused nothing.
+- Acceptance 4 (drift witness vs production O2, `b086aeef2`): page JPEGs byte-equal, page vectors
+  bit-exact; SPLADE CUDA vs CPU ruled out as a cause; region/text differences attributed to layout
+  variance (F-D6-2), production's figure descriptions, and later fork fields; three items
+  UNRESOLVED.
+- Acceptance 5 (lifecycle, live): ingest, rerun, single/batch toggle, delete, cancel mid-vision,
+  dataset delete PASS; forced failures and the settings refusal reach the right end state. D-1
+  (refusals reported generically) fixed afterwards.
+- Lab state: model row `jinaai/jina-embeddings-v4@jina-runtime` type 130; datasets gv-o2-docling,
+  gv-o2-deepdoc, gv-o2-stages3, gv-jung-formula hold the acceptance-3 replays.
+- Out of scope, still refused: artifact enrichment (group points), visual graph, TOC, figure
+  description, LLM extras, parent chunks, RAPTOR, structure compile, non-PDF vision, adaptive
+  scope, vision settings changes on existing collections, chunk edits on vision documents,
+  retrieval of vision points (query-seam gate).
+
 **Step A0+A1 is verified.** The Oct 2 sidecar ran the original `task_executor.build_chunks`,
 whereas the live fork worker (default `TE_RUN_MODE` "0") runs the refactored
 `ChunkService.build_chunks`, which applies the grouping config. That was a milestone defect, and it

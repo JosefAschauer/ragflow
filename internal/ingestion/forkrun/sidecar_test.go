@@ -479,6 +479,9 @@ func TestIndexServesSettingsBackendFailuresAsFailures(t *testing.T) {
 				t.Fatal("Index succeeded")
 			}
 			var refusal *forkindex.Refusal
+			if !strings.Contains(err.Error(), "after gateway backend failure: ") {
+				t.Fatalf("Index error = %v; the backend failure's text must reach the task log", err)
+			}
 			if errors.As(err, &refusal) || strings.Contains(err.Error(), "gateway refused") {
 				t.Fatalf("Index error = %v; a backend failure was recorded as a gateway refusal", err)
 			}
