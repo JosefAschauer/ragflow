@@ -216,3 +216,20 @@ toggle (T7); 6 stub oracle and acceptance; reviews per slice.
   positions exists (native-prose chunks get none).
 - Remaining partial items (21, 25, 30, 31, 34, 35, 36) are implementation details listed in the
   round-3 review and are carried as checklist items of their slices.
+
+## Amendments (v3.2; round-4 review: SHIP WITH FIXES, no further plan round)
+- Finding 47 (replaces A2' "patched REDIS_CONN"): the seam replaces
+  `rag.graphrag.utils.get_llm_cache` and `set_llm_cache` with adapters of the same signature,
+  installed in `load_index_modules` (`gen_json` imports both names at call time,
+  `generator.py:1460`); `REDIS_CONN` is not touched (the embed and tag caches keep it). The adapters
+  send the inputs; `set` returns None like the fork's.
+- Finding 48: absent or empty (`""`) stored values are a miss, as the fork's `if not bin`.
+- Finding 49: the adapter encodes the inputs and the value strictly as UTF-8 first and lets an
+  encode error propagate (the fork's behaviour before Redis is reached); only transport and gateway
+  errors are swallowed (logged, counted). Bytes travel in the request body, not a query string.
+  Pinned with a lone surrogate.
+- Finding 50: the value cap is derived from the chat model's `max_tokens`; acceptance runs assert a
+  cache-error count of 0.
+- Finding 51: the seam patches `resolve_model_config` for chat to return Go's config; the model name
+  used for the key is pinned through that path and against the fork's resolution for the oracle
+  tenant.

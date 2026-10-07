@@ -261,3 +261,53 @@ built. A1 is correct in scope and may proceed.
 May go into implementation without another plan round: A1 with 43 (record first), 44, 45, 46 and 42;
 38; 39 (conditional rule); 40; 41; and the PARTIAL mechanical items 21, 25, 30, 31, 34, 35, 36. Needs
 a plan amendment and review first: 37 (A4 step 3 is blocked until then; steps 1-2 are not).
+
+---
+
+# Round 4 (plan v3.1)
+
+Reviewer: codex gpt-6.1-sol (profile: default), verified and extended in-model against committed
+HEAD `7680e68e8` (vendor tree and sidecar read at HEAD; the concurrent A1 edits under
+`vision_sidecar/` and `internal/` were not relied on). Scope: `gate_t_plan_v3.md:187-218`
+(Amendments v3.1) against round-3 findings 37-41. No LLM/Jina calls; production untouched; the only
+probe was `json_repair`/`xxhash` from the lab runtime backup (`/mnt/backup/ragflow-go-lab/python-runtime-20261002`).
+
+## Round-3 status against v3.1
+
+| # | Status | Evidence |
+|---|---|---|
+| 37 | PARTIAL | The admission rule (v3:190-199: Go recomputes the key from the inputs, binds `llm_name` to the attempt's chat config, PUT only after an own miss, mutation fence) is the right design, but the mechanism named at v3:204-205 cannot carry the inputs (finding 47). Empty-value misses are undefined (finding 48). |
+| 38 | RESOLVED | v3:210-213 restores the four-case matrix with a mixed-run pin; `toc_map.md` Corrections bullet 1 (:160-163) now matches. The A3 body (v3:158-162) still reads "any chat failure -> no TOC"; A3' supersedes it. Static read: batch exceptions caught at `generator.py:1965`; `**ERROR**` text parses to `''` (json_repair 0.60.1, probed) and gives `[]` at :1964; the gather at :2005 re-raises only an escaping exception; an empty levels answer returns `[]` at :2038. |
+| 39 | RESOLVED | v3:214-216: shape always, value only against an ordinary region unit with the same positions. Carry the native-prose and structural pins and the oracle comparison as checklist items (not restated in A3'). |
+| 40 | PARTIAL | v3:202-203 states non-raising, logged, counted failures and silent over-cap non-writes. Open: the "never raise" scope is wider than the fork's (finding 49), the cap value is unnamed (finding 50), and the `REDIS_CONN` mechanism it names is infeasible (finding 47). |
+| 41 | RESOLVED | v3:200-201: Go-set `forkllm:stub:` / `forkllm:cloud:` namespaces, TTL 86400 s on every write. |
+
+## Findings
+
+| # | Severity | File:Line | Issue | Fix | Status |
+|---|---|---|---|---|---|
+| 47 | High | v3:202-205 vs v3:190-194; `vendor:rag/graphrag/utils.py:201-218` | A2' contradicts itself: a patched `REDIS_CONN` only ever receives the digest (`REDIS_CONN.get(k)` :207; `REDIS_CONN.set(k, v.encode("utf-8"), 24 * 3600)` :218), never `(llm_name, system, user, gen_conf)`, so Go cannot recompute the key or bind the model; implemented literally the route falls back to finding 37's unscoped digest admission or cannot work at all. The `REDIS_CONN` wording came from round 3's own finding-40 fix and conflicts with finding 37's fix; this round corrects it. Patching `REDIS_CONN` is also the wider blast radius: the same `rag.graphrag.utils` binding serves the embed and tag caches (:228, :242, :259 `mget`, :278, :290), and mutating the shared `RedisDB` instance instead of rebinding the name would reach `RedisDistributedLock` (`task_handler.py:58,703`). | Patch at the function boundary: install adapters as `rag.graphrag.utils.get_llm_cache(llmnm, txt, history, genconf)` and `set_llm_cache(llmnm, txt, v, history, genconf)` in `load_index_modules` (`canonical_bootstrap.py:332`). This needs no vendored edit because `gen_json` imports both names at call time (`generator.py:1460`), covering every batch (:1958) and the levels call (:1946). The module-level bindings at `task_executor.py:64` and `chunk_post_processor.py:40` are off the TOC path and keep the originals, whose Redis stays guarded (connect -> `SideEffectDenied`, a `BaseException`, `canonical.py:35`). Do not touch `REDIS_CONN`. The derivation moves to Go and is pinned against fork-computed keys (already v3:192, 206). Add pins that `gen_json` resolves the adapter and that the graphrag `REDIS_CONN` stays guarded. Adapters return `None` (the fork's `set_llm_cache` discards the bool, :218); v3:203's "set failures return False" goes. | VERIFIED |
+| 48 | Medium | v3:195; `vendor:rag/graphrag/utils.py:208`; `generator.py:1462-1475` | "Missed on GET" is undefined for a stored empty value. The fork caches `""`: an empty answer parses without raising (`json_repair.loads('') == ''`, probed) and `gen_json` sets it; `if not bin` treats `""` as a miss, so the next call regenerates and overwrites. If Go reports a stored `""` as a hit, it refuses the PUT, the lab keeps `""` and calls the model on every rerun, while the fork's second run hits. The rerun acceptance ("second run makes no stub calls") then fails. | Miss = absent or empty; Go returns a miss and records it for PUT admission. Pin. No other rule change is needed: the fork's TOC path never sets without a prior falsy get (`gen_json` :1462 -> :1475; `gen_json_validated`'s set after a schema-rejected hit, :1596-1631, is not on the TOC path); within one TOC run every key is distinct (each batch's user prompt embeds global chunk indices, :1960, :1983), and concurrent attempts each hold their own miss (last writer wins, as in the fork). | VERIFIED |
+| 49 | Low | v3:190-192, 202-203; `utils.py:204,216,218`; `generator.py:1460-1477` | Strict UTF-8 encoding is fork behaviour, not a transport detail. A lone surrogate in a chunk or the levels titles makes `get_llm_cache` raise `UnicodeEncodeError` before Redis, outside `gen_json`'s try: the batch is dropped (`:1965`) or the levels call escapes and fails the task. On set, the key or value encode raises inside the try and counts as a parse failure (second model call). The batch text is built with `ensure_ascii=False` (:1960); `task_handler.py:1322` uses `surrogatepass` for the TOC id. An adapter that ships Python `str` over JSON changes this: Go's decoder maps the escape to U+FFFD, caches under a different key and proceeds. "Never raise" (v3:202) would also swallow the encode error. | The adapter first does the fork's strict `.encode("utf-8")` of `str(llmnm)+str(txt)+str(history)+str(genconf)` (and of `v` on set) and lets the error propagate; only transport/gateway failures return `None`. Send the four `str()` values as UTF-8 bytes in the request body, not a query string (the levels prompt is `str(all titles)`, bounded only by `message_fit_in`). Pin with a lone surrogate in each position. | VERIFIED |
+| 50 | Low | v3:196 | The size cap is unnamed. TOC `gen_conf` carries no `max_tokens` (:1961, :2037), so the bound is the chat model's output limit. A cap below it is a silent non-write recorded only as a counter, and the rerun acceptance fails with no error. | Name the cap from the configured chat `max_tokens` (bytes, with UTF-8 headroom) and assert a zero cache-error count in acceptance runs. | VERIFIED |
+| 51 | Low | v3:193; `tenant_llm_service.py:714`; `tenant_model_service.py:515-539`; `task_handler.py:1288` | The model binding holds only if the TOC bundle is built from Go's `chat_model_config` (`chat_mdl.llm_name = model_config["llm_name"]`). The fork's `_build_toc` calls `resolve_model_config` (DB-backed, denied in index mode), whose `llm_name` depends on the branch: by id, provider instance (bare name after `split_model_name`), or by type and name. If Go's `llm_name` differs from what the fork resolves for the same `llm_id`, lab keys and request bodies differ from the oracle's (finding 25), even though the binding check passes. | The seam patches `resolve_model_config` for CHAT to return Go's config. Pin the bound `llm_name` through that patched path, not against a constant, and pin Go's name equal to the fork's resolution for the oracle tenant. | VERIFIED (code), SUSPECTED (whether Go's resolver differs today) |
+
+## Verified clean (round 4)
+
+- Key inputs are exactly as the fork passes them: get `(chat_mdl.llm_name, system_prompt, user_prompt, gen_conf)` (`generator.py:1462`), set `(chat_mdl.llm_name, system_prompt, ans, user_prompt, gen_conf)` (:1475); the hash is `str(llmnm)+str(txt)+str(history)+str(genconf)` with seed-0 xxh64 and a 16-hex digest. `RedisDB` uses `decode_responses=True` (`redis_conn.py:131`): get returns `str` or `None`; get/set swallow `Exception` (:182-217).
+- Before A2' the TOC cache call raises: `graphrag.utils.REDIS_CONN` is the real `RedisDB`; a connect hits the audit hook's `SideEffectDenied` (`canonical_bootstrap.py:97-101`), which `RedisDB`'s `except Exception` does not catch. `load_index_modules` closes only `executor.REDIS_CONN` (:348). `toc_map.md:86` is correct.
+- No other TOC-path code uses the graphrag `REDIS_CONN` binding: `insert_toc_chunk` (`post_processor.py:121-151`) makes no cache call; locks and cancellation use other bindings (`has_canceled` is patched, `canonical_bootstrap.py:351`).
+- A3' matrix matches `generator.py:1954-2038` (see 38); the escaping cases are non-`Exception` raises and errors outside `gen_toc_from_text` (levels-call cache errors, finding 40/49).
+- Namespacing (41) and the shared cross-tenant store keep fork read semantics; writes are limited to the attempt's own misses.
+
+## Tests touched
+
+None (plan review). Pins added this round: adapter resolved by `gen_json` at call time while the graphrag `REDIS_CONN` stays guarded (47); empty stored value = miss, PUT admitted (48); lone surrogate in each key position and in the value (49); acceptance cache-error count 0 at the named cap (50); model binding through the patched resolver (51).
+
+## Verdict
+
+Codex verdict: DO NOT SHIP as written (finding 47). Reviewer verdict: SHIP WITH FIXES. A2' may go to
+implementation without another plan round once v3:202-205 is replaced by the function-boundary
+adapter (47) and the miss definition (48) is added; 49-51 are checklist items of the A2' slice. A3'
+may proceed. The partial items 21, 25, 30, 31, 34, 35, 36 and the pins for 39 stay as slice checklist
+items.
