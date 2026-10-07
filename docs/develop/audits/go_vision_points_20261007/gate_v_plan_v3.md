@@ -1,4 +1,4 @@
-# Gate V — vision points (plan v3, 2026-10-07)
+# Gate V — vision points (plan v3.1, 2026-10-07)
 
 Supersedes v2 after gpt-6.1-sol round 2 (`review_gate_v_plan_v1.md`, "Round 2": DO NOT SHIP,
 R2-1..R2-14, verified; one claim corrected: production runs SPLADE on CUDA, `torch.cuda` true in
@@ -202,3 +202,48 @@ CPU before the live gate; above the 12 GiB container limit, stop and report.
 VISUAL (image) documents through vision; reflowable and adaptive-scope vision; chunk
 edit/switch/delete on vision documents; vision settings changes on existing collections;
 `artifact_enrichment` and `visual_graph` (separate gates).
+
+## Round-3 amendments (v3.1; review round 3: SHIP WITH FIXES)
+
+These supersede the sections above where they differ.
+
+- R3-1 Input budget: index mode gets its own cap, paired in Python and Go: base64(`MAX_SOURCE`) +
+  64 MiB (the canonical result cap the `chunks` field can carry) + an 8 MiB envelope. The full
+  serialized request is pinned at the boundary (admitted at the cap, one byte more refused).
+- R3-2 / R3-3 Acceptance-3 oracle (replaces the harness described in acceptance 3): an unadapted
+  fork run, replayed. The vendored fork's own `TaskHandler` runs the whole range (parse, text,
+  vision) in the lab Python runtime against a throwaway MySQL, Redis, Qdrant and MinIO started for
+  the recording on an internal network (`DOC_ENGINE=qdrant`, `settings.QDRANT` equal to the lab's,
+  `init_settings` from a recorded service conf). Seeded rows (tenant, KB, document, File2Document,
+  task, provider/instance/model rows for the text embedding and the vision model, system settings)
+  are hand-copied from production read-only with credentials replaced by the lab key, and recorded
+  in the evidence; the task is built by hand and recorded. The oracle is that store: chunks, objects,
+  text points, vision points. The lab side replays the recorded canonical chunks and objects through
+  Go's `indexRange` (sidecar index mode + gateway) in a `manual`-tagged Go test, so both sides vision
+  the same chunks and unit ids are comparable by construction; then the stores are compared as in
+  acceptance 3. For the live lab runs (Docling) the precondition "lab chunk set equals the oracle's"
+  is checked and rests on Gate D self-consistency. The harness runs with `OMP_NUM_THREADS`,
+  `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` = 2 as `isolate()` sets them (R3-9), only while no lab
+  vision range is in flight (R3-6), lives under `vision_sidecar/` as harness code (vendor tree
+  unmodified), and its tests carry `manual` (R3-11).
+- R3-4 Settings record: the create-time snapshot is stored in a fork-owned column of
+  `fork_dataset_profile` (removed with the profile on dataset delete). The gateway writes and checks
+  it under the tenant lock immediately before the create PUT, and checks it before every upsert. The
+  compared keys are exactly those that change the collection schema or the stored vectors:
+  `vision_quantization`, `vision_sparse_mode`, `vision_sparse_model_id`, `vision_retrieval_id`.
+  `vision_token_pool` is not compared (no schema effect). `vision_global` is not a setting: the
+  `vision_global` vector exists when the document's `vision_search_stages >= 3`; it is per document
+  and admitted as the fork creates it. An existing vision collection without a record is refused by
+  name.
+- R3-5 Acceptance 3 adds a `vision_search_stages = 3` range with an exact comparison of the
+  `vision_global` vector.
+- R3-6 Lease order inside `Index()`, one cancel context: L24 run lease → `fork_vision_runtime` →
+  tenant lock. The vision lease is held for the whole index call of a range that has vision (the
+  predicate is a plan-mode flag set where `canonical_plan.py:285` decides vision). Waiting is bounded;
+  a timeout fails the range before any write, with a named reason.
+- R3-7 A model key stored as `api_key_payload` is refused by name.
+- R3-8 Admitted model refs: only a `vision_retrieval_id` with at least two `@`
+  (`model@instance@provider`); everything else is legacy and refused.
+- R3-10 The vision step receives the same `chunks` object the insert mutated (pinned).
+- R2-13 The status toggle needs a narrow filtered payload write on the vision collections (the text
+  `UpdateChunks` and `Scope.validate` do not serve it).
