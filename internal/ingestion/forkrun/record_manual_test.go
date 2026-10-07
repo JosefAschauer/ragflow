@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -112,6 +113,15 @@ func (s *recordingStore) PutObject(_ context.Context, bucket, key string, data [
 	}
 	return fmt.Errorf("object %s/%s stored after every range was indexed", bucket, key)
 }
+func (s *recordingStore) GetObject(context.Context, string, string) ([]byte, error) {
+	return nil, errors.New("the recording runs no vision step")
+}
+func (s *recordingStore) VisionSettings(context.Context, string) (map[string]string, error) {
+	return nil, errors.New("the recording runs no vision step")
+}
+func (s *recordingStore) RecordVisionSettings(context.Context, string, map[string]string) error {
+	return errors.New("the recording runs no vision step")
+}
 func (s *recordingStore) SourceBytes(context.Context, *entity.Document) ([]byte, error) {
 	return s.source, nil
 }
@@ -130,6 +140,10 @@ type recordModels struct{}
 
 func (recordModels) EmbeddingConfig(context.Context, string, string) (visioncanonical.IndexModelConfig, error) {
 	return visioncanonical.IndexModelConfig{LLMFactory: "HuggingFace", LLMName: "recording", ModelType: "embedding", APIBase: "http://none:1", MaxTokens: 1}, nil
+}
+
+func (recordModels) VisionConfig(context.Context, string, string) (visioncanonical.VisionModelConfig, error) {
+	return visioncanonical.VisionModelConfig{}, errors.New("the recording runs no vision step")
 }
 
 // TestManualRecordTheIndexedRun reproduces an indexed lab run's plan and

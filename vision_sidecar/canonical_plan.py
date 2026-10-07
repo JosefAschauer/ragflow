@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
                        _constant, _pairs, fields, finite_tree, identifier, read_source, requests_model_capability)
+from canonical_index import SPLADE_MODEL
 
 SCHEMA = "fork-plan.v1"
 PROFILE = "fork-python-v1"
@@ -27,6 +28,8 @@ SOURCE_BUCKET = "plan-source"
 # DocumentService.run queues every parse at priority 0 (document_service.py:1998).
 PRIORITY = 0
 MAX_RANGES = 100000
+# The settings Go records per dataset (the gateway's visionSettingKeys).
+VISION_SETTING_KEYS = ("vision_quantization", "vision_sparse_mode", "vision_sparse_model_id", "vision_retrieval_id")
 _LABEL = re.compile(r"[^\x00-\x1f\x7f]{1,128}")
 
 
@@ -263,8 +266,64 @@ def _label(value):
     return value if isinstance(value, str) and _LABEL.fullmatch(value) and value.strip() == value else "invalid"
 
 
+def effective_vision_config(doc_config, kb_config, vision_keys):
+    """task_executor._effective_vision_parser_config (task_executor.py:414-445) on the
+    document and dataset configs, without its logging; pinned equal to it in the lab tests.
+    The dataset value of every dataset-owned vision key wins, except that an explicit
+    document opt-out (enable_vision_rag false) wins over the dataset toggle."""
+    config = copy.deepcopy(doc_config or {})
+    kb_config = kb_config or {}
+    optout = (doc_config or {}).get("enable_vision_rag") is False
+    for key in vision_keys:
+        if kb_config.get(key) is not None:
+            config[key] = kb_config[key]
+    if optout:
+        config["enable_vision_rag"] = False
+    return config
+
+
+def vision_admission(request, fork, pdf):
+    """The vision stage's verdict: (refusals, settings). settings is None when the
+    document does not run the vision step or when any refusal names a reason.
+
+    The enable predicate is the one index mode decides on (task_handler.py:1027-1033):
+    the effective config's enable_vision_rag. Admitted: a PDF (task type, name suffix)
+    whose effective vision_retrieval_id is a model@instance@provider ref, with sparse
+    mode off or sentence_transformers + SPLADE_MODEL, and no adaptive scope. Quantization
+    needs no check: the fork maps every value to none, int8 or binary. The returned
+    settings are the four values the gateway records per dataset; the sparse model id is
+    "" while sparse is off, because then it changes neither schema nor vectors."""
+    vision_rag = fork["vision_rag"]
+    doc = request["doc"]
+    config = effective_vision_config(doc["parser_config"], request["kb_parser_config"], vision_rag.VISION_PARSER_CONFIG_KEYS)
+    if not vision_rag.is_vision_enabled(config):
+        return [], None
+    refused = []
+    if not pdf:
+        refused.append("vision:non_pdf")
+    if vision_rag.vision_adaptive_scope(config):
+        refused.append("vision:adaptive_scope")
+    ref = config.get("vision_retrieval_id")
+    if not ref:
+        # The legacy resolver is reached through tenant_vision_retrieval_id alone.
+        refused.append("vision:legacy_model" if config.get("tenant_vision_retrieval_id") else "vision:model_ref")
+    elif not isinstance(ref, str) or ref.count("@") < 2:
+        refused.append("vision:legacy_model")
+    mode = vision_rag.vision_sparse_mode(config)
+    sparse_model = vision_rag.vision_sparse_model_id(config)
+    if mode not in ("off", "sentence_transformers"):
+        refused.append("vision:sparse_mode")
+    elif mode == "sentence_transformers" and sparse_model != SPLADE_MODEL:
+        refused.append("vision:sparse_model")
+    if refused:
+        return refused, None
+    return [], {"vision_quantization": vision_rag.vision_quantization(config), "vision_sparse_mode": mode,
+                "vision_sparse_model_id": "" if mode == "off" else sparse_model, "vision_retrieval_id": ref}
+
+
 def admission(request, fork):
-    """Stages this document needs that the lab does not run yet, in a fixed order.
+    """Stages this document needs that the lab does not run yet, in a fixed order, and
+    the vision settings of an admitted vision document (None otherwise).
 
     Each predicate is the fork's own function or its exact inline expression.
     """
@@ -280,10 +339,9 @@ def admission(request, fork):
             and layout in LOCAL_LAYOUT_PARSERS and pdf):
         refused.append(f"parser:{doc['parser_id']}/{_label(layout)}")
 
-    # rag/utils/vision_rag.py:128; the worker's vision path resolves the same enable
-    # (task_handler.py:786, 1032 via task_executor._effective_vision_parser_config).
-    if fork["vision_rag"].is_vision_enabled_for_doc(pc, kb):
-        refused.append("vision")
+    # Vision is admitted for the scope in vision_admission; any other vision shape refuses by name.
+    vision_refused, vision_settings = vision_admission(request, fork, pdf)
+    refused.extend(vision_refused)
 
     # task_service.py:635 (one task for the whole document) and task_handler.py:1001 (TOC build).
     if pc.get("toc_extraction", False):
@@ -329,7 +387,7 @@ def admission(request, fork):
     effective = fork["element_grouping"].grouping_effective_parser_config(effective, kb, doc["name"])
     if str(effective.get("children_delimiter") or "") != "":
         refused.append("parent_chunks")
-    return refused
+    return refused, vision_settings
 
 
 def plan(request, binary):
@@ -339,13 +397,20 @@ def plan(request, binary):
     recorder = PlanRecorder(request, binary, fork)
     recorder.install()
     fork["task_service"].queue_tasks(copy.deepcopy(request["doc"]), SOURCE_BUCKET, request["source"]["name"], PRIORITY)
-    return {"ranges": recorder.ranges(), "refused": admission(request, fork), "queue_suffix": recorder.queue_suffix()}
+    refused, vision_settings = admission(request, fork)
+    return {"ranges": recorder.ranges(), "refused": refused, "queue_suffix": recorder.queue_suffix(),
+            "vision": vision_settings is not None, "vision_settings": vision_settings}
 
 
 def serialize_plan_result(request, outcome):
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
-    result.update(ranges=outcome["ranges"], refused=outcome["refused"], queue_suffix=outcome["queue_suffix"])
-    if result["queue_suffix"] not in ("common", "resume") or len(set(result["refused"])) != len(result["refused"]):
+    result.update(ranges=outcome["ranges"], refused=outcome["refused"], queue_suffix=outcome["queue_suffix"],
+                  vision=outcome["vision"], vision_settings=outcome["vision_settings"])
+    settings = result["vision_settings"]
+    if (result["queue_suffix"] not in ("common", "resume") or len(set(result["refused"])) != len(result["refused"])
+            or type(result["vision"]) is not bool or result["vision"] != (settings is not None)
+            or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
+                                          or any(not isinstance(v, str) for v in settings.values())))):
         raise BoundaryError("plan_result")
     finite_tree(result)
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()

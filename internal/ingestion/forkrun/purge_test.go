@@ -2,14 +2,18 @@ package forkrun
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
 
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/storage"
@@ -252,5 +256,243 @@ func TestNestedGuardReusesTheEnclosingLeases(t *testing.T) {
 	outer.Release()
 	if len(locks.held) != 0 {
 		t.Fatalf("leases left after the enclosing release: %v", locks.held)
+	}
+}
+
+// fakeVision records the order of the vision steps against the object removals.
+type fakeVision struct {
+	names      []string
+	readErr    error
+	deleteErr  error
+	availErr   error
+	dropErr    error
+	events     *[]string
+	available  []string
+	dropped    []string
+	deletedFor []string
+}
+
+func (v *fakeVision) VisionDocumentImageIDs(_ context.Context, tenantID, kbID, docID string) ([]string, error) {
+	*v.events = append(*v.events, "read-images")
+	if v.readErr != nil {
+		return nil, v.readErr
+	}
+	return v.names, nil
+}
+func (v *fakeVision) DeleteVisionDocumentPoints(_ context.Context, tenantID, kbID, docID string) (int, error) {
+	*v.events = append(*v.events, "delete-points")
+	v.deletedFor = append(v.deletedFor, tenantID+"/"+kbID+"/"+docID)
+	return 1, v.deleteErr
+}
+func (v *fakeVision) DropDatasetVision(_ context.Context, tenantID, kbID string) error {
+	v.dropped = append(v.dropped, tenantID+"/"+kbID)
+	return v.dropErr
+}
+func (v *fakeVision) SetVisionDocAvailability(_ context.Context, tenantID, kbID, docID string, available int) error {
+	v.available = append(v.available, fmt.Sprintf("%s/%s/%s=%d", tenantID, kbID, docID, available))
+	return v.availErr
+}
+
+type eventStorage struct {
+	purgeStorage
+	events *[]string
+}
+
+func (s *eventStorage) Remove(ctx context.Context, bucket, key string, more ...string) error {
+	*s.events = append(*s.events, "remove "+bucket+"/"+key)
+	return s.purgeStorage.Remove(ctx, bucket, key, more...)
+}
+
+// TestPurgeDocumentRemovesVisionPointsAndImages pins L27: page images named
+// only by vision payloads are collected before the points go, removed with the
+// other objects, and the vision points are deleted after the text rows.
+func TestPurgeDocumentRemovesVisionPointsAndImages(t *testing.T) {
+	db := purgeDB(t)
+	var events []string
+	vision := &fakeVision{events: &events, names: []string{"kb1-page-1", "kb1-page-1.display.v1", "otherkb-page", "kb1-"}}
+	store := &eventStorage{events: &events}
+	eng := &purgeEngine{chunks: []map[string]any{{"img_id": "kb1-chunk-a"}}}
+	if err := (EnginePurger{DB: db, Engine: eng, Objects: store, Vision: vision}).PurgeDocument(context.Background(), "t1", "kb1", "doc-1"); err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(store.removed)
+	want := []string{"kb1/chunk-a", "kb1/inv-only", "kb1/page-1", "kb1/page-1.display.v1"}
+	if fmt.Sprint(store.removed) != fmt.Sprint(want) {
+		t.Fatalf("removed = %v, want %v (other buckets and empty keys are not this dataset's)", store.removed, want)
+	}
+	if fmt.Sprint(vision.deletedFor) != "[t1/kb1/doc-1]" {
+		t.Fatalf("vision points deleted for %v", vision.deletedFor)
+	}
+	if events[0] != "read-images" || events[len(events)-1] != "delete-points" {
+		t.Fatalf("event order %v: images are read first and the points deleted after the object removals", events)
+	}
+	var tasks int64
+	db.Model(&entity.Task{}).Where("doc_id = ?", "doc-1").Count(&tasks)
+	if tasks != 0 {
+		t.Fatalf("ledger rows = %d after a complete purge", tasks)
+	}
+}
+
+// TestPurgeDocumentVisionFailuresKeepTheLedger pins the barrier for the vision
+// steps: a failed image read removes nothing, a failed point delete keeps the
+// ledger so the purge is retried; neither is reported as purged.
+func TestPurgeDocumentVisionFailuresKeepTheLedger(t *testing.T) {
+	for name, tc := range map[string]struct {
+		vision      func(*[]string) *fakeVision
+		wantRemoved int
+	}{
+		"image read fails": {func(e *[]string) *fakeVision { return &fakeVision{events: e, readErr: errors.New("qdrant down")} }, 0},
+		"point delete fails": {func(e *[]string) *fakeVision {
+			return &fakeVision{events: e, names: []string{"kb1-page-1"}, deleteErr: errors.New("points remain")}
+		}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := purgeDB(t)
+			var events []string
+			store := &purgeStorage{}
+			err := (EnginePurger{DB: db, Engine: &purgeEngine{}, Objects: store, Vision: tc.vision(&events)}).PurgeDocument(context.Background(), "t1", "kb1", "doc-1")
+			if err == nil {
+				t.Fatal("a failed vision step must fail the purge")
+			}
+			if len(store.removed) != tc.wantRemoved {
+				t.Fatalf("removed %v, want %d objects", store.removed, tc.wantRemoved)
+			}
+			var tasks, inventory int64
+			db.Model(&entity.Task{}).Where("doc_id = ?", "doc-1").Count(&tasks)
+			db.Model(&entity.ForkObjectInventory{}).Where("doc_id = ?", "doc-1").Count(&inventory)
+			if tasks != 1 || inventory != 1 {
+				t.Fatalf("ledger rows %d / inventory %d after a failed purge, want both kept", tasks, inventory)
+			}
+		})
+	}
+}
+
+type visionEngine struct {
+	*purgeEngine
+	client *qdrant.Client
+}
+
+func (e visionEngine) VisionStore() *qdrant.Client { return e.client }
+
+// TestPurgerTakesTheVisionStoreFromTheEngine pins that no wiring is needed at
+// EnginePurger construction sites: a Qdrant engine carries its vision store.
+func TestPurgerTakesTheVisionStoreFromTheEngine(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"exists": false}})
+	}))
+	defer server.Close()
+	client, err := qdrant.NewClient(server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := visionEngine{purgeEngine: &purgeEngine{}, client: client}
+	if err := (EnginePurger{DB: purgeDB(t), Engine: eng, Objects: &purgeStorage{}}).PurgeDocument(context.Background(), "t1", "kb1", "doc-1"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/collections/ragflow_t1_kb1_vision/exists", "/collections/ragflow_t1_vision/exists", "/collections/ragflow_t1_kb1_vision/exists", "/collections/ragflow_t1_vision/exists"}
+	if fmt.Sprint(paths) != fmt.Sprint(want) {
+		t.Fatalf("vision probes %v, want %v", paths, want)
+	}
+}
+
+func forkProfileDB(t *testing.T) {
+	t.Helper()
+	db := purgeDB(t)
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	previous := dao.DB
+	t.Cleanup(func() { dao.DB = previous })
+	dao.DB = db
+}
+
+// nilStoreEngine reports a nil vision store, as an engine that is not Qdrant-backed would.
+type nilStoreEngine struct{ *purgeEngine }
+
+func (nilStoreEngine) VisionStore() *qdrant.Client { return nil }
+
+// TestVisionAvailabilityAndDropGateOnForkProfileAndStore pins the gates of the
+// toggle and dataset-delete entry points: no store or no fork profile means no
+// vision call, and errors are returned, never swallowed.
+func TestVisionAvailabilityAndDropGateOnForkProfileAndStore(t *testing.T) {
+	forkProfileDB(t)
+	ctx := context.Background()
+	// An engine without a vision store has no vision points.
+	if err := SetVisionDocAvailability(ctx, &purgeEngine{}, "t1", "kb1", "doc-1", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := DropDatasetVision(ctx, nilStoreEngine{&purgeEngine{}}, "t1", "kb1"); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	failing := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		if failing {
+			http.Error(w, "down", http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"exists": false}})
+	}))
+	defer server.Close()
+	client, err := qdrant.NewClient(server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := visionEngine{purgeEngine: &purgeEngine{}, client: client}
+	// A dataset without a fork profile never reaches Qdrant.
+	if err := SetVisionDocAvailability(ctx, eng, "t1", "plain-kb", "doc-1", 1); err != nil || len(calls) != 0 {
+		t.Fatalf("non-fork dataset: err %v calls %v", err, calls)
+	}
+	if err := DropDatasetVision(ctx, eng, "t1", "plain-kb"); err != nil || len(calls) != 0 {
+		t.Fatalf("non-fork dataset drop: err %v calls %v", err, calls)
+	}
+	if err := SetVisionDocAvailability(ctx, eng, "t1", "kb1", "doc-1", 1); err != nil || len(calls) == 0 {
+		t.Fatalf("fork dataset: err %v calls %v", err, calls)
+	}
+	calls = nil
+	if err := DropDatasetVision(ctx, eng, "t1", "kb1"); err != nil || len(calls) == 0 {
+		t.Fatalf("fork dataset drop: err %v calls %v", err, calls)
+	}
+	failing = true
+	if err := SetVisionDocAvailability(ctx, eng, "t1", "kb1", "doc-1", 1); err == nil {
+		t.Fatal("a failed vision availability update must be returned")
+	}
+	if err := DropDatasetVision(ctx, eng, "t1", "kb1"); err == nil {
+		t.Fatal("a failed vision drop must be returned")
+	}
+}
+
+// TestVisionLifecycleNeverTouchesDocumentCounts pins L16/L19: vision points do
+// not change chunk_num or token_num; the purge and the toggle do not write the
+// document row's counts.
+func TestVisionLifecycleNeverTouchesDocumentCounts(t *testing.T) {
+	db := purgeDB(t)
+	if err := db.AutoMigrate(&entity.Document{}); err != nil {
+		t.Fatal(err)
+	}
+	name := "d"
+	if err := db.Create(&entity.Document{ID: "doc-1", KbID: "kb1", Name: &name, ParserConfig: entity.JSONMap{}, ChunkNum: 7, TokenNum: 99}).Error; err != nil {
+		t.Fatal(err)
+	}
+	previous := dao.DB
+	t.Cleanup(func() { dao.DB = previous })
+	dao.DB = db
+	var events []string
+	vision := &fakeVision{events: &events, names: []string{"kb1-page-1"}}
+	if err := (EnginePurger{DB: db, Engine: &purgeEngine{}, Objects: &purgeStorage{}, Vision: vision}).PurgeDocument(context.Background(), "t1", "kb1", "doc-1"); err != nil {
+		t.Fatal(err)
+	}
+	var doc entity.Document
+	if err := db.First(&doc, "id = ?", "doc-1").Error; err != nil {
+		t.Fatal(err)
+	}
+	if doc.ChunkNum != 7 || doc.TokenNum != 99 {
+		t.Fatalf("counts after a vision purge: chunk_num %d token_num %d, want 7 / 99", doc.ChunkNum, doc.TokenNum)
 	}
 }

@@ -94,6 +94,13 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, userID,
 				continue
 			}
 		}
+		// Vision points follow the text availability (document_api.py:2209-2217);
+		// like the fork, a failure is reported and the status stays changed.
+		if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, kb.TenantID, doc.KbID, docID, statusInt); err != nil {
+			result[docID] = map[string]string{"error": "Vision availability update failed: " + err.Error()}
+			hasError = true
+			continue
+		}
 		// A status transition changes document availability, not its parsed
 		// content. The status event handles dataset-level retraction/re-enable;
 		// scheduling a delayed Wiki recompilation here creates duplicate events

@@ -1,7 +1,10 @@
 package visioncanonical
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -56,5 +59,113 @@ func TestValidateIndexResult(t *testing.T) {
 	zero := `{"schema":"fork-index.v1","request_id":"idx-docling-1","scope":{"tenant_id":"trial-tenant","kb_id":"trial-kb","doc_id":"docling_outline","generation":"pin"},"profile":"fork-python-v1","token_count":0,"vector_size":0,"chunk_count":0,"embedding_events":[],"accounting":{"token_count":0,"chunk_count":0,"duration":0}}`
 	if _, err := validateIndexResult([]byte(zero), recordedIndexRequest(), 0, limits); err != nil {
 		t.Fatalf("zero-row result: %v", err)
+	}
+}
+
+func visionIndexRequest() IndexRequest {
+	r := recordedIndexRequest()
+	source := "JVBERi0="
+	profile := "jina-v4"
+	r.Task = []byte(`{}`)
+	r.Source = &source
+	r.ObjectKeys = [][2]string{{"trial-kb", "chunk-1"}}
+	r.VisionModelConfig = &VisionModelConfig{Ref: "jina@default@HuggingFace", LLMFactory: "HuggingFace", LLMName: "jina",
+		ModelType: VisionModelType, APIBase: "http://egress:8080", MaxTokens: 8192, Profile: &profile}
+	return r
+}
+
+// TestIndexVisionFieldsAreAllOrNone pins that the request validation admits a
+// range with vision only when all three vision fields are set and sane, and a
+// text-only range only when all three are null (the sidecar refuses a mix).
+func TestIndexVisionFieldsAreAllOrNone(t *testing.T) {
+	limits := testLimits()
+	if !validVisionFields(recordedIndexRequest(), limits) || !validVisionFields(visionIndexRequest(), limits) {
+		t.Fatal("text-only and vision requests must be admitted")
+	}
+	empty := visionIndexRequest()
+	empty.ObjectKeys = [][2]string{}
+	if !validVisionFields(empty, limits) {
+		t.Fatal("a vision range without canonical objects carries [] and must be admitted")
+	}
+	for name, mutate := range map[string]func(*IndexRequest){
+		"source only": func(r *IndexRequest) { *r = recordedIndexRequest(); s := "x"; r.Source = &s },
+		"keys only":   func(r *IndexRequest) { *r = recordedIndexRequest(); r.ObjectKeys = [][2]string{} },
+		"config only": func(r *IndexRequest) {
+			*r = recordedIndexRequest()
+			r.VisionModelConfig = visionIndexRequest().VisionModelConfig
+		},
+		"no source":        func(r *IndexRequest) { r.Source = nil },
+		"no keys":          func(r *IndexRequest) { r.ObjectKeys = nil },
+		"no config":        func(r *IndexRequest) { r.VisionModelConfig = nil },
+		"empty source":     func(r *IndexRequest) { s := ""; r.Source = &s },
+		"oversized source": func(r *IndexRequest) { s := strings.Repeat("A", (limits.MaxSourceBytes+2)/3*4+1); r.Source = &s },
+		"embedding type":   func(r *IndexRequest) { r.VisionModelConfig.ModelType = "embedding" },
+		"legacy ref":       func(r *IndexRequest) { r.VisionModelConfig.Ref = "jina@HuggingFace" },
+		"bare ref":         func(r *IndexRequest) { r.VisionModelConfig.Ref = "jina" },
+		"no api base":      func(r *IndexRequest) { r.VisionModelConfig.APIBase = "" },
+		"no factory":       func(r *IndexRequest) { r.VisionModelConfig.LLMFactory = "" },
+		"negative tokens":  func(r *IndexRequest) { r.VisionModelConfig.MaxTokens = -1 },
+		"foreign bucket":   func(r *IndexRequest) { r.ObjectKeys = [][2]string{{"other-kb", "chunk-1"}} },
+		"duplicate key":    func(r *IndexRequest) { r.ObjectKeys = [][2]string{{"trial-kb", "a"}, {"trial-kb", "a"}} },
+		"empty key":        func(r *IndexRequest) { r.ObjectKeys = [][2]string{{"trial-kb", ""}} },
+		"too many keys": func(r *IndexRequest) {
+			r.ObjectKeys = nil
+			for i := 0; i <= limits.MaxObjects; i++ {
+				r.ObjectKeys = append(r.ObjectKeys, [2]string{"trial-kb", fmt.Sprintf("chunk-%d", i)})
+			}
+		},
+	} {
+		r := visionIndexRequest()
+		mutate(&r)
+		if validVisionFields(r, limits) {
+			t.Errorf("%s: admitted", name)
+		}
+	}
+	data, err := json.Marshal(visionIndexRequest())
+	if err != nil || !strings.Contains(string(data), `"vision_model_config":{"ref":"jina@default@HuggingFace"`) ||
+		!strings.Contains(string(data), `"runtime_model_name":null`) || strings.Contains(string(data), `"id"`) || strings.Contains(string(data), "api_key") {
+		t.Fatalf("vision request wire = %s, %v", data, err)
+	}
+	nilProfile := visionIndexRequest()
+	nilProfile.VisionModelConfig.Profile = nil
+	if data, _ := json.Marshal(nilProfile); !strings.Contains(string(data), `"profile":null`) {
+		t.Fatalf("a nil profile must be sent as null (the key is required): %s", data)
+	}
+	text, _ := json.Marshal(recordedIndexRequest())
+	for _, key := range []string{`"source":null`, `"object_keys":null`, `"vision_model_config":null`} {
+		if !strings.Contains(string(text), key) {
+			t.Errorf("text-only request lacks %s: %s", key, text)
+		}
+	}
+}
+
+// TestCallIndexRequestCapBoundary pins the cap on the whole serialized request:
+// a request of exactly MaxRequestBytes is sent, one byte more is refused before
+// any process starts.
+func TestCallIndexRequestCapBoundary(t *testing.T) {
+	limits := testLimits()
+	request := visionIndexRequest()
+	request.Collection = "ragflow_" + request.Scope.TenantID
+	request.Task = []byte(`{"p":""}`)
+	base, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits.MaxRequestBytes = len(base) + 100
+	request.Task = []byte(`{"p":"` + strings.Repeat("x", 100) + `"}`)
+	if data, _ := json.Marshal(request); len(data) != limits.MaxRequestBytes {
+		t.Fatalf("fixture is %d bytes, want %d", len(data), limits.MaxRequestBytes)
+	}
+	command := Command{Executable: "/bin/true"}
+	if _, err := CallIndex(context.Background(), command, request, limits); errors.Is(err, ErrLimit) || errors.Is(err, ErrRequest) {
+		t.Fatalf("request at the cap: err = %v, want it sent", err)
+	}
+	request.Task = []byte(`{"p":"` + strings.Repeat("x", 101) + `"}`)
+	if _, err := CallIndex(context.Background(), command, request, limits); !errors.Is(err, ErrLimit) {
+		t.Fatalf("request one byte over the cap: err = %v, want ErrLimit", err)
+	}
+	request.VisionModelConfig = nil
+	if _, err := CallIndex(context.Background(), command, request, limits); !errors.Is(err, ErrRequest) {
+		t.Fatalf("a half-set vision request: err = %v, want ErrRequest", err)
 	}
 }

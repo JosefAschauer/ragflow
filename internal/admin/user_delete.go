@@ -338,6 +338,13 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 		if err := dropUserChunkStore(ctx, docEngine, servicepkg.IndexName(data.ownedTenantID), ownedDatasetIDs); err != nil {
 			return fmt.Errorf("remove tenant chunks: %w", err)
 		}
+		// Each owned fork-profile dataset's vision collection and its legacy
+		// points go with it, as on dataset delete (rebase invariant L27).
+		for _, id := range ownedDatasetIDs {
+			if err := forkrun.DropDatasetVision(ctx, docEngine, data.ownedTenantID, id); err != nil {
+				return fmt.Errorf("remove dataset vision: %w", err)
+			}
+		}
 		if err := dropUserChunkStore(ctx, docEngine, servicepkg.MemoryIndexName(data.ownedTenantID), memoryIDs(data.memories)); err != nil {
 			return fmt.Errorf("remove memory messages: %w", err)
 		}

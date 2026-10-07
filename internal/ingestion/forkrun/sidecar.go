@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"sort"
+	"strings"
 	"time"
 
 	"ragflow/internal/ingestion/forkindex"
@@ -23,8 +27,14 @@ type Limits struct {
 // (the fork's own build_chunks and task timeouts) with margin for process
 // start and teardown, so the sidecar's own deadline always fires first.
 const (
-	maxSource       = 128 << 20
-	maxRequest      = (maxSource+2)/3*4 + 8<<20 // base64 source plus the envelope, as canonical.py MAX_INPUT
+	maxSource  = 128 << 20
+	maxRequest = (maxSource+2)/3*4 + 8<<20 // base64 source plus the envelope, as canonical.py MAX_INPUT
+	// maxResult is the canonical result cap, which an index request's chunks can carry.
+	maxResult = 64 << 20
+	// maxIndexRequest is index mode's own cap: the base64 source (vision ranges
+	// carry it), the chunks the canonical result can hold, and the envelope.
+	// Paired with canonical_index.py INDEX_MAX_INPUT (254,454,444).
+	maxIndexRequest = (maxSource+2)/3*4 + maxResult + 8<<20
 	PlanBudget      = 150*time.Second + 20*time.Second
 	CanonicalBudget = 80*time.Minute + time.Minute
 	IndexBudget     = 3*time.Hour + time.Minute
@@ -32,14 +42,55 @@ const (
 
 // SidecarLimits are the bounds of one sidecar call with the given budget.
 func SidecarLimits(timeout time.Duration) visioncanonical.Limits {
-	return visioncanonical.Limits{MaxRequestBytes: maxRequest, MaxResultBytes: 64 << 20, MaxSourceBytes: maxSource,
-		MaxObjectBytes: 32 << 20, MaxTotalObjectBytes: 64 << 20, MaxChunks: 10000, MaxObjects: 2048,
+	return visioncanonical.Limits{MaxRequestBytes: maxRequest, MaxResultBytes: maxResult, MaxSourceBytes: maxSource,
+		MaxObjectBytes: forkindex.MaxObjectBytes, MaxTotalObjectBytes: 64 << 20, MaxChunks: 10000, MaxObjects: 2048,
 		MaxIdentifierBytes: 255, MaxJSONDepth: 64, MaxNumberBytes: 4300, MaxStderrBytes: 64 << 10, Timeout: timeout}
+}
+
+// IndexLimits are the bounds of one index-mode call: SidecarLimits with the
+// index request cap.
+func IndexLimits(timeout time.Duration) visioncanonical.Limits {
+	limits := SidecarLimits(timeout)
+	limits.MaxRequestBytes = maxIndexRequest
+	return limits
 }
 
 // ProcessLimits are the per-mode limits the ingestor runs the sidecar with.
 func ProcessLimits() Limits {
-	return Limits{Plan: SidecarLimits(PlanBudget), Canonical: SidecarLimits(CanonicalBudget), Index: SidecarLimits(IndexBudget)}
+	return Limits{Plan: SidecarLimits(PlanBudget), Canonical: SidecarLimits(CanonicalBudget), Index: IndexLimits(IndexBudget)}
+}
+
+// VisionRuntimeLease is the lab-wide lease on the shared Jina runtime (operator
+// decision 2026-10-07: at most one vision range in flight, because the lab
+// shares production's jina-hf-runtime). A range with vision holds it for its
+// whole index call; the order is run lease (L24), then this lease, then the
+// tenant lock forkindex_<collection> (rebase invariant L26).
+const VisionRuntimeLease = "fork_vision_runtime"
+
+// VisionWait bounds the wait for the vision runtime lease. One holder keeps it
+// for at most its index call, whose own deadline is IndexBudget, so a single
+// waiter always outlasts one holder; with several waiters the unfair lock may
+// let one starve, and its range then fails before any write with
+// ErrVisionRuntimeBusy and is retried by redelivery or a rerun.
+const VisionWait = IndexBudget
+
+// ErrVisionRuntimeBusy reports that the vision runtime lease stayed with other
+// ranges for the whole wait. The range failed before any write.
+var ErrVisionRuntimeBusy = errors.New("fork profile: vision runtime lease not acquired in time")
+
+// ErrVisionSettingsUnrecorded reports an existing vision collection whose
+// dataset has no recorded create-time settings; nothing is inferred from the
+// incoming range.
+var ErrVisionSettingsUnrecorded = errors.New("fork profile: vision collection exists without recorded vision settings")
+
+// VisionSettingsMismatch reports a range whose effective vision settings differ
+// from the ones the dataset's vision collection was created with.
+type VisionSettingsMismatch struct {
+	Key, Recorded, Requested string
+}
+
+func (e *VisionSettingsMismatch) Error() string {
+	return fmt.Sprintf("fork profile: vision setting %s is %q, the dataset's vision collection was created with %q", e.Key, e.Requested, e.Recorded)
 }
 
 // ProcessSidecar runs the sidecar as a local child process per call (operator
@@ -57,6 +108,9 @@ type ProcessSidecar struct {
 	// CollectionLock returns the lock that serializes the fork's collection
 	// create and readiness steps for one tenant collection.
 	CollectionLock func(collection string) Lock
+	// VisionLock returns the lab-wide vision runtime lease (VisionRuntimeLease),
+	// waiting up to VisionWait. A range with vision cannot run without it.
+	VisionLock     func() Lock
 	LockTTL        time.Duration
 	LockRenewEvery time.Duration
 	// StopTimeout bounds the wait for in-flight gateway mutations.
@@ -73,25 +127,38 @@ func (p *ProcessSidecar) Canonical(ctx context.Context, request []byte, expected
 
 // Index runs one range's index mode. The gateway admits exactly the range's
 // rows and objects; on any failure it is stopped (in-flight mutations drained)
-// and compensated before the error returns.
+// and compensated before the error returns. A range with vision takes the
+// vision runtime lease before the tenant lock, under one cancel context.
 func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.IndexRequest, attempt IndexAttempt) (*visioncanonical.IndexResult, error) {
-	chunks, err := attemptChunks(attempt.Chunks)
-	if err != nil {
-		return nil, err
+	vision := attempt.Vision
+	if (vision != nil) != (request.VisionModelConfig != nil) {
+		return nil, errors.New("index: the request and the attempt disagree on vision")
 	}
-	held, release, err := hold(ctx, p.CollectionLock(attempt.Collection), p.LockTTL, p.LockRenewEvery)
+	runCtx := ctx
+	if vision != nil {
+		if p.VisionLock == nil {
+			return nil, errors.New("index: no vision runtime lease is configured")
+		}
+		leased, releaseVision, err := hold(ctx, p.VisionLock(), p.LockTTL, p.LockRenewEvery)
+		if errors.Is(err, ErrLeaseUnavailable) {
+			return nil, ErrVisionRuntimeBusy
+		}
+		if err != nil {
+			return nil, fmt.Errorf("vision runtime lease: %w", err)
+		}
+		defer releaseVision()
+		runCtx = leased
+	}
+	held, release, err := hold(runCtx, p.CollectionLock(attempt.Collection), p.LockTTL, p.LockRenewEvery)
 	if err != nil {
 		return nil, fmt.Errorf("collection lock: %w", err)
 	}
 	defer release()
 
-	gateway, err := forkindex.New(forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
-		TaskID: attempt.TaskID, DocEnabled: attempt.DocEnabled, Chunks: chunks, Objects: attempt.Objects},
-		p.QdrantURL, p.HTTPClient, p.State, p.Tasks, p.RemoveObj, func() bool { return held.Err() != nil })
+	gateway, err := p.newGateway(attempt, func() bool { return held.Err() != nil })
 	if err != nil {
 		return nil, err
 	}
-	gateway.Status = attempt.Status
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -124,8 +191,8 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		return nil, errors.Join(callErr, fmt.Errorf("stop gateway: %w", stopErr))
 	}
 	if LeaseLost(held, callErr) {
-		// The run or collection lease may belong to another holder now, whose
-		// writes to the same point ids compensation would delete. The ledger
+		// The run, vision or collection lease may belong to another holder now,
+		// whose writes to the same point ids compensation would delete. The ledger
 		// written before the first range makes the next owner's pre-run purge
 		// (or the sweep) remove this attempt's points instead.
 		return nil, callErr
@@ -136,27 +203,107 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	return nil, callErr
 }
 
-// attemptChunks extracts what the gateway admits per row: the id, the row's
-// own available_int and whether it is a compiled product.
+// attemptChunks extracts what the gateway admits per canonical row: its id,
+// available_int, compile marker, source blocks and image references.
 func attemptChunks(rows []json.RawMessage) ([]forkindex.Chunk, error) {
-	out := make([]forkindex.Chunk, 0, len(rows))
+	chunks := make([]forkindex.Chunk, 0, len(rows))
 	for _, raw := range rows {
-		var row map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &row); err != nil {
-			return nil, fmt.Errorf("canonical row: %w", err)
+		chunk, err := forkindex.ChunkFromRow(raw)
+		if err != nil {
+			return nil, err
 		}
-		var id string
-		if err := json.Unmarshal(row["id"], &id); err != nil || id == "" {
-			return nil, errors.New("canonical row without id")
-		}
-		chunk := forkindex.Chunk{ID: id}
-		if v, ok := row["available_int"]; ok {
-			chunk.AvailableInt = string(v)
-		}
-		_, chunk.Compiled = row["compile_kwd"]
-		out = append(out, chunk)
+		chunks = append(chunks, chunk)
 	}
-	return out, nil
+	return chunks, nil
+}
+
+// newGateway builds the attempt's gateway: the range's rows and canonical
+// objects, and for a range with vision the dataset's vision collection, the
+// range's pages, the settings snapshot and the object and settings routes.
+func (p *ProcessSidecar) newGateway(attempt IndexAttempt, canceled func() bool) (*forkindex.Gateway, error) {
+	chunks, err := attemptChunks(attempt.Chunks)
+	if err != nil {
+		return nil, err
+	}
+	gatewayAttempt := forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
+		TaskID: attempt.TaskID, DocEnabled: attempt.DocEnabled, Chunks: chunks, Objects: attempt.Objects}
+	vision := attempt.Vision
+	if vision != nil {
+		gatewayAttempt.VisionCollection = vision.Collection
+		gatewayAttempt.FromPage, gatewayAttempt.ToPage = vision.FromPage, vision.ToPage
+		gatewayAttempt.ObjectKeys = attempt.Objects
+		gatewayAttempt.VisionSettings = vision.Settings
+	}
+	gateway, err := forkindex.New(gatewayAttempt, p.QdrantURL, p.HTTPClient, p.State, p.Tasks, p.RemoveObj, canceled)
+	if err != nil {
+		return nil, err
+	}
+	gateway.Status = attempt.Status
+	if vision != nil {
+		gateway.PutObject, gateway.GetObject = vision.PutObject, vision.GetObject
+		gateway.VisionSettings = p.visionSettingsGate(vision)
+	}
+	return gateway, nil
+}
+
+// visionSettingsGate records or checks the dataset's create-time vision
+// settings for the gateway, which calls it before every vision create and
+// upsert while the tenant lock is held. A vision collection that does not exist
+// yet is about to be created with this snapshot, so the snapshot is recorded
+// (replacing a record a failed create left behind). An existing collection is
+// compared with the record, key by key; an existing collection without a
+// record is refused, never inferred from this range.
+func (p *ProcessSidecar) visionSettingsGate(vision *VisionAttempt) func(context.Context, map[string]string) error {
+	return func(ctx context.Context, snapshot map[string]string) error {
+		exists, err := p.collectionExists(ctx, vision.Collection)
+		if err != nil {
+			return fmt.Errorf("vision collection check: %w", err)
+		}
+		if !exists {
+			return vision.Record(ctx, snapshot)
+		}
+		recorded, err := vision.Recorded(ctx)
+		if err != nil {
+			return err
+		}
+		if len(recorded) == 0 {
+			return ErrVisionSettingsUnrecorded
+		}
+		keys := make([]string, 0, len(snapshot))
+		for key := range snapshot {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if recorded[key] != snapshot[key] {
+				return &VisionSettingsMismatch{Key: key, Recorded: recorded[key], Requested: snapshot[key]}
+			}
+		}
+		return nil
+	}
+}
+
+// collectionExists asks Qdrant whether the collection exists.
+func (p *ProcessSidecar) collectionExists(ctx context.Context, collection string) (bool, error) {
+	target := strings.TrimRight(p.QdrantURL, "/") + "/collections/" + url.PathEscape(collection) + "/exists"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return false, err
+	}
+	resp, err := p.HTTPClient.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	var body struct {
+		Result struct {
+			Exists *bool `json:"exists"`
+		} `json:"result"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&body) != nil || body.Result.Exists == nil {
+		return false, fmt.Errorf("unexpected exists response (status %d)", resp.StatusCode)
+	}
+	return *body.Result.Exists, nil
 }
 
 // leaseError reports a call that ended because the lease was lost as

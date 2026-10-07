@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 )
 
 // IndexSchema selects the sidecar's index mode: the fork's embed, create_idx
@@ -21,20 +22,44 @@ type IndexModelConfig struct {
 	MaxTokens  int    `json:"max_tokens"`
 }
 
+// VisionModelType is the model_type of the vision model's config.
+const VisionModelType = "vision_retrieval"
+
+// VisionModelConfig is the credential-free config of the dataset's
+// vision_retrieval model (canonical_index.py VISION_MODEL_FIELDS): Ref is the
+// resolved vision_retrieval_id, and there is no id and no key. Profile and
+// RuntimeModelName are required keys; nil is JSON null.
+type VisionModelConfig struct {
+	Ref              string  `json:"ref"`
+	LLMFactory       string  `json:"llm_factory"`
+	LLMName          string  `json:"llm_name"`
+	ModelType        string  `json:"model_type"`
+	APIBase          string  `json:"api_base"`
+	MaxTokens        int     `json:"max_tokens"`
+	Profile          *string `json:"profile"`
+	RuntimeModelName *string `json:"runtime_model_name"`
+}
+
 // IndexRequest is one range's index-mode request. Chunks are the range's
-// Go-validated canonical rows, unchanged.
+// Go-validated canonical rows, unchanged. Source, ObjectKeys and
+// VisionModelConfig are all set for a range with vision and all null
+// otherwise (the sidecar refuses a mix): Source is the base64 PDF, ObjectKeys
+// the range's canonical objects the sidecar may read (non-nil, possibly empty).
 type IndexRequest struct {
-	Schema             string            `json:"schema"`
-	RequestID          string            `json:"request_id"`
-	Scope              Scope             `json:"scope"`
-	Profile            string            `json:"profile"`
-	Task               json.RawMessage   `json:"task"`
-	Chunks             []json.RawMessage `json:"chunks"`
-	Collection         string            `json:"collection"`
-	ModelConfig        IndexModelConfig  `json:"model_config"`
-	EmbeddingBatchSize int               `json:"embedding_batch_size"`
-	DocBulkSize        int               `json:"doc_bulk_size"`
-	GatewayURL         string            `json:"gateway_url"`
+	Schema             string             `json:"schema"`
+	RequestID          string             `json:"request_id"`
+	Scope              Scope              `json:"scope"`
+	Profile            string             `json:"profile"`
+	Task               json.RawMessage    `json:"task"`
+	Chunks             []json.RawMessage  `json:"chunks"`
+	Collection         string             `json:"collection"`
+	ModelConfig        IndexModelConfig   `json:"model_config"`
+	EmbeddingBatchSize int                `json:"embedding_batch_size"`
+	DocBulkSize        int                `json:"doc_bulk_size"`
+	GatewayURL         string             `json:"gateway_url"`
+	Source             *string            `json:"source"`
+	ObjectKeys         [][2]string        `json:"object_keys"`
+	VisionModelConfig  *VisionModelConfig `json:"vision_model_config"`
 }
 
 // IndexAccounting is what the fork's handler tail applies for the range.
@@ -75,7 +100,7 @@ func CallIndex(ctx context.Context, command Command, request IndexRequest, limit
 		return nil, ErrRequest
 	}
 	ids, err := chunkIDs(request.Chunks)
-	if err != nil {
+	if err != nil || !validVisionFields(request, limits) {
 		return nil, ErrRequest
 	}
 	data, err := json.Marshal(request)
@@ -94,6 +119,35 @@ func CallIndex(ctx context.Context, command Command, request IndexRequest, limit
 		return nil, err
 	}
 	return result, nil
+}
+
+// validVisionFields admits all three vision fields or none, as the sidecar
+// does: a model config without a credential and without an id, a canonical
+// vision_retrieval_id reference, a source within the cap, and object keys of
+// the dataset's bucket without repeats.
+func validVisionFields(r IndexRequest, l Limits) bool {
+	if r.Source == nil && r.ObjectKeys == nil && r.VisionModelConfig == nil {
+		return true
+	}
+	m := r.VisionModelConfig
+	if r.Source == nil || r.ObjectKeys == nil || m == nil || len(r.ObjectKeys) > l.MaxObjects {
+		return false
+	}
+	if len(*r.Source) > (l.MaxSourceBytes+2)/3*4 || *r.Source == "" {
+		return false
+	}
+	if m.ModelType != VisionModelType || !identifier(m.LLMFactory, l) || !identifier(m.LLMName, l) || !identifier(m.APIBase, l) ||
+		!identifier(m.Ref, l) || strings.Count(m.Ref, "@") < 2 || m.MaxTokens < 0 {
+		return false
+	}
+	seen := make(map[[2]string]bool, len(r.ObjectKeys))
+	for _, key := range r.ObjectKeys {
+		if key[0] != r.Scope.KBID || !identifier(key[0], l) || !identifier(key[1], l) || seen[key] {
+			return false
+		}
+		seen[key] = true
+	}
+	return true
 }
 
 // chunkIDs returns the distinct ids of the rows, as the fork counts them.

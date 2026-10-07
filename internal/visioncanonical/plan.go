@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // PlanSchema selects the sidecar's plan mode: the vendored fork's own
@@ -34,16 +35,41 @@ type PlanRange struct {
 	Digest   string `json:"digest"`
 }
 
+// SparseModelSPLADE is the only learned-sparse model the lab provisions
+// (canonical_index.py SPLADE_MODEL).
+const SparseModelSPLADE = "naver/splade-v3-distilbert"
+
+// VisionSettings are the effective vision settings the fork resolves for a
+// document: exactly the ones that change the vision collection's schema or the
+// stored vectors, which the gateway records per dataset. The sparse model id is
+// empty while sparse is off.
+type VisionSettings struct {
+	Quantization  string `json:"vision_quantization"`
+	SparseMode    string `json:"vision_sparse_mode"`
+	SparseModelID string `json:"vision_sparse_model_id"`
+	RetrievalID   string `json:"vision_retrieval_id"`
+}
+
+// Map is the snapshot the gateway records and compares.
+func (v VisionSettings) Map() map[string]string {
+	return map[string]string{"vision_quantization": v.Quantization, "vision_sparse_mode": v.SparseMode,
+		"vision_sparse_model_id": v.SparseModelID, "vision_retrieval_id": v.RetrievalID}
+}
+
 // PlanResult is the fork's split, in queue_tasks order, and the stages the
-// document needs that are not admitted yet (fail closed).
+// document needs that are not admitted yet (fail closed). Vision is the
+// per-document predicate: the fork runs its vision step for the document's
+// ranges, with VisionSettings as its effective settings (nil otherwise).
 type PlanResult struct {
-	Schema      string      `json:"schema"`
-	RequestID   string      `json:"request_id"`
-	Scope       Scope       `json:"scope"`
-	Profile     string      `json:"profile"`
-	Ranges      []PlanRange `json:"ranges"`
-	Refused     []string    `json:"refused"`
-	QueueSuffix string      `json:"queue_suffix"`
+	Schema         string          `json:"schema"`
+	RequestID      string          `json:"request_id"`
+	Scope          Scope           `json:"scope"`
+	Profile        string          `json:"profile"`
+	Ranges         []PlanRange     `json:"ranges"`
+	Refused        []string        `json:"refused"`
+	QueueSuffix    string          `json:"queue_suffix"`
+	Vision         bool            `json:"vision"`
+	VisionSettings *VisionSettings `json:"vision_settings"`
 }
 
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -78,14 +104,19 @@ func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanR
 	if err := inspectJSON(data, limits); err != nil {
 		return nil, ErrResult
 	}
-	if !exactObject(data, "schema", "request_id", "scope", "profile", "ranges", "refused", "queue_suffix") {
+	if !planEnvelope(data) {
 		return nil, ErrResult
 	}
 	var envelope struct {
-		Scope  json.RawMessage   `json:"scope"`
-		Ranges []json.RawMessage `json:"ranges"`
+		Scope          json.RawMessage   `json:"scope"`
+		Ranges         []json.RawMessage `json:"ranges"`
+		VisionSettings json.RawMessage   `json:"vision_settings"`
 	}
 	if json.Unmarshal(data, &envelope) != nil || !exactObject(envelope.Scope, "tenant_id", "kb_id", "doc_id", "generation") {
+		return nil, ErrResult
+	}
+	if !isNull(envelope.VisionSettings) && !exactObject(envelope.VisionSettings, "vision_quantization", "vision_sparse_mode",
+		"vision_sparse_model_id", "vision_retrieval_id") {
 		return nil, ErrResult
 	}
 	for _, r := range envelope.Ranges {
@@ -109,6 +140,9 @@ func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanR
 			return nil, ErrResult
 		}
 	}
+	if result.Vision != (result.VisionSettings != nil) || (result.VisionSettings != nil && !validVisionSettings(*result.VisionSettings, limits)) {
+		return nil, ErrResult
+	}
 	seen := make(map[string]bool, len(result.Refused))
 	for _, stage := range result.Refused {
 		if !identifier(stage, limits) || seen[stage] {
@@ -117,6 +151,48 @@ func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanR
 		seen[stage] = true
 	}
 	return &result, nil
+}
+
+// planEnvelope requires exactly the plan result's keys; only vision_settings
+// may be null.
+func planEnvelope(data []byte) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(data, &m) != nil || len(m) != 9 {
+		return false
+	}
+	for _, field := range []string{"schema", "request_id", "scope", "profile", "ranges", "refused", "queue_suffix", "vision"} {
+		if v, ok := m[field]; !ok || isNull(v) {
+			return false
+		}
+	}
+	_, ok := m["vision_settings"]
+	return ok
+}
+
+func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
+
+// validVisionSettings admits the lab's vision scope: quantization none, int8
+// or binary; sparse off (no model id) or sentence_transformers with the
+// provisioned SPLADE model; a model@instance@provider reference.
+func validVisionSettings(v VisionSettings, l Limits) bool {
+	switch v.Quantization {
+	case "none", "int8", "binary":
+	default:
+		return false
+	}
+	switch v.SparseMode {
+	case "off":
+		if v.SparseModelID != "" {
+			return false
+		}
+	case "sentence_transformers":
+		if v.SparseModelID != SparseModelSPLADE {
+			return false
+		}
+	default:
+		return false
+	}
+	return identifier(v.RetrievalID, l) && strings.Count(v.RetrievalID, "@") >= 2
 }
 
 func validScope(s Scope, l Limits) bool {

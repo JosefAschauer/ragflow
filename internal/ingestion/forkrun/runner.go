@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
 )
 
@@ -42,6 +43,27 @@ type IndexAttempt struct {
 	Status  func(ctx context.Context) (string, error)
 	Chunks  []json.RawMessage
 	Objects [][2]string
+	// Vision is nil for a range without vision.
+	Vision *VisionAttempt
+}
+
+// VisionAttempt is what the gateway admits of a range's vision step: the
+// dataset's vision collection, the range as the fork's task carries it (0-based
+// from, so pages (FromPage, ToPage]), the create-time settings snapshot, the
+// object store routes and the settings record. The range's canonical objects
+// (IndexAttempt.Objects) are the objects the sidecar may read.
+type VisionAttempt struct {
+	Collection       string
+	FromPage, ToPage int
+	Settings         map[string]string
+	// PutObject inventories the object and then stores it (idempotent per key);
+	// GetObject reads one canonical object.
+	PutObject func(ctx context.Context, bucket, key string, body []byte) error
+	GetObject func(ctx context.Context, bucket, key string) ([]byte, error)
+	// Recorded returns the dataset's recorded create-time settings (nil when
+	// none) and Record stores a snapshot.
+	Recorded func(ctx context.Context) (map[string]string, error)
+	Record   func(ctx context.Context, snapshot map[string]string) error
 }
 
 // Store is the durable state the runner owns in SQL and object storage.
@@ -56,6 +78,13 @@ type Store interface {
 	// always find it.
 	RecordObject(ctx context.Context, docID, kbID, taskID, bucket, key string) error
 	PutObject(ctx context.Context, bucket, key string, data []byte) error
+	// GetObject reads a stored object (the range's canonical objects, for the
+	// sidecar's vision step).
+	GetObject(ctx context.Context, bucket, key string) ([]byte, error)
+	// VisionSettings returns the dataset's recorded create-time vision settings
+	// (nil when none were recorded) and RecordVisionSettings stores a snapshot.
+	VisionSettings(ctx context.Context, kbID string) (map[string]string, error)
+	RecordVisionSettings(ctx context.Context, kbID string, snapshot map[string]string) error
 	SourceBytes(ctx context.Context, doc *entity.Document) ([]byte, error)
 	// DocumentStatus re-reads the document's status ("1" enabled, "0" disabled).
 	DocumentStatus(ctx context.Context, docID string) (string, error)
@@ -66,9 +95,11 @@ type Purger interface {
 	PurgeDocument(ctx context.Context, tenantID, kbID, docID string) error
 }
 
-// Models resolves the dataset's embedding model to the fork's model_config.
+// Models resolves the dataset's models to the fork's credential-free configs.
 type Models interface {
 	EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error)
+	// VisionConfig resolves a vision_retrieval_id (model@instance@provider).
+	VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error)
 }
 
 // Progress receives run progress; nil drops it.
@@ -175,6 +206,12 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		// forever. Reporting it done would hide a broken input: fail instead.
 		return nil, errors.New("fork profile: the fork planned no parse task (0 pages or rows, or an unreadable source)")
 	}
+	var vision *visionRun
+	if plan.Vision {
+		if vision, err = r.visionRun(ctx, scope, plan); err != nil {
+			return nil, err
+		}
+	}
 
 	ledger := make([]*entity.Task, len(plan.Ranges))
 	for i, rng := range plan.Ranges {
@@ -203,7 +240,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks", rng.FromPage+1, rng.ToPage, len(chunks.Chunks)))
 		}
-		indexed, err := r.indexRange(ctx, in, scope, task, ledger[i].ID, chunks, modelConfig)
+		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision)
 		if err != nil {
 			return nil, fmt.Errorf("fork profile: range %d-%d: %w", rng.FromPage, rng.ToPage, err)
 		}
@@ -264,8 +301,38 @@ func (r *Runner) canonicalRange(ctx context.Context, scope visioncanonical.Scope
 	return result, metadata, nil
 }
 
-func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical.Scope, task map[string]any, taskID string,
-	canonical *visioncanonical.Result, modelConfig visioncanonical.IndexModelConfig) (*visioncanonical.IndexResult, error) {
+// visionRun is the document's vision step: the fork's effective settings and
+// the resolved vision model, the same for every range.
+type visionRun struct {
+	settings map[string]string
+	model    visioncanonical.VisionModelConfig
+}
+
+// visionRun resolves the vision model of a document the plan marked as vision.
+// It runs before the ledger is written, so a refused model leaves nothing.
+func (r *Runner) visionRun(ctx context.Context, scope visioncanonical.Scope, plan *visioncanonical.PlanResult) (*visionRun, error) {
+	if plan.VisionSettings == nil {
+		return nil, errors.New("fork profile: the plan marks the document as vision without settings")
+	}
+	for _, rng := range plan.Ranges {
+		if rng.ToPage-rng.FromPage > forkindex.MaxVisionRangePages {
+			return nil, fmt.Errorf("fork profile: range %d-%d exceeds the vision gateway's %d pages", rng.FromPage, rng.ToPage, forkindex.MaxVisionRangePages)
+		}
+	}
+	ref := plan.VisionSettings.RetrievalID
+	model, err := r.Models.VisionConfig(ctx, scope.TenantID, ref)
+	if err != nil {
+		return nil, fmt.Errorf("fork profile: vision model: %w", err)
+	}
+	if model.Ref != ref || model.ModelType != visioncanonical.VisionModelType {
+		return nil, fmt.Errorf("fork profile: vision model resolved to %q (%s), not %q", model.Ref, model.ModelType, ref)
+	}
+	return &visionRun{settings: plan.VisionSettings.Map(), model: model}, nil
+}
+
+func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical.Scope, src visioncanonical.Source, task map[string]any,
+	taskID string, rng visioncanonical.PlanRange, canonical *visioncanonical.Result, modelConfig visioncanonical.IndexModelConfig,
+	vision *visionRun) (*visioncanonical.IndexResult, error) {
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return nil, err
@@ -284,12 +351,45 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 	request := visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "index-" + taskID, Scope: scope,
 		Profile: visioncanonical.Profile, Task: taskJSON, Chunks: canonical.Chunks, Collection: collection,
 		ModelConfig: modelConfig, EmbeddingBatchSize: r.EmbeddingBatchSize, DocBulkSize: r.DocBulkSize}
-	result, err := r.Sidecar.Index(ctx, request, IndexAttempt{Collection: collection, KBID: scope.KBID, DocID: scope.DocID,
-		TaskID: taskID, DocEnabled: docEnabled, Status: status, Chunks: canonical.Chunks, Objects: objects})
+	attempt := IndexAttempt{Collection: collection, KBID: scope.KBID, DocID: scope.DocID,
+		TaskID: taskID, DocEnabled: docEnabled, Status: status, Chunks: canonical.Chunks, Objects: objects}
+	if vision != nil {
+		// A range with vision carries the source, the objects the sidecar may
+		// read and the vision model, all three or none.
+		model := vision.model
+		request.Source, request.ObjectKeys, request.VisionModelConfig = &src.BytesB64, objects, &model
+		attempt.Vision = r.visionAttempt(scope, taskID, rng, collection, vision)
+	}
+	result, err := r.Sidecar.Index(ctx, request, attempt)
 	if err != nil {
 		return nil, fmt.Errorf("index: %w", err)
 	}
 	return result, nil
+}
+
+// visionAttempt is what the gateway may do for the range's vision step. Put
+// inventories each object before it is stored (idempotent per key), so the
+// purge finds it after any failure; Get serves the canonical objects this run
+// stored.
+func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID string, rng visioncanonical.PlanRange, collection string, vision *visionRun) *VisionAttempt {
+	return &VisionAttempt{
+		Collection: collection + "_" + scope.KBID + "_vision",
+		FromPage:   int(rng.FromPage), ToPage: int(rng.ToPage),
+		Settings: vision.settings,
+		PutObject: func(ctx context.Context, bucket, key string, body []byte) error {
+			if err := r.Store.RecordObject(ctx, scope.DocID, scope.KBID, taskID, bucket, key); err != nil {
+				return fmt.Errorf("inventory object %s/%s: %w", bucket, key, err)
+			}
+			return r.Store.PutObject(ctx, bucket, key, body)
+		},
+		GetObject: r.Store.GetObject,
+		Recorded: func(ctx context.Context) (map[string]string, error) {
+			return r.Store.VisionSettings(ctx, scope.KBID)
+		},
+		Record: func(ctx context.Context, snapshot map[string]string) error {
+			return r.Store.RecordVisionSettings(ctx, scope.KBID, snapshot)
+		},
+	}
 }
 
 // planRequest builds the fork's queue_tasks inputs from Go's records.

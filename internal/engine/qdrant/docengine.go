@@ -1158,3 +1158,7 @@ func (e *DocEngine) GetScores(result map[string]interface{}) map[string]float64 
 	}
 	return scores
 }
+
+// VisionStore is the Qdrant client the vision lifecycle (purge, dataset
+// delete, status toggle) uses; ordinary chunk operations never reach it.
+func (e *DocEngine) VisionStore() *Client { return e.client }

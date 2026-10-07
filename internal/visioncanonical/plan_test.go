@@ -13,7 +13,10 @@ func planRequest() PlanRequest {
 
 const goodPlan = `{"schema":"fork-plan.v1","request_id":"req-1","scope":{"tenant_id":"t1","kb_id":"kb1","doc_id":"doc1","generation":"g1"},` +
 	`"profile":"fork-python-v1","ranges":[{"from_page":0,"to_page":12,"digest":"0123456789abcdef"},{"from_page":12,"to_page":20,"digest":"fedcba9876543210"}],` +
-	`"refused":[],"queue_suffix":"common"}`
+	`"refused":[],"queue_suffix":"common","vision":false,"vision_settings":null}`
+
+const visionSettingsJSON = `{"vision_quantization":"int8","vision_sparse_mode":"sentence_transformers",` +
+	`"vision_sparse_model_id":"naver/splade-v3-distilbert","vision_retrieval_id":"jina@default@HuggingFace"}`
 
 // TestValidatePlanResult pins the plan-mode result contract: exact envelope,
 // scope and range spelling, ordered ranges with fork digests, distinct refusals.
@@ -29,6 +32,42 @@ func TestValidatePlanResult(t *testing.T) {
 	refused := strings.Replace(goodPlan, `"refused":[]`, `"refused":["vision","toc"]`, 1)
 	if got, err := validatePlanResult([]byte(refused), planRequest(), limits); err != nil || len(got.Refused) != 2 {
 		t.Fatalf("refused plan = %+v, %v", got, err)
+	}
+	vision := strings.Replace(goodPlan, `"vision":false,"vision_settings":null`, `"vision":true,"vision_settings":`+visionSettingsJSON, 1)
+	got, err := validatePlanResult([]byte(vision), planRequest(), limits)
+	if err != nil || !got.Vision || got.VisionSettings == nil || got.VisionSettings.Quantization != "int8" ||
+		got.VisionSettings.Map()["vision_retrieval_id"] != "jina@default@HuggingFace" || got.VisionSettings.Map()["vision_sparse_model_id"] != SparseModelSPLADE {
+		t.Fatalf("vision plan = %+v, %v", got, err)
+	}
+	off := strings.Replace(vision, `"vision_sparse_mode":"sentence_transformers","vision_sparse_model_id":"naver/splade-v3-distilbert"`,
+		`"vision_sparse_mode":"off","vision_sparse_model_id":""`, 1)
+	if got, err := validatePlanResult([]byte(off), planRequest(), limits); err != nil || got.VisionSettings.SparseMode != "off" {
+		t.Fatalf("sparse-off vision plan = %+v, %v", got, err)
+	}
+	for name, bad := range map[string]string{
+		"vision flag without settings": strings.Replace(goodPlan, `"vision":false`, `"vision":true`, 1),
+		"settings without flag":        strings.Replace(vision, `"vision":true`, `"vision":false`, 1),
+		"vision not a bool":            strings.Replace(goodPlan, `"vision":false`, `"vision":0`, 1),
+		"vision null":                  strings.Replace(goodPlan, `"vision":false`, `"vision":null`, 1),
+		"vision missing":               strings.Replace(goodPlan, `"vision":false,`, ``, 1),
+		"settings missing":             strings.Replace(goodPlan, `,"vision_settings":null`, ``, 1),
+		"settings extra key":           strings.Replace(vision, `"vision_retrieval_id"`, `"extra":"x","vision_retrieval_id"`, 1),
+		"settings missing key":         strings.Replace(vision, `"vision_quantization":"int8",`, ``, 1),
+		"settings null value":          strings.Replace(vision, `"vision_quantization":"int8"`, `"vision_quantization":null`, 1),
+		"unknown quantization":         strings.Replace(vision, `"int8"`, `"pq"`, 1),
+		"empty quantization":           strings.Replace(vision, `"int8"`, `""`, 1),
+		"bm25 sparse":                  strings.Replace(vision, `"sentence_transformers"`, `"bm25"`, 1),
+		"other sparse model":           strings.Replace(vision, `naver/splade-v3-distilbert`, `other/splade`, 1),
+		"sparse off with a model":      strings.Replace(vision, `"sentence_transformers"`, `"off"`, 1),
+		"sparse on without a model":    strings.Replace(vision, `"naver/splade-v3-distilbert"`, `""`, 1),
+		"legacy ref":                   strings.Replace(vision, `jina@default@HuggingFace`, `jina@HuggingFace`, 1),
+		"bare ref":                     strings.Replace(vision, `jina@default@HuggingFace`, `jina`, 1),
+		"empty ref":                    strings.Replace(vision, `jina@default@HuggingFace`, ``, 1),
+		"case variant setting":         strings.Replace(vision, `"vision_quantization"`, `"Vision_quantization"`, 1),
+	} {
+		if _, err := validatePlanResult([]byte(bad), planRequest(), limits); !errors.Is(err, ErrResult) {
+			t.Errorf("%s: err = %v, want ErrResult", name, err)
+		}
 	}
 	for name, bad := range map[string]string{
 		"foreign scope":      strings.Replace(goodPlan, `"doc_id":"doc1"`, `"doc_id":"doc2"`, 1),

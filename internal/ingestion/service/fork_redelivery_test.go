@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -63,6 +64,10 @@ type redeliveryModels struct{}
 
 func (redeliveryModels) EmbeddingConfig(context.Context, string, string) (visioncanonical.IndexModelConfig, error) {
 	return visioncanonical.IndexModelConfig{LLMFactory: "HuggingFace", LLMName: "m", ModelType: "embedding", APIBase: "http://egress:1", MaxTokens: 1}, nil
+}
+
+func (redeliveryModels) VisionConfig(context.Context, string, string) (visioncanonical.VisionModelConfig, error) {
+	return visioncanonical.VisionModelConfig{}, errors.New("the redelivery fixture has no vision model")
 }
 
 // countingDocStateSvc applies counts with the real document service and keeps

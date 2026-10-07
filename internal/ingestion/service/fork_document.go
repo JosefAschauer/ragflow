@@ -90,11 +90,14 @@ func newForkRunner() (*forkrun.Runner, error) {
 				// document (the lock covers the call; D5 narrows it to schema steps).
 				return kvrocks.Get().NewLock("forkindex_"+collection, "", 5*time.Minute, forkrun.IndexBudget)
 			},
+			VisionLock: func() forkrun.Lock {
+				return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)
+			},
 			LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
 		},
 		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
 		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
-		Models:             forkModels{},
+		Models:             forkModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalogMaxTokens}},
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},
 		EmbeddingBatchSize: 16,
 		DocBulkSize:        4,
@@ -104,7 +107,24 @@ func newForkRunner() (*forkrun.Runner, error) {
 // forkModels maps upstream's resolved embedding model to the fork's
 // model_config. A configured API key fails closed: the sidecar receives no
 // credential yet (the lab's local Jina takes none).
-type forkModels struct{}
+type forkModels struct {
+	vision forkrun.VisionModelResolver
+}
+
+// VisionConfig resolves the dataset's vision_retrieval_id through the
+// provider-instance tables, as the fork does; it never carries a credential.
+func (m forkModels) VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error) {
+	return m.vision.VisionConfig(ctx, tenantID, ref)
+}
+
+// catalogMaxTokens is the provider catalog's max_tokens for a model, or 0.
+func catalogMaxTokens(provider, model string) int {
+	info, err := dao.GetModelProviderManager().GetModelByName(provider, model)
+	if err != nil || info == nil || info.MaxTokens == nil {
+		return 0
+	}
+	return *info.MaxTokens
+}
 
 func (forkModels) EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error) {
 	target, err := servicepkg.NewModelSolver().ResolveModelConfig(ctx, tenantID, entity.ModelTypeEmbedding, embdID)

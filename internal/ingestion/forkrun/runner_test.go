@@ -45,6 +45,7 @@ type fakeSidecar struct {
 	planned   int
 	canonCall []map[string]any
 	indexed   []IndexAttempt
+	requests  []visioncanonical.IndexRequest
 	indexErr  error
 }
 
@@ -84,6 +85,7 @@ func (f *fakeSidecar) Index(_ context.Context, request visioncanonical.IndexRequ
 		attempt.DocEnabled = status == "1"
 	}
 	f.indexed = append(f.indexed, attempt)
+	f.requests = append(f.requests, request)
 	n := int64(len(request.Chunks))
 	return &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
 		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}, nil
@@ -97,6 +99,9 @@ type fakeStore struct {
 	completed []string
 	events    []string
 	recordErr error
+	objects   map[string][]byte
+	settings  map[string]string // recorded vision settings by dataset
+	recorded  []map[string]string
 }
 
 func (s *fakeStore) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
@@ -125,6 +130,26 @@ func (s *fakeStore) PutObject(_ context.Context, bucket, key string, _ []byte) e
 	s.events = append(s.events, "put "+bucket+"/"+key)
 	return nil
 }
+func (s *fakeStore) GetObject(_ context.Context, bucket, key string) ([]byte, error) {
+	if data, ok := s.objects[bucket+"/"+key]; ok {
+		return data, nil
+	}
+	return nil, fmt.Errorf("no object %s/%s", bucket, key)
+}
+func (s *fakeStore) VisionSettings(_ context.Context, kbID string) (map[string]string, error) {
+	if kbID != "trial-kb" {
+		return nil, fmt.Errorf("unexpected dataset %s", kbID)
+	}
+	return s.settings, nil
+}
+func (s *fakeStore) RecordVisionSettings(_ context.Context, kbID string, snapshot map[string]string) error {
+	if kbID != "trial-kb" {
+		return fmt.Errorf("unexpected dataset %s", kbID)
+	}
+	s.settings = snapshot
+	s.recorded = append(s.recorded, snapshot)
+	return nil
+}
 func (s *fakeStore) DocumentStatus(context.Context, string) (string, error) {
 	if len(s.statuses) == 0 {
 		return "1", nil
@@ -144,9 +169,26 @@ func (p *fakePurger) PurgeDocument(context.Context, string, string, string) erro
 	return nil
 }
 
-type fakeModels struct{}
+type fakeModels struct {
+	visionErr error
+	vision    *visioncanonical.VisionModelConfig
+	asked     []string
+}
 
-func (fakeModels) EmbeddingConfig(context.Context, string, string) (visioncanonical.IndexModelConfig, error) {
+func (m *fakeModels) VisionConfig(_ context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error) {
+	m.asked = append(m.asked, tenantID+"|"+ref)
+	if m.visionErr != nil {
+		return visioncanonical.VisionModelConfig{}, m.visionErr
+	}
+	if m.vision != nil {
+		return *m.vision, nil
+	}
+	profile := "p"
+	return visioncanonical.VisionModelConfig{Ref: ref, LLMFactory: "HuggingFace", LLMName: "jina", ModelType: visioncanonical.VisionModelType,
+		APIBase: "http://egress:1", MaxTokens: 8192, Profile: &profile}, nil
+}
+
+func (*fakeModels) EmbeddingConfig(context.Context, string, string) (visioncanonical.IndexModelConfig, error) {
 	return visioncanonical.IndexModelConfig{LLMFactory: "HuggingFace", LLMName: "m", ModelType: "embedding", APIBase: "http://egress:1", MaxTokens: 1}, nil
 }
 
@@ -167,7 +209,7 @@ func testInput() Input {
 }
 
 func testRunner(sidecar *fakeSidecar, store *fakeStore, purger *fakePurger) *Runner {
-	return &Runner{Sidecar: sidecar, Store: store, Purger: purger, Models: fakeModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
+	return &Runner{Sidecar: sidecar, Store: store, Purger: purger, Models: &fakeModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
 		Provenance: visioncanonical.Provenance{ForkCommit: "3ce39fb67e231f572526e019041b60dc4eddc273",
 			ManifestSHA256: "900d5a67046f6918b975284e493d313d15088378efaf4d4ea585174777a49e11"}}
 }

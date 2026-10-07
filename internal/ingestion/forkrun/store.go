@@ -72,6 +72,21 @@ func (s SQLStore) PutObject(ctx context.Context, bucket, key string, data []byte
 	return s.Objects.Put(ctx, bucket, key, data)
 }
 
+func (s SQLStore) GetObject(ctx context.Context, bucket, key string) ([]byte, error) {
+	if s.Objects == nil {
+		return nil, errors.New("no object storage configured")
+	}
+	return s.Objects.Get(ctx, bucket, key)
+}
+
+func (s SQLStore) VisionSettings(ctx context.Context, kbID string) (map[string]string, error) {
+	return dao.NewForkProfileDAO().GetVisionSettings(ctx, s.DB, kbID)
+}
+
+func (s SQLStore) RecordVisionSettings(ctx context.Context, kbID string, snapshot map[string]string) error {
+	return dao.NewForkProfileDAO().SetVisionSettings(ctx, s.DB, kbID, snapshot)
+}
+
 func (s SQLStore) DocumentStatus(ctx context.Context, docID string) (string, error) {
 	var doc entity.Document
 	if err := s.DB.WithContext(ctx).Select("status").Where("id = ?", docID).First(&doc).Error; err != nil {

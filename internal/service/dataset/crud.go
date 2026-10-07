@@ -408,6 +408,12 @@ func (d *DatasetService) deleteDataset(ctx context.Context, tenantID string, kb 
 			return err
 		}
 	}
+	// The vision collection is dedicated to the dataset and goes with it; its
+	// points in the legacy tenant-wide collection are removed (the profile row
+	// still exists here, and the guard is still held).
+	if err := forkrun.DropDatasetVision(cleanupCtx, d.docEngine, kb.TenantID, kb.ID); err != nil {
+		return fmt.Errorf("drop vision data of dataset %s: %w", kb.ID, err)
+	}
 
 	if err := dao.DB.Transaction(func(tx *gorm.DB) error {
 		// Delete index tasks referencing this KB.

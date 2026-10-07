@@ -603,6 +603,9 @@ func (s *DocumentService) updateDocumentStatusOnly(ctx context.Context, doc *ent
 		if err := s.updateDocumentChunkAvailability(ctx, kb.TenantID, doc.KbID, doc.ID, status); err != nil {
 			return err
 		}
+		if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, kb.TenantID, doc.KbID, doc.ID, status); err != nil {
+			return fmt.Errorf("vision availability update failed: %w", err)
+		}
 	}
 	// A status transition changes document availability, not its parsed
 	// content. The status event handles dataset-level retraction/re-enable;

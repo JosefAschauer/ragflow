@@ -14,6 +14,12 @@ type ForkDatasetProfile struct {
 	KbID         string  `gorm:"column:kb_id;primaryKey;size:32" json:"kb_id"`
 	Profile      string  `gorm:"column:profile;size:32;not null" json:"profile"`
 	ParserConfig JSONMap `gorm:"column:parser_config;type:longtext" json:"parser_config"`
+	// VisionSettings is the create-time snapshot of the vision settings that
+	// change the dataset's vision collection (quantization, sparse mode and
+	// model, vision_retrieval_id), written by the gateway just before the
+	// collection is created and checked before every vision write. It is empty
+	// until the first vision collection exists, and removed with the profile.
+	VisionSettings JSONMap `gorm:"column:vision_settings;type:longtext" json:"vision_settings"`
 	BaseModel
 }
 

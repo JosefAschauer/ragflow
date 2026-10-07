@@ -23,6 +23,10 @@ const MaxObjectBytes = 32 << 20
 // allocating millions of ids.
 const maxVisionRangePages = 1 << 16
 
+// MaxVisionRangePages is that bound for coordinators, which refuse a longer
+// range before any work starts.
+const MaxVisionRangePages = maxVisionRangePages
+
 // maxVisionUpsertPoints is the fork's _iter_vision_insert_batches max_points.
 const maxVisionUpsertPoints = 4
 

@@ -57,3 +57,24 @@ conversation and are not repeated here.
   tried both seeds as an experiment only. Lab DeepDOC output varies until the fork fix is
   vendored.
   Exact lab-versus-production DeepDOC comparisons stay limited by production's own variance.
+
+## F-V-1 — Vision points are stamped available 1 regardless of the document's status (2026-10-07)
+
+- **Where:** `rag/svr/task_executor.py`. The vision units carry `"available_int": 1` (~821, ~864,
+  ~1318, copied into the point payload at ~1432), and the vision insert (`_iter_vision_insert_batches`
+  and its upsert, ~1560-1580) never calls `ChunkService._apply_document_availability`
+  (`task_executor_refactor/chunk_service.py:328,340`), which the text insert runs and which stamps
+  `available_int` from the document's status read when the insert starts.
+- **Effect:** a document that is disabled when its range is inserted gets text chunks with
+  `available_int` 0 and vision points with 1. Retrieval over the vision collection returns the
+  disabled document until its next status toggle rewrites the vision points
+  (`document_service.py:120-150`).
+- **Lab evidence:** the Gate V gateway admits only `available_int` 1 on vision points
+  (`forkindex/visiongateway.go`, `TestVisionUpsertChecks`), mirroring the fork on purpose; the
+  index-mode status read (`GET /document/status`) feeds the text path only.
+- **Fix in the fork:** stamp vision points from the same status read as the text chunks (apply
+  `_apply_document_availability` to the vision units before the upsert), or skip the upsert's
+  availability field and let the status toggle own it.
+- **Lab boundary:** recorded deviation of parity, not fixed in the lab: the lab mirrors the fork.
+  The lab's status toggle (slice 4b, `SetVisionDocAvailability`) rewrites the vision points'
+  `available_int` in both directions, so the window lasts until the next toggle, as in the fork.

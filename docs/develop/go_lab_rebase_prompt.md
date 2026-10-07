@@ -681,3 +681,162 @@ Open deviations, recorded rather than fixed:
   - `TestForkPurgeSweepRechecksUnderTheLease` (dropping the re-check is caught);
   - `TestForkPurgeZeroesCountsBeforeTheLedgerGoes` (purging first is caught);
   - `TestDeleteUserPurgesForkDocumentOutput` (skipping the user-delete guard is caught).
+
+## L25 — Vision runs as fork code inside index mode, through named adapters (Gate V slice 3/4a, 2026-10-07)
+
+The fork's vision step (`task_executor.run_vision_sidecar`, as `task_handler.py:1023-1054` calls it)
+runs unchanged in the sidecar's index mode, after the text insert, on the same `chunks` object the
+insert mutated. Everything it needs is an explicit input of the index request, and every side
+effect it has is replaced by a named adapter; no adapter reimplements an algorithm.
+
+- The plan decides. Plan mode (`canonical_plan.py` `vision_admission`) computes, once per document,
+  the `vision` flag and the effective settings (`vision_quantization`, `vision_sparse_mode`,
+  `vision_sparse_model_id` (empty while sparse is off), `vision_retrieval_id`) from the fork's own
+  `is_vision_enabled`, `vision_sparse_mode`, `vision_sparse_model_id`, `vision_quantization` over
+  the effective config (`effective_vision_config`, a copy of
+  `task_executor._effective_vision_parser_config`, pinned equal to it). Go uses `PlanResult.Vision`
+  and never ports the predicate; index mode re-decides with the fork's functions and refuses a
+  disagreement (`vision_inputs`).
+- Admitted: PDF, naive/general, vision on, a `vision_retrieval_id` with at least two `@`, sparse
+  mode off or `sentence_transformers` + `naver/splade-v3-distilbert`, quantization none/int8/binary,
+  any `vision_token_pool`, `vision_search_stages`. Refused by name in the plan (`vision:non_pdf`,
+  `vision:adaptive_scope`, `vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
+  `vision:sparse_model`), beside the other stages that stay refused (`artifact_enrichment`,
+  `visual_graph`, `toc`, `figure_description`, `llm_extras`, `parent_chunks`, `raptor`,
+  `structure_compile`). `artifact_enrichment` is read from the raw configs, so it is never
+  absorbed by the vision stage.
+- Inputs. `IndexRequest.Source` (base64 PDF), `ObjectKeys` (the range's canonical objects,
+  the only objects `/objects/get` serves) and `VisionModelConfig` are set together or all null
+  (`validVisionFields`; Python `vision_fields`). The index request cap is its own
+  (`maxIndexRequest` = base64(128 MiB) + 64 MiB + 8 MiB = 254,454,444), paired with Python
+  `INDEX_MAX_INPUT`.
+- The vision model config is credential-free: `{ref, llm_factory, llm_name, model_type
+  "vision_retrieval", api_base, max_tokens, profile, runtime_model_name}`, resolved by
+  `forkrun.VisionModelResolver` through the provider-instance tables exactly as the fork's
+  `get_model_config_from_provider_instance` does (right-anchored split, bit 128, default-instance
+  fallback, model extra over instance extra). A stored key is refused by name
+  (`ErrVisionAPIKey`; the `api_key_payload` form `ErrVisionKeyPayload`), a legacy reference
+  `ErrVisionLegacyModel`. The Python side never gets an `id`, so usage accounting stays denied.
+- Adapters (Python, `canonical_index.py`): `get_vision_model_config_by_name` (answers the one ref
+  from the request, adds `api_key` from the key file), `get_model_config_by_id` and
+  `increase_usage_by_id` (denied), `get_vision_sparse_model` (narrowed to SPLADE),
+  `cleanup_partial_document_index` (returns; Go owns cleanup), `STORAGE_IMPL.get/put` (the gateway's
+  `/objects/get`/`/objects/put`), `settings.DOC_ENGINE_QDRANT` (true only around the vision step),
+  the progress recorder. `settings.QDRANT.sparse_model` stays `{}`.
+- Go owns cleanup and cancellation: the gateway journal compensates the attempt (both
+  collections and the objects it put); the runner's purge owns earlier ranges.
+- Anchors:
+  - `vision_sidecar/canonical_plan.py` (`vision_admission`, `effective_vision_config`,
+    `serialize_plan_result`), `canonical_index.py` (`vision_decision`, `install_vision_adapters`,
+    `Storage`, `vision_engine`, `INDEX_MAX_INPUT`);
+  - `internal/visioncanonical/plan.go` (`VisionSettings`, `validVisionSettings`, `planEnvelope`),
+    `index.go` (`VisionModelConfig`, `validVisionFields`);
+  - `internal/ingestion/forkrun/runner.go` (`visionRun`, `visionAttempt`, `indexRange`),
+    `visionmodel.go` (`VisionModelResolver`), `sidecar.go` (`maxIndexRequest`, `IndexLimits`);
+  - `internal/ingestion/service/fork_document.go` (`forkModels.VisionConfig`).
+- Pins (each mutation-checked, `slice4a_notes.md`): `test_canonical_plan.py`
+  `test_vision_admitted_scope`, `test_vision_refusals_name_the_reason`, `test_vision_refuses_non_pdf`,
+  `test_other_stages_still_refuse_beside_vision`, `test_effective_config_equals_the_forks`,
+  `test_plan_flag_equals_index_mode_decision`, `test_result_shape`, `test_plan_ranges_stay_inside_the_pages`;
+  `test_canonical_index_vision.py` (the adapters); Go `TestValidatePlanResult`,
+  `TestIndexVisionFieldsAreAllOrNone`, `TestCallIndexRequestCapBoundary`,
+  `TestIndexRequestCapPairsWithThePythonCap`, `TestRunnerVisionRangesCarryTheVisionInputs`,
+  `TestRunnerNonVisionRangeCarriesNoVisionFields`, `TestRunnerRefusesVisionBeforeTheLedger`,
+  `TestVisionModelResolverMirrorsTheForksConfig`, `TestVisionModelResolverDefaults`,
+  `TestVisionModelResolverProfilePrecedence`, `TestVisionModelResolverRefusals`,
+  `TestVisionModelResolverDefaultInstanceFallback`, `TestVisionModelResolverRightAnchoredSplit`.
+- Recorded deviations: the plan refuses `vision_adaptive_scope` (the fork would only drop page
+  units); a changed sparse model id while sparse is off is not a settings change; fork defect
+  F-V-1 (vision points are stamped available 1) is mirrored.
+
+## L26 — The gateway admits vision by unit id; settings are recorded; one range uses the runtime (Gate V slice 2/4a, 2026-10-07)
+
+- Admission. The gateway admits the dataset's vision collection only as
+  `ragflow_<tenant>_<kb>_vision` (never the legacy `ragflow_<tenant>_vision`), the create body the
+  fork's own qdrant_client sends for the dataset's quantization, the sparse patch, upserts of at
+  most four points whose ids are unit ids Go computed for the range (`VisionUnits`: pages,
+  regions, structural blocks, ports of the fork's id functions), and objects keyed by those unit
+  ids (`/objects/put`, JPEG) or by the range's canonical `ObjectKeys` (`/objects/get`, read-only).
+  The attempt carries `FromPage`/`ToPage` as the fork's task does; the plan's ranges are already
+  clamped to the PDF's pages by `queue_tasks`, and the runner refuses a vision range longer than
+  `forkindex.MaxVisionRangePages` before any work.
+- Journal. Every vision write is journalled by (collection, storage id) and every put object by
+  key before it is forwarded; `Compensate` deletes journalled points from both collections and
+  the objects the attempt put (not the canonical objects). A put inventories the object
+  (`ForkObjectInventory`) before it stores it (`visionAttempt`), idempotent per key, so the purge
+  finds it after any failure.
+- Settings record. `fork_dataset_profile.vision_settings` holds the create-time snapshot of
+  exactly `vision_quantization`, `vision_sparse_mode`, `vision_sparse_model_id`,
+  `vision_retrieval_id` (`vision_token_pool` and `vision_global` are not compared). The gateway
+  calls `VisionSettings` before every vision create and upsert, under the tenant lock
+  (`ProcessSidecar.visionSettingsGate`): a collection that does not exist yet records the snapshot
+  (replacing a record a failed create left); an existing collection is compared key by key
+  (`VisionSettingsMismatch` names the key); an existing collection without a record is refused
+  (`ErrVisionSettingsUnrecorded`), never inferred from the incoming range. The column follows the
+  profile's lifecycle (`DeleteByDataset`).
+- Runtime lease. A range with vision holds the lab-wide Kvrocks lease `fork_vision_runtime`
+  (`VisionRuntimeLease`) for its whole index call; the lab shares production's Jina runtime with
+  at most one vision range in flight. Order inside `ProcessSidecar.Index`, one cancel context:
+  run lease (L24, taken by the caller), `fork_vision_runtime`, tenant lock
+  `forkindex_<collection>`; released in reverse. The wait is bounded by `VisionWait` = `IndexBudget`
+  (one holder keeps the lease for at most its index call); a timeout returns
+  `ErrVisionRuntimeBusy` before any lock of the tenant, any gateway or any write. A lost vision
+  lease cancels the call as a lost lease (no compensation, L24). A range with vision and no
+  configured lease, or a request and attempt that disagree on vision, fails before any lock.
+- Anchors:
+  - `internal/ingestion/forkindex/visiongateway.go`, `gateway.go` (`Attempt`, `ChunkFromRow`,
+    `Compensate` in `state.go`);
+  - `internal/ingestion/forkrun/sidecar.go` (`Index`, `newGateway`, `visionSettingsGate`,
+    `VisionRuntimeLease`, `VisionWait`, `ErrVisionRuntimeBusy`), `runner.go` (`VisionAttempt`,
+    `visionAttempt`), `store.go` (`GetObject`, `VisionSettings`, `RecordVisionSettings`);
+  - `internal/entity/fork_profile.go` (`VisionSettings`), `internal/dao/fork_profile.go`
+    (`GetVisionSettings`, `SetVisionSettings`); migration is the ordinary AutoMigrate of
+    `ForkDatasetProfile`;
+  - `internal/ingestion/service/fork_document.go` (`VisionLock`).
+- Pins (each mutation-checked): the slice-2 gateway pins (`slice2_notes.md`: create bodies, upsert
+  checks, put/get, journal and compensation, `TestVisionSettingsGateCreateAndUpsert`);
+  `TestVisionLeaseOrderIsRunVisionTenant`, `TestVisionRuntimeExcludesTwoTenants`,
+  `TestLostVisionLeaseStopsTheRange`, `TestIndexRefusesWhatItCannotRunSafely`,
+  `TestVisionSettingsGate`, `TestNewGatewayWiresTheVisionRoutes`, `TestVisionAttemptRoutes`,
+  `TestForkProfileVisionSettingsRecord`, `TestForkProfileMigrationAddsTheVisionSettingsColumn`.
+- Recorded deviations: the lab refuses a settings change the fork accepts silently
+  (`qdrant_conn.py:1032-1071`); a vision range waits for the lease while holding the run lease
+  (up to `VisionWait`), and several waiters can starve one another (the lock is unfair), failing
+  the starved range before any write; the recording harness is outside the lease and runs only
+  while no lab vision range is in flight (operator rule).
+
+## L27 — Purge, dataset delete, user delete and status toggle cover vision (Gate V slice 4b, 2026-10-07)
+
+The single fork purge (L24) also removes a document's vision output: it reads the `img_id` and
+`display_img_id` refs of the document's points in the per-dataset collection
+`ragflow_<tenant>_<kb>_vision` and the legacy `ragflow_<tenant>_vision`, removes those objects
+with the inventoried ones, deletes the text rows, then the vision points (per-dataset by scope,
+legacy by `doc_id` alone, a superset of the fork's kb-filtered try plus kb-less retry), each delete
+verified by read-back, metadata, and the ledger last. A survivor fails the purge, so the ledger
+stays and the purge retries. Dataset delete and admin user delete drop each fork-profile dataset's
+own vision collection and delete its legacy points by `kb_id` (as the fork; legacy points without
+`kb_id` survive); the shared legacy collection is never dropped. The document status toggle
+writes `available_int` on the document's vision points (per-dataset and legacy, payload only,
+waited) after the text update. Vision never changes `chunk_num`/`token_num`.
+
+- Recorded deviation: the fork's `update_vision_doc_availability` swallows every error; the lab
+  reports it (batch path: per-document "Vision availability update failed", partial-failure code,
+  status not reverted; single path: returned), because a silent failure leaves points whose
+  availability disagrees with the document.
+- Anchors: `internal/engine/qdrant/vision_lifecycle.go`; `internal/ingestion/forkrun/purge.go`
+  (`EnginePurger`, `DropDatasetVision`, `SetVisionDocAvailability`); `internal/service/dataset/crud.go`
+  (`deleteDataset`); `internal/admin/user_delete.go`; `internal/service/document/`
+  (`document_dataset_update.go`, `document_parse.go`).
+- Pins: `TestDeleteVisionDocumentPointsCoversBothCollections`,
+  `TestDeleteVisionDocumentPointsFailsWhenPointsRemain`,
+  `TestDeleteLegacyDocumentPointsIsDocScopedAndLegacyOnly`,
+  `TestDeleteLegacyDocumentPointsFailsWhenPointsRemain`,
+  `TestDeleteLegacyDatasetPointsKeepsTheSharedCollectionAndOtherDatasets`,
+  `TestVisionDocumentImageIDsReadsBothCollections`, `TestDropDatasetVisionDropsOwnCollectionAndLegacyPoints`,
+  `TestSetVisionDocAvailabilityBothDirections`, `TestSetVisionDocAvailabilityWritesPayloadOnly`,
+  `TestSetVisionDocAvailabilityPropagatesFailure`, `TestPurgeDocumentRemovesVisionPointsAndImages`,
+  `TestPurgeDocumentVisionFailuresKeepTheLedger`, `TestPurgerTakesTheVisionStoreFromTheEngine`,
+  `TestVisionAvailabilityAndDropGateOnForkProfileAndStore`, `TestVisionLifecycleNeverTouchesDocumentCounts`,
+  `TestDocumentStatusToggleMirrorsToVisionPoints`, `TestDocumentStatusToggleSkipsVisionForPlainDatasets`,
+  `TestDocumentStatusToggleReportsVisionFailure`, `TestDeleteDatasetDropsVisionData`,
+  `TestDeleteDatasetWithoutForkProfileNeverReachesVision`, `TestDeleteUserDropsOwnedDatasetVision`.

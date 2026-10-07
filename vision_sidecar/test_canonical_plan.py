@@ -50,6 +50,9 @@ def request(binary=b"%PDF-unit-boundary-only", name="unit.pdf", doc_type="pdf", 
                 chunking_config=chunking, composite_models={})
 
 
+VISION_KB = {"enable_vision_rag": True, "vision_retrieval_id": "jina@default@HuggingFace"}
+
+
 def encode(value):
     return json.dumps(value).encode()
 
@@ -102,12 +105,24 @@ class PlanBoundaryTests(unittest.TestCase):
 
     def test_result_shape(self):
         req = request()
-        out = json.loads(cp.serialize_plan_result(req, {"ranges": [], "refused": ["vision"], "queue_suffix": "common"}))
+        base = {"ranges": [], "refused": ["toc"], "queue_suffix": "common", "vision": False, "vision_settings": None}
+        out = json.loads(cp.serialize_plan_result(req, base))
         self.assertEqual(out, dict(schema=cp.SCHEMA, request_id="plan-1", scope=req["scope"], profile=cp.PROFILE,
-                                   ranges=[], refused=["vision"], queue_suffix="common"))
-        for outcome in ({"ranges": [], "refused": [], "queue_suffix": "vision"},
-                        {"ranges": [], "refused": ["toc", "toc"], "queue_suffix": "common"}):
-            with self.assertRaisesRegex(c.BoundaryError, "plan_result"):
+                                   ranges=[], refused=["toc"], queue_suffix="common", vision=False, vision_settings=None))
+        settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
+                        vision_retrieval_id="m@i@p")
+        admitted = json.loads(cp.serialize_plan_result(req, dict(base, refused=[], vision=True, vision_settings=settings)))
+        self.assertEqual((admitted["vision"], admitted["vision_settings"]), (True, settings))
+        for name, outcome in {
+                "queue suffix": dict(base, queue_suffix="vision"),
+                "duplicate refusal": dict(base, refused=["toc", "toc"]),
+                "flag without settings": dict(base, vision=True),
+                "settings without flag": dict(base, vision_settings=settings),
+                "flag not a bool": dict(base, vision=1, vision_settings=settings),
+                "missing key": dict(base, vision=True, vision_settings={k: v for k, v in settings.items() if k != "vision_quantization"}),
+                "extra key": dict(base, vision=True, vision_settings=dict(settings, extra="x")),
+                "non-string value": dict(base, vision=True, vision_settings=dict(settings, vision_sparse_model_id=None))}.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "plan_result"):
                 cp.serialize_plan_result(req, outcome)
 
     def test_side_effect_adapters_deny(self):
@@ -205,7 +220,7 @@ class ForkPlanTests(unittest.TestCase):
     def test_refusal_predicates(self):
         pc = {"layout_recognize": "DeepDOC"}
         cases = {
-            "vision": dict(kb_parser_config={"enable_vision_rag": True}),
+            "vision:model_ref": dict(kb_parser_config={"enable_vision_rag": True}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
             "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
             "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
@@ -225,6 +240,9 @@ class ForkPlanTests(unittest.TestCase):
         docling = request(pdf_bytes(3), parser_config={"layout_recognize": "Docling"})
         docling["chunking_config"]["img2txt_id"] = "vlm@Factory"
         self.assertEqual(self.plan(docling)["refused"], [])
+        # Vision with a canonical ref and the default sparse mode is admitted.
+        admitted = self.plan(request(pdf_bytes(3), kb_parser_config=VISION_KB))
+        self.assertEqual((admitted["refused"], admitted["vision"]), ([], True))
         # Fork precedence: a document opt-out wins over the dataset toggle.
         optout = request(pdf_bytes(3), parser_config=pc | {"enable_vision_rag": False},
                          kb_parser_config={"enable_vision_rag": True})
@@ -235,6 +253,143 @@ class ForkPlanTests(unittest.TestCase):
         grouped = request(pdf_bytes(3), parser_config=pc | {"children_delimiter": "\\n"},
                           kb_parser_config={"chunk_token_num": 0, "children_delimiter": ""})
         self.assertEqual(self.plan(grouped)["refused"], [])
+
+    def vision(self, parser_config=None, kb_parser_config=None, binary=None, **kwargs):
+        kb = dict(VISION_KB, **(kb_parser_config or {}))
+        pc = {"layout_recognize": "DeepDOC"} | (parser_config or {})
+        return self.plan(request(binary or pdf_bytes(3), parser_config=pc, kb_parser_config=kb, **kwargs))
+
+    def test_vision_admitted_scope(self):
+        base = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
+                    vision_retrieval_id="jina@default@HuggingFace")
+        splade = {"vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": cp.SPLADE_MODEL}
+        cases = {
+            "defaults": ({}, base),
+            "int8": ({"vision_quantization": "int8"}, dict(base, vision_quantization="int8")),
+            "binary": ({"vision_quantization": "binary"}, dict(base, vision_quantization="binary")),
+            "quantization spelling": ({"vision_quantization": " INT8 "}, dict(base, vision_quantization="int8")),
+            "unknown quantization is the fork's none": ({"vision_quantization": "pq"}, base),
+            "splade": (splade, dict(base, **splade)),
+            "sparse off keeps no model id": ({"vision_sparse_mode": "off", "vision_sparse_model_id": "other/model"}, base),
+            "token pool and global stay free": ({"vision_token_pool": "mean_2", "vision_search_stages": 3}, base),
+        }
+        for name, (kb, expected) in cases.items():
+            with self.subTest(name):
+                outcome = self.vision(kb_parser_config=kb)
+                self.assertEqual(outcome["refused"], [])
+                self.assertIs(outcome["vision"], True)
+                self.assertEqual(outcome["vision_settings"], expected)
+        # The Docling layout is in scope too.
+        self.assertEqual(self.vision(parser_config={"layout_recognize": "Docling"})["refused"], [])
+        # A document that opts out, or a dataset without the toggle, has no vision.
+        for name, outcome in {"opt-out": self.vision(parser_config={"enable_vision_rag": False}),
+                              "toggle off": self.vision(kb_parser_config={"enable_vision_rag": False}),
+                              "unset": self.plan(request(pdf_bytes(3)))}.items():
+            with self.subTest(name):
+                self.assertEqual((outcome["refused"], outcome["vision"], outcome["vision_settings"]), ([], False, None))
+        # The dataset's value of a vision key beats the document's own copy.
+        outcome = self.vision(parser_config={"vision_quantization": "binary"}, kb_parser_config={"vision_quantization": "int8"})
+        self.assertEqual(outcome["vision_settings"]["vision_quantization"], "int8")
+
+    def test_vision_refusals_name_the_reason(self):
+        splade = cp.SPLADE_MODEL
+        cases = {
+            "vision:model_ref": dict(kb_parser_config={"vision_retrieval_id": ""}),
+            "vision:legacy_model": [dict(kb_parser_config={"vision_retrieval_id": "bare-name"}),
+                                    dict(kb_parser_config={"vision_retrieval_id": "name@Factory"}),
+                                    dict(kb_parser_config={"vision_retrieval_id": "", "tenant_vision_retrieval_id": "17"})],
+            "vision:adaptive_scope": dict(kb_parser_config={"vision_adaptive_scope": True}),
+            "vision:sparse_mode": [dict(kb_parser_config={"vision_sparse_mode": mode})
+                                   for mode in ("bm25", "fastembed", "minicoil", "none", "token")],
+            "vision:sparse_model": [dict(kb_parser_config={"vision_sparse_mode": "sentence_transformers"}),
+                                    dict(kb_parser_config={"vision_sparse_mode": "sentence_transformers",
+                                                           "vision_sparse_model_id": "other/splade"})],
+        }
+        for reason, variants in cases.items():
+            for variant in variants if isinstance(variants, list) else [variants]:
+                with self.subTest(reason=reason, variant=variant):
+                    outcome = self.vision(**variant)
+                    self.assertEqual(outcome["refused"], [reason])
+                    self.assertEqual((outcome["vision"], outcome["vision_settings"]), (False, None))
+        self.assertEqual(self.vision(kb_parser_config={"vision_sparse_mode": "sentence_transformers",
+                                                       "vision_sparse_model_id": splade})["refused"], [])
+        # Every reason fires together with the others it meets.
+        both = self.vision(kb_parser_config={"vision_retrieval_id": "x", "vision_sparse_mode": "bm25", "vision_adaptive_scope": True})
+        self.assertEqual(both["refused"], ["vision:adaptive_scope", "vision:legacy_model", "vision:sparse_mode"])
+
+    def test_vision_refuses_non_pdf(self):
+        docx = self.vision(binary=b"PK\x03\x04docx", name="unit.docx", doc_type="doc")
+        self.assertEqual(docx["refused"], ["parser:naive/DeepDOC", "vision:non_pdf"])
+        visual = self.vision(binary=b"\x89PNGfake", name="unit.png", doc_type="visual")
+        self.assertEqual(visual["refused"], ["parser:naive/DeepDOC", "vision:non_pdf"])
+        self.assertEqual((docx["vision"], visual["vision"]), (False, False))
+        # Without vision the same documents carry only the parser refusal.
+        self.assertEqual(self.plan(request(b"PK\x03\x04docx", name="unit.docx", doc_type="doc"))["refused"],
+                         ["parser:naive/DeepDOC"])
+
+    def test_other_stages_still_refuse_beside_vision(self):
+        # The vision stage never absorbs or hides another stage.
+        cases = {
+            "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
+            "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
+            "toc": dict(parser_config={"toc_extraction": True}),
+            "llm_extras": dict(parser_config={"auto_keywords": 3}),
+            "parent_chunks": dict(parser_config={"children_delimiter": "\\n"}),
+            "structure_compile": dict(parser_config={"compilation_template_group_id": "group-1"}),
+            "raptor": dict(parser_config={"raptor": {"do_raptor": True}}),
+        }
+        for stage, overrides in cases.items():
+            with self.subTest(stage=stage):
+                outcome = self.vision(**overrides)
+                self.assertEqual(outcome["refused"], [stage])
+                self.assertIs(outcome["vision"], True)
+        # artifact_enrichment is read from the RAW configs, so a document-level opt-out beats the dataset.
+        optout = self.vision(parser_config={"artifact_enrichment_enabled": False},
+                             kb_parser_config={"artifact_enrichment_enabled": True})
+        self.assertEqual(optout["refused"], [])
+        described = request(pdf_bytes(3), kb_parser_config=VISION_KB)
+        described["chunking_config"]["img2txt_id"] = "vlm@Factory"
+        self.assertEqual(self.plan(described)["refused"], ["figure_description"])
+
+    def test_plan_ranges_stay_inside_the_pages(self):
+        # The gateway takes the range as the fork's task carries it; queue_tasks clamps to the page count.
+        for binary, pages in ((pdf_bytes(30), 30), (pdf_bytes(7), 7)):
+            outcome = self.vision(parser_config={"task_page_size": 5, "pages": [[1, 1000000]]}, binary=binary)
+            self.assertEqual(max(r["to_page"] for r in outcome["ranges"]), pages)
+            self.assertTrue(all(0 <= r["from_page"] < r["to_page"] <= pages for r in outcome["ranges"]))
+
+    def test_effective_config_equals_the_forks(self):
+        import importlib
+        executor = importlib.import_module("rag.svr.task_executor")
+        vision_rag = self.fork["vision_rag"]
+        docs = [{}, {"enable_vision_rag": False}, {"enable_vision_rag": True, "vision_quantization": "binary"},
+                {"vision_retrieval_id": "doc@i@p", "vision_sparse_mode": "bm25"}, {"enable_vision_rag": 1, "x": 1}]
+        kbs = [{}, {"enable_vision_rag": True}, {"enable_vision_rag": False}, {"enable_vision_rag": None, "vision_quantization": "int8"},
+               {"enable_vision_rag": True, "vision_retrieval_id": "kb@i@p", "vision_sparse_mode": "off", "unrelated": 1}]
+        for doc in docs:
+            for kb in kbs:
+                with self.subTest(doc=doc, kb=kb):
+                    task = {"parser_config": copy.deepcopy(doc), "kb_parser_config": copy.deepcopy(kb), "type": "pdf"}
+                    expected = executor._effective_vision_parser_config(task)
+                    self.assertEqual(cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS), expected)
+                    self.assertEqual(doc, task["parser_config"])
+
+    def test_plan_flag_equals_index_mode_decision(self):
+        import importlib
+        executor = importlib.import_module("rag.svr.task_executor")
+        vision_rag = self.fork["vision_rag"]
+        for doc, kb in [({}, {}), ({}, VISION_KB), ({"enable_vision_rag": False}, VISION_KB), ({"enable_vision_rag": True}, {}),
+                        ({"enable_vision_rag": True, "vision_retrieval_id": "m@i@p"}, {"enable_vision_rag": None})]:
+            with self.subTest(doc=doc, kb=kb):
+                pc = {"layout_recognize": "DeepDOC"} | doc
+                outcome = self.plan(request(pdf_bytes(3), parser_config=pc, kb_parser_config=kb))
+                task = {"parser_config": pc, "kb_parser_config": kb, "type": "pdf"}
+                required = bool(vision_rag.is_vision_enabled(executor._effective_vision_parser_config(task))) and \
+                    bool(executor._supports_vision_sidecar_indexing(task))
+                enabled = required
+                refused_vision = any(r.startswith("vision:") for r in outcome["refused"])
+                self.assertEqual(outcome["vision"], enabled and not refused_vision)
+                self.assertEqual(enabled, outcome["vision"] or refused_vision)
 
     def test_non_pdf_and_resume(self):
         doc = self.plan(request(b"PK\x03\x04docx", name="unit.docx", doc_type="doc"))

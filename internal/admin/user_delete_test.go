@@ -18,14 +18,18 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
 	"ragflow/internal/common"
 	"ragflow/internal/engine"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
@@ -436,6 +440,60 @@ func TestDeleteUserOnQdrantDropsPerDataset(t *testing.T) {
 	var count int64
 	if err := db.Model(&entity.ForkDatasetProfile{}).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("fork profile rows = %d, %v; want 0", count, err)
+	}
+}
+
+type qdrantVisionDeletionEngine struct {
+	qdrantDeletionEngine
+	client *qdrant.Client
+}
+
+func (e *qdrantVisionDeletionEngine) VisionStore() *qdrant.Client { return e.client }
+
+// TestDeleteUserDropsOwnedDatasetVision pins L27 for admin user deletion: an
+// owned fork-profile dataset's vision collection is dropped; the shared legacy
+// collection is not.
+func TestDeleteUserDropsOwnedDatasetVision(t *testing.T) {
+	db := setupUserDeletionDB(t)
+	for _, q := range [][]interface{}{
+		{"INSERT INTO user (id, email, nickname, is_active, is_authenticated, is_anonymous) VALUES (?, ?, ?, ?, ?, ?)", "user-1", "user@example.com", "User", "0", "1", "0"},
+		{"INSERT INTO tenant (id, llm_id, embd_id, asr_id, img2txt_id, rerank_id, parser_ids) VALUES (?, ?, ?, ?, ?, ?, ?)", "user-1", "llm", "embd", "asr", "img", "rerank", "general"},
+		{"INSERT INTO user_tenant (id, user_id, tenant_id, role, invited_by) VALUES (?, ?, ?, ?, ?)", "owner", "user-1", "user-1", "owner", "user-1"},
+		{"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id) VALUES (?, ?, ?, ?, ?, ?, ?)", "own-kb", "user-1", "Own", "embd", "me", "user-1", "general"},
+		{"INSERT INTO fork_dataset_profile (kb_id, profile) VALUES (?, ?)", "own-kb", entity.ForkProfileV1},
+	} {
+		if err := db.Exec(q[0].(string), q[1:]...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var calls []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/exists"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"exists": true}})
+		case strings.HasSuffix(r.URL.Path, "/points/scroll"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": map[string]any{"points": []any{}, "next_page_offset": nil}})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": true})
+		}
+	}))
+	t.Cleanup(server.Close)
+	client, err := qdrant.NewClient(server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService()
+	service.deleteEngine = &qdrantVisionDeletionEngine{client: client}
+	service.deleteStorage = &deletionStorage{}
+	if _, err := service.DeleteUser(t.Context(), "user@example.com"); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if !slices.Contains(calls, "DELETE /collections/ragflow_user-1_own-kb_vision") {
+		t.Fatalf("calls = %v; want the owned dataset's vision collection dropped", calls)
+	}
+	if slices.Contains(calls, "DELETE /collections/ragflow_user-1_vision") {
+		t.Fatalf("the shared legacy collection must never be dropped: %v", calls)
 	}
 }
 
