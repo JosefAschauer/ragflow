@@ -58,3 +58,22 @@ again = c.encode_visual_pages([imgs[0]])[0][0]
 f = lambda a, b: (a.shape == b.shape, bool(np.array_equal(a, b)), float(np.min(np.sum(a * b, 1))) if a.shape == b.shape else None)
 print(json.dumps({"alone_vs_again": f(alone, again), "alone_vs_batch8": f(alone, batch8)}))
 ```
+
+## SPLADE on CPU (plan v3 acceptance 3, R2-5)
+Fork `SentenceTransformersSparseModel("naver/splade-v3-distilbert")`, lab image, offline, no GPU,
+`OMP_NUM_THREADS=2` as `isolate()` sets it. Five texts (including an empty and a long one) encoded in two
+separate processes; the pickled outputs are byte-identical. Consequence: lab and recording sparse
+vectors must be equal exactly. Production runs SPLADE on CUDA, so its sparse values are compared
+by attribution only (acceptance 4).
+```python
+import sys, types, pickle
+sys.path.insert(0, "/sidecar/vendor")
+for name in ("rag", "rag.utils"):
+    m = types.ModuleType(name); m.__path__ = ["/sidecar/vendor/" + name.replace(".", "/")]; sys.modules[name] = m
+from rag.utils.vision_sparse import SentenceTransformersSparseModel
+m = SentenceTransformersSparseModel("naver/splade-v3-distilbert")
+texts = ["The conquest of civilization: Egypt and the Nile valley.", "Figure 12. Map of the ancient Near East, c. 2500 B.C.",
+         "Chapter IV. The Babylonian Age " * 20, "", "Pyramids at Gizeh; the Great Pyramid of Khufu."]
+out = m.encode(texts)
+pickle.dump(out, open(sys.argv[1], "wb")); print(type(out).__name__, len(out[0]) if isinstance(out, tuple) else len(out))
+```
