@@ -350,7 +350,7 @@ class TocFlowTests(unittest.TestCase):
     """index() runs the fork's TOC step around the text insert and the vision step."""
 
     def test_the_toc_step_follows_the_forks_order(self):
-        log, _, outcome, error, parsed = run_toc(toc_chunk=TOC_CHUNK)
+        log, _, outcome, error, parsed = run_toc(toc_chunk=TOC_CHUNK, wait_for_toc=True)
         self.assertIsNone(error)
         # started with the insert (task_handler.py:1002-1004), awaited after it (:1061-1066), inserted last
         self.assertEqual([e for e in log.events if e != "toc-start"], ["embed", "create_idx", "insert", "toc-await", "toc-insert"])
@@ -768,19 +768,21 @@ class LabTocTests(unittest.TestCase):
         for run in (stamped, unstamped):
             self.assertTrue(all("source_region_provenance" not in c for batch in run["log"]["inserts"][:-1] for c in batch))
 
-    def test_a_failed_insert_ends_only_after_the_outstanding_chat_call(self):
-        # round-1 finding 18: the TOC thread cannot be cancelled and asyncio.run joins the default executor,
-        # so the insert failure is reported once the delayed batch call has returned
+    def test_a_failed_insert_is_reported_only_after_the_whole_toc_build(self):
+        # round-1 finding 18, corrected by the slice T-b review (finding 6): the TOC thread cannot be
+        # cancelled and asyncio.run joins the default executor, so the range reports the insert failure only
+        # after the whole run_toc_from_text has finished: every batch, then the levels call. Those chat calls
+        # (and their cache writes) go out after the insert has already failed.
         run = self.runs["delayedfail"]
         self.assertEqual(run["error"][2], "parser_failure")
         self.assertGreaterEqual(run["seconds"], 2.9)
-        self.assertEqual([call["kind"] for call in self.chat.of("delayedfail")][:1], ["batch"])
+        self.assertEqual([call["kind"] for call in self.chat.of("delayedfail")], ["batch", "levels"])
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
 class TocOracleFixtureTests(unittest.TestCase):
     def test_toc_cases_fixture_is_what_the_vendored_fork_computes(self):
-        # Go's TOCChunkID and its source-row choice are pinned against this file (forkindex toc_test.go).
+        # Go's TOCChunkID is pinned against this file (forkindex toc_test.go).
         process = subprocess.run([sys.executable, "-B", str(Path(HERE) / "harness" / "gen_toc_cases.py")],
                                  capture_output=True, timeout=600)
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])

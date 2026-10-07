@@ -956,7 +956,19 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   batches failed, a levels call that returns `**ERROR**` text, or an empty answer give no TOC and a
   successful range; an escaping exception (an unresolvable or denied chat model, a denied side effect,
   the empty `page_num_int` sort `IndexError`) fails the range after the insert and the vision step. The
-  TOC thread cannot be cancelled, so a failed insert ends only when the outstanding chat call returns.
+  TOC thread cannot be cancelled and `asyncio.run` joins the default executor, so a failed insert is
+  reported only when the whole TOC build has finished (every batch, then the levels call); those chat
+  calls and their cache writes go out after the insert has already failed, where the fork's handler
+  returns at once and leaves the thread to finish in the background. Bound: a call tries
+  `LLM_MAX_RETRIES + 1` = 6 times at `LLM_TIMEOUT_SECONDS` = 600 s with at most 77.5 s of back-off in all (about
+  3 678 s), `gen_json` makes one such call per answer and a second only when the first parsed to
+  nothing, the batches run concurrently and the levels call follows; one call per phase is about
+  7 355 s (2.04 h), inside Go's `IndexBudget` of 3 h 1 min for the whole index call. Only the
+  theoretical worst case (a second call in each phase, about 4.1 h) exceeds it; then Go's deadline kills
+  the sidecar process and the range fails and is compensated, which also stops the chat calls the
+  fork would leave running. The fork's `process_table_parser_metadata` (between the vision step and the
+  TOC await) is omitted on purpose: it returns at once unless `parser_id` is `table`, and the TOC is
+  built only for `naive`.
 - **Named adapters** (Python, `canonical_index.py`): `resolve_model_config` patched in `task_handler`'s
   namespace to answer the request's credential-free `chat_model_config` (`install_chat_resolver`; every
   other lookup denies), `LLMBundle` through the existing constructor boundary of `install_adapters`,
@@ -970,20 +982,24 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   namespaced `forkllm:stub:`/`forkllm:cloud:`, shared across tenants as in production); a model's error
   answer is cached too (fork defect F-T-3). The tokenizer's title filter runs under `isolate()`, and
   importing the two modules adds no process, both pinned.
-- **Gateway admission** (`forkindex/toc.go`). The gateway keeps the admitted payload and vectors of the
-  one canonical id the fork copies, the last row of the range after the stable sort by
-  `(page_num_int[0], top_int[0])` (ported incl. the missing-key, scalar and list rules, the empty-list
-  `IndexError`, and an unorderable key leaving no source); not every point. It admits, in an attempt
-  with a chat model only, exactly one distinct TOC id: `id == xxh64((content + doc_id).encode("utf-8",
+- **Gateway admission** (`forkindex/toc.go`). For every canonical text point it admits, in an attempt
+  with a chat model, the gateway records one 32-byte sha256 digest of a canonical serialisation of the
+  payload without the five overridden fields (and without `source_region_provenance`, which lives on the
+  fork's in-memory row only and never on a stored text point, so the digest excludes it on both sides)
+  plus all its vectors (exact float bytes, sparse indices and values). The gateway bounds the TOC point to
+  the attempt's own canonical rows; it does not repeat the fork's sort, and the fork's choice of the
+  sorted-last row is proven by the oracle replay (acceptance, `fork_toc_upserts.json`), not by the gateway.
+  It admits exactly one distinct TOC id: `id == xxh64((content + doc_id).encode("utf-8",
   "surrogatepass"))` (JSON strings keep lone surrogates as WTF-8, so the port is pinned against ids
   the fork computed, a lone-surrogate title included), `toc_kwd == "toc"`, `available_int == 0`,
-  `page_num_int == [100000000]`, every other payload field and every vector equal to an admitted copy of
-  the source row except the five overrides and `source_region_provenance`, content a nonempty JSON list
-  of `{level, title}` entries whose optional `ids` are canonical ids of the attempt. The provenance
-  may be present or absent (F-T-2); present, it has the fork's shape and equals every admitted ordinary
-  region unit with the same positions (a stamp is a function of the positions). A byte-identical re-upsert of the admitted point
-  (the fork's insert retries) is admitted; a different second id is refused. Refusals are named (D-1)
-  and the point is journalled like every admitted write.
+  `page_num_int == [100000000]`, the same digest (the five overrides removed) as one of the attempt's
+  admitted canonical points, content a nonempty JSON list of `{level, title}` entries whose optional
+  `ids` are canonical ids of the attempt. The provenance may be present or absent (F-T-2); present, it
+  has the fork's shape and equals every admitted ordinary region unit with the same positions (a stamp is
+  a function of the positions). A byte-identical re-upsert of the admitted point (the fork's insert
+  retries) is admitted without limit; a different second id is refused. The evidence of a request (digests,
+  region stamps, the admitted TOC id) is committed only when the whole request body is admitted. Refusals
+  are named (D-1) and the point is journalled like every admitted write.
 - **Result and counts.** The index result gains `toc` `{id, chunk_num, token_num}` (always `1` and `0`)
   beside a `credit` with the same totals, neither without the other and neither for a request without a
   chat model. `chunk_count` and `accounting` stay the canonical rows'. `ProcessSidecar.Index` requires
@@ -996,27 +1012,24 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   re-enable leave the TOC row at 1 (created 0, then 0, then 1): fork defect F-T-1, mirrored.
 - **Recorded deviations.** An unresolvable chat model (legacy reference, joined-tenant provider, key
   payload, missing model) fails the document before the ledger, where the fork fails after the insert
-  and the vision step. Go orders only numeric sort keys, so a TOC over rows whose keys are strings or
-  `null` is refused (the fork may succeed); the gateway keeps at most 16 distinct admitted copies of the
-  source id. Cache: Go-owned and namespaced by chat mode, the lab starts cold per mode. The fork's
+  and the vision step. Cache: Go-owned and namespaced by chat mode, the lab starts cold per mode. The fork's
   defects F-T-1, F-T-2 (the vision-stamp race of the copied row) and F-T-3 are listed in
   `docs/develop/audits/fork_defects_for_production.md` and mirrored, not fixed.
 - **Anchors:** `vision_sidecar/canonical_index.py` (`index`, `install_chat_resolver`,
   `install_chat_adapters`, `CreditLedger`, `serialize_index_result`), `canonical_bootstrap.py`
   (`load_index_modules`), `canonical_plan.py` (`admission`); `internal/ingestion/forkindex/toc.go`,
-  `strict.go` (`surrogateString`), `gateway.go` (`checkUpsert`, `ChunkFromRow`); `internal/visioncanonical/index.go`
+  `strict.go` (`surrogateString`), `gateway.go` (`checkUpsert`); `internal/visioncanonical/index.go`
   (`IndexTOC`, `validateTOC`); `internal/ingestion/forkrun/sidecar.go` (`checkTOCResult`), `runner.go`.
 - **Pins** (each mutation-checked, `go_toc_20261007/slice_tb_notes.md`): `test_canonical_plan.py`
   `test_toc_is_admitted_and_ranges_are_what_queue_tasks_queues`, `test_toc_flag_is_the_forks_predicate`;
   `test_canonical_index_toc.py` (`TocFlowTests`, `TocResultTests`, and on the real fork step
-  `LabTocTests`, `TocOracleFixtureTests`); fixtures `testdata/toc_cases.json` (ids and sorts from the
+  `LabTocTests`, `TocOracleFixtureTests`); fixtures `testdata/toc_cases.json` (ids from the
   vendored `_build_toc`, `harness/gen_toc_cases.py`), `fork_toc_upserts.json` (the fork's own upsert
   bodies) and `go_toc_index_result.json`; Go `TestTOCChunkIDMatchesTheFork`,
-  `TestStrictJSONKeepsLoneSurrogatesAndNothingElseChanges`, `TestTOCSourceRowFollowsTheForksSort`,
-  `TestChunkFromRowTOCSortKey`, `TestTOCPointIsAdmittedOnceAndReUpsertsAreIdentical`,
-  `TestTOCPointRefusals`, `TestTOCPointNeedsItsSourceRowAdmittedFirst`,
-  `TestTOCPointIsRefusedWithoutAChatModel`, `TestTOCPointIsRefusedWhereTheForksSortFails`,
-  `TestTOCPointMatchesAnyAdmittedCopyOfTheSourceID`, `TestTOCSourceCopiesAreDeduplicatedAndBounded`,
+  `TestStrictJSONKeepsLoneSurrogatesAndNothingElseChanges`, `TestTOCPointIsAdmittedOnceAndReUpsertsAreIdentical`,
+  `TestTOCPointRefusals`, `TestTOCPointMustEqualAnAdmittedCanonicalRow`,
+  `TestTOCPointIsRefusedWithoutAChatModel`, `TestTOCPointMatchesAnyOfManyAdmittedCopies`,
+  `TestRefusedBodiesLeaveNoTOCEvidence`, `TestRefusedVisionBodyRecordsNoRegionStamp`,
   `TestTOCProvenanceMayBePresentOrAbsentButNeverOffShape`,
   `TestTOCProvenanceEqualsTheSourceChunksRegionUnit`, `TestTOCPointWithALoneSurrogateTitle`,
   `TestGatewayAdmitsTheForksOwnTOCUpserts`, `TestGatewayRefusesEditedForkTOCUpserts`,
@@ -1029,5 +1042,5 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
 - **On a rebase / vendor refresh:** the vendored `task_handler.py` (`_build_toc`, the await at the end
   of the insert), `post_processor.py` (`insert_toc_chunk`), `rag/prompts/generator.py` and
   `chunk_service.insert_chunks` are the oracle; re-run `harness/gen_toc_cases.py` and the lab suite.
-  If the fork changes the five overridden fields, the TOC id, the sort or the copy source, change
+  If the fork changes the five overridden fields, the TOC id or the copy source, change
   `toc.go` and its fixtures in the same commit.

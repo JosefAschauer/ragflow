@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ragflow/internal/dao"
@@ -62,11 +63,19 @@ func (s *purgeStorage) Remove(_ context.Context, bucket, key string, _ ...string
 	return nil
 }
 
+var purgeDBs atomic.Int64
+
+// purgeDB is a fresh in-memory database per call: the name is unique and the
+// connection is closed with the test, so a repeated run never meets old rows.
 func purgeDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+strings.ReplaceAll(t.Name(), "/", "_")+"?mode=memory&cache=shared"), &gorm.Config{})
+	name := fmt.Sprintf("%s_%d", strings.ReplaceAll(t.Name(), "/", "_"), purgeDBs.Add(1))
+	db, err := gorm.Open(sqlite.Open("file:"+name+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		t.Cleanup(func() { _ = sqlDB.Close() })
 	}
 	if err := db.AutoMigrate(&entity.Task{}, &entity.ForkObjectInventory{}); err != nil {
 		t.Fatal(err)

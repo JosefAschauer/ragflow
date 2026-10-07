@@ -13,8 +13,9 @@ ingestion; `vision_sidecar/vendor` untouched; production untouched.
   mutates, awaits it after the text insert and the vision step through `_process_toc_thread`, and inserts the returned
   chunk with the vendored `PostProcessor.insert_toc_chunk` (checkpoint append and `credit_task_chunks` adapters from A1).
   `install_chat_resolver` (T-a) is called by `index()`; `task_handler` and `post_processor` load with the other fork modules.
-- The gateway keeps the admitted payload and vectors of the one source row (sorted-last by `(page_num_int[0], top_int[0])`,
-  ported), and admits one distinct id-verified TOC point per attempt.
+- The gateway records a sha256 digest of every admitted canonical text point (payload without the five overrides, all
+  vectors) and admits one distinct id-verified TOC point per attempt whose own digest equals one of them (see "Review
+  fixes"; the first version ported the fork's sort and kept source copies).
 - The result carries `toc {id, chunk_num, token_num}` beside `credit`; Go checks `toc.id` against the admitted point and adds
   +1 chunk, 0 tokens per range that has one; redelivery neither doubles nor loses it.
 - Purge, rerun and delete cover the TOC point; the status toggle leaves it at 1 after disable and enable (F-T-1, mirrored).
@@ -25,9 +26,9 @@ ingestion; `vision_sidecar/vendor` untouched; production untouched.
 1. **`index()` structure.** A first try block (embed, thread start, create_idx, text insert, `recorder.check`) keeps the text
    path's `parser_failure` mapping; a second block (vision, `_process_toc_thread`, `insert_toc_chunk`, `recorder.check`)
    cancels the wrapper task on any `BaseException`. The cancel only abandons the asyncio wrapper: the thread itself cannot be
-   stopped, and `asyncio.run` joins the default executor, so a failed insert ends only when the outstanding chat call
-   returns (finding 18; pinned with a 3 s delayed batch). The fork's handler always constructs `TaskHandler(ctx)` and
-   awaits `_process_toc_thread(None)` for a range without TOC; index mode does the same (event `toc-await` in the stub tests). `TocFlowTests.test_the_toc_step_follows_the_forks_order` is a timing assertion by design: the stub insert yields 5 x 10 ms so the thread can start before the insert returns.
+   stopped, and `asyncio.run` joins the default executor, so a failed insert is reported only when the whole TOC build has
+   finished (corrected by review finding 6; pinned with a 3 s delayed batch and the full chat call list). The fork's handler always constructs `TaskHandler(ctx)` and
+   awaits `_process_toc_thread(None)` for a range without TOC; index mode does the same (event `toc-await` in the stub tests). `TocFlowTests.test_the_toc_step_follows_the_forks_order` is event-based (review finding 3): the stub insert waits, bounded, for the stub `_build_toc` to set a `threading.Event`.
 2. **Predicate in index mode.** `ctx.parser_id.lower() == "naive" and ctx.parser_config.get("toc_extraction", False)` is the
    fork's expression, evaluated again on the real `TaskContext`; the boundary check (T-a, `toc_inputs`) already ties the
    presence of `chat_model_config` to the same predicate on the raw task.
@@ -37,23 +38,16 @@ ingestion; `vision_sidecar/vendor` untouched; production untouched.
    Go `validateTOC`: 16-hex id, exactly 1 and 0, `credit` the same, neither without the other). A `False` return without a
    recorded failure (the fork ignores it) gives no `toc` and a successful range; a recorded negative progress of the TOC
    insert fails the range (`recorder.check()`; fail-closed, see deviation 3).
-4. **Gateway source row.** `Chunk` gained `TOCPage`/`TOCTop` (exact rationals from `RatString`, set by `ChunkFromRow` from the
-   canonical row via the vendored Python grammar port `pyJSONLoads`) and `TOCKeyBad` (`empty_list`, `unsupported`). Missing key
-   is 0; a list gives its first entry; bool is 0/1; an empty list is the fork's `IndexError` (no source, no TOC point); `null`,
-   strings, objects and nested lists are unorderable here (the fork may sort strings: recorded deviation, fail-closed). The
-   source is the maximum key, the last of equal keys in canonical order (stable sort, `docs[-1]`). Pinned against 25
-   fork-computed cases (`testdata/toc_cases.json`).
-5. **Admitted copies.** The gateway keeps the distinct admitted upsert points of the source id (bound 16, deduplicated) so a
-   repeated id with different payloads (equal content, different position) still lets the fork's own copy match. Memory is
-   one point, not every point (finding 29), pinned.
+4. **Gateway source row (replaced, review findings 1, 2, 7).** The sort port, `Chunk.TOCPage/TOCTop/TOCKeyBad` and the
+   source-copy cap are gone; see "Review fixes". The gateway bounds the TOC point to the attempt's own canonical rows.
+5. **Admitted evidence.** One 32-byte digest per admitted canonical text point; no copies, no count.
 6. **WTF-8 strings.** `strictJSON` re-decodes a string token that contains U+FFFD from its raw bytes (`surrogateString`,
    `decodeWTF8String`), keeping a lone surrogate as the 3-byte form Python's `surrogatepass` hashes. This changes every
    gateway comparison only for strings with such escapes (before: collapsed to U+FFFD). `TOCChunkID` is pinned against ids
    the vendored `_build_toc` computed (ASCII, CJK, accents, an astral character, lone high and low surrogates, quotes,
    control characters, two doc ids).
 7. **Payload rule.** Everything but `id`, `toc_kwd`, `content_with_weight`, `available_int`, `page_num_int` and
-   `source_region_provenance` must equal an admitted copy of the source row, key sets included; `vector` must be deeply
-   equal. Provenance: absent or present; present means the fork's shape (six exact keys, kind in native/mixed/ocr/unknown,
+   `source_region_provenance` must equal an admitted canonical point (digest equality: key sets, values, all vectors). Provenance: absent or present; present means the fork's shape (six exact keys, kind in native/mixed/ocr/unknown,
    non-negative integer counts, bool `unresolved`, version 1) and equal to the stamp of every admitted ordinary region unit
    with the same positions (a stamp is a function of the positions: `task_executor.py:1241` against `:1336`). Positions are
    compared in `_region_position_int` form (first five values through `int()`, other entries dropped). Units are recorded
@@ -83,14 +77,14 @@ ingestion; `vision_sidecar/vendor` untouched; production untouched.
   (`runtime_failure:BaseExceptionGroup:anyio._backends._asyncio`).
 - The Write/Edit tools of this session turn printable `\uXXXX` escapes in the text they are given into the characters
   (lone surrogates survive). Go tests spell such escapes as `~u` and replace them at run time.
-- `-count=N` with N > 1 fails the existing purge tests (shared in-memory SQLite names per test name), unrelated to this slice.
+- (`-count=N` with N > 1 failing the purge tests was fixed in the review fixes, finding 4.)
 
 ## Recorded deviations
 
 1. An unresolvable chat model fails the document before the ledger (T-a, v3.3), not after insert and vision as the fork does.
-2. Unorderable sort keys (strings, `null`, nested lists) leave no source row; the fork may succeed with them. Fail-closed.
+2. (Removed by the review fixes: the gateway no longer ports the sort.)
 3. A recorded negative progress of the TOC insert (a `False` from `insert_toc_chunk` after `progress_cb(-1, ...)`) fails the range at once through `recorder.check()`; in the fork the -1 is written to the task row and the handler goes on to its tail. Same intent, different mechanism; fail-closed.
-4. The gateway keeps at most 16 distinct admitted copies of the source id.
+4. (Removed by the review fixes: no cap, no source copies.)
 5. Not part of this slice (still open, listed in `gate_t_plan_v3.md`): the local chat stub service and `chat_stub_url` in the
    lab config template, the https forwarder (compose profile, not started), the stub oracle and acceptance runs, equal
    `LLM_TIMEOUT_SECONDS`/`LLM_MAX_RETRIES`/`LLM_BASE_DELAY` on the lab and the oracle (the sidecar clears its environment, so
@@ -130,7 +124,7 @@ Docs: `docs/develop/go_lab_rebase_prompt.md` (L28, L14/L16/L19/L25 amendments), 
 | Case | Chat calls | Result |
 |---|---|---|
 | happy (6 rows, 3 headings) | 1 batch + 1 levels | TOC id `a9aed32582c7b506`, entries Introduction / Method / Results with the fork's `ids` ranges, `toc` 1/0, checkpoint main ids then main ids + TOC id, cache GET/PUT/GET/PUT, `cache_errors` 0 |
-| rows in reverse canonical order | same | same TOC id: the source row is the sorted-last row, not the canonical last |
+| rows in reverse canonical order | same | same TOC id: the fork copies the sorted-last row, not the canonical last (the oracle replay proves the choice; the gateway admits any admitted canonical row) |
 | equal sort keys (no page/top) | 1 + 1 | source is the canonical last row |
 | one batch HTTP 500 of 6 | 6 + 1 | partial TOC (Introduction, Results), success |
 | every batch HTTP 500 | 1 | no TOC, no `toc`/`credit`, success |
@@ -141,7 +135,7 @@ Docs: `docs/develop/go_lab_rebase_prompt.md` (L28, L14/L16/L19/L25 amendments), 
 | llm_id differs from the request's ref (resolver denies) | 0 | `SideEffectDenied chat_model_ref` after both inserts |
 | chat endpoint outside the allowlist | 0 | `BaseExceptionGroup` (denied side effect) after both inserts |
 | TOC insert fails (store error) | 1 + 1 | `Insert chunk error`, range fails |
-| main insert fails with a 3 s delayed batch | 1 | `parser_failure`, reported after the delayed call returned |
+| main insert fails with a 3 s delayed batch | 1 + 1 (batch, levels) | `parser_failure`, reported after the whole TOC build finished (review finding 6) |
 | rerun with the same cache | 0 | same TOC id, GET only, `cache_errors` 0 |
 | vision stamp before the TOC thread copies / after | 1 + 1 | TOC carries the fork's real `region_provenance` stamp / carries none |
 
@@ -177,3 +171,84 @@ as hygiene, unobservable), the `KeyError` guard on `credits.totals["toc"]` (a mi
 First-pass survivors fixed by tests: a provenance row with a missing key, a differing re-upsert that passes the source check,
 a region unit of another chunk, the same chunk service for the TOC insert, a TOC credited 2 chunks or tokens with a matching
 credit, units with empty positions.
+
+## Review fixes (review_slice_tb.md, findings 1-7; not committed)
+
+Each finding was checked against the code first (all VERIFIED as the review states). Decisions of the main session.
+
+- **1, 2, 7 (sort port and copy cap replaced).** `toc.go` no longer ports the fork's sort and keeps no source-row copies.
+  For every canonical text point the attempt admits (attempt with a chat model only), the gateway records a 32-byte sha256
+  digest of a canonical, key-ordered serialisation of the payload without the five overrides (`id`, `toc_kwd`,
+  `content_with_weight`, `available_int`, `page_num_int`) and without `source_region_provenance`, plus all vectors (vector
+  numbers as exact int64 or float64 bytes; sparse indices and values included). A TOC point is admitted when its own digest
+  (same serialisation, same removals) equals one of them, plus the unchanged TOC checks (id derivation, `toc_kwd`,
+  `available_int` 0, `page_num_int` `[100000000]`, content entries' ids a subset of canonical ids, one distinct TOC id
+  per attempt, byte-identical re-upserts allowed, provenance optional, present: fork shape and equal to every ordinary
+  region unit of the same positions). Removed: `maxTOCSourceCopies`, `tocSortValue`, `Chunk.TOCPage/TOCTop/TOCKeyBad`,
+  `setTOCKey`, `initTOC`, `recordTOCSource`, `equalExcept`, deviations 2 and 4, `GO_REFUSES` and the `go_refuses` field.
+  Also removed (my call, no consumer left): the `sorts` section of `testdata/toc_cases.json` and its generator
+  (`SORTS`, `sort_cases`); the file now holds the 20 id cases only, regenerated in the lab image (the `ids` content is
+  identical to the old file). The gateway bounds the TOC point to the attempt's own canonical rows; the fork's choice of the
+  sorted-last row is proven by the oracle replay (acceptance, `fork_toc_upserts.json`), stated in L28. The provenance stamp is
+  on the in-memory row only, never on a stored text point, so the digest excludes it on both sides.
+  Tests: removed `TestTOCSourceRowFollowsTheForksSort`, `TestChunkFromRowTOCSortKey`,
+  `TestTOCPointIsRefusedWhereTheForksSortFails`, `TestTOCPointMatchesAnyAdmittedCopyOfTheSourceID`,
+  `TestTOCSourceCopiesAreDeduplicatedAndBounded`, the `another source row` subtest. New: `TestTOCPointMustEqualAnAdmittedCanonicalRow`
+  (before any row, a not-yet-admitted row, a non-last row admitted by design, a stranger payload refused),
+  `TestTOCPointMatchesAnyOfManyAdmittedCopies` (60 variants of one id, first/middle/last admissible, 63 digests, no cap).
+  The existing refusal table (differing field/image/vector, extra/missing field, provenance cases) and the recorded
+  fork replays (`TestGatewayAdmitsTheForksOwnTOCUpserts`, 13 edited bodies) pass unchanged in substance (reason text now
+  "equals no admitted canonical row").
+- **3 (event-based order test).** The stub fork's `_build_toc` sets a `threading.Event`; the stub text insert (when
+  `wait_for_toc`, set only by `test_the_toc_step_follows_the_forks_order`) waits for it with `asyncio.to_thread(event.wait, 30)`.
+  No fixed 5 x 10 ms. A thread that only starts after the insert now fails deterministically after the 30 s bound.
+- **4 (purgeDB).** Unique name per call (`atomic` counter) and `Close` in `t.Cleanup`. Before the fix `-count=2` on
+  `forkrun -run Purge` failed with `UNIQUE constraint failed: task.id`; after it `-count=2` on all of `forkrun` is ok.
+- **5 (commit after the whole body).** `checkUpsert` and `checkVisionUpsert` collect a `tocEvidence` (digests, region stamps,
+  the admitted TOC id) while looping and `commitTOC` stores it only after every point of the body passed. A TOC point sees the
+  digests of earlier points of its own body. Two distinct TOC ids in one body are refused; the same point twice is a retry.
+  Pins: `TestRefusedBodiesLeaveNoTOCEvidence` (a canonical variant followed by a refused point; a TOC followed by a refused
+  point; two TOC ids in one body; canonical + its TOC in one body), `TestRefusedVisionBodyRecordsNoRegionStamp`.
+- **6 (records and delayedfail).** L28, these notes (decision 1, the matrix) and `CANONICAL.md` now say the failed range is reported
+  only after the whole TOC build finished (`asyncio.run` joins the thread; chat calls and cache writes continue). The
+  `delayedfail` case asserts the full call list, which the run showed to be `["batch", "levels"]` (the earlier "1" in the matrix
+  was the `[:1]` slice). Deadline check: the sidecar index call runs under Go's `IndexBudget` = 3 h 1 min (`forkrun/sidecar.go:43`, enforced by
+  `context.WithTimeout` on the child process, `visioncanonical/caller.go:65`, so a timeout kills the process and its chat
+  calls). Fork defaults (`chat_model.py:317-336,443-502,950-974`): `max_retries + 1` = 6 attempts per `async_chat`, each
+  at most 600 s (`max_retries=0` in the SDK), back-off `min(60, 2 * 2^attempt) * 1.25` = at most 77.5 s in all, so one call is
+  at most 3 677.5 s. `gen_json` makes a second call only after a parse failure and caches an error answer (F-T-3), `gen_toc_from_text`
+  batches run concurrently (`asyncio.gather`), the levels call follows (`generator.py:1459-1479,1990-2030`). Bound: one call per
+  phase = 7 355 s = 2.04 h, inside 3.02 h (about 57 min left for embedding and the rest, which run before the thread starts or in
+  parallel with it). The theoretical worst case (a second call in each phase) is 14 710 s = 4.09 h and exceeds the
+  budget: Go's deadline then fails the range with a timeout (compensated) and kills the sidecar's still-running chat calls,
+  which the fork would let run on. Not a defect, recorded. The fork's `process_table_parser_metadata` (`task_handler.py:1058-1059`) is omitted
+  on purpose: `post_processor.py:57-76` returns at once unless `parser_id.lower() == "table"`, and the TOC is built only for
+  `naive` (`task_handler.py:1003`); verified against the vendored sources.
+
+### Review-fix outputs
+
+- Go, `builder-test.sh ./internal/ingestion/... ./internal/visioncanonical/... ./internal/service/document/... ./internal/engine/qdrant/...`:
+  every package `ok`. `forkrun` with `-count=2`: ok.
+- Sidecar suite in the lab image (test_canonical test_canonical_index test_canonical_plan test_vendor test_canonical_index_vision test_canonical_index_chat test_canonical_index_toc): `Ran 235 tests in 613s, OK (skipped=1)`; `TocOracleFixtureTests` compares the regenerated `toc_cases.json`.
+
+### Review-fix mutation table
+
+Applied one at a time to `internal/ingestion/forkindex` and the builder run; each restored (script `mut.py` in the scratchpad).
+
+| Pin | Mutation | Result (first failing tests) |
+|---|---|---|
+| digest excludes the provenance stamp | stamp kept in the digest | killed: TestGatewayAdmitsTheForksOwnTOCUpserts/stamped, TestTOCPointRefusals (provenance cases), TestRefusedVisionBodyRecordsNoRegionStamp |
+| overrides excluded | `page_num_int` kept in the digest; `content_with_weight` kept | killed: TestGatewayAdmitsTheForksOwnTOCUpserts (all runs) |
+| vectors in the digest | vectors ignored | killed: TestTOCPointRefusals (vector cases, another row's payload), TestGatewayRefusesEditedForkTOCUpserts (vector edits) |
+| payload in the digest | payload ignored | killed: TestGatewayRefusesEditedForkTOCUpserts (position, image, title tokens, extra field) |
+| digest match required | match skipped | killed: TestGatewayRefusesEditedForkTOCUpserts, TestTOCPointRefusals, TestTOCPointMustEqualAnAdmittedCanonicalRow |
+| no cap | digests capped at 16 | killed: TestTOCPointMatchesAnyOfManyAdmittedCopies |
+| same-body evidence | digests of the same body ignored | killed: TestRefusedBodiesLeaveNoTOCEvidence |
+| commit after the body | digests committed per point; regions committed per point (vision); admitted id set before the body is judged | killed: TestRefusedBodiesLeaveNoTOCEvidence; TestRefusedVisionBodyRecordsNoRegionStamp; TestRefusedBodiesLeaveNoTOCEvidence |
+| commit stores | admitted id not stored; regions not stored | killed: TestGatewayAdmitsTheForksOwnTOCUpserts, TestTOCPointIsAdmittedOnceAndReUpsertsAreIdentical; TestTOCProvenanceEqualsTheSourceChunksRegionUnit |
+| one TOC id per body | in-body admitted id ignored | first run SURVIVED; pin added (two TOC ids in one body, same point twice); then killed: TestRefusedBodiesLeaveNoTOCEvidence |
+| chat guard | removed | killed: TestTOCPointIsRefusedWithoutAChatModel |
+| vector numbers as exact bytes | numbers written as text | SURVIVED, equivalent: the fork's copy spells every number as the canonical point does, so text and bytes agree on every input it can produce |
+| purgeDB isolation | fix reverted (observed before the fix) | `-count=2` on `forkrun -run Purge`: UNIQUE constraint failed on 5 tests; fixed: ok |
+| event-based order test (Python) | TOC thread created after the insert instead of before | killed after the 30 s bound: `toc_started_during_insert` False |
+| full chat-call list (Python) | the delayed batch answers `[]`, so no levels call is made | killed: `['batch'] != ['batch', 'levels']` (the old `[:1]` assertion would have passed) |

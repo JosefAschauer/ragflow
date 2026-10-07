@@ -329,7 +329,8 @@ def stub_fork():
     log = SimpleNamespace(events=[], seen={}, script=SimpleNamespace(
         insert_progress=None, insert_result=True, insert_raises=None, vision_raises=None,
         vision_progress=None, vision_enabled=True, embed_raises=None, insert_hook=None,
-        toc_chunk=None, toc_raises=None, toc_insert_result=True, toc_insert_progress=None))
+        toc_chunk=None, toc_raises=None, toc_insert_result=True, toc_insert_progress=None,
+        wait_for_toc=False), toc_started=threading.Event())
 
     class Ctx:
         def __init__(self, task, limiters, callbacks, recording_context):
@@ -355,10 +356,10 @@ def stub_fork():
                 return log.script.toc_insert_result
             log.events.append("insert")
             log.seen["main_service"] = self
-            # let a TOC thread started before the insert run while it is in progress
-            for _ in range(5):
-                await asyncio.sleep(0.01)
-            log.seen["toc_started_during_insert"] = "toc-start" in log.events
+            if log.script.wait_for_toc:
+                # a TOC thread created before the insert returns starts while it is in progress; wait
+                # for that event (bounded), not for a fixed delay a loaded host could outlast
+                log.seen["toc_started_during_insert"] = await asyncio.to_thread(log.toc_started.wait, 30)
             if log.script.insert_hook is not None:
                 log.script.insert_hook(log)
             log.seen["inserted"] = chunks
@@ -376,6 +377,7 @@ def stub_fork():
 
         def _build_toc(self, ctx, chunks, progress_cb):
             log.events.append("toc-start")
+            log.toc_started.set()
             log.seen["toc_args"] = (ctx, chunks, progress_cb)
             log.seen["toc_resolved"] = task_handler.resolve_model_config(ctx.tenant_id, "chat", ctx.raw_task["llm_id"])
             if log.script.toc_raises:

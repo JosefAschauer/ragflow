@@ -134,8 +134,11 @@ unchanged.
   denied chat model, a denied side effect) fails the range after the insert and the vision step;
   a model failure does not: one failed batch gives a partial TOC, all failed batches, a failed
   level assignment (`**ERROR**` text) or an empty answer give no TOC and a successful range. A
-  failed insert or vision step does not await the thread, which cannot be cancelled: the range
-  ends when the outstanding chat call returns. The model answers are cached (including error
+  failed insert or vision step does not await the thread, which cannot be cancelled and which
+  `asyncio.run` joins: the failed range is reported only after the whole TOC build has finished (all
+  batches, then the levels call), and those chat calls and cache writes go out after the failure.
+  The fork's `process_table_parser_metadata` between the vision step and the await is omitted on
+  purpose (it acts only for `parser_id == "table"`; the TOC is built only for `naive`). The model answers are cached (including error
   answers, fork defect F-T-3).
 - `DocumentService.get_by_id` asks the gateway's `/document/status` when the fork's insert reads
   it; Go answers with the document's live status and validates the inserts against that value.

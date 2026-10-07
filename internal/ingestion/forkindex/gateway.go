@@ -86,13 +86,6 @@ type Chunk struct {
 	// page_num_int entry, else its first position's page), or 0 when the row
 	// yields none.
 	RegionPage int `json:"region_page,omitempty"`
-	// TOCPage and TOCTop are the row's TOC sort key as exact rationals (RatString):
-	// page_num_int and top_int, the first entry of a list, 0 when absent
-	// (task_handler.py _build_toc). TOCKeyBad names why the fork cannot order the
-	// row (an empty list raises IndexError) and then the other two are empty.
-	TOCPage   string `json:"toc_page,omitempty"`
-	TOCTop    string `json:"toc_top,omitempty"`
-	TOCKeyBad string `json:"toc_key_bad,omitempty"`
 }
 
 // Attempt is the trusted scope of one index attempt, built by the coordinator.
@@ -246,7 +239,6 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 			return nil, errors.New("forkindex: invalid chat model")
 		}
 		g.cacheNamespace = namespace
-		g.initTOC()
 	}
 	if attempt.VisionCollection != "" {
 		if err := g.initVision(); err != nil {
@@ -707,11 +699,12 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 	if err != nil {
 		return err
 	}
+	ev := &tocEvidence{}
 	for _, point := range points {
 		chunkID, ok := g.pointIDs[pointKey(point["id"])]
 		if !ok {
 			// Not a canonical row: only the fork's TOC chunk may be (a TOC attempt).
-			if err := g.checkTOCPoint(point); err != nil {
+			if err := g.checkTOCPoint(point, ev); err != nil {
 				return err
 			}
 			continue
@@ -724,9 +717,12 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 		if !ok || available.String() != g.expectedAvailability(g.chunks[chunkID]) {
 			return errors.New("point availability differs from the fork's")
 		}
-		g.recordTOCSource(chunkID, point)
+		if g.attempt.Chat != nil {
+			ev.recordCanonical(point)
+		}
 	}
-	return nil
+	// The evidence of the points is kept only now that the whole body is admitted.
+	return g.commitTOC(ev)
 }
 
 // expectedAvailability mirrors chunk_service apply_document_availability and
@@ -856,7 +852,6 @@ func ChunkFromRow(raw json.RawMessage) (Chunk, error) {
 		}
 	}
 	chunk.RegionPage = regionPage(row["page_num_int"], row["position_int"])
-	chunk.setTOCKey(row["page_num_int"], row["top_int"])
 	return chunk, nil
 }
 

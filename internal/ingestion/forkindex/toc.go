@@ -1,13 +1,17 @@
 package forkindex
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"math"
-	"math/big"
 	"reflect"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cespare/xxhash/v2"
@@ -16,26 +20,18 @@ import (
 )
 
 // The fork's TOC chunk (task_handler.py _build_toc, inserted by
-// post_processor.insert_toc_chunk) is a copy of docs[-1], the last row of the
-// range's chunks after a stable sort by (page_num_int, top_int), with five
-// fields overridden. The gateway cannot know the TOC's text (the chat model
-// wrote it), so it admits the point by what it can verify: the id recomputes
-// from the content, the five overrides have the fork's values, everything else
-// equals the source row's admitted point, and the content only names this
-// attempt's chunks. At most one distinct TOC id is admitted per attempt.
+// post_processor.insert_toc_chunk) is a copy of one row of the range's chunks
+// with five fields overridden (the row it picks is the last after a stable sort
+// by page and top; the gateway does not repeat that sort). The gateway cannot
+// know the TOC's text (the chat model wrote it), so it admits the point by what
+// it can verify: the id recomputes from the content, the five overrides have the
+// fork's values, everything else equals the digest of a canonical point this
+// attempt already had admitted, and the content only names this attempt's
+// chunks. At most one distinct TOC id is admitted per attempt.
 
 const (
 	tocKwd     = "toc"
 	tocPageNum = "100000000"
-	// maxTOCSourceCopies bounds the distinct admitted points kept for the source
-	// id (rows with equal ids and different payloads are possible in principle).
-	maxTOCSourceCopies = 16
-)
-
-// The sort key values _build_toc cannot order, named in a refusal.
-const (
-	tocKeyEmptyList   = "empty_list"
-	tocKeyUnsupported = "unsupported"
 )
 
 // tocOverrides are the payload fields the fork sets on the copy
@@ -56,118 +52,150 @@ func TOCChunkID(content, docID string) string {
 	return fmt.Sprintf("%016x", h.Sum64())
 }
 
-// tocSortValue is one component of _build_toc's sort key for a row:
-// `d.get(name, 0)`, its first element when it is a list. It returns the exact
-// value, or the reason the fork cannot order it (an empty list raises
-// IndexError; a value that is not a number cannot be compared with the others).
-func tocSortValue(raw json.RawMessage) (*big.Rat, string) {
-	if raw == nil {
-		return new(big.Rat), ""
-	}
-	value, ok := pyJSONLoads(string(raw))
-	if !ok {
-		return nil, tocKeyUnsupported
-	}
-	if list, isList := value.([]any); isList {
-		if len(list) == 0 {
-			return nil, tocKeyEmptyList
-		}
-		value = list[0]
-	}
-	switch v := value.(type) {
-	case bool:
-		if v {
-			return big.NewRat(1, 1), ""
-		}
-		return new(big.Rat), ""
-	case *big.Int:
-		return new(big.Rat).SetInt(v), ""
-	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return nil, tocKeyUnsupported
-		}
-		return new(big.Rat).SetFloat64(v), ""
-	}
-	return nil, tocKeyUnsupported
-}
-
-// setTOCKey fills the row's TOC sort key fields from its page_num_int and top_int values (nil when absent).
-func (c *Chunk) setTOCKey(page, top json.RawMessage) {
-	p, reason := tocSortValue(page)
-	if reason != "" {
-		c.TOCKeyBad = reason
-		return
-	}
-	t, reason := tocSortValue(top)
-	if reason != "" {
-		c.TOCKeyBad = reason
-		return
-	}
-	c.TOCPage, c.TOCTop = p.RatString(), t.RatString()
-}
-
-// tocState is the gateway's view of the attempt's TOC step.
+// tocState is the gateway's view of the attempt's TOC step (guarded by Gateway.mu).
 type tocState struct {
-	// sourceID is the canonical id of the row the fork copies (docs[-1] after the
-	// stable sort); sourceErr says why there is none.
-	sourceID  string
-	sourceErr string
-	// copies are the distinct points admitted for sourceID, payload and vectors.
-	copies []map[string]any
+	// canonical holds the digest of every canonical text point the attempt had
+	// admitted: payload without the five overrides and the provenance stamp,
+	// plus all vectors. The TOC point must equal one of them under the same digest.
+	canonical map[[sha256.Size]byte]struct{}
 	// regions are the ordinary region vision units admitted so far: their
 	// normalised positions and source_region_provenance. A stamp is a function of
 	// the positions, so the TOC point's stamp must equal that of every region unit
-	// with the source row's positions.
+	// with the same positions.
 	regions []regionStamp
 	// admittedID and admitted are the one TOC point of the attempt.
 	admittedID string
 	admitted   map[string]any
 }
 
-// initTOC finds the source row from the canonical rows' sort keys, as Python's
-// stable sort by (page_num_int[0], top_int[0]) leaves it last: the maximum key,
-// the last of equal keys in canonical order. An unorderable key anywhere makes
-// the fork's sort fail, so no TOC point can exist.
-func (g *Gateway) initTOC() {
-	best := -1
-	var bestPage, bestTop *big.Rat
-	for i, chunk := range g.attempt.Chunks {
-		if chunk.TOCKeyBad != "" {
-			g.toc.sourceErr = "row " + chunk.TOCKeyBad + " sort key"
-			return
-		}
-		page, okPage := new(big.Rat).SetString(chunk.TOCPage)
-		top, okTop := new(big.Rat).SetString(chunk.TOCTop)
-		if !okPage || !okTop {
-			g.toc.sourceErr = "row without a sort key"
-			return
-		}
-		if best < 0 || page.Cmp(bestPage) > 0 || (page.Cmp(bestPage) == 0 && top.Cmp(bestTop) >= 0) {
-			best, bestPage, bestTop = i, page, top
-		}
-	}
-	if best < 0 {
-		g.toc.sourceErr = "no rows"
-		return
-	}
-	g.toc.sourceID = g.attempt.Chunks[best].ID
+// tocEvidence is what one upsert body would add to tocState. It is collected
+// while the body's points are judged and committed only when the whole body is
+// admitted, so a refused request leaves no trace.
+type tocEvidence struct {
+	digests    [][sha256.Size]byte
+	regions    []regionStamp
+	admittedID string
+	admitted   map[string]any
 }
 
-// recordTOCSource keeps the admitted upsert of the source row (a point with its
-// payload and vectors) for the TOC point to be compared with.
-func (g *Gateway) recordTOCSource(chunkID string, point map[string]any) {
-	if g.attempt.Chat == nil || chunkID != g.toc.sourceID {
-		return
+// commitTOC adds an admitted body's evidence.
+func (g *Gateway) commitTOC(ev *tocEvidence) error {
+	if g.attempt.Chat == nil {
+		return nil
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for _, copy := range g.toc.copies {
-		if reflect.DeepEqual(copy, point) {
-			return
-		}
+	if ev.admittedID != "" && g.toc.admittedID != "" && g.toc.admittedID != ev.admittedID {
+		return errors.New("TOC point: a second TOC chunk in one attempt")
 	}
-	if len(g.toc.copies) < maxTOCSourceCopies {
-		g.toc.copies = append(g.toc.copies, point)
+	if g.toc.canonical == nil {
+		g.toc.canonical = map[[sha256.Size]byte]struct{}{}
+	}
+	for _, digest := range ev.digests {
+		g.toc.canonical[digest] = struct{}{}
+	}
+	g.toc.regions = append(g.toc.regions, ev.regions...)
+	if ev.admittedID != "" {
+		g.toc.admittedID, g.toc.admitted = ev.admittedID, ev.admitted
+	}
+	return nil
+}
+
+// recordCanonical notes the digest of an admitted canonical text point.
+func (ev *tocEvidence) recordCanonical(point map[string]any) {
+	if digest, ok := tocDigest(point); ok {
+		ev.digests = append(ev.digests, digest)
+	}
+}
+
+// tocDigest is the sha256 of a canonical serialisation of the point's payload,
+// without the five TOC overrides and the provenance stamp (which lives on the
+// fork's in-memory row only, never on a stored text point), and of all its
+// vectors. False when the point has no payload object.
+func tocDigest(point map[string]any) ([sha256.Size]byte, bool) {
+	payload, ok := point["payload"].(map[string]any)
+	if !ok {
+		return [sha256.Size]byte{}, false
+	}
+	rest := make(map[string]any, len(payload))
+	for key, value := range payload {
+		rest[key] = value
+	}
+	delete(rest, provenanceKey)
+	for _, key := range tocOverrides {
+		delete(rest, key)
+	}
+	h := sha256.New()
+	writeCanonical(h, rest, false)
+	writeCanonical(h, point["vector"], true)
+	var digest [sha256.Size]byte
+	copy(digest[:], h.Sum(nil))
+	return digest, true
+}
+
+// writeCanonical writes an unambiguous, key-ordered serialisation of a decoded
+// JSON value. Numbers in a vector are written as their exact int64 or float64
+// bytes; everywhere else as their text.
+func writeCanonical(h hash.Hash, value any, vector bool) {
+	var length [8]byte
+	size := func(n int) {
+		binary.BigEndian.PutUint64(length[:], uint64(n))
+		h.Write(length[:])
+	}
+	switch v := value.(type) {
+	case nil:
+		h.Write([]byte{'n'})
+	case bool:
+		if v {
+			h.Write([]byte{'t'})
+		} else {
+			h.Write([]byte{'f'})
+		}
+	case json.Number:
+		if vector {
+			if i, err := strconv.ParseInt(v.String(), 10, 64); err == nil {
+				h.Write([]byte{'I'})
+				size(int(i))
+				return
+			}
+			if f, err := strconv.ParseFloat(v.String(), 64); err == nil {
+				h.Write([]byte{'F'})
+				binary.BigEndian.PutUint64(length[:], math.Float64bits(f))
+				h.Write(length[:])
+				return
+			}
+		}
+		h.Write([]byte{'N'})
+		size(len(v))
+		h.Write([]byte(v))
+	case string:
+		h.Write([]byte{'s'})
+		size(len(v))
+		h.Write([]byte(v))
+	case []any:
+		h.Write([]byte{'a'})
+		size(len(v))
+		for _, item := range v {
+			writeCanonical(h, item, vector)
+		}
+	case map[string]any:
+		h.Write([]byte{'o'})
+		size(len(v))
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			size(len(key))
+			h.Write([]byte(key))
+			writeCanonical(h, v[key], vector)
+		}
+	default:
+		text := fmt.Sprintf("%T:%v", v, v)
+		h.Write([]byte{'x'})
+		size(len(text))
+		h.Write([]byte(text))
 	}
 }
 
@@ -178,20 +206,15 @@ type regionStamp struct {
 	stamp     any
 }
 
-// recordRegionProvenance keeps the positions and provenance of an admitted
-// ordinary region vision unit (task_executor.py:832-872: the unit's position_int
-// is _region_position_int of its chunk).
-func (g *Gateway) recordRegionProvenance(payload map[string]any) {
-	if g.attempt.Chat == nil {
-		return
-	}
+// recordRegion notes the positions and provenance of an admitted ordinary
+// region vision unit (task_executor.py:832-872: the unit's position_int is
+// _region_position_int of its chunk).
+func (ev *tocEvidence) recordRegion(payload map[string]any) {
 	positions := regionPositions(payload["position_int"])
 	if positions == "" {
 		return
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.toc.regions = append(g.toc.regions, regionStamp{positions: positions, stamp: payload[provenanceKey]})
+	ev.regions = append(ev.regions, regionStamp{positions: positions, stamp: payload[provenanceKey]})
 }
 
 // regionPositions is _region_position_int rendered as a comparable key: the
@@ -268,27 +291,6 @@ func validProvenance(value any) bool {
 	return ok && version.String() == "1"
 }
 
-// equalExcept compares two payloads on every key outside skip.
-func equalExcept(a, b map[string]any, skip map[string]bool) bool {
-	for key, value := range a {
-		if skip[key] {
-			continue
-		}
-		other, ok := b[key]
-		if !ok || !reflect.DeepEqual(value, other) {
-			return false
-		}
-	}
-	for key := range b {
-		if !skip[key] {
-			if _, ok := a[key]; !ok {
-				return false
-			}
-		}
-	}
-	return true
-}
-
 // checkTOCContent admits the content the fork writes: a nonempty JSON list of
 // entries with a level, a title and, when the entry maps to chunks, ids that
 // are all canonical ids of this attempt.
@@ -329,12 +331,10 @@ func (g *Gateway) checkTOCContent(content string) error {
 // checkTOCPoint judges an upsert point whose id is not a canonical row's. It is
 // admitted only in a TOC attempt, once per distinct TOC id; a byte-identical
 // re-upsert of the admitted point (the fork's insert retries) is admitted again.
-func (g *Gateway) checkTOCPoint(point map[string]any) error {
+// Its evidence goes into ev, committed with the rest of the body.
+func (g *Gateway) checkTOCPoint(point map[string]any, ev *tocEvidence) error {
 	if g.attempt.Chat == nil {
 		return errors.New("point id outside this attempt")
-	}
-	if g.toc.sourceID == "" {
-		return errors.New("TOC point: the fork's sort leaves no source row (" + g.toc.sourceErr + ")")
 	}
 	payload, ok := point["payload"].(map[string]any)
 	if !ok {
@@ -367,46 +367,58 @@ func (g *Gateway) checkTOCPoint(point map[string]any) error {
 	if err := g.checkTOCContent(content); err != nil {
 		return err
 	}
+	digest, ok := tocDigest(point)
+	if !ok {
+		return errors.New("TOC point: no payload")
+	}
 
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	skip := map[string]bool{provenanceKey: true}
-	for _, key := range tocOverrides {
-		skip[key] = true
-	}
-	matched := false
-	for _, source := range g.toc.copies {
-		sourcePayload, _ := source["payload"].(map[string]any)
-		if reflect.DeepEqual(point["vector"], source["vector"]) && equalExcept(payload, sourcePayload, skip) {
-			matched = true
-			break
-		}
-	}
-	if !matched {
-		return errors.New("TOC point: differs from its source row beyond the five overrides")
+	if !g.hasCanonicalDigest(digest, ev) {
+		return errors.New("TOC point: equals no admitted canonical row of this attempt beyond the five overrides")
 	}
 	if stamp, present := payload[provenanceKey]; present {
 		if !validProvenance(stamp) {
 			return errors.New("TOC point: source_region_provenance has not the fork's shape")
 		}
 		positions := regionPositions(payload["position_int"])
-		for _, region := range g.toc.regions {
-			if region.positions == positions && !reflect.DeepEqual(stamp, region.stamp) {
-				return errors.New("TOC point: source_region_provenance differs from the region unit with the same positions")
+		for _, regions := range [][]regionStamp{g.toc.regions, ev.regions} {
+			for _, region := range regions {
+				if region.positions == positions && !reflect.DeepEqual(stamp, region.stamp) {
+					return errors.New("TOC point: source_region_provenance differs from the region unit with the same positions")
+				}
 			}
 		}
 	}
-	if g.toc.admittedID != "" {
-		if g.toc.admittedID != id {
+	admittedID, admitted := g.toc.admittedID, g.toc.admitted
+	if ev.admittedID != "" {
+		admittedID, admitted = ev.admittedID, ev.admitted
+	}
+	if admittedID != "" {
+		if admittedID != id {
 			return errors.New("TOC point: a second TOC chunk in one attempt")
 		}
-		if !reflect.DeepEqual(g.toc.admitted, point) {
+		if !reflect.DeepEqual(admitted, point) {
 			return errors.New("TOC point: a re-upsert that differs from the admitted TOC point")
 		}
 		return nil
 	}
-	g.toc.admittedID, g.toc.admitted = id, point
+	ev.admittedID, ev.admitted = id, point
 	return nil
+}
+
+// hasCanonicalDigest reports whether an admitted canonical point (committed or
+// earlier in the same body) has this digest. The caller holds g.mu.
+func (g *Gateway) hasCanonicalDigest(digest [sha256.Size]byte, ev *tocEvidence) bool {
+	if _, ok := g.toc.canonical[digest]; ok {
+		return true
+	}
+	for _, other := range ev.digests {
+		if other == digest {
+			return true
+		}
+	}
+	return false
 }
 
 func jsonNumberIs(value any, text string) bool {

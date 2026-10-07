@@ -12,7 +12,7 @@ import (
 	"ragflow/internal/engine/qdrant"
 )
 
-// tocCases is the fork-side oracle of the TOC chunk id and of the source row
+// tocCases is the fork-side oracle of the TOC chunk id
 // (vision_sidecar/harness/gen_toc_cases.py, run on the vendored fork).
 type tocCases struct {
 	IDs []struct {
@@ -23,21 +23,6 @@ type tocCases struct {
 		Entries  []map[string]any `json:"entries"`
 		ChunkIDs []string         `json:"chunk_ids"`
 	} `json:"ids"`
-	Sorts []struct {
-		Name string `json:"name"`
-		Rows []struct {
-			ID      string          `json:"id"`
-			Page    json.RawMessage `json:"page_num_int"`
-			Top     json.RawMessage `json:"top_int"`
-			Marker  int             `json:"marker"`
-			Content string          `json:"content_with_weight"`
-		} `json:"rows"`
-		Fork struct {
-			Marker *int   `json:"marker"`
-			Error  string `json:"error"`
-		} `json:"fork"`
-		GoRefuses bool `json:"go_refuses"`
-	} `json:"sorts"`
 }
 
 func loadTOCCases(t *testing.T) tocCases {
@@ -50,8 +35,8 @@ func loadTOCCases(t *testing.T) tocCases {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases.IDs) < 10 || len(cases.Sorts) < 20 {
-		t.Fatalf("fixture too small: %d ids, %d sorts", len(cases.IDs), len(cases.Sorts))
+	if len(cases.IDs) < 10 {
+		t.Fatalf("fixture too small: %d ids", len(cases.IDs))
 	}
 	return cases
 }
@@ -134,98 +119,18 @@ func TestStrictJSONKeepsLoneSurrogatesAndNothingElseChanges(t *testing.T) {
 }
 
 // tocRow is one canonical row of the TOC fixtures.
-func tocRow(id string, page, top string) Chunk {
-	row := fmt.Sprintf(`{"id":%q`, id)
-	if page != "" {
-		row += `,"page_num_int":` + page
-	}
-	if top != "" {
-		row += `,"top_int":` + top
-	}
-	chunk, err := ChunkFromRow(json.RawMessage(row + `}`))
-	if err != nil {
-		panic(err)
-	}
-	return chunk
-}
-
-// The source row is the one the fork's stable sort leaves last, for every key
-// shape the fork's oracle ran; an unorderable key leaves none.
-func TestTOCSourceRowFollowsTheForksSort(t *testing.T) {
-	for _, c := range loadTOCCases(t).Sorts {
-		t.Run(c.Name, func(t *testing.T) {
-			chunks := make([]Chunk, 0, len(c.Rows))
-			byID := map[string]int{}
-			for _, row := range c.Rows {
-				raw := fmt.Sprintf(`{"id":%q`, row.ID)
-				if row.Page != nil {
-					raw += `,"page_num_int":` + string(row.Page)
-				}
-				if row.Top != nil {
-					raw += `,"top_int":` + string(row.Top)
-				}
-				chunk, err := ChunkFromRow(json.RawMessage(raw + `}`))
-				if err != nil {
-					t.Fatal(err)
-				}
-				chunks = append(chunks, chunk)
-				byID[row.ID] = row.Marker
-			}
-			g, err := New(Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
-				Chunks: chunks, Chat: &ChatModel{Name: "m", Mode: "stub", InputLimit: 1 << 20}},
-				"http://qdrant.invalid", http.DefaultClient, nil, nil, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			switch {
-			case c.Fork.Marker == nil:
-				if g.toc.sourceID != "" || g.toc.sourceErr == "" {
-					t.Fatalf("the fork's sort fails (%s), Go chose %q", c.Fork.Error, g.toc.sourceID)
-				}
-			case c.GoRefuses:
-				if g.toc.sourceID != "" {
-					t.Fatalf("a key Go does not order must leave no source row, got %q", g.toc.sourceID)
-				}
-			default:
-				if got, ok := byID[g.toc.sourceID]; !ok || got != *c.Fork.Marker {
-					t.Fatalf("source row marker %d (%q, %s), the fork's docs[-1] is marker %d", got, g.toc.sourceID, g.toc.sourceErr, *c.Fork.Marker)
-				}
-			}
-		})
-	}
-}
-
-func TestChunkFromRowTOCSortKey(t *testing.T) {
-	for raw, want := range map[string][3]string{
-		`{"id":"c"}`: {"0", "0", ""},
-		`{"id":"c","page_num_int":[3],"top_int":[7]}`:      {"3", "7", ""},
-		`{"id":"c","page_num_int":[3,9],"top_int":5}`:      {"3", "5", ""},
-		`{"id":"c","page_num_int":[2.5],"top_int":[0.5]}`:  {"5/2", "1/2", ""},
-		`{"id":"c","page_num_int":[true],"top_int":false}`: {"1", "0", ""},
-		`{"id":"c","page_num_int":[]}`:                     {"", "", tocKeyEmptyList},
-		`{"id":"c","top_int":[]}`:                          {"", "", tocKeyEmptyList},
-		`{"id":"c","page_num_int":null}`:                   {"", "", tocKeyUnsupported},
-		`{"id":"c","page_num_int":["1"]}`:                  {"", "", tocKeyUnsupported},
-		`{"id":"c","top_int":{"a":1}}`:                     {"", "", tocKeyUnsupported},
-		`{"id":"c","top_int":[[1]]}`:                       {"", "", tocKeyUnsupported},
-	} {
-		chunk, err := ChunkFromRow(json.RawMessage(raw))
-		if err != nil || [3]string{chunk.TOCPage, chunk.TOCTop, chunk.TOCKeyBad} != want {
-			t.Errorf("%s: key %q %q bad %q (%v), want %v", raw, chunk.TOCPage, chunk.TOCTop, chunk.TOCKeyBad, err, want)
-		}
-	}
-}
+func tocRow(id string) Chunk { return Chunk{ID: id} }
 
 // --- gateway admission ---
 
 const (
-	tocSource = "c2" // page 3, top 72: the last row after the fork's sort, not the last canonical row
+	tocSource = "c2" // the row the fork copies in most tests; any admitted canonical row is admissible
 	tocDoc    = "doc1"
 )
 
 func tocAttempt() Attempt {
 	return Attempt{Collection: testCollection, KBID: "kb1", DocID: tocDoc, TaskID: "task1", DocEnabled: true,
-		Chunks: []Chunk{tocRow("c1", "[1]", "[10]"), tocRow(tocSource, "[3]", "[72]"), tocRow("c3", "[2]", "[5]")},
+		Chunks: []Chunk{tocRow("c1"), tocRow(tocSource), tocRow("c3")},
 		Chat:   &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}}
 }
 
@@ -389,16 +294,16 @@ func TestTOCPointRefusals(t *testing.T) {
 		"page not a list":             {func(p map[string]any) { payloadOf(p)["page_num_int"] = 100000000 }, "page_num_int"},
 		"foreign dataset":             {func(p map[string]any) { payloadOf(p)["kb_id"] = "kb2" }, "dataset or document"},
 		"foreign document":            {func(p map[string]any) { payloadOf(p)["doc_id"] = "doc2" }, "dataset or document"},
-		"differing field":             {func(p map[string]any) { payloadOf(p)["top_int"] = []any{73} }, "differs from its source"},
-		"differing image":             {func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-other" }, "differs from its source"},
-		"extra field":                 {func(p map[string]any) { payloadOf(p)["extra_kwd"] = "x" }, "differs from its source"},
-		"missing field":               {func(p map[string]any) { delete(payloadOf(p), "docnm_kwd") }, "differs from its source"},
-		"differing dense vector":      {func(p map[string]any) { p["vector"].(map[string]any)["dense"] = []any{0.25, 0.5, 0.0} }, "differs from its source"},
+		"differing field":             {func(p map[string]any) { payloadOf(p)["top_int"] = []any{73} }, "equals no admitted canonical row"},
+		"differing image":             {func(p map[string]any) { payloadOf(p)["img_id"] = "kb1-other" }, "equals no admitted canonical row"},
+		"extra field":                 {func(p map[string]any) { payloadOf(p)["extra_kwd"] = "x" }, "equals no admitted canonical row"},
+		"missing field":               {func(p map[string]any) { delete(payloadOf(p), "docnm_kwd") }, "equals no admitted canonical row"},
+		"differing dense vector":      {func(p map[string]any) { p["vector"].(map[string]any)["dense"] = []any{0.25, 0.5, 0.0} }, "equals no admitted canonical row"},
 		"differing sparse vector": {func(p map[string]any) {
 			p["vector"].(map[string]any)["sparse"] = map[string]any{"indices": []any{1}, "values": []any{0.5}}
-		}, "differs from its source"},
-		"differing text_lexical vector": {func(p map[string]any) { delete(p["vector"].(map[string]any), "text_lexical") }, "differs from its source"},
-		"extra vector":                  {func(p map[string]any) { p["vector"].(map[string]any)["late"] = []any{1.0} }, "differs from its source"},
+		}, "equals no admitted canonical row"},
+		"differing text_lexical vector": {func(p map[string]any) { delete(p["vector"].(map[string]any), "text_lexical") }, "equals no admitted canonical row"},
+		"extra vector":                  {func(p map[string]any) { p["vector"].(map[string]any)["late"] = []any{1.0} }, "equals no admitted canonical row"},
 		"another row's payload": {func(p map[string]any) {
 			for k, v := range textPoint("c1", nil)["payload"].(map[string]any) {
 				if k != "id" && k != "content_with_weight" && k != "available_int" && k != "page_num_int" && k != "toc_kwd" {
@@ -406,7 +311,7 @@ func TestTOCPointRefusals(t *testing.T) {
 				}
 			}
 			p["vector"] = textPoint("c1", func(q map[string]any) { q["vector"].(map[string]any)["dense"] = []any{9.0, 9.0, 9.0} })["vector"]
-		}, "differs from its source"},
+		}, "equals no admitted canonical row"},
 		"provenance malformed kind": {func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("other") }, "shape"},
 		"provenance extra key":      {func(p map[string]any) { s := provenance("ocr"); s["x"] = 1; payloadOf(p)[provenanceKey] = s }, "shape"},
 		"provenance negative count": {func(p map[string]any) {
@@ -479,23 +384,39 @@ func provenance(kind string) map[string]any {
 	return map[string]any{"kind": kind, "visible_glyphs": 0, "invisible_glyphs": 3, "source_images": 1, "unresolved": false, "version": 1}
 }
 
-func TestTOCPointNeedsItsSourceRowAdmittedFirst(t *testing.T) {
+// The TOC point is judged against the canonical points the attempt admitted: one
+// equal to any of them is admitted (the fork's choice of the row is proven by
+// the oracle replay), one equal to none is not, and neither is one before any
+// canonical point was admitted.
+func TestTOCPointMustEqualAnAdmittedCanonicalRow(t *testing.T) {
 	h := newVisionHarness(t, tocAttempt())
-	source := textPoint(tocSource, nil)
-	toc := tocPointFor(t, source, tocContent(tocSource), nil)
+	toc := tocPointFor(t, textPoint(tocSource, nil), tocContent(tocSource), nil)
 	if code := h.upsertText(t, toc); code/100 == 2 {
-		t.Fatal("a TOC point before its source row was admitted")
+		t.Fatal("a TOC point before any canonical row was admitted")
 	}
-	// Another row admitted is not the source row.
-	h = newVisionHarness(t, tocAttempt())
+	// Only the rows admitted so far count.
 	if code := h.upsertText(t, textPoint("c1", nil)); code != 200 {
 		t.Fatal(code)
 	}
 	if code := h.upsertText(t, toc); code/100 == 2 {
-		t.Fatal("a TOC point copied from a row the fork's sort does not leave last was admitted")
+		t.Fatal("a TOC point copied from a row not yet admitted was admitted")
+	}
+	// A non-last canonical row is admissible by design.
+	h = tocHarness(t)
+	first := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), nil)
+	if code := h.upsertText(t, first); code != 200 {
+		t.Fatalf("a TOC equal to the first canonical row: %v", h.gateway.Refusal())
+	}
+	// A payload no canonical row has is refused, whatever its other fields.
+	h = tocHarness(t)
+	stranger := textPoint(tocSource, func(p map[string]any) { payloadOf(p)["top_int"] = []any{5} })
+	if code := h.upsertText(t, tocPointFor(t, stranger, tocContent(tocSource), nil)); code/100 == 2 {
+		t.Fatal("a TOC point equal to no canonical row was admitted")
+	}
+	if r := h.gateway.Refusal(); r == nil || !strings.Contains(r.Error(), "equals no admitted canonical row") {
+		t.Fatalf("refusal = %v", r)
 	}
 }
-
 func TestTOCPointIsRefusedWithoutAChatModel(t *testing.T) {
 	attempt := tocAttempt()
 	attempt.Chat = nil
@@ -512,74 +433,76 @@ func TestTOCPointIsRefusedWithoutAChatModel(t *testing.T) {
 	}
 }
 
-// An empty page_num_int makes the fork's sort raise IndexError: the task fails
-// and no TOC point exists, so none is admitted.
-func TestTOCPointIsRefusedWhereTheForksSortFails(t *testing.T) {
-	for name, attempt := range map[string]func(*Attempt){
-		"empty page list": func(a *Attempt) { a.Chunks[0] = tocRow("c1", "[]", "[10]") },
-		"empty top list":  func(a *Attempt) { a.Chunks[2] = tocRow("c3", "[2]", "[]") },
-		"null page":       func(a *Attempt) { a.Chunks[0] = tocRow("c1", "null", "[10]") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			a := tocAttempt()
-			attempt(&a)
-			h := newVisionHarness(t, a)
-			for _, id := range []string{"c1", tocSource, "c3"} {
-				if code := h.upsertText(t, textPoint(id, nil)); code != 200 {
-					t.Fatal(code)
-				}
-			}
-			toc := tocPointFor(t, textPoint(tocSource, nil), tocContent(tocSource), nil)
-			if code := h.upsertText(t, toc); code/100 == 2 {
-				t.Fatal("a TOC point was admitted where the fork's sort fails")
-			}
-			if refusal := h.gateway.Refusal(); refusal == nil || !strings.Contains(refusal.Error(), "leaves no source row") {
-				t.Fatalf("refusal = %v", refusal)
-			}
-		})
-	}
-}
-
-// A row id repeated with another payload (equal content, different position)
-// leaves two admitted copies; the fork's copy is either.
-func TestTOCPointMatchesAnyAdmittedCopyOfTheSourceID(t *testing.T) {
+// A canonical id re-upserted with other payloads leaves every admitted payload
+// a possible TOC source: nothing is capped, so the first and the last of many
+// variants are both admissible.
+func TestTOCPointMatchesAnyOfManyAdmittedCopies(t *testing.T) {
 	h := tocHarness(t)
-	other := textPoint(tocSource, func(p map[string]any) { payloadOf(p)["top_int"] = []any{99} })
-	if code := h.upsertText(t, other); code != 200 {
-		t.Fatal(code)
+	variant := func(i int) map[string]any {
+		return textPoint(tocSource, func(p map[string]any) { payloadOf(p)["top_int"] = []any{1000 + i} })
 	}
-	for name, source := range map[string]map[string]any{"first copy": textPoint(tocSource, nil), "second copy": other} {
-		toc := tocPointFor(t, source, tocContent(tocSource), nil)
-		if code := h.upsertText(t, toc); code != 200 {
-			t.Errorf("%s: TOC refused: %v", name, h.gateway.Refusal())
+	const copies = 60
+	for i := 0; i < copies; i++ {
+		if code := h.upsertText(t, variant(i)); code != 200 {
+			t.Fatalf("copy %d = %d", i, code)
 		}
-		h.gateway.toc.admittedID, h.gateway.toc.admitted = "", nil
 	}
-	// A copy that was never admitted does not match.
-	stranger := textPoint(tocSource, func(p map[string]any) { payloadOf(p)["top_int"] = []any{5} })
-	if code := h.upsertText(t, tocPointFor(t, stranger, tocContent(tocSource), nil)); code/100 == 2 {
-		t.Fatal("a TOC point copied from a payload never upserted was admitted")
+	for _, i := range []int{0, copies / 2, copies - 1} {
+		h.gateway.mu.Lock()
+		h.gateway.toc.admittedID, h.gateway.toc.admitted = "", nil
+		h.gateway.mu.Unlock()
+		if code := h.upsertText(t, tocPointFor(t, variant(i), tocContent(tocSource), nil)); code != 200 {
+			t.Errorf("TOC copied from variant %d refused: %v", i, h.gateway.Refusal())
+		}
+	}
+	if got := len(h.gateway.toc.canonical); got != copies+3 {
+		t.Fatalf("%d digests, want %d distinct points (three rows and the variants)", got, copies+3)
 	}
 }
 
-func TestTOCSourceCopiesAreDeduplicatedAndBounded(t *testing.T) {
+// Evidence of a body that is refused as a whole is not kept: a later point that
+// fails leaves no canonical digest, no region stamp and no admitted TOC id.
+func TestRefusedBodiesLeaveNoTOCEvidence(t *testing.T) {
+	// A canonical point followed by a refused point.
 	h := tocHarness(t)
-	for i := 0; i < 3; i++ {
-		h.upsertText(t, textPoint(tocSource, nil)) // the fork's retry
+	variant := textPoint(tocSource, func(p map[string]any) { payloadOf(p)["top_int"] = []any{4242} })
+	bad := textPoint("0123456789abcdef", nil) // not a canonical row and not a TOC chunk
+	if code := h.upsertText(t, variant, bad); code/100 == 2 {
+		t.Fatal("a body with an unknown point was admitted")
 	}
-	if n := len(h.gateway.toc.copies); n != 1 {
-		t.Fatalf("%d copies kept for a retried upsert, want 1", n)
+	if code := h.upsertText(t, tocPointFor(t, variant, tocContent(tocSource), nil)); code/100 == 2 {
+		t.Fatal("a TOC point was admitted against a payload whose body was refused")
 	}
-	for i := 0; i < maxTOCSourceCopies+5; i++ {
-		h.upsertText(t, textPoint(tocSource, func(p map[string]any) { payloadOf(p)["top_int"] = []any{1000 + i} }))
-	}
-	if n := len(h.gateway.toc.copies); n != maxTOCSourceCopies {
-		t.Fatalf("%d copies kept, want the bound %d", n, maxTOCSourceCopies)
-	}
-	// Only the source id is kept: the other rows' points are not.
+	// A TOC point followed by a refused point does not become the admitted TOC.
 	h = tocHarness(t)
-	if n := len(h.gateway.toc.copies); n != 1 {
-		t.Fatalf("%d copies after three rows, want only the source row's", n)
+	toc := tocPointFor(t, textPoint(tocSource, nil), tocContent(tocSource), nil)
+	if code := h.upsertText(t, toc, bad); code/100 == 2 {
+		t.Fatal("a body with an unknown point was admitted")
+	}
+	if h.gateway.AdmittedTOCID() != "" {
+		t.Fatal("the TOC of a refused body became the admitted one")
+	}
+	other := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), nil)
+	if code := h.upsertText(t, other); code != 200 {
+		t.Fatalf("a different TOC id after a refused body: %v", h.gateway.Refusal())
+	}
+	// Two distinct TOC ids in one body are a second TOC chunk; the same point twice is a retry.
+	h = tocHarness(t)
+	one := tocPointFor(t, textPoint(tocSource, nil), tocContent(tocSource), nil)
+	two := tocPointFor(t, textPoint(tocSource, nil), tocContent("c1"), nil)
+	if code := h.upsertText(t, one, two); code/100 == 2 {
+		t.Fatal("two distinct TOC ids in one body were admitted")
+	}
+	if h.gateway.AdmittedTOCID() != "" {
+		t.Fatal("a refused body left an admitted TOC id")
+	}
+	if code := h.upsertText(t, one, one); code != 200 {
+		t.Fatalf("the same TOC point twice in one body: %v", h.gateway.Refusal())
+	}
+	// Within one admitted body the canonical point counts for the TOC point after it.
+	h = tocHarness(t)
+	if code := h.upsertText(t, variant, tocPointFor(t, variant, tocContent(tocSource), nil)); code != 200 {
+		t.Fatalf("canonical point and its TOC in one body: %v", h.gateway.Refusal())
 	}
 }
 
@@ -607,8 +530,8 @@ func TestTOCProvenanceEqualsTheSourceChunksRegionUnit(t *testing.T) {
 	build := func(t *testing.T) (*visionHarness, map[string]any) {
 		attempt := visionAttempt("none")
 		attempt.Chunks = []Chunk{
-			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1, TOCPage: "9", TOCTop: "9"},
-			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`), TOCPage: "1", TOCTop: "1"},
+			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
+			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
 		}
 		attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
 		h := newVisionHarness(t, attempt)
@@ -683,8 +606,8 @@ func TestTOCProvenanceEqualsTheSourceChunksRegionUnit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			attempt := visionAttempt("none")
 			attempt.Chunks = []Chunk{
-				{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1, TOCPage: "9", TOCTop: "9"},
-				{ID: "c4", ImgID: "kb1-canon4", RegionPage: 2, TOCPage: "1", TOCTop: "1"},
+				{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
+				{ID: "c4", ImgID: "kb1-canon4", RegionPage: 2},
 			}
 			attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
 			attempt.Objects = [][2]string{{"kb1", "canon1"}, {"kb1", "canon4"}}
@@ -721,8 +644,8 @@ func TestTOCProvenanceEqualsTheSourceChunksRegionUnit(t *testing.T) {
 	{
 		attempt := visionAttempt("none")
 		attempt.Chunks = []Chunk{
-			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1, TOCPage: "9", TOCTop: "9"},
-			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`), TOCPage: "1", TOCTop: "1"},
+			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
+			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
 		}
 		attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
 		h := newVisionHarness(t, attempt)
@@ -786,7 +709,7 @@ func TestTOCPointWithALoneSurrogateTitle(t *testing.T) {
 			}
 			return h
 		}
-		// c.ChunkIDs[1] is the row with page 3, top 72 (the fork's docs[-1]).
+		// c.ChunkIDs[1] is the row the TOC copies.
 		storage, _ := storageString(c.ID)
 		toc := tocPointFor(t, rowPoint(c.ChunkIDs[1]), "@@CONTENT@@", func(p map[string]any) {
 			p["id"] = storage
@@ -965,14 +888,34 @@ func TestGatewayRefusesEditedForkTOCUpserts(t *testing.T) {
 			}
 		})
 	}
-	// A TOC copied from another row than the one the fork's sort leaves last.
-	t.Run("another source row", func(t *testing.T) {
-		attempt := forkAttempt(t)
-		attempt.Chunks[0].TOCPage, attempt.Chunks[0].TOCTop = "9", "9" // now the first row sorts last
-		h := newVisionHarness(t, attempt)
-		codes := h.replay(t, forkBodies(t, "happy"))
-		if codes[2]/100 == 2 {
-			t.Fatalf("codes %v; a TOC whose source is not the sorted-last row was admitted", codes)
+}
+
+// A vision body whose later point is refused records no region stamp: the TOC
+// point's stamp is then not compared with a unit that was never stored.
+func TestRefusedVisionBodyRecordsNoRegionStamp(t *testing.T) {
+	_, _, region1, _ := unitHashes("doc1")
+	attempt := visionAttempt("none")
+	attempt.Chunks = []Chunk{
+		{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
+		{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
+	}
+	attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
+	h := newVisionHarness(t, attempt)
+	for _, id := range []string{"c1", "c2"} {
+		if code := h.upsertText(t, textPoint(id, nil)); code != 200 {
+			t.Fatalf("row %s = %d %v", id, code, h.gateway.Refusal())
 		}
+	}
+	region := visionPoint(region1, func(p map[string]any) {
+		payloadOf(p)[provenanceKey] = provenance("ocr")
+		payloadOf(p)["position_int"] = []any{[]any{3, 10, 20, 70, 80}}
 	})
+	unknown := visionPoint(region1, func(p map[string]any) { payloadOf(p)["id"] = "vision::doc1::region::nowhere" })
+	if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, region, unknown)); code/100 == 2 {
+		t.Fatal("a vision body with an unknown unit was admitted")
+	}
+	toc := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("native") })
+	if code := h.upsertText(t, toc); code != 200 {
+		t.Fatalf("a stamp compared with a region unit of a refused body: %v", h.gateway.Refusal())
+	}
 }

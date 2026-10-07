@@ -963,7 +963,7 @@ func TestChunkFromRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Chunk{ID: "c1", AvailableInt: "0", Compiled: true, SourceBlocks: json.RawMessage(`"[{\"id\":1}]"`), ImgID: "kb-a", DisplayImgID: "kb-b", TOCPage: "0", TOCTop: "0"}
+	want := Chunk{ID: "c1", AvailableInt: "0", Compiled: true, SourceBlocks: json.RawMessage(`"[{\"id\":1}]"`), ImgID: "kb-a", DisplayImgID: "kb-b"}
 	for raw, page := range map[string]int{
 		`{"id":"c","page_num_int":[4,5]}`:                                4,
 		`{"id":"c","page_num_int":4}`:                                    4,
