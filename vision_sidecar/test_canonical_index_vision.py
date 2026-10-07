@@ -1,0 +1,828 @@
+"""Index mode's vision step: request boundary, adapters and call order.
+
+The unit tier uses stubs for the fork (no fork imports, loopback only). The
+LAB_RUNTIME tier runs the real fork in a fresh process, because the loader
+patches process-wide state.
+"""
+import asyncio
+import base64
+import contextlib
+import copy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import canonical as c
+import canonical_bootstrap as bootstrap
+import canonical_index as ci
+from test_canonical_index import encode, request
+
+# The approved runtime, as test_canonical decides it.
+LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
+REF = "jina-v4@lab@HuggingFace"
+PDF = b"%PDF-1.4 unit"
+HERE = str(Path(c.__file__).parent)
+
+
+def vision_config(**changes):
+    config = dict(ref=REF, llm_factory="HuggingFace", llm_name="jinaai/jina-embeddings-v4",
+                  model_type="vision_retrieval", api_base="http://model-egress:18080", max_tokens=32768,
+                  profile="jina_v4_retrieval", runtime_model_name="jinaai/jina-embeddings-v4")
+    config.update(changes)
+    return config
+
+
+def vision_request():
+    req = request()
+    req["task"].update(name="doc.pdf", size=len(PDF), type="pdf", from_page=0, to_page=10, language="English",
+                       parser_config=dict(enable_vision_rag=True, vision_retrieval_id=REF),
+                       kb_parser_config={})
+    req["source"] = dict(name="doc.pdf", sha256=c.sha256(PDF), bytes_b64=base64.b64encode(PDF).decode())
+    req["object_keys"] = [["kb", "region-1"]]
+    req["vision_model_config"] = vision_config()
+    return req
+
+
+class RequestTests(unittest.TestCase):
+    def test_vision_request_decodes_the_source(self):
+        parsed, binary = ci.read_index_request(encode(vision_request()))
+        self.assertEqual(binary, PDF)
+        self.assertIsNone(parsed["source"])  # one resident copy
+        self.assertEqual(parsed["object_keys"], [["kb", "region-1"]])
+
+    def test_text_only_request_has_no_source(self):
+        parsed, binary = ci.read_index_request(encode(request()))
+        self.assertIsNone(binary)
+
+    def test_vision_rejections(self):
+        def bad_source(r):
+            r["source"]["bytes_b64"] = "!!!"
+        mutations = {
+            "vision_fields": [lambda r: r.update(vision_model_config=None),
+                              lambda r: r.update(object_keys=None),
+                              lambda r: r.update(source=None),
+                              lambda r: (r.update(source=None, object_keys=None))],
+            "vision_model_credential": [lambda r: r["vision_model_config"].update(api_key="k")],
+            "api_key_payload": [lambda r: r["vision_model_config"].update(api_key_payload="k")],
+            "vision_legacy_model": [lambda r: r["vision_model_config"].update(id=7),
+                                    lambda r: r["vision_model_config"].update(ref="legacy@HuggingFace")],
+            "vision_model_type": [lambda r: r["vision_model_config"].update(model_type="embedding")],
+            "vision_model_config": [lambda r: r["vision_model_config"].update(extra=1),
+                                    lambda r: r["vision_model_config"].pop("profile"),
+                                    lambda r: r["vision_model_config"].pop("runtime_model_name"),
+                                    lambda r: r["vision_model_config"].update(max_tokens="1"),
+                                    lambda r: r["vision_model_config"].update(llm_name=""),
+                                    lambda r: r.update(vision_model_config=[])],
+            "model_endpoint": [lambda r: r["vision_model_config"].update(api_base="file:///etc/passwd")],
+            "object_keys": [lambda r: r.update(object_keys={"kb": "x"}),
+                            lambda r: r.update(object_keys=[["kb"]]),
+                            lambda r: r.update(object_keys=[["other", "region-1"]]),
+                            lambda r: r.update(object_keys=[["kb", "a"], ["kb", "a"]]),
+                            lambda r: r.update(object_keys=[["kb", "k%d" % i] for i in range(c.MAX_OBJECTS + 1)])],
+            "identifier": [lambda r: r.update(object_keys=[["kb", "a/b"]]),
+                           lambda r: r.update(object_keys=[["kb", 7]])],
+            "source_base64": [bad_source],
+            "source_digest": [lambda r: r["source"].update(sha256="0" * 64)],
+            "envelope_fields": [lambda r: r["source"].update(extra=1)],
+            "task_source": [lambda r: r["task"].update(name="other.pdf"), lambda r: r["task"].update(size=1),
+                            lambda r: r["task"].update(size=True)],
+            "unsupported_type": [lambda r: r["task"].update(type="docx"),
+                                 lambda r: (r["task"].update(name="doc.txt"), r["source"].update(name="doc.txt"))],
+            "task_config": [lambda r: r["task"].update(parser_config=None),
+                            lambda r: r["task"].update(kb_parser_config=[])],
+            "task_pages": [lambda r: r["task"].update(to_page=0), lambda r: r["task"].update(from_page=-1),
+                           lambda r: r["task"].update(to_page=100001)],
+            "task_language": [lambda r: r["task"].update(language=""), lambda r: r["task"].update(language=5)],
+        }
+        for code, cases in mutations.items():
+            for number, mutate in enumerate(cases):
+                req = vision_request()
+                mutate(req)
+                with self.subTest(code=code, case=number), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
+                    ci.read_index_request(encode(req))
+
+    def test_named_reasons_come_before_the_generic_field_check(self):
+        req = vision_request()
+        req["vision_model_config"].update(api_key="k", id=3, extra=1)
+        with self.assertRaisesRegex(c.BoundaryError, "^vision_model_credential$"):
+            ci.read_index_request(encode(req))
+
+    def test_endpoints_admit_the_vision_model_when_it_differs(self):
+        req, _ = ci.read_index_request(encode(vision_request()))
+        self.assertEqual(ci.endpoints(req), [("forkindex", 18090), ("model-egress", 18080)])
+        req["vision_model_config"]["api_base"] = "http://vision-egress:18081"
+        self.assertEqual(ci.endpoints(req), [("forkindex", 18090), ("model-egress", 18080), ("vision-egress", 18081)])
+        text, _ = ci.read_index_request(encode(request()))
+        self.assertEqual(ci.endpoints(text), [("forkindex", 18090), ("model-egress", 18080)])
+
+
+class InputCapTests(unittest.TestCase):
+    def test_cap_is_paired_with_go(self):
+        # base64(MAX_SOURCE) + MAX_OUTPUT (64 MiB) + 8 MiB envelope; the Go constant must equal it.
+        self.assertEqual(ci.INDEX_MAX_INPUT, 178956972 + 67108864 + 8388608)
+        self.assertEqual(ci.INDEX_MAX_INPUT, 254454444)
+        self.assertGreater(ci.INDEX_MAX_INPUT, c.MAX_INPUT)
+
+    def test_boundary_admitted_at_cap_refused_one_byte_more(self):
+        body = encode(request())
+        with patch.object(ci, "INDEX_MAX_INPUT", len(body) + 40):
+            ci.read_index_request(body + b" " * 40)
+            with self.assertRaisesRegex(c.BoundaryError, "^input_limit$"):
+                ci.read_index_request(body + b" " * 41)
+
+    def run_main(self, blob, canonical_cap, index_cap):
+        script = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b, canonical_index as ci
+canonical.MAX_INPUT = %d
+ci.INDEX_MAX_INPUT = %d
+b.isolate = lambda mode="canonical": None
+b.allow_endpoint = lambda *a: None
+raise SystemExit(canonical.main())
+""" % (canonical_cap, index_cap)
+        process = subprocess.run([sys.executable, "-B", "-c", script, HERE], input=blob, capture_output=True, timeout=20)
+        return process.stderr.decode().strip()
+
+    def test_main_reads_up_to_the_largest_cap_and_each_mode_enforces_its_own(self):
+        def pad(schema, size):
+            head = json.dumps({"schema": schema}).encode()
+            return head + b" " * (size - len(head))
+        # The index request is larger than the canonical cap: it must not be truncated.
+        self.assertEqual(self.run_main(pad("fork-index.v1", 250), 100, 300), "canonical: envelope_fields")
+        self.assertEqual(self.run_main(pad("fork-index.v1", 300), 100, 300), "canonical: envelope_fields")
+        self.assertEqual(self.run_main(pad("fork-index.v1", 301), 100, 300), "canonical: input_limit")
+        # Canonical mode keeps its own cap even though the read reached the index cap.
+        self.assertEqual(self.run_main(pad("fork-canonical.v2", 100), 100, 300), "canonical: envelope_fields")
+        self.assertEqual(self.run_main(pad("fork-canonical.v2", 101), 100, 300), "canonical: input_limit")
+        self.assertEqual(self.run_main(pad("fork-canonical.v2", 250), 100, 300), "canonical: input_limit")
+
+
+class FakeGateway:
+    def __init__(self):
+        self.calls = []
+
+    def get_object(self, bucket, key):
+        self.calls.append(("get", bucket, key))
+        return b"object-bytes"
+
+    def put_object(self, bucket, key, data):
+        self.calls.append(("put", bucket, key, data))
+
+    def delete_object(self, bucket, key):
+        self.calls.append(("delete", bucket, key))
+
+
+def storage(vision=True):
+    req = vision_request() if vision else request()
+    return ci.Storage(gw := FakeGateway(), req), gw
+
+
+class StorageTests(unittest.TestCase):
+    def test_get_serves_only_the_ranges_object_keys(self):
+        store, gateway = storage()
+        self.assertEqual(store.get(bucket="kb", fnm="region-1"), b"object-bytes")
+        self.assertEqual(store.get("kb", "region-1"), b"object-bytes")
+        for bucket, key in (("kb", "other"), ("other", "region-1")):
+            # BaseException: id2image's `except Exception` cannot swallow it.
+            with self.assertRaisesRegex(BaseException, "^object_read$"):
+                store.get(bucket=bucket, fnm=key)
+        self.assertEqual([call[0] for call in gateway.calls], ["get", "get"])
+        self.assertFalse(issubclass(c.SideEffectDenied, Exception))
+
+    def test_get_in_a_text_only_request_serves_nothing(self):
+        store, gateway = storage(vision=False)
+        with self.assertRaisesRegex(BaseException, "^object_read$"):
+            store.get(bucket="kb", fnm="region-1")
+        self.assertEqual(gateway.calls, [])
+
+    def test_put_returns_a_value_like_the_real_store(self):
+        store, gateway = storage()
+        result = store.put(bucket="kb", fnm="unit-1", binary=b"\xff\xd8jpeg", tenant_id="tenant")
+        self.assertIsNotNone(result)  # image2id treats None as an upload failure
+        self.assertEqual(gateway.calls, [("put", "kb", "unit-1", b"\xff\xd8jpeg")])
+
+    def test_put_refusals(self):
+        cases = {
+            "object_scope": [dict(bucket="other", fnm="u", binary=b"x", tenant_id="tenant"),
+                             dict(bucket="kb", fnm="u", binary=b"x", tenant_id="other"),
+                             dict(bucket="kb", fnm="u", binary=b"x", tenant_id=None)],
+            "object_key": [dict(bucket="kb", fnm="a/b", binary=b"x", tenant_id="tenant"),
+                           dict(bucket="kb", fnm="", binary=b"x", tenant_id="tenant"),
+                           dict(bucket="kb", fnm=None, binary=b"x", tenant_id="tenant")],
+            "object_bytes": [dict(bucket="kb", fnm="u", binary="text", tenant_id="tenant")],
+        }
+        store, gateway = storage()
+        for code, calls in cases.items():
+            for kwargs in calls:
+                with self.subTest(code=code, kwargs=kwargs), self.assertRaisesRegex(BaseException, f"^{code}$"):
+                    store.put(**kwargs)
+        with patch.object(ci, "MAX_OBJECT_BYTES", 3), self.assertRaisesRegex(BaseException, "^object_limit$"):
+            store.put(bucket="kb", fnm="u", binary=b"1234", tenant_id="tenant")
+        self.assertEqual(gateway.calls, [])
+
+    def test_put_is_refused_outside_a_vision_range(self):
+        store, gateway = storage(vision=False)
+        with self.assertRaisesRegex(BaseException, "^object_write$"):
+            store.put(bucket="kb", fnm="u", binary=b"x", tenant_id="tenant")
+        self.assertEqual(gateway.calls, [])
+
+    def test_delete_is_unchanged(self):
+        store, gateway = storage(vision=False)
+        store.delete("kb", "k", "extra", tenant_id="tenant")
+        self.assertEqual(gateway.calls, [("delete", "kb", "k")])
+
+
+class Loopback(BaseHTTPRequestHandler):
+    seen = []
+    status = 200
+    reply = b"payload"
+
+    def do_GET(self):
+        Loopback.seen.append((self.command, self.path, None, None))
+        self.send_response(Loopback.status)
+        self.send_header("Content-Length", str(len(Loopback.reply)))
+        self.end_headers()
+        self.wfile.write(Loopback.reply)
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        Loopback.seen.append((self.command, self.path, self.headers.get("Content-Type"), body))
+        self.send_response(Loopback.status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+class GatewayObjectRouteTests(unittest.TestCase):
+    def setUp(self):
+        Loopback.seen, Loopback.status, Loopback.reply = [], 200, b"payload"
+        self.server = HTTPServer(("127.0.0.1", 0), Loopback)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.gateway = ci.Gateway("http://127.0.0.1:%d" % self.server.server_port)
+
+    def test_get_object_reads_bytes_by_bucket_and_key(self):
+        self.assertEqual(self.gateway.get_object("kb", "region-1"), b"payload")
+        self.assertEqual(Loopback.seen, [("GET", "/objects/get?bucket=kb&key=region-1", None, None)])
+
+    def test_get_object_refuses_error_and_oversize(self):
+        Loopback.status = 403
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.get_object("kb", "k")
+        Loopback.status = 200
+        with patch.object(ci, "MAX_OBJECT_BYTES", 3), self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.get_object("kb", "k")
+
+    def test_put_object_posts_the_jpeg(self):
+        self.gateway.put_object("kb", "unit-1", b"\xff\xd8jpeg")
+        self.assertEqual(Loopback.seen, [("POST", "/objects/put?bucket=kb&key=unit-1", "image/jpeg", b"\xff\xd8jpeg")])
+
+    def test_put_object_refusal_is_not_swallowed(self):
+        Loopback.status = 409
+        with self.assertRaisesRegex(BaseException, "^gateway_refused$"):
+            self.gateway.put_object("kb", "unit-1", b"x")
+
+
+class ProgressTests(unittest.TestCase):
+    def test_negative_progress_is_recorded_not_raised(self):
+        recorder = ci.ProgressRecorder()
+        recorder.progress("task", 0, 10, 0.5, "working")
+        recorder.progress("task", 0, 10, msg="no number")
+        recorder.progress("task", 0, 10, None, "x")
+        recorder.check()
+        recorder.progress("task", 0, 10, -1, msg="private document text")  # must not raise
+        with self.assertRaisesRegex(BaseException, "^parser_failure$"):
+            recorder.check()
+
+    def test_signature_matches_every_vision_call_shape(self):
+        recorder = ci.ProgressRecorder()
+        import functools
+        bound = functools.partial(recorder.progress, "task", 0, 10)
+        bound(msg="Loading vision model...")
+        bound(-1, msg="positional")
+        self.assertTrue(recorder.failed)
+
+
+def stub_fork():
+    """Stub fork modules for index(): records the order and identities of calls."""
+    log = SimpleNamespace(events=[], seen={}, script=SimpleNamespace(
+        insert_progress=None, insert_result=True, insert_raises=None, vision_raises=None,
+        vision_progress=None, vision_enabled=True, embed_raises=None))
+
+    class Ctx:
+        def __init__(self, task, limiters, callbacks, recording_context):
+            self.raw_task = task
+            self.tenant_id, self.kb_id, self.doc_id = task["tenant_id"], task["kb_id"], task["doc_id"]
+            self.parser_config = {}
+            import functools
+            self.progress_cb = functools.partial(callbacks.progress, task["id"], task.get("from_page", 0),
+                                                 task.get("to_page", -1))
+
+    class Chunks:
+        def __init__(self, ctx):
+            self.ctx = ctx
+
+        async def insert_chunks(self, task_id, tenant, kb, chunks):
+            log.events.append("insert")
+            log.seen["inserted"] = chunks
+            for chunk in chunks:
+                chunk["q_4_vec"] = [0.0]
+            if log.script.insert_progress is not None:
+                self.ctx.progress_cb(log.script.insert_progress, msg="insert trouble")
+            if log.script.insert_raises:
+                raise log.script.insert_raises
+            return log.script.insert_result
+
+    class Embedding:
+        def __init__(self, ctx):
+            pass
+
+        async def embed_chunks(self, chunks, model, parser_config):
+            log.events.append("embed")
+            if log.script.embed_raises:
+                raise log.script.embed_raises
+            return 11, 4
+
+    class Bundle:
+        def __init__(self, tenant, config, lang=None):
+            self.encode = lambda texts: ([], 0)
+
+    async def run_vision(task, binary, chunks, progress, *, task_tenant_id, task_dataset_id, task_doc_id,
+                         inserted_text_chunks):
+        log.events.append("vision")
+        log.seen.update(vision_task=task, vision_binary=binary, vision_chunks=chunks, vision_progress=progress,
+                        vision_ids=(task_tenant_id, task_dataset_id, task_doc_id), inserted_flag=inserted_text_chunks,
+                        engine_during=settings.DOC_ENGINE_QDRANT, chunks_had_vectors=all("q_4_vec" in k for k in chunks))
+        if log.script.vision_progress is not None:
+            progress(log.script.vision_progress, msg="vision trouble")
+        if log.script.vision_raises:
+            raise log.script.vision_raises
+
+    settings = SimpleNamespace(DOC_ENGINE_QDRANT=False, QDRANT={}, docStoreConn=None)
+    executor = SimpleNamespace(
+        chat_limiter=1, minio_limiter=2, chunk_limiter=3, embed_limiter=4, kg_limiter=5,
+        has_canceled=lambda *a: False, run_vision_sidecar=run_vision,
+        _effective_vision_parser_config=lambda task: dict(task.get("parser_config") or {}),
+        _supports_vision_sidecar_indexing=lambda task: task.get("type") == "pdf",
+        get_vision_sparse_model=lambda mode, name=None: "sparse", get_vision_model_config_by_name=None,
+        get_model_config_by_id=None, cleanup_partial_document_index=None)
+    modules = dict(
+        executor=executor,
+        task_context=SimpleNamespace(TaskContext=Ctx, TaskLimiters=lambda **kw: kw, TaskCallbacks=lambda **kw: SimpleNamespace(**kw)),
+        recording_context=SimpleNamespace(get_recording_context=lambda: None),
+        chunk_service=SimpleNamespace(ChunkService=Chunks), embedding_service=SimpleNamespace(EmbeddingService=Embedding),
+        llm_service=SimpleNamespace(LLMBundle=Bundle))
+    vision_rag = SimpleNamespace(
+        is_vision_enabled=lambda pc: bool(pc.get("enable_vision_rag")),
+        vision_sparse_mode=lambda pc: str(pc.get("vision_sparse_mode") or "off").strip().lower(),
+        vision_sparse_model_id=lambda pc: pc.get("vision_sparse_model_id"))
+    llm = SimpleNamespace(TenantLLMService=SimpleNamespace(increase_usage_by_id=None))
+    return log, modules, settings, vision_rag, llm
+
+
+@contextlib.contextmanager
+def stubbed_index(log, modules, settings, vision_rag, llm):
+    fake = {"common": SimpleNamespace(settings=settings), "common.settings": settings,
+            "rag": SimpleNamespace(utils=SimpleNamespace(vision_rag=vision_rag)),
+            "rag.utils": SimpleNamespace(vision_rag=vision_rag), "rag.utils.vision_rag": vision_rag,
+            "api": SimpleNamespace(), "api.db": SimpleNamespace(), "api.db.services": SimpleNamespace(),
+            "api.db.services.tenant_llm_service": llm}
+    conn = SimpleNamespace(create_idx=lambda *a: log.events.append("create_idx"))
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.dict(sys.modules, fake))
+        stack.enter_context(patch.object(bootstrap, "load_index_modules", lambda: modules))
+        stack.enter_context(patch.object(bootstrap, "build_recording_context", contextlib.nullcontext))
+        stack.enter_context(patch.object(ci, "Gateway", lambda url: FakeGateway()))
+        stack.enter_context(patch.object(ci, "install_adapters", lambda req, gw: None))
+        stack.enter_context(patch.object(ci, "qdrant_connection", lambda url: conn))
+        stack.enter_context(patch.object(ci, "model_key", lambda: "key"))
+        yield
+
+
+def run_index(req, binary, script=None, **script_values):
+    fork = stub_fork()
+    log = fork[0]
+    for key, value in script_values.items():
+        setattr(log.script, key, value)
+    parsed, _ = ci.read_index_request(encode(req))
+    with stubbed_index(*fork):
+        try:
+            outcome = asyncio.run(ci.index(parsed, binary))
+            error = None
+        except BaseException as caught:
+            outcome, error = None, caught
+    return log, fork[2], outcome, error, parsed
+
+
+class IndexFlowTests(unittest.TestCase):
+    def test_vision_step_runs_after_the_text_insert_with_the_same_objects(self):
+        log, settings, outcome, error, parsed = run_index(vision_request(), PDF)
+        self.assertIsNone(error)
+        self.assertEqual(log.events, ["embed", "create_idx", "insert", "vision"])
+        # R3-10: the chunks object the text insert mutated, not request["chunks"] and not a copy.
+        self.assertIs(log.seen["vision_chunks"], log.seen["inserted"])
+        self.assertIsNot(log.seen["vision_chunks"], parsed["chunks"])
+        self.assertTrue(log.seen["chunks_had_vectors"])
+        # The same task dict the context holds.
+        self.assertIs(log.seen["vision_task"], parsed["task"])
+        self.assertEqual(log.seen["vision_binary"], PDF)
+        self.assertEqual(log.seen["vision_ids"], ("tenant", "kb", "doc"))
+        self.assertIs(log.seen["inserted_flag"], True)
+        self.assertEqual(outcome["chunk_count"], 1)
+
+    def test_engine_flag_is_true_only_around_the_vision_call(self):
+        log, settings, outcome, error, _ = run_index(vision_request(), PDF)
+        self.assertIs(log.seen["engine_during"], True)
+        self.assertIs(settings.DOC_ENGINE_QDRANT, False)
+        self.assertEqual(settings.QDRANT, {})
+        log, settings, _, error, _ = run_index(vision_request(), PDF, vision_raises=RuntimeError("boom"))
+        self.assertIs(settings.DOC_ENGINE_QDRANT, False)
+
+    def test_text_only_range_never_calls_vision(self):
+        log, settings, outcome, error, _ = run_index(request(), None)
+        self.assertIsNone(error)
+        self.assertNotIn("vision", log.events)
+
+    def test_empty_chunks_skip_vision_like_the_fork(self):
+        req = vision_request()
+        req["chunks"] = []
+        log, settings, outcome, error, _ = run_index(req, PDF)
+        self.assertIsNone(error)
+        self.assertEqual(log.events, [])
+        self.assertEqual(outcome["chunk_count"], 0)
+
+    def test_failed_insert_does_not_reach_vision(self):
+        log, settings, outcome, error, _ = run_index(vision_request(), PDF, insert_result=False)
+        self.assertEqual(str(error), "insert_failed")
+        self.assertNotIn("vision", log.events)
+
+    def test_vision_failure_reports_progress_and_the_original_error_wins(self):
+        calls = []
+        original = RuntimeError("render failed")
+        log, settings, outcome, error, _ = run_index(vision_request(), PDF, vision_raises=original)
+        self.assertIs(error, original)
+        self.assertNotIsInstance(error, c.SideEffectDenied)
+        # The recorded failure does not replace the real error.
+        self.assertEqual(c.failure_code(error), "runtime_failure:RuntimeError:test_canonical_index_vision")
+
+    def test_handler_progress_message_names_the_error(self):
+        messages = []
+        fork = stub_fork()
+        fork[0].script.vision_raises = RuntimeError("render failed")
+        parsed, _ = ci.read_index_request(encode(vision_request()))
+        original = ci.ProgressRecorder.progress
+
+        def spy(self, task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
+            messages.append((task_id, from_page, to_page, prog, msg))
+            return original(self, task_id, from_page, to_page, prog, msg)
+        with stubbed_index(*fork), patch.object(ci.ProgressRecorder, "progress", spy):
+            with self.assertRaises(RuntimeError):
+                asyncio.run(ci.index(parsed, PDF))
+        self.assertEqual(messages, [("task", 0, 10, -1, "Vision indexing failed: render failed")])
+
+    def test_negative_progress_without_an_exception_still_fails_the_range(self):
+        log, settings, outcome, error, _ = run_index(vision_request(), PDF, vision_progress=-1)
+        self.assertIsNone(outcome)
+        self.assertEqual(c.failure_code(error), "parser_failure")
+        self.assertIn("vision", log.events)
+
+    def test_text_path_keeps_parser_failure_code(self):
+        # progress(-1) then return False (cancel / unknown task), as before.
+        log, _, outcome, error, _ = run_index(vision_request(), PDF, insert_progress=-1, insert_result=False)
+        self.assertEqual(c.failure_code(error), "parser_failure")
+        self.assertNotIn("vision", log.events)
+        # progress(-1) then a raised Exception ("Insert chunk error"): still parser_failure.
+        log, _, outcome, error, _ = run_index(request(), None, insert_progress=-1, insert_raises=Exception("x"))
+        self.assertEqual(c.failure_code(error), "parser_failure")
+        # A negative progress that returned truthy still fails the range before vision.
+        log, _, outcome, error, _ = run_index(vision_request(), PDF, insert_progress=-1)
+        self.assertEqual(c.failure_code(error), "parser_failure")
+        self.assertNotIn("vision", log.events)
+        # Without a negative progress the real error keeps its own code.
+        log, _, outcome, error, _ = run_index(request(), None, embed_raises=ValueError("bad"))
+        self.assertEqual(c.failure_code(error), "runtime_failure:ValueError:test_canonical_index_vision")
+        log, _, outcome, error, _ = run_index(request(), None, insert_result=False)
+        self.assertEqual(c.failure_code(error), "insert_failed")
+
+    def test_vision_inputs_must_match_the_forks_decision(self):
+        # The task asks for vision but the request carries none: no silent text-only index.
+        req = request()
+        req["task"].update(type="pdf", parser_config=dict(enable_vision_rag=True, vision_retrieval_id=REF))
+        log, _, _, error, _ = run_index(req, None)
+        self.assertEqual(str(error), "vision_inputs")
+        self.assertEqual(log.events, [])
+        # A reflowable document with the dataset toggle on is the fork's text-only case.
+        req["task"]["type"] = "doc"
+        log, _, _, error, _ = run_index(req, None)
+        self.assertIsNone(error)
+        req["task"]["type"] = "pdf"
+        log, _, _, error, _ = run_index(req, None)
+        self.assertEqual(str(error), "vision_inputs")
+        self.assertEqual(log.events, [])
+        # The request carries vision but the fork would not run it.
+        req = vision_request()
+        req["task"]["parser_config"] = dict(enable_vision_rag=False)
+        log, _, _, error, _ = run_index(req, PDF)
+        self.assertEqual(str(error), "vision_inputs")
+        self.assertEqual(log.events, [])
+
+
+def decision(parser_config, **config):
+    req, _ = ci.read_index_request(encode(vision_request()))
+    req["task"]["parser_config"] = parser_config
+    req["vision_model_config"] = vision_config(**config)
+    log, modules, settings, vision_rag, llm = stub_fork()
+    return ci.vision_decision(req, modules["executor"], vision_rag)
+
+
+class DecisionTests(unittest.TestCase):
+    def test_admitted_configurations(self):
+        base = dict(enable_vision_rag=True, vision_retrieval_id=REF)
+        self.assertEqual(decision(dict(base))["vision_retrieval_id"], REF)
+        self.assertIsNotNone(decision(dict(base, vision_sparse_mode="off")))
+        self.assertIsNotNone(decision(dict(base, vision_sparse_mode=" OFF ")))
+        self.assertIsNotNone(decision(dict(base, vision_sparse_mode="sentence_transformers",
+                                           vision_sparse_model_id=ci.SPLADE_MODEL)))
+
+    def test_refusals_by_name_before_any_work(self):
+        base = dict(enable_vision_rag=True, vision_retrieval_id=REF)
+        cases = {
+            "vision_sparse_refused": [dict(base, vision_sparse_mode="bm25"),
+                                      dict(base, vision_sparse_mode="fastembed"),
+                                      dict(base, vision_sparse_mode="minicoil"),
+                                      dict(base, vision_sparse_mode="none"),
+                                      dict(base, vision_sparse_mode="sentence_transformers"),
+                                      dict(base, vision_sparse_mode="sentence_transformers",
+                                           vision_sparse_model_id="other/model")],
+            "vision_legacy_model": [dict(enable_vision_rag=True, tenant_vision_retrieval_id=7),
+                                    dict(enable_vision_rag=True, vision_retrieval_id="legacy@HuggingFace")],
+            "vision_model_ref": [dict(enable_vision_rag=True),
+                                 dict(enable_vision_rag=True, vision_retrieval_id="other@lab@HuggingFace")],
+        }
+        for code, configs in cases.items():
+            for number, config in enumerate(configs):
+                with self.subTest(code=code, case=number), self.assertRaisesRegex(c.BoundaryError, f"^{code}$"):
+                    decision(config)
+
+    def test_kb_setting_overrides_the_document_snapshot(self):
+        # The fork's own resolution decides: the KB's selection wins over the doc's.
+        req, _ = ci.read_index_request(encode(vision_request()))
+        req["task"]["parser_config"] = dict(enable_vision_rag=True, vision_retrieval_id="old@lab@HuggingFace")
+        req["task"]["kb_parser_config"] = {"vision_retrieval_id": REF}
+        log, modules, settings, vision_rag, llm = stub_fork()
+        modules["executor"]._effective_vision_parser_config = lambda task: {
+            **task["parser_config"], **task["kb_parser_config"]}
+        self.assertEqual(ci.vision_decision(req, modules["executor"], vision_rag)["vision_retrieval_id"], REF)
+
+
+class AdapterTests(unittest.TestCase):
+    def lookup(self):
+        req, _ = ci.read_index_request(encode(vision_request()))
+        with patch.object(ci, "model_key", lambda: "secret"):
+            by_name, by_id = ci.vision_model_lookup(req)
+        return by_name, by_id
+
+    def test_model_lookup_returns_the_credentialed_config_without_an_id(self):
+        by_name, _ = self.lookup()
+        with patch.object(ci, "model_key", lambda: "secret"):
+            config = by_name("tenant", SimpleNamespace(value="vision_retrieval"), REF)
+            plain = by_name("tenant", "vision_retrieval", REF)
+        self.assertEqual(config, plain)
+        self.assertEqual(config["api_key"], "secret")
+        self.assertEqual(config["model_type"], "vision_retrieval")
+        self.assertNotIn("id", config)
+        self.assertNotIn("ref", config)
+        self.assertNotIn("api_key_payload", config)
+        self.assertEqual(config["profile"], "jina_v4_retrieval")
+        self.assertEqual(config["runtime_model_name"], "jinaai/jina-embeddings-v4")
+
+    def test_model_lookup_refusals(self):
+        by_name, by_id = self.lookup()
+        cases = {
+            "tenant_scope": ("other", "vision_retrieval", REF),
+            "vision_model_type": ("tenant", "embedding", REF),
+            "vision_model_ref": ("tenant", "vision_retrieval", "other@lab@HuggingFace"),
+        }
+        for code, args in cases.items():
+            with self.subTest(code=code), self.assertRaisesRegex(BaseException, f"^{code}$"):
+                by_name(*args)
+        with self.assertRaisesRegex(BaseException, "^vision_legacy_model$"):
+            by_id("tenant", "vision_retrieval", "7")
+
+    def test_sparse_lookup_admits_only_the_provisioned_model(self):
+        calls = []
+        get = ci.sparse_lookup(lambda mode, name=None: calls.append((mode, name)) or "model")
+        self.assertIsNone(get("off"))
+        self.assertIsNone(get(None))
+        self.assertEqual(get(" Sentence_Transformers ", ci.SPLADE_MODEL), "model")
+        for mode, name in (("bm25", None), ("fastembed", "x"), ("minicoil", None), ("none", None),
+                           ("sentence_transformers", None), ("sentence_transformers", "other")):
+            with self.subTest(mode=mode, name=name), self.assertRaisesRegex(BaseException, "^vision_sparse_refused$"):
+                get(mode, name)
+        self.assertEqual(calls, [("sentence_transformers", ci.SPLADE_MODEL)])
+
+    def test_cleanup_adapter_does_nothing_and_the_forks_raise_propagates(self):
+        async def fork_handler():
+            try:
+                raise RuntimeError("original")
+            except Exception:
+                self.assertIsNone(await ci.keep_partial_index("tenant", "kb", "doc"))
+                raise
+        with self.assertRaisesRegex(RuntimeError, "^original$"):
+            asyncio.run(fork_handler())
+
+    def test_install_replaces_every_lookup_and_denies_usage_accounting(self):
+        req, _ = ci.read_index_request(encode(vision_request()))
+        log, modules, settings, vision_rag, llm = stub_fork()
+        executor = modules["executor"]
+        original_sparse = executor.get_vision_sparse_model
+        ci.install_vision_adapters(req, executor, llm.TenantLLMService)
+        self.assertIs(executor.cleanup_partial_document_index, ci.keep_partial_index)
+        self.assertEqual(executor.get_vision_sparse_model("off"), None)
+        with self.assertRaisesRegex(BaseException, "^vision_sparse_refused$"):
+            executor.get_vision_sparse_model("bm25")
+        with self.assertRaisesRegex(BaseException, "^vision_legacy_model$"):
+            executor.get_model_config_by_id("tenant", "vision_retrieval", "7")
+        with patch.object(ci, "model_key", lambda: ""):
+            self.assertEqual(executor.get_vision_model_config_by_name("tenant", "vision_retrieval", REF)["api_key"], "")
+        with self.assertRaisesRegex(BaseException, "^vision_usage_accounting$"):
+            llm.TenantLLMService.increase_usage_by_id(7, 100)
+        self.assertNotEqual(original_sparse, executor.get_vision_sparse_model)
+
+    def test_vision_engine_flag_restores_and_never_enables_text_sparse(self):
+        settings = SimpleNamespace(DOC_ENGINE_QDRANT=False, QDRANT={})
+        with ci.vision_engine(settings):
+            self.assertTrue(settings.DOC_ENGINE_QDRANT)
+        self.assertFalse(settings.DOC_ENGINE_QDRANT)
+        with self.assertRaises(KeyError), ci.vision_engine(settings):
+            raise KeyError("x")
+        self.assertFalse(settings.DOC_ENGINE_QDRANT)
+        settings.QDRANT = {"sparse_model": "token"}
+        with self.assertRaisesRegex(c.BoundaryError, "^qdrant_sparse_config$"), ci.vision_engine(settings):
+            pass
+        self.assertFalse(settings.DOC_ENGINE_QDRANT)
+
+
+LAB_PREAMBLE = """
+import asyncio, json, sys
+sys.path.insert(0, sys.argv[1])
+import canonical as c, canonical_bootstrap as b, canonical_index as ci
+request = json.loads(sys.argv[2])
+b.isolate("index")
+modules = b.load_index_modules()
+executor = modules["executor"]
+from common import settings
+from rag.utils import vision_rag
+from api.db.services.tenant_llm_service import TenantLLMService
+class Gateway:
+    def __getattr__(self, name):
+        def call(*a, **k):
+            raise AssertionError("unexpected gateway call " + name)
+        return call
+req, _ = ci.read_index_request(json.dumps(request).encode())
+"""
+
+
+def lab(script, request_value, timeout=600):
+    process = subprocess.run([sys.executable, "-B", "-c", LAB_PREAMBLE + script, HERE, json.dumps(request_value)],
+                             capture_output=True, timeout=timeout)
+    return process
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class LabRuntimeTests(unittest.TestCase):
+    def test_adapters_on_the_real_fork(self):
+        script = """
+ci.install_adapters(req, Gateway())
+assert ci.vision_decision(req, executor, vision_rag)["vision_retrieval_id"] == request["vision_model_config"]["ref"]
+# Settings: the flag flips only around the vision step; text sparse stays off.
+from rag.utils.sparse_vector import get_sparse_embedding_model
+assert settings.QDRANT == {} and settings.DOC_ENGINE_QDRANT is False
+ci.install_vision_adapters(req, executor, TenantLLMService)
+with ci.vision_engine(settings):
+    assert settings.DOC_ENGINE_QDRANT is True
+    assert get_sparse_embedding_model() is None, "text sparse vectors switched on"
+    model, sparse = asyncio.run(executor.resolve_vision_runtime(req["task"]))
+assert settings.DOC_ENGINE_QDRANT is False and settings.QDRANT == {}
+assert sparse is None
+assert model.mdl.remote_runtime is not None, "vision model fell to the local hub-download branch"
+assert model.model_config["model_type"] == "vision_retrieval" and "id" not in model.model_config
+assert "api_key_payload" not in model.model_config
+# Usage accounting never reaches SQL: no id means no call, and a call is denied.
+model.mdl.encode_visual_pages = lambda images: ([], 5)
+assert model.encode_visual_pages([]) == ([], 5)
+model.model_config["id"] = 7
+try:
+    model.encode_visual_pages([])
+    raise SystemExit("usage accounting reached")
+except c.SideEffectDenied as denied:
+    assert str(denied) == "vision_usage_accounting", denied
+# Lookups: legacy, foreign and other types are refused by name.
+try:
+    executor.get_model_config_by_id("tenant", "vision_retrieval", "7"); raise SystemExit("legacy by id served")
+except c.SideEffectDenied as denied:
+    assert str(denied) == "vision_legacy_model"
+from common.constants import LLMType
+try:
+    executor.get_vision_model_config_by_name("tenant", LLMType.EMBEDDING, request["vision_model_config"]["ref"]); raise SystemExit("embedding served")
+except c.SideEffectDenied as denied:
+    assert str(denied) == "vision_model_type"
+for mode in ("bm25", "fastembed", "minicoil"):
+    try:
+        executor.get_vision_sparse_model(mode, None); raise SystemExit(mode + " served")
+    except c.SideEffectDenied as denied:
+        assert str(denied) == "vision_sparse_refused"
+"""
+        # An unknown model name selects the remote runtime only through the profile.
+        custom = vision_request()
+        custom["vision_model_config"].update(llm_name="lab-custom/vision", runtime_model_name="lab-custom/vision")
+        process = lab(script, custom)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    def test_real_vision_step_failure_reaches_the_caller_untouched(self):
+        # A source that is not a PDF fails the fork's render step (fail-closed
+        # RuntimeError). The fork reports progress(-1) first; the recorder keeps
+        # the real error, the cleanup adapter does nothing (the fork's own would
+        # hit the DB guard and replace the error), and the spawned renderer ran
+        # under isolate().
+        script = """
+ci.install_adapters(req, Gateway())
+ci.install_vision_adapters(req, executor, TenantLLMService)
+recorder = ci.ProgressRecorder()
+chunks = [dict(id="c1", doc_id="doc", kb_id="kb", content_with_weight="t", page_num_int=[1])]
+try:
+    with ci.vision_engine(settings):
+        asyncio.run(executor.run_vision_sidecar(req["task"], b"not a pdf", chunks,
+            lambda *a, **k: recorder.progress("task", 0, 10, *a, **k), task_tenant_id="tenant",
+            task_dataset_id="kb", task_doc_id="doc", inserted_text_chunks=True))
+    raise SystemExit("no error")
+except c.SideEffectDenied as denied:
+    raise SystemExit("error replaced by %s" % denied)
+except Exception as error:
+    assert type(error).__name__ == "RuntimeError", repr(error)
+assert recorder.failed
+programs = [e["program"] for e in b.executed()]
+assert programs, "the spawned renderer was not recorded"
+"""
+        process = lab(script, vision_request())
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    def test_pdf_renderer_child_runs_under_isolate(self):
+        # The fork's own spawn child, unreplaced. Process creation by
+        # multiprocessing's spawn goes through _posixsubprocess.fork_exec, which
+        # raises no audit event, so the executed list cannot show it; the
+        # wrapper below counts the creation instead. Rlimits are inherited.
+        script = """
+import io, multiprocessing, concurrent.futures, resource, _posixsubprocess
+from reportlab.pdfgen import canvas
+buffer = io.BytesIO()
+page = canvas.Canvas(buffer)
+for number in (1, 2, 3):
+    page.drawString(72, 720, "page %d" % number)
+    page.showPage()
+page.save()
+created = []
+real = _posixsubprocess.fork_exec
+def counting(*args, **kwargs):
+    created.append(args[0][0] if args and args[0] else None)
+    return real(*args, **kwargs)
+_posixsubprocess.fork_exec = counting
+from rag.utils.pdf_render_isolated import render_pdf_pages_isolated
+pages, attempted, failures = render_pdf_pages_isolated(buffer.getvalue(), from_page=0, to_page=2, dpi=50)
+assert attempted == 2 and not failures, (attempted, failures)
+assert [p[0] for p in pages] == [1, 2] and all(p[1][:8] == b"\\x89PNG\\r\\n\\x1a\\n" for p in pages)
+assert any(str(program).endswith("python") or "python" in str(program) for program in created), created
+with concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
+    for limit in (resource.RLIMIT_CPU, resource.RLIMIT_FSIZE, resource.RLIMIT_CORE):
+        assert pool.submit(resource.getrlimit, limit).result() == resource.getrlimit(limit), limit
+assert resource.getrlimit(resource.RLIMIT_CORE) == (0, 0)
+"""
+        process = lab(script, vision_request())
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+    def test_splade_loads_under_the_audit_hook(self):
+        script = """
+ci.install_adapters(req, Gateway())
+ci.install_vision_adapters(req, executor, TenantLLMService)
+import os
+assert os.environ["HF_HOME"] == "/lab-hf" and os.environ["HF_HUB_OFFLINE"] == "1"
+model = executor.get_vision_sparse_model("sentence_transformers", ci.SPLADE_MODEL)
+vectors, _ = model.encode(["a page about thermodynamics"])
+assert vectors and len(vectors[0].indices) > 0
+"""
+        process = lab(script, vision_request(), timeout=900)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -360,10 +360,10 @@ def run_index_mode(blob):
     from canonical_bootstrap import allow_endpoint, executed, isolate
     from canonical_index import endpoints, index, read_index_request, serialize_index_result
     isolate("index")
-    request = read_index_request(blob)
+    request, binary = read_index_request(blob)
     for host, port in endpoints(request):
         allow_endpoint(host, port)
-    outcome = asyncio.run(index(request, progress))
+    outcome = asyncio.run(index(request, binary))
     return serialize_index_result(request, outcome, executed())
 
 
@@ -387,7 +387,9 @@ def main():
         # Input is read before the mode's isolation is chosen: bounded by size
         # and by its own deadline; isolate() then installs the mode's limits.
         arm_input_deadline()
-        blob = sys.stdin.buffer.read(MAX_INPUT + 1)
+        # Each mode enforces its own cap; the read must reach the largest one.
+        from canonical_index import INDEX_MAX_INPUT
+        blob = sys.stdin.buffer.read(max(MAX_INPUT, INDEX_MAX_INPUT) + 1)
         schema = request_schema(blob)
         if schema == "fork-index.v1":
             result = run_index_mode(blob)

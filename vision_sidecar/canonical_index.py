@@ -7,6 +7,7 @@ request goes through the Go gateway, which validates and executes it; the
 text-lexical migration state and the task checkpoint reach Go the same way.
 Nothing here writes a datastore directly.
 """
+import contextlib
 import copy
 import json
 import math
@@ -16,20 +17,110 @@ import threading
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from canonical import (BoundaryError, MAX_CHUNKS, MAX_INPUT, MAX_OUTPUT, SideEffectDenied, _constant, _pairs,
-                       fields, finite_tree, identifier)
+from canonical import (BoundaryError, MAX_CHUNKS, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, MAX_SOURCE,
+                       SideEffectDenied, _constant, _pairs, fields, finite_tree, identifier, read_source)
 
 SCHEMA = "fork-index.v1"
 PROFILE = "fork-python-v1"
 MODEL_KEY_FILE = "/run/secrets/model-api-key"
+# Index mode carries the source PDF (base64) for ranges with vision, plus the
+# canonical result the chunks field can hold (MAX_OUTPUT) and the JSON envelope.
+# Paired with the Go request cap; pinned at 254,454,444.
+INDEX_MAX_INPUT = (MAX_SOURCE + 2) // 3 * 4 + MAX_OUTPUT + 8 * 1024 * 1024
+VISION_FIELDS = ("source", "object_keys", "vision_model_config")
 REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "chunks", "collection",
-                  "model_config", "embedding_batch_size", "doc_bulk_size", "gateway_url")
+                  "model_config", "embedding_batch_size", "doc_bulk_size", "gateway_url") + VISION_FIELDS
 MODEL_FIELDS = {"llm_factory", "llm_name", "model_type", "api_base", "max_tokens"}
 MODEL_OPTIONAL = {"profile", "runtime_model_name", "is_tools"}
+# The vision model's credential-free config: exactly these fields, and ref is the
+# vision_retrieval_id Go resolved. No id (legacy usage accounting), no key.
+VISION_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens", "profile",
+                       "runtime_model_name"}
+VISION_MODEL_TYPE = "vision_retrieval"
+VISION_MODEL_REFUSED = (("api_key", "vision_model_credential"), ("api_key_payload", "api_key_payload"),
+                        ("id", "vision_legacy_model"))
+# The only learned-sparse model whose weights the lab provisions.
+SPLADE_MODEL = "naver/splade-v3-distilbert"
+OBJECT_KEY = re.compile(r"[A-Za-z0-9_.:-]{1,255}")
+
+
+def _model_endpoint(config):
+    model = urlsplit(config["api_base"])
+    if model.scheme != "http" or not model.hostname or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", model.hostname):
+        raise BoundaryError("model_endpoint")
+    return model.hostname, model.port or 80
+
+
+def _read_vision_inputs(request):
+    """Validate the vision fields (all present or all null) and return the
+    decoded source, or None for a range without vision."""
+    present = [request[key] is not None for key in VISION_FIELDS]
+    if not any(present):
+        return None
+    if not all(present):
+        raise BoundaryError("vision_fields")
+    scope, task = request["scope"], request["task"]
+    vision = request["vision_model_config"]
+    if not isinstance(vision, dict):
+        raise BoundaryError("vision_model_config")
+    for named, code in VISION_MODEL_REFUSED:
+        if named in vision:
+            raise BoundaryError(code)
+    if set(vision) != VISION_MODEL_FIELDS:
+        raise BoundaryError("vision_model_config")
+    if vision["model_type"] != VISION_MODEL_TYPE:
+        raise BoundaryError("vision_model_type")
+    ref = vision["ref"]
+    if not isinstance(ref, str) or not ref or len(ref) > 512:
+        raise BoundaryError("vision_model_config")
+    if ref.count("@") < 2:
+        raise BoundaryError("vision_legacy_model")
+    for key in ("llm_factory", "llm_name", "api_base"):
+        if not isinstance(vision[key], str) or not vision[key]:
+            raise BoundaryError("vision_model_config")
+    for key in ("profile", "runtime_model_name"):
+        if vision[key] is not None and (not isinstance(vision[key], str) or len(vision[key]) > 512):
+            raise BoundaryError("vision_model_config")
+    if type(vision["max_tokens"]) is not int or vision["max_tokens"] < 0:
+        raise BoundaryError("vision_model_config")
+    _model_endpoint(vision)
+    keys = request["object_keys"]
+    if not isinstance(keys, list) or len(keys) > MAX_OBJECTS:
+        raise BoundaryError("object_keys")
+    seen = set()
+    for pair in keys:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise BoundaryError("object_keys")
+        identifier(pair[0])
+        identifier(pair[1])
+        if pair[0] != scope["kb_id"] or tuple(pair) in seen:
+            raise BoundaryError("object_keys")
+        seen.add(tuple(pair))
+    binary = read_source(request["source"])
+    name = request["source"]["name"]
+    if task.get("name") != name or type(task.get("size")) is not int or task["size"] != len(binary):
+        raise BoundaryError("task_source")
+    if task.get("type") != "pdf" or not name.lower().endswith(".pdf"):
+        raise BoundaryError("unsupported_type")
+    for key in ("parser_config", "kb_parser_config"):
+        if not isinstance(task.get(key), dict):
+            raise BoundaryError("task_config")
+    for key in ("from_page", "to_page"):
+        if type(task.get(key)) is not int or task[key] < 0 or task[key] > 100000:
+            raise BoundaryError("task_pages")
+    if task["to_page"] <= task["from_page"]:
+        raise BoundaryError("task_pages")
+    if not isinstance(task.get("language"), str) or not task["language"] or len(task["language"]) > 64:
+        raise BoundaryError("task_language")
+    # The decoded bytes replace the base64 text; only one copy stays resident.
+    request["source"] = None
+    return binary
 
 
 def read_index_request(blob):
-    if len(blob) > MAX_INPUT:
+    """Returns (request, binary); binary is the source PDF of a range with
+    vision, else None."""
+    if len(blob) > INDEX_MAX_INPUT:
         raise BoundaryError("input_limit")
     try:
         request = json.loads(blob.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_constant)
@@ -67,7 +158,7 @@ def read_index_request(blob):
     gateway = urlsplit(request["gateway_url"])
     if gateway.scheme != "http" or not gateway.hostname or gateway.path not in ("", "/"):
         raise BoundaryError("gateway_url")
-    return request
+    return request, _read_vision_inputs(request)
 
 
 class Gateway:
@@ -104,6 +195,20 @@ class Gateway:
     def delete_object(self, bucket, key):
         self._call("POST", "/objects/delete", {"bucket": bucket, "key": key})
 
+    def get_object(self, bucket, key):
+        """Raw bytes of one of the range's canonical objects (read-only route)."""
+        response = self.client.get(self.base + "/objects/get", params={"bucket": bucket, "key": key})
+        if response.status_code != 200 or len(response.content) > MAX_OBJECT_BYTES:
+            raise SideEffectDenied("gateway_refused")
+        return response.content
+
+    def put_object(self, bucket, key, data):
+        """Store one vision image; the gateway admits only this attempt's unit ids."""
+        response = self.client.post(self.base + "/objects/put", params={"bucket": bucket, "key": key},
+                                    content=data, headers={"Content-Type": "image/jpeg"})
+        if response.status_code // 100 != 2:
+            raise SideEffectDenied("gateway_refused")
+
 
 class EmbeddingEvents:
     """Records each encode call (batch size, outcome) without changing it."""
@@ -125,6 +230,157 @@ class EmbeddingEvents:
             return result
 
         model.encode = encode
+
+
+class Storage:
+    """The fork's STORAGE_IMPL inside index mode: delete (the fork's rollback),
+    and for a range with vision get (only the range's canonical objects) and
+    put (vision images). A refusal is a BaseException so the fork's
+    best-effort handlers cannot turn it into a silently dropped unit."""
+
+    def __init__(self, gateway, request):
+        self.gateway = gateway
+        self.scope = request["scope"]
+        self.vision = request["vision_model_config"] is not None
+        self.allowed = {tuple(pair) for pair in request["object_keys"] or ()}
+
+    def delete(self, bucket, key, *args, **kwargs):
+        self.gateway.delete_object(bucket, key)
+
+    def get(self, bucket, fnm, *args, **kwargs):
+        if (bucket, fnm) not in self.allowed:
+            raise SideEffectDenied("object_read")
+        return self.gateway.get_object(bucket, fnm)
+
+    def put(self, *, bucket, fnm, binary, tenant_id=None):
+        if not self.vision:
+            raise SideEffectDenied("object_write")
+        if bucket != self.scope["kb_id"] or tenant_id != self.scope["tenant_id"]:
+            raise SideEffectDenied("object_scope")
+        if not isinstance(fnm, str) or not OBJECT_KEY.fullmatch(fnm):
+            raise SideEffectDenied("object_key")
+        if not isinstance(binary, (bytes, bytearray)):
+            raise SideEffectDenied("object_bytes")
+        if len(binary) > MAX_OBJECT_BYTES:
+            raise SideEffectDenied("object_limit")
+        self.gateway.put_object(bucket, fnm, bytes(binary))
+        # The real store returns its write result; image2id fails closed on None.
+        return True
+
+
+class ProgressRecorder:
+    """The index-mode progress callback. A negative progress is recorded, never
+    raised: the fork's own error handling then runs and the original error
+    reaches the caller. If the step ends without an exception, the recorded
+    failure still fails the range (check)."""
+
+    def __init__(self):
+        self.failed = False
+        self._lock = threading.Lock()
+
+    def progress(self, task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
+        if prog is not None and prog < 0:
+            with self._lock:
+                self.failed = True
+
+    def check(self):
+        if self.failed:
+            raise SideEffectDenied("parser_failure")
+
+
+def vision_decision(request, executor, vision_rag):
+    """Whether the range runs the vision step, decided by the fork's own
+    functions (task_handler.py:1027-1033), and the refusals that must come before
+    any work. Returns the effective vision parser config, or None."""
+    task = request["task"]
+    config = executor._effective_vision_parser_config(task)
+    required = bool(vision_rag.is_vision_enabled(config)) and bool(executor._supports_vision_sidecar_indexing(task))
+    vision = request["vision_model_config"]
+    if required != (vision is not None):
+        raise BoundaryError("vision_inputs")
+    if not required:
+        return None
+    ref = config.get("vision_retrieval_id")
+    if not ref:
+        raise BoundaryError("vision_legacy_model" if config.get("tenant_vision_retrieval_id") else "vision_model_ref")
+    if not isinstance(ref, str) or ref.count("@") < 2:
+        raise BoundaryError("vision_legacy_model")
+    if ref != vision["ref"]:
+        raise BoundaryError("vision_model_ref")
+    mode = vision_rag.vision_sparse_mode(config)
+    sparse_model = vision_rag.vision_sparse_model_id(config)
+    if mode != "off" and not (mode == "sentence_transformers" and sparse_model == SPLADE_MODEL):
+        raise BoundaryError("vision_sparse_refused")
+    return config
+
+
+def vision_model_lookup(request):
+    """The vision model lookups the fork makes, answered from the request."""
+    scope = request["scope"]
+    vision = request["vision_model_config"]
+    config = {key: value for key, value in vision.items() if key != "ref"}
+
+    def by_name(tenant_id, model_type, model_name):
+        if tenant_id != scope["tenant_id"]:
+            raise SideEffectDenied("tenant_scope")
+        if getattr(model_type, "value", model_type) != VISION_MODEL_TYPE:
+            raise SideEffectDenied("vision_model_type")
+        if model_name != vision["ref"]:
+            raise SideEffectDenied("vision_model_ref")
+        # model_instance reads api_key; no id, so no usage accounting.
+        return dict(config, api_key=model_key(), model_type=VISION_MODEL_TYPE)
+
+    def by_id(*args, **kwargs):
+        raise SideEffectDenied("vision_legacy_model")
+
+    return by_name, by_id
+
+
+def sparse_lookup(original):
+    """get_vision_sparse_model, narrowed to the one provisioned SPLADE model."""
+    def get(mode, model_name=None):
+        mode = (mode or "off").strip().lower()
+        if mode == "off":
+            return None
+        if mode == "sentence_transformers" and model_name == SPLADE_MODEL:
+            return original(mode, model_name)
+        raise SideEffectDenied("vision_sparse_refused")
+    return get
+
+
+async def keep_partial_index(*args, **kwargs):
+    """Go owns cleanup (the gateway journal and the runner's purge); the fork's
+    own re-raises the original error afterwards."""
+    return None
+
+
+def deny_usage_accounting(*args, **kwargs):
+    raise SideEffectDenied("vision_usage_accounting")
+
+
+def install_vision_adapters(request, executor, tenant_llm_service):
+    """The vision step's side effects, replaced by name; never an algorithm."""
+    by_name, by_id = vision_model_lookup(request)
+    executor.get_vision_model_config_by_name = by_name
+    executor.get_model_config_by_id = by_id
+    executor.get_vision_sparse_model = sparse_lookup(executor.get_vision_sparse_model)
+    executor.cleanup_partial_document_index = keep_partial_index
+    tenant_llm_service.increase_usage_by_id = staticmethod(deny_usage_accounting)
+
+
+@contextlib.contextmanager
+def vision_engine(settings):
+    """DOC_ENGINE_QDRANT is the vision step's only engine switch
+    (task_executor.py resolve_vision_runtime); it is true only around that step,
+    so the text path never sees the flip, and the text sparse config stays off."""
+    if (settings.QDRANT or {}).get("sparse_model"):
+        raise BoundaryError("qdrant_sparse_config")
+    previous = settings.DOC_ENGINE_QDRANT
+    settings.DOC_ENGINE_QDRANT = True
+    try:
+        yield
+    finally:
+        settings.DOC_ENGINE_QDRANT = previous
 
 
 def install_adapters(request, gateway):
@@ -165,11 +421,7 @@ def install_adapters(request, gateway):
     TenantLLMService.model_instance = classmethod(TenantLLMService.__dict__["model_instance"].__func__.__wrapped__)
     TenantLangfuseService.filter_by_tenant = staticmethod(lambda **kwargs: None)
 
-    class Storage:
-        def delete(self, bucket, key, *args, **kwargs):
-            gateway.delete_object(bucket, key)
-
-    settings.STORAGE_IMPL = Storage()
+    settings.STORAGE_IMPL = Storage(gateway, request)
     settings.EMBEDDING_BATCH_SIZE = request["embedding_batch_size"]
     settings.DOC_BULK_SIZE = request["doc_bulk_size"]
 
@@ -204,41 +456,67 @@ def model_key():
         raise BoundaryError("model_key") from error
 
 
-async def index(request, progress):
-    """Embed, create the collection and insert, in the fork worker's order."""
+async def index(request, binary=None):
+    """Embed, create the collection and insert, in the fork worker's order; then,
+    for a range with vision, the fork's vision step (task_handler.py:1023-1054)."""
     from canonical_bootstrap import build_recording_context, load_index_modules
     modules = load_index_modules()
+    executor = modules["executor"]
+    from common import settings
+    from rag.utils import vision_rag
+    # Refusals that need the fork's own config resolution come before any work.
+    vision = vision_decision(request, executor, vision_rag)
     gateway = Gateway(request["gateway_url"])
     install_adapters(request, gateway)
-    from common import settings
     task_context = modules["task_context"]
+    recorder = ProgressRecorder()
     with build_recording_context():
         recording = modules["recording_context"].get_recording_context()
-        executor = modules["executor"]
         ctx = task_context.TaskContext(
             task=request["task"],
             limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,
                                                chunk=executor.chunk_limiter, embed=executor.embed_limiter,
                                                kg=executor.kg_limiter),
-            callbacks=task_context.TaskCallbacks(progress=progress, has_canceled=executor.has_canceled),
+            callbacks=task_context.TaskCallbacks(progress=recorder.progress, has_canceled=executor.has_canceled),
             recording_context=recording)
         chunks = copy.deepcopy(request["chunks"])
         if not chunks:
             # The fork skips embedding and insertion when no chunk was built.
             return {"token_count": 0, "vector_size": 0, "chunk_count": 0, "embedding_events": []}
-        model_config = dict(request["model_config"], api_key=model_key(), model_type="embedding")
-        model = modules["llm_service"].LLMBundle(request["task"]["tenant_id"], model_config,
-                                                 lang=request["task"].get("language", "English"))
-        events = EmbeddingEvents(model)
-        token_count, vector_size = await modules["embedding_service"].EmbeddingService(ctx).embed_chunks(
-            chunks, model, ctx.parser_config)
-        settings.docStoreConn = qdrant_connection(request["gateway_url"])
-        settings.docStoreConn.create_idx(request["collection"], request["scope"]["kb_id"], vector_size,
-                                         request["task"].get("parser_id"))
-        inserted = await modules["chunk_service"].ChunkService(ctx).insert_chunks(
-            request["task"]["id"], request["scope"]["tenant_id"], request["scope"]["kb_id"], chunks)
-        if not inserted:
-            raise BoundaryError("insert_failed")
+        try:
+            model_config = dict(request["model_config"], api_key=model_key(), model_type="embedding")
+            model = modules["llm_service"].LLMBundle(request["task"]["tenant_id"], model_config,
+                                                     lang=request["task"].get("language", "English"))
+            events = EmbeddingEvents(model)
+            token_count, vector_size = await modules["embedding_service"].EmbeddingService(ctx).embed_chunks(
+                chunks, model, ctx.parser_config)
+            settings.docStoreConn = qdrant_connection(request["gateway_url"])
+            settings.docStoreConn.create_idx(request["collection"], request["scope"]["kb_id"], vector_size,
+                                             request["task"].get("parser_id"))
+            inserted = await modules["chunk_service"].ChunkService(ctx).insert_chunks(
+                request["task"]["id"], request["scope"]["tenant_id"], request["scope"]["kb_id"], chunks)
+            recorder.check()
+            if not inserted:
+                raise BoundaryError("insert_failed")
+        except Exception as error:
+            # A negative progress ends the range as a parser failure, whatever
+            # the fork raised after reporting it (the text path's code).
+            if recorder.failed:
+                raise SideEffectDenied("parser_failure") from error
+            raise
+        if vision is not None:
+            from api.db.services.tenant_llm_service import TenantLLMService
+            install_vision_adapters(request, executor, TenantLLMService)
+            with vision_engine(settings):
+                try:
+                    # The same chunks object the text insert mutated, and the same task dict.
+                    await executor.run_vision_sidecar(
+                        ctx.raw_task, binary, chunks, ctx.progress_cb, task_tenant_id=ctx.tenant_id,
+                        task_dataset_id=ctx.kb_id, task_doc_id=ctx.doc_id, inserted_text_chunks=True)
+                except Exception as error:
+                    ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
+                    raise
+            recorder.check()
         return {"token_count": token_count, "vector_size": vector_size,
                 "chunk_count": len({c["id"] for c in chunks}), "embedding_events": events.events}
 
@@ -261,13 +539,17 @@ def serialize_index_result(request, outcome, executed):
 
 
 def endpoints(request):
-    """The two trusted host:port pairs index mode may reach."""
+    """The trusted host:port pairs index mode may reach: the gateway, the
+    embedding model, and the vision model when it is a different endpoint."""
     gateway = urlsplit(request["gateway_url"])
-    model = urlsplit(request["model_config"]["api_base"])
-    if model.scheme != "http" or not model.hostname or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", model.hostname):
-        raise BoundaryError("model_endpoint")
-    return [(gateway.hostname, gateway.port or 80), (model.hostname, model.port or 80)]
+    pairs = [(gateway.hostname, gateway.port or 80), _model_endpoint(request["model_config"])]
+    if request["vision_model_config"] is not None:
+        pair = _model_endpoint(request["vision_model_config"])
+        if pair not in pairs:
+            pairs.append(pair)
+    return pairs
 
 
-__all__ = ["SCHEMA", "read_index_request", "index", "serialize_index_result", "endpoints", "install_adapters",
-           "qdrant_connection", "EmbeddingEvents", "Gateway", "sys"]
+__all__ = ["SCHEMA", "INDEX_MAX_INPUT", "read_index_request", "index", "serialize_index_result", "endpoints",
+           "install_adapters", "install_vision_adapters", "vision_decision", "vision_engine", "qdrant_connection",
+           "EmbeddingEvents", "Gateway", "Storage", "ProgressRecorder", "sys"]

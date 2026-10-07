@@ -15,7 +15,7 @@ def request():
     return dict(schema=ci.SCHEMA, request_id="idx-1", profile=ci.PROFILE,
                 scope=dict(tenant_id="tenant", kb_id="kb", doc_id="doc", generation="1"),
                 task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", parser_id="naive"),
-                chunks=[chunk], collection="ragflow_tenant",
+                chunks=[chunk], collection="ragflow_tenant", source=None, object_keys=None, vision_model_config=None,
                 model_config=dict(llm_factory="HuggingFace", llm_name="jinaai/jina-embeddings-v4",
                                   model_type="embedding", api_base="http://model-egress:18080", max_tokens=4096),
                 embedding_batch_size=16, doc_bulk_size=4, gateway_url="http://forkindex:18090")
@@ -27,7 +27,8 @@ def encode(value):
 
 class IndexBoundaryTests(unittest.TestCase):
     def test_valid_request(self):
-        parsed = ci.read_index_request(encode(request()))
+        parsed, binary = ci.read_index_request(encode(request()))
+        self.assertIsNone(binary)
         self.assertEqual(parsed["collection"], "ragflow_tenant")
         self.assertEqual(ci.endpoints(parsed), [("forkindex", 18090), ("model-egress", 18080)])
 
@@ -54,7 +55,7 @@ class IndexBoundaryTests(unittest.TestCase):
         req = request()
         req["model_config"]["api_base"] = "file:///etc/passwd"
         with self.assertRaisesRegex(c.BoundaryError, "model_endpoint"):
-            ci.endpoints(ci.read_index_request(encode(req)))
+            ci.endpoints(ci.read_index_request(encode(req))[0])
 
     def test_embedding_events_record_without_changing_results(self):
         class Model:
