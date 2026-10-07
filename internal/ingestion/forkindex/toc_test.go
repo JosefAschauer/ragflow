@@ -2,6 +2,7 @@ package forkindex
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -917,5 +918,60 @@ func TestRefusedVisionBodyRecordsNoRegionStamp(t *testing.T) {
 	toc := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("native") })
 	if code := h.upsertText(t, toc); code != 200 {
 		t.Fatalf("a stamp compared with a region unit of a refused body: %v", h.gateway.Refusal())
+	}
+}
+
+// TestSettingsRefusedVisionBodyRecordsNoRegionStamp pins review_slice_tb R2-2:
+// a vision upsert refused or failed by the settings check (403 or 502) is not
+// forwarded, so its region stamps must not be kept as evidence.
+func TestSettingsRefusedVisionBodyRecordsNoRegionStamp(t *testing.T) {
+	for name, failure := range map[string]error{
+		"refused (403)": Verdict(errors.New("settings differ")),
+		"backend (502)": errors.New("db down"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, region1, _ := unitHashes("doc1")
+			attempt := visionAttempt("none")
+			attempt.Chunks = []Chunk{{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1}}
+			attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
+			h := newVisionHarness(t, attempt)
+			if code := h.upsertText(t, textPoint("c1", nil)); code != 200 {
+				t.Fatalf("row = %d %v", code, h.gateway.Refusal())
+			}
+			region := visionPoint(region1, func(p map[string]any) {
+				payloadOf(p)[provenanceKey] = provenance("ocr")
+				payloadOf(p)["position_int"] = []any{[]any{3, 10, 20, 70, 80}}
+			})
+			h.settErr = failure
+			if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, region)); code/100 == 2 {
+				t.Fatal("a vision body was admitted although the settings check failed")
+			}
+			h.settErr = nil
+			toc := tocPointFor(t, textPoint("c1", nil), tocContent("c1"), func(p map[string]any) { payloadOf(p)[provenanceKey] = provenance("native") })
+			if code := h.upsertText(t, toc); code != 200 {
+				t.Fatalf("a stamp compared with a region unit the settings check stopped: %v", h.gateway.Refusal())
+			}
+		})
+	}
+}
+
+// TestCommitRefusesADifferentPointUnderTheAdmittedTOCID pins review_slice_tb
+// R2-1: two bodies checked before either commits carry the same TOC id but
+// different points; the second commit must be refused.
+func TestCommitRefusesADifferentPointUnderTheAdmittedTOCID(t *testing.T) {
+	attempt := visionAttempt("none")
+	attempt.Chat = &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}
+	h := newVisionHarness(t, attempt)
+	first := &tocEvidence{admittedID: "toc-1", admitted: map[string]any{"id": "toc-1", "v": "a"}}
+	second := &tocEvidence{admittedID: "toc-1", admitted: map[string]any{"id": "toc-1", "v": "b"}}
+	same := &tocEvidence{admittedID: "toc-1", admitted: map[string]any{"id": "toc-1", "v": "a"}}
+	if err := h.gateway.commitTOC(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.gateway.commitTOC(second); err == nil || !strings.Contains(err.Error(), "differs from the TOC point already admitted") {
+		t.Fatalf("a different point under the admitted TOC id: err = %v", err)
+	}
+	if err := h.gateway.commitTOC(same); err != nil {
+		t.Fatalf("an identical re-commit must be admitted: %v", err)
 	}
 }

@@ -437,6 +437,11 @@ type route struct {
 	// visionSettings marks the vision requests that need the create-time
 	// settings record-or-check right before they are forwarded.
 	visionSettings bool
+	// settingsBeforeBody runs the settings check before the body check. It is set
+	// for upserts, whose check only compares (the collection exists), so a
+	// refused or failed settings check leaves no evidence of the body behind;
+	// a create keeps the body check first, so a refused create records nothing.
+	settingsBeforeBody bool
 }
 
 // routes is the admitted Qdrant REST surface of the fork's create_idx and
@@ -453,7 +458,7 @@ var routes = []route{
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/index$`), mutation: true, check: checkPayloadIndex},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), mutation: true, check: checkVectorName},
 	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/points$`), mutation: true, check: (*Gateway).checkUpsert,
-		visionCheck: (*Gateway).checkVisionUpsert, visionSettings: true},
+		visionCheck: (*Gateway).checkVisionUpsert, visionSettings: true, settingsBeforeBody: true},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/count$`)},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/scroll$`)},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/delete$`), mutation: true,
@@ -606,25 +611,36 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			g.refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
 			return
 		}
+		settings := func() bool {
+			if !vision || !matched.visionSettings {
+				return true
+			}
+			err := g.checkVisionSettings(r.Context())
+			if err == nil {
+				return true
+			}
+			var backend *backendError
+			if errors.As(err, &backend) {
+				// A backend failure says nothing about the request: not a refusal,
+				// but its text is kept (flattened, capped) for the caller.
+				g.recordBackend(err.Error())
+				g.refuse(w, http.StatusBadGateway, err.Error())
+				return false
+			}
+			g.refuseErr(w, http.StatusForbidden, err)
+			return false
+		}
+		if matched.settingsBeforeBody && !settings() {
+			return
+		}
 		if check != nil {
 			if err := check(g, parsed, groups); err != nil {
 				g.refuseErr(w, http.StatusForbidden, err)
 				return
 			}
 		}
-		if vision && matched.visionSettings {
-			if err := g.checkVisionSettings(r.Context()); err != nil {
-				var backend *backendError
-				if errors.As(err, &backend) {
-					// A backend failure says nothing about the request: not a refusal,
-					// but its text is kept (flattened, capped) for the caller.
-					g.recordBackend(err.Error())
-					g.refuse(w, http.StatusBadGateway, err.Error())
-					return
-				}
-				g.refuseErr(w, http.StatusForbidden, err)
-				return
-			}
+		if !matched.settingsBeforeBody && !settings() {
+			return
 		}
 		// Journal intended writes before forwarding: a transport failure after
 		// Qdrant committed must still be compensated.

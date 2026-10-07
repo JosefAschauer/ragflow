@@ -85,8 +85,15 @@ func (g *Gateway) commitTOC(ev *tocEvidence) error {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if ev.admittedID != "" && g.toc.admittedID != "" && g.toc.admittedID != ev.admittedID {
-		return errors.New("TOC point: a second TOC chunk in one attempt")
+	if ev.admittedID != "" && g.toc.admittedID != "" {
+		if g.toc.admittedID != ev.admittedID {
+			return errors.New("TOC point: a second TOC chunk in one attempt")
+		}
+		// Checked against the stored point outside this lock: a concurrent body may
+		// have committed a different point under the same id since.
+		if !reflect.DeepEqual(g.toc.admitted, ev.admitted) {
+			return errors.New("TOC point: differs from the TOC point already admitted")
+		}
 	}
 	if g.toc.canonical == nil {
 		g.toc.canonical = map[[sha256.Size]byte]struct{}{}

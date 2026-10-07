@@ -988,7 +988,7 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   fork's in-memory row only and never on a stored text point, so the digest excludes it on both sides)
   plus all its vectors (exact float bytes, sparse indices and values). The gateway bounds the TOC point to
   the attempt's own canonical rows; it does not repeat the fork's sort, and the fork's choice of the
-  sorted-last row is proven by the oracle replay (acceptance, `fork_toc_upserts.json`), not by the gateway.
+  sorted-last row is proven by Gate T acceptance 2 (the stub oracle replay compares the TOC point exactly) and the sidecar test `test_canonical_index_toc.py` on the vendored `_build_toc`, not by the gateway and not by `fork_toc_upserts.json` (a capture of the lab's own vendored client).
   It admits exactly one distinct TOC id: `id == xxh64((content + doc_id).encode("utf-8",
   "surrogatepass"))` (JSON strings keep lone surrogates as WTF-8, so the port is pinned against ids
   the fork computed, a lone-surrogate title included), `toc_kwd == "toc"`, `available_int == 0`,

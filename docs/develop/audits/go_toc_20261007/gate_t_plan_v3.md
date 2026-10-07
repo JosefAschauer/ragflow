@@ -115,7 +115,7 @@ success; chat model stub by default, cloud only by explicit setting; F-T-1 toggl
 3. Failure modes with the stub: one batch failing (TOC without that batch, success), all batches
    failing (no TOC, success), level call failing (task fails, Go cleans up).
 4. Gateway refusals (forged id, second TOC point, `available_int` 1, foreign ids, a field differing
-   from the last row) pinned and named in the task log.
+   from every admitted canonical row) pinned and named in the task log.
 5. Lifecycle live with the stub: rerun, delete, toggle 0 → 0 → 1.
 6. Non-use of the cloud: forwarder not running, setting `stub`, transcripts complete.
 7. Review: gpt-6.1-sol on this plan, then on the diff.
@@ -167,7 +167,7 @@ recording; a rerun test proves the second run reuses the cached answers (no stub
 - Retried upserts (28): one distinct TOC id per attempt; byte-identical re-upserts of it admitted.
 - Provenance (20): `source_region_provenance` on the TOC point, when present, must have the fork's
   shape and equal the source row's vision-step value; compared in the oracle when both sides carry it.
-- Gateway state (29): keep only the precomputed TOC source row (payload + vectors), not every point.
+- Gateway state (29): superseded by the T-b review fixes: the gateway keeps one digest per admitted canonical row and admits a TOC point equal to any of them; acceptance 4 reads "a field differing from every admitted canonical row".
 - Cloud path (21, 22): `_model_endpoint` accepts https with port 443 default; the audit hook admits
   `/run/secrets/chat-model-api-key`; both pinned, still unused.
 - Stub oracle (25): key = sha256 of the canonicalised actual request body; transcripts must show

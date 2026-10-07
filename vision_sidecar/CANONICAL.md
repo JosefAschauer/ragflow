@@ -123,6 +123,8 @@ unchanged.
   (`install_chat_resolver`, applied by `index()` for a request with a chat model, in
   `task_handler`'s namespace); every other lookup denies.
 - **TOC step** (a request with a `chat_model_config`; `task_handler.py:1002-1004` and
+  — Go admits a TOC point that copies any admitted canonical row; only the oracle replay
+  (Gate T acceptance 2) proves it is the fork's sorted-last row —
   `1061-1066`). `index()` loads `task_handler` and `post_processor` with the other fork modules
   and, after embedding, starts the fork's own `TaskHandler._build_toc(ctx, chunks, progress_cb)`
   in a thread on the same `chunks` list the text insert mutates (the fork's predicate

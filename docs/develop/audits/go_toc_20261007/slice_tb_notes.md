@@ -189,7 +189,7 @@ Each finding was checked against the code first (all VERIFIED as the review stat
   Also removed (my call, no consumer left): the `sorts` section of `testdata/toc_cases.json` and its generator
   (`SORTS`, `sort_cases`); the file now holds the 20 id cases only, regenerated in the lab image (the `ids` content is
   identical to the old file). The gateway bounds the TOC point to the attempt's own canonical rows; the fork's choice of the
-  sorted-last row is proven by the oracle replay (acceptance, `fork_toc_upserts.json`), stated in L28. The provenance stamp is
+  sorted-last row is proven by Gate T acceptance 2 (the stub oracle replay compares the TOC point exactly) and the sidecar test `test_canonical_index_toc.py` on the vendored `_build_toc`, not by the gateway and not by `fork_toc_upserts.json` (a capture of the lab's own vendored client) (review_slice_tb R2-3), stated in L28. The provenance stamp is
   on the in-memory row only, never on a stored text point, so the digest excludes it on both sides.
   Tests: removed `TestTOCSourceRowFollowsTheForksSort`, `TestChunkFromRowTOCSortKey`,
   `TestTOCPointIsRefusedWhereTheForksSortFails`, `TestTOCPointMatchesAnyAdmittedCopyOfTheSourceID`,
@@ -252,3 +252,16 @@ Applied one at a time to `internal/ingestion/forkindex` and the builder run; eac
 | purgeDB isolation | fix reverted (observed before the fix) | `-count=2` on `forkrun -run Purge`: UNIQUE constraint failed on 5 tests; fixed: ok |
 | event-based order test (Python) | TOC thread created after the insert instead of before | killed after the 30 s bound: `toc_started_during_insert` False |
 | full chat-call list (Python) | the delayed batch answers `[]`, so no levels call is made | killed: `['batch'] != ['batch', 'levels']` (the old `[:1]` assertion would have passed) |
+
+## Review round 2 fixes (main session; review_slice_tb.md "Round 2 (fixes)")
+- R2-1: `commitTOC` refuses a different point under the already admitted TOC id (the check ran
+  outside the lock; a concurrent body could overwrite the stored point). Pin
+  `TestCommitRefusesADifferentPointUnderTheAdmittedTOCID`; removing the equality check fails it.
+- R2-2: vision upserts run the settings check before the body check (`settingsBeforeBody`; the
+  upsert's settings check only compares, the collection exists), so a 403 or 502 settings result
+  leaves no region stamp; creates keep the body check first, so a refused create records no
+  settings. Pin `TestSettingsRefusedVisionBodyRecordsNoRegionStamp` (403 and 502); turning the flag
+  off fails both.
+- R2-3: L28, these notes, the plan and CANONICAL.md name Gate T acceptance 2 and the sidecar test
+  as the proof of the sorted-last choice; acceptance 4 reads "differs from every admitted canonical
+  row".
