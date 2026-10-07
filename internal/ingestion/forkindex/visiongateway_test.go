@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 )
 
 const (
@@ -362,7 +363,7 @@ func TestVisionSettingsGateCreateAndUpsert(t *testing.T) {
 	})
 	t.Run("error refuses and nothing is forwarded or journalled", func(t *testing.T) {
 		h := newVisionHarness(t, visionAttempt("none"))
-		h.settErr = errors.New("settings differ")
+		h.settErr = Verdict(errors.New("settings differ"))
 		h.putImage(t, page1)
 		if code, body := h.request(t, http.MethodPut, "/qdrant/collections/"+visionTestCollection, create); code/100 == 2 || !strings.Contains(body, "settings differ") {
 			t.Fatalf("create = %d %s", code, body)
@@ -1012,7 +1013,7 @@ func TestGatewayKeepsItsFirstRefusal(t *testing.T) {
 	if h.gateway.Refusal() != nil {
 		t.Fatal("a fresh gateway reports a refusal")
 	}
-	h.settErr = sentinel
+	h.settErr = Verdict(sentinel)
 	h.putImage(t, page1)
 	h.request(t, http.MethodPut, "/qdrant/collections/"+visionTestCollection, create)
 	var refusal *Refusal
@@ -1026,12 +1027,27 @@ func TestGatewayKeepsItsFirstRefusal(t *testing.T) {
 		t.Fatalf("Refusal() changed to %v", again)
 	}
 
-	// A point whose id is not a unit of the range names the unit.
+	// A point stored under another unit's id names that trusted unit, never
+	// the payload's own (sidecar-supplied) id.
+	_, page2, _, _ := unitHashes("doc1")
 	u := newVisionHarness(t, visionAttempt("none"))
 	u.putImage(t, page1)
-	u.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, func(p map[string]any) { p["id"] = visionStorageID("someotherunit") })))
-	if err := u.gateway.Refusal(); err == nil || !strings.Contains(err.Error(), page1) {
-		t.Fatalf("Refusal() = %v; want it to name unit %s", err, page1)
+	u.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, func(p map[string]any) { p["id"] = visionStorageID(page2) })))
+	if err := u.gateway.Refusal(); err == nil || !strings.Contains(err.Error(), page2) || strings.Contains(err.Error(), page1) {
+		t.Fatalf("Refusal() = %v; want it to name the mapped unit %s and not the payload's %s", err, page2, page1)
+	}
+
+	// An unknown point id gets a fixed reason: nothing the sidecar supplied
+	// is echoed.
+	f := newVisionHarness(t, visionAttempt("none"))
+	f.putImage(t, page1)
+	hostile := "payload-" + strings.Repeat("x", 5000)
+	f.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, func(p map[string]any) {
+		p["id"] = visionStorageID("someotherunit")
+		p["payload"].(map[string]any)["id"] = hostile
+	})))
+	if err := f.gateway.Refusal(); err == nil || strings.Contains(err.Error(), "payload-") || strings.Contains(err.Error(), "someotherunit") {
+		t.Fatalf("Refusal() = %v; want a fixed reason that echoes no sidecar-supplied id", err)
 	}
 
 	// A cancelled attempt is not a refusal of the request.
@@ -1040,5 +1056,66 @@ func TestGatewayKeepsItsFirstRefusal(t *testing.T) {
 	c.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, nil)))
 	if err := c.gateway.Refusal(); err != nil {
 		t.Fatalf("a cancelled attempt recorded %v", err)
+	}
+}
+
+// TestGatewayServesSettingsBackendFailuresAsFailures pins D-1 review 1 and 2: a
+// backend failure inside the settings callback (a cancelled or timed out
+// request context, a database or Qdrant error) is not a refusal of the request.
+// It is served as 502, never recorded, and no context error chain leaves the
+// gateway.
+func TestGatewayServesSettingsBackendFailuresAsFailures(t *testing.T) {
+	raw, _ := os.ReadFile("testdata/vision_qdrant_bodies.json")
+	var recorded struct {
+		Cases map[string][]struct{ Body json.RawMessage }
+	}
+	_ = json.Unmarshal(raw, &recorded)
+	create := recorded.Cases["create_none_g0"][0].Body
+	page1, _, _, _ := unitHashes("doc1")
+	for name, failure := range map[string]error{
+		"canceled":          context.Canceled,
+		"deadline exceeded": fmt.Errorf("vision collection check: %w", context.DeadlineExceeded),
+		"plain":             errors.New("db down"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newVisionHarness(t, visionAttempt("none"))
+			h.settErr = failure
+			h.putImage(t, page1)
+			if code, _ := h.request(t, http.MethodPut, "/qdrant/collections/"+visionTestCollection, create); code != http.StatusBadGateway {
+				t.Fatalf("create = %d; want 502", code)
+			}
+			if code, _ := h.request(t, http.MethodPut, visionPoints, upsertBody(t, visionPoint(page1, nil))); code != http.StatusBadGateway {
+				t.Fatalf("upsert = %d; want 502", code)
+			}
+			if err := h.gateway.Refusal(); err != nil {
+				t.Fatalf("a backend failure was recorded as a refusal: %v", err)
+			}
+			if len(h.qdrant.requests) != 0 || len(h.gateway.VisionUpserted()) != 0 {
+				t.Fatal("a failed settings check reached Qdrant or the journal")
+			}
+			// A later admission refusal is still the first refusal.
+			h.request(t, http.MethodPut, "/qdrant/collections/ragflow_other/points", []byte(`{"points":[]}`))
+			if err := h.gateway.Refusal(); err == nil || errors.Is(err, failure) {
+				t.Fatalf("Refusal() = %v; want the later admission refusal without the backend chain", err)
+			}
+		})
+	}
+}
+
+// TestRefusalsKeepOnlyVerdictChains pins that only a Verdict keeps its error
+// chain in a Refusal, and that a long reason is capped on a rune boundary.
+func TestRefusalsKeepOnlyVerdictChains(t *testing.T) {
+	h := newVisionHarness(t, visionAttempt("none"))
+	plain := fmt.Errorf("check: %w", context.Canceled)
+	h.gateway.refuseErr(httptest.NewRecorder(), http.StatusForbidden, plain)
+	if err := h.gateway.Refusal(); err == nil || errors.Is(err, context.Canceled) {
+		t.Fatalf("Refusal() = %v; want the text without the chain", err)
+	}
+
+	g := newVisionHarness(t, visionAttempt("none"))
+	g.gateway.refuse(httptest.NewRecorder(), http.StatusForbidden, strings.Repeat("\u20ac", 300))
+	var refusal *Refusal
+	if !errors.As(g.gateway.Refusal(), &refusal) || len(refusal.Reason) > maxRefusalReason || !utf8.ValidString(refusal.Reason) || refusal.Reason == "" {
+		t.Fatalf("Reason = %q (%d bytes); want a valid prefix of at most %d bytes", refusal.Reason, len(refusal.Reason), maxRefusalReason)
 	}
 }

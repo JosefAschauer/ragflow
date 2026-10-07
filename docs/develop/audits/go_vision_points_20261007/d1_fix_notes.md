@@ -1,4 +1,4 @@
-# D-1 fix notes (2026-10-07, not committed)
+# D-1 fix notes (2026-10-07)
 
 Defect: a gateway refusal reached the document only as `runtime_failure:Exception:rag.svr.task_executor`
 (`acceptance5_lifecycle.md`, D-1). The sidecar's `failure_code` reduction stays untouched (boundary rule).
@@ -32,3 +32,47 @@ Tests: `TestGatewayKeepsItsFirstRefusal` (forkindex), `TestIndexNamesTheGatewayR
 | early check compares the record with itself | `TestIndexRefusesChangedVisionSettingsBeforeAnyCall` fails |
 
 All restored; both packages green afterwards.
+
+## Review round 1 fixes (review_d1_fix.md, findings 1-7)
+
+All seven verified against the code before the fix.
+
+- 1/2 (High): a backend failure inside the vision settings gate is no longer a refusal. `forkindex.Verdict` marks the
+  gate's verdicts (`VisionSettingsMismatch`, `ErrVisionSettingsUnrecorded`); `checkVisionSettings` turns any other callback
+  error into a flattened `backendError` (`%v` text, no chain) that the gateway serves as 502, which `record` never keeps.
+  `refuseErr` keeps a chain only for a `Verdict`. So a cancelled or timed out Qdrant/MySQL call cannot make the Index
+  error satisfy `errors.Is(context.Canceled)` (the ingestor would mark the task STOPPED). `record` still takes `g.mu`
+  and only 403/404/405/413 reach the lock; `serveCheckpoint`'s 500 under `g.mu` stays outside it.
+- 3: the unknown-point-id refusal is a fixed text; a known id mapped to another unit names the mapped (Go-computed) unit,
+  never the payload's id. `Refusal.Reason` is capped at 256 bytes on a rune boundary.
+- 4: the Index error reads `<sidecar failure> (after gateway refusal: gateway refused: <reason>)`; both reachable with
+  `errors.As`. L26 reworded.
+- 5: `TestIndexNamesTheGatewayRefusal` asserts no `PUT .../points` reached Qdrant.
+- 6: new pins for 5xx/backend errors not recorded (`TestGatewayServesSettingsBackendFailuresAsFailures`,
+  `TestIndexServesSettingsBackendFailuresAsFailures`, `TestIndexSettingsVerdictsAreRefusals`), the early check's lock position
+  (vision lease taken and released, tenant lock not; tenant lock reached on equal settings) and its pass-through branches
+  (`TestEarlySettingsCheckLeavesUnclearStatesToTheGateway`); the wrong "missing lease" comment is gone.
+- 7: L26 says after the vision lease, before the tenant collection lock; the `record` comment lists 404; header fixed.
+
+Mutation table (each applied, observed failing, restored):
+
+| Mutation | Failing test |
+|---|---|
+| `refuseErr` keeps every chain | `TestRefusalsKeepOnlyVerdictChains` |
+| backend callback error served 403 with its chain | `TestGatewayServesSettingsBackendFailuresAsFailures`, `TestIndexServesSettingsBackendFailuresAsFailures` |
+| gate does not mark the mismatch as a verdict | `TestIndexSettingsVerdictsAreRefusals` |
+| gate does not mark the unrecorded error as a verdict | `TestIndexSettingsVerdictsAreRefusals` |
+| `record` also keeps 502 | `TestGatewayServesSettingsBackendFailuresAsFailures`, `TestIndexServesSettingsBackendFailuresAsFailures` |
+| no reason cap | `TestRefusalsKeepOnlyVerdictChains` |
+| cap splits a rune | `TestRefusalsKeepOnlyVerdictChains` |
+| unknown point id echoes the payload id | `TestGatewayKeepsItsFirstRefusal` |
+| mapped-unit refusal names the payload id | `TestGatewayKeepsItsFirstRefusal` |
+| refusal leads, sidecar failure appended | `TestIndexNamesTheGatewayRefusal` |
+| refused request still forwarded to Qdrant | `TestIndexNamesTheGatewayRefusal` |
+| early check before the vision lease | `TestIndexRefusesChangedVisionSettingsBeforeAnyCall`, `TestVisionRuntimeExcludesTwoTenants` |
+| early check after the tenant lock | `TestIndexRefusesChangedVisionSettingsBeforeAnyCall` |
+| early check refuses a missing collection | `TestEarlySettingsCheckLeavesUnclearStatesToTheGateway` |
+| early check refuses an unreadable record | `TestEarlySettingsCheckLeavesUnclearStatesToTheGateway`, `TestIndexServesSettingsBackendFailuresAsFailures` |
+| early check refuses an unrecorded collection | `TestEarlySettingsCheckLeavesUnclearStatesToTheGateway` |
+| early check refuses on a Qdrant error | `TestEarlySettingsCheckLeavesUnclearStatesToTheGateway` and the lease-order tests |
+| early check records | `TestIndexRefusesChangedVisionSettingsBeforeAnyCall` |

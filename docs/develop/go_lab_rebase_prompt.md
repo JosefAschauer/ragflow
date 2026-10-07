@@ -792,16 +792,24 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   configured lease, or a request and attempt that disagree on vision, fails before any lock.
 - Named refusals (D-1). The sidecar's `failure_code` reduces every failure to class and module
   by design (no fork exception text crosses the boundary), so Go names the reason itself. The
-  gateway keeps its first admission refusal (403, 405, 413, 404; not a cancelled attempt or a
-  backend failure) as `forkindex.Refusal` (`Gateway.Refusal()`), wrapping the typed check error
-  (`VisionSettingsMismatch` stays reachable with `errors.As`); texts carry ids, setting names and
-  values, never document text. When the index call fails after a refusal, `ProcessSidecar.Index`
-  returns `gateway refused: <reason> (sidecar: <code>)`, which reaches the ingestor's
-  `Task ... failed` log and the pipeline log's `Task failed: ...` text; it also logs the refusal
-  at warn. A lost lease is not rewritten. Before the vision lease's tenant lock, `earlySettingsCheck`
-  compares an existing collection's recorded settings with the range's and fails the range with
-  the named `VisionSettingsMismatch` before any write or render; it records nothing and leaves an
-  unreadable or unrecorded state to the gateway check, which stays.
+  gateway keeps its first admission refusal (403, 405, 413, 404; never 409, 500 or 502) as
+  `forkindex.Refusal` (`Gateway.Refusal()`). A backend failure inside the vision settings gate
+  (Qdrant, the record read or write, a cancelled or timed out context) is not a refusal: it is
+  served as 502 and never recorded. Only `forkindex.Verdict` errors (`VisionSettingsMismatch`,
+  `ErrVisionSettingsUnrecorded`) keep their chain in the refusal, reachable with `errors.As`; any
+  other error is recorded as text, so no `context.Canceled` chain reaches the ingestor (it would
+  read it as a user stop). Reasons are capped at 256 bytes; a refusal names only Go-owned ids
+  (the mapped unit, never the sidecar-supplied payload id), setting names and values, never
+  document text. When the index call fails after a refusal, `ProcessSidecar.Index` returns
+  `<sidecar failure> (after gateway refusal: gateway refused: <reason>)`: the refusal is context,
+  not a proven cause (the fork swallows some refusals), and both stay reachable with
+  `errors.As`. The text reaches the ingestor's `Task ... failed` log and the pipeline log's
+  `Task failed: ...` text; the refusal is also logged at warn. A lost lease is not rewritten.
+  After the vision lease and before the tenant collection lock, `earlySettingsCheck` compares an
+  existing collection's recorded settings with the range's and fails the range with the named
+  `VisionSettingsMismatch` before any write or render; it records nothing and leaves a missing
+  collection, an unreachable Qdrant, an unreadable record and an unrecorded collection to the
+  gateway check, which stays.
 - Anchors:
   - `internal/ingestion/forkindex/visiongateway.go`, `gateway.go` (`Attempt`, `ChunkFromRow`,
     `Compensate` in `state.go`);

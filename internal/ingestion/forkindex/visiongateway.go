@@ -226,10 +226,15 @@ func (g *Gateway) checkVisionSettings(ctx context.Context) error {
 	for _, key := range visionSettingKeys {
 		snapshot[key] = g.attempt.VisionSettings[key]
 	}
-	if err := g.VisionSettings(ctx, snapshot); err != nil {
-		return fmt.Errorf("vision settings refused: %w", err)
+	err := g.VisionSettings(ctx, snapshot)
+	if err == nil {
+		return nil
 	}
-	return nil
+	var verdict *verdictError
+	if !errors.As(err, &verdict) {
+		return &backendError{"vision settings check failed: " + err.Error()}
+	}
+	return fmt.Errorf("vision settings refused: %w", err)
 }
 
 // checkVisionUpsert admits at most the fork's four points per request, each
@@ -261,8 +266,14 @@ func (g *Gateway) checkVisionPoint(point map[string]any) error {
 	if !ok {
 		return errors.New("vision point payload has no unit id")
 	}
-	if mapped, known := g.unitByStorage[pointKey(point["id"])]; !known || mapped != unit {
-		return fmt.Errorf("vision unit %q is not admitted: its point id is not a unit of this range", unit)
+	// The payload's unit id and the point id come from the sidecar; only the
+	// mapped unit (computed by Go) is named in a refusal.
+	mapped, known := g.unitByStorage[pointKey(point["id"])]
+	if !known {
+		return errors.New("vision point id is not a unit of this range")
+	}
+	if mapped != unit {
+		return fmt.Errorf("vision point id belongs to unit %q, which its payload does not name", mapped)
 	}
 	if payload["kb_id"] != g.attempt.KBID || payload["doc_id"] != g.attempt.DocID {
 		return fmt.Errorf("vision unit %q is outside this attempt's dataset or document", unit)

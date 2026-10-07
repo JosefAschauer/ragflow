@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -68,6 +69,12 @@ func (q *recordingQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"result":{"status":"ok"},"status":"ok"}`))
+}
+
+func (q *recordingQdrant) snapshot() []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]string(nil), q.paths...)
 }
 
 func (q *recordingQdrant) deletes() []string {
@@ -228,17 +235,38 @@ func TestIndexNamesTheGatewayRefusal(t *testing.T) {
 	if !errors.As(err, &refusal) || refusal.Reason != "point id outside this attempt" {
 		t.Fatalf("Index error = %v; want the gateway's refusal", err)
 	}
-	if msg := err.Error(); !strings.HasPrefix(msg, "gateway refused: point id outside this attempt (sidecar: ") {
-		t.Fatalf("message = %q; want the named refusal first and the sidecar's failure appended", msg)
+	if msg := err.Error(); strings.HasPrefix(msg, "gateway refused") || !strings.Contains(msg, " (after gateway refusal: gateway refused: point id outside this attempt)") {
+		t.Fatalf("message = %q; want the sidecar's failure first and the refusal named as context", msg)
 	}
-	if puts := q.deletes(); len(puts) != 0 {
-		t.Fatalf("refused request reached Qdrant: %v", puts)
+	for _, path := range q.snapshot() {
+		if strings.HasPrefix(path, "PUT ") && strings.HasSuffix(path, "/points") {
+			t.Fatalf("refused request reached Qdrant: %v", q.snapshot())
+		}
 	}
+}
+
+// earlyCheckSidecar is a sidecar whose command does not exist, so a range that
+// passes the early check fails at the process start with another error, after
+// the locks events show.
+func earlyCheckSidecar(t *testing.T, qdrantURL string, reg *memLocks) *ProcessSidecar {
+	t.Helper()
+	return &ProcessSidecar{QdrantURL: qdrantURL, HTTPClient: http.DefaultClient, Command: visioncanonical.Command{Executable: "/nonexistent/sidecar"},
+		Limits: Limits{Index: testIndexLimits()}, State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
+		VisionLock:     func() Lock { return reg.lock(VisionRuntimeLease, time.Second) },
+		CollectionLock: func(collection string) Lock { return reg.lock("forkindex_"+collection, time.Second) },
+		LockTTL:        time.Minute, LockRenewEvery: 20 * time.Second, StopTimeout: time.Second}
+}
+
+func earlyCheckIndex(sidecar *ProcessSidecar, vision *VisionAttempt) error {
+	_, err := sidecar.Index(context.Background(),
+		visioncanonical.IndexRequest{VisionModelConfig: &visioncanonical.VisionModelConfig{}}, IndexAttempt{Collection: "ragflow_t1", Vision: vision})
+	return err
 }
 
 // TestIndexRefusesChangedVisionSettingsBeforeAnyCall pins D-1: a range whose
 // settings differ from the dataset's record fails with the named mismatch
-// before the gateway or the sidecar process is touched.
+// after the vision lease and before the tenant lock, the gateway and the
+// sidecar process.
 func TestIndexRefusesChangedVisionSettingsBeforeAnyCall(t *testing.T) {
 	server := existsServer(t, func() (int, bool) { return http.StatusOK, true })
 	recorded := visionSettings().Map()
@@ -247,18 +275,9 @@ func TestIndexRefusesChangedVisionSettingsBeforeAnyCall(t *testing.T) {
 	rec := &settingsRecord{record: recorded}
 	vision := rec.attempt()
 	vision.Settings = requested
-	// The command does not exist: reaching the sidecar would fail with another error.
-	newLock := func() *flakyLock {
-		l := &flakyLock{}
-		l.renew.Store(true)
-		return l
-	}
-	sidecar := &ProcessSidecar{QdrantURL: server.URL, HTTPClient: server.Client(), Command: visioncanonical.Command{Executable: "/nonexistent/sidecar"},
-		Limits: Limits{Index: testIndexLimits()}, State: noState{}, Tasks: noTasks{}, RemoveObj: func(context.Context, string, string) error { return nil },
-		VisionLock: func() Lock { return newLock() }, CollectionLock: func(string) Lock { return newLock() },
-		LockTTL: time.Minute, LockRenewEvery: 20 * time.Second, StopTimeout: time.Second}
-	_, err := sidecar.Index(context.Background(),
-		visioncanonical.IndexRequest{VisionModelConfig: &visioncanonical.VisionModelConfig{}}, IndexAttempt{Vision: vision})
+	reg := newMemLocks()
+	sidecar := earlyCheckSidecar(t, server.URL, reg)
+	err := earlyCheckIndex(sidecar, vision)
 	var mismatch *VisionSettingsMismatch
 	if !errors.As(err, &mismatch) || mismatch.Key != "vision_quantization" || mismatch.Recorded != "int8" || mismatch.Requested != "binary" {
 		t.Fatalf("Index error = %v; want the mismatch naming vision_quantization", err)
@@ -269,10 +288,208 @@ func TestIndexRefusesChangedVisionSettingsBeforeAnyCall(t *testing.T) {
 	if len(rec.writes) != 0 {
 		t.Fatalf("the early check recorded settings: %v", rec.writes)
 	}
-	// Equal settings pass the early check (and then stop at the missing lease).
+	if want := []string{"acquire " + VisionRuntimeLease, "release " + VisionRuntimeLease}; !reflect.DeepEqual(reg.snapshot(), want) {
+		t.Fatalf("lock events = %v; want the vision lease taken and released, the tenant lock never taken", reg.snapshot())
+	}
+
+	// Equal settings pass the early check and reach the tenant lock.
+	reg = newMemLocks()
+	sidecar = earlyCheckSidecar(t, server.URL, reg)
 	vision.Settings = recorded
-	if _, err := sidecar.Index(context.Background(),
-		visioncanonical.IndexRequest{VisionModelConfig: &visioncanonical.VisionModelConfig{}}, IndexAttempt{Vision: vision}); errors.As(err, &mismatch) {
-		t.Fatalf("matching settings refused: %v", err)
+	if err := earlyCheckIndex(sidecar, vision); err == nil || errors.As(err, &mismatch) {
+		t.Fatalf("matching settings: err = %v; want the later failure at the process start", err)
+	}
+	if !containsEvent(reg.snapshot(), "acquire forkindex_ragflow_t1") {
+		t.Fatalf("lock events = %v; want the tenant lock taken after the early check", reg.snapshot())
+	}
+}
+
+func containsEvent(events []string, want string) bool {
+	for _, event := range events {
+		if event == want {
+			return true
+		}
+	}
+	return false
+}
+
+// TestEarlySettingsCheckLeavesUnclearStatesToTheGateway pins that the early
+// check refuses nothing it cannot prove: a missing collection, an unreachable
+// Qdrant, an unreadable record and an unrecorded collection all pass to the
+// tenant lock, where the gateway's own check decides. None of them records.
+func TestEarlySettingsCheckLeavesUnclearStatesToTheGateway(t *testing.T) {
+	requested := visionSettings().Map()
+	requested["vision_quantization"] = "binary"
+	other := visionSettings().Map()
+	for name, c := range map[string]struct {
+		status int
+		exists bool
+		rec    *settingsRecord
+	}{
+		"collection does not exist": {http.StatusOK, false, &settingsRecord{record: other}},
+		"qdrant unreachable":        {http.StatusInternalServerError, true, &settingsRecord{record: other}},
+		"record unreadable":         {http.StatusOK, true, &settingsRecord{readErr: errors.New("db down")}},
+		"collection unrecorded":     {http.StatusOK, true, &settingsRecord{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := existsServer(t, func() (int, bool) { return c.status, c.exists })
+			vision := c.rec.attempt()
+			vision.Settings = requested
+			reg := newMemLocks()
+			err := earlyCheckIndex(earlyCheckSidecar(t, server.URL, reg), vision)
+			var mismatch *VisionSettingsMismatch
+			if err == nil || errors.As(err, &mismatch) {
+				t.Fatalf("err = %v; want the later failure at the process start", err)
+			}
+			if !containsEvent(reg.snapshot(), "acquire forkindex_ragflow_t1") || len(c.rec.writes) != 0 {
+				t.Fatalf("lock events = %v, writes = %v; want the tenant lock reached and nothing recorded", reg.snapshot(), c.rec.writes)
+			}
+		})
+	}
+}
+
+// TestForkIndexSettingsHelperProcess is a fake index-mode sidecar that sends
+// the gateway the vision collection create; the settings check behind it
+// fails or is not admitted, and the fake exits with a bare code like the real
+// sidecar.
+func TestForkIndexSettingsHelperProcess(t *testing.T) {
+	if os.Getenv("FORKRUN_INDEX_HELPER") != "settings" {
+		return
+	}
+	var request visioncanonical.IndexRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
+		os.Exit(3)
+	}
+	raw, err := os.ReadFile("../forkindex/testdata/vision_qdrant_bodies.json")
+	if err != nil {
+		os.Exit(3)
+	}
+	var recorded struct {
+		Cases map[string][]struct{ Body json.RawMessage }
+	}
+	if json.Unmarshal(raw, &recorded) != nil {
+		os.Exit(3)
+	}
+	req, _ := http.NewRequest(http.MethodPut, request.GatewayURL+"/qdrant/collections/"+request.Collection+"_kb1_vision",
+		bytes.NewReader(recorded.Cases["create_none_g0"][0].Body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode < 400 {
+		os.Exit(4)
+	}
+	os.Exit(7)
+}
+
+// TestIndexSettingsVerdictsAreRefusals pins that the gate's verdicts (a
+// changed setting, an unrecorded collection) reach the gateway as refusals: the
+// typed mismatch stays reachable through Index's error. The early check sees
+// the matching record on its read; the gate's read then differs.
+func TestIndexSettingsVerdictsAreRefusals(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantNone := visionSettings().Map()
+	quantNone["vision_quantization"] = "none"
+	changed := visionSettings().Map()
+	changed["vision_quantization"] = "binary"
+	for name, later := range map[string]map[string]string{"changed": changed, "unrecorded": nil} {
+		t.Run(name, func(t *testing.T) {
+			upstream := existsServer(t, func() (int, bool) { return http.StatusOK, true })
+			request, attempt := visionIndexInputs("t1")
+			attempt.Vision.Settings = quantNone
+			reads := 0
+			attempt.Vision.Recorded = func(context.Context) (map[string]string, error) {
+				reads++
+				if reads == 1 {
+					return quantNone, nil
+				}
+				return later, nil
+			}
+			sidecar := leaseSidecar(t, newMemLocks(), upstream.URL, executable, time.Second)
+			sidecar.Command = visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexSettingsHelperProcess$"},
+				Env: []string{"FORKRUN_INDEX_HELPER=settings"}}
+			sidecar.LockTTL, sidecar.LockRenewEvery = time.Minute, 20*time.Second
+			_, err := sidecar.Index(context.Background(), request, attempt)
+			var refusal *forkindex.Refusal
+			var mismatch *VisionSettingsMismatch
+			if !errors.As(err, &refusal) || refusal.Status != http.StatusForbidden {
+				t.Fatalf("Index error = %v; want the gateway's 403 refusal", err)
+			}
+			if name == "changed" && (!errors.As(err, &mismatch) || mismatch.Key != "vision_quantization") {
+				t.Fatalf("Index error = %v; want the typed mismatch reachable", err)
+			}
+			if name == "unrecorded" && !errors.Is(err, ErrVisionSettingsUnrecorded) {
+				t.Fatalf("Index error = %v; want ErrVisionSettingsUnrecorded reachable", err)
+			}
+		})
+	}
+}
+
+// TestIndexServesSettingsBackendFailuresAsFailures pins D-1 review 1 and 2: a
+// backend failure inside the vision settings gate (a cancelled or timed out
+// context, a failing record read or write, Qdrant down) is served as a 5xx,
+// never recorded as a refusal, and no context error chain reaches the Index
+// error, which would make the task STOPPED "by user".
+func TestIndexServesSettingsBackendFailuresAsFailures(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantNone := visionSettings().Map()
+	quantNone["vision_quantization"] = "none"
+	for name, c := range map[string]struct {
+		exists func() (int, bool)
+		rec    *settingsRecord
+		record error
+	}{
+		"record read cancelled":      {func() (int, bool) { return http.StatusOK, true }, &settingsRecord{readErr: context.Canceled}, nil},
+		"record read deadline":       {func() (int, bool) { return http.StatusOK, true }, &settingsRecord{readErr: fmt.Errorf("read: %w", context.DeadlineExceeded)}, nil},
+		"record write deadline":      {func() (int, bool) { return http.StatusOK, false }, &settingsRecord{}, fmt.Errorf("write: %w", context.DeadlineExceeded)},
+		"exists check failed":        {func() (int, bool) { return http.StatusInternalServerError, false }, &settingsRecord{}, nil},
+		"record read plain failure":  {func() (int, bool) { return http.StatusOK, true }, &settingsRecord{readErr: errors.New("db down")}, nil},
+		"record write cancelled":     {func() (int, bool) { return http.StatusOK, false }, &settingsRecord{}, context.Canceled},
+		"record write plain failure": {func() (int, bool) { return http.StatusOK, false }, &settingsRecord{}, errors.New("db down")},
+		"exists check unavailable":   {func() (int, bool) { return http.StatusServiceUnavailable, true }, &settingsRecord{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := &recordingQdrant{upserted: make(chan struct{})}
+			existsFront := existsServer(t, c.exists)
+			// Qdrant: the exists probe goes to the exists server; every other
+			// request is recorded.
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/exists") {
+					existsFront.Config.Handler.ServeHTTP(w, r)
+					return
+				}
+				q.ServeHTTP(w, r)
+			}))
+			t.Cleanup(upstream.Close)
+			request, attempt := visionIndexInputs("t1")
+			attempt.Vision.Settings = quantNone
+			attempt.Vision.Recorded = func(context.Context) (map[string]string, error) { return c.rec.record, c.rec.readErr }
+			attempt.Vision.Record = func(context.Context, map[string]string) error { return c.record }
+			reg := newMemLocks()
+			sidecar := leaseSidecar(t, reg, upstream.URL, executable, time.Second)
+			sidecar.Command = visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexSettingsHelperProcess$"},
+				Env: []string{"FORKRUN_INDEX_HELPER=settings"}}
+			sidecar.LockTTL, sidecar.LockRenewEvery = time.Minute, 20*time.Second
+			_, err := sidecar.Index(context.Background(), request, attempt)
+			if err == nil {
+				t.Fatal("Index succeeded")
+			}
+			var refusal *forkindex.Refusal
+			if errors.As(err, &refusal) || strings.Contains(err.Error(), "gateway refused") {
+				t.Fatalf("Index error = %v; a backend failure was recorded as a gateway refusal", err)
+			}
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("Index error = %v; satisfies a context error, which the ingestor reads as a user stop", err)
+			}
+			for _, path := range q.snapshot() {
+				if strings.HasPrefix(path, "PUT ") {
+					t.Fatalf("a failed settings check reached Qdrant: %v", q.snapshot())
+				}
+			}
+		})
 	}
 }

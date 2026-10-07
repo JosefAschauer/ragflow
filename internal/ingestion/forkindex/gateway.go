@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"ragflow/internal/engine/qdrant"
 )
@@ -303,8 +304,47 @@ func (g *Gateway) Refusal() error {
 	return g.firstRefusal
 }
 
-// record keeps the first admission refusal (forbidden, method, size); a
-// cancelled attempt or a failing backend is not a refusal of the request.
+// maxRefusalReason bounds a recorded reason in bytes.
+const maxRefusalReason = 256
+
+// Verdict marks err as a verdict about the request (for example a vision
+// settings mismatch), as opposed to a backend failure. Only a verdict keeps
+// its error chain in a Refusal; the chain stays reachable through errors.Is
+// and errors.As.
+func Verdict(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &verdictError{err}
+}
+
+type verdictError struct{ err error }
+
+func (e *verdictError) Error() string { return e.err.Error() }
+func (e *verdictError) Unwrap() error { return e.err }
+
+// backendError is a failure of a backend behind a gateway check. Its text is
+// flattened so no context error chain can leak out of the gateway.
+type backendError struct{ msg string }
+
+func (e *backendError) Error() string { return e.msg }
+
+// capReason bounds reason to maxRefusalReason bytes without splitting a rune.
+func capReason(reason string) string {
+	if len(reason) <= maxRefusalReason {
+		return reason
+	}
+	cut := maxRefusalReason
+	for cut > 0 && !utf8.RuneStart(reason[cut]) {
+		cut--
+	}
+	return reason[:cut]
+}
+
+// record keeps the first admission refusal (forbidden, method, size, unknown
+// endpoint); a cancelled attempt or a failing backend is not a refusal of the
+// request. It takes g.mu, so callers must not hold it; the status filter keeps
+// the 500 that serveCheckpoint serves under g.mu away from the lock.
 func (g *Gateway) record(status int, reason string, err error) {
 	switch status {
 	case http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge, http.StatusNotFound:
@@ -314,7 +354,7 @@ func (g *Gateway) record(status int, reason string, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.firstRefusal == nil {
-		g.firstRefusal = &Refusal{Status: status, Reason: reason, Err: err}
+		g.firstRefusal = &Refusal{Status: status, Reason: capReason(reason), Err: err}
 	}
 }
 
@@ -323,8 +363,15 @@ func (g *Gateway) refuse(w http.ResponseWriter, status int, reason string) {
 	http.Error(w, "forkindex: "+reason, status)
 }
 
+// refuseErr refuses with err's text. Only a Verdict keeps its chain in the
+// recorded refusal; any other error is recorded as text.
 func (g *Gateway) refuseErr(w http.ResponseWriter, status int, err error) {
-	g.record(status, err.Error(), err)
+	var verdict *verdictError
+	if errors.As(err, &verdict) {
+		g.record(status, err.Error(), err)
+	} else {
+		g.record(status, err.Error(), nil)
+	}
 	http.Error(w, "forkindex: "+err.Error(), status)
 }
 
@@ -516,6 +563,12 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		}
 		if vision && matched.visionSettings {
 			if err := g.checkVisionSettings(r.Context()); err != nil {
+				var backend *backendError
+				if errors.As(err, &backend) {
+					// A backend failure says nothing about the request: not a refusal.
+					g.refuse(w, http.StatusBadGateway, err.Error())
+					return
+				}
 				g.refuseErr(w, http.StatusForbidden, err)
 				return
 			}

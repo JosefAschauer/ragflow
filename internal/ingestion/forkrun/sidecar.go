@@ -194,9 +194,11 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		common.Warn("fork index gateway refused a sidecar request", zap.String("task_id", attempt.TaskID),
 			zap.String("doc_id", attempt.DocID), zap.Error(refusal))
 		if callErr != nil && !LeaseLost(held, callErr) {
-			// The sidecar reduces its failure to a code; the refusal is the
-			// reason the document's failure message names.
-			callErr = fmt.Errorf("%w (sidecar: %w)", refusal, callErr)
+			// The sidecar reduces its failure to a code. The refusal is context,
+			// not a proven cause: the gateway tolerates some refusals the fork
+			// swallows, so the sidecar's failure leads. Both stay reachable
+			// through errors.As.
+			callErr = fmt.Errorf("%w (after gateway refusal: %w)", callErr, refusal)
 		}
 	}
 	if callErr == nil && stopErr == nil {
@@ -284,9 +286,11 @@ func (p *ProcessSidecar) visionSettingsGate(vision *VisionAttempt) func(context.
 			return err
 		}
 		if len(recorded) == 0 {
-			return ErrVisionSettingsUnrecorded
+			return forkindex.Verdict(ErrVisionSettingsUnrecorded)
 		}
-		return compareVisionSettings(recorded, snapshot)
+		// Only the verdicts are typed; a backend failure above stays a plain
+		// error, which the gateway serves as a failure and never records.
+		return forkindex.Verdict(compareVisionSettings(recorded, snapshot))
 	}
 }
 
@@ -309,8 +313,9 @@ func compareVisionSettings(recorded, snapshot map[string]string) error {
 // earlySettingsCheck fails a vision range whose settings differ from the record
 // of an existing vision collection before any write or render.
 // It records nothing (the gateway records before the create) and leaves an
-// unreadable state or an unrecorded collection to the gateway's own check,
-// which stays as defence in depth.
+// unreachable Qdrant, a missing collection, an unreadable state and an
+// unrecorded collection to the gateway's own check, which stays as defence in
+// depth.
 func (p *ProcessSidecar) earlySettingsCheck(ctx context.Context, vision *VisionAttempt) error {
 	if vision.Recorded == nil || p.HTTPClient == nil {
 		return nil
