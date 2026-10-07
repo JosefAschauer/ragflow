@@ -158,8 +158,9 @@ Also needed: a chat-model resolver analogous to `VisionModelResolver` (`Tenant.l
 
 ## Corrections (gate_t_plan_v2.md, review_gate_t_plan_v1.md)
 - §1.3 / line 39: `gen_toc_from_text` catches every batch exception (`generator.py:1954-1967`):
-  a failed batch is dropped; all failing gives no TOC chunk and a successful task. Only the
-  level-assignment call (`:2037`) fails the task.
+  a failed batch is dropped (partial TOC); all failing gives no TOC chunk and a successful task. A
+  failed levels call returns `**ERROR**` text, parsed without raising: no TOC, success. Only an
+  escaping exception fails the task.
 - §1.4 / line 49: the TOC row is a copy of the last row after a stable (page, top) sort, vectors
   included; `content_with_weight` is not a text-lexical source, so its `text_lexical` equals the
   copied row's.

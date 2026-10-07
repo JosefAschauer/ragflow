@@ -1,4 +1,4 @@
-# Gate T — TOC extraction (plan v3, 2026-10-07)
+# Gate T — TOC extraction (plan v3.1, 2026-10-07)
 
 v3 = v2 plus the amendments at the end, which supersede v2 where they differ (round-2 review:
 SHIP WITH FIXES except finding 27; operator 2026-10-07: close both parity gaps now).
@@ -183,3 +183,36 @@ recording; a rerun test proves the second run reuses the cached answers (no stub
 1 re-vendor + plan repair + pins (A1); 2 regression runs (Gate D trial, plan, Gate V smoke);
 3 LLM cache route (A2); 4 TOC seam, gateway admission, result contract (T2–T5, A3); 5 lifecycle and
 toggle (T7); 6 stub oracle and acceptance; reviews per slice.
+
+## Amendments (v3.1; round-3 review: A1 cleared, A2 blocked by finding 37)
+
+### A2' LLM cache route, scoped (replaces A2's route; findings 37, 40, 41)
+- The sidecar never names a key. Its cache adapters send the inputs `(llm_name, system, user,
+  str(gen_conf))` exactly as the fork's `get_llm_cache`/`set_llm_cache` receive them; Go recomputes
+  `xxh64(llm_name + system + user + gen_conf)` (seed 0, UTF-8, 16 hex — the fork's derivation, pinned
+  against fork-computed keys) and requires `llm_name` to equal the attempt's `chat_model_config`
+  model. Only attempts that carry `chat_model_config` may use the route.
+- GET returns the cached string or a miss. PUT is admitted only for a key that missed on GET in the
+  same attempt, under the attempt's mutation fence, with a size cap; an over-cap value is a silent
+  non-write (as a failed Redis set in the fork). The store stays shared across tenants as in
+  production (reads of other tenants' entries are the fork's behaviour; writes are limited to this
+  attempt's own misses). Tenant scoping would change parity and is not done.
+- Namespaces by chat mode: `forkllm:stub:` and `forkllm:cloud:` (finding 41), so stub answers never
+  serve a cloud run; TTL 86400 s set by Go on every write.
+- Adapter failure semantics mirror the fork's swallowed Redis errors (finding 40): `get` failures
+  return None, `set` failures return False, both logged and counted in the index result; the
+  vendored `get_llm_cache`/`set_llm_cache` code runs unchanged with a patched `REDIS_CONN` object in
+  `rag.graphrag.utils` that speaks to the route.
+- Pins: key derivation vs fork keys (incl. non-ASCII and dict-ordered gen_conf), PUT refused without
+  a prior miss, PUT refused for another model name, mode namespaces, TTL, failure semantics.
+
+### A3' Corrections to A3
+- Failure matrix restored (finding 38): with several batches, a failed batch is dropped and the TOC is
+  built from the others (partial TOC, success); all batches failing → no TOC, success; the levels
+  call failing → no TOC, success (`**ERROR**` text); only an escaping exception fails the task.
+  Acceptance pins a mixed success/failure run.
+- Provenance (finding 39): `source_region_provenance` on the TOC point, when present, must have the
+  fork's shape; it is compared with a vision point only when an ordinary region unit with the same
+  positions exists (native-prose chunks get none).
+- Remaining partial items (21, 25, 30, 31, 34, 35, 36) are implementation details listed in the
+  round-3 review and are carried as checklist items of their slices.
