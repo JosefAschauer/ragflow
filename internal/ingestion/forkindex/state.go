@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -204,29 +205,28 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 // Compensate undoes a failed or cancelled attempt: it deletes the points the
-// attempt may have written and restores the task checkpoint (including SQL
-// NULL). Call it only after Stop has returned nil. Migration state is left as the fork left it; a collection that
-// reached phase complete stays ready (and empty of this attempt's points).
+// attempt may have written in the text and vision collections, removes the
+// objects it may have put through /objects/put, and restores the task
+// checkpoint (including SQL NULL). Call it only after Stop has returned nil.
+// Migration state is left as the fork left it; a collection that reached
+// phase complete stays ready (and empty of this attempt's points).
 func (g *Gateway) Compensate(ctx context.Context) error {
-	ids := g.Upserted()
 	var errs []error
-	if len(ids) > 0 {
-		points := make([]any, 0, len(ids))
-		for _, id := range ids {
-			if strings.Trim(id, "0123456789") == "" {
-				points = append(points, json.Number(id))
-			} else {
-				points = append(points, id)
-			}
+	for _, collection := range []string{g.attempt.Collection, g.attempt.VisionCollection} {
+		if collection == "" {
+			continue
 		}
-		body, _ := json.Marshal(map[string]any{"points": points})
-		path := "/collections/" + g.attempt.Collection + "/points/delete"
-		status, _, _, err := g.forward(ctx, http.MethodPost, path, "wait=true", "application/json", body)
-		if g.OnForward != nil {
-			g.OnForward(http.MethodPost, path, "wait=true", body, status)
+		if err := g.deleteJournalled(ctx, collection); err != nil {
+			errs = append(errs, err)
 		}
-		if err != nil || status/100 != 2 {
-			errs = append(errs, errors.New("forkindex: compensating point delete failed"))
+	}
+	for _, object := range g.compensationObjects() {
+		if g.remove == nil {
+			errs = append(errs, errors.New("forkindex: no object remover"))
+			break
+		}
+		if err := g.remove(ctx, object[0], object[1]); err != nil {
+			errs = append(errs, fmt.Errorf("forkindex: compensating object delete %s/%s failed", object[0], object[1]))
 		}
 	}
 	g.mu.Lock()
@@ -238,4 +238,49 @@ func (g *Gateway) Compensate(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// compensationObjects is every object the attempt may have put. The rollback
+// set (canonical objects Go stored before the index call) is not removed: a
+// retried index attempt reads them again, and the purge owns them.
+func (g *Gateway) compensationObjects() [][2]string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	seen := map[[2]string]struct{}{}
+	var out [][2]string
+	for _, set := range []map[[2]string]struct{}{g.putJournal} {
+		for object := range set {
+			if _, dup := seen[object]; !dup {
+				seen[object] = struct{}{}
+				out = append(out, object)
+			}
+		}
+	}
+	return out
+}
+
+// deleteJournalled deletes the journalled points of one collection.
+func (g *Gateway) deleteJournalled(ctx context.Context, collection string) error {
+	ids := g.journalled(collection)
+	if len(ids) == 0 {
+		return nil
+	}
+	points := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if strings.Trim(id, "0123456789") == "" {
+			points = append(points, json.Number(id))
+		} else {
+			points = append(points, id)
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"points": points})
+	path := "/collections/" + collection + "/points/delete"
+	status, _, _, err := g.forward(ctx, http.MethodPost, path, "wait=true", "application/json", body)
+	if g.OnForward != nil {
+		g.OnForward(http.MethodPost, path, "wait=true", body, status)
+	}
+	if err != nil || status/100 != 2 {
+		return errors.New("forkindex: compensating point delete failed")
+	}
+	return nil
 }

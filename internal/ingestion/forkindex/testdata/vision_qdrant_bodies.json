@@ -1,0 +1,390 @@
+{
+ "_note": "Recorded request bodies of qdrant_client in the lab image (gen_vision_bodies.py), with the fork's own _vision_vectors_config/_sparse_vector_params extracted from the vendored qdrant_conn.py.",
+ "cases": {
+  "create_binary_g0": [
+   {
+    "body": {
+     "on_disk_payload": true,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "vision_dense": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "binary": {
+         "always_ram": true
+        }
+       },
+       "size": 128
+      },
+      "vision_late": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "binary": {
+         "always_ram": true
+        }
+       },
+       "size": 64
+      }
+     }
+    },
+    "method": "PUT",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "create_binary_g7": [
+   {
+    "body": {
+     "on_disk_payload": true,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "vision_dense": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "binary": {
+         "always_ram": true
+        }
+       },
+       "size": 128
+      },
+      "vision_global": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 16
+       },
+       "size": 7
+      },
+      "vision_late": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "binary": {
+         "always_ram": true
+        }
+       },
+       "size": 64
+      }
+     }
+    },
+    "method": "PUT",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "create_int8_g0": [
+   {
+    "body": {
+     "on_disk_payload": true,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "vision_dense": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "scalar": {
+         "always_ram": true,
+         "type": "int8"
+        }
+       },
+       "size": 128
+      },
+      "vision_late": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "scalar": {
+         "always_ram": true,
+         "type": "int8"
+        }
+       },
+       "size": 64
+      }
+     }
+    },
+    "method": "PUT",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "create_int8_g7": [
+   {
+    "body": {
+     "on_disk_payload": true,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "vision_dense": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "scalar": {
+         "always_ram": true,
+         "type": "int8"
+        }
+       },
+       "size": 128
+      },
+      "vision_global": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 16
+       },
+       "size": 7
+      },
+      "vision_late": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "on_disk": true,
+       "quantization_config": {
+        "scalar": {
+         "always_ram": true,
+         "type": "int8"
+        }
+       },
+       "size": 64
+      }
+     }
+    },
+    "method": "PUT",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "create_none_g0": [
+   {
+    "body": {
+     "on_disk_payload": true,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "vision_dense": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "size": 128
+      },
+      "vision_late": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "size": 64
+      }
+     }
+    },
+    "method": "PUT",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "create_none_g7": [
+   {
+    "body": {
+     "on_disk_payload": true,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "vision_dense": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "size": 128
+      },
+      "vision_global": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 16
+       },
+       "size": 7
+      },
+      "vision_late": {
+       "distance": "Cosine",
+       "hnsw_config": {
+        "m": 0
+       },
+       "multivector_config": {
+        "comparator": "max_sim"
+       },
+       "size": 64
+      }
+     }
+    },
+    "method": "PUT",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "delete": [
+   {
+    "body": {
+     "points": [
+      "2b1c0a7e-0000-5000-8000-000000000000"
+     ]
+    },
+    "method": "POST",
+    "path": "/collections/ragflow_t_k_vision/points/delete?wait=true"
+   }
+  ],
+  "reads": [
+   {
+    "body": null,
+    "method": "GET",
+    "path": "/collections/ragflow_t_k_vision/exists"
+   },
+   {
+    "body": null,
+    "method": "GET",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "sparse_patch": [
+   {
+    "body": {
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     }
+    },
+    "method": "PATCH",
+    "path": "/collections/ragflow_t_k_vision"
+   }
+  ],
+  "upsert": [
+   {
+    "body": {
+     "points": [
+      {
+       "id": "2b1c0a7e-0000-5000-8000-000000000000",
+       "payload": {
+        "a": 1,
+        "id": "x"
+       },
+       "vector": {
+        "sparse": {
+         "indices": [
+          1
+         ],
+         "values": [
+          0.5
+         ]
+        },
+        "vision_dense": [
+         [
+          0.1,
+          0.2
+         ]
+        ],
+        "vision_late": [
+         [
+          0.1,
+          0.2
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    "method": "PUT",
+    "path": "/collections/ragflow_t_k_vision/points?wait=true"
+   }
+  ]
+ }
+}

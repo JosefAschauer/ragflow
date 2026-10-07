@@ -70,6 +70,14 @@ type Chunk struct {
 	// Compiled marks a compiled product (compile_kwd), which the fork's
 	// availability stamp skips.
 	Compiled bool `json:"compiled,omitempty"`
+	// SourceBlocks is the raw JSON text of the row's source_blocks_json value
+	// (a JSON string holding JSON text, a JSON array, or anything else); it
+	// derives the range's structural vision unit ids.
+	SourceBlocks json.RawMessage `json:"source_blocks,omitempty"`
+	// ImgID and DisplayImgID are the row's own image references; a region
+	// vision unit reuses exactly these.
+	ImgID        string `json:"img_id,omitempty"`
+	DisplayImgID string `json:"display_img_id,omitempty"`
 }
 
 // Attempt is the trusted scope of one index attempt, built by the coordinator.
@@ -84,6 +92,20 @@ type Attempt struct {
 	// Objects are the (bucket, key) objects this attempt may delete on the
 	// fork's insertion rollback.
 	Objects [][2]string `json:"objects"`
+
+	// VisionCollection is ragflow_<tenant>_<kb>_vision, derived by Go, or ""
+	// when the range has no vision. It is the only vision collection admitted.
+	VisionCollection string `json:"vision_collection,omitempty"`
+	// FromPage and ToPage are the range as the fork's task carries it: 0-based
+	// from, so the pages are (FromPage, ToPage] counted from 1.
+	FromPage int `json:"from_page,omitempty"`
+	ToPage   int `json:"to_page,omitempty"`
+	// ObjectKeys are the canonical objects (bucket, key) the sidecar may read.
+	// Objects stays the set the fork's rollback may delete.
+	ObjectKeys [][2]string `json:"object_keys,omitempty"`
+	// VisionSettings is the create-time snapshot of exactly the keys in
+	// visionSettingKeys, required when VisionCollection is set.
+	VisionSettings map[string]string `json:"vision_settings,omitempty"`
 }
 
 // Gateway serves one attempt. It is safe for concurrent requests.
@@ -96,10 +118,25 @@ type Gateway struct {
 	remove    ObjectRemover
 	canceled  func() bool
 
-	chunks    map[string]Chunk  // by canonical chunk id
-	pointIDs  map[string]string // storage id (normalised) -> canonical chunk id
-	objects   map[[2]string]struct{}
-	stateName string
+	chunks     map[string]Chunk  // by canonical chunk id
+	pointIDs   map[string]string // storage id (normalised) -> canonical chunk id
+	objects    map[[2]string]struct{}
+	objectKeys map[[2]string]struct{}
+	stateName  string
+
+	// units are the range's vision unit ids by kind; unitByStorage maps a
+	// vision point's storage id to its unit id. Both are nil without vision.
+	units         visionUnitSet
+	unitByStorage map[string]string
+
+	// PutObject stores one object (the coordinator inventories it first and is
+	// idempotent per key) and GetObject reads one; nil refuses the route.
+	PutObject func(ctx context.Context, bucket, key string, body []byte) error
+	GetObject func(ctx context.Context, bucket, key string) ([]byte, error)
+	// VisionSettings records or checks the create-time vision settings
+	// snapshot; the gateway calls it right before it forwards a vision create
+	// and before each vision upsert. nil refuses both.
+	VisionSettings func(ctx context.Context, snapshot map[string]string) error
 
 	// Status, when set, reads the document's status ("1" enabled, "0"
 	// disabled) live. The fork reads it when an insert starts
@@ -122,7 +159,9 @@ type Gateway struct {
 	inflight sync.WaitGroup
 
 	mu            sync.Mutex
-	written       map[string]struct{} // storage ids possibly written (journalled before forwarding)
+	written       map[journalKey]struct{} // (collection, storage id) possibly written, journalled before forwarding
+	putJournal    map[[2]string]struct{}  // objects an /objects/put may have stored (journalled before the put)
+	putStored     map[[2]string]struct{}  // objects whose put succeeded
 	checkpointSet bool
 	checkpointWas *string
 }
@@ -146,7 +185,8 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	}
 	g := &Gateway{attempt: attempt, qdrantURL: base, client: client, state: state, tasks: tasks, remove: remove,
 		canceled: canceled, chunks: map[string]Chunk{}, pointIDs: map[string]string{}, objects: map[[2]string]struct{}{},
-		stateName: StatePrefix + attempt.Collection, written: map[string]struct{}{}}
+		objectKeys: map[[2]string]struct{}{}, stateName: StatePrefix + attempt.Collection, written: map[journalKey]struct{}{},
+		putJournal: map[[2]string]struct{}{}, putStored: map[[2]string]struct{}{}}
 	for _, chunk := range attempt.Chunks {
 		storage, err := qdrant.StorageID(chunk.ID)
 		if err != nil {
@@ -157,6 +197,14 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 	}
 	for _, object := range attempt.Objects {
 		g.objects[object] = struct{}{}
+	}
+	for _, object := range attempt.ObjectKeys {
+		g.objectKeys[object] = struct{}{}
+	}
+	if attempt.VisionCollection != "" {
+		if err := g.initVision(); err != nil {
+			return nil, err
+		}
 	}
 	g.docEnabled.Store(attempt.DocEnabled)
 	return g, nil
@@ -212,6 +260,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveCheckpoint(w, r)
 	case r.URL.Path == "/objects/delete":
 		g.serveObjectDelete(w, r)
+	case r.URL.Path == "/objects/get":
+		g.serveObjectGet(w, r)
+	case r.URL.Path == "/objects/put":
+		g.serveObjectPut(w, r)
 	case r.URL.Path == "/document/status":
 		g.serveDocumentStatus(w, r)
 	default:
@@ -228,23 +280,33 @@ type route struct {
 	pattern  *regexp.Regexp
 	mutation bool
 	check    func(g *Gateway, body any, m []string) error
+	// visionCheck judges the same request on the attempt's vision collection;
+	// a mutation without one is refused there. Reads are admitted on both.
+	visionCheck func(g *Gateway, body any, m []string) error
+	// visionSettings marks the vision requests that need the create-time
+	// settings record-or-check right before they are forwarded.
+	visionSettings bool
 }
 
 // routes is the admitted Qdrant REST surface of the fork's create_idx and
 // insert path (qdrant_client 1.18 REST), with its insertion rollback. Every
 // mutation body is checked against the shapes the fork sends.
 var routes = []route{
-	{http.MethodGet, regexp.MustCompile(`^/$`), false, nil},
-	{http.MethodGet, regexp.MustCompile(`^/collections/([^/]+)/exists$`), false, nil},
-	{http.MethodGet, regexp.MustCompile(`^/collections/([^/]+)$`), false, nil},
-	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)$`), true, checkCreate},
-	{http.MethodPatch, regexp.MustCompile(`^/collections/([^/]+)$`), true, checkSparsePatch},
-	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)/index$`), true, checkPayloadIndex},
-	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), true, checkVectorName},
-	{http.MethodPut, regexp.MustCompile(`^/collections/([^/]+)/points$`), true, (*Gateway).checkUpsert},
-	{http.MethodPost, regexp.MustCompile(`^/collections/([^/]+)/points/count$`), false, nil},
-	{http.MethodPost, regexp.MustCompile(`^/collections/([^/]+)/points/scroll$`), false, nil},
-	{http.MethodPost, regexp.MustCompile(`^/collections/([^/]+)/points/delete$`), true, (*Gateway).checkDelete},
+	{method: http.MethodGet, pattern: regexp.MustCompile(`^/$`)},
+	{method: http.MethodGet, pattern: regexp.MustCompile(`^/collections/([^/]+)/exists$`)},
+	{method: http.MethodGet, pattern: regexp.MustCompile(`^/collections/([^/]+)$`)},
+	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)$`), mutation: true, check: checkCreate,
+		visionCheck: (*Gateway).checkVisionCreate, visionSettings: true},
+	{method: http.MethodPatch, pattern: regexp.MustCompile(`^/collections/([^/]+)$`), mutation: true, check: checkSparsePatch,
+		visionCheck: checkVisionSparsePatch},
+	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/index$`), mutation: true, check: checkPayloadIndex},
+	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/vectors/([^/]+)$`), mutation: true, check: checkVectorName},
+	{method: http.MethodPut, pattern: regexp.MustCompile(`^/collections/([^/]+)/points$`), mutation: true, check: (*Gateway).checkUpsert,
+		visionCheck: (*Gateway).checkVisionUpsert, visionSettings: true},
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/count$`)},
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/scroll$`)},
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/collections/([^/]+)/points/delete$`), mutation: true,
+		check: (*Gateway).checkDelete, visionCheck: (*Gateway).checkDelete},
 }
 
 // The exact parameter values the fork sends (qdrant_conn.py
@@ -358,9 +420,24 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusForbidden, "request not admitted")
 		return
 	}
-	if len(groups) > 1 && groups[1] != g.attempt.Collection {
-		refuse(w, http.StatusForbidden, "foreign collection")
-		return
+	vision := false
+	if len(groups) > 1 {
+		switch {
+		case groups[1] == g.attempt.Collection:
+		case g.attempt.VisionCollection != "" && groups[1] == g.attempt.VisionCollection:
+			vision = true
+		default:
+			refuse(w, http.StatusForbidden, "foreign collection")
+			return
+		}
+	}
+	check := matched.check
+	if vision {
+		check = matched.visionCheck
+		if matched.mutation && check == nil {
+			refuse(w, http.StatusForbidden, "request not admitted on the vision collection")
+			return
+		}
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBytes+1))
 	if err != nil || len(body) > maxRequestBytes {
@@ -378,15 +455,21 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
 			return
 		}
-		if matched.check != nil {
-			if err := matched.check(g, parsed, groups); err != nil {
+		if check != nil {
+			if err := check(g, parsed, groups); err != nil {
+				refuse(w, http.StatusForbidden, err.Error())
+				return
+			}
+		}
+		if vision && matched.visionSettings {
+			if err := g.checkVisionSettings(r.Context()); err != nil {
 				refuse(w, http.StatusForbidden, err.Error())
 				return
 			}
 		}
 		// Journal intended writes before forwarding: a transport failure after
 		// Qdrant committed must still be compensated.
-		g.journalIntent(path, parsed)
+		g.journalIntent(groups, path, parsed)
 	}
 	status, header, response, err := g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
 	if matched.mutation {
@@ -489,7 +572,7 @@ func (g *Gateway) expectedAvailability(chunk Chunk) string {
 
 // checkDelete admits the fork's insertion rollback: deleting points this
 // attempt may have written, by id.
-func (g *Gateway) checkDelete(body any, _ []string) error {
+func (g *Gateway) checkDelete(body any, m []string) error {
 	ids, err := deleteIDs(body)
 	if err != nil {
 		return err
@@ -497,7 +580,7 @@ func (g *Gateway) checkDelete(body any, _ []string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, id := range ids {
-		if _, ok := g.written[pointKey(id)]; !ok {
+		if _, ok := g.written[journalKey{m[1], pointKey(id)}]; !ok {
 			return errors.New("delete of a point this attempt did not write")
 		}
 	}
@@ -531,8 +614,8 @@ func pointKey(id any) string {
 }
 
 // journalIntent records the ids an admitted upsert may write.
-func (g *Gateway) journalIntent(path string, body any) {
-	if !strings.HasSuffix(path, "/points") {
+func (g *Gateway) journalIntent(groups []string, path string, body any) {
+	if !strings.HasSuffix(path, "/points") || len(groups) < 2 {
 		return
 	}
 	points, err := upsertPoints(body)
@@ -542,19 +625,63 @@ func (g *Gateway) journalIntent(path string, body any) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, point := range points {
-		g.written[pointKey(point["id"])] = struct{}{}
+		g.written[journalKey{groups[1], pointKey(point["id"])}] = struct{}{}
 	}
 }
+
+// journalKey is one point the attempt may have written: collection and
+// normalised storage id.
+type journalKey struct{ collection, id string }
 
 // Upserted returns every storage id this attempt may have written. The
 // journal only grows: a delete never removes an id, because an upsert of the
 // same id may still commit after it, and deleting an absent point is a no-op.
-func (g *Gateway) Upserted() []string {
+func (g *Gateway) Upserted() []string { return g.journalled(g.attempt.Collection) }
+
+// VisionUpserted is Upserted for the vision collection.
+func (g *Gateway) VisionUpserted() []string {
+	if g.attempt.VisionCollection == "" {
+		return nil
+	}
+	return g.journalled(g.attempt.VisionCollection)
+}
+
+func (g *Gateway) journalled(collection string) []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	ids := make([]string, 0, len(g.written))
-	for id := range g.written {
-		ids = append(ids, id)
+	for key := range g.written {
+		if key.collection == collection {
+			ids = append(ids, key.id)
+		}
 	}
 	return ids
+}
+
+// ChunkFromRow extracts what the gateway admits of one canonical row: its id,
+// its own available_int (the raw JSON number), whether it is a compiled
+// product, the raw source_blocks_json value and its image references.
+func ChunkFromRow(raw json.RawMessage) (Chunk, error) {
+	var row map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &row); err != nil {
+		return Chunk{}, fmt.Errorf("canonical row: %w", err)
+	}
+	var chunk Chunk
+	if err := json.Unmarshal(row["id"], &chunk.ID); err != nil || chunk.ID == "" {
+		return Chunk{}, errors.New("canonical row without id")
+	}
+	if v, ok := row["available_int"]; ok {
+		chunk.AvailableInt = string(v)
+	}
+	_, chunk.Compiled = row["compile_kwd"]
+	chunk.SourceBlocks = row["source_blocks_json"]
+	for field, dst := range map[string]*string{"img_id": &chunk.ImgID, "display_img_id": &chunk.DisplayImgID} {
+		if v, ok := row[field]; ok {
+			var s string
+			if json.Unmarshal(v, &s) == nil {
+				*dst = s
+			}
+		}
+	}
+	return chunk, nil
 }

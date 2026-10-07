@@ -20,27 +20,52 @@ type visionChunk struct {
 	SourceBlocks []byte
 }
 
-// expectedVisionUnits is the admission superset of the fork's vision unit
+// visionUnitSet is the admission superset of the fork's vision unit ids of one
+// range, by kind: page units (id -> 1-based page), region units (id -> the
+// canonical chunk id) and structural units.
+type visionUnitSet struct {
+	pages      map[string]int
+	regions    map[string]string
+	structural map[string]struct{}
+}
+
+// classifyVisionUnits is the admission superset of the fork's vision unit
 // ids for the 1-based page interval (fromPage, toPage]: a page unit per page,
 // a region unit per chunk and a structural unit per (chunk, parsed block,
 // page of one of the block's positions). It ports task_executor.py
 // (_parse_chunk_source_blocks, the structural/region/page id expressions)
 // without _is_visual_block, crop success or native-prose page skipping.
-func expectedVisionUnits(docID string, fromPage, toPage int, chunks []visionChunk) map[string]struct{} {
-	ids := map[string]struct{}{}
+func classifyVisionUnits(docID string, fromPage, toPage int, chunks []visionChunk) visionUnitSet {
+	set := visionUnitSet{pages: map[string]int{}, regions: map[string]string{}, structural: map[string]struct{}{}}
 	for page := fromPage + 1; page <= toPage; page++ {
-		ids[visionUnitHash("vision::"+docID+"::"+strconv.Itoa(page))] = struct{}{}
+		set.pages[visionUnitHash("vision::"+docID+"::"+strconv.Itoa(page))] = page
 	}
 	for _, chunk := range chunks {
 		if chunk.ID == "" {
 			continue
 		}
-		ids[visionUnitHash("vision::"+docID+"::region::"+chunk.ID)] = struct{}{}
+		set.regions[visionUnitHash("vision::"+docID+"::region::"+chunk.ID)] = chunk.ID
 		for _, block := range parseChunkSourceBlocks(chunk.SourceBlocks) {
 			for _, page := range block.pages {
-				ids[visionUnitHash("vision::"+docID+"::block::"+chunk.ID+"::"+block.id+"::"+page)] = struct{}{}
+				set.structural[visionUnitHash("vision::"+docID+"::block::"+chunk.ID+"::"+block.id+"::"+page)] = struct{}{}
 			}
 		}
+	}
+	return set
+}
+
+// expectedVisionUnits is the union of classifyVisionUnits' three kinds.
+func expectedVisionUnits(docID string, fromPage, toPage int, chunks []visionChunk) map[string]struct{} {
+	set := classifyVisionUnits(docID, fromPage, toPage, chunks)
+	ids := make(map[string]struct{}, len(set.pages)+len(set.regions)+len(set.structural))
+	for id := range set.pages {
+		ids[id] = struct{}{}
+	}
+	for id := range set.regions {
+		ids[id] = struct{}{}
+	}
+	for id := range set.structural {
+		ids[id] = struct{}{}
 	}
 	return ids
 }
