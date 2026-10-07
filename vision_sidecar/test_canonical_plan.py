@@ -105,11 +105,11 @@ class PlanBoundaryTests(unittest.TestCase):
 
     def test_result_shape(self):
         req = request()
-        base = {"ranges": [], "refused": ["toc"], "queue_suffix": "common", "vision": False, "vision_settings": None,
+        base = {"ranges": [], "refused": ["raptor"], "queue_suffix": "common", "vision": False, "vision_settings": None,
                 "toc": True}
         out = json.loads(cp.serialize_plan_result(req, base))
         self.assertEqual(out, dict(schema=cp.SCHEMA, request_id="plan-1", scope=req["scope"], profile=cp.PROFILE,
-                                   ranges=[], refused=["toc"], queue_suffix="common", vision=False, vision_settings=None,
+                                   ranges=[], refused=["raptor"], queue_suffix="common", vision=False, vision_settings=None,
                                    toc=True))
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
@@ -117,7 +117,7 @@ class PlanBoundaryTests(unittest.TestCase):
         self.assertEqual((admitted["vision"], admitted["vision_settings"]), (True, settings))
         for name, outcome in {
                 "queue suffix": dict(base, queue_suffix="vision"),
-                "duplicate refusal": dict(base, refused=["toc", "toc"]),
+                "duplicate refusal": dict(base, refused=["raptor", "raptor"]),
                 "flag without settings": dict(base, vision=True),
                 "settings without flag": dict(base, vision_settings=settings),
                 "flag not a bool": dict(base, vision=1, vision_settings=settings),
@@ -262,11 +262,46 @@ class ForkPlanTests(unittest.TestCase):
         outcome = self.plan(request(pdf_bytes(30), parser_config={"layout_recognize": "DeepDOC", "task_page_size": 7}))
         self.assertEqual(self.pages(outcome), [(0, 7), (7, 14), (14, 21), (21, 28), (28, 30)])
 
-    def test_toc_forces_one_range_and_is_refused(self):
-        outcome = self.plan(request(pdf_bytes(30), parser_config={"layout_recognize": "DeepDOC", "toc_extraction": True}))
-        self.assertEqual(self.pages(outcome), [(0, 30)])
-        self.assertEqual(outcome["refused"], ["toc"])
-        self.assertIs(outcome["toc"], True)
+    def direct_ranges(self, req):
+        """What the vendored queue_tasks queues for the request, called directly with the
+        stores it reads replaced by stand-ins (no recorder, no plan code)."""
+        ts = self.fork["task_service"]
+        inserted = MagicMock()
+        documents = MagicMock()
+        documents.get_chunking_config.side_effect = lambda doc_id: copy.deepcopy(req["chunking_config"])
+        tasks = MagicMock()
+        tasks.get_tasks.return_value = None
+        storage = MagicMock()
+        storage.get.return_value = base64.b64decode(req["source"]["bytes_b64"])
+        with patch.object(ts, "bulk_insert_into_db", inserted), patch.object(ts, "DocumentService", documents), \
+                patch.object(ts, "TaskService", tasks), patch.object(ts, "REDIS_CONN", MagicMock()), \
+                patch.object(ts.settings, "STORAGE_IMPL", storage):
+            ts.queue_tasks(copy.deepcopy(req["doc"]), "bucket", "name", 0)
+        return [(t["from_page"], t["to_page"], t["digest"]) for t in inserted.call_args.args[1]]
+
+    def test_toc_is_admitted_and_ranges_are_what_queue_tasks_queues(self):
+        # toc_extraction maximises the task page size, but the fork still queues one task per
+        # parser_config.pages entry, and each task builds its own TOC chunk (review finding 1).
+        config = {"layout_recognize": "DeepDOC", "toc_extraction": True}
+        cases = {
+            "no pages": (pdf_bytes(30), dict(config), [(0, 30)]),
+            "one entry": (pdf_bytes(30), dict(config, pages=[[3, 20]]), [(2, 19)]),
+            "several entries": (pdf_bytes(30), dict(config, pages=[[1, 10], [20, 30]]), [(0, 9), (19, 29)]),
+            "overlapping entries": (pdf_bytes(30), dict(config, pages=[[1, 10], [5, 25]]), [(0, 9), (4, 24)]),
+            "pages past the end": (pdf_bytes(7), dict(config, pages=[[1, 1000000]]), [(0, 7)]),
+        }
+        for name, (binary, parser_config, expected) in cases.items():
+            with self.subTest(name):
+                req = request(binary, parser_config=parser_config)
+                outcome = self.plan(req)
+                self.assertEqual(outcome["refused"], [])
+                self.assertIs(outcome["toc"], True)
+                self.assertEqual(self.pages(outcome), expected)
+                self.assertEqual([(r["from_page"], r["to_page"], r["digest"]) for r in outcome["ranges"]], self.direct_ranges(req))
+        # Without toc_extraction the same document splits at the fork's page size.
+        plain = self.plan(request(pdf_bytes(30)))
+        self.assertEqual(self.pages(plain), [(0, 12), (12, 24), (24, 30)])
+        self.assertIs(plain["toc"], False)
 
     def test_toc_flag_is_the_forks_predicate(self):
         # task_handler.py:1003: parser_id.lower() == "naive" and parser_config.get("toc_extraction", False).
@@ -282,7 +317,12 @@ class ForkPlanTests(unittest.TestCase):
         self.assertIs(self.plan(request(pdf_bytes(3), parser_config={"layout_recognize": "DeepDOC"}))["toc"], False)
         outcome = self.plan(request(pdf_bytes(3), parser_id="general",
                                     parser_config={"layout_recognize": "DeepDOC", "toc_extraction": True}))
-        self.assertEqual((outcome["toc"], outcome["refused"]), (False, ["toc"]))
+        # `general` with toc_extraction gets the fork's page size and no TOC chunk (the fork builds one
+        # only for parser_id.lower() == "naive"); the plan admits it with the flag off.
+        self.assertEqual((outcome["toc"], outcome["refused"]), (False, []))
+        self.assertEqual(self.pages(outcome), [(0, 3)])
+        self.assertEqual([(r["from_page"], r["to_page"], r["digest"]) for r in outcome["ranges"]], self.direct_ranges(
+            request(pdf_bytes(3), parser_id="general", parser_config={"layout_recognize": "DeepDOC", "toc_extraction": True})))
 
     def test_zero_pages_is_a_valid_empty_plan(self):
         for binary in (pdf_bytes(0), b"%PDF-not-a-real-pdf"):
@@ -469,7 +509,6 @@ class ForkPlanTests(unittest.TestCase):
         cases = {
             "artifact_enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
             "visual_graph": dict(kb_parser_config={"visual_graph_enabled": True}),
-            "toc": dict(parser_config={"toc_extraction": True}),
             "llm_extras": dict(parser_config={"auto_keywords": 3}),
             "parent_chunks": dict(parser_config={"children_delimiter": "\\n"}),
             "structure_compile": dict(parser_config={"compilation_template_group_id": "group-1"}),
@@ -484,6 +523,9 @@ class ForkPlanTests(unittest.TestCase):
         optout = self.vision(parser_config={"artifact_enrichment_enabled": False},
                              kb_parser_config={"artifact_enrichment_enabled": True})
         self.assertEqual(optout["refused"], [])
+        # TOC is admitted beside vision: both flags are set and nothing is refused.
+        beside = self.vision(parser_config={"toc_extraction": True})
+        self.assertEqual((beside["refused"], beside["vision"], beside["toc"]), ([], True, True))
         described = request(pdf_bytes(3), kb_parser_config=VISION_KB)
         described["chunking_config"]["img2txt_id"] = "vlm@Factory"
         self.assertEqual(self.plan(described)["refused"], ["figure_description"])
@@ -565,7 +607,7 @@ class ForkPlanTests(unittest.TestCase):
         self.assertEqual(done.stderr, b"")
         result = json.loads(done.stdout)
         self.assertEqual([(r["from_page"], r["to_page"]) for r in result["ranges"]], [(0, 30)])
-        self.assertEqual((result["refused"], result["queue_suffix"], result["toc"]), (["toc"], "common", True))
+        self.assertEqual((result["refused"], result["queue_suffix"], result["toc"]), ([], "common", True))
         foreign = copy.deepcopy(req)
         foreign["chunking_config"]["tenant_id"] = "foreign"
         done = subprocess.run([sys.executable, "-B", str(Path(cp.__file__).resolve().parent / "canonical.py")],

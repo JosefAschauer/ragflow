@@ -296,6 +296,13 @@ must show only `model-egress:18080` as reachable. Production IPs, host gateways 
 ports must all be blocked; see `egress-negative-probes.log`, 64 blocked. Repeat the probes after
 any topology change, and stop the forwarder between runs.
 
+L28 amendment (Gate T): the TOC chat model adds one destination class, never started by default:
+the lab's local chat stub (`fork_sidecar.chat_stub_url`, `chat_model: stub`, the default) and, only
+by an explicit operator setting, the https chat endpoint through a raw TCP forwarder that is defined
+under a compose profile and not started. The sidecar's endpoint allowlist gains the chat host:port
+only for a request that carries a `chat_model_config`; repeat the probes with the stub destination
+in place and with the forwarder stopped before an acceptance run.
+
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 
 `internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go
@@ -366,6 +373,9 @@ twice. This applies to every document, not only fork-profile ones.
   `PrepareValidatedRun`).
 - Pin: `TestPrepareValidatedRunTakesDocumentCountsOutOfKnowledgebase`. Mutation-checked: dropping
   the knowledge-base decrement fails it.
+- A fork-profile run applies absolute counts, so a TOC chunk the fork inserted (+1 chunk, 0 tokens,
+  L28) is part of the document's counts and of the same reset and delta; Go has no `chunk_credit`
+  column. Pin: `TestForkRedeliveryAfterCountsDoesNotDoubleCount` (with a TOC chunk per range).
 - On an upstream merge: if upstream changes `PrepareValidatedRun` or the document counter
   ownership, keep the reset and the aggregate decrement in one transaction.
 
@@ -442,9 +452,10 @@ counts (with L16) and the folded metadata delta. A fork-profile document never f
 canvas pipeline, and a custom pipeline (`pipeline_id`) in a fork-profile dataset is refused.
 
 The sidecar's plan mode refuses every stage the Go lifecycle does not run yet, using the fork's own
-predicates: vision, TOC, RAPTOR, structure compile, artifact enrichment, visual graph, LLM extras,
-parent chunks, and any (parser, layout) pair other than the observed `naive`/`general` with
-DeepDOC/Docling on a PDF. A refusal fails the task, and the message names the stages.
+predicates: RAPTOR, structure compile, artifact enrichment, visual graph, LLM extras, parent chunks,
+and any (parser, layout) pair other than the observed `naive`/`general` with DeepDOC/Docling on a
+PDF (vision runs under L25, TOC under L28). A refusal fails the task, and the message names the
+stages.
 
 `figure_description` (Gate D6, 2026-10-06) is refused when a DeepDOC parse would describe figures
 with the tenant's default VISION model, i.e. the tenant has an `img2txt_id`. The predicate is
@@ -720,8 +731,8 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   any `vision_token_pool`, `vision_search_stages`. Refused by name in the plan (`vision:non_pdf`,
   `vision:adaptive_scope`, `vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
   `vision:sparse_model`), beside the other stages that stay refused (`artifact_enrichment`,
-  `visual_graph`, `toc`, `figure_description`, `llm_extras`, `parent_chunks`, `raptor`,
-  `structure_compile`). `artifact_enrichment` is read from the raw configs, so it is never
+  `visual_graph`, `figure_description`, `llm_extras`, `parent_chunks`, `raptor`,
+  `structure_compile`; `toc` is admitted since L28). `artifact_enrichment` is read from the raw configs, so it is never
   absorbed by the vision stage.
 - Inputs. `IndexRequest.Source` (base64 PDF), `ObjectKeys` (the range's canonical objects,
   the only objects `/objects/get` serves) and `VisionModelConfig` are set together or all null
@@ -919,3 +930,104 @@ user delete also drops the vision of fork-profile datasets the user created in o
   `TestDocumentStatusToggleRevertKeepsAConcurrentToggle`, `TestDocumentStatusToggleRestoresOnTextFailure`,
   `TestDeleteDatasetDropsVisionData`,
   `TestDeleteDatasetWithoutForkProfileNeverReachesVision`, `TestDeleteUserDropsOwnedDatasetVision`.
+
+## L28 — The TOC step runs as fork code in index mode, through named adapters; one id-verified TOC point per range (Gate T slice T-b, 2026-10-07)
+
+Operator decisions 2026-10-07: the fork's TOC build is part of the non-vision text path that L11 and
+L4 already put in the sidecar; the cloud chat model may be wired but is never called to build a TOC
+for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM cache). Plan:
+`docs/develop/audits/go_toc_20261007/gate_t_plan_v3.md` (amendments v3 to v3.3).
+
+- **Scope.** PDFs whose `parser_id.lower() == "naive"` with a truthy `parser_config.toc_extraction`
+  (the fork's predicate, `task_handler.py:1003`, decided by the plan and again by index mode, which
+  refuses a disagreement with `chat_model_config`, `toc_inputs`). `general` with `toc_extraction`
+  gets the fork's page-size effect and no TOC. Admitted beside vision. RAPTOR, GraphRAG, figure
+  description, LLM extras, artifact enrichment, visual graph, parent chunks and structure compile stay
+  refused. `toc_enhance` (the read side) is not part of this invariant.
+- **Ranges are `queue_tasks`'.** `toc_extraction` maximises the task page size, but the fork still
+  queues one task per `parser_config.pages` entry and each task builds its own TOC chunk; the plan
+  emits exactly those ranges (Go never computes ranges, L20) and no `toc` refusal.
+- **Index mode.** `index()` loads `task_handler` and `post_processor` with the other fork modules
+  and runs the fork's own `TaskHandler._build_toc` in a thread right after embedding on the same
+  `chunks` list the text insert mutates, awaits it through `_process_toc_thread` after the text insert
+  and the vision step, and inserts a returned chunk with the vendored
+  `PostProcessor.insert_toc_chunk` (checkpoint appended, credit `toc` +1 chunk, 0 tokens). Nothing of
+  the algorithm is ported. Failure semantics are the fork's: one failed batch gives a partial TOC; all
+  batches failed, a levels call that returns `**ERROR**` text, or an empty answer give no TOC and a
+  successful range; an escaping exception (an unresolvable or denied chat model, a denied side effect,
+  the empty `page_num_int` sort `IndexError`) fails the range after the insert and the vision step. The
+  TOC thread cannot be cancelled, so a failed insert ends only when the outstanding chat call returns.
+- **Named adapters** (Python, `canonical_index.py`): `resolve_model_config` patched in `task_handler`'s
+  namespace to answer the request's credential-free `chat_model_config` (`install_chat_resolver`; every
+  other lookup denies), `LLMBundle` through the existing constructor boundary of `install_adapters`,
+  `get_llm_cache`/`set_llm_cache` replaced at the function boundary by the adapters of the Go cache
+  route (`install_chat_adapters`, T-a), `TaskService.get_by_id` (the checkpoint read) and
+  `DocumentService.credit_task_chunks` (`CreditLedger`, phase `toc` only). The chat key is the separate
+  secret `/run/secrets/chat-model-api-key`, read only in cloud mode; stub mode sends a placeholder.
+  `fork_sidecar.chat_model` is `stub` by default (`chat_stub_url`); `cloud` needs an explicit setting
+  and a non-empty key file in the ingestor's container, and Go refuses the document before the ledger
+  otherwise. The LLM cache is Go's (Kvrocks, key `xxh64(llm_name + system + user + gen_conf)`, 24 h TTL,
+  namespaced `forkllm:stub:`/`forkllm:cloud:`, shared across tenants as in production); a model's error
+  answer is cached too (fork defect F-T-3). The tokenizer's title filter runs under `isolate()`, and
+  importing the two modules adds no process, both pinned.
+- **Gateway admission** (`forkindex/toc.go`). The gateway keeps the admitted payload and vectors of the
+  one canonical id the fork copies, the last row of the range after the stable sort by
+  `(page_num_int[0], top_int[0])` (ported incl. the missing-key, scalar and list rules, the empty-list
+  `IndexError`, and an unorderable key leaving no source); not every point. It admits, in an attempt
+  with a chat model only, exactly one distinct TOC id: `id == xxh64((content + doc_id).encode("utf-8",
+  "surrogatepass"))` (JSON strings keep lone surrogates as WTF-8, so the port is pinned against ids
+  the fork computed, a lone-surrogate title included), `toc_kwd == "toc"`, `available_int == 0`,
+  `page_num_int == [100000000]`, every other payload field and every vector equal to an admitted copy of
+  the source row except the five overrides and `source_region_provenance`, content a nonempty JSON list
+  of `{level, title}` entries whose optional `ids` are canonical ids of the attempt. The provenance
+  may be present or absent (F-T-2); present, it has the fork's shape and equals every admitted ordinary
+  region unit with the same positions (a stamp is a function of the positions). A byte-identical re-upsert of the admitted point
+  (the fork's insert retries) is admitted; a different second id is refused. Refusals are named (D-1)
+  and the point is journalled like every admitted write.
+- **Result and counts.** The index result gains `toc` `{id, chunk_num, token_num}` (always `1` and `0`)
+  beside a `credit` with the same totals, neither without the other and neither for a request without a
+  chat model. `chunk_count` and `accounting` stay the canonical rows'. `ProcessSidecar.Index` requires
+  `toc.id` to be the one TOC point its gateway admitted (both absent, or the same id; else
+  `ErrTOCMismatch`, compensated) and the runner adds +1 chunk and 0 tokens per range that has one to the
+  document's absolute counts (L16, L19); redelivery neither doubles nor loses them.
+- **Lifecycle.** The TOC chunk is a text point of its document: purge, rerun and delete (L23, L24)
+  remove it with the document's rows (the delete is keyed by `doc_id` alone, no availability or TOC
+  clause). The status toggle writes `available_int` on every non-compiled row, so a disable and a
+  re-enable leave the TOC row at 1 (created 0, then 0, then 1): fork defect F-T-1, mirrored.
+- **Recorded deviations.** An unresolvable chat model (legacy reference, joined-tenant provider, key
+  payload, missing model) fails the document before the ledger, where the fork fails after the insert
+  and the vision step. Go orders only numeric sort keys, so a TOC over rows whose keys are strings or
+  `null` is refused (the fork may succeed); the gateway keeps at most 16 distinct admitted copies of the
+  source id. Cache: Go-owned and namespaced by chat mode, the lab starts cold per mode. The fork's
+  defects F-T-1, F-T-2 (the vision-stamp race of the copied row) and F-T-3 are listed in
+  `docs/develop/audits/fork_defects_for_production.md` and mirrored, not fixed.
+- **Anchors:** `vision_sidecar/canonical_index.py` (`index`, `install_chat_resolver`,
+  `install_chat_adapters`, `CreditLedger`, `serialize_index_result`), `canonical_bootstrap.py`
+  (`load_index_modules`), `canonical_plan.py` (`admission`); `internal/ingestion/forkindex/toc.go`,
+  `strict.go` (`surrogateString`), `gateway.go` (`checkUpsert`, `ChunkFromRow`); `internal/visioncanonical/index.go`
+  (`IndexTOC`, `validateTOC`); `internal/ingestion/forkrun/sidecar.go` (`checkTOCResult`), `runner.go`.
+- **Pins** (each mutation-checked, `go_toc_20261007/slice_tb_notes.md`): `test_canonical_plan.py`
+  `test_toc_is_admitted_and_ranges_are_what_queue_tasks_queues`, `test_toc_flag_is_the_forks_predicate`;
+  `test_canonical_index_toc.py` (`TocFlowTests`, `TocResultTests`, and on the real fork step
+  `LabTocTests`, `TocOracleFixtureTests`); fixtures `testdata/toc_cases.json` (ids and sorts from the
+  vendored `_build_toc`, `harness/gen_toc_cases.py`), `fork_toc_upserts.json` (the fork's own upsert
+  bodies) and `go_toc_index_result.json`; Go `TestTOCChunkIDMatchesTheFork`,
+  `TestStrictJSONKeepsLoneSurrogatesAndNothingElseChanges`, `TestTOCSourceRowFollowsTheForksSort`,
+  `TestChunkFromRowTOCSortKey`, `TestTOCPointIsAdmittedOnceAndReUpsertsAreIdentical`,
+  `TestTOCPointRefusals`, `TestTOCPointNeedsItsSourceRowAdmittedFirst`,
+  `TestTOCPointIsRefusedWithoutAChatModel`, `TestTOCPointIsRefusedWhereTheForksSortFails`,
+  `TestTOCPointMatchesAnyAdmittedCopyOfTheSourceID`, `TestTOCSourceCopiesAreDeduplicatedAndBounded`,
+  `TestTOCProvenanceMayBePresentOrAbsentButNeverOffShape`,
+  `TestTOCProvenanceEqualsTheSourceChunksRegionUnit`, `TestTOCPointWithALoneSurrogateTitle`,
+  `TestGatewayAdmitsTheForksOwnTOCUpserts`, `TestGatewayRefusesEditedForkTOCUpserts`,
+  `TestValidateIndexResultTOC`, `TestValidateIndexResultCredit`,
+  `TestValidateIndexResultAcceptsTheSidecarsTOCResult`, `TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint`,
+  `TestRunnerCountsTheTOCChunkOfEachRangeThatHasOne`, `TestRunnerAdmitsTOCWhenThePlanRefusesNothing`,
+  `TestForkRedeliveryAfterCountsDoesNotDoubleCount`, `TestPurgeDocumentCoversTheTOCPoint`,
+  `TestDeleteChunksByDocumentCoversTheUnavailableTOCPoint`,
+  `TestDocumentStatusToggleLeavesTheTOCRowAvailableAfterDisableAndEnable`.
+- **On a rebase / vendor refresh:** the vendored `task_handler.py` (`_build_toc`, the await at the end
+  of the insert), `post_processor.py` (`insert_toc_chunk`), `rag/prompts/generator.py` and
+  `chunk_service.insert_chunks` are the oracle; re-run `harness/gen_toc_cases.py` and the lab suite.
+  If the fork changes the five overridden fields, the TOC id, the sort or the copy source, change
+  `toc.go` and its fixtures in the same commit.

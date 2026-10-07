@@ -58,7 +58,7 @@ func TestManualPlanThroughTheRealSidecar(t *testing.T) {
 	if !reflect.DeepEqual(got, [][2]int64{{0, 12}, {12, 24}, {24, 30}}) || len(results["admitted"].Refused) != 0 {
 		t.Fatalf("admitted plan = %+v", results["admitted"])
 	}
-	if len(results["toc"].Ranges) != 1 || !reflect.DeepEqual(results["toc"].Refused, []string{"toc"}) {
+	if len(results["toc"].Ranges) != 1 || len(results["toc"].Refused) != 0 || !results["toc"].TOC {
 		t.Fatalf("toc plan = %+v", results["toc"])
 	}
 	data, _ := json.MarshalIndent(results, "", " ")

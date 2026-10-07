@@ -62,21 +62,28 @@ func TestValidateIndexResult(t *testing.T) {
 	}
 }
 
+// withTOC adds the chat model's fields to the recorded result: the cache error
+// count the request requires and the given extra fields.
+func withTOC(good, extra string) string {
+	return strings.Replace(good, `"vector_size"`, extra+`"cache_errors":0,"vector_size"`, 1)
+}
+
 // TestValidateIndexResultCredit pins the optional credit field: the final
 // per-phase totals of the fork's credit_task_chunks, only for the phases the
 // index path uses, exact keys, non-negative integers. It is not an accounting
 // input: the result's accounting still has to equal token_count and chunk_count.
+// The fork credits a phase only through insert_toc_chunk, so a credit comes with
+// the toc field that reports that chunk.
 func TestValidateIndexResultCredit(t *testing.T) {
 	limits := testLimits()
 	good := recordedIndexResult(t)
-	with := func(credit string) string {
-		return strings.Replace(good, `"vector_size"`, `"credit":`+credit+`,"vector_size"`, 1)
-	}
-	got, err := validateIndexResult([]byte(with(`{"toc":{"chunk_num":1,"token_num":0}}`)), recordedIndexRequest(), 6, testLimits())
+	toc := `"toc":{"id":"0123456789abcdef","chunk_num":1,"token_num":0},`
+	with := func(credit string) string { return withTOC(good, toc+`"credit":`+credit+`,`) }
+	got, err := validateIndexResult([]byte(with(`{"toc":{"chunk_num":1,"token_num":0}}`)), chatIndexRequest(), 6, limits)
 	if err != nil || got.Credit["toc"] != (CreditTotals{ChunkNum: 1}) || got.ChunkCount != 6 || got.Accounting.ChunkCount != 6 {
 		t.Fatalf("credit result = %+v, %v; want the toc total carried beside unchanged accounting", got, err)
 	}
-	if got, err := validateIndexResult([]byte(good), recordedIndexRequest(), 6, limits); err != nil || got.Credit != nil {
+	if got, err := validateIndexResult([]byte(good), recordedIndexRequest(), 6, limits); err != nil || got.Credit != nil || got.TOC != nil {
 		t.Fatalf("no credit field: %+v, %v", got, err)
 	}
 	for name, credit := range map[string]string{
@@ -95,9 +102,83 @@ func TestValidateIndexResultCredit(t *testing.T) {
 		"null total":      `{"toc":null}`,
 		"duplicate phase": `{"toc":{"chunk_num":1,"token_num":0},"toc":{"chunk_num":2,"token_num":0}}`,
 	} {
-		if _, err := validateIndexResult([]byte(with(credit)), recordedIndexRequest(), 6, limits); !errors.Is(err, ErrResult) {
+		if _, err := validateIndexResult([]byte(with(credit)), chatIndexRequest(), 6, limits); !errors.Is(err, ErrResult) {
 			t.Errorf("%s: err = %v, want ErrResult", name, err)
 		}
+	}
+	// A credit without the toc field that reports the chunk is not the fork's.
+	alone := strings.Replace(good, `"vector_size"`, `"credit":{"toc":{"chunk_num":1,"token_num":0}},"cache_errors":0,"vector_size"`, 1)
+	if _, err := validateIndexResult([]byte(alone), chatIndexRequest(), 6, limits); !errors.Is(err, ErrResult) {
+		t.Errorf("credit without toc: err = %v, want ErrResult", err)
+	}
+}
+
+// TestValidateIndexResultTOC pins the toc field: the TOC chunk's id and the
+// fork's credit (+1 chunk, 0 tokens), only for a request with a chat model, equal
+// to the credit totals, beside a chunk_count that stays the canonical rows'.
+func TestValidateIndexResultTOC(t *testing.T) {
+	limits := testLimits()
+	good := recordedIndexResult(t)
+	credit := `"credit":{"toc":{"chunk_num":1,"token_num":0}},`
+	toc := func(fields string) string { return withTOC(good, `"toc":`+fields+`,`+credit) }
+	ok := `{"id":"0123456789abcdef","chunk_num":1,"token_num":0}`
+	got, err := validateIndexResult([]byte(toc(ok)), chatIndexRequest(), 6, limits)
+	if err != nil || got.TOC == nil || *got.TOC != (IndexTOC{ID: "0123456789abcdef", ChunkNum: 1}) || got.ChunkCount != 6 || got.Accounting.ChunkCount != 6 {
+		t.Fatalf("toc result = %+v, %v; want the TOC beside the canonical count", got, err)
+	}
+	// A request with a chat model and no TOC chunk (every chat failure) has none.
+	if got, err := validateIndexResult([]byte(withTOC(good, "")), chatIndexRequest(), 6, limits); err != nil || got.TOC != nil {
+		t.Fatalf("no toc: %+v, %v", got, err)
+	}
+	for name, raw := range map[string]string{
+		"null":                    `null`,
+		"empty object":            `{}`,
+		"missing id":              `{"chunk_num":1,"token_num":0}`,
+		"extra key":               `{"id":"0123456789abcdef","chunk_num":1,"token_num":0,"x":1}`,
+		"case variant":            `{"ID":"0123456789abcdef","chunk_num":1,"token_num":0}`,
+		"short id":                `{"id":"0123456789abcde","chunk_num":1,"token_num":0}`,
+		"long id":                 `{"id":"0123456789abcdef0","chunk_num":1,"token_num":0}`,
+		"uppercase id":            `{"id":"0123456789ABCDEF","chunk_num":1,"token_num":0}`,
+		"non-hex id":              `{"id":"0123456789abcdeg","chunk_num":1,"token_num":0}`,
+		"id a number":             `{"id":1234567890123456,"chunk_num":1,"token_num":0}`,
+		"two chunks":              `{"id":"0123456789abcdef","chunk_num":2,"token_num":0}`,
+		"zero chunks":             `{"id":"0123456789abcdef","chunk_num":0,"token_num":0}`,
+		"tokens":                  `{"id":"0123456789abcdef","chunk_num":1,"token_num":3}`,
+		"fractional":              `{"id":"0123456789abcdef","chunk_num":1.0,"token_num":0}`,
+		"duplicate id":            `{"id":"0123456789abcdef","id":"fedcba9876543210","chunk_num":1,"token_num":0}`,
+		"a list":                  `[]`,
+		"a string":                `"0123456789abcdef"`,
+		"credit differs":          ok,
+		"two chunks credited too": ok,
+		"tokens credited too":     ok,
+		"credit tokens":           ok,
+		"credit multi-keys":       ok,
+	} {
+		data := toc(raw)
+		switch name {
+		case "credit differs":
+			data = strings.Replace(data, `"credit":{"toc":{"chunk_num":1,`, `"credit":{"toc":{"chunk_num":2,`, 1)
+		case "two chunks credited too":
+			data = strings.Replace(strings.Replace(data, `"chunk_num":1,"token_num":0}`, `"chunk_num":2,"token_num":0}`, 2), `"chunk_num":1`, `"chunk_num":2`, 1)
+		case "tokens credited too":
+			data = strings.ReplaceAll(data, `"token_num":0}`, `"token_num":4}`)
+		case "credit tokens":
+			data = strings.Replace(data, `"token_num":0}},"cache_errors"`, `"token_num":4}},"cache_errors"`, 1)
+		case "credit multi-keys":
+			data = strings.Replace(data, credit, `"credit":{"toc":{"chunk_num":1,"token_num":0},"raptor":{"chunk_num":0,"token_num":0}},`, 1)
+		}
+		if _, err := validateIndexResult([]byte(data), chatIndexRequest(), 6, limits); !errors.Is(err, ErrResult) {
+			t.Errorf("%s: err = %v, want ErrResult", name, err)
+		}
+	}
+	// A toc field needs a credit field, and no request without a chat model carries either.
+	noCredit := withTOC(good, `"toc":`+ok+`,`)
+	if _, err := validateIndexResult([]byte(noCredit), chatIndexRequest(), 6, limits); !errors.Is(err, ErrResult) {
+		t.Errorf("toc without credit: err = %v, want ErrResult", err)
+	}
+	plain := strings.Replace(good, `"vector_size"`, `"toc":`+ok+`,`+credit+`"vector_size"`, 1)
+	if _, err := validateIndexResult([]byte(plain), recordedIndexRequest(), 6, limits); !errors.Is(err, ErrResult) {
+		t.Errorf("toc for a request without a chat model: err = %v, want ErrResult", err)
 	}
 }
 
@@ -337,5 +418,37 @@ func TestValidateIndexResultCacheErrors(t *testing.T) {
 		if _, err := validateIndexResult([]byte(c.result), c.request, 6, limits); !errors.Is(err, ErrResult) {
 			t.Errorf("%s: err = %v, want ErrResult", name, err)
 		}
+	}
+}
+
+// TestValidateIndexResultAcceptsTheSidecarsTOCResult pins the result of a TOC range
+// as the sidecar produced it on the real fork step (the lab test of
+// test_canonical_index_toc.py regenerates the file and fails when it differs): a
+// TOC chunk beside the canonical chunk_count, its credit, and the cache error count.
+func TestValidateIndexResultAcceptsTheSidecarsTOCResult(t *testing.T) {
+	result, err := os.ReadFile("../../vision_sidecar/testdata/go_toc_index_result.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../vision_sidecar/testdata/go_toc_index_request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request IndexRequest
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatal(err)
+	}
+	got, err := validateIndexResult(result, request, 6, testLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.TOC == nil || got.TOC.ID != "a9aed32582c7b506" || got.TOC.ChunkNum != 1 || got.TOC.TokenNum != 0 || got.ChunkCount != 6 ||
+		got.Accounting.ChunkCount != 6 || got.CacheErrors == nil || *got.CacheErrors != 0 {
+		t.Fatalf("result = %+v", got)
+	}
+	// The same result for a request without a chat model is not the fork's.
+	request.ChatModelConfig = nil
+	if _, err := validateIndexResult(result, request, 6, testLimits()); !errors.Is(err, ErrResult) {
+		t.Fatalf("a TOC result for a request without a chat model: err = %v, want ErrResult", err)
 	}
 }

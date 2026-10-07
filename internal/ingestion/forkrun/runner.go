@@ -305,10 +305,16 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		}
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("index %d-%d", rng.FromPage, rng.ToPage),
-				fmt.Sprintf("Page(%d~%d): indexed %d chunks%s", rng.FromPage+1, rng.ToPage, indexed.ChunkCount, cacheReport(in, ledger[i].ID, indexed)))
+				fmt.Sprintf("Page(%d~%d): indexed %d chunks%s%s", rng.FromPage+1, rng.ToPage, indexed.ChunkCount, tocReport(indexed), cacheReport(in, ledger[i].ID, indexed)))
 		}
 		out.ChunkCount += int(indexed.Accounting.ChunkCount)
 		out.TokenCount += int(indexed.Accounting.TokenCount)
+		if indexed.TOC != nil {
+			// The fork counts a TOC chunk it inserted as one chunk and no tokens
+			// (insert_toc_chunk); the result passed the gateway's TOC id check.
+			out.ChunkCount += int(indexed.TOC.ChunkNum)
+			out.TokenCount += int(indexed.TOC.TokenNum)
+		}
 		if metadata != nil {
 			out.Metadata = foldMetadata(out.Metadata, metadata)
 		}
@@ -429,6 +435,14 @@ func (r *Runner) requireChatKey() error {
 		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the chat key file %s is empty", path)
 	}
 	return nil
+}
+
+// tocReport is the progress text of a range that inserted a TOC chunk; "" otherwise.
+func tocReport(result *visioncanonical.IndexResult) string {
+	if result == nil || result.TOC == nil {
+		return ""
+	}
+	return fmt.Sprintf(", TOC chunks: %d", result.TOC.ChunkNum)
 }
 
 // cacheReport logs the range's LLM cache failures (the sidecar's swallowed

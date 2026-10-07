@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -123,6 +124,22 @@ type CreditTotals struct {
 	TokenNum int64 `json:"token_num"`
 }
 
+// IndexTOC is the TOC chunk the fork's insert_toc_chunk inserted and credited:
+// its id and the credited deltas (+1 chunk, 0 tokens). Go checks the id against
+// the one TOC point its gateway admitted; ChunkCount stays the canonical rows'.
+type IndexTOC struct {
+	ID       string `json:"id"`
+	ChunkNum int64  `json:"chunk_num"`
+	TokenNum int64  `json:"token_num"`
+}
+
+// The fork credits a TOC chunk as one chunk and no tokens (insert_toc_chunk:
+// credit_task_chunks(..., "toc", 1, 0)); any other credit is refused.
+const (
+	TOCChunkCredit = 1
+	TOCTokenCredit = 0
+)
+
 // IndexResult is the validated index-mode result.
 type IndexResult struct {
 	Schema          string           `json:"schema"`
@@ -138,6 +155,9 @@ type IndexResult struct {
 	// Credit is the final credited total per phase. Go does not store it: it
 	// applies absolute counts per run (there is no chunk_credit column).
 	Credit map[string]CreditTotals `json:"credit,omitempty"`
+	// TOC is present exactly when the fork inserted and credited a TOC chunk, and
+	// only for a request with a chat model.
+	TOC *IndexTOC `json:"toc,omitempty"`
 	// CacheErrors counts the LLM cache transport or gateway errors the sidecar
 	// swallowed (the fork's Redis wrapper swallows them too). It is present
 	// exactly for a request with a chat model; acceptance runs require 0.
@@ -265,6 +285,12 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 			return nil, ErrResult
 		}
 	}
+	if raw := rawField(data, "toc"); raw != nil {
+		fields = append(fields, "toc")
+		if request.ChatModelConfig == nil || !exactObject(raw, "id", "chunk_num", "token_num") {
+			return nil, ErrResult
+		}
+	}
 	if request.ChatModelConfig != nil {
 		fields = append(fields, "cache_errors")
 	}
@@ -298,6 +324,9 @@ func validateIndexResult(data []byte, request IndexRequest, distinct int64, limi
 	if result.Accounting != (IndexAccounting{TokenCount: result.TokenCount, ChunkCount: result.ChunkCount}) {
 		return nil, ErrResult
 	}
+	if err := validateTOC(&result); err != nil {
+		return nil, err
+	}
 	// Presence follows the request (the envelope check above); the count is never negative.
 	if result.CacheErrors != nil && *result.CacheErrors < 0 {
 		return nil, ErrResult
@@ -328,3 +357,27 @@ func validCredit(raw json.RawMessage) bool {
 	}
 	return true
 }
+
+// validateTOC checks the result's toc field: a 16-hex chunk id, the fork's credit
+// of one chunk and no tokens, and the credit field carrying the same totals (the
+// fork credits through DocumentService.credit_task_chunks, which is where both
+// come from). Neither may appear without the other.
+func validateTOC(result *IndexResult) error {
+	toc := result.TOC
+	if toc == nil {
+		if len(result.Credit) != 0 {
+			return ErrResult
+		}
+		return nil
+	}
+	if !tocID.MatchString(toc.ID) || toc.ChunkNum != TOCChunkCredit || toc.TokenNum != TOCTokenCredit {
+		return ErrResult
+	}
+	if result.Credit["toc"] != (CreditTotals{ChunkNum: toc.ChunkNum, TokenNum: toc.TokenNum}) {
+		return ErrResult
+	}
+	return nil
+}
+
+// tocID is the fork's TOC chunk id: xxh64 as 16 lowercase hex digits.
+var tocID = regexp.MustCompile(`^[0-9a-f]{16}$`)

@@ -194,16 +194,68 @@ func TestRunnerNonTOCRangesCarryNoChatModel(t *testing.T) {
 	}
 }
 
-// TOC stays refused for execution: a plan that names the stage in Refused ends
-// the run before any resolution or index call, whatever its toc flag says.
-func TestRunnerStillRefusesTOCByName(t *testing.T) {
-	plan := tocPlan()
-	plan.Refused = []string{"toc"}
-	sidecar := &fakeSidecar{plan: plan, canonical: recordedDocling(t)}
+// A TOC chunk the fork inserted (the result's toc field) is one more chunk of the
+// document and no more tokens; a range whose TOC step produced none adds nothing.
+// chunk_count of the result stays the canonical rows'.
+func TestRunnerCountsTheTOCChunkOfEachRangeThatHasOne(t *testing.T) {
+	for name, c := range map[string]struct {
+		toc    map[int]bool
+		chunks int
+	}{
+		"no range has a TOC chunk": {map[int]bool{}, 0},
+		"the first range":          {map[int]bool{0: true}, 1},
+		"the second range":         {map[int]bool{1: true}, 1},
+		"both ranges":              {map[int]bool{0: true, 1: true}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t), tocRanges: c.toc}
+			progress := &recordedProgress{}
+			out, err := tocRunner(sidecar, tocStore(), &fakeModels{}, newMemLLMCache()).Run(context.Background(), tocInput(), progress)
+			if err != nil {
+				t.Fatal(err)
+			}
+			canonical := len(sidecar.requests) * len(recordedDocling(t).Chunks)
+			if out.ChunkCount != canonical+c.chunks || out.TokenCount != 4*canonical {
+				t.Fatalf("counts %d chunks, %d tokens; want the canonical %d chunks plus %d TOC chunks and no tokens for them", out.ChunkCount, out.TokenCount, canonical, c.chunks)
+			}
+			withTOC := 0
+			for _, step := range progress.steps {
+				if strings.HasPrefix(step, "index ") && strings.Contains(step, ", TOC chunks: 1") {
+					withTOC++
+				}
+			}
+			if withTOC != c.chunks {
+				t.Fatalf("%d index steps report a TOC chunk, want %d: %v", withTOC, c.chunks, progress.steps)
+			}
+		})
+	}
+	// A document without a chat model never has one, whatever a sidecar says.
+	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t), tocRanges: map[int]bool{0: true}}
+	out, err := tocRunner(sidecar, visionStore(), &fakeModels{}, newMemLLMCache()).Run(context.Background(), testInput(), nil)
+	if err != nil || out.ChunkCount != 2*len(recordedDocling(t).Chunks) {
+		t.Fatalf("a range without a chat model counted a TOC chunk: %+v, %v", out, err)
+	}
+}
+
+// The plan names no refusal for TOC: a plan with the flag set and nothing refused
+// resolves the chat model and indexes every range; a refusal of any other stage
+// still ends the run before any resolution.
+func TestRunnerAdmitsTOCWhenThePlanRefusesNothing(t *testing.T) {
+	sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
 	models := &fakeModels{}
+	if _, err := tocRunner(sidecar, tocStore(), models, newMemLLMCache()).Run(context.Background(), tocInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(sidecar.requests) != 2 || len(models.chatAsked) != 1 {
+		t.Fatalf("index calls %d, chat lookups %v", len(sidecar.requests), models.chatAsked)
+	}
+	plan := tocPlan()
+	plan.Refused = []string{"raptor"}
+	sidecar = &fakeSidecar{plan: plan, canonical: recordedDocling(t)}
+	models = &fakeModels{}
 	store := tocStore()
 	_, err := tocRunner(sidecar, store, models, newMemLLMCache()).Run(context.Background(), tocInput(), nil)
-	if !errors.Is(err, ErrNotAdmitted) || !strings.Contains(err.Error(), "toc") || len(sidecar.requests) != 0 || len(models.chatAsked) != 0 || len(store.ledger) != 0 {
+	if !errors.Is(err, ErrNotAdmitted) || len(sidecar.requests) != 0 || len(models.chatAsked) != 0 || len(store.ledger) != 0 {
 		t.Fatalf("err = %v, index calls = %d, chat lookups = %v, ledger = %d", err, len(sidecar.requests), models.chatAsked, len(store.ledger))
 	}
 }

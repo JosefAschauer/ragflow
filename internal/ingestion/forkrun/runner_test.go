@@ -50,6 +50,9 @@ type fakeSidecar struct {
 	// cacheErrors and cacheRefusals are what a range with a chat model reports.
 	cacheErrors   int64
 	cacheRefusals map[string]int
+	// tocRanges lists the indexes of the ranges whose TOC chunk the fork inserted
+	// (the result carries the toc and credit fields, +1 chunk, 0 tokens).
+	tocRanges map[int]bool
 }
 
 func (f *fakeSidecar) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
@@ -95,6 +98,10 @@ func (f *fakeSidecar) Index(_ context.Context, request visioncanonical.IndexRequ
 	if request.ChatModelConfig != nil {
 		errs := f.cacheErrors
 		result.CacheErrors, result.CacheRefusals = &errs, f.cacheRefusals
+		if f.tocRanges[len(f.requests)-1] {
+			result.TOC = &visioncanonical.IndexTOC{ID: "0123456789abcdef", ChunkNum: 1}
+			result.Credit = map[string]visioncanonical.CreditTotals{"toc": {ChunkNum: 1}}
+		}
 	}
 	return result, nil
 }

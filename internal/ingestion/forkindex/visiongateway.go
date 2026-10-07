@@ -373,6 +373,7 @@ func (g *Gateway) checkRegionUnit(payload map[string]any, page int, chunkID stri
 	if display, present := payload["display_img_id"]; present && display != chunk.DisplayImgID {
 		return errors.New("vision region unit display image is not the chunk's own")
 	}
+	g.recordRegionProvenance(payload)
 	return nil
 }
 

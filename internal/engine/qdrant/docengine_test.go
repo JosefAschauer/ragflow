@@ -901,3 +901,30 @@ func TestNormalizeNumbersKeepsLargeIntegersExact(t *testing.T) {
 		t.Fatalf("small = %#v, frac = %#v, want float64", got["small"], got["frac"])
 	}
 }
+
+// The fork's TOC chunk is an ordinary text point of its document (doc_id, kb_id)
+// that is created unavailable (available_int 0): the document-wide delete the
+// purge, rerun and delete use must scroll and delete it with the rest, so its
+// filter carries no availability or TOC clause.
+func TestDeleteChunksByDocumentCoversTheUnavailableTOCPoint(t *testing.T) {
+	toc := map[string]any{"id": "toc-1", "kb_id": "kb1", "doc_id": "docA", "toc_kwd": "toc", "available_int": 0}
+	text := map[string]any{"id": "c1", "kb_id": "kb1", "doc_id": "docA", "available_int": 1}
+	e, f := newWireEngine(t, map[string]func(wireCall) any{
+		"GET /collections/ragflow_t1/exists":         exists(true),
+		"POST /collections/ragflow_t1/points/scroll": chunkScroll([]any{point(11, text), point(12, toc)}, nil),
+		"POST /collections/ragflow_t1/points/delete": completed,
+	})
+	n, err := e.DeleteChunks(context.Background(), map[string]any{"doc_id": "docA"}, textCollection, "kb1")
+	if err != nil || n != 2 {
+		t.Fatalf("n=%d err=%v; want both points, the TOC point included", n, err)
+	}
+	wantScope := []any{kbCond("kb1"), map[string]any{"key": "doc_id", "match": map[string]any{"value": "docA"}}}
+	for _, s := range f.only("POST /collections/ragflow_t1/points/scroll") {
+		assertJSON(t, "scroll filter", s.Body["filter"], map[string]any{"must": wantScope})
+	}
+	deletes := f.only("POST /collections/ragflow_t1/points/delete")
+	if len(deletes) != 1 {
+		t.Fatalf("deletes: %+v", deletes)
+	}
+	assertJSON(t, "delete filter", deletes[0].Body["filter"], map[string]any{"must": append(append([]any{}, wantScope...), map[string]any{"has_id": []any{11, 12}})})
+}

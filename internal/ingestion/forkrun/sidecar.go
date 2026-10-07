@@ -193,6 +193,9 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 	// A lost lease cancels the call; report it as such, never as a user stop
 	// (upstream maps context.Canceled to STOPPED).
 	callErr = leaseError(held, callErr)
+	if callErr == nil && stopErr == nil {
+		callErr = checkTOCResult(gateway.AdmittedTOCID(), result)
+	}
 	cacheRefusals := gateway.CacheRefusals()
 	if len(cacheRefusals) > 0 {
 		common.Warn("fork index gateway counted LLM cache failures", zap.String("task_id", attempt.TaskID),
@@ -238,6 +241,25 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		return nil, errors.Join(callErr, fmt.Errorf("compensate: %w", compErr))
 	}
 	return nil, callErr
+}
+
+// ErrTOCMismatch reports an index result whose TOC chunk is not the one point
+// the gateway admitted for the TOC (or one side has a TOC and the other none).
+// The attempt is compensated like any failed one.
+var ErrTOCMismatch = errors.New("fork index: the result's TOC chunk differs from the TOC point the gateway admitted")
+
+// checkTOCResult requires the sidecar's account of the TOC chunk (its id, the
+// credit) to be the TOC point the gateway admitted: the same id on both sides,
+// or no TOC on both. Go counts the chunk only from a result that passes.
+func checkTOCResult(admitted string, result *visioncanonical.IndexResult) error {
+	reported := ""
+	if result.TOC != nil {
+		reported = result.TOC.ID
+	}
+	if reported != admitted {
+		return ErrTOCMismatch
+	}
+	return nil
 }
 
 // attemptChunks extracts what the gateway admits per canonical row: its id,

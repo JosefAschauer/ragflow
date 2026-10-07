@@ -357,6 +357,9 @@ def load_index_modules():
                       ("recording_context", "rag.svr.task_executor_refactor.recording_context"),
                       ("chunk_service", "rag.svr.task_executor_refactor.chunk_service"),
                       ("embedding_service", "rag.svr.task_executor_refactor.embedding_service"),
+                      # The TOC step runs the fork's own handler method and post-processor insert.
+                      ("task_handler", "rag.svr.task_executor_refactor.task_handler"),
+                      ("post_processor", "rag.svr.task_executor_refactor.post_processor"),
                       ("llm_service", "api.db.services.llm_service"),
                       ("qdrant_conn", "rag.utils.qdrant_conn"),
                       ("text_lexical_migration", "rag.utils.text_lexical_migration")):

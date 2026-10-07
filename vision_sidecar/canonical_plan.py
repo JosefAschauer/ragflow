@@ -370,11 +370,9 @@ def admission(request, fork):
     vision_refused, vision_settings = vision_admission(request, fork, pdf)
     refused.extend(vision_refused)
 
-    # task_service.py:642 (one task for the whole document) and task_handler.py:1003 (TOC build).
-    # Refused by name until the TOC step and its gateway point admission land (Gate T); the plan
-    # result already carries the exact per-document flag (toc_requested). That slice deletes this refusal.
-    if pc.get("toc_extraction", False):
-        refused.append("toc")
+    # TOC (task_handler.py:1003) is admitted: index mode builds the TOC chunk of each range and the
+    # gateway admits it. toc_extraction also maximises the task page size (task_service.py:642), which
+    # queue_tasks applies itself; the plan result carries the exact per-document flag (toc_requested).
 
     # chunk_post_processor.py:1254-1255: inline RAPTOR runs only on parser_config.raptor.do_raptor.
     # use_raptor is not a parse-time gate. A non-dict truthy value would raise there: fail closed.

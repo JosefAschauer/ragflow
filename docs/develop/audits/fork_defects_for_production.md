@@ -97,3 +97,56 @@ conversation and are not repeated here.
   text-store failure branch does) or reconcile the vision points on equal-status requests.
 - **Lab boundary:** the lab reports the failure and reverts the status and the written availability, so the retry
   re-applies every store; this is a deliberate deviation from the fork (rebase prompt L27).
+
+## F-T-1 — A disable and re-enable of a document makes its TOC chunk retrievable (2026-10-07)
+
+- **Where:** `api/apps/services/document_api_service.py` (single document, ~198-206) and
+  `api/apps/restful_apis/document_api.py` (batch status, ~2192-2198), vendored at fork commit
+  `2d3c63ea4`. The toggle writes `available_int` on every row of the document except `compile_kwd`
+  rows (it filters by `doc_id` alone). The TOC chunk (`task_handler.py:1329-1337`) is created with
+  `available_int` 0 and has no `compile_kwd`.
+- **Effect:** disable leaves the TOC row at 0, the following enable sets it to 1. The TOC JSON then
+  competes as an ordinary chunk, carrying the vectors and tokens of the document's last chunk (it is
+  a copy of that chunk), until the document is reparsed.
+- **Lab evidence:** `internal/service/document/document_toc_status_test.go`
+  (`TestDocumentStatusToggleLeavesTheTOCRowAvailableAfterDisableAndEnable`: 0, 0, 1); Go's
+  `loadAvailabilityToggleChunkIDs` selects the same rows.
+- **Fix in the fork:** leave rows with `toc_kwd == "toc"` out of the toggle (as compiled rows are),
+  or write 0 on them whatever the status.
+- **Lab boundary:** recorded deviation of parity, not fixed in the lab: the lab mirrors the fork
+  (rebase prompt L28).
+
+## F-T-2 — The TOC chunk copies a source row that the vision step may or may not have stamped yet (2026-10-07)
+
+- **Where:** `rag/svr/task_executor_refactor/task_handler.py:1329` (`copy.deepcopy(docs[-1])` in the TOC
+  thread, whenever its model calls end) against `rag/svr/task_executor.py:1239-1241`
+  (`chunk["source_region_provenance"] = region_provenance(...)` on every text chunk dict, on the event
+  loop thread, after the text insert). `docs[-1]` is the same dict object as one of `chunks`.
+- **Effect:** the TOC point carries `source_region_provenance` if and only if the model calls ended
+  after the vision step stamped the chunks; the inserted source point never carries it. Two runs of the
+  same document can therefore write different TOC payloads. Suspected, not reproduced: the thread's
+  deepcopy iterates the dict in Python while the event loop adds the key, which can raise
+  `RuntimeError: dictionary changed size during iteration` and fail the task.
+- **Lab evidence:** `vision_sidecar/test_canonical_index_toc.py`
+  (`test_the_toc_carries_the_vision_stamp_only_if_the_step_finished_first`) shows both outcomes on the
+  real fork step; `forkindex` `TestGatewayAdmitsTheForksOwnTOCUpserts` replays both recorded bodies.
+- **Fix in the fork:** take the source row's copy before the thread starts (right after embedding, as a
+  snapshot of the row the sort will pick), or take it under the stamp's ordering, so the payload does
+  not depend on timing.
+- **Lab boundary:** the gateway admits the stamp present or absent; present, it must have the fork's
+  shape and equal every admitted ordinary region unit with the same positions. Not fixed in the lab.
+
+## F-T-3 — A failed chat answer is cached for 24 hours and a rerun reuses the failure (2026-10-07)
+
+- **Where:** `rag/prompts/generator.py:1459-1485` (`gen_json` stores every answer it parsed, including
+  the `**ERROR**: ...` text the chat client returns after its retries, `rag/llm/chat_model.py:950-971`)
+  and `rag/graphrag/utils.py:201-218` (`set_llm_cache`, TTL 86400 s, key without any status).
+- **Effect:** a model outage during a TOC build gives no TOC and a successful task, and every rerun of
+  the same document within a day (same prompts, same model name) reads the cached failure, calls no
+  model and again writes no TOC, although the model is back.
+- **Lab evidence:** `test_canonical_index_toc.py` (`test_a_cached_chat_failure_is_reused_for_the_next_run`)
+  on the real fork step; Go's cache route stores answers as the fork does.
+- **Fix in the fork:** do not cache answers that are error text or that failed to parse into the
+  requested shape.
+- **Lab boundary:** mirrored (the lab's cache keeps the key, the value and the TTL of the fork's) and
+  recorded; acceptance runs flush the lab's `forkllm:*` keys before each recording.

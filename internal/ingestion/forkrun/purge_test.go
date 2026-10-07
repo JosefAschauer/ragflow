@@ -496,3 +496,25 @@ func TestVisionLifecycleNeverTouchesDocumentCounts(t *testing.T) {
 		t.Fatalf("counts after a vision purge: chunk_num %d token_num %d, want 7 / 99", doc.ChunkNum, doc.TokenNum)
 	}
 }
+
+// The TOC chunk is a text point of the document that copies its last chunk's
+// image reference: a purge deletes it with the document's rows (the delete is
+// keyed by the document alone) and removes the shared image object once.
+func TestPurgeDocumentCoversTheTOCPoint(t *testing.T) {
+	db := purgeDB(t)
+	eng := &purgeEngine{chunks: []map[string]any{
+		{"id": "c1", "img_id": "kb1-last-chunk", "available_int": 1},
+		{"id": "toc", "toc_kwd": "toc", "available_int": 0, "img_id": "kb1-last-chunk"},
+	}}
+	store := &purgeStorage{}
+	if err := (EnginePurger{DB: db, Engine: eng, Objects: store}).PurgeDocument(context.Background(), "t1", "kb1", "doc-1"); err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(store.removed)
+	if fmt.Sprint(store.removed) != fmt.Sprint([]string{"kb1/inv-only", "kb1/last-chunk"}) {
+		t.Fatalf("removed = %v; want the shared image once", store.removed)
+	}
+	if len(eng.deleted) != 1 || len(eng.deleted[0]) != 1 || eng.deleted[0]["doc_id"] != "doc-1" {
+		t.Fatalf("text delete = %v; want the document-wide condition only, with no availability or TOC clause", eng.deleted)
+	}
+}

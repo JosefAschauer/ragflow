@@ -560,3 +560,132 @@ func TestIndexReturnsTheGatewayCacheRefusals(t *testing.T) {
 		t.Fatalf("cache errors %v, refusals %v; want the sidecar's count and the gateway's wrong-model refusal", result.CacheErrors, result.CacheRefusals)
 	}
 }
+
+// TestForkIndexTOCHelperProcess is a fake index-mode sidecar with a chat model: it
+// upserts the one row through the gateway, then (per FORKRUN_INDEX_TOC_HELPER) the
+// fork's TOC copy of it, and reports the TOC the mode names.
+func TestForkIndexTOCHelperProcess(t *testing.T) {
+	mode := os.Getenv("FORKRUN_INDEX_TOC_HELPER")
+	if mode == "" {
+		return
+	}
+	var request visioncanonical.IndexRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
+		os.Exit(3)
+	}
+	put := func(point map[string]any) bool {
+		body, _ := json.Marshal(map[string]any{"points": []any{point}})
+		req, _ := http.NewRequest(http.MethodPut, request.GatewayURL+"/qdrant/collections/"+request.Collection+"/points?wait=true", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			os.Exit(4)
+		}
+		return resp.StatusCode == http.StatusOK
+	}
+	const rowID = "89ec5e71634ee480"
+	storage := func(id string) string { s, _ := qdrant.StorageID(id); return fmt.Sprint(s) }
+	source := map[string]any{"id": storage(rowID), "vector": map[string]any{"dense": []any{0.1, 0.2}},
+		"payload": map[string]any{"id": rowID, "kb_id": request.Scope.KBID, "doc_id": request.Scope.DocID, "available_int": 1,
+			"page_num_int": []any{1}, "top_int": []any{1}, "content_with_weight": "text"}}
+	if !put(source) {
+		os.Exit(5)
+	}
+	content := `[{"level":"1","title":"Text","ids":["` + rowID + `"]}]`
+	id := forkindex.TOCChunkID(content, request.Scope.DocID)
+	if mode != "no-point" && mode != "no-point-no-report" {
+		toc := map[string]any{"id": storage(id), "vector": source["vector"], "payload": map[string]any{"id": id, "kb_id": request.Scope.KBID,
+			"doc_id": request.Scope.DocID, "available_int": 0, "page_num_int": []any{100000000}, "top_int": []any{1}, "toc_kwd": "toc",
+			"content_with_weight": content}}
+		if !put(toc) {
+			os.Exit(6)
+		}
+	}
+	reported := id
+	switch mode {
+	case "other-id":
+		reported = "0123456789abcdef"
+	case "no-report", "no-point-no-report":
+		reported = ""
+	}
+	toc := ""
+	if reported != "" {
+		toc = `"toc":{"id":"` + reported + `","chunk_num":1,"token_num":0},"credit":{"toc":{"chunk_num":1,"token_num":0}},`
+	}
+	fmt.Println(`{"schema":"fork-index.v1","request_id":"r1","scope":{"tenant_id":"t1","kb_id":"kb1","doc_id":"doc1","generation":"g1"},` +
+		`"profile":"p","token_count":4,"vector_size":2048,"chunk_count":1,"embedding_events":[{"texts":1,"outcome":"ok"}],` +
+		`"accounting":{"token_count":4,"chunk_count":1,"duration":0},` + toc + `"cache_errors":0}`)
+	os.Exit(0)
+}
+
+// The result's TOC chunk is the one TOC point the gateway admitted: the same id,
+// or no TOC on both sides. A mismatch fails the attempt, which is compensated
+// (the admitted TOC point is deleted with the rows).
+func TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, _ := json.Marshal(map[string]any{"id": "89ec5e71634ee480", "page_num_int": []any{1}, "top_int": []any{1}})
+	scope := visioncanonical.Scope{TenantID: "t1", KBID: "kb1", DocID: "doc1", Generation: "g1"}
+	chat := &visioncanonical.ChatModelConfig{Ref: "chat-model@default@F", LLMFactory: "F", LLMName: "chat-model", ModelType: "chat",
+		APIBase: "http://chat-stub:8080", MaxTokens: 8192, Mode: "stub"}
+	content := `[{"level":"1","title":"Text","ids":["89ec5e71634ee480"]}]`
+	admitted := forkindex.TOCChunkID(content, "doc1")
+	cases := map[string]struct {
+		wantErr   bool
+		wantTOC   string
+		compensed bool
+	}{
+		"match":                 {wantTOC: admitted},
+		"other id":              {wantErr: true, compensed: true},
+		"admitted not shown":    {wantErr: true, compensed: true}, // "no-report": the point went in, the result says nothing
+		"reported not admitted": {wantErr: true, compensed: true}, // "no-point": a toc in the result, no point in the gateway
+		"neither":               {},                               // "no-point-no-report"
+	}
+	modes := map[string]string{"match": "match", "other id": "other-id", "admitted not shown": "no-report",
+		"reported not admitted": "no-point", "neither": "no-point-no-report"}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			q := &recordingQdrant{upserted: make(chan struct{})}
+			upstream := httptest.NewServer(q)
+			t.Cleanup(upstream.Close)
+			sidecar := &ProcessSidecar{
+				Command: visioncanonical.Command{Executable: executable, Args: []string{"-test.run=^TestForkIndexTOCHelperProcess$"},
+					Env: []string{"FORKRUN_INDEX_TOC_HELPER=" + modes[name]}},
+				Limits: Limits{Index: testIndexLimits()}, QdrantURL: upstream.URL, HTTPClient: upstream.Client(), State: noState{}, Tasks: noTasks{},
+				RemoveObj:      func(context.Context, string, string) error { return nil },
+				CollectionLock: func(string) Lock { return &flakyLock{} },
+				LockTTL:        time.Second, LockRenewEvery: 100 * time.Millisecond, StopTimeout: 5 * time.Second,
+			}
+			cache := newMemLLMCache()
+			result, err := sidecar.Index(context.Background(), visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1",
+				Scope: scope, Profile: "p", Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1", ChatModelConfig: chat},
+				IndexAttempt{Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true, Chunks: []json.RawMessage{bytes.Clone(row)},
+					Chat: &ChatAttempt{Model: forkindex.ChatModel{Name: "chat-model", Mode: "stub", InputLimit: maxIndexRequest}, Get: cache.Get, Set: cache.Set}})
+			if c.wantErr {
+				if !errors.Is(err, ErrTOCMismatch) && !strings.Contains(fmt.Sprint(err), "gateway refused") {
+					t.Fatalf("err = %v, want a TOC mismatch or the gateway's refusal", err)
+				}
+			} else if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if c.wantErr != (result == nil) {
+				t.Fatalf("result %+v with err %v", result, err)
+			}
+			if !c.wantErr {
+				got := ""
+				if result.TOC != nil {
+					got = result.TOC.ID
+				}
+				if got != c.wantTOC {
+					t.Fatalf("result TOC %q, want %q", got, c.wantTOC)
+				}
+			}
+			deleted := len(q.deletes()) > 0
+			if deleted != c.compensed {
+				t.Fatalf("compensated = %v, want %v (qdrant %v)", deleted, c.compensed, q.snapshot())
+			}
+		})
+	}
+}

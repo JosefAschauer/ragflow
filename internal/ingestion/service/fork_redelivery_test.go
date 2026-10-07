@@ -23,7 +23,8 @@ import (
 
 // redeliverySidecar replays the recorded fork result for every range. ranges
 // overrides the planned ranges (a non-nil empty slice plans none) and credit
-// makes the index step report the TOC credit the fork's insert_toc_chunk makes.
+// makes the document a TOC document: every range's index step reports the TOC
+// chunk and credit the fork's insert_toc_chunk makes (+1 chunk, 0 tokens).
 type redeliverySidecar struct {
 	canonical *visioncanonical.Result
 	planned   int
@@ -37,7 +38,7 @@ func (s *redeliverySidecar) Plan(context.Context, visioncanonical.PlanRequest) (
 	if ranges == nil {
 		ranges = []visioncanonical.PlanRange{{FromPage: 0, ToPage: 12, Digest: "0123456789abcdef"}, {FromPage: 12, ToPage: 20, Digest: "fedcba9876543210"}}
 	}
-	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges}, nil
+	return &visioncanonical.PlanResult{QueueSuffix: "common", Refused: []string{}, Ranges: ranges, TOC: s.credit}, nil
 }
 
 func (s *redeliverySidecar) Canonical(context.Context, []byte, visioncanonical.Expected) (*visioncanonical.Result, error) {
@@ -49,6 +50,9 @@ func (s *redeliverySidecar) Index(_ context.Context, request visioncanonical.Ind
 	result := &visioncanonical.IndexResult{ChunkCount: n, TokenCount: 4 * n, VectorSize: 2048,
 		Accounting: visioncanonical.IndexAccounting{TokenCount: 4 * n, ChunkCount: n}}
 	if s.credit {
+		zero := int64(0)
+		result.CacheErrors = &zero
+		result.TOC = &visioncanonical.IndexTOC{ID: "0123456789abcdef", ChunkNum: 1}
 		result.Credit = map[string]visioncanonical.CreditTotals{"toc": {ChunkNum: 1}}
 	}
 	return result, nil
@@ -83,9 +87,16 @@ func (redeliveryModels) VisionConfig(context.Context, string, string) (visioncan
 	return visioncanonical.VisionModelConfig{}, errors.New("the redelivery fixture has no vision model")
 }
 
-func (redeliveryModels) ChatConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
-	return visioncanonical.ChatModelConfig{}, errors.New("the redelivery fixture has no chat model")
+func (redeliveryModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{Ref: ref, LLMFactory: "OpenAI-API-Compatible", LLMName: "chat-model", ModelType: visioncanonical.ChatModelType,
+		APIBase: "https://api.cloud.example/v1", MaxTokens: 16384}, nil
 }
+
+// redeliveryCache is the LLM cache a TOC document needs; the fake sidecar never reads it.
+type redeliveryCache struct{}
+
+func (redeliveryCache) Get(context.Context, string) (string, error)              { return "", nil }
+func (redeliveryCache) Set(context.Context, string, string, time.Duration) error { return nil }
 
 // countingDocStateSvc applies counts with the real document service and keeps
 // metadata in memory (the metadata store is the doc engine).
@@ -173,7 +184,7 @@ func newRedeliveryFixture(t *testing.T, sidecar *redeliverySidecar) *redeliveryF
 		Store: forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: func(_ context.Context, doc *entity.Document) (string, string, error) {
 			return doc.KbID, *doc.Location, nil
 		}},
-		EmbeddingBatchSize: 16, DocBulkSize: 4,
+		EmbeddingBatchSize: 16, DocBulkSize: 4, ChatMode: "stub", ChatStubURL: "http://chat-stub:8080", LLMCache: redeliveryCache{},
 		Provenance: visioncanonical.Provenance{ForkCommit: "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
 			ManifestSHA256: "e7050632f5620965066563704023567804ed6ee5788dc5b3bf21d33b3bf8ca12"}}
 	ingestor.docState = &docStateUpdater{docSvc: &countingDocStateSvc{}}
@@ -187,20 +198,21 @@ func newRedeliveryFixture(t *testing.T, sidecar *redeliverySidecar) *redeliveryF
 // knowledge base, purges the first run's ledger, runs again and applies its
 // counts once. The knowledge base keeps a non-zero baseline from another
 // document, so a double subtraction or a double addition both show. The index
-// step also reports the TOC credit the fork makes (invariant 170): Go applies
-// absolute counts per run and has no chunk_credit column, so a credit never
-// accumulates across the redelivery.
+// step of a TOC document reports one TOC chunk per range with the credit the fork
+// makes (invariant 170, +1 chunk and 0 tokens): Go counts those chunks in the
+// absolute counts of the run and has no chunk_credit column, so a redelivery
+// neither adds the TOC chunks twice nor loses them.
 func TestForkRedeliveryAfterCountsDoesNotDoubleCount(t *testing.T) {
-	for name, credit := range map[string]bool{"without credit": false, "with a TOC credit": true} {
+	for name, tocChunks := range map[string]int{"without a TOC": 0, "with a TOC chunk per range": 2} {
 		t.Run(name, func(t *testing.T) {
-			sidecar := &redeliverySidecar{canonical: recordedForkResult(t), credit: credit}
+			sidecar := &redeliverySidecar{canonical: recordedForkResult(t), credit: tocChunks > 0}
 			f := newRedeliveryFixture(t, sidecar)
-			runRedelivery(t, f, sidecar)
+			runRedelivery(t, f, sidecar, tocChunks)
 		})
 	}
 }
 
-func runRedelivery(t *testing.T, f *redeliveryFixture, sidecar *redeliverySidecar) {
+func runRedelivery(t *testing.T, f *redeliveryFixture, sidecar *redeliverySidecar, tocChunks int) {
 	t.Helper()
 	db, ingestor, purger := f.db, f.ingestor, f.purger
 	kbID, docID, taskID := f.kbID, f.docID, f.taskID
@@ -233,10 +245,10 @@ func runRedelivery(t *testing.T, f *redeliveryFixture, sidecar *redeliverySideca
 	}
 
 	// Absolute counts: the run's accounting totals (two ranges of six rows, four
-	// tokens each), whether or not the index step reported a TOC credit. The credit
-	// does not enter the counts until the TOC slice applies the TOC chunk itself.
-	if n != 12 || tokens != 48 {
-		t.Fatalf("document counts %d/%d, want the accounting totals 12/48", n, tokens)
+	// tokens each) plus the TOC chunk of each range that reported one, and no
+	// tokens for it.
+	if n != int64(12+tocChunks) || tokens != 48 {
+		t.Fatalf("document counts %d/%d, want the accounting totals %d/48", n, tokens, 12+tocChunks)
 	}
 
 	// The worker died after the counts were applied and before completeTask.

@@ -7,6 +7,7 @@ request goes through the Go gateway, which validates and executes it; the
 text-lexical migration state and the task checkpoint reach Go the same way.
 Nothing here writes a datastore directly.
 """
+import asyncio
 import contextlib
 import copy
 import json
@@ -709,7 +710,8 @@ def install_chat_resolver(request, task_handler):
 
 async def index(request, binary=None):
     """Embed, create the collection and insert, in the fork worker's order; then,
-    for a range with vision, the fork's vision step (task_handler.py:1023-1054)."""
+    for a range with vision, the fork's vision step (task_handler.py:1023-1054); and for a
+    range with a chat model the fork's TOC step (task_handler.py:1002-1004, 1061-1066)."""
     from canonical_bootstrap import build_recording_context, load_index_modules
     modules = load_index_modules()
     executor = modules["executor"]
@@ -723,6 +725,7 @@ async def index(request, binary=None):
     if request["chat_model_config"] is not None:
         from rag.graphrag import utils as graphrag_utils
         cache = install_chat_adapters(request, gateway, graphrag_utils)
+        install_chat_resolver(request, modules["task_handler"])
     task_context = modules["task_context"]
     recorder = ProgressRecorder()
     with build_recording_context():
@@ -738,6 +741,7 @@ async def index(request, binary=None):
         if not chunks:
             # The fork skips embedding and insertion when no chunk was built.
             return {"token_count": 0, "vector_size": 0, "chunk_count": 0, "embedding_events": []}
+        toc_thread = None
         try:
             model_config = dict(request["model_config"], api_key=model_key(), model_type="embedding")
             model = modules["llm_service"].LLMBundle(request["task"]["tenant_id"], model_config,
@@ -745,10 +749,16 @@ async def index(request, binary=None):
             events = EmbeddingEvents(model)
             token_count, vector_size = await modules["embedding_service"].EmbeddingService(ctx).embed_chunks(
                 chunks, model, ctx.parser_config)
+            handler = modules["task_handler"].TaskHandler(ctx)
+            if ctx.parser_id.lower() == "naive" and ctx.parser_config.get("toc_extraction", False):
+                # task_handler.py:1002-1004: the TOC is built from the same chunks list the insert
+                # below mutates, concurrently with it.
+                toc_thread = asyncio.create_task(asyncio.to_thread(handler._build_toc, ctx, chunks, ctx.progress_cb))
             settings.docStoreConn = qdrant_connection(request["gateway_url"])
             settings.docStoreConn.create_idx(request["collection"], request["scope"]["kb_id"], vector_size,
                                              request["task"].get("parser_id"))
-            inserted = await modules["chunk_service"].ChunkService(ctx).insert_chunks(
+            chunk_service = modules["chunk_service"].ChunkService(ctx)
+            inserted = await chunk_service.insert_chunks(
                 request["task"]["id"], request["scope"]["tenant_id"], request["scope"]["kb_id"], chunks)
             recorder.check()
             if not inserted:
@@ -756,26 +766,47 @@ async def index(request, binary=None):
         except Exception as error:
             # A negative progress ends the range as a parser failure, whatever
             # the fork raised after reporting it (the text path's code).
+            if toc_thread is not None:
+                toc_thread.cancel()
             if recorder.failed:
                 raise SideEffectDenied("parser_failure") from error
             raise
-        if vision is not None:
-            from api.db.services.tenant_llm_service import TenantLLMService
-            install_vision_adapters(request, executor, TenantLLMService)
-            with vision_engine(settings):
-                try:
-                    # The same chunks object the text insert mutated, and the same task dict.
-                    await executor.run_vision_sidecar(
-                        ctx.raw_task, binary, chunks, ctx.progress_cb, task_tenant_id=ctx.tenant_id,
-                        task_dataset_id=ctx.kb_id, task_doc_id=ctx.doc_id, inserted_text_chunks=True)
-                except Exception as error:
-                    ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
-                    raise
-            recorder.check()
+        try:
+            if vision is not None:
+                from api.db.services.tenant_llm_service import TenantLLMService
+                install_vision_adapters(request, executor, TenantLLMService)
+                with vision_engine(settings):
+                    try:
+                        # The same chunks object the text insert mutated, and the same task dict.
+                        await executor.run_vision_sidecar(
+                            ctx.raw_task, binary, chunks, ctx.progress_cb, task_tenant_id=ctx.tenant_id,
+                            task_dataset_id=ctx.kb_id, task_doc_id=ctx.doc_id, inserted_text_chunks=True)
+                    except Exception as error:
+                        ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
+                        raise
+                recorder.check()
+            # task_handler.py:1061-1066: awaited after the text insert and the vision step; an
+            # exception of the TOC build (an unresolvable chat model, a denied side effect, the
+            # empty page_num_int sort) escapes here and fails the range, as it fails the fork's task.
+            toc_chunk = await handler._process_toc_thread(toc_thread)
+            toc_inserted = False
+            if toc_chunk:
+                toc_inserted = await modules["post_processor"].PostProcessor(ctx).insert_toc_chunk(toc_chunk, chunk_service)
+                recorder.check()
+        except BaseException:
+            if toc_thread is not None:
+                toc_thread.cancel()
+            raise
         outcome = {"token_count": token_count, "vector_size": vector_size,
                    "chunk_count": len({c["id"] for c in chunks}), "embedding_events": events.events}
         if credits.totals:
             outcome["credit"] = credits.report()
+        if toc_inserted:
+            # The TOC chunk the fork inserted and credited (insert_toc_chunk: +1 chunk, 0 tokens).
+            if "toc" not in credits.totals:
+                raise BoundaryError("toc_credit")
+            chunk_num, token_num = credits.totals["toc"]
+            outcome["toc"] = {"id": toc_chunk["id"], "chunk_num": chunk_num, "token_num": token_num}
         if cache is not None:
             outcome["cache_errors"] = cache.errors
         return outcome
@@ -797,6 +828,15 @@ def serialize_index_result(request, outcome, executed):
         result.setdefault("cache_errors", 0)
         if type(result["cache_errors"]) is not int or result["cache_errors"] < 0:
             raise BoundaryError("cache_errors")
+    toc = result.get("toc")
+    if toc is not None:
+        # Present only for a request with a chat model, and only for a TOC chunk the fork inserted
+        # and credited: the credit field carries the same totals.
+        if request["chat_model_config"] is None or not isinstance(toc, dict) or set(toc) != {"id", "chunk_num", "token_num"} \
+                or not isinstance(toc["id"], str) or not toc["id"] \
+                or any(type(toc[key]) is not int or toc[key] < 0 for key in ("chunk_num", "token_num")) \
+                or result.get("credit") != {"toc": {"chunk_num": toc["chunk_num"], "token_num": toc["token_num"]}}:
+            raise BoundaryError("toc")
     credit = result.get("credit")
     if credit is not None and (not credit or not isinstance(credit, dict) or set(credit) - set(CREDIT_PHASES) or any(
             not isinstance(v, dict) or set(v) != {"chunk_num", "token_num"}

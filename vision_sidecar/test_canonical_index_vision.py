@@ -328,13 +328,15 @@ def stub_fork():
     """Stub fork modules for index(): records the order and identities of calls."""
     log = SimpleNamespace(events=[], seen={}, script=SimpleNamespace(
         insert_progress=None, insert_result=True, insert_raises=None, vision_raises=None,
-        vision_progress=None, vision_enabled=True, embed_raises=None, insert_hook=None))
+        vision_progress=None, vision_enabled=True, embed_raises=None, insert_hook=None,
+        toc_chunk=None, toc_raises=None, toc_insert_result=True, toc_insert_progress=None))
 
     class Ctx:
         def __init__(self, task, limiters, callbacks, recording_context):
             self.raw_task = task
             self.tenant_id, self.kb_id, self.doc_id = task["tenant_id"], task["kb_id"], task["doc_id"]
-            self.parser_config = {}
+            self.parser_id = task.get("parser_id", "")
+            self.parser_config = task.get("parser_config") or {}
             import functools
             self.progress_cb = functools.partial(callbacks.progress, task["id"], task.get("from_page", 0),
                                                  task.get("to_page", -1))
@@ -343,8 +345,20 @@ def stub_fork():
         def __init__(self, ctx):
             self.ctx = ctx
 
-        async def insert_chunks(self, task_id, tenant, kb, chunks):
+        async def insert_chunks(self, task_id, tenant, kb, chunks, append_task_chunk_ids=False):
+            if append_task_chunk_ids:
+                log.events.append("toc-insert")
+                log.seen["toc_inserted"] = chunks
+                log.seen["toc_service"] = self
+                if log.script.toc_insert_progress is not None:
+                    self.ctx.progress_cb(log.script.toc_insert_progress, msg="toc insert trouble")
+                return log.script.toc_insert_result
             log.events.append("insert")
+            log.seen["main_service"] = self
+            # let a TOC thread started before the insert run while it is in progress
+            for _ in range(5):
+                await asyncio.sleep(0.01)
+            log.seen["toc_started_during_insert"] = "toc-start" in log.events
             if log.script.insert_hook is not None:
                 log.script.insert_hook(log)
             log.seen["inserted"] = chunks
@@ -355,6 +369,36 @@ def stub_fork():
             if log.script.insert_raises:
                 raise log.script.insert_raises
             return log.script.insert_result
+
+    class Handler:
+        def __init__(self, ctx):
+            log.seen["handler_ctx"] = ctx
+
+        def _build_toc(self, ctx, chunks, progress_cb):
+            log.events.append("toc-start")
+            log.seen["toc_args"] = (ctx, chunks, progress_cb)
+            log.seen["toc_resolved"] = task_handler.resolve_model_config(ctx.tenant_id, "chat", ctx.raw_task["llm_id"])
+            if log.script.toc_raises:
+                raise log.script.toc_raises
+            return log.script.toc_chunk
+
+        async def _process_toc_thread(self, toc_thread):
+            log.events.append("toc-await")
+            try:
+                return await toc_thread if toc_thread else None
+            finally:
+                if toc_thread is not None and not toc_thread.done():
+                    toc_thread.cancel()
+
+    class PostProcessor:
+        def __init__(self, ctx):
+            self.ctx = ctx
+
+        async def insert_toc_chunk(self, toc_chunk, chunk_service):
+            inserted = await chunk_service.insert_chunks(self.ctx.raw_task["id"], "t", "k", [toc_chunk], append_task_chunk_ids=True)
+            if inserted:
+                log.ledger.credit("task", "doc", "kb", "toc", 1, 0)
+            return inserted
 
     class Embedding:
         def __init__(self, ctx):
@@ -389,8 +433,9 @@ def stub_fork():
         _supports_vision_sidecar_indexing=lambda task: task.get("type") == "pdf",
         get_vision_sparse_model=lambda mode, name=None: "sparse", get_vision_model_config_by_name=None,
         get_model_config_by_id=None, cleanup_partial_document_index=None)
+    task_handler = SimpleNamespace(TaskHandler=Handler, resolve_model_config=None, LLMBundle=Bundle)
     modules = dict(
-        executor=executor,
+        executor=executor, task_handler=task_handler, post_processor=SimpleNamespace(PostProcessor=PostProcessor),
         task_context=SimpleNamespace(TaskContext=Ctx, TaskLimiters=lambda **kw: kw, TaskCallbacks=lambda **kw: SimpleNamespace(**kw)),
         recording_context=SimpleNamespace(get_recording_context=lambda: None),
         chunk_service=SimpleNamespace(ChunkService=Chunks), embedding_service=SimpleNamespace(EmbeddingService=Embedding),
@@ -441,7 +486,8 @@ class IndexFlowTests(unittest.TestCase):
     def test_vision_step_runs_after_the_text_insert_with_the_same_objects(self):
         log, settings, outcome, error, parsed = run_index(vision_request(), PDF)
         self.assertIsNone(error)
-        self.assertEqual(log.events, ["embed", "create_idx", "insert", "vision"])
+        # the fork's handler awaits its (absent) TOC thread after the vision step
+        self.assertEqual(log.events, ["embed", "create_idx", "insert", "vision", "toc-await"])
         # R3-10: the chunks object the text insert mutated, not request["chunks"] and not a copy.
         self.assertIs(log.seen["vision_chunks"], log.seen["inserted"])
         self.assertIsNot(log.seen["vision_chunks"], parsed["chunks"])

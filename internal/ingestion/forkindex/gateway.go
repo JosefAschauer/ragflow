@@ -86,6 +86,13 @@ type Chunk struct {
 	// page_num_int entry, else its first position's page), or 0 when the row
 	// yields none.
 	RegionPage int `json:"region_page,omitempty"`
+	// TOCPage and TOCTop are the row's TOC sort key as exact rationals (RatString):
+	// page_num_int and top_int, the first entry of a list, 0 when absent
+	// (task_handler.py _build_toc). TOCKeyBad names why the fork cannot order the
+	// row (an empty list raises IndexError) and then the other two are empty.
+	TOCPage   string `json:"toc_page,omitempty"`
+	TOCTop    string `json:"toc_top,omitempty"`
+	TOCKeyBad string `json:"toc_key_bad,omitempty"`
 }
 
 // Attempt is the trusted scope of one index attempt, built by the coordinator.
@@ -194,6 +201,8 @@ type Gateway struct {
 	cacheRefusals  map[string]int
 	// cacheValueLimit is the largest answer the cache route stores.
 	cacheValueLimit int
+	// toc is the attempt's TOC step (guarded by mu); empty without a chat model.
+	toc tocState
 }
 
 // New builds a gateway. canceled reports a cancelled or superseded attempt;
@@ -237,6 +246,7 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 			return nil, errors.New("forkindex: invalid chat model")
 		}
 		g.cacheNamespace = namespace
+		g.initTOC()
 	}
 	if attempt.VisionCollection != "" {
 		if err := g.initVision(); err != nil {
@@ -700,7 +710,11 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 	for _, point := range points {
 		chunkID, ok := g.pointIDs[pointKey(point["id"])]
 		if !ok {
-			return errors.New("point id outside this attempt")
+			// Not a canonical row: only the fork's TOC chunk may be (a TOC attempt).
+			if err := g.checkTOCPoint(point); err != nil {
+				return err
+			}
+			continue
 		}
 		payload, ok := point["payload"].(map[string]any)
 		if !ok || payload["id"] != chunkID || payload["kb_id"] != g.attempt.KBID || payload["doc_id"] != g.attempt.DocID {
@@ -710,6 +724,7 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 		if !ok || available.String() != g.expectedAvailability(g.chunks[chunkID]) {
 			return errors.New("point availability differs from the fork's")
 		}
+		g.recordTOCSource(chunkID, point)
 	}
 	return nil
 }
@@ -841,6 +856,7 @@ func ChunkFromRow(raw json.RawMessage) (Chunk, error) {
 		}
 	}
 	chunk.RegionPage = regionPage(row["page_num_int"], row["position_int"])
+	chunk.setTOCKey(row["page_num_int"], row["top_int"])
 	return chunk, nil
 }
 

@@ -120,7 +120,23 @@ unchanged.
   fork's own `encode` fails before Redis); transport and gateway errors, and a `PUT` answer
   that is not `{"stored": true}`, are swallowed, logged by type and counted.
   `resolve_model_config` for the chat model is answered from the request
-  (`install_chat_resolver`, applied by the TOC step's slice); every other lookup denies.
+  (`install_chat_resolver`, applied by `index()` for a request with a chat model, in
+  `task_handler`'s namespace); every other lookup denies.
+- **TOC step** (a request with a `chat_model_config`; `task_handler.py:1002-1004` and
+  `1061-1066`). `index()` loads `task_handler` and `post_processor` with the other fork modules
+  and, after embedding, starts the fork's own `TaskHandler._build_toc(ctx, chunks, progress_cb)`
+  in a thread on the same `chunks` list the text insert mutates (the fork's predicate
+  `ctx.parser_id.lower() == "naive" and ctx.parser_config.get("toc_extraction")`, decided again
+  from the task). After the text insert and the vision step it awaits the thread through the
+  fork's `_process_toc_thread`, and a chunk it returns is inserted by the fork's
+  `PostProcessor.insert_toc_chunk` (checkpoint appended, credit `toc` +1 chunk and 0 tokens).
+  Any exception of the thread (the empty `page_num_int` sort `IndexError`, an unresolvable or
+  denied chat model, a denied side effect) fails the range after the insert and the vision step;
+  a model failure does not: one failed batch gives a partial TOC, all failed batches, a failed
+  level assignment (`**ERROR**` text) or an empty answer give no TOC and a successful range. A
+  failed insert or vision step does not await the thread, which cannot be cancelled: the range
+  ends when the outstanding chat call returns. The model answers are cached (including error
+  answers, fork defect F-T-3).
 - `DocumentService.get_by_id` asks the gateway's `/document/status` when the fork's insert reads
   it; Go answers with the document's live status and validates the inserts against that value.
 - Model construction runs the body of `model_instance` without its `@DB.connection_context()`
@@ -142,6 +158,13 @@ unchanged.
 - `cache_errors` (a request with a `chat_model_config` only): the swallowed LLM cache errors. Go
   logs it with the task and document ids when it is above 0 and writes it, with the gateway's own
   cache-refusal counts by reason, into the range's progress event text.
+- `toc` (only when the fork inserted and credited a TOC chunk): `{id, chunk_num, token_num}`,
+  the chunk's 16-hex id and the credited deltas, always `1` and `0`, with the same totals in
+  `credit` (neither without the other; a request without a chat model has neither). `chunk_count`
+  and `accounting` stay the canonical rows': the TOC chunk is not in them. Go requires `toc.id` to
+  be the one TOC point its gateway admitted (both absent, or the same id; else the attempt fails
+  and is compensated), then counts the chunk: +1 chunk, +0 tokens, in the document's absolute
+  counts.
 
 The fork's model-sparse vector stays empty on this live path, and `text_lexical` is computed by
 `_make_point`. Zero chunks means no embedding and no insert, as in the fork. The fork's
@@ -202,8 +225,10 @@ denied. There is no network: the audit hook admits no endpoint.
 - `queue_suffix`: `"common"` or `"resume"` (the fork expression at `task_service.py:664`),
   present even with zero ranges.
 - `toc`: whether the fork builds a TOC chunk in each range, the predicate of `task_handler.py:1003`
-  on the document's raw `parser_id` and `parser_config`. The `toc` admission refusal stays until
-  the TOC step lands.
+  on the document's raw `parser_id` and `parser_config`. TOC is admitted (no refusal): `toc_extraction`
+  maximises the task page size, `queue_tasks` still queues one task per `parser_config.pages`
+  entry, and each range builds its own TOC chunk; `general` with `toc_extraction` gets the page size
+  and `toc: false`.
 
 **Digests are informational.** The fork hashes `str(value)` of every chunking-config field, so a
 digest depends on the `parser_config` key order and number spelling (`1` against `1.0`) as Go
@@ -217,7 +242,6 @@ Each check is the fork's own predicate or its exact inline expression:
 |---|---|
 | `parser:<parser_id>/<layout>` | Anything other than the observed pair: `naive`/`general`, `layout_recognize` (default `DeepDOC`) in `DeepDOC`/`Docling`, and a PDF source (`type == FileType.PDF` and a `.pdf` name). |
 | `vision` | `is_vision_enabled_for_doc` (`rag/utils/vision_rag.py:128`). |
-| `toc` | Truthy `toc_extraction`: one task (`task_service.py:635`) and the TOC build (`task_handler.py:1001`). |
 | `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1254-1255`). `use_raptor` is not a parse-time gate. |
 | `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment` | `is_artifact_enrichment_enabled_for_doc` (`document_service.py:1702`). |
