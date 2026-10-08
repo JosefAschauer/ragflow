@@ -101,6 +101,7 @@ def fixed_cases():
         ("boundary inside data", "multipart/form-data; boundary=BND", part(b"\r\n", [b'Content-Disposition: form-data; name="a"'], b"x\r\n--BNDjunk") + end),
         ("trailing space after boundary", "multipart/form-data; boundary=BND", ok.replace(b"--BND\r\n", b"--BND \t\r\n") + end),
         ("upper-case mimetype", "Multipart/Form-Data; boundary=BND", ok + end),
+        ("boundary decoding to a quote", "multipart/form-data; boundary*=utf-8''%22", ok.replace(b"BND", b'"') + b'--"--\r\n'),
         ("empty value on the blank line's break", "multipart/form-data; boundary=BND",
          ok + b'--BND\r\nContent-Disposition: form-data; name="e"\r\n\r\n--BND\r\n' + b'Content-Disposition: form-data; name="f"\r\n\r\n2\r\n' + end),
         ("empty value on the blank line's break, LF", "multipart/form-data; boundary=BND",
@@ -150,7 +151,9 @@ OPTION_HEADERS = ['form-data; name="a"; filename=""; junk', "form-data;name=a", 
                   # Quotes and backslashes from percent-decoding: the three replaces run in order.
                   "x; a*=utf-8''%22%5C%5C%22%22", "x; a*=utf-8''%22%5C%2522%22", "x; a*=utf-8''%22%5C%5C%5C%22%22",
                   # An empty charset continues the previous parameter's.
-                  "x; a*=utf-8''%41; b*=''%C3%A9"]
+                  "x; a*=utf-8''%41; b*=''%C3%A9",
+                  # A value that decodes to one quote is both ends of a quoted string.
+                  "x; a*=utf-8''%22", 'x; a=""', "x; a*=utf-8''%22%22"]
 OPTION_PARTS = ["name", "NAME", "a*", "a*0", "a*1", "a*0*", "b", "=", " ", ";", '"', '"x"', '"x\\"y"', "x", "%22", "%41", "''", "utf-8''",
                 "iso-8859-1''", "é", "\\", "a b", "\t"]
 

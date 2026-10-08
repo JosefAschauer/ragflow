@@ -279,9 +279,10 @@ func parseOptionsHeader(value string) (string, map[string]string) {
 				val = pyUnquote(val, encoding)
 			}
 		}
-		if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
-			// Three chained replaces, in order, as Python's.
-			val = strings.ReplaceAll(val[1:len(val)-1], `\\`, `\`)
+		if len(val) >= 1 && val[0] == '"' && val[len(val)-1] == '"' {
+			// A lone '"' is both ends: pv[1:-1] is "". Three chained replaces, in
+			// order, as Python's.
+			val = strings.ReplaceAll(val[1:max(1, len(val)-1)], `\\`, `\`)
 			val = strings.ReplaceAll(strings.ReplaceAll(val, `\"`, `"`), "%22", `"`)
 		}
 		if m := optionContinue.FindStringIndex(key); m != nil {

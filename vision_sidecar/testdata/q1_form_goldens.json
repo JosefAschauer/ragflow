@@ -410,6 +410,14 @@
    }
   },
   {
+   "name": "boundary decoding to a quote",
+   "content_type": "multipart/form-data; boundary*=utf-8''%22",
+   "body_b64": "LS0iDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9Im9rIg0KDQoxDQotLSItLQ0K",
+   "want": {
+    "form": []
+   }
+  },
+  {
    "name": "empty value on the blank line's break",
    "content_type": "multipart/form-data; boundary=BND",
    "body_b64": "LS1CTkQNCkNvbnRlbnQtRGlzcG9zaXRpb246IGZvcm0tZGF0YTsgbmFtZT0ib2siDQoNCjENCi0tQk5EDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImUiDQoNCi0tQk5EDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImYiDQoNCjINCi0tQk5ELS0NCg==",
@@ -5127,6 +5135,33 @@
     {
      "a": "A",
      "b": "\u00e9"
+    }
+   ]
+  },
+  {
+   "header": "x; a*=utf-8''%22",
+   "want": [
+    "x",
+    {
+     "a": ""
+    }
+   ]
+  },
+  {
+   "header": "x; a=\"\"",
+   "want": [
+    "x",
+    {
+     "a": ""
+    }
+   ]
+  },
+  {
+   "header": "x; a*=utf-8''%22%22",
+   "want": [
+    "x",
+    {
+     "a": ""
     }
    ]
   },

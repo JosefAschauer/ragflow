@@ -217,6 +217,10 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 		return nil, ErrBusy
 	}
 	defer func() { <-p.admit }()
+	var head frameHead
+	if json.Unmarshal(request, &head) != nil || head.RequestID == "" {
+		return nil, fmt.Errorf("%w: request frame without request_id", ErrProtocol)
+	}
 	for {
 		var l *lease
 		select {
@@ -230,8 +234,29 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 			l.back <- struct{}{}
 			continue
 		}
+		if err := ctx.Err(); err != nil {
+			// select chose the idle worker over the ended context: hand it back unused.
+			l.back <- struct{}{}
+			return nil, fmt.Errorf("%w: %v", ErrDeadline, err)
+		}
 		answer, err := l.p.call(ctx, request, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
+		if err == nil {
+			// QUERY.md: the answer is this request's result frame; anything else (a
+			// fatal frame, another request's answer, an extra frame) is a protocol
+			// error that ends the worker.
+			var got frameHead
+			if json.Unmarshal(answer, &got) != nil || got.Type != "result" || got.RequestID != head.RequestID {
+				l.p.kill()
+				answer, err = nil, fmt.Errorf("%w: answer is not the request's result frame (%s)", ErrProtocol, l.p.code())
+			}
+		}
 		l.back <- struct{}{}
 		return answer, err
 	}
+}
+
+// frameHead is what the pool reads of a frame.
+type frameHead struct {
+	Type      string `json:"type"`
+	RequestID string `json:"request_id"`
 }

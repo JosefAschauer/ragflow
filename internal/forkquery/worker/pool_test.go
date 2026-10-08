@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -90,6 +92,23 @@ func fakeWorker() int {
 				hold = append(hold, block)
 			}
 			time.Sleep(time.Hour)
+		case "fatal":
+			_ = writeFrame(out, []byte(`{"type":"fatal","code":"x"}`), MaxResultFrame)
+			fmt.Fprintln(os.Stderr, "canonical-query: x")
+			return 1
+		case "wrong id":
+			answer["request_id"] = "other"
+		case "extra frame":
+			blob, _ := json.Marshal(answer)
+			_ = writeFrame(out, blob, MaxResultFrame)
+		case "grow then answer":
+			for i := 0; i < 64; i++ {
+				block := make([]byte, 4<<20)
+				for j := range block {
+					block[j] = 1
+				}
+				hold = append(hold, block)
+			}
 		case "child":
 			child := exec.Command(os.Args[0])
 			child.Env = []string{"FAKE_QUERY_WORKER=sleeper"}
@@ -140,7 +159,16 @@ func call(t *testing.T, pool *Pool, question string, timeout time.Duration) (*an
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	body, err := pool.Call(ctx, []byte(`{"type":"retrieve","request_id":"r","params":{"question":"`+question+`"}}`))
+	return callCtx(t, ctx, pool, question)
+}
+
+// requestSeq makes every request id unique, as the shell's are.
+var requestSeq atomic.Int64
+
+func callCtx(t *testing.T, ctx context.Context, pool *Pool, question string) (*answer, error) {
+	t.Helper()
+	id := fmt.Sprintf("r-%d", requestSeq.Add(1))
+	body, err := pool.Call(ctx, []byte(`{"type":"retrieve","request_id":"`+id+`","params":{"question":"`+question+`"}}`))
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +235,9 @@ func TestFailuresReplaceTheWorker(t *testing.T) {
 		{"crash", 10 * time.Second, ErrCrashed},
 		{"bad frame", 10 * time.Second, ErrProtocol},
 		{"grow", 10 * time.Second, ErrMemory},
+		// QUERY.md: a fatal frame or any frame that is not this request's result.
+		{"fatal", 10 * time.Second, ErrProtocol},
+		{"wrong id", 10 * time.Second, ErrProtocol},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
 			cfg := testConfig(t)
@@ -339,5 +370,119 @@ func TestFrames(t *testing.T) {
 	}
 	if _, err := NewPool(Config{Executable: "python"}); err == nil {
 		t.Errorf("relative executable admitted")
+	}
+}
+
+// An extra frame ends the worker: the next request is not answered with it.
+func TestExtraFrameEndsTheWorker(t *testing.T) {
+	pool := startPool(t, testConfig(t))
+	first := mustCall(t, pool, "echo")
+	if a := mustCall(t, pool, "extra frame"); a.Ranks.PID != first.Ranks.PID {
+		t.Fatalf("answer from another worker")
+	}
+	if _, err := call(t, pool, "echo", 10*time.Second); !errors.Is(err, ErrProtocol) {
+		t.Fatalf("stale frame: %v, want ErrProtocol", err)
+	}
+	if next := mustCall(t, pool, "echo"); next.Ranks.PID == first.Ranks.PID {
+		t.Errorf("worker with a stale frame reused")
+	}
+}
+
+// The answer's resident size is checked after the answer too: the request
+// fails named and the worker is replaced (plan v2 Q1-2).
+func TestMemoryAfterTheAnswer(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.MaxRSSBytes, cfg.RSSInterval = 128<<20, time.Hour
+	pool := startPool(t, cfg)
+	first := mustCall(t, pool, "echo")
+	if _, err := call(t, pool, "grow then answer", 10*time.Second); !errors.Is(err, ErrMemory) {
+		t.Fatalf("error %v, want ErrMemory", err)
+	}
+	if next := mustCall(t, pool, "echo"); next.Ranks.PID == first.Ranks.PID {
+		t.Errorf("not replaced")
+	}
+}
+
+// A request whose context already ended never uses the worker.
+func TestEndedContextLeavesTheWorker(t *testing.T) {
+	pool := startPool(t, testConfig(t))
+	first := mustCall(t, pool, "echo")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := 0; i < 50; i++ {
+		if _, err := callCtx(t, ctx, pool, "echo"); !errors.Is(err, ErrDeadline) {
+			t.Fatalf("ended context: %v", err)
+		}
+	}
+	if next := mustCall(t, pool, "echo"); next.Ranks.PID != first.Ranks.PID {
+		t.Errorf("a worker was killed for requests that never ran")
+	}
+}
+
+// A deadline racing the answer settles once: a request that got its answer
+// never leaves a kill behind for the next one.
+func TestDeadlineRacingTheAnswer(t *testing.T) {
+	pool := startPool(t, testConfig(t))
+	mustCall(t, pool, "echo")
+	for i := 0; i < 200; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(i%40)*25*time.Microsecond)
+		raced, err := callCtx(t, ctx, pool, "echo")
+		cancel()
+		if err != nil && !errors.Is(err, ErrDeadline) {
+			t.Fatalf("racing request: %v", err)
+		}
+		next, err := call(t, pool, "echo", 10*time.Second)
+		if err != nil {
+			t.Fatalf("request after a race (round %d): %v", i, err)
+		}
+		if raced != nil && next.Ranks.PID != raced.Ranks.PID {
+			t.Fatalf("round %d: the worker that answered was killed afterwards", i)
+		}
+	}
+}
+
+// A deadline arriving with the answer, after it settled, kills nothing: the
+// answer is served and its worker serves the next request.
+func TestDeadlineAfterTheAnswerSettled(t *testing.T) {
+	pool := startPool(t, testConfig(t))
+	mustCall(t, pool, "echo")
+	ctx, cancel := context.WithCancel(context.Background())
+	afterAnswer = func() {
+		cancel()
+		time.Sleep(100 * time.Millisecond) // the watchdog sees the ended context
+	}
+	answered, err := callCtx(t, ctx, pool, "echo")
+	afterAnswer = nil
+	if err != nil {
+		t.Fatalf("settled answer: %v", err)
+	}
+	if next := mustCall(t, pool, "echo"); next.Ranks.PID != answered.Ranks.PID {
+		t.Errorf("the worker that answered was killed")
+	}
+}
+
+// Workers that end leave no goroutine behind (the stderr reader stops on any
+// read error, the reaper ends).
+func TestNoGoroutineLeak(t *testing.T) {
+	baseline := runtime.NumGoroutine()
+	cfg := testConfig(t)
+	pool, err := NewPool(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Start()
+	for i := 0; i < 10; i++ {
+		mustCall(t, pool, "echo")
+		if _, err := call(t, pool, "crash", 10*time.Second); !errors.Is(err, ErrCrashed) {
+			t.Fatalf("crash: %v", err)
+		}
+	}
+	pool.Stop()
+	for i := 0; runtime.NumGoroutine() > baseline; i++ {
+		if i == 300 {
+			buf := make([]byte, 1<<16)
+			t.Fatalf("goroutines %d > %d:\n%s", runtime.NumGoroutine(), baseline, buf[:runtime.Stack(buf, true)])
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

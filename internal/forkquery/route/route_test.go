@@ -896,7 +896,8 @@ func TestModelEndpointAllowList(t *testing.T) {
 		refused   bool
 	}{
 		{"no endpoint allowed", "T1 text, one dataset", nil, false, true},
-		{"host compared lowercased", "T1 text, one dataset", []worker.Endpoint{{Host: "MODEL-STUB.invalid", Port: 80}}, false, false},
+		// The worker compares its allow list as given with the lowercased hostname.
+		{"allow list host not lowercase", "T1 text, one dataset", []worker.Endpoint{{Host: "MODEL-STUB.invalid", Port: 80}}, false, true},
 		{"other port", "T1 text, one dataset", []worker.Endpoint{{Host: "model-stub.invalid", Port: 8080}}, false, true},
 		{"rerank endpoint", "V2 vision + rerank", []worker.Endpoint{stub}, false, false},
 		{"vision endpoint not allowed", "V1 vision", []worker.Endpoint{stub}, true, true},
@@ -939,7 +940,11 @@ func TestPoolWorker(t *testing.T) {
 	}{
 		{"result", func(golden []byte) ([]byte, error) { return golden, nil }, "0", ""},
 		{"busy", func([]byte) ([]byte, error) { return nil, worker.ErrBusy }, "100", labMessage(failed(FailBusy))},
-		{"deadline", func([]byte) ([]byte, error) { return nil, worker.ErrDeadline }, "100", labMessage(failed(FailWorker))},
+		{"deadline", func([]byte) ([]byte, error) { return nil, worker.ErrDeadline }, "100", labMessage(failed(FailDeadline))},
+		{"memory", func([]byte) ([]byte, error) { return nil, worker.ErrMemory }, "100", labMessage(failed(FailMemory))},
+		{"crash", func([]byte) ([]byte, error) { return nil, worker.ErrCrashed }, "100", labMessage(failed(FailWorker))},
+		{"trailing brace", func(golden []byte) ([]byte, error) { return append(golden, '}'), nil }, "100", labMessage(failed(FailResult))},
+		{"trailing bracket", func(golden []byte) ([]byte, error) { return append(golden, ']'), nil }, "100", labMessage(failed(FailResult))},
 		{"fatal frame", func([]byte) ([]byte, error) { return []byte(`{"type":"fatal","code":"x"}`), nil }, "100", labMessage(failed(FailResult))},
 		{"trailing data", func(golden []byte) ([]byte, error) { return append(golden, []byte(" {}")...), nil }, "100", labMessage(failed(FailResult))},
 		{"not JSON", func([]byte) ([]byte, error) { return []byte("x"), nil }, "100", labMessage(failed(FailResult))},
@@ -971,5 +976,40 @@ func TestPoolWorker(t *testing.T) {
 			}
 			wantAnswer(t, resp, 200, tc.code, tc.msg)
 		})
+	}
+}
+
+// modelEndpoint answers as canonical_index._model_endpoint over CPython
+// 3.13.11's urlsplit (probed in the lab runtime).
+func TestModelEndpoint(t *testing.T) {
+	for base, want := range map[string]string{
+		" http://h":          "h:80",
+		"http://h\t":         "h:80",
+		"http://H\nost:9000": "host:9000",
+		"http://h:0":         "h:80",
+		"HTTP://h":           "h:80",
+		"http://u@h:81/x":    "h:81",
+		"http://h:":          "h:80",
+		"\x00http://h":       "h:80",
+		"http://h:65535?q#f": "h:65535",
+		"http://h:+80":       "",
+		"http://h: 80":       "",
+		"http://[::1]:5":     "",
+		"http://h:99999":     "",
+		"http://h:８0":        "",
+		"http://h:80\x00":    "",
+		"https://h":          "",
+		"http:h":             "",
+		"http://h_1":         "",
+		"http://":            "",
+	} {
+		host, port, ok := modelEndpoint(base)
+		got := ""
+		if ok {
+			got = fmt.Sprintf("%s:%d", host, port)
+		}
+		if got != want {
+			t.Errorf("modelEndpoint(%q) = %q, want %q", base, got, want)
+		}
 	}
 }

@@ -18,14 +18,16 @@ import (
 	"math"
 	"math/big"
 	"net/http"
-	"net/url"
+	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
+	"ragflow/internal/common"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
+
+	"go.uber.org/zap"
 )
 
 // DefaultTimeout is the lab's computation budget of one request (plan v2.1 R14).
@@ -620,9 +622,16 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 	if (err == nil && result != nil && result.Refused) || len(s.Delegations.Refused(token)) > 0 {
 		return Response{}, failed(FailGateway)
 	}
+	if err != nil {
+		common.Warn("fork query worker call failed", zap.String("request_id", frame.RequestID), zap.Error(err))
+	}
 	switch {
 	case errors.Is(err, worker.ErrBusy):
 		return Response{}, failed(FailBusy)
+	case errors.Is(err, worker.ErrDeadline):
+		return Response{}, failed(FailDeadline)
+	case errors.Is(err, worker.ErrMemory):
+		return Response{}, failed(FailMemory)
 	case errors.Is(err, ErrMalformedResult):
 		return Response{}, failed(FailResult)
 	case err != nil || result == nil:
@@ -682,9 +691,68 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 	return getResult(codeSuccess, "", ranks), nil
 }
 
+// hostPattern is canonical_index._model_endpoint's hostname check.
+var hostPattern = regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`)
+
+// modelEndpoint is the worker's (host, port) of an api_base:
+// canonical_index._model_endpoint over CPython 3.13's urlsplit (leading C0
+// controls and spaces stripped, tab/CR/LF removed, the scheme lowercased, the
+// hostname lowercased, port 0 or none as 80). ok is false where the worker
+// refuses or raises.
+func modelEndpoint(base string) (string, int, bool) {
+	s := strings.TrimLeftFunc(base, func(r rune) bool { return r <= ' ' })
+	s = strings.NewReplacer("\t", "", "\r", "", "\n", "").Replace(s)
+	scheme := ""
+	if i := strings.IndexByte(s, ':'); i > 0 && (s[0]|0x20 >= 'a' && s[0]|0x20 <= 'z') {
+		valid := true
+		for _, c := range []byte(s[:i]) {
+			lower := c | 0x20
+			if !(lower >= 'a' && lower <= 'z' || c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.') {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			scheme, s = strings.ToLower(s[:i]), s[i+1:]
+		}
+	}
+	if scheme != "http" || !strings.HasPrefix(s, "//") {
+		return "", 0, false
+	}
+	netloc := s[2:]
+	if i := strings.IndexAny(netloc, "/?#"); i >= 0 {
+		netloc = netloc[:i]
+	}
+	hostinfo := netloc[strings.LastIndex(netloc, "@")+1:]
+	host, portText, _ := strings.Cut(hostinfo, ":")
+	host = pyLower(host)
+	if !hostPattern.MatchString(host) {
+		return "", 0, false
+	}
+	port := 0
+	if portText != "" {
+		if len(portText) > 5 {
+			return "", 0, false
+		}
+		for _, c := range []byte(portText) {
+			if c < '0' || c > '9' {
+				return "", 0, false
+			}
+			port = port*10 + int(c-'0')
+		}
+		if port > 65535 {
+			return "", 0, false
+		}
+	}
+	if port == 0 {
+		port = 80
+	}
+	return host, port, true
+}
+
 // reachable reports whether every model endpoint of the frame is one the
-// worker may reach, as the worker derives it (canonical_index._model_endpoint:
-// the lowercased host, the port or 80).
+// worker may reach: its (host, port) is in the start frame's allow list, which
+// the worker compares as given.
 func (s *Shell) reachable(models FrameModels) bool {
 	bases := []string{models.Embedding.APIBase}
 	if v, ok := models.Vision.(*VisionConfig); ok {
@@ -694,20 +762,13 @@ func (s *Shell) reachable(models FrameModels) bool {
 		bases = append(bases, models.Rerank.APIBase)
 	}
 	for _, base := range bases {
-		parsed, err := url.Parse(base)
-		if err != nil || parsed.Scheme != "http" {
+		host, port, ok := modelEndpoint(base)
+		if !ok {
 			return false
 		}
-		port := 80
-		if text := parsed.Port(); text != "" {
-			if port, err = strconv.Atoi(text); err != nil || port < 1 || port > 65535 {
-				return false
-			}
-		}
-		host := strings.ToLower(parsed.Hostname())
 		found := false
 		for _, e := range s.Endpoints {
-			found = found || (strings.ToLower(e.Host) == host && e.Port == port)
+			found = found || (e.Host == host && e.Port == port)
 		}
 		if !found {
 			return false

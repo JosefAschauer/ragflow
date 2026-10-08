@@ -52,12 +52,16 @@ type process struct {
 	stdin  io.WriteCloser
 	stdout *bufio.Reader
 	ready  Ready
-	// exited is closed when the process has been reaped.
+	// exited is closed once the process has exited, its group has been
+	// killed and it has been reaped.
 	exited chan struct{}
 	// lastLine is the last stderr line matching stderrCode.
 	lastLine atomic.Value
 	dead     atomic.Bool
-	killOnce sync.Once
+	// mu guards reaped: the group is signalled only while the leader is not
+	// reaped, so its pid and process group id cannot have been reused.
+	mu     sync.Mutex
+	reaped bool
 }
 
 // spawn starts the worker, sends the start frame and waits for ready within
@@ -84,12 +88,12 @@ func spawn(ctx context.Context, cfg *Config, start []byte) (*process, error) {
 	}
 	p := &process{cmd: cmd, stdin: stdin, stdout: bufio.NewReaderSize(stdout, 1<<16), exited: make(chan struct{})}
 	p.lastLine.Store("")
-	go p.readStderr(stderr)
+	stderrDone := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
-		p.dead.Store(true)
-		close(p.exited)
+		p.readStderr(stderr)
+		close(stderrDone)
 	}()
+	go p.reap(stderrDone)
 	timer := time.AfterFunc(cfg.StartupBudget, p.kill)
 	defer timer.Stop()
 	defer context.AfterFunc(ctx, p.kill)()
@@ -111,22 +115,54 @@ func spawn(ctx context.Context, cfg *Config, start []byte) (*process, error) {
 	return p, nil
 }
 
+// reap waits for the leader to exit without reaping it, kills what is left of
+// its group, lets the stderr reader drain to EOF (bounded), then reaps.
+func (p *process) reap(stderrDone <-chan struct{}) {
+	if !waitExited(p.cmd.Process.Pid) {
+		// The leader cannot be left unreaped: reap it, and signal nothing more.
+		p.mu.Lock()
+		p.reaped = true
+		p.mu.Unlock()
+		_ = p.cmd.Wait()
+		p.dead.Store(true)
+		close(p.exited)
+		return
+	}
+	p.dead.Store(true)
+	p.mu.Lock()
+	killGroup(p.cmd)
+	p.reaped = true
+	p.mu.Unlock()
+	select {
+	case <-stderrDone:
+	case <-time.After(2 * time.Second):
+	}
+	_ = p.cmd.Wait()
+	close(p.exited)
+}
+
+// readStderr keeps the last line in the worker's stderr grammar; an overlong
+// line is skipped; any read error (EOF, a closed pipe) ends it.
 func (p *process) readStderr(r io.Reader) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 4096), 4096)
+	reader := bufio.NewReaderSize(r, 4096)
+	skipping := false
 	for {
-		if !scanner.Scan() {
-			if scanner.Err() == nil {
-				return
-			}
-			// An overlong line: skip it and keep draining.
-			scanner = bufio.NewScanner(r)
-			scanner.Buffer(make([]byte, 4096), 4096)
+		line, err := reader.ReadSlice('\n')
+		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+			skipping = true
 			continue
+		case err != nil && len(line) == 0:
+			return
 		}
-		line := strings.TrimSpace(scanner.Text())
-		if stderrCode.MatchString(line) {
-			p.lastLine.Store(line)
+		if !skipping {
+			if text := strings.TrimSpace(string(line)); stderrCode.MatchString(text) {
+				p.lastLine.Store(text)
+			}
+		}
+		skipping = false
+		if err != nil {
+			return
 		}
 	}
 }
@@ -134,13 +170,15 @@ func (p *process) readStderr(r io.Reader) {
 // code is the worker's last recognised stderr line ("" when none).
 func (p *process) code() string { return p.lastLine.Load().(string) }
 
-// kill ends the whole process group.
+// kill ends the whole process group (unless it has been reaped already).
 func (p *process) kill() {
-	p.killOnce.Do(func() {
-		p.dead.Store(true)
+	p.dead.Store(true)
+	p.mu.Lock()
+	if !p.reaped {
 		killGroup(p.cmd)
-		_ = p.stdin.Close()
-	})
+	}
+	p.mu.Unlock()
+	_ = p.stdin.Close()
 }
 
 // stop closes stdin (EOF ends the worker with exit 0) and kills the group if
@@ -149,6 +187,7 @@ func (p *process) stop(grace time.Duration) {
 	_ = p.stdin.Close()
 	select {
 	case <-p.exited:
+		return
 	case <-time.After(grace):
 	}
 	p.kill()
@@ -156,16 +195,37 @@ func (p *process) stop(grace time.Duration) {
 
 func (p *process) alive() bool { return !p.dead.Load() }
 
+// afterAnswer runs between an answer's settling and the end of its watchdog
+// (tests: a deadline arriving with the answer).
+var afterAnswer func()
+
+// Outcomes of one call: the answer and the watchdog race for the call; the
+// first to settle wins.
+const (
+	callRunning int32 = iota
+	callAnswered
+	callKilled
+)
+
 // call sends one request frame and reads its answer. ctx's end, a crash, a
-// malformed answer or a resident size over maxRSS (checked every
-// rssInterval and after the answer) kill the process.
+// malformed frame or a resident size over maxRSS (checked every rssInterval
+// and after the answer) fail the call by name and kill the process.
 func (p *process) call(ctx context.Context, request []byte, maxRSS int64, rssInterval time.Duration) ([]byte, error) {
 	if !p.alive() {
 		return nil, ErrCrashed
 	}
-	var cause atomic.Value
+	var state atomic.Int32
+	var cause error
 	done := make(chan struct{})
+	watched := make(chan struct{})
+	end := func(why error) {
+		if state.CompareAndSwap(callRunning, callKilled) {
+			cause = why
+			p.kill()
+		}
+	}
 	go func() {
+		defer close(watched)
 		ticker := time.NewTicker(rssInterval)
 		defer ticker.Stop()
 		for {
@@ -175,32 +235,44 @@ func (p *process) call(ctx context.Context, request []byte, maxRSS int64, rssInt
 			case <-p.exited:
 				return
 			case <-ctx.Done():
-				cause.CompareAndSwap(nil, ErrDeadline)
-				p.kill()
+				end(ErrDeadline)
 				return
 			case <-ticker.C:
-				if rss, err := residentBytes(p.cmd.Process.Pid); err == nil && rss > maxRSS {
-					cause.CompareAndSwap(nil, ErrMemory)
-					p.kill()
+				if p.overMemory(maxRSS) {
+					end(ErrMemory)
 					return
 				}
 			}
 		}
 	}()
 	answer, err := p.exchange(request)
-	close(done)
-	if why, _ := cause.Load().(error); why != nil {
-		return nil, why
+	answered := err == nil && state.CompareAndSwap(callRunning, callAnswered)
+	if afterAnswer != nil {
+		afterAnswer()
 	}
-	if err != nil {
+	close(done)
+	<-watched
+	switch {
+	case state.Load() == callKilled:
+		return nil, cause
+	case !answered:
 		p.kill()
 		return nil, err
-	}
-	if rss, rerr := residentBytes(p.cmd.Process.Pid); rerr == nil && rss > maxRSS {
-		// The answer is complete; the process is not reused.
+	case p.overMemory(maxRSS):
+		// The answer is complete, but the request fails named (plan v2 Q1-2).
 		p.kill()
+		return nil, ErrMemory
 	}
 	return answer, nil
+}
+
+// overMemory reports a resident size over maxRSS of the live leader.
+func (p *process) overMemory(maxRSS int64) bool {
+	if !p.alive() {
+		return false
+	}
+	rss, err := residentBytes(p.cmd.Process.Pid)
+	return err == nil && rss > maxRSS
 }
 
 func (p *process) exchange(request []byte) ([]byte, error) {

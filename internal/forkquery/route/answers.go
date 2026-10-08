@@ -219,6 +219,8 @@ const (
 	FailDelegation = "delegation"
 	FailWorker     = "worker"
 	FailBusy       = "worker_busy"
+	FailDeadline   = "worker_deadline"
+	FailMemory     = "worker_memory"
 	FailBoundary   = "worker_boundary"
 	FailResult     = "worker_result"
 	FailGateway    = "gateway_refusal"
@@ -231,6 +233,8 @@ var failureReasons = map[string]string{
 	FailDelegation: "the read delegation could not be registered",
 	FailWorker:     "the query worker did not answer",
 	FailBusy:       "every query worker is busy and the queue is full",
+	FailDeadline:   "the request's time budget ran out",
+	FailMemory:     "the query worker exceeded its memory bound",
 	FailBoundary:   "the query worker refused the request at its boundary",
 	FailResult:     "the query worker's answer is malformed",
 	FailGateway:    "the read gateway refused a request of the query worker",

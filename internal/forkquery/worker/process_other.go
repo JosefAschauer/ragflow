@@ -11,3 +11,6 @@ func killGroup(cmd *exec.Cmd) {
 		_ = cmd.Process.Kill()
 	}
 }
+
+// waitExited cannot wait without reaping here: false, the caller reaps.
+func waitExited(int) bool { return false }

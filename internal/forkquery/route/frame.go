@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
@@ -43,8 +44,11 @@ func (w PoolWorker) Retrieve(ctx context.Context, frame *RetrieveFrame) (*Worker
 	decoder := json.NewDecoder(bytes.NewReader(answer))
 	decoder.DisallowUnknownFields()
 	var result WorkerResult
-	if err := decoder.Decode(&result); err != nil || decoder.More() {
+	if err := decoder.Decode(&result); err != nil {
 		return nil, ErrMalformedResult
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, ErrMalformedResult // trailing data (More misses a leading } or ])
 	}
 	return &result, nil
 }
