@@ -18,6 +18,12 @@ Container (one run per branch):
   (e.g. `fx:DocumentService.get_by_ids`, `fx:peewee:Knowledgebase.get_by_id`), `model:<model>.<method>`
   (e.g. `model:rerank.score_multimodal`), `storage:<method>`. `--no-monitor` (debug) disables the
   `sys.settrace` exception tracking.
+  --paginate (slice Q1-a2, review R12): the fake answers scrolls page by page as Qdrant does (points ordered by
+  id, `limit` per page, `next_page_offset` = the id of the next page's first point, a request `offset` starts at
+  that id inclusive) and the JSON gains `scrolls` (every scroll request body in full with the answer's
+  `next_page_offset`) and `scroll_chains` (continuations grouped with the request they continue). Without the flag
+  every scroll answers `next_page_offset: null`, as in the recorded inventory. `--inject http:scroll-continuation`
+  refuses the first continuation request once (HTTP 500). Branches P1-P3 exist for this flag.
 Host:
   python3 inventory_probe.py render <out dir with <run>.json files>   (stdlib only)
 
@@ -101,6 +107,21 @@ BRANCHES = {
                                                         "meta_data_filter": {"method": "auto"}}),
     "R7": dict(doc="search_id given", req={"question": "cold herb decoction", "search_id": SEARCH_ID}),
     "H": dict(doc="response helper pin (no route run)", req=None),
+    "P1": dict(doc="T7d on a document with 300 more chunks (S16 filter-only scroll past one page; use --paginate)",
+               req={"dataset_ids": [KB1], "question": "cold herb decoction", "document_ids": [D1]}, zero_text=99,
+               big_doc=300),
+    "P2": dict(doc="V1 whose vision points list 300 more source chunks (S21 hydration scroll past one page; use --paginate)",
+               req={"dataset_ids": [KBV], "question": "cold herb decoction"}, vision=True, many_sources=300),
+    "P3": dict(doc="V1 with 150 group members in distinct vision GROUPs, page_size 100 (S18/S22 group lookups at the "
+                   "page bound; use --paginate)",
+               req={"dataset_ids": [KBV], "question": "cold herb decoction", "page_size": 100, "similarity_threshold": 0},
+               vision=True,
+               many_groups=150),
+    "P4": dict(doc="T9 with 150 members in distinct text GROUPs, page_size 100 (S18 group lookup at the page bound; "
+                   "use --paginate)",
+               req={"dataset_ids": [KB1], "question": "cold herb decoction", "page_size": 100, "similarity_threshold": 0},
+               groups=True,
+               many_text_groups=150),
 }
 
 
@@ -283,6 +304,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E40
 
 BRANCH = sys.argv[1] if len(sys.argv) > 1 else "T1"
 INJECT = sys.argv[sys.argv.index("--inject") + 1] if "--inject" in sys.argv else None
+PAGINATE = "--paginate" in sys.argv
 CFG = BRANCHES[BRANCH]
 VENDOR = "/sidecar/vendor/"
 EVENTS = []
@@ -442,16 +464,32 @@ def build_store():
         a += [text_point("t1", KBT, DT, "herb tag sample cold", tag_kwd=["herb"]),
               text_point("t2", KBT, DT, "heat tag sample", tag_kwd=["heat"])]
     store[text_b] += [text_point("b1", KB2, D3, "Tenant B note on cold herb decoction.")]
+    if CFG.get("big_doc"):
+        a += [text_point("big%03d" % i, KB1, D1, "Bulk chunk %d of the long document." % i) for i in range(CFG["big_doc"])]
+    many_sources = ["ms%03d" % i for i in range(CFG.get("many_sources", 0))]
+    if many_sources:
+        a += [text_point(cid, KBV, DV, "Source chunk %s on a page." % cid) for cid in many_sources]
+    if CFG.get("many_groups"):
+        a += [text_point("mg%03d" % i, KBV, DV, "Member %d of a figure about cold herb." % i, artifact_group_id="mgg%03d" % i)
+              for i in range(CFG["many_groups"])]
+    for i in range(CFG.get("many_text_groups", 0)):
+        gid, member = "tgg%03d" % i, "tg%03d" % i
+        a += [text_point(member, KB1, D1, "Member %d of a table about cold herb." % i, artifact_group_id=gid),
+              text_point(gid, KB1, D1, "GROUP: table %d" % i, artifact_group_id=gid, artifact_group_kind="figure_group",
+                         vision_scope_kwd="group", display_img_id="%s-group-%s.png" % (KB1, gid),
+                         display_members_json=json.dumps({"width": 800, "height": 600, "members": [
+                             {"id": member, "top": 0, "width": 800, "height": 300}]}))]
     if CFG.get("vision"):
         a += [text_point("vc1", KBV, DV, "Page one text on cold herb decoction.", page_num_int=[1]),
               text_point("vc2", KBV, DV, "Region text: figure of cold herb", artifact_group_id="vg1", page_num_int=[1]),
               text_point("vc3", KBV, DV, "Second page text about warm herbs.", page_num_int=[2])]
+        half = len(many_sources) // 2
         for name, sfx in (("ragflow_%s_%s_vision" % (TA, KBV), "pk"), ("ragflow_%s_vision" % TA, "lg")):
             store[name] = [
-                vision_point("vp1" + sfx, KBV, DV, "page", 1, "%s-page-1-%s.png" % (KBV, sfx), ["vc1"]),
+                vision_point("vp1" + sfx, KBV, DV, "page", 1, "%s-page-1-%s.png" % (KBV, sfx), ["vc1"] + many_sources[:half]),
                 vision_point("vr1" + sfx, KBV, DV, "region", 1, "%s-region-1-%s.png" % (KBV, sfx), ["vc2"],
                              vision_region_chunk_id_kwd="vc2", artifact_group_id="vg1"),
-                vision_point("vp2" + sfx, KBV, DV, "page", 2, "%s-page-2-%s.png" % (KBV, sfx), ["vc3"]),
+                vision_point("vp2" + sfx, KBV, DV, "page", 2, "%s-page-2-%s.png" % (KBV, sfx), ["vc3"] + many_sources[half:]),
                 vision_point("vctx" + sfx, KBV, DV, "page", 3, "%s-page-3-%s.png" % (KBV, sfx), [], vision_context_only_b=True),
             ]
         # the vision GROUP lives only in the per-KB collection (annotate_group_displays looks there)
@@ -460,6 +498,13 @@ def build_store():
                          artifact_group_kind="figure_group", display_img_id="%s-group-vg1.png" % KBV,
                          display_members_json=json.dumps({"width": 800, "height": 600, "members": [
                              {"id": "vc2", "top": 0, "width": 800, "height": 300}]})))
+        for i in range(CFG.get("many_groups", 0)):
+            gid, member = "mgg%03d" % i, "mg%03d" % i
+            store["ragflow_%s_%s_vision" % (TA, KBV)].append(
+                vision_point(gid, KBV, DV, "group", 1, "", [member], artifact_group_id=gid,
+                             artifact_group_kind="figure_group", display_img_id="%s-group-%s.png" % (KBV, gid),
+                             display_members_json=json.dumps({"width": 800, "height": 600, "members": [
+                                 {"id": member, "top": 0, "width": 800, "height": 300}]})))
     if not CFG.get("no_doc_meta"):
         meta = "ragflow_doc_meta_" + TA
         store[meta] = [{"id": qid(D1), "searchable": True, "vector": {"dense": [0.0] * 8},
@@ -471,6 +516,8 @@ def build_store():
 
 STORE = build_store()
 QUERY_COUNT = {}
+SCROLLS = []  # --paginate: every scroll request (full body) and its answer's next_page_offset
+CONTINUATION_REFUSED = []
 
 
 def load_fixture(name):
@@ -715,6 +762,13 @@ class FakeQdrant(BaseHTTPRequestHandler):
             if "ids" in body:
                 facts["ids"] = len(body["ids"])
         result, code = None, 200
+        if (INJECT == "http:scroll-continuation" and kind == "scroll" and isinstance(body, dict)
+                and body.get("offset") is not None and not CONTINUATION_REFUSED):
+            CONTINUATION_REFUSED.append(True)
+            facts["injected"] = True
+            record("qdrant-http", "%s %s" % (method, self.path.split("?")[0]), {"body": shrink(body), "facts": facts}, at="(server)")
+            SCROLLS.append({"collection": coll, "body": body, "refused": True})
+            return self._send(500, {"status": {"error": "probe-injected refusal"}, "time": 0})
         if inject_http(kind, coll):
             facts["injected"] = True
             record("qdrant-http", "%s %s" % (method, self.path.split("?")[0]), {"body": shrink(body), "facts": facts}, at="(server)")
@@ -748,12 +802,24 @@ class FakeQdrant(BaseHTTPRequestHandler):
             offset = int(body.get("offset") or 0) if kind == "query" else 0
             limit = int(body.get("limit") or 10)
             page = matched[offset:offset + limit]
+            next_page_offset = None
+            if kind == "scroll" and PAGINATE:
+                # Qdrant's scroll: ordered by point id; `offset` is the id the page starts at (inclusive);
+                # `next_page_offset` is the id of the next page's first point, null on the last page.
+                matched = sorted(matched, key=lambda p: p["id"])
+                start = 0
+                if body.get("offset") is not None:
+                    start = next((i for i, p in enumerate(matched) if p["id"] >= str(body["offset"])), len(matched))
+                page = matched[start:start + limit]
+                if start + limit < len(matched):
+                    next_page_offset = matched[start + limit]["id"]
             wv = body.get("with_vector", body.get("with_vectors"))
             rows = []
             for i, p in enumerate(page):
                 row = {"id": p["id"], "version": 1, "payload": p["payload"]}
                 if kind == "query":
-                    row["score"] = round(0.9 - 0.05 * (i + offset), 4)
+                    # --paginate: a slower decay keeps >100 hits positive (P3/P4 fill a 100-chunk page)
+                    row["score"] = round(0.9 - (0.0005 if PAGINATE else 0.05) * (i + offset), 4)
                 vectors = vectors_of(p, wv)
                 if vectors is not None:
                     row["vector"] = vectors
@@ -762,7 +828,11 @@ class FakeQdrant(BaseHTTPRequestHandler):
             if kind == "query":
                 result = {"points": rows}
             elif kind == "scroll":
-                result = {"points": rows, "next_page_offset": None}
+                result = {"points": rows, "next_page_offset": next_page_offset}
+                if PAGINATE:
+                    facts["next_page_offset"] = next_page_offset
+                    SCROLLS.append({"collection": coll, "body": body, "matched": len(matched), "returned": len(rows),
+                                    "next_page_offset": next_page_offset})
             else:
                 result = {"count": len(matched)}
         elif kind == "retrieve":
@@ -1705,6 +1775,57 @@ def sections():
     return s
 
 
+def scroll_record():
+    """--paginate: every scroll request with its caller, and the requests grouped into chains (a request
+    without `offset` starts a chain; one with `offset` continues the chain on the same collection whose
+    last answer returned that `next_page_offset`). Per chain: is every continuation the first request
+    plus `offset` only, and does every `offset` equal the previous answer's `next_page_offset`?"""
+    callers, last_client = [], None
+    for e in EVENTS:
+        if e["kind"] == "qdrant-client":
+            last_client = "%s(%s) @ %s" % (e["name"], (e["detail"] or {}).get("collection"), e["at"])
+        elif e["kind"] == "qdrant-http" and e["name"].endswith("/points/scroll"):
+            callers.append(last_client)
+    scrolls = []
+    for i, s in enumerate(SCROLLS):
+        body = s["body"] if isinstance(s["body"], dict) else {}
+        flt = json.dumps(body.get("filter"), sort_keys=True)
+        scrolls.append({"seq": i, "collection": _names(s["collection"] or ""), "caller": callers[i] if i < len(callers) else None,
+                        "offset": body.get("offset"), "limit": body.get("limit"), "refused": bool(s.get("refused")),
+                        "matched": s.get("matched"), "returned": s.get("returned"), "next_page_offset": s.get("next_page_offset"),
+                        "filter_sha256": hashlib.sha256(flt.encode()).hexdigest()[:16],
+                        "filter_value_counts": {(c.get("key") or ("has_id" if "has_id" in c else "?")):
+                                                len(c.get("has_id") or (c.get("match") or {}).get("any") or [])
+                                                for c in (body.get("filter") or {}).get("must") or []
+                                                if isinstance(c, dict) and ("has_id" in c or (c.get("match") or {}).get("any"))},
+                        "body": json.loads(_names(json.dumps(body)))})
+    chains = []
+    for s in scrolls:
+        if s["offset"] is None:
+            chains.append({"collection": s["collection"], "requests": [s["seq"]], "pages_answered": 0 if s["refused"] else 1,
+                           "continuation_rule_holds": True, "last_next": None if s["refused"] else s["next_page_offset"]})
+            continue
+        owner = next((c for c in reversed(chains) if c["collection"] == s["collection"] and c["last_next"] == s["offset"]), None)
+        if owner is None:
+            chains.append({"collection": s["collection"], "requests": [s["seq"]], "orphan_offset": s["offset"],
+                           "continuation_rule_holds": False, "last_next": None, "pages_answered": 0})
+            continue
+        first = dict(scrolls[owner["requests"][0]]["body"])
+        this = dict(s["body"])
+        this.pop("offset", None)
+        owner["requests"].append(s["seq"])
+        owner["continuation_rule_holds"] = owner["continuation_rule_holds"] and this == first
+        if s["refused"]:
+            owner["refused_at_request"] = s["seq"]
+            owner["last_next"] = None
+        else:
+            owner["pages_answered"] += 1
+            owner["last_next"] = s["next_page_offset"]
+    for c in chains:
+        c["complete"] = c.pop("last_next") is None and "refused_at_request" not in c and "orphan_offset" not in c
+    return scrolls, chains
+
+
 def main():
     out = {"branch": BRANCH, "doc": CFG["doc"], "inject": INJECT, "request": CFG["req"], "import": IMPORT,
            "settings": SETTINGS_SEEN, "wrapped_service_methods": len(WRAPPED),
@@ -1736,6 +1857,8 @@ def main():
         except Exception as exc:
             out["response"] = "unserializable: %r" % exc
     stage("summarized")
+    if PAGINATE:
+        out["scrolls"], out["scroll_chains"] = scroll_record()
     out["sections"] = sections()
     out["events_all_phases"] = {ph: sum(1 for e in EVENTS if e["phase"] == ph) for ph in ("setup", "import", "post-import", "request", "after")}
     out["import_phase_events"] = [{"kind": e["kind"], "name": e["name"], "detail": e["detail"], "at": e["at"]}

@@ -311,3 +311,14 @@ conversation and are not repeated here.
   never triggers the reparse the user asked for.
 - **Fix in the fork:** check the reparse precondition before writing.
 - **Lab boundary:** precondition first (Gate F); recorded deviation.
+
+## F-Q-12 — Retrieval highlight markup depends on the process hash seed and can nest (2026-10-08)
+
+- **Where:** the `highlight` path of `rag/nlp/search.py` orders query terms through a set; the `<em>` markup follows that
+  order.
+- **Effect:** the same request highlights differently per process; under some seeds the markup nests `<em>` inside
+  `<em>`. Equal-score ties between datasets of different tenants are likewise ordered by the tenants' `set()` order
+  (extends F-Q-10).
+- **Evidence:** Gate Q1 goldens (`vision_sidecar/testdata/q1_retrieval_goldens.json`, cases marked `exact: false`), runs
+  under `PYTHONHASHSEED` 1–14.
+- **Fix in the fork:** order highlight terms deterministically (e.g. by length, then text) and merge overlapping spans.

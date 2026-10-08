@@ -1,0 +1,1285 @@
+"""Fork-side goldens of `POST /api/v1/retrieval` (Gate Q1, slice Q1-a2; review R7, Q-N4).
+
+Loads the vendored API app (`import api.apps`: every blueprint, `settings.init_settings()`) offline and drives
+the unchanged route through Quart's test client: request decoding, `@login_required`, `@add_tenant_id_to_kwargs`,
+the route body, the app's error handlers and `teardown_request` all run. Prints testdata/q1_retrieval_goldens.json:
+per case the request bytes, the HTTP status and the response JSON. The Go route shell (slice Q1-d) is pinned
+against that file; test_retrieval_goldens.py regenerates it and diffs.
+
+Adapters (the only replaced crossings; everything else is the vendored code):
+* auth: an app `before_request` hook sets `g.user` to a strict fixture user (only `id`), which `_load_user`
+  (`api/apps/__init__.py:151-230`) returns first; no MySQL. Cases with `authenticated: false` set nothing, so
+  `_load_user` takes its session path, finds no user and `login_required` raises.
+* stores: a fake Qdrant on loopback (filters evaluated, collection info = production's schema bodies in
+  testdata/q1_retrieval_fixtures/), MinIO host `minio.invalid` (never contacted; object reads served in-process),
+  Redis replaced by an inert fake, every `*Service` class/static method and joint-service function served from a
+  named fixture (the inventory probe's set, `docs/develop/audits/go_query_seam_20261008/q1a/inventory_probe.py`)
+  or passed through (`KnowledgebaseService.accessible`, `DocMetadataService.*`) or failing the run (`Unmapped`).
+  `TenantService.get_joined_tenants_by_user_id` is served by a fixture that applies the join predicate of
+  `user_service.py:234-241` (membership `status` valid, role `normal`, tenant `status` valid) to fixture rows.
+* models: deterministic stubs (embedding 2048-d, vision multivector, SPLADE, rerank, chat); no network.
+
+Determinism: the run re-executes itself under PYTHONHASHSEED=0 (`--hash-seed N` picks another seed); cases run in
+one process with the store, the connection and the `Dealer` (its `_doc_exists_cache`) rebuilt per case;
+`--reverse` runs the cases in reverse order (the output keeps the declared order) to show that no case depends on
+another. Output: sorted keys, ASCII, no timestamps; synthetic ids written as <NAME> outside the request bytes.
+Hash-dependent fork behaviour is marked `exact: false`: the tenant order (`set()`, F-Q-10) decides the parent
+lookup of `retrieval_by_children` and the order of equal-score hits across tenant collections (the fake scores
+tenant B's hits 0.01 lower so that only the case recording it has ties), and the highlight markup follows a
+hash-dependent query-term order.
+
+Run in the lab image (stdout is the JSON; the vendored code's own prints go to stderr):
+    docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \\
+      --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar \\
+      --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B harness/gen_retrieval_goldens.py
+"""
+import os
+import sys
+
+HASH_SEED = sys.argv[sys.argv.index("--hash-seed") + 1] if "--hash-seed" in sys.argv else "0"
+if os.environ.get("PYTHONHASHSEED") != HASH_SEED:
+    env = dict(os.environ, PYTHONHASHSEED=HASH_SEED)
+    os.execve(sys.executable, [sys.executable, "-B", os.path.abspath(__file__)] + sys.argv[1:], env)
+
+REAL_STDOUT = sys.stdout
+sys.stdout = sys.stderr  # anything the vendored code prints stays out of the JSON
+
+import asyncio  # noqa: E402
+import base64  # noqa: E402
+import copy  # noqa: E402
+import functools  # noqa: E402
+import hashlib  # noqa: E402
+import importlib  # noqa: E402
+import inspect  # noqa: E402
+import io  # noqa: E402
+import json  # noqa: E402
+import pkgutil  # noqa: E402
+import socket  # noqa: E402
+import threading  # noqa: E402
+import urllib.parse  # noqa: E402
+import uuid  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+SIDECAR = "/sidecar"
+FIXTURE_DIR = os.path.join(SIDECAR, "testdata", "q1_retrieval_fixtures")
+
+# ---------------------------------------------------------------- synthetic world (no production data)
+TA = "a1" * 16  # requesting user = its own tenant (route: tenant_id = current_user.id)
+TB = "b2" * 16  # tenant A is a normal, valid member
+TC = "c3" * 16  # tenant A is not a member
+TI = "d4" * 16  # tenant A's membership has role `invite`
+TD = "e5" * 16  # tenant A is a normal member, the tenant is disabled
+KB1 = "c0ffee01" * 4  # text, tenant A
+KB2 = "c0ffee02" * 4  # text, tenant B, team
+KBP = "c0ffee03" * 4  # text, tenant B, private (`me`)
+KBN = "c0ffee04" * 4  # text, tenant C, team
+KBI = "c0ffee05" * 4  # text, tenant I, team
+KBD = "c0ffee06" * 4  # text, tenant D, team
+KB0 = "c0ffee07" * 4  # text, tenant A, status 0
+KBE = "c0ffee08" * 4  # text, tenant A, another embedding model
+KBNE = "c0ffee09" * 4  # text, tenant A, no embedding model
+KBV = "c0ffee0a" * 4  # vision, tenant A, TCM vision settings
+KBV2 = "c0ffee0b" * 4  # vision, tenant A, another vision retrieval model (F-Q-4)
+KBT = "c0ffee0c" * 4  # tag KB, tenant A
+KB_UNKNOWN = "c0ffeeff" * 4
+D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
+D3 = "d0c00003" * 4  # KB2
+DV, DV2, DT = "d0c0000a" * 4, "d0c0000b" * 4, "d0c0000c" * 4
+D_UNKNOWN = "d0c0fffe" * 4
+DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT}
+EMBD_REF = "jina-embeddings-v4@default@HuggingFace"
+EMBD_TM_ID = "e0" * 16
+EMBD_REF_E = "bge-m3@default@BAAI"
+EMBD_TM_ID_E = "e1" * 16
+RERANK_REF = "jina-reranker-m0@default@Jina"
+SEARCH_ID, SEARCH_OTHER = "5e" * 16, "5f" * 16
+QUESTION = "cold herb decoction"
+
+TENANT_STATUS = {TA: "1", TB: "1", TC: "1", TI: "1", TD: "0"}
+MEMBERSHIPS = [  # user_tenant rows of user A (beyond its own tenant)
+    {"user_id": TA, "tenant_id": TB, "role": "normal", "status": "1"},
+    {"user_id": TA, "tenant_id": TI, "role": "invite", "status": "1"},
+    {"user_id": TA, "tenant_id": TD, "role": "normal", "status": "1"},
+]
+COMPOSITE_NAMES = {EMBD_TM_ID: EMBD_REF, EMBD_TM_ID_E: EMBD_REF_E}
+KB_TABLE = {  # id: (tenant, permission, status, embd_id, tenant_embd_id, kind)
+    KB1: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KB2: (TB, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KBP: (TB, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KBN: (TC, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KBI: (TI, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KBD: (TD, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KB0: (TA, "me", "0", EMBD_REF, EMBD_TM_ID, "text"),
+    KBE: (TA, "me", "1", EMBD_REF_E, EMBD_TM_ID_E, "text"),
+    KBNE: (TA, "me", "1", "", "", "text"),
+    KBV: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
+    KBV2: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
+    KBT: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
+}
+ID_NAMES = {TA: "TA", TB: "TB", TC: "TC", TI: "TI", TD: "TD"}
+ID_NAMES.update({v: k for k, v in dict(KB1=KB1, KB2=KB2, KBP=KBP, KBN=KBN, KBI=KBI, KBD=KBD, KB0=KB0, KBE=KBE,
+                                       KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBT=KBT, KB_UNKNOWN=KB_UNKNOWN, D1=D1, D2=D2,
+                                       DX=DX, D3=D3, DV=DV, DV2=DV2, DT=DT, D_UNKNOWN=D_UNKNOWN).items()})
+
+CFG = {}  # the running case's fixture flags
+
+
+def load_fixture(name):
+    with open(os.path.join(FIXTURE_DIR, name), encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+# ================================================================ fake Qdrant (filter-evaluating, as the inventory probe)
+def qid(external):
+    try:
+        uuid.UUID(str(external))
+        return str(external)
+    except ValueError:
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, "ragflow:%s" % external))
+
+
+def vec(seed, n):
+    h = hashlib.sha256(seed.encode()).digest()
+    return [((h[i % 32] / 255.0) - 0.5) for i in range(n)]
+
+
+PAGE_SEQ = [0]
+
+
+def text_point(cid, kb, doc, text, searchable=True, **extra):
+    PAGE_SEQ[0] += 1  # one page per chunk: the fork keeps one text candidate per (doc, page)
+    page = PAGE_SEQ[0]
+    payload = {"id": cid, "kb_id": kb, "doc_id": doc, "docnm_kwd": "doc-%s.pdf" % doc[-6:],
+               "content_with_weight": text, "content_ltks": text.lower(), "title_tks": "doc " + doc[-6:],
+               "available_int": 1, "page_num_int": [page], "position_int": [[page, 10, 200, 10, 60]], "top_int": [10],
+               "img_id": "", "important_kwd": [], "question_kwd": [], "create_timestamp_flt": 1.7e9,
+               "doc_type_kwd": "", "chunk_order_int": 0}
+    payload.update(extra)
+    return {"id": qid(cid), "payload": payload, "searchable": searchable, "vector": {"dense": vec(cid, 2048)}}
+
+
+def vision_point(pid, kb, doc, scope, page, img, sources, searchable=True, **extra):
+    payload = {"id": pid, "kb_id": kb, "doc_id": doc, "docnm_kwd": "tcm-%s.pdf" % doc[:6], "img_id": img,
+               "page_num_int": [page], "position_int": [[page, 0, 1000, 0, 1400]],
+               "content_with_weight": "page %d ocr text cold herb" % page, "content_ltks": "page ocr text cold herb",
+               "vision_scope_kwd": scope, "source_chunk_ids_kwd": sources, "available_int": 1,
+               "doc_type_kwd": "", "important_kwd": []}
+    payload.update(extra)
+    return {"id": qid(pid), "payload": payload, "searchable": searchable,
+            "vector": {"vision_late": [vec(pid + str(i), 128) for i in range(16)],
+                       "vision_dense": [vec(pid + "d" + str(i), 128) for i in range(4)]}}
+
+
+def build_store():
+    PAGE_SEQ[0] = 0
+    text_a, text_b = "ragflow_" + TA, "ragflow_" + TB
+    store = {text_a: [], text_b: []}
+    a, b = store[text_a], store[text_b]
+    a += [text_point("c1", KB1, D1, "Cold herb decoction is boiled twice.", tag_kwd=["herb"]),
+          text_point("c2", KB1, D1, "The decoction of cold herbs clears heat.", tag_kwd=["herb", "heat"]),
+          text_point("c3", KB1, D2, "Warm herbs are used for cold patterns."),
+          text_point("cx", KB1, DX, "Stale chunk of a deleted document about cold herb.")]
+    a.append(text_point("cnav", KB1, D1, "Contents: cold herb .... 3", navigation_kind_kwd="toc"))
+    a.append(text_point("ccomp", KB1, D2, "Compiled knowledge about cold herb decoction.", compile_kwd="summary"))
+    if CFG.get("children"):
+        a += [text_point("ch1", KB1, D1, "child one cold herb", mom_id="p1"),
+              text_point("ch2", KB1, D1, "child two cold herb decoction", mom_id="p1"),
+              text_point("p1", KB1, D1, "Parent chunk: child one cold herb. child two cold herb decoction.", searchable=False)]
+    if CFG.get("children_b"):
+        b += [text_point("bch1", KB2, D3, "tenant B child one cold herb", mom_id="bp1"),
+              text_point("bch2", KB2, D3, "tenant B child two cold herb decoction", mom_id="bp1"),
+              text_point("bp1", KB2, D3, "Tenant B parent: child one cold herb. child two cold herb decoction.",
+                         searchable=False)]
+    if CFG.get("groups"):
+        layout = json.dumps({"width": 800, "height": 600, "members": [{"id": "cg1", "top": 0, "width": 800, "height": 300}]})
+        a += [text_point("cg1", KB1, D1, "Figure 1 member: cold herb table", artifact_group_id="g1"),
+              text_point("g1", KB1, D1, "GROUP: figure 1", artifact_group_id="g1", artifact_group_kind="figure_group",
+                         vision_scope_kwd="group", display_img_id="%s-group-g1.png" % KB1, display_members_json=layout)]
+    if CFG.get("toc"):
+        a.append(text_point("ctoc", KB1, D1, json.dumps([{"level": 1, "title": "Cold herbs", "chunk_id": "c2"}]),
+                            searchable=False, toc_kwd="toc"))
+    if CFG.get("tags"):
+        a += [text_point("t1", KBT, DT, "herb tag sample cold", tag_kwd=["herb"]),
+              text_point("t2", KBT, DT, "heat tag sample", tag_kwd=["heat"])]
+    b += [text_point("b1", KB2, D3, "Tenant B note on cold herb decoction.")]
+    if CFG.get("vision"):
+        a += [text_point("vc1", KBV, DV, "Page one text on cold herb decoction.", page_num_int=[1]),
+              text_point("vc2", KBV, DV, "Region text: figure of cold herb", artifact_group_id="vg1", page_num_int=[1]),
+              text_point("vc3", KBV, DV, "Second page text about warm herbs.", page_num_int=[2]),
+              text_point("v2c1", KBV2, DV2, "Other vision dataset text on cold herb.", page_num_int=[1])]
+        for name, sfx in (("ragflow_%s_%s_vision" % (TA, KBV), "pk"), ("ragflow_%s_vision" % TA, "lg")):
+            store[name] = [
+                vision_point("vp1" + sfx, KBV, DV, "page", 1, "%s-page-1-%s.png" % (KBV, sfx), ["vc1"]),
+                vision_point("vr1" + sfx, KBV, DV, "region", 1, "%s-region-1-%s.png" % (KBV, sfx), ["vc2"],
+                             vision_region_chunk_id_kwd="vc2", artifact_group_id="vg1"),
+                vision_point("vp2" + sfx, KBV, DV, "page", 2, "%s-page-2-%s.png" % (KBV, sfx), ["vc3"]),
+                vision_point("vctx" + sfx, KBV, DV, "page", 3, "%s-page-3-%s.png" % (KBV, sfx), [], vision_context_only_b=True),
+            ]
+        store["ragflow_%s_%s_vision" % (TA, KBV)].append(
+            vision_point("vg1", KBV, DV, "group", 1, "", ["vc2"], artifact_group_id="vg1",
+                         artifact_group_kind="figure_group", display_img_id="%s-group-vg1.png" % KBV,
+                         display_members_json=json.dumps({"width": 800, "height": 600, "members": [
+                             {"id": "vc2", "top": 0, "width": 800, "height": 300}]})))
+    store["ragflow_doc_meta_" + TA] = [
+        {"id": qid(D1), "searchable": True, "vector": {"dense": [0.0] * 8},
+         "payload": {"id": D1, "kb_id": KB1, "meta_fields": {"author": "alice", "year": "2020"}}},
+        {"id": qid(D2), "searchable": True, "vector": {"dense": [0.0] * 8},
+         "payload": {"id": D2, "kb_id": KB1, "meta_fields": {"author": "bob"}}}]
+    return store
+
+
+STORE = {}
+QUERY_COUNT = {}
+
+
+def coll_info(name):
+    if "_vision" in name:
+        return load_fixture("vision_collection_info.json")
+    info = load_fixture("text_collection_info.json")
+    if name.startswith("ragflow_doc_meta_"):
+        info = copy.deepcopy(info)
+        info["config"]["params"]["vectors"] = {"dense": {"size": 8, "distance": "Cosine"}}
+        info["config"]["params"]["sparse_vectors"] = {}
+        info["payload_schema"] = {}
+    return info
+
+
+def cond_ok(point, c):
+    if any(k in c for k in ("must", "must_not", "should")):
+        return filter_ok(point, c)
+    payload = point["payload"]
+    if "is_empty" in c:
+        v = payload.get(c["is_empty"]["key"])
+        return v is None or v == []
+    if "is_null" in c:
+        return payload.get(c["is_null"]["key"]) is None
+    if "has_id" in c:
+        return point["id"] in {qid(x) for x in c["has_id"]}
+    v = payload.get(c.get("key"))
+    vals = v if isinstance(v, list) else [v]
+    if c.get("match") is not None:
+        m = c["match"]
+        if "any" in m:
+            return any(x in m["any"] for x in vals)
+        if "value" in m:
+            return m["value"] in vals
+        if "except" in m:
+            return not any(x in m["except"] for x in vals)
+        if "text" in m:
+            return any(isinstance(x, str) and m["text"].lower() in x.lower() for x in vals)
+        raise ValueError("fake: unsupported match %r" % m)
+    if c.get("range") is not None:
+        r = c["range"]
+
+        def ok(x):
+            return all([r.get("lt") is None or x < r["lt"], r.get("lte") is None or x <= r["lte"],
+                        r.get("gt") is None or x > r["gt"], r.get("gte") is None or x >= r["gte"]])
+        return any(ok(x) for x in vals if isinstance(x, (int, float)))
+    raise ValueError("fake: unsupported condition %r" % c)
+
+
+def filter_ok(point, f):
+    if not f:
+        return True
+    if any(not cond_ok(point, c) for c in f.get("must") or []):
+        return False
+    if any(cond_ok(point, c) for c in f.get("must_not") or []):
+        return False
+    should = f.get("should") or []
+    return not should or any(cond_ok(point, c) for c in should)
+
+
+def all_filters(body):
+    out = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if "filter" in node:
+                out.append(node["filter"])
+            pre = node.get("prefetch")
+            for p in ([pre] if isinstance(pre, dict) else pre or []):
+                walk(p)
+    walk(body or {})
+    return out
+
+
+def classify(method, path):
+    p = path.split("?")[0]
+    if p.startswith("/qdrant"):
+        p = p[len("/qdrant"):]
+    parts = p.strip("/").split("/")
+    coll = parts[1] if len(parts) > 1 and parts[0] == "collections" else None
+    tail = "/".join(parts[2:])
+    if coll is None:
+        return ("list-collections" if p.rstrip("/") == "/collections" else "other"), coll
+    if tail == "exists":
+        return "exists", coll
+    if tail == "" and method == "GET":
+        return "info", coll
+    if tail == "" and method == "PUT":
+        return "WRITE:create-collection", coll
+    if tail == "index":
+        return "WRITE:create-payload-index", coll
+    if tail in ("points/query", "points/scroll", "points/count"):
+        return tail.split("/")[1], coll
+    if tail == "points" and method == "POST":
+        return "retrieve", coll
+    return "WRITE:%s %s" % (method, tail), coll
+
+
+def vectors_of(point, with_vector):
+    if not with_vector:
+        return None
+    if with_vector is True:
+        return point["vector"]
+    return {k: v for k, v in point["vector"].items() if k in with_vector}
+
+
+class FakeQdrant(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, payload):
+        out = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def _do(self, method):
+        n = int(self.headers.get("content-length") or 0)
+        raw = self.rfile.read(n) if n else b""
+        body = json.loads(raw) if raw else None
+        kind, coll = classify(method, self.path)
+        points = STORE.get(coll, []) if coll else []
+        code, result = 200, None
+        if kind == "list-collections":
+            result = {"collections": [{"name": c} for c in STORE]}
+        elif kind == "exists":
+            result = {"exists": coll in STORE}
+        elif kind == "info":
+            if coll not in STORE:
+                code = 404
+            else:
+                result = coll_info(coll)
+        elif kind == "WRITE:create-collection":
+            STORE.setdefault(coll, [])
+            result = True
+        elif kind == "WRITE:create-payload-index":
+            result = {"operation_id": 1, "status": "completed"}
+        elif kind.startswith("WRITE:"):
+            unmapped("qdrant " + kind)
+            return self._send(500, {"status": {"error": "fake: unmapped write"}, "time": 0})
+        elif kind in ("query", "scroll", "count"):
+            filters = all_filters(body)
+            matched = [p for p in points if (p["searchable"] or kind != "query") and all(filter_ok(p, f) for f in filters)]
+            if kind == "query" and coll and not coll.endswith("_vision") and not coll.startswith("ragflow_doc_meta_"):
+                QUERY_COUNT[coll] = QUERY_COUNT.get(coll, 0) + 1
+                if QUERY_COUNT[coll] <= CFG.get("zero_text", 0):
+                    matched = []
+            offset = int(body.get("offset") or 0) if kind == "query" else 0
+            page = matched[offset:offset + int(body.get("limit") or 10)]
+            wv = body.get("with_vector", body.get("with_vectors"))
+            rows = []
+            for i, p in enumerate(page):
+                row = {"id": p["id"], "version": 1, "payload": p["payload"]}
+                if kind == "query":
+                    # Tenant B's hits score 0.01 lower: equal scores across tenant collections are ordered by the
+                    # fork's set() order of tenants (F-Q-10); `tie_scores` keeps them equal to record that.
+                    lower = 0.01 if coll == "ragflow_" + TB and not CFG.get("tie_scores") else 0.0
+                    row["score"] = round(0.9 - 0.05 * (i + offset) - lower, 4)
+                vectors = vectors_of(p, wv)
+                if vectors is not None:
+                    row["vector"] = vectors
+                rows.append(row)
+            result = {"points": rows} if kind == "query" else (
+                {"points": rows, "next_page_offset": None} if kind == "scroll" else {"count": len(matched)})
+        elif kind == "retrieve":
+            wanted = {str(x) for x in body.get("ids", [])}
+            wv = body.get("with_vector", body.get("with_vectors"))
+            result = []
+            for p in points:
+                if p["id"] in wanted:
+                    row = {"id": p["id"], "version": 1, "payload": p["payload"]}
+                    vectors = vectors_of(p, wv)
+                    if vectors is not None:
+                        row["vector"] = vectors
+                    result.append(row)
+        elif kind == "other" and method == "GET":
+            result = {}  # GET / (the client's version check at connect), answered as the inventory probe does
+        else:
+            unmapped("qdrant %s %s" % (method, self.path))
+            return self._send(500, {"status": {"error": "fake: unmapped request"}, "time": 0})
+        if code != 200:
+            return self._send(code, {"status": {"error": "Not found: Collection `%s` doesn't exist!" % coll}, "time": 0})
+        return self._send(200, {"result": result, "status": "ok", "time": 0})
+
+    def do_GET(self):
+        self._do("GET")
+
+    def do_POST(self):
+        self._do("POST")
+
+    def do_PUT(self):
+        self._do("PUT")
+
+    def do_PATCH(self):
+        self._do("PATCH")
+
+    def do_DELETE(self):
+        self._do("DELETE")
+
+
+SERVER = ThreadingHTTPServer(("127.0.0.1", 0), FakeQdrant)
+PORT = SERVER.server_address[1]
+threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+
+# ================================================================ unmapped crossings fail the run
+UNMAPPED = []
+
+
+class Unmapped(Exception):
+    """A crossing without a fixture. An ordinary Exception, so a swallowing fork site still shows up."""
+
+
+def unmapped(name):
+    UNMAPPED.append("%s: %s" % (CFG.get("_case", "<setup>"), name))
+    return Unmapped(name)
+
+
+# ================================================================ isolation (index mode) + pre-import guards
+sys.path.insert(0, SIDECAR)
+import canonical_bootstrap as cb  # noqa: E402
+
+cb.isolate("index")
+cb.allow_endpoint("127.0.0.1", PORT)
+CONF_DIR = "/tmp/q1-goldens-conf"
+os.makedirs(CONF_DIR, exist_ok=True)
+with open(CONF_DIR + "/service_conf.yaml", "w", encoding="utf-8") as stream:
+    stream.write("mysql:\n  name: canonical_isolated\n  host: 127.0.0.1\n  port: 1\n  user: denied\n  password: ''\n"
+                 "redis: {}\n"
+                 "minio:\n  host: minio.invalid:9000\n  user: golden\n  password: golden\n"
+                 "qdrant:\n  host: 127.0.0.1\n  http_port: %d\n  grpc_port: 1\n  https: false\n  prefer_grpc: false\n"
+                 "  timeout: 10\n  sparse_model: token\n  sparse_vocab_size: 4294967296\n  text_index_tokenizer: multilingual\n" % PORT)
+os.environ["RAGFLOW_CONFIG"] = CONF_DIR + "/service_conf.yaml"
+os.environ["DOC_ENGINE"] = "qdrant"
+
+_connect = socket.socket.connect
+
+
+def guarded_connect(self, address):
+    # During the cases nothing but the fake Qdrant may be reached; before them (the import) the
+    # bootstrap's audit hook governs, as in the inventory probe.
+    if "_case" in CFG and not (isinstance(address, tuple) and address[0] == "127.0.0.1" and address[1] == PORT):
+        raise unmapped("socket connect %r" % (address,))
+    return _connect(self, address)
+
+
+socket.socket.connect = guarded_connect
+
+import peewee  # noqa: E402
+
+
+def guard_database(klass):
+    def execute_sql(self, sql, params=None, *a, **k):
+        raise unmapped("SQL %s" % str(sql)[:200])
+    klass.connect = lambda self, *a, **k: False
+    klass.execute_sql = execute_sql
+    klass.is_closed = lambda self: True
+    klass.close = lambda self: False
+
+
+guard_database(peewee.Database)
+from lab_imports import activate  # noqa: E402
+
+activate(resource_base="/lab-assets")
+from api.db import db_models  # noqa: E402
+
+guard_database(type(db_models.DB))
+
+
+class InertRedis:
+    DEFAULTS = {"get": None, "set": True, "exist": False, "set_obj": True, "mget": None, "delete": True,
+                "is_alive": False}
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+
+        def call(*args, **kwargs):
+            if name == "get_or_create_secret_key":
+                return args[1] if len(args) > 1 else "golden"
+            if name not in self.DEFAULTS:
+                raise unmapped("redis." + name)
+            return self.DEFAULTS[name]
+        return call
+
+
+import rag.utils.redis_conn as redis_conn  # noqa: E402
+
+REAL_REDIS, FAKE_REDIS = redis_conn.REDIS_CONN, InertRedis()
+redis_conn.REDIS_CONN = FAKE_REDIS
+
+import api.apps  # noqa: E402,F401  (settings.init_settings(), every blueprint, chunk_api via register_page)
+
+
+def rebind(original, replacement):
+    """Replace every module-level binding of `original` (from-imports included)."""
+    for mname, module in list(sys.modules.items()):
+        d = getattr(module, "__dict__", None)
+        if not d or module is sys.modules[__name__]:
+            continue
+        for key, value in list(d.items()):
+            if value is original:
+                d[key] = replacement
+
+
+rebind(REAL_REDIS, FAKE_REDIS)
+
+from common import settings  # noqa: E402
+from rag.nlp import search  # noqa: E402
+from rag.graphrag import search as kg_search  # noqa: E402
+import canonical_index as ci  # noqa: E402
+
+settings.DOC_ENGINE_QDRANT = True
+settings.QDRANT = {"sparse_model": "token", "sparse_vocab_size": 4294967296, "text_index_tokenizer": "multilingual"}
+
+# ---------------------------------------------------------------- object storage (multimodal rerank image reads)
+from PIL import Image  # noqa: E402
+
+_png = io.BytesIO()
+Image.new("RGB", (8, 8), (200, 10, 10)).save(_png, format="PNG")
+PNG = _png.getvalue()
+
+
+class Storage:
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+
+        def call(*args, **kwargs):
+            if name == "get":
+                return PNG
+            if name == "obj_exist":
+                return True
+            raise unmapped("storage." + name)
+        return call
+
+
+settings.STORAGE_IMPL = Storage()
+
+# ---------------------------------------------------------------- model stubs (built by TenantLLMService.model_instance)
+import numpy as np  # noqa: E402
+from rag.llm.embedding_model import Base as EmbeddingBase  # noqa: E402
+from rag.utils.sparse_vector import SparseVector  # noqa: E402
+
+
+class EmbeddingStub(EmbeddingBase):
+    def __init__(self, *a, **k):
+        self.llm_name = "embedding-stub"
+        self.max_length = 8192
+
+    def encode(self, texts):
+        return np.array([np.array(vec(t, 2048)) for t in texts]), 5 * len(texts)
+
+    def encode_queries(self, text):
+        v = np.array(vec(text, 2048))
+        return v / np.linalg.norm(v), 5
+
+
+class VisionStub:
+    def encode_visual_query(self, query):
+        return [vec(query + str(i), 128) for i in range(12)], 7
+
+    def pool_multivector(self, mv):
+        return vec("pool", 128)
+
+    def pool_multivector_rows(self, mv, max_rows=32):
+        return mv[:max_rows]
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise unmapped("model.vision_retrieval." + name)
+
+
+class RerankStub:
+    def supports_multimodal(self):
+        return True
+
+    def similarity(self, query, texts):
+        return np.array([0.5 + 0.01 * (len(t) % 17) for t in texts]), 11
+
+    def score_multimodal(self, query, candidates):
+        return [0.5 + 0.01 * (len(c.get("text") or "") % 17) for c in candidates], 13
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise unmapped("model.rerank." + name)
+
+
+class ChatStub:
+    def __init__(self):
+        self.last_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        self.is_tools = False
+
+    async def async_chat(self, system, history, gen_conf=None, **kwargs):
+        return "golden chat output", 3
+
+    def chat(self, system, history, gen_conf=None, **kwargs):
+        return "golden chat output", 3
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise unmapped("model.chat." + name)
+
+
+class SpladeStub:
+    def encode_queries(self, text):
+        return SparseVector(indices=[5, 77, 1001], values=[0.4, 0.3, 0.2]), 3
+
+
+def model_type_of(config):
+    t = config.get("model_type")
+    return getattr(t, "value", t)
+
+
+def model_config(kind, ref):
+    return {"llm_factory": ref.split("@")[-1] if "@" in ref else "Jina", "api_key": "", "llm_name": ref.split("@")[0],
+            "api_base": "http://model-stub.invalid", "model_type": kind, "is_tools": False, "max_tokens": 8192,
+            "runtime_model_name": ref.split("@")[0], "profile": None}
+
+
+# ---------------------------------------------------------------- rows
+class Row:
+    """A strict ORM row: model columns answer; anything else fails the run."""
+
+    def __init__(self, table, fields):
+        object.__setattr__(self, "_t", table)
+        object.__setattr__(self, "_f", fields)
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        table, fields = object.__getattribute__(self, "_t"), object.__getattribute__(self, "_f")
+        if name in fields:
+            return fields[name]
+        if name == "to_dict":
+            return lambda: dict(fields)
+        raise unmapped("row.%s.%s" % (table, name))
+
+    def __setattr__(self, name, value):
+        raise unmapped("row write %s" % name)
+
+
+def model_defaults(model):
+    out = {}
+    for name, field in model._meta.fields.items():
+        default = field.default
+        out[name] = default() if callable(default) else default
+    return out
+
+
+TCM_PC = load_fixture("tcm_kb_parser_config.json")
+
+
+def parser_config(kb_id):
+    tenant, permission, status, embd, tm, kind = KB_TABLE[kb_id]
+    pc = {"chunk_token_num": 512, "delimiter": "\\n", "layout_recognize": "DeepDOC", "topn_tags": 3}
+    if kind == "vision":
+        pc = copy.deepcopy(TCM_PC)
+        if kb_id == KBV2:
+            pc["vision_retrieval_id"] = "jina-clip-v2@default@Jina"
+    if CFG.get("groups") and kb_id == KB1:
+        pc["artifact_enrichment_enabled"] = True
+    if CFG.get("tags") and kb_id == KB1:
+        pc["tag_kb_ids"] = [KBT]
+    return pc
+
+
+def kb_row(kb_id):
+    tenant, permission, status, embd, tm, kind = KB_TABLE[kb_id]
+    fields = model_defaults(db_models.Knowledgebase)
+    fields.update(id=kb_id, tenant_id=tenant, name="kb-" + kb_id[:8], embd_id=embd, tenant_embd_id=tm,
+                  parser_id="naive", parser_config=parser_config(kb_id), status=status, permission=permission,
+                  language="English", pagerank=0, doc_num=2, chunk_num=6, token_num=100, created_by=tenant)
+    return Row("knowledgebase", fields)
+
+
+class Query(list):
+    def dicts(self):
+        return list(self)
+
+
+# ---------------------------------------------------------------- fixtures (the inventory's adapter list)
+GET_BY_ID_CALLS = [0]
+
+
+def fx_get_by_ids(ids, cols=None):
+    return Query(kb_row(i) for i in ids if i in KB_TABLE)
+
+
+def fx_get_by_id(kb_id):
+    GET_BY_ID_CALLS[0] += 1
+    limit = CFG.get("get_by_id_found_calls")
+    if limit is not None and GET_BY_ID_CALLS[0] > limit:
+        return False, None
+    return (True, kb_row(kb_id)) if kb_id in KB_TABLE else (False, None)
+
+
+def fx_doc_get_by_ids(ids, cols=None):
+    return Query({"id": i} for i in ids if i in DOCS)
+
+
+def fx_list_documents_by_ids(kb_ids):
+    return [d for d, kb in DOCS.items() if kb in kb_ids]
+
+
+def fx_joined_tenants(user_id):
+    # user_service.py:234-241: join user_tenant on (tenant, user, status valid, role normal), tenant status valid
+    return [{"tenant_id": m["tenant_id"], "role": m["role"]} for m in MEMBERSHIPS
+            if m["user_id"] == user_id and m["status"] == "1" and m["role"] == "normal"
+            and TENANT_STATUS.get(m["tenant_id"]) == "1"]
+
+
+def fx_model_instance(config, lang="Chinese", **kwargs):
+    stubs = {"embedding": EmbeddingStub, "rerank": RerankStub, "vision_retrieval": VisionStub, "chat": ChatStub}
+    t = model_type_of(config)
+    if t not in stubs:
+        raise unmapped("model_instance:" + str(t))
+    return stubs[t]()
+
+
+def fx_cfg_by_id(tenant_id, model_type, model_id):
+    t = getattr(model_type, "value", model_type)
+    return model_config(t, COMPOSITE_NAMES.get(model_id, str(model_id)))
+
+
+def fx_typed_config(tenant_id, model_type, ref):
+    return model_config(getattr(model_type, "value", model_type), ref)
+
+
+def fx_default_model(tenant_id, model_type):
+    return model_config(getattr(model_type, "value", model_type), "chat-model@default@OpenAI-API-Compatible")
+
+
+def fx_composite_names(ids):
+    return {i: COMPOSITE_NAMES[i] for i in ids if i in COMPOSITE_NAMES}
+
+
+def fx_search_detail(search_id):
+    if search_id == SEARCH_ID:
+        return {"id": search_id, "tenant_id": TA, "search_config": {"kb_ids": [KB1], "similarity_threshold": 0.2}}
+    if search_id == SEARCH_OTHER:
+        return {"id": search_id, "tenant_id": TB, "search_config": {"kb_ids": [KB2]}}
+    return None
+
+
+def fx_increase_usage(model_id, used_tokens, *a, **k):
+    raise unmapped("TenantLLMService.increase_usage_by_id")
+
+
+def fx_langfuse(**kwargs):
+    return None
+
+
+def fx_peewee_kb_get_by_id(pk, *a, **k):
+    if pk not in KB_TABLE:
+        raise db_models.Knowledgebase.DoesNotExist(pk)
+    return kb_row(pk)
+
+
+def fx_sparse_model(mode, model_name=None):
+    return None if (mode or "off").strip().lower() == "off" else SpladeStub()
+
+
+FIXTURES = {
+    "KnowledgebaseService.get_by_ids": fx_get_by_ids,
+    "KnowledgebaseService.get_by_id": fx_get_by_id,
+    "KnowledgebaseService.list_documents_by_ids": fx_list_documents_by_ids,
+    "DocumentService.get_by_ids": fx_doc_get_by_ids,
+    "TenantService.get_joined_tenants_by_user_id": fx_joined_tenants,
+    "TenantLLMService.model_instance": fx_model_instance,
+    "TenantLLMService.increase_usage_by_id": fx_increase_usage,
+    "TenantLangfuseService.filter_by_tenant": fx_langfuse,
+    "SearchService.get_detail": fx_search_detail,
+    "tenant_model_service.get_model_config_by_id": fx_cfg_by_id,
+    "tenant_model_service.get_model_config_from_provider_instance": fx_typed_config,
+    "tenant_model_service.resolve_model_config": fx_typed_config,
+    "tenant_model_service.get_vision_model_config_by_name": fx_typed_config,
+    "tenant_model_service.get_tenant_default_model_by_type": fx_default_model,
+    "tenant_model_service.get_composite_model_name_by_ids": fx_composite_names,
+    "peewee:Knowledgebase.get_by_id": fx_peewee_kb_get_by_id,
+    "vision_sparse.get_vision_sparse_model": fx_sparse_model,
+}
+PASSTHROUGH = ("KnowledgebaseService.accessible", "DocMetadataService.")
+
+
+class InjectedUnauthorized(Exception):
+    code = 401
+
+
+INJECTED = {  # exception raised at a fixture by a case's `inject: {site: kind}`
+    "not_found": lambda: RuntimeError("golden-injected: chunk not_found"),
+    "index_not_found_exception": lambda: RuntimeError("golden-injected: index_not_found_exception"),
+    "code_401": lambda: InjectedUnauthorized("golden-injected"),
+    "unauthorized_text": lambda: RuntimeError("golden-injected: Unauthorized"),
+    "runtime": lambda: RuntimeError("golden-injected failure"),
+}
+
+
+def serve(name, original_call, args, kwargs):
+    inject = (CFG.get("inject") or {}).get(name)
+    if inject:
+        raise INJECTED[inject]()
+    if name in FIXTURES:
+        return FIXTURES[name](*args, **kwargs)
+    if name in PASSTHROUGH or any(p.endswith(".") and name.startswith(p) for p in PASSTHROUGH):
+        return original_call(*args, **kwargs)
+    raise unmapped(name)
+
+
+def import_all(package):
+    pkg = importlib.import_module(package)
+    for info in pkgutil.walk_packages(pkg.__path__, package + "."):
+        try:
+            importlib.import_module(info.name)
+        except BaseException:  # the inventory records which ones fail; none is reached by the route
+            pass
+
+
+for package in ("api.db.services", "api.db.joint_services"):
+    import_all(package)
+from api.db.services.common_service import CommonService  # noqa: E402
+
+SERVICE_CLASSES = {CommonService}
+for mname, module in list(sys.modules.items()):
+    if mname.startswith(("api.db.services", "api.db.joint_services")):
+        for value in list(vars(module).values()):
+            if inspect.isclass(value) and value.__name__.endswith("Service") and value.__module__.startswith(("api.db.", "common.")):
+                SERVICE_CLASSES.add(value)
+PLANS = {}
+for klass in SERVICE_CLASSES:
+    plan = []
+    for attr in dir(klass):
+        if attr.startswith("__"):
+            continue
+        try:
+            raw = inspect.getattr_static(klass, attr)
+        except AttributeError:
+            continue
+        if isinstance(raw, (classmethod, staticmethod)):
+            plan.append((attr, raw))
+    PLANS[klass] = plan
+for klass, plan in PLANS.items():
+    for attr, raw in plan:
+        name = "%s.%s" % (klass.__name__, attr)
+        func = raw.__func__
+        if isinstance(raw, classmethod):
+            def make_cm(func=func, name=name):
+                def w(k, *args, **kwargs):
+                    return serve(name, lambda *a, **kw: func(k, *a, **kw), args, kwargs)
+                return classmethod(w)
+            setattr(klass, attr, make_cm())
+        else:
+            def make_sm(func=func, name=name):
+                def w(*args, **kwargs):
+                    return serve(name, func, args, kwargs)
+                return staticmethod(w)
+            setattr(klass, attr, make_sm())
+
+for mname, module in list(sys.modules.items()):
+    if not mname.startswith("api.db.joint_services."):
+        continue
+    short_mod = mname.rsplit(".", 1)[-1]
+    for fname, func in list(vars(module).items()):
+        if inspect.isfunction(func) and func.__module__ == mname:
+            def make(func=func, name="%s.%s" % (short_mod, fname)):
+                @functools.wraps(func)
+                def w(*args, **kwargs):
+                    return serve(name, func, args, kwargs)
+                return w
+            rebind(func, make())
+
+from rag.utils import vision_sparse  # noqa: E402
+
+_real_sparse = vision_sparse.get_vision_sparse_model
+rebind(_real_sparse, lambda *a, **k: serve("vision_sparse.get_vision_sparse_model", _real_sparse, a, k))
+
+for model in [m for m in vars(db_models).values() if inspect.isclass(m) and issubclass(m, peewee.Model) and m is not peewee.Model]:
+    for meth in ("get_by_id", "get_or_none", "get", "select", "update", "insert", "insert_many", "delete", "create",
+                 "get_or_create", "replace", "delete_by_id"):
+        raw = inspect.getattr_static(model, meth, None)
+        if not isinstance(raw, classmethod):
+            continue
+
+        def make_model(model=model, meth=meth, raw=raw):
+            name = "peewee:%s.%s" % (model.__name__, meth)
+
+            def w(klass, *args, **kwargs):
+                if klass is not model:
+                    return raw.__func__(klass, *args, **kwargs)
+                if name in FIXTURES:
+                    return serve(name, None, args, kwargs)
+                return raw.__func__(klass, *args, **kwargs)
+            return classmethod(w)
+        setattr(model, meth, make_model())
+
+# ---------------------------------------------------------------- auth fixture (Q-N4)
+from quart import g  # noqa: E402
+
+APP = api.apps.app
+
+
+class FixtureUser:
+    """The current user as `_load_user` returns it from `g.user`; only `id` exists, so any other read
+    by the decorators or the route would surface as an AttributeError in the golden."""
+    __slots__ = ("id",)
+
+    def __init__(self, user_id):
+        self.id = user_id
+
+
+@APP.before_request
+async def golden_auth_fixture():
+    if CFG.get("authenticated", True):
+        g.user = FixtureUser(TA)
+
+
+# ================================================================ cases
+def J(obj):
+    return ("application/json", json.dumps(obj).encode())
+
+
+def Q(**extra):
+    req = {"dataset_ids": [KB1], "question": QUESTION}
+    req.update(extra)
+    return req
+
+
+def case(name, group, body, ct="application/json", path="/api/v1/retrieval", method="POST", exact=True, note=None, **cfg):
+    """`body`: a JSON value (serialized as sent), or bytes (sent as is)."""
+    if isinstance(body, bytes):
+        raw = body
+    elif body is None:
+        raw = b""
+    else:
+        raw = json.dumps(body).encode()
+    return dict(name=name, group=group, path=path, method=method, ct=ct, raw=raw, exact=exact, note=note, cfg=cfg)
+
+
+def form(**fields):
+    return urllib.parse.urlencode(fields).encode()
+
+
+HIGHLIGHT_NOTE = ("the highlight markup depends on the order of the query terms, which varies with the hash seed "
+                  "(PYTHONHASHSEED=4 nests <em> inside <em>); the chunk set and order do not")
+MANUAL = {"method": "manual", "manual": [{"key": "author", "op": "=", "value": "alice"}], "logic": "and"}
+COND = {"logic": "and", "conditions": [{"name": "author", "comparison_operator": "is", "value": "alice"}]}
+
+CASES = [
+    # --- route and authentication
+    case("unauthenticated (no user; session path)", "auth", Q(), authenticated=False),
+    case("unauthenticated, invalid body", "auth", b"{", authenticated=False),
+    case("route /datasets/<id>/retrieval does not exist", "route", Q(), path="/api/v1/datasets/%s/retrieval" % KB1),
+    case("GET /retrieval", "route", None, ct=None, method="GET"),
+    # --- request decoding (api_utils.py:63-95)
+    case("empty body, JSON content type", "decoding", None),
+    case("empty body, no content type", "decoding", None, ct=None),
+    case("form body (urlencoded)", "decoding", form(dataset_ids=KB1, question=QUESTION), ct="application/x-www-form-urlencoded"),
+    case("form body, dataset_ids missing", "decoding", form(question=QUESTION), ct="application/x-www-form-urlencoded"),
+    case("text/plain body", "decoding", b"dataset_ids=x", ct="text/plain"),
+    case("JSON string", "decoding", "abc"),
+    case("JSON list", "decoding", [KB1]),
+    case("JSON null", "decoding", b"null"),
+    case("JSON number", "decoding", b"7"),
+    case("invalid JSON", "decoding", b"{\"dataset_ids\": ["),
+    case("JSON with charset parameter", "decoding", Q(), ct="application/json; charset=utf-8"),
+    case("JSON empty object", "decoding", {}),
+    # --- search_id (first check)
+    case("search_id unknown", "validation", {"question": QUESTION, "search_id": "00" * 16}),
+    case("search_id of another tenant", "validation", {"question": QUESTION, "search_id": SEARCH_OTHER}),
+    case("search_id unknown, dataset_ids missing too", "validation", {"search_id": "00" * 16}),
+    # --- dataset_ids
+    case("dataset_ids missing", "validation", {"question": QUESTION}),
+    case("dataset_ids empty list", "validation", {"dataset_ids": [], "question": QUESTION}),
+    case("dataset_ids null", "validation", {"dataset_ids": None, "question": QUESTION}),
+    case("dataset_ids a string", "validation", {"dataset_ids": KB1, "question": QUESTION}),
+    case("dataset_ids an object", "validation", {"dataset_ids": {"id": KB1}, "question": QUESTION}),
+    case("dataset unknown", "validation", Q(dataset_ids=[KB_UNKNOWN])),
+    case("dataset second of two unknown", "validation", Q(dataset_ids=[KB1, KB_UNKNOWN])),
+    case("dataset disabled (status 0)", "validation", Q(dataset_ids=[KB0])),
+    case("dataset private in a joined tenant", "validation", Q(dataset_ids=[KBP])),
+    case("team dataset, not a member", "validation", Q(dataset_ids=[KBN])),
+    case("team dataset, membership role invite", "validation", Q(dataset_ids=[KBI])),
+    case("team dataset, tenant disabled", "validation", Q(dataset_ids=[KBD])),
+    case("dataset_ids unknown, question missing", "validation", {"dataset_ids": [KB_UNKNOWN]}),
+    # --- embedding agreement (knowledgebase_service.py:62-95)
+    case("mixed embedding models", "validation", Q(dataset_ids=[KB1, KBE])),
+    case("some datasets without embedding model", "validation", Q(dataset_ids=[KB1, KBNE])),
+    case("composite names unresolvable (swallowed), same embd_id", "validation", Q(dataset_ids=[KB1, KB2]),
+         inject={"tenant_model_service.get_composite_model_name_by_ids": "runtime"}),
+    # --- question, page, page_size
+    case("question missing", "validation", {"dataset_ids": [KB1]}),
+    case("question missing, page_size 101", "validation", {"dataset_ids": [KB1], "page_size": 101}),
+    case("question empty", "validation", Q(question="")),
+    case("question whitespace", "validation", Q(question="   ")),
+    case("question null", "validation", Q(question=None)),
+    case("question a number", "validation", Q(question=7)),
+    case("page_size 101 (ValueError before the try)", "validation", Q(page_size=101)),
+    case("page_size 101, question empty", "validation", Q(page_size=101, question="")),
+    case("page_size 100", "validation", Q(page_size=100)),
+    case("page_size not a number (silent default)", "validation", Q(page_size="many")),
+    case("page_size 0 (silent default)", "validation", Q(page_size=0)),
+    case("page not a number (silent default)", "validation", Q(page="first")),
+    case("page 0 (silent default)", "validation", Q(page=0)),
+    case("page 3 beyond the results", "validation", Q(page=3, page_size=2)),
+    case("alias size", "validation", Q(size=2)),
+    case("alias size ignored when page_size given", "validation", Q(size=2, page_size=3)),
+    # --- document_ids
+    case("document_ids a string", "validation", Q(document_ids=D1)),
+    case("document_ids unknown document", "validation", Q(document_ids=[D_UNKNOWN])),
+    case("document_ids of a dataset not requested", "validation", Q(document_ids=[D3])),
+    case("alias doc_ids", "validation", Q(doc_ids=[D1])),
+    case("alias doc_ids ignored when document_ids given", "validation", Q(doc_ids=[D_UNKNOWN], document_ids=[D1])),
+    case("document_ids empty list (unrestricted)", "validation", Q(document_ids=[])),
+    # --- numeric parameters in order
+    case("similarity_threshold not a number", "validation", Q(similarity_threshold="high")),
+    case("similarity_threshold null", "validation", Q(similarity_threshold=None)),
+    case("similarity_threshold numeric string", "validation", Q(similarity_threshold="0.3")),
+    case("vector_similarity_weight not a number", "validation", Q(vector_similarity_weight="x")),
+    case("top_k not an integer", "validation", Q(top_k="x")),
+    case("top_k 0", "validation", Q(top_k=0)),
+    case("top_k 5 (deprecated, accepted)", "validation", Q(top_k=5)),
+    case("knn_top_k not an integer", "validation", Q(knn_top_k="x")),
+    case("knn_top_k -1", "validation", Q(knn_top_k=-1)),
+    case("knn_top_k wins over top_k", "validation", Q(knn_top_k="x", top_k=5)),
+    case("knn_num_candidates not an integer", "validation", Q(knn_num_candidates="x")),
+    case("knn_num_candidates below knn_top_k", "validation", Q(knn_num_candidates=10)),
+    case("rerank_candidates_count not an integer", "validation", Q(rerank_candidates_count="x")),
+    case("rerank_candidates_count 0", "validation", Q(rerank_candidates_count=0)),
+    case("rerank_candidates_count below page x page_size", "validation", Q(rerank_candidates_count=10)),
+    case("rerank_candidates_count equals page x page_size", "validation", Q(rerank_candidates_count=30)),
+    case("rerank_candidates_count null (ignored)", "validation", Q(rerank_candidates_count=None)),
+    case("include_knowledge_compilation not a boolean", "validation", Q(include_knowledge_compilation="no")),
+    case("include_knowledge_compilation false", "validation", Q(include_knowledge_compilation=False)),
+    case("highlight not a boolean", "validation", Q(highlight="yes")),
+    case("highlight 1 (not a boolean)", "validation", Q(highlight=1)),
+    case("highlight string true", "validation", Q(highlight="TRUE"), exact=False,
+         note=HIGHLIGHT_NOTE),
+    case("two errors: similarity_threshold and highlight", "validation", Q(similarity_threshold="x", highlight="yes")),
+    # --- meta_data_filter (plan v2.2 table; chunk_api.py:444-466, metadata_utils.py:220-282)
+    case("meta_data_filter null", "meta_data_filter", Q(meta_data_filter=None)),
+    case("meta_data_filter empty object", "meta_data_filter", Q(meta_data_filter={})),
+    case("meta_data_filter disabled", "meta_data_filter", Q(meta_data_filter={"method": "disabled"})),
+    case("meta_data_filter disabled with document_ids", "meta_data_filter",
+         Q(meta_data_filter={"method": "disabled"}, document_ids=[D2])),
+    case("meta_data_filter manual", "meta_data_filter", Q(meta_data_filter=MANUAL)),
+    case("meta_data_filter manual, no match", "meta_data_filter",
+         Q(meta_data_filter=dict(MANUAL, manual=[{"key": "author", "op": "=", "value": "nobody"}]))),
+    case("meta_data_filter auto", "meta_data_filter", Q(meta_data_filter={"method": "auto"})),
+    case("meta_data_filter semi_auto", "meta_data_filter", Q(meta_data_filter={"method": "semi_auto", "semi_auto": ["author"]})),
+    case("meta_data_filter unknown method", "meta_data_filter", Q(meta_data_filter={"method": "fancy"})),
+    case("meta_data_filter unknown method with document_ids", "meta_data_filter",
+         Q(meta_data_filter={"method": "fancy"}, document_ids=[D1])),
+    case("meta_data_filter without method", "meta_data_filter", Q(meta_data_filter={"logic": "and"})),
+    case("meta_data_filter a string (before the try)", "meta_data_filter", Q(meta_data_filter="auto")),
+    case("meta_data_filter a list", "meta_data_filter", Q(meta_data_filter=["auto"])),
+    case("meta_data_filter ignored when metadata_condition present", "meta_data_filter",
+         Q(meta_data_filter={"method": "auto"}, metadata_condition=None)),
+    case("meta_data_filter auto after a foreign document", "meta_data_filter",
+         Q(meta_data_filter={"method": "auto"}, document_ids=[D3])),
+    case("meta_data_filter auto before an invalid similarity_threshold", "meta_data_filter",
+         Q(meta_data_filter={"method": "auto"}, similarity_threshold="x")),
+    case("meta_data_filter unknown before an invalid similarity_threshold", "meta_data_filter",
+         Q(meta_data_filter={"method": "fancy"}, similarity_threshold="x")),
+    # --- fields the lab refuses, with the fork's answer (refusal positions)
+    case("toc_enhance", "refused", Q(toc_enhance=True), toc=True),
+    case("toc_enhance, dataset_ids missing", "refused", {"question": QUESTION, "toc_enhance": True}),
+    case("toc_enhance, highlight invalid", "refused", Q(toc_enhance=True, highlight="yes")),
+    case("use_kg", "refused", Q(use_kg=True)),
+    case("use_kg, highlight invalid", "refused", Q(use_kg=True, highlight="yes")),
+    case("keyword", "refused", Q(keyword=True)),
+    case("keyword, highlight invalid", "refused", Q(keyword=True, highlight="yes")),
+    case("cross_languages", "refused", Q(cross_languages=["English", "German"])),
+    case("cross_languages, highlight invalid", "refused", Q(cross_languages=["German"], highlight="yes")),
+    case("metadata_condition", "refused", Q(metadata_condition=COND)),
+    case("metadata_condition, no match", "refused",
+         Q(metadata_condition={"logic": "and", "conditions": [{"name": "author", "comparison_operator": "is", "value": "nobody"}]})),
+    case("metadata_condition, foreign document first", "refused", Q(metadata_condition=COND, document_ids=[D3])),
+    case("metadata_condition, similarity_threshold invalid", "refused", Q(metadata_condition=COND, similarity_threshold="x")),
+    case("include_metadata (response metadata enrichment)", "refused", Q(include_metadata=True)),
+    case("search_id of the user", "refused", {"question": QUESTION, "search_id": SEARCH_ID}),
+    case("search_id of the user, dataset_ids given", "refused", Q(search_id=SEARCH_ID)),
+    case("dataset with tag_kb_ids", "refused", Q(), tags=True),
+    case("dataset with tag_kb_ids, highlight invalid", "refused", Q(highlight="yes"), tags=True),
+    # --- exceptions inside the route's try (chunk_api.py:598-601, api_utils.py:138-156)
+    case("in-try not_found", "exception", Q(),
+         inject={"tenant_model_service.get_model_config_by_id": "not_found"}),
+    case("in-try index_not_found_exception", "exception", Q(),
+         inject={"tenant_model_service.get_model_config_by_id": "index_not_found_exception"}),
+    case("in-try exception with code 401", "exception", Q(),
+         inject={"tenant_model_service.get_model_config_by_id": "code_401"}),
+    case("in-try exception mentioning Unauthorized", "exception", Q(),
+         inject={"tenant_model_service.get_model_config_by_id": "unauthorized_text"}),
+    case("in-try generic exception", "exception", Q(),
+         inject={"tenant_model_service.get_model_config_by_id": "runtime"}),
+    case("in-try rerank model resolution fails", "exception", Q(rerank_id=RERANK_REF),
+         inject={"tenant_model_service.resolve_model_config": "runtime"}),
+    case("in-try document existence read fails", "exception", Q(),
+         inject={"DocumentService.get_by_ids": "runtime"}),
+    case("in-try dataset vanished (get_by_id)", "exception", Q(), get_by_id_found_calls=1),
+    case("before-try document list read fails", "exception", Q(document_ids=[D1]),
+         inject={"KnowledgebaseService.list_documents_by_ids": "runtime"}),
+    case("before-try accessible fails", "exception", Q(), inject={"KnowledgebaseService.get_by_id": "runtime"}),
+    # --- success branches
+    case("T1 text, one dataset", "success", Q()),
+    case("T2 text, two datasets in two tenants (team)", "success", Q(dataset_ids=[KB1, KB2])),
+    case("T2 order reversed", "success", Q(dataset_ids=[KB2, KB1])),
+    case("T2 with equal scores across tenants (F-Q-10)", "success", Q(dataset_ids=[KB1, KB2]), tie_scores=True, exact=False,
+         note="equal-score hits of two tenant collections are ordered by the tenants' set() order (F-Q-10)"),
+    case("T3 document_ids", "success", Q(document_ids=[D1])),
+    case("T4 rerank", "success", Q(rerank_id=RERANK_REF)),
+    case("T5 highlight", "success", Q(highlight=True), exact=False,
+         note=HIGHLIGHT_NOTE),
+    case("T6 page 2, page_size 2", "success", Q(page=2, page_size=2)),
+    case("T7 zero hits (retry)", "success", Q(), zero_text=99),
+    case("T7d zero hits with document_ids (filter-only scroll)", "success", Q(document_ids=[D1]), zero_text=99),
+    case("T8 children (retrieval_by_children)", "success", Q(), children=True),
+    case("T9 group members (group display)", "success", Q(), groups=True),
+    case("T13 question of stop characters", "success", Q(question="? ? ?")),
+    case("team + children (F-Q-10)", "success", Q(dataset_ids=[KB1, KB2]), children=True, children_b=True, exact=False,
+         note="retrieval_by_children looks parents up in the tenant collection the set() order puts first (F-Q-10)"),
+    case("V1 vision", "success", Q(dataset_ids=[KBV]), vision=True),
+    case("V2 vision + rerank", "success", Q(dataset_ids=[KBV], rerank_id=RERANK_REF), vision=True),
+    case("V1 vision page 2", "success", Q(dataset_ids=[KBV], page=2, page_size=2), vision=True),
+    case("two vision datasets with different vision settings (F-Q-4)", "success", Q(dataset_ids=[KBV, KBV2]), vision=True),
+]
+
+
+# ================================================================ driver
+def decoded(ct, raw):
+    if not raw:
+        return None
+    text = raw.decode("utf-8", "replace")
+    if ct and ct.startswith("application/json"):
+        try:
+            return {"json": json.loads(text)}
+        except ValueError:
+            return {"text": text}
+    if ct == "application/x-www-form-urlencoded":
+        return {"form": dict(urllib.parse.parse_qsl(text, keep_blank_values=True))}
+    return {"text": text}
+
+
+def named(obj):
+    """Synthetic ids replaced by their names, so the golden reads like the world description."""
+    text = json.dumps(obj, sort_keys=True)
+    for raw, name in sorted(ID_NAMES.items(), key=lambda kv: -len(kv[0])):
+        text = text.replace(raw, "<%s>" % name)
+    return json.loads(text)
+
+
+async def run_case(c):
+    global STORE
+    CFG.clear()
+    CFG.update(c["cfg"])
+    CFG["_case"] = c["name"]
+    GET_BY_ID_CALLS[0] = 0
+    QUERY_COUNT.clear()
+    STORE = build_store()
+    conn = ci.qdrant_connection("http://127.0.0.1:%d" % PORT)
+    settings.docStoreConn = conn
+    settings.retriever = search.Dealer(conn)
+    settings.kg_retriever = kg_search.KGSearch(conn)
+    before = len(UNMAPPED)
+    headers = {"Content-Type": c["ct"]} if c["ct"] else {}
+    client = APP.test_client()
+    response = await client.open(c["path"], method=c["method"], data=c["raw"], headers=headers)
+    payload = await response.get_data()
+    try:
+        body = json.loads(payload)
+    except ValueError:
+        body = {"_non_json": payload.decode("utf-8", "replace")}
+    out = {"name": c["name"], "group": c["group"], "exact": c["exact"],
+           "fixture": {k: v for k, v in sorted(c["cfg"].items()) if k != "authenticated"},
+           "request": {"method": c["method"], "path": c["path"], "content_type": c["ct"],
+                       "authenticated": c["cfg"].get("authenticated", True),
+                       "body": {"b64": base64.b64encode(c["raw"]).decode(), "decoded": decoded(c["ct"], c["raw"])}},
+           "response": {"http_status": response.status_code, "json": body}}
+    if c["note"]:
+        out["note"] = c["note"]
+    if len(UNMAPPED) > before:
+        out["unmapped"] = UNMAPPED[before:]
+    return out
+
+
+async def error_handlers():
+    """Which app error handler Quart selects for the exceptions the cases raise (a code handler wins over a
+    class handler: flask/sansio/app.py `_find_error_handler`)."""
+    from quart import request
+    from quart_auth import Unauthorized as QuartAuthUnauthorized
+    from werkzeug.exceptions import BadRequest, MethodNotAllowed
+    out = {}
+    async with APP.test_request_context("/api/v1/retrieval", method="POST"):
+        for exc in (QuartAuthUnauthorized(), MethodNotAllowed(), BadRequest(), ValueError("x"), InjectedUnauthorized("x")):
+            handler = APP._find_error_handler(exc, request.blueprints)
+            out[type(exc).__module__ + "." + type(exc).__name__] = getattr(handler, "__name__", repr(handler))
+    return out
+
+
+async def run_all(order):
+    return {c["name"]: await run_case(c) for c in order}
+
+
+def main():
+    names = [c["name"] for c in CASES]
+    if len(set(names)) != len(names):
+        raise SystemExit("duplicate case names")
+    order = list(reversed(CASES)) if "--reverse" in sys.argv else list(CASES)
+    results = asyncio.run(run_all(order))
+    if UNMAPPED:
+        sys.stderr.write("UNMAPPED crossings:\n  " + "\n  ".join(UNMAPPED) + "\n")
+        raise SystemExit(2)
+    handlers = asyncio.run(error_handlers())
+    with open(os.path.join(SIDECAR, "manifest.json"), encoding="utf-8") as stream:
+        manifest = json.load(stream)
+    world = {
+        "user": "TA (the requesting user is its own tenant)",
+        "tenant_status": TENANT_STATUS,
+        "memberships_of_TA": MEMBERSHIPS,
+        "datasets": {kb: {"tenant_id": t, "permission": p, "status": s, "embd_id": e, "tenant_embd_id": tm, "kind": k}
+                     for kb, (t, p, s, e, tm, k) in KB_TABLE.items()},
+        "documents": DOCS,
+        "documents_without_row": [DX],
+        "composite_model_names": COMPOSITE_NAMES,
+        "search_apps": {SEARCH_ID: {"tenant_id": TA, "kb_ids": [KB1]}, SEARCH_OTHER: {"tenant_id": TB, "kb_ids": [KB2]}},
+        "vision_parser_config": "testdata/q1_retrieval_fixtures/tcm_kb_parser_config.json; KBV2 differs in vision_retrieval_id",
+        "joined_tenants_rule": ("TenantService.get_joined_tenants_by_user_id is a fixture applying the join predicate of "
+                                "user_service.py:234-241 to memberships_of_TA and tenant_status; the invite-role and "
+                                "disabled-tenant denials pin that emulation, not the fork's SQL"),
+    }
+    out = {
+        "generator": "harness/gen_retrieval_goldens.py",
+        "vendored_source_head": manifest.get("source_head"),
+        "hash_seed": int(HASH_SEED),
+        "ids": "synthetic ids are written as <NAME> (id_map: NAME -> raw id); the request bytes (body.b64) carry the raw ids",
+        "id_map": {name: raw for raw, name in sorted(ID_NAMES.items(), key=lambda kv: kv[1])},
+        "normalized": [],
+        "determinism": ("nothing volatile was found to normalize: two runs and a reverse-order run give byte-identical "
+                        "output; under hash seeds 1-14 only the cases marked exact=false differ"),
+        "error_handlers": handlers,
+        "world": named(world),
+        "cases": [named(results[n]) for n in names],
+    }
+    for case_out, c in zip(out["cases"], CASES):
+        case_out["request"]["body"]["b64"] = base64.b64encode(c["raw"]).decode()
+    REAL_STDOUT.write(json.dumps(out, indent=1, sort_keys=True, ensure_ascii=True, allow_nan=False) + "\n")
+    REAL_STDOUT.flush()
+
+
+main()
+os._exit(0)
