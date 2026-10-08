@@ -62,10 +62,11 @@ type resolved struct {
 }
 
 // resolver reproduces the fork's model resolution (tenant_model_service.py) on
-// Go's reads. It returns a *pyExc where the fork raises (with the fork's
-// text), a *labError where the lab cannot serve what the fork would construct
-// (a legacy tenant_llm row, an undecodable stored config), and any other error
-// for a failed read.
+// Go's reads. It returns a *pyExc where the fork raises a LookupError (with the
+// fork's text), RefuseModelExtra where the fork raises decoding or reading a
+// stored extra, RefuseLegacyModel or RefuseModelConfig where the lab cannot
+// serve a config the fork would construct, and any other error for a failed
+// read.
 type resolver struct {
 	ctx     context.Context
 	store   Store
@@ -201,11 +202,11 @@ func (r *resolver) byID(tenantID, modelType, modelID string) (*resolved, error) 
 	}
 	instanceExtra, ok := extraObject(instance.Extra)
 	if !ok {
-		return nil, refused(RefuseModelConfig)
+		return nil, refused(RefuseModelExtra)
 	}
 	modelExtra, ok := extraObject(model.Extra)
 	if !ok {
-		return nil, refused(RefuseModelConfig)
+		return nil, refused(RefuseModelExtra)
 	}
 	cfg, err := buildConfig(provider.ProviderName, model, modelType, instanceExtra, modelExtra,
 		func() int { return defaultMaxTokens })
@@ -231,8 +232,9 @@ func (r *resolver) legacyByID(tenantID, modelType, modelID string) error {
 	if row.TenantID != tenantID {
 		return lookupError("Tenant Model with id " + modelID + " not authorized")
 	}
+	// llm_type is `None or model_type`: a NULL column prints None, "" stays "".
 	legacyType := "None"
-	if row.ModelType != nil && *row.ModelType != "" {
+	if row.ModelType != nil {
 		legacyType = *row.ModelType
 	}
 	if legacyType != modelType {
@@ -292,9 +294,13 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	if err != nil {
 		return nil, err
 	}
-	instanceExtra, ok := extraObject(instance.Extra)
-	if !ok {
-		return nil, refused(RefuseModelConfig)
+	// json.loads(instance.extra) raises before the model checks; a decoded
+	// non-object fails only at its first .get, once a model was found.
+	var instanceExtra any = newObject()
+	if instance.Extra != "" {
+		if instanceExtra, err = parsePyJSON(instance.Extra); err != nil {
+			return nil, refused(RefuseModelExtra)
+		}
 	}
 	if model == nil {
 		return nil, lookupError("Model " + ref + " not found for model " + modelType)
@@ -312,12 +318,16 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 		if err == nil {
 			obj, isObj := parsed.(*object)
 			if !isObj {
-				return nil, refused(RefuseModelConfig)
+				return nil, refused(RefuseModelExtra)
 			}
 			modelExtra = obj
 		}
 	}
-	cfg, err := buildConfig(provider.ProviderName, model, modelType, instanceExtra, modelExtra, func() int {
+	instanceObj, isObj := instanceExtra.(*object)
+	if !isObj {
+		return nil, refused(RefuseModelExtra)
+	}
+	cfg, err := buildConfig(provider.ProviderName, model, modelType, instanceObj, modelExtra, func() int {
 		if r.catalog == nil {
 			return defaultMaxTokens
 		}

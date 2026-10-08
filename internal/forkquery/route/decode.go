@@ -10,8 +10,14 @@ import (
 	"unicode/utf8"
 )
 
-// maxFormParts is Quart's MAX_FORM_PARTS (parse_qsl's max_num_fields).
-const maxFormParts = 1000
+// Quart's form limits: MAX_FORM_PARTS (parse_qsl's max_num_fields, the
+// multipart decoder's max_parts) and MAX_FORM_MEMORY_SIZE (per multipart field).
+const (
+	maxFormParts      = 1000
+	maxFormMemorySize = 500_000
+)
+
+func tooLarge() *pyExc { return werkzeugExc("RequestEntityTooLarge", 413, "Request Entity Too Large") }
 
 // mimetype is werkzeug's Request.mimetype: the media type before any
 // parameter, stripped and lowercased.
@@ -58,11 +64,14 @@ func decodeBody(contentType string, body []byte) (*object, error) {
 	case "application/x-www-form-urlencoded", "application/x-url-encoded":
 		if !utf8.Valid(body) || strings.Count(string(body), "&")+1 > maxFormParts {
 			// Quart's urlencoded parser turns the decode error and the field limit into 413.
-			return nil, werkzeugExc("RequestEntityTooLarge", 413, "Request Entity Too Large")
+			return nil, tooLarge()
 		}
 		form = parseQSL(string(body))
 	case "multipart/form-data":
-		form = parseMultipart(contentType, body)
+		var err error
+		if form, err = parseMultipart(contentType, body); err != nil {
+			return nil, err
+		}
 	default:
 		form = newObject()
 	}
@@ -120,37 +129,113 @@ func unquote(s string) string {
 		}
 		out = append(out, s[i])
 	}
-	return strings.ToValidUTF8(string(out), "\uFFFD")
+	return pyDecode(out, "utf-8")
 }
 
-// parseMultipart reads the form fields (parts without a filename) of a
-// multipart body; Quart's parser is silent, so a malformed body is an empty form.
-func parseMultipart(contentType string, body []byte) *object {
+// pyDecode is bytes.decode(charset, "replace") for the charsets werkzeug's
+// get_part_charset admits: an invalid UTF-8 sequence becomes one U+FFFD per
+// maximal subpart, as CPython's decoder replaces.
+func pyDecode(b []byte, charset string) string {
+	var out strings.Builder
+	switch charset {
+	case "iso-8859-1":
+		for _, c := range b {
+			out.WriteRune(rune(c))
+		}
+		return out.String()
+	case "ascii", "us-ascii":
+		for _, c := range b {
+			if c > 0x7f {
+				out.WriteRune(utf8.RuneError)
+			} else {
+				out.WriteByte(c)
+			}
+		}
+		return out.String()
+	}
+	for i := 0; i < len(b); {
+		r, size := utf8.DecodeRune(b[i:])
+		if r != utf8.RuneError || size > 1 {
+			out.WriteRune(r)
+			i += size
+			continue
+		}
+		// The lead byte's admissible continuation ranges (Unicode Table 3-7).
+		need, lo, hi := 0, byte(0x80), byte(0xbf)
+		switch c := b[i]; {
+		case c >= 0xc2 && c <= 0xdf:
+			need = 1
+		case c == 0xe0:
+			need, lo = 2, 0xa0
+		case c >= 0xe1 && c <= 0xec, c == 0xee, c == 0xef:
+			need = 2
+		case c == 0xed:
+			need, hi = 2, 0x9f
+		case c == 0xf0:
+			need, lo = 3, 0x90
+		case c >= 0xf1 && c <= 0xf3:
+			need = 3
+		case c == 0xf4:
+			need, hi = 3, 0x8f
+		}
+		n := 1
+		for ; n <= need && i+n < len(b) && b[i+n] >= lo && b[i+n] <= hi; n++ {
+			lo, hi = 0x80, 0xbf
+		}
+		out.WriteRune(utf8.RuneError)
+		i += n
+	}
+	return out.String()
+}
+
+// parseMultipart reads the form fields (parts without a filename parameter) of
+// a multipart body as werkzeug's MultipartDecoder does: raw part bodies, each
+// decoded by its part charset. Quart's parser is silent, so a malformed body is
+// an empty form; the part and field-size limits answer 413.
+func parseMultipart(contentType string, body []byte) (*object, error) {
 	form := newObject()
 	_, params, err := mime.ParseMediaType(contentType)
 	if err != nil || params["boundary"] == "" {
-		return form
+		return form, nil
 	}
 	reader := multipart.NewReader(bytes.NewReader(body), params["boundary"])
 	fields := newObject()
-	for {
-		part, err := reader.NextPart()
+	for parts := 1; ; parts++ {
+		part, err := reader.NextRawPart()
 		if err == io.EOF {
-			return fields
+			return fields, nil
 		}
 		if err != nil {
-			return form
+			return form, nil
 		}
-		if part.FileName() != "" {
+		disposition := part.Header.Get("Content-Disposition")
+		if disposition == "" {
+			return form, nil // "Missing Content-Disposition header", before the part counts
+		}
+		if parts > maxFormParts {
+			return nil, tooLarge()
+		}
+		_, extra, _ := mime.ParseMediaType(disposition)
+		if _, isFile := extra["filename"]; isFile {
 			continue
 		}
-		data, err := io.ReadAll(part)
+		data, err := io.ReadAll(io.LimitReader(part, maxFormMemorySize+1))
 		if err != nil {
-			return form
+			return form, nil
 		}
-		name := part.FormName()
+		if len(data) > maxFormMemorySize {
+			return nil, tooLarge()
+		}
+		charset := "utf-8"
+		if _, ctParams, err := mime.ParseMediaType(part.Header.Get("Content-Type")); err == nil {
+			switch c := strings.ToLower(ctParams["charset"]); c {
+			case "ascii", "us-ascii", "utf-8", "iso-8859-1":
+				charset = c
+			}
+		}
+		name := extra["name"]
 		if _, seen := fields.get(name); !seen {
-			fields.set(name, strings.ToValidUTF8(string(data), "\uFFFD"))
+			fields.set(name, pyDecode(data, charset))
 		}
 	}
 }

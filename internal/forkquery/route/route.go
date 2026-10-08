@@ -166,17 +166,102 @@ func intParam(value any, msg string) (*big.Int, Response, error) {
 	return n, Response{}, nil
 }
 
-// includeMetadata is resolve_reference_metadata_preferences(req)[0] without a
-// search config.
-func includeMetadata(req *object) bool {
-	include := any(nil)
+// metadataEnrichment is resolve_reference_metadata_preferences(req) without a
+// search config: whether the route enriches, and whether the resolved fields
+// are an empty set, on which enrich_chunks_with_document_metadata returns
+// without reading anything.
+func metadataEnrichment(req *object) (include, noFields bool) {
+	resolved := newObject()
 	if ref, ok := getOr(req, "reference_metadata", nil).(*object); ok {
-		include, _ = ref.get("include")
+		for _, key := range ref.keys {
+			resolved.set(key, ref.vals[key])
+		}
 	}
 	if value, ok := req.get("include_metadata"); ok {
-		include = truthy(value)
+		resolved.set("include", truthy(value))
 	}
-	return truthy(include)
+	if value, ok := req.get("metadata_fields"); ok {
+		resolved.set("fields", value)
+	}
+	include = truthy(getOr(resolved, "include", false))
+	switch fields := getOr(resolved, "fields", nil).(type) {
+	case nil:
+	case []any:
+		noFields = true
+		for _, field := range fields {
+			if _, isText := field.(string); isText {
+				noFields = false
+			}
+		}
+	default:
+		noFields = true // not a list: the fork resolves set()
+	}
+	return include, noFields
+}
+
+// enrichmentReads reports whether enrich_chunks_with_document_metadata reads
+// the metadata store for these chunks: some chunk names a document and a
+// truthy dataset id (a list of ids counts when one of them is truthy).
+func enrichmentReads(chunks []*object) bool {
+	for _, chunk := range chunks {
+		kb, _ := chunk.get("kb_id")
+		doc, _ := chunk.get("doc_id")
+		if !truthy(kb) || !truthy(doc) {
+			continue
+		}
+		list, isList := kb.([]any)
+		if !isList {
+			return true
+		}
+		for _, id := range list {
+			if truthy(id) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// frameEncodable reports whether a value placed at depth in a frame passes the
+// worker's frame check (canonical.finite_tree: finite numbers, depth <= 64).
+func frameEncodable(value any, depth int) bool {
+	if depth > 64 {
+		return false
+	}
+	switch v := value.(type) {
+	case float64:
+		return !math.IsNaN(v) && !math.IsInf(v, 0)
+	case *object:
+		for _, key := range v.keys {
+			if !frameEncodable(v.vals[key], depth+1) {
+				return false
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if !frameEncodable(item, depth+1) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// matchedByCollation reports whether the database answered a row that no
+// request id names exactly: it matched an id under its collation (case and
+// accents; trailing spaces under PAD SPACE), while the fork filters on the
+// request's spelling.
+func matchedByCollation(kbIDs []string, rows []Knowledgebase) bool {
+	named := map[string]bool{}
+	for _, id := range kbIDs {
+		named[id] = true
+	}
+	for i := range rows {
+		if !named[rows[i].ID] {
+			return true
+		}
+	}
+	return false
 }
 
 // keyMapping is the route's response key mapping.
@@ -374,7 +459,11 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		}
 		window := new(big.Int).Mul(page, size)
 		if rerankCandidates.Cmp(window) < 0 {
-			return errorData("`rerank_candidates_count` must be at least `page` multiplied by `page_size` (" + window.String() + ")"), nil
+			text, err := pyIntStr(window)
+			if err != nil {
+				return Response{}, err
+			}
+			return errorData("`rerank_candidates_count` must be at least `page` multiplied by `page_size` (" + text + ")"), nil
 		}
 	}
 	includeCompilation, isBool := getOr(payload, "include_knowledge_compilation", true).(bool)
@@ -395,7 +484,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	default:
 		return errorData("`highlight` should be a boolean"), nil
 	}
-	enrich := includeMetadata(payload)
+	enrich, noFields := metadataEnrichment(payload)
 
 	// ---- the route's try (chunk_api.py:531-601)
 	tenantIDs := make([]string, 0, len(rows))
@@ -473,7 +562,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	}
 	models := FrameModels{Embedding: embedding.cfg, Vision: plan.vision, Sparse: plan.sparse, Rerank: rerank}
 	return s.retrieve(ctx, req.UserID, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models, params,
-		truthy(tocEnhance), truthy(useKG), enrich)
+		truthy(tocEnhance), truthy(useKG), enrich && !noFields)
 }
 
 // retrieve delegates the reads, runs the worker and releases its answer.
@@ -494,10 +583,17 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 		seen[id] = true
 		row := byID[id]
 		if row == nil {
+			if matchedByCollation(kbIDs, rows) {
+				return Response{}, refused(RefuseDatasetIDSpelling)
+			}
 			// Deleted between the access check and get_by_ids.
 			return Response{}, failed(FailStore)
 		}
 		datasets = append(datasets, forkquery.Dataset{ID: id, TenantID: row.TenantID})
+		// parser_config sits at depth 3 of the frame (frame, kbs, row).
+		if !frameEncodable(configs[id], 3) {
+			return Response{}, refused(RefuseParserConfig)
+		}
 		var pc strings.Builder
 		encodePy(&pc, configs[id])
 		kbs = append(kbs, FrameKB{ID: id, TenantID: row.TenantID, Status: row.Status, EmbdID: row.EmbdID,
@@ -561,7 +657,7 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 	for _, chunk := range chunks {
 		chunk.pop("vector")
 	}
-	if enrich {
+	if enrich && enrichmentReads(chunks) {
 		return Response{}, refused(RefuseMetadataEnrich)
 	}
 	if err := s.checkScope(ctx, ranks, chunks, datasets, docIDs); err != nil {

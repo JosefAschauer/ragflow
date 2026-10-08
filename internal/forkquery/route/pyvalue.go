@@ -311,6 +311,10 @@ func (p *jsonParser) number() (any, error) {
 	text := p.s[p.i : p.i+m[1]]
 	p.i += m[1]
 	if m[2] < 0 && m[4] < 0 {
+		if len(strings.TrimPrefix(text, "-")) > maxStrDigits {
+			// int(literal) raises ValueError, which get_json answers like a decode error.
+			return nil, errBadJSON
+		}
 		n, ok := new(big.Int).SetString(text, 10)
 		if !ok {
 			return nil, errBadJSON
@@ -501,6 +505,23 @@ func pySpace(r rune) bool {
 // pyStrip is str.strip() without arguments.
 func pyStrip(s string) string { return strings.TrimFunc(s, pySpace) }
 
+// numberSpace is the whitespace int() and float() strip from a string:
+// str.isspace() except U+001C..U+001F, which their parsers do not skip.
+func numberSpace(r rune) bool { return pySpace(r) && (r < 0x1c || r > 0x1f) }
+
+// maxStrDigits is CPython's default sys.get_int_max_str_digits().
+const maxStrDigits = 4300
+
+// pyIntStr is str(n): ValueError past maxStrDigits digits.
+func pyIntStr(n *big.Int) (string, error) {
+	text := n.String()
+	if len(strings.TrimPrefix(text, "-")) > maxStrDigits {
+		return "", newPyExc("builtins.ValueError",
+			"Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit")
+	}
+	return text, nil
+}
+
 // pyLower is str.lower(): full case mapping; U+0130 is the one character
 // whose unconditional lowercase is two characters.
 func pyLower(s string) string {
@@ -571,11 +592,15 @@ func pyInt(value any) (*big.Int, conv) {
 		n, _ := new(big.Float).SetFloat64(math.Trunc(v)).Int(nil)
 		return n, conv{}
 	case string:
-		s := pyStrip(v)
+		s := strings.TrimFunc(v, numberSpace)
 		if !intLiteral.MatchString(s) {
 			if nonASCIIDigit(s) {
 				return nil, conv{kind: convRefused}
 			}
+			return nil, conv{kind: convValue}
+		}
+		digits := strings.ReplaceAll(strings.TrimLeft(s, "+-"), "_", "")
+		if len(digits) > maxStrDigits {
 			return nil, conv{kind: convValue}
 		}
 		n, ok := new(big.Int).SetString(strings.ReplaceAll(strings.TrimPrefix(s, "+"), "_", ""), 10)
@@ -604,7 +629,7 @@ func pyFloat(value any) (float64, conv) {
 	case float64:
 		return v, conv{}
 	case string:
-		s := pyStrip(v)
+		s := strings.TrimFunc(v, numberSpace)
 		if floatSpecial.MatchString(s) {
 			word := strings.ToLower(strings.TrimLeft(s, "+-"))
 			switch {

@@ -115,8 +115,10 @@ func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*object
 		plan.vision = VisionLookupError{LookupError: e.Str}
 		return plan, nil
 	case *labError:
-		if e.code == RefuseModelConfig {
-			// The fork's json.loads raises inside the same swallow.
+		if e.code == RefuseModelExtra {
+			// The fork raises reading the stored extra inside the same swallow. A
+			// config the lab cannot serve (RefuseModelConfig) is not swallowed: the
+			// fork runs the vision branch with it.
 			plan.vision = VisionLookupError{LookupError: "the vision model's stored configuration is not decodable"}
 			return plan, nil
 		}

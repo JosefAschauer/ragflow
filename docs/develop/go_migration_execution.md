@@ -171,6 +171,11 @@ temporary and is dealt with later).** Each entry is refused by name today and ne
 - Vision: non-PDF (`vision:non_pdf`), adaptive scope, legacy or reference-only models, other sparse modes
   and models; vision settings changes on existing collections; chunk edits on vision documents.
 - Dataset-scope structures and the fork's dataset-level task types (`run_index` graph/raptor/mindmap).
+- Model endpoints over https at query time: the Q1 shell refuses a non-`http` `api_base` (`model_config` for embedding
+  and rerank, `vision_model` for the vision model) because the query worker reaches only `http` endpoints of its allow
+  list. Production's cloud endpoints are https, so this blocks every dataset with a cloud embedding model. Restoration
+  gate: TLS endpoints in the worker's allow list (or the L14 egress forwarder) and the QUERY.md `api_base` rule
+  (review `audits/go_query_seam_20261008/review_q1d1.md`, question 4).
 
 **Structure compile (2026-10-08): refused for now by operator decision.** Record:
 `audits/go_structure_compile_20261008/` (`structure_compile_map.md`, `gate_s_decision.md`). Production never

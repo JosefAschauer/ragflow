@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"ragflow/internal/entity"
 	"ragflow/internal/forkquery"
 )
 
@@ -152,7 +153,8 @@ func TestLabTextsNeverMatchTheMapping(t *testing.T) {
 	for _, code := range []string{RefuseSearchID, RefuseDatasetIDType, RefuseProfile, RefuseMetaFilterManual,
 		RefuseMetaFilterAuto, RefuseMetaFilterMethod, RefuseMetadataCondition, RefuseLegacyModel, RefuseModelRef,
 		RefuseModelConfig, RefuseCrossLanguages, RefuseKeyword, RefuseTagKBs, RefuseQuestionType, RefuseNonFinite,
-		RefuseDigits, RefuseTocEnhance, RefuseUseKG, RefuseMetadataEnrich, RefuseVisionModel, RefuseBody} {
+		RefuseDigits, RefuseTocEnhance, RefuseUseKG, RefuseMetadataEnrich, RefuseVisionModel, RefuseBody,
+		RefuseModelExtra, RefuseDatasetIDSpelling, RefuseParserConfig} {
 		if refusalReasons[code] == "" {
 			t.Errorf("refusal %s has no reason", code)
 		}
@@ -488,6 +490,368 @@ func TestPythonForms(t *testing.T) {
 	for _, in := range []string{"0x1p-2", "1e", "e1", ".", "1._5", "nanx"} {
 		if _, c := pyFloat(in); c.kind != convValue {
 			t.Errorf("float(%q) kind %v, want ValueError", in, c.kind)
+		}
+	}
+}
+
+// patchStore alters single reads of the seeded store.
+type patchStore struct {
+	Store
+	instanceByName func(*entity.TenantModelInstance) *entity.TenantModelInstance
+	modelByName    func(*entity.TenantModel) *entity.TenantModel
+	legacy         func(*entity.TenantLLM) *entity.TenantLLM
+	kbs            func([]Knowledgebase) []Knowledgebase
+	fold           bool // compare dataset ids as utf8mb4_unicode_ci does
+}
+
+func (s patchStore) InstanceByProviderAndName(ctx context.Context, providerID, name string) (*entity.TenantModelInstance, error) {
+	row, err := s.Store.InstanceByProviderAndName(ctx, providerID, name)
+	if s.instanceByName != nil && row != nil {
+		row = s.instanceByName(row)
+	}
+	return row, err
+}
+
+func (s patchStore) ModelByProviderInstanceTypeName(ctx context.Context, providerID, instanceID string, typeBit int, name string) (*entity.TenantModel, error) {
+	row, err := s.Store.ModelByProviderInstanceTypeName(ctx, providerID, instanceID, typeBit, name)
+	if s.modelByName != nil && row != nil {
+		row = s.modelByName(row)
+	}
+	return row, err
+}
+
+func (s patchStore) LegacyModel(ctx context.Context, id string) (*entity.TenantLLM, error) {
+	row, err := s.Store.LegacyModel(ctx, id)
+	if s.legacy != nil && row != nil {
+		row = s.legacy(row)
+	}
+	return row, err
+}
+
+func (s patchStore) folded(ids []string) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id
+		if s.fold {
+			out[i] = strings.ToLower(strings.TrimRight(id, " "))
+		}
+	}
+	return out
+}
+
+func (s patchStore) Accessible(ctx context.Context, kbID, userID string) (bool, error) {
+	return s.Store.Accessible(ctx, s.folded([]string{kbID})[0], userID)
+}
+
+func (s patchStore) KnowledgebasesByIDs(ctx context.Context, ids []string) ([]Knowledgebase, error) {
+	rows, err := s.Store.KnowledgebasesByIDs(ctx, s.folded(ids))
+	if s.kbs != nil {
+		rows = s.kbs(rows)
+	}
+	return rows, err
+}
+
+func (s patchStore) KnowledgebaseByID(ctx context.Context, id string) (*Knowledgebase, error) {
+	return s.Store.KnowledgebaseByID(ctx, s.folded([]string{id})[0])
+}
+
+func (s patchStore) DocumentIDsOfDatasets(ctx context.Context, kbIDs []string) ([]string, error) {
+	return s.Store.DocumentIDsOfDatasets(ctx, s.folded(kbIDs))
+}
+
+// Review q1d1 #1, #9: the vision model's stored extra that the fork fails to
+// read is swallowed into a text-only answer; a config the lab cannot serve is
+// refused by name, never swallowed.
+func TestVisionModelConfig(t *testing.T) {
+	const vision = "jinaai/jina-embeddings-v4"
+	const undecodable = "the vision model's stored configuration is not decodable"
+	notFound := "Model " + tcmVisionRef + " not found for model vision_retrieval"
+	extra := func(text string) func(*entity.TenantModelInstance) *entity.TenantModelInstance {
+		return func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
+			row.Extra = text
+			return row
+		}
+	}
+	modelExtra := func(text string) func(*entity.TenantModel) *entity.TenantModel {
+		return func(row *entity.TenantModel) *entity.TenantModel {
+			if row.ModelName == vision {
+				row.Extra = text
+			}
+			return row
+		}
+	}
+	noModel := func(row *entity.TenantModel) *entity.TenantModel {
+		if row.ModelName == vision {
+			return nil
+		}
+		return row
+	}
+	for _, tc := range []struct {
+		name    string
+		patch   patchStore
+		refusal string // or the frame's vision lookup error
+		lookup  string
+	}{
+		{"https endpoint", patchStore{instanceByName: extra(`{"base_url": "https://model-stub.invalid"}`)}, RefuseVisionModel, ""},
+		{"max_tokens a string", patchStore{modelByName: modelExtra(`{"max_tokens": "8192"}`)}, RefuseVisionModel, ""},
+		{"runtime_model_name a number", patchStore{modelByName: modelExtra(`{"runtime_model_name": 5}`)}, RefuseVisionModel, ""},
+		{"instance extra not JSON", patchStore{instanceByName: extra(`{`)}, "", undecodable},
+		{"instance extra a list", patchStore{instanceByName: extra(`[1]`)}, "", undecodable},
+		{"model extra a list", patchStore{modelByName: modelExtra(`[1]`)}, "", undecodable},
+		{"instance extra a list, model missing", patchStore{instanceByName: extra(`[1]`), modelByName: noModel}, "", notFound},
+		{"instance extra not JSON, model missing", patchStore{instanceByName: extra(`{`), modelByName: noModel}, "", undecodable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "V1 vision")
+			tc.patch.Store = v.shell.Store
+			v.shell.Store = tc.patch
+			resp := v.serve(t)
+			if tc.refusal != "" {
+				wantAnswer(t, resp, 200, "102", labMessage(refused(tc.refusal)))
+				if len(v.worker.frames) != 0 {
+					t.Errorf("worker called")
+				}
+				return
+			}
+			if len(v.worker.frames) != 1 {
+				t.Fatalf("answer %s without a worker call", resp.Body)
+			}
+			if got, ok := v.worker.frames[0].Models.Vision.(VisionLookupError); !ok || got.LookupError != tc.lookup {
+				t.Errorf("vision %#v, want lookup %q", v.worker.frames[0].Models.Vision, tc.lookup)
+			}
+		})
+	}
+}
+
+// Review q1d1 #8: llm_type is `None or model_type`, so an empty column prints empty.
+func TestLegacyTypeText(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		typ  *string
+		want string
+	}{
+		{"empty", strp(""), "LookupError('Legacy TenantLLM id=8 has type , expected embedding.')"},
+		{"NULL", nil, "LookupError('Legacy TenantLLM id=8 has type None, expected embedding.')"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "embedding legacy tenant_llm id of type chat")
+			v.shell.Store = patchStore{Store: v.shell.Store, legacy: func(row *entity.TenantLLM) *entity.TenantLLM {
+				row.ModelType = tc.typ
+				return row
+			}}
+			wantAnswer(t, v.serve(t), 200, "100", tc.want)
+		})
+	}
+}
+
+// requestWith is the golden case's JSON request with fields set.
+func requestWith(t *testing.T, v *t1, fields map[string]any) Request {
+	t.Helper()
+	req := request(t, v.g, v.c)
+	var body map[string]any
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	for k, value := range fields {
+		body[k] = value
+	}
+	req.Body, _ = json.Marshal(body)
+	return req
+}
+
+// Review q1d1 #2: under the database's collation a differently spelled id
+// passes the access check and the row read; the lab refuses it by name.
+func TestDatasetIDSpelling(t *testing.T) {
+	for _, spelling := range []func(string) string{strings.ToUpper, func(id string) string { return id + "  " }} {
+		v := newT1(t, "T1 text, one dataset")
+		v.shell.Store = patchStore{Store: v.shell.Store, fold: true}
+		req := requestWith(t, v, map[string]any{"dataset_ids": []string{spelling(v.g.IDMap["KB1"])}})
+		wantAnswer(t, v.shell.Serve(context.Background(), req), 200, "102", labMessage(refused(RefuseDatasetIDSpelling)))
+		if len(v.worker.frames) != 0 {
+			t.Errorf("worker called")
+		}
+	}
+}
+
+// Review q1d1 #10: enrichment reads the metadata store only with a non-empty
+// field set and a chunk that names a dataset and a document.
+func TestMetadataEnrichmentReads(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		fields  map[string]any
+		noChunk bool
+		refused bool
+	}{
+		{"include, all fields", map[string]any{"include_metadata": true}, false, true},
+		{"include, named fields", map[string]any{"reference_metadata": map[string]any{"include": true, "fields": []any{"a"}}}, false, true},
+		{"include, empty fields", map[string]any{"reference_metadata": map[string]any{"include": true, "fields": []any{}}}, false, false},
+		{"include, fields without a string", map[string]any{"include_metadata": true, "metadata_fields": []any{1, nil}}, false, false},
+		{"include, fields not a list", map[string]any{"include_metadata": true, "metadata_fields": "a"}, false, false},
+		{"include_metadata false overrides", map[string]any{"reference_metadata": map[string]any{"include": true}, "include_metadata": false}, false, false},
+		{"include, no chunks", map[string]any{"include_metadata": true}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			if tc.noChunk {
+				v.answerWith(func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+					return &WorkerResult{Type: "result", RequestID: frame.RequestID, OK: true,
+						Ranks: json.RawMessage(`{"total":0,"chunks":[],"doc_aggs":[]}`)}, nil
+				})
+			}
+			resp := v.shell.Serve(context.Background(), requestWith(t, v, tc.fields))
+			switch {
+			case tc.refused:
+				wantAnswer(t, resp, 200, "102", labMessage(refused(RefuseMetadataEnrich)))
+			case tc.noChunk:
+				if string(resp.Body) != `{"code":0,"data":{"chunks":[],"doc_aggs":[],"total":0}}`+"\n" {
+					t.Errorf("answer %s", resp.Body)
+				}
+			default:
+				assertGolden(t, v.g, v.c, resp)
+			}
+		})
+	}
+}
+
+// Review q1d1 #11: a stored parser_config the worker's frame check rejects is
+// refused by name before the delegation.
+func TestParserConfigFrameCheck(t *testing.T) {
+	nested := func(n int) string { return strings.Repeat("[", n) + "1" + strings.Repeat("]", n) }
+	for _, tc := range []struct {
+		name, add string
+		refused   bool
+	}{
+		{"NaN", `"x": NaN`, true},
+		{"-Infinity", `"x": -Infinity`, true},
+		{"overflowing literal", `"x": 1e400`, true},
+		{"depth 64", `"x": ` + nested(60), false},
+		{"depth 65", `"x": ` + nested(61), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.shell.Store = patchStore{Store: v.shell.Store, kbs: func(rows []Knowledgebase) []Knowledgebase {
+				for i := range rows {
+					rows[i].ParserConfig = "{" + tc.add + ", " + strings.TrimPrefix(rows[i].ParserConfig, "{")
+				}
+				return rows
+			}}
+			resp := v.serve(t)
+			if !tc.refused {
+				if len(v.worker.frames) != 1 {
+					t.Fatalf("answer %s without a worker call", resp.Body)
+				}
+				return
+			}
+			wantAnswer(t, resp, 200, "102", labMessage(refused(RefuseParserConfig)))
+			if len(v.worker.frames) != 0 {
+				t.Errorf("worker called")
+			}
+		})
+	}
+}
+
+// Review q1d1 #5, #6 and the multipart decoder: werkzeug's part and field-size
+// limits, a filename parameter of any value makes a file, part bodies stay raw.
+func TestMultipartForms(t *testing.T) {
+	part := func(header, body string) string {
+		return "--XX\r\n" + header + "\r\n\r\n" + body + "\r\n"
+	}
+	field := func(name, body string) string {
+		return part(`Content-Disposition: form-data; name="`+name+`"`, body)
+	}
+	const end = "--XX--\r\n"
+	tooLargeMsg := "<RequestEntityTooLarge '413: Request Entity Too Large'>"
+	noForm := "TypeError('Request body is not a valid form payload.')"
+	for _, tc := range []struct{ name, body, code, msg string }{
+		{"1000 parts", field("dataset_ids", "x") + strings.Repeat(field("a", "1"), 999) + end, "102", "`dataset_ids` should be a list"},
+		{"1001 parts", field("dataset_ids", "x") + strings.Repeat(field("a", "1"), 1000) + end, "100", tooLargeMsg},
+		{"field of 500000 bytes", field("dataset_ids", strings.Repeat("x", 500_000)) + end, "102", "`dataset_ids` should be a list"},
+		{"field of 500001 bytes", field("dataset_ids", strings.Repeat("x", 500_001)) + end, "100", tooLargeMsg},
+		{"file of 500001 bytes", part(`Content-Disposition: form-data; name="f"; filename="a"`, strings.Repeat("x", 500_001)) +
+			field("dataset_ids", "x") + end, "102", "`dataset_ids` should be a list"},
+		{"empty filename is a file", part(`Content-Disposition: form-data; name="dataset_ids"; filename=""`, "x") + end, "100", noForm},
+		{"quoted-printable stays raw", part("Content-Disposition: form-data; name=\"dataset_ids\"\r\nContent-Transfer-Encoding: quoted-printable", "=\r\n") + end,
+			"102", "`dataset_ids` should be a list"},
+		{"missing Content-Disposition", field("dataset_ids", "x") + part("Content-Type: text/plain", "x") + end, "100", noForm},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.worker.answer = nil
+			resp := v.shell.Serve(context.Background(), Request{Method: "POST", ContentType: "multipart/form-data; boundary=XX",
+				Body: []byte(tc.body), UserID: v.g.IDMap["TA"]})
+			wantAnswer(t, resp, 200, tc.code, tc.msg)
+		})
+	}
+}
+
+// Review q1d1 #3, #4: int()/float() strip str.isspace() but U+001C..U+001F,
+// and CPython's 4300-digit limit on integer string conversion.
+func TestNumberConversionEdges(t *testing.T) {
+	kb := `"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", `
+	ones := func(n int) string { return strings.Repeat("1", n) }
+	for _, tc := range []struct{ name, body, code, msg string }{
+		{"threshold with U+001C", `{` + kb + `"similarity_threshold": "\u001c0.5"}`, "102", "`similarity_threshold` should be a number"},
+		{"top_k with U+001F", `{` + kb + `"top_k": "5\u001f"}`, "102", "`top_k` should be an integer"},
+		{"top_k with U+0085 is stripped", `{` + kb + `"top_k": "\u0085-5"}`, "102", "`top_k` must be greater than 0"},
+		{"JSON literal of 4301 digits", `{"a": ` + ones(4301) + `}`, "100", "<BadRequest '400: Bad Request'>"},
+		{"JSON literal of 4300 digits", `{` + kb + `"top_k": -` + ones(4300) + `}`, "102", "`top_k` must be greater than 0"},
+		{"int() of 4301 digits", `{` + kb + `"top_k": "` + ones(4301) + `"}`, "102", "`top_k` should be an integer"},
+		{"int() of 4300 digits with underscores", `{` + kb + `"top_k": "-1_` + ones(4299) + `"}`, "102", "`top_k` must be greater than 0"},
+		{"str() of a 4302-digit window", `{` + kb + `"page": "` + ones(4300) + `", "page_size": 100, "rerank_candidates_count": 1}`, "100",
+			"ValueError('Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit')"},
+		{"str() of a 4300-digit window", `{` + kb + `"page": "1` + strings.Repeat("0", 4298) + `", "page_size": 10, "rerank_candidates_count": 1}`, "102",
+			"`rerank_candidates_count` must be at least `page` multiplied by `page_size` (1" + strings.Repeat("0", 4299) + ")"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.worker.answer = nil
+			resp := v.shell.Serve(context.Background(), Request{Method: "POST", ContentType: "application/json",
+				Body: []byte(tc.body), UserID: v.g.IDMap["TA"]})
+			wantAnswer(t, resp, 200, tc.code, tc.msg)
+		})
+	}
+}
+
+// bytes.decode(..., "replace") and urllib's unquote, as CPython 3.13 answers.
+func TestPythonDecodeReplace(t *testing.T) {
+	for in, want := range map[string]string{"\xff\xfe": "��", "\xe2\x82A": "�A", "\xe2\x82": "�",
+		"\xf0\x9f\x98": "�", "\xed\xa0\x80": "���", "\xc0\xaf": "��",
+		"\xf4\x90\x80\x80": "����", "a\x80\x80b": "a��b", "\xef\xbf\xbd": "�", "é😀": "é😀"} {
+		if got := pyDecode([]byte(in), "utf-8"); got != want {
+			t.Errorf("decode(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := pyDecode([]byte("a\xe9\xff"), "iso-8859-1"); got != "aéÿ" {
+		t.Errorf("latin-1 %q", got)
+	}
+	if got := pyDecode([]byte("a\xe9"), "ascii"); got != "a�" {
+		t.Errorf("ascii %q", got)
+	}
+	if got := unquote("%FF%FE%e2%82A"); got != "���A" {
+		t.Errorf("unquote %q", got)
+	}
+}
+
+// werkzeug decodes each field by its part charset (ascii, us-ascii, utf-8 or
+// iso-8859-1; anything else is utf-8) with errors="replace", and keeps the raw
+// body whatever the transfer encoding.
+func TestMultipartCharset(t *testing.T) {
+	part := func(ct, body string) string {
+		return "--XX\r\nContent-Disposition: form-data; name=\"f\"\r\nContent-Type: " + ct + "\r\n\r\n" + body + "\r\n--XX--\r\n"
+	}
+	for _, tc := range []struct{ ct, body, want string }{
+		{"text/plain; charset=ISO-8859-1", "\xe9", "é"},
+		{"text/plain; charset=us-ascii", "\xe9", "�"},
+		{"text/plain; charset=koi8-r", "\xe9", "�"},
+		{"text/plain", "\xff\xfe", "��"},
+		{"text/plain\r\nContent-Transfer-Encoding: quoted-printable", "=41", "=41"},
+	} {
+		form, err := parseMultipart("multipart/form-data; boundary=XX", []byte(part(tc.ct, tc.body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := form.get("f"); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.ct, got, tc.want)
 		}
 	}
 }

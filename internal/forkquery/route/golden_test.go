@@ -397,9 +397,8 @@ func parserConfig(t *testing.T, g *goldenFileT, id, kind string, flags map[strin
 	return pc
 }
 
-// seed opens an in-memory database holding the golden world with the case's
-// `kb` and `world` patches.
-func seed(t *testing.T, g *goldenFileT, c *goldenCase) *gorm.DB {
+// patchedWorld is the golden world with the case's `kb` and `world` patches.
+func patchedWorld(t *testing.T, g *goldenFileT, c *goldenCase) *worldT {
 	t.Helper()
 	w := g.world(t)
 	if patch, ok := c.Fixture["world"]; ok {
@@ -436,6 +435,18 @@ func seed(t *testing.T, g *goldenFileT, c *goldenCase) *gorm.DB {
 			}
 		}
 	}
+	return w
+}
+
+// seededTables are the tables a case's world is seeded into.
+var seededTables = []any{&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.Document{}, &entity.Tenant{},
+	&entity.UserTenant{}, &entity.TenantModel{}, &entity.TenantModelInstance{}, &entity.TenantModelProvider{},
+	&entity.TenantLLM{}}
+
+// openTestDB opens the empty database a case is seeded into: in-memory SQLite
+// (the MySQL integration test replaces it).
+var openTestDB = func(t *testing.T) *gorm.DB {
+	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{TranslateError: true,
 		Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
@@ -444,9 +455,15 @@ func seed(t *testing.T, g *goldenFileT, c *goldenCase) *gorm.DB {
 	sqlDB, _ := db.DB()
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.Document{}, &entity.Tenant{},
-		&entity.UserTenant{}, &entity.TenantModel{}, &entity.TenantModelInstance{}, &entity.TenantModelProvider{},
-		&entity.TenantLLM{}); err != nil {
+	return db
+}
+
+// seed opens a database holding the case's patched world.
+func seed(t *testing.T, g *goldenFileT, c *goldenCase) *gorm.DB {
+	t.Helper()
+	w := patchedWorld(t, g, c)
+	db := openTestDB(t)
+	if err := db.AutoMigrate(seededTables...); err != nil {
 		t.Fatal(err)
 	}
 	create := func(row any) {
@@ -762,7 +779,7 @@ func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFra
 		RerankID   string   `json:"rerank_id"`
 	}
 	_ = json.Unmarshal(body, &decoded)
-	world := g.world(t)
+	world := patchedWorld(t, g, c)
 	var ids, tenants []string
 	seen := map[string]bool{}
 	for _, id := range decoded.DatasetIDs {
@@ -775,8 +792,17 @@ func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFra
 	var gotIDs []string
 	for _, kb := range frame.KBs {
 		gotIDs = append(gotIDs, kb.ID)
-		if kb.Status != "1" || len(kb.ParserConfig) == 0 {
-			t.Errorf("kb row %+v", kb)
+		// Every column as seeded, and parser_config equal to the generator's.
+		r := world.kbs[kb.ID]
+		want := FrameKB{ID: kb.ID, TenantID: text(r["tenant_id"]), Status: text(r["status"]), EmbdID: text(r["embd_id"]),
+			TenantEmbdID: strp(text(r["tenant_embd_id"])), Permission: text(r["permission"]), Name: "kb-" + kb.ID[:8],
+			Language: "English", ParserConfig: kb.ParserConfig}
+		if !reflect.DeepEqual(kb, want) {
+			t.Errorf("kb row %+v, want %+v", kb, want)
+		}
+		wantPC, _ := json.Marshal(parserConfig(t, g, kb.ID, text(r["kind"]), c.Fixture))
+		if got, w := decodeNumbers(t, string(kb.ParserConfig)), decodeNumbers(t, string(wantPC)); !reflect.DeepEqual(got, w) {
+			t.Errorf("kb %s parser_config %s, want %s", kb.ID, kb.ParserConfig, wantPC)
 		}
 	}
 	if !reflect.DeepEqual(gotIDs, ids) || !reflect.DeepEqual(frame.TenantIDs, distinctSorted(tenants)) {
@@ -856,7 +882,10 @@ func TestGoldenClassification(t *testing.T) {
 	t.Logf("golden cases %d: a=%d b=%d c=%d", len(g.Cases), counts["a"], counts["b"], counts["c"])
 }
 
-func TestGoldens(t *testing.T) {
+func TestGoldens(t *testing.T) { runGoldens(t) }
+
+// runGoldens asserts every golden case on the databases openTestDB opens.
+func runGoldens(t *testing.T) {
 	g := loadGoldens(t)
 	deviations := loadDeviations(t)
 	shellSet := map[string]bool{}

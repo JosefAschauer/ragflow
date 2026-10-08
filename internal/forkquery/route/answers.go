@@ -168,6 +168,7 @@ const (
 	RefuseLegacyModel       = "legacy_model"
 	RefuseModelRef          = "model_reference"
 	RefuseModelConfig       = "model_config"
+	RefuseModelExtra        = "model_extra"
 	RefuseCrossLanguages    = "cross_languages"
 	RefuseKeyword           = "keyword"
 	RefuseTagKBs            = "tag_kb_ids"
@@ -179,6 +180,8 @@ const (
 	RefuseMetadataEnrich    = "reference_metadata"
 	RefuseVisionModel       = "vision_model"
 	RefuseBody              = "request_body"
+	RefuseDatasetIDSpelling = "dataset_id_spelling"
+	RefuseParserConfig      = "parser_config"
 )
 
 var refusalReasons = map[string]string{
@@ -192,6 +195,7 @@ var refusalReasons = map[string]string{
 	RefuseLegacyModel:       "legacy tenant_llm model references are not served by the lab",
 	RefuseModelRef:          "model references must be strings",
 	RefuseModelConfig:       "the model's stored configuration cannot be served by the lab",
+	RefuseModelExtra:        "the model's stored configuration is not decodable",
 	RefuseCrossLanguages:    "cross-language rewriting needs a chat model (Gate Q3)",
 	RefuseKeyword:           "keyword extraction needs a chat model (Gate Q3)",
 	RefuseTagKBs:            "datasets with tag datasets are not served by the lab (Gate Q1)",
@@ -203,6 +207,8 @@ var refusalReasons = map[string]string{
 	RefuseMetadataEnrich:    "the document metadata store is not served by the lab (Gate Q1)",
 	RefuseVisionModel:       "the datasets' vision model cannot be served by the lab",
 	RefuseBody:              "the request body cannot be represented (invalid UTF-8, lone surrogate or nesting)",
+	RefuseDatasetIDSpelling: "dataset ids must be spelled as stored (case and trailing spaces)",
+	RefuseParserConfig:      "the dataset's parser_config cannot be sent to the query worker (non-finite number or nesting)",
 }
 
 // Failure codes of the lab's machinery.
