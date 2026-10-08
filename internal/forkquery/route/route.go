@@ -247,23 +247,6 @@ func frameEncodable(value any, depth int) bool {
 	return true
 }
 
-// matchedByCollation reports whether the database answered a row that no
-// request id names exactly: it matched an id under its collation (case and
-// accents; trailing spaces under PAD SPACE), while the fork filters on the
-// request's spelling.
-func matchedByCollation(kbIDs []string, rows []Knowledgebase) bool {
-	named := map[string]bool{}
-	for _, id := range kbIDs {
-		named[id] = true
-	}
-	for i := range rows {
-		if !named[rows[i].ID] {
-			return true
-		}
-	}
-	return false
-}
-
 // keyMapping is the route's response key mapping.
 var keyMapping = map[string]string{
 	"chunk_id":            "id",
@@ -583,10 +566,13 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 		seen[id] = true
 		row := byID[id]
 		if row == nil {
-			if matchedByCollation(kbIDs, rows) {
+			// The database matched id under its collation (case and accents;
+			// trailing spaces under PAD SPACE) while the fork filters on the
+			// request's spelling; or the row was deleted since get_by_ids.
+			kb, err := s.Store.KnowledgebaseByID(ctx, id)
+			if err == nil && kb != nil {
 				return Response{}, refused(RefuseDatasetIDSpelling)
 			}
-			// Deleted between the access check and get_by_ids.
 			return Response{}, failed(FailStore)
 		}
 		datasets = append(datasets, forkquery.Dataset{ID: id, TenantID: row.TenantID})

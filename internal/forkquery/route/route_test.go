@@ -600,6 +600,13 @@ func TestVisionModelConfig(t *testing.T) {
 		{"model extra a list", patchStore{modelByName: modelExtra(`[1]`)}, "", undecodable},
 		{"instance extra a list, model missing", patchStore{instanceByName: extra(`[1]`), modelByName: noModel}, "", notFound},
 		{"instance extra not JSON, model missing", patchStore{instanceByName: extra(`{`), modelByName: noModel}, "", undecodable},
+		// CPython decodes these; the lab cannot represent them (review q1d1_fix finding 1).
+		{"instance extra with a lone surrogate", patchStore{instanceByName: extra(`{"base_url": "http://model-stub.invalid", "x": "\ud800"}`)}, RefuseVisionModel, ""},
+		{"instance extra nested past 256", patchStore{instanceByName: extra(`{"base_url": "http://model-stub.invalid", "x": ` + strings.Repeat("[", 300) + strings.Repeat("]", 300) + `}`)}, RefuseVisionModel, ""},
+		{"model extra with a lone surrogate", patchStore{modelByName: modelExtra(`{"x": "\udc00"}`)}, RefuseVisionModel, ""},
+		// The digit limit is a plain ValueError: not caught as JSONDecodeError (finding 2).
+		{"model extra with a 4301-digit integer", patchStore{modelByName: modelExtra(`{"x": ` + strings.Repeat("1", 4301) + `}`)}, "", undecodable},
+		{"model extra not JSON is {}", patchStore{modelByName: modelExtra(`{`)}, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := newT1(t, "V1 vision")
@@ -615,6 +622,12 @@ func TestVisionModelConfig(t *testing.T) {
 			}
 			if len(v.worker.frames) != 1 {
 				t.Fatalf("answer %s without a worker call", resp.Body)
+			}
+			if tc.lookup == "" {
+				if _, ok := v.worker.frames[0].Models.Vision.(*VisionConfig); !ok {
+					t.Errorf("vision %#v, want the model", v.worker.frames[0].Models.Vision)
+				}
+				return
 			}
 			if got, ok := v.worker.frames[0].Models.Vision.(VisionLookupError); !ok || got.LookupError != tc.lookup {
 				t.Errorf("vision %#v, want lookup %q", v.worker.frames[0].Models.Vision, tc.lookup)
@@ -662,10 +675,15 @@ func requestWith(t *testing.T, v *t1, fields map[string]any) Request {
 // Review q1d1 #2: under the database's collation a differently spelled id
 // passes the access check and the row read; the lab refuses it by name.
 func TestDatasetIDSpelling(t *testing.T) {
-	for _, spelling := range []func(string) string{strings.ToUpper, func(id string) string { return id + "  " }} {
+	for _, spelling := range []func(string) []string{
+		func(id string) []string { return []string{strings.ToUpper(id)} },
+		func(id string) []string { return []string{id + "  "} },
+		// The exact spelling too: its row does not stand in for the other (review q1d1_fix finding 3).
+		func(id string) []string { return []string{id, strings.ToUpper(id)} },
+	} {
 		v := newT1(t, "T1 text, one dataset")
 		v.shell.Store = patchStore{Store: v.shell.Store, fold: true}
-		req := requestWith(t, v, map[string]any{"dataset_ids": []string{spelling(v.g.IDMap["KB1"])}})
+		req := requestWith(t, v, map[string]any{"dataset_ids": spelling(v.g.IDMap["KB1"])})
 		wantAnswer(t, v.shell.Serve(context.Background(), req), 200, "102", labMessage(refused(RefuseDatasetIDSpelling)))
 		if len(v.worker.frames) != 0 {
 			t.Errorf("worker called")
@@ -769,6 +787,11 @@ func TestMultipartForms(t *testing.T) {
 		{"field of 500001 bytes", field("dataset_ids", strings.Repeat("x", 500_001)) + end, "100", tooLargeMsg},
 		{"file of 500001 bytes", part(`Content-Disposition: form-data; name="f"; filename="a"`, strings.Repeat("x", 500_001)) +
 			field("dataset_ids", "x") + end, "102", "`dataset_ids` should be a list"},
+		// A truncated field's bytes count too (werkzeug emits them before the body ends).
+		{"truncated field of 600001 bytes", "--XX\r\nContent-Disposition: form-data; name=\"dataset_ids\"\r\n\r\n\n" + strings.Repeat("x", 600_000),
+			"100", tooLargeMsg},
+		{"truncated field of 400001 bytes", "--XX\r\nContent-Disposition: form-data; name=\"dataset_ids\"\r\n\r\n\n" + strings.Repeat("x", 400_000),
+			"100", noForm},
 		{"empty filename is a file", part(`Content-Disposition: form-data; name="dataset_ids"; filename=""`, "x") + end, "100", noForm},
 		{"quoted-printable stays raw", part("Content-Disposition: form-data; name=\"dataset_ids\"\r\nContent-Transfer-Encoding: quoted-printable", "=\r\n") + end,
 			"102", "`dataset_ids` should be a list"},

@@ -70,11 +70,16 @@ var errLoneSurrogate = errors.New("lone surrogate in a JSON string")
 // (not a ValueError) far deeper than any request needs.
 var errJSONDepth = errors.New("JSON nesting too deep")
 
+// errIntDigits is an integer literal past CPython's 4300-digit limit:
+// json.loads raises a plain ValueError (not JSONDecodeError).
+var errIntDigits = errors.New("integer literal past 4300 digits")
+
 const maxJSONDepth = 256
 
 // parsePyJSON is Python's json.loads on an already decoded text: NaN,
-// Infinity and -Infinity are literals, integers are unbounded, a float
-// literal out of range is infinity, a duplicate key takes the last value.
+// Infinity and -Infinity are literals, integers up to 4300 digits
+// (errIntDigits past them), a float literal out of range is infinity, a
+// duplicate key takes the last value.
 func parsePyJSON(text string) (any, error) {
 	p := &jsonParser{s: text}
 	p.ws()
@@ -312,8 +317,7 @@ func (p *jsonParser) number() (any, error) {
 	p.i += m[1]
 	if m[2] < 0 && m[4] < 0 {
 		if len(strings.TrimPrefix(text, "-")) > maxStrDigits {
-			// int(literal) raises ValueError, which get_json answers like a decode error.
-			return nil, errBadJSON
+			return nil, errIntDigits
 		}
 		n, ok := new(big.Int).SetString(text, 10)
 		if !ok {

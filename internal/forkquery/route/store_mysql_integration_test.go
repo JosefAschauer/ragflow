@@ -79,6 +79,12 @@ func TestDBStoreMySQLCollation(t *testing.T) {
 			t.Errorf("worker called")
 		}
 	})
+	t.Run("exact and upper-case spellings of one dataset", func(t *testing.T) {
+		v := newT1(t, "T1 text, one dataset")
+		id := v.g.IDMap["KB1"]
+		req := requestWith(t, v, map[string]any{"dataset_ids": []string{id, strings.ToUpper(id)}})
+		wantAnswer(t, v.shell.Serve(context.Background(), req), 200, "102", labMessage(refused(RefuseDatasetIDSpelling)))
+	})
 	t.Run("dataset id with a trailing space", func(t *testing.T) {
 		v := newT1(t, "T1 text, one dataset")
 		id := v.g.IDMap["KB1"] + " "

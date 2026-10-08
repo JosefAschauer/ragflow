@@ -3,9 +3,7 @@ package route
 import (
 	"bytes"
 	"errors"
-	"io"
-	"mime"
-	"mime/multipart"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -22,8 +20,8 @@ func tooLarge() *pyExc { return werkzeugExc("RequestEntityTooLarge", 413, "Reque
 // mimetype is werkzeug's Request.mimetype: the media type before any
 // parameter, stripped and lowercased.
 func mimetype(contentType string) string {
-	value, _, _ := strings.Cut(contentType, ";")
-	return strings.ToLower(strings.TrimSpace(value))
+	value, _ := parseOptionsHeader(latin1(contentType))
+	return pyLower(value)
 }
 
 // decodeBody is api_utils._coerce_request_data under Quart (get_request_json):
@@ -46,7 +44,8 @@ func decodeBody(contentType string, body []byte) (*object, error) {
 		}
 		value, err := parsePyJSON(string(body))
 		switch {
-		case errors.Is(err, errBadJSON):
+		case errors.Is(err, errBadJSON), errors.Is(err, errIntDigits):
+			// get_json answers every ValueError of json.loads with BadRequest.
 			return nil, werkzeugExc("BadRequest", 400, "Bad Request")
 		case err != nil:
 			return nil, refused(RefuseBody)
@@ -110,26 +109,46 @@ func unhex(c byte) (byte, bool) {
 	return 0, false
 }
 
-// unquote is urllib.parse.unquote(errors="replace"): %XX escapes decoded, a
-// malformed escape kept as written, invalid UTF-8 replaced.
-func unquote(s string) string {
+// unquote is urllib.parse.unquote(s): utf-8 with errors="replace".
+func unquote(s string) string { return pyUnquote(s, "utf-8") }
+
+// pyUnquote is urllib.parse.unquote(s, encoding, errors="replace"): each run
+// of ASCII characters is percent-decoded to bytes (a malformed escape kept as
+// written) and decoded; other characters pass through.
+func pyUnquote(s, encoding string) string {
 	if !strings.Contains(s, "%") {
 		return s
 	}
-	var out []byte
-	for i := 0; i < len(s); i++ {
-		if s[i] == '%' && i+2 < len(s) {
-			hi, ok1 := unhex(s[i+1])
-			lo, ok2 := unhex(s[i+2])
-			if ok1 && ok2 {
-				out = append(out, hi<<4|lo)
-				i += 2
-				continue
-			}
+	var out strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] >= utf8.RuneSelf {
+			_, size := utf8.DecodeRuneInString(s[i:])
+			out.WriteString(s[i : i+size])
+			i += size
+			continue
 		}
-		out = append(out, s[i])
+		j := i
+		for j < len(s) && s[j] < utf8.RuneSelf {
+			j++
+		}
+		run := s[i:j]
+		var raw []byte
+		for k := 0; k < len(run); k++ {
+			if run[k] == '%' && k+2 < len(run) {
+				hi, ok1 := unhex(run[k+1])
+				lo, ok2 := unhex(run[k+2])
+				if ok1 && ok2 {
+					raw = append(raw, hi<<4|lo)
+					k += 2
+					continue
+				}
+			}
+			raw = append(raw, run[k])
+		}
+		out.WriteString(pyDecode(raw, encoding))
+		i = j
 	}
-	return pyDecode(out, "utf-8")
+	return out.String()
 }
 
 // pyDecode is bytes.decode(charset, "replace") for the charsets werkzeug's
@@ -188,54 +207,278 @@ func pyDecode(b []byte, charset string) string {
 	return out.String()
 }
 
-// parseMultipart reads the form fields (parts without a filename parameter) of
-// a multipart body as werkzeug's MultipartDecoder does: raw part bodies, each
-// decoded by its part charset. Quart's parser is silent, so a malformed body is
-// an empty form; the part and field-size limits answer 413.
-func parseMultipart(contentType string, body []byte) (*object, error) {
-	form := newObject()
-	_, params, err := mime.ParseMediaType(contentType)
-	if err != nil || params["boundary"] == "" {
-		return form, nil
+// latin1 is a header value as Python sees it: each byte one code point.
+func latin1(s string) string {
+	runes := make([]rune, len(s))
+	for i := 0; i < len(s); i++ {
+		runes[i] = rune(s[i])
 	}
-	reader := multipart.NewReader(bytes.NewReader(body), params["boundary"])
-	fields := newObject()
-	for parts := 1; ; parts++ {
-		part, err := reader.NextRawPart()
-		if err == io.EOF {
-			return fields, nil
-		}
-		if err != nil {
-			return form, nil
-		}
-		disposition := part.Header.Get("Content-Disposition")
-		if disposition == "" {
-			return form, nil // "Missing Content-Disposition header", before the part counts
-		}
-		if parts > maxFormParts {
-			return nil, tooLarge()
-		}
-		_, extra, _ := mime.ParseMediaType(disposition)
-		if _, isFile := extra["filename"]; isFile {
-			continue
-		}
-		data, err := io.ReadAll(io.LimitReader(part, maxFormMemorySize+1))
-		if err != nil {
-			return form, nil
-		}
-		if len(data) > maxFormMemorySize {
-			return nil, tooLarge()
-		}
-		charset := "utf-8"
-		if _, ctParams, err := mime.ParseMediaType(part.Header.Get("Content-Type")); err == nil {
-			switch c := strings.ToLower(ctParams["charset"]); c {
-			case "ascii", "us-ascii", "utf-8", "iso-8859-1":
-				charset = c
+	return string(runes)
+}
+
+// werkzeug.http.parse_options_header's patterns (re.ASCII).
+var (
+	optionKey      = regexp.MustCompile("^([\\w!#$%&'*+\\-.^`|~]+)=")
+	optionToken    = regexp.MustCompile("^[\\w!#$%&'*+\\-.^`|~]+")
+	optionCharset  = regexp.MustCompile("^([\\w!#$%&*+\\-.^`|~]*)'[\\w!#$%&*+\\-.^`|~]*'([\\w!#$%&'*+\\-.^`|~]+)")
+	optionContinue = regexp.MustCompile(`\*(\d+)$`)
+)
+
+// parseOptionsHeader is werkzeug.http.parse_options_header: the value before
+// the first ";" and the valid key=value parameters (keys lowercased, RFC 2231
+// charsets and continuations, quotes removed); invalid parts are skipped.
+func parseOptionsHeader(value string) (string, map[string]string) {
+	options := map[string]string{}
+	head, rest, _ := strings.Cut(value, ";")
+	head, rest = pyStrip(head), pyStrip(rest)
+	if head == "" || rest == "" {
+		return head, options
+	}
+	type part struct{ key, value string }
+	var parts []part
+	for {
+		if m := optionKey.FindStringSubmatchIndex(rest); m != nil {
+			key := pyLower(rest[m[2]:m[3]])
+			rest = rest[m[1]:]
+			if token := optionToken.FindString(rest); token != "" {
+				parts = append(parts, part{key, token})
+			} else if strings.HasPrefix(rest, `"`) {
+				for pos := 1; pos < len(rest); {
+					if strings.HasPrefix(rest[pos:], `\\`) || strings.HasPrefix(rest[pos:], `\"`) {
+						pos += 2
+					} else if rest[pos] == '"' {
+						parts = append(parts, part{key, rest[:pos+1]})
+						rest = rest[pos+1:]
+						break
+					} else {
+						pos++
+					}
+				}
 			}
 		}
-		name := extra["name"]
-		if _, seen := fields.get(name); !seen {
-			fields.set(name, pyDecode(data, charset))
+		end := strings.Index(rest, ";")
+		if end == -1 {
+			break
+		}
+		rest = strings.TrimLeftFunc(rest[end+1:], pySpace)
+	}
+	var encoding, continued string
+	for _, p := range parts {
+		key, val := p.key, p.value
+		if strings.HasSuffix(key, "*") {
+			key = key[:len(key)-1]
+			if m := optionCharset.FindStringSubmatch(val); m != nil {
+				encoding, val = pyLower(m[1]), m[2]
+			}
+			if encoding == "" {
+				encoding = continued
+			}
+			switch encoding {
+			case "ascii", "us-ascii", "utf-8", "iso-8859-1":
+				continued = encoding
+				val = pyUnquote(val, encoding)
+			}
+		}
+		if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
+			// Three chained replaces, in order, as Python's.
+			val = strings.ReplaceAll(val[1:len(val)-1], `\\`, `\`)
+			val = strings.ReplaceAll(strings.ReplaceAll(val, `\"`, `"`), "%22", `"`)
+		}
+		if m := optionContinue.FindStringIndex(key); m != nil {
+			key = key[:m[0]]
+			options[key] += val
+		} else {
+			options[key] = val
+		}
+	}
+	return head, options
+}
+
+// werkzeug.sansio.multipart's patterns: CRLF, LF or CR line breaks.
+const lineBreak = `(?:\r\n|\n|\r)`
+
+var (
+	blankLine          = regexp.MustCompile(`\r\n\r\n|\r\r|\n\n`)
+	leadingLineBreak   = regexp.MustCompile(`^` + lineBreak)
+	headerContinuation = regexp.MustCompile(lineBreak + `[ \t]`)
+)
+
+// multipartHeaders is MultipartDecoder._parse_headers: continuation lines
+// joined, one header per line, each line stripped and decoded as strict UTF-8
+// (a UnicodeDecodeError is a ValueError: ok false).
+func multipartHeaders(raw []byte) (headers [][2]string, ok bool) {
+	raw = headerContinuation.ReplaceAll(raw, []byte(" "))
+	for len(raw) > 0 {
+		end, next := len(raw), len(raw)
+		if i := bytes.IndexAny(raw, "\r\n"); i >= 0 {
+			end, next = i, i+1
+			if raw[i] == '\r' && i+1 < len(raw) && raw[i+1] == '\n' {
+				next = i + 2
+			}
+		}
+		line := bytes.Trim(raw[:end], " \t\n\r\v\f")
+		raw = raw[next:]
+		if len(line) == 0 {
+			continue
+		}
+		if !utf8.Valid(line) {
+			return nil, false
+		}
+		name, value, _ := strings.Cut(string(line), ":")
+		headers = append(headers, [2]string{pyStrip(name), pyStrip(value)})
+	}
+	return headers, true
+}
+
+// header is werkzeug's Headers[name]: the first value, names compared lowercased.
+func header(headers [][2]string, name string) (string, bool) {
+	for _, h := range headers {
+		if pyLower(h[0]) == name {
+			return h[1], true
+		}
+	}
+	return "", false
+}
+
+// parseMultipart is Quart's MultiPartParser.parse over werkzeug's
+// MultipartDecoder with the whole body in one chunk: the form fields (parts
+// without a filename parameter, first value per name), each decoded by its
+// part charset with errors="replace". The parser is silent, so a ValueError
+// (no boundary, a part without Content-Disposition, a header that is not
+// UTF-8) is an empty form; a part that the body ends inside is dropped; the
+// part and field-size limits answer 413. A part without a name (werkzeug's
+// None) is stored under "", which no route field reads.
+func parseMultipart(contentType string, body []byte) (*object, error) {
+	empty := newObject()
+	_, params := parseOptionsHeader(latin1(contentType))
+	boundary := params["boundary"]
+	for i := 0; i < len(boundary); i++ {
+		if boundary[i] >= utf8.RuneSelf {
+			return empty, nil // .encode("ascii") raises
+		}
+	}
+	if boundary == "" {
+		return empty, nil
+	}
+	quoted := regexp.QuoteMeta(boundary)
+	tail := `(--[ \t\f\v]*` + lineBreak + `?|[ \t\f\v]*` + lineBreak + `)`
+	preambleRe := regexp.MustCompile(lineBreak + `?--` + quoted + tail)
+	boundaryRe := regexp.MustCompile(lineBreak + `--` + quoted + tail)
+	marker := []byte("--" + boundary)
+	const (
+		statePreamble = iota
+		statePart
+		stateDataStart
+		stateData
+		stateEpilogue
+	)
+	state, buf := statePreamble, body
+	// lastPartial is _last_partial_boundary_index.
+	lastPartial := func(data []byte) int {
+		complete := len(data) - len("\r\n--"+boundary)
+		index := len(data)
+		for _, c := range []byte{'\n', '\r'} {
+			if i := bytes.LastIndexByte(data, c); i >= 0 && i >= complete {
+				index = min(index, i)
+			}
+		}
+		return index
+	}
+	// parseData is _parse_data on the buffer.
+	parseData := func(start bool) ([]byte, int, bool) {
+		dataStart := 0
+		if start {
+			if m := leadingLineBreak.FindIndex(buf); m != nil {
+				dataStart = m[1]
+			}
+		}
+		if !bytes.Contains(buf, marker) {
+			end := lastPartial(buf[dataStart:]) + dataStart
+			return buf[dataStart:end], end, true
+		}
+		m := boundaryRe.FindSubmatchIndex(buf)
+		if m == nil {
+			end := lastPartial(buf[dataStart:]) + dataStart
+			return buf[dataStart:end], end, true
+		}
+		state = statePart
+		if bytes.HasPrefix(buf[m[2]:m[3]], []byte("--")) {
+			state = stateEpilogue
+		}
+		if m[0] < dataStart {
+			return nil, m[1], false
+		}
+		return buf[dataStart:m[0]], m[1], false
+	}
+	form := newObject()
+	parts := 0
+	var name, charset string
+	var value []byte
+	isField := false
+	for {
+		switch state {
+		case statePreamble:
+			m := preambleRe.FindSubmatchIndex(buf)
+			if m == nil {
+				return form, nil
+			}
+			state = statePart
+			if bytes.HasPrefix(buf[m[2]:m[3]], []byte("--")) {
+				state = stateEpilogue
+			}
+			buf = buf[m[1]:]
+		case statePart:
+			m := blankLine.FindIndex(buf)
+			if m == nil {
+				return form, nil
+			}
+			headers, ok := multipartHeaders(buf[:m[0]])
+			buf = buf[(m[0]+m[1])/2:]
+			if !ok {
+				return empty, nil
+			}
+			disposition, present := header(headers, "content-disposition")
+			if !present {
+				return empty, nil
+			}
+			_, extra := parseOptionsHeader(disposition)
+			_, isFile := extra["filename"]
+			isField, name, value, charset = !isFile, extra["name"], nil, "utf-8"
+			if ct, _ := header(headers, "content-type"); ct != "" {
+				_, ctParams := parseOptionsHeader(ct)
+				switch c := pyLower(ctParams["charset"]); c {
+				case "ascii", "us-ascii", "utf-8", "iso-8859-1":
+					charset = c
+				}
+			}
+			state = stateDataStart
+			parts++
+			if parts > maxFormParts {
+				return nil, tooLarge()
+			}
+		case stateDataStart, stateData:
+			start := state == stateDataStart
+			data, del, more := parseData(start)
+			buf = buf[del:]
+			if !start && len(data) == 0 && more {
+				return form, nil // NeedData: the body ends inside this part
+			}
+			if start && more {
+				state = stateData
+			}
+			if isField {
+				value = append(value, data...)
+				if len(value) > maxFormMemorySize {
+					return nil, tooLarge()
+				}
+			}
+			if !more && isField {
+				if _, seen := form.get(name); !seen {
+					form.set(name, pyDecode(value, charset))
+				}
+			}
+		case stateEpilogue:
+			return form, nil
 		}
 	}
 }

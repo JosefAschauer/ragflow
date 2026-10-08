@@ -2,6 +2,7 @@ package route
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"net/url"
 	"strings"
@@ -95,19 +96,33 @@ func storedKey(raw string) bool {
 	return truthy(key)
 }
 
-// extraObject is json.loads(extra) where the fork uses the result as a dict.
-// ok is false where the fork raises (invalid JSON, or a non-dict that the
-// following .get calls fail on).
-func extraObject(raw string) (*object, bool) {
+// loadsError classifies a parsePyJSON failure at a site where the fork lets
+// json.loads raise: RefuseModelExtra where CPython raises too (invalid JSON,
+// an integer past 4300 digits), RefuseModelConfig where CPython decodes what
+// the lab cannot represent (a lone surrogate, nesting past maxJSONDepth).
+func loadsError(err error) error {
+	if errors.Is(err, errLoneSurrogate) || errors.Is(err, errJSONDepth) {
+		return refused(RefuseModelConfig)
+	}
+	return refused(RefuseModelExtra)
+}
+
+// extraObject is json.loads(extra) where the fork uses the result as a dict:
+// an error where the fork raises (loadsError, or a non-dict that the following
+// .get calls fail on).
+func extraObject(raw string) (*object, error) {
 	if raw == "" {
-		return newObject(), true
+		return newObject(), nil
 	}
 	parsed, err := parsePyJSON(raw)
 	if err != nil {
-		return nil, false
+		return nil, loadsError(err)
 	}
 	obj, ok := parsed.(*object)
-	return obj, ok
+	if !ok {
+		return nil, refused(RefuseModelExtra)
+	}
+	return obj, nil
 }
 
 // getOr is d.get(key, fallback).
@@ -200,13 +215,13 @@ func (r *resolver) byID(tenantID, modelType, modelID string) (*resolved, error) 
 	if instance == nil {
 		return nil, lookupError("Instance id=" + model.InstanceID + " not found for model id=" + modelID + ".")
 	}
-	instanceExtra, ok := extraObject(instance.Extra)
-	if !ok {
-		return nil, refused(RefuseModelExtra)
+	instanceExtra, err := extraObject(instance.Extra)
+	if err != nil {
+		return nil, err
 	}
-	modelExtra, ok := extraObject(model.Extra)
-	if !ok {
-		return nil, refused(RefuseModelExtra)
+	modelExtra, err := extraObject(model.Extra)
+	if err != nil {
+		return nil, err
 	}
 	cfg, err := buildConfig(provider.ProviderName, model, modelType, instanceExtra, modelExtra,
 		func() int { return defaultMaxTokens })
@@ -299,7 +314,7 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	var instanceExtra any = newObject()
 	if instance.Extra != "" {
 		if instanceExtra, err = parsePyJSON(instance.Extra); err != nil {
-			return nil, refused(RefuseModelExtra)
+			return nil, loadsError(err)
 		}
 	}
 	if model == nil {
@@ -311,10 +326,14 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	if model.Status == statusUnsupported {
 		return nil, lookupError("Model " + ref + " cannot be used as " + modelType + " model.")
 	}
-	// An undecodable model extra is {} on this path (TypeError/JSONDecodeError are caught).
+	// An undecodable model extra is {} on this path (TypeError/JSONDecodeError are
+	// caught); the digit limit's plain ValueError is not.
 	modelExtra := newObject()
 	if model.Extra != "" {
 		parsed, err := parsePyJSON(model.Extra)
+		if err != nil && !errors.Is(err, errBadJSON) {
+			return nil, loadsError(err)
+		}
 		if err == nil {
 			obj, isObj := parsed.(*object)
 			if !isObj {
