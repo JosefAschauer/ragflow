@@ -371,3 +371,26 @@ conversation and are not repeated here.
 - **Effect:** non-English documents can get title tokens, migrated vectors and (under concurrency) chunk tokens in the
   wrong language. Dormant while all datasets are English.
 - **Fix in the fork:** pass the language explicitly to tokenisation instead of mutating a process-global tokenizer.
+
+## F-SET-12 — Resetting a document's enrichment override to "inherit" is never saved (2026-10-08)
+
+- **Where:** document PATCH with `parser_config_reset_keys`: `apply_enrichment_override_reset` removes the keys from the
+  merged dict only (`api/apps/services/document_api_service.py`); `DocumentService.update_parser_config` re-reads the row
+  and only adds or overwrites keys (`api/db/services/document_service.py:1409-1429`), so the stored overrides survive;
+  the backfill trigger then decides on the stale value.
+- **Effect:** "reset to inherit" in the enrichment override dialog reports success and changes nothing.
+- **Evidence:** Gate F golden (`vision_sidecar/testdata/fork_settings_golden.json`, enrichment reset cases), code reading
+  confirmed by the F-a review; not exercised live.
+- **Fix in the fork:** delete the reset keys from the stored row.
+- **Lab boundary:** fixed in the lab in Gate F (the reset is persisted), recorded deviation.
+
+## F-SET-13 — Writing a document config without RAPTOR settings deletes the stored RAPTOR settings (2026-10-08)
+
+- **Where:** `DocumentService.update_parser_config` drops the stored `raptor` whenever the written config has no truthy
+  `raptor` (`api/db/services/document_service.py:1427-1428`). Reached from the vision-settings propagation to unparsed
+  documents (`api/apps/services/dataset_api_service.py:216-220`), the document metadata-config PUT
+  (`api/apps/restful_apis/document_api.py:1365`) and `update_chunk_method` defaults.
+- **Effect:** a dataset vision-settings change, or a metadata-config save, silently removes per-document RAPTOR
+  settings.
+- **Fix in the fork:** delete `raptor` only when the caller explicitly clears it.
+- **Lab boundary:** fixed in the lab in Gate F (the merge never deletes `raptor` implicitly), recorded deviation.
