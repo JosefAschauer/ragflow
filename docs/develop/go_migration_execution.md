@@ -130,6 +130,26 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-08 (late) — query seam, access fixes, fork settings.** All commits local and unpushed.
+- Dataset and tenant access (L29): `KnowledgebaseDAO.Accessible`, the dataset lookups, the dataset update lock,
+  connector access and sync-log list, chat-channel access, agent list/filters/tags and the model reach checks now use
+  the fork's joined-tenant rule (`UserTenantDAO.IsJoinedTenant` / `GetJoinedTenantIDsByUserID`: role `normal`, valid
+  membership, valid tenant). Upstream let invited-but-not-accepted users and members of disabled tenants through, and
+  the lookups exposed private datasets (eb8371ff0, d8e438884, ec16e9571; reviews `audits/go_query_seam_20261008/
+  review_access_fix.md`, `review_access_followup.md`).
+- Admission: `llm_extras` uses the fork's exact gates (214e36c71, 7beb8ed95); the UI's default empty metadata schema
+  is admitted.
+- Gate Q1 (retrieval through a sidecar query worker): plan v2 + v2.1 + v2.2 reviewed (SHIP WITH FIXES); research
+  `query_seam_map.md`, measurements, `q1a/inventory.md` (29 branches, 32 fault injections). Slice Q1-a2 committed
+  (fde1b9267: 143 fork-route goldens, scroll continuation shape; review `review_q1a2.md`, fixes in progress). Slice
+  Q1-b (sidecar `query` worker) in progress.
+- Gate F (fork settings through the Go API): plans v1, v2, v2.1 each DO NOT SHIP (25 → 14 → 2 blocking findings);
+  paused for an operator decision (v2.2 with the listed fixes, or defer). Research `audits/go_fork_settings_20261008/`.
+- Docling multi-language: research `audits/go_ocr_multilang_20261008/ocr_multilang_map.md` (OCR runs as fork code;
+  settings path, override reset and the OCR_REVIEW_REQUIRED signal missing in Go) — depends on Gate F.
+- Fork defects recorded today: F-R-1..3, F-Q-3 (refactored executor drops text sparse vectors; production fix under
+  way), F-Q-4, F-Q-8..12, F-OCR-1, F-SET-8 (security: unvalidated top-level `ext` writes dataset columns), F-SET-9, -10.
+
 **Deferred refusals (operator, 2026-10-08: the goal stays 100% of the fork's features; every refusal is
 temporary and is dealt with later).** Each entry is refused by name today and needs its own gate:
 - RAPTOR (Gate R paused; `audits/go_raptor_20261008/gate_r_decision.md`).
