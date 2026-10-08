@@ -32,7 +32,8 @@ Stubs (the only crossings):
 
 Harness errors (F-a review finding 6): a case records an exception only when it declares the class (`raises`) and the
 exception is the fork's own. NameError and ImportError (a name or module the stubs lack), an exception raised in
-harness code, and an AttributeError on a stub object stop generation, also when the fork's own
+harness code, an AttributeError on a stub object, and a call a stub does not fit (stubs are variadic and bind the fork
+callee's signature in a harness frame, `checked`) stop generation, also when the fork's own
 `except Exception: logging.exception(...)` swallowed it.
 
 Lab rules (F-a review findings 3, 4, 7): every case also runs under all lab rules of DEVIATIONS. A case whose result
@@ -45,7 +46,9 @@ import __future__
 import ast
 import builtins
 import copy
+import functools
 import hashlib
+import inspect
 import json
 import math
 import pathlib
@@ -86,8 +89,9 @@ DEVIATIONS = {
     },
     "F-SET-11": {
         "fork": "`audio` has no get_parser_config entry: KeyError (create, or a switch without parser_config)",
-        "lab": "plan v2.3 V22-4: the lab answers a named error (lab_exception {lab_error: F-SET-11}) before any side "
-               "effect: nothing is written and nothing is reset",
+        "lab": "plan v2.3 V22-4: the lab answers a named error at its precondition, before any side effect: "
+               "lab_exception {lab_error: F-SET-11} plus, on the document paths, `calls` (none) and `stored_after` "
+               "(the row unchanged): nothing is written and nothing is reset",
     },
     "F-SET-12": {
         "fork": "parser_config_reset_keys are removed from the merged config only; update_parser_config re-reads the "
@@ -96,9 +100,11 @@ DEVIATIONS = {
     },
     "F-SET-13": {
         "fork": "DocumentService.update_parser_config deletes the stored `raptor` whenever the written config has no "
-                "truthy `raptor` (propagation, metadata-config PUT, method defaults)",
-        "lab": "a written config without a `raptor` key never deletes the stored `raptor`; a written `raptor` that is "
-               "present but falsy is an explicit clear and deletes it as in the fork",
+                "truthy `raptor` (document_service.py:1427-1428; reached from propagation, the metadata-config PUT, "
+                "method defaults, and a written `raptor: {}`)",
+        "lab": "plan v2.3 (last bullet): `raptor` is never deleted as a side effect. A written config without a "
+               "`raptor` key keeps the stored one; a written `raptor` (incl. null or {}) is stored exactly as the "
+               "fork's merge stores it (:1424). Only the implicit deletion (:1427-1428) is removed",
     },
 }
 RULES = tuple(sorted(DEVIATIONS))
@@ -106,11 +112,11 @@ LAB = set()  # the lab rules active in the current run
 
 
 class LabError(Exception):
-    """The lab's named refusal (F-SET-11)."""
+    """The lab's named refusal (F-SET-11); `record` holds what the path did before it (calls, stored_after)."""
 
-    def __init__(self, rule):
+    def __init__(self, rule, **record):
         super().__init__(rule)
-        self.rule = rule
+        self.rule, self.record = rule, record
 
 
 class FixtureError(Exception):
@@ -311,6 +317,7 @@ def extract():
     fork_defaults = define("get_parser_config", api_utils, "get_parser_config")
     define("remap_dictionary_keys", api_utils, "remap_dictionary_keys")
 
+    @checked
     def get_parser_config(chunk_method, parser_config):
         if "F-SET-11" in LAB and chunk_method == "audio":
             raise LabError("F-SET-11")
@@ -434,6 +441,11 @@ def extract():
     CUTS[piece].append({"statement": "@DB.connection_context()", "reason": "database connection"})
     wrap(piece, document_service, "document_service_update_parser_config(d, config)",
          [early, dfs, apply, raptor], "return True")
+    expect(document_service, raptor, 'if not config.get("raptor") and d.parser_config.get("raptor"):\n'
+                                     '    del d.parser_config["raptor"]', "update_parser_config raptor deletion")
+    wrap("DocumentService.update_parser_config (lab F-SET-13: the merge without the raptor deletion)",
+         document_service, "document_service_update_parser_config_lab(d, config)", [early, dfs, apply],
+         "return True")
     keys = method(document_service, "DocumentService", "_ENRICHMENT_CONFIG_KEYS")
     reset = method(document_service, "DocumentService", "apply_enrichment_override_reset")
     trigger = method(document_service, "DocumentService", "trigger_enrichment_backfill_on_config_change")
@@ -540,16 +552,30 @@ class Row:
         self.defaults_write = None
 
 
+def checked(fn):
+    """A variadic stub with the fork callee's signature (`fn`'s): the arguments are bound in a harness frame, so a
+    call the stub does not fit raises from harness code (a harness error, also inside the fork's own `except
+    Exception`) instead of a TypeError in the fork's frame."""
+    signature = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    def stub(*args, **kwargs):
+        signature.bind(*args, **kwargs)
+        return fn(*args, **kwargs)
+    return stub
+
+
 def update_parser_config_pure(stored, config):
-    """DocumentService.update_parser_config on a re-read copy of `stored`: (written, config after)."""
+    """DocumentService.update_parser_config on a re-read copy of `stored`: (written, config after). Lab F-SET-13: the
+    same verbatim merge without the implicit raptor deletion."""
     fresh = types.SimpleNamespace(parser_config=copy.deepcopy(stored))
-    written = bool(NS["document_service_update_parser_config"](fresh, config))
-    if written and "F-SET-13" in LAB and isinstance(stored, dict) and "raptor" in stored and "raptor" not in config:
-        fresh.parser_config["raptor"] = copy.deepcopy(stored["raptor"])  # lab: no implicit deletion
+    merge = "document_service_update_parser_config_lab" if "F-SET-13" in LAB else "document_service_update_parser_config"
+    written = bool(NS[merge](fresh, config))
     return written, fresh.parser_config
 
 
 def queue_recorder(calls, keys):
+    @checked
     def _maybe_queue_artifact_enrichment(doc_row, doc):
         config = doc.parser_config or {}
         calls.append({"call": "DocumentService._maybe_queue_artifact_enrichment", "doc_row": doc_row,
@@ -560,7 +586,8 @@ def queue_recorder(calls, keys):
 def document_service(row, calls):
     keys = NS["_ENRICHMENT_CONFIG_KEYS"]
 
-    def update_parser_config(doc_id, config):
+    @checked
+    def update_parser_config(id, config):
         calls.append({"call": "DocumentService.update_parser_config"})
         if row.defaults_write is not None:  # lab F-SET-1: the stored keys win over the method defaults
             stored = row.stored if isinstance(row.stored, dict) else {}
@@ -575,21 +602,25 @@ def document_service(row, calls):
         if written:
             row.stored = after
 
+    @checked
     def apply_enrichment_override_reset(cls, parser_config, reset_keys):
         before = list(parser_config) if isinstance(parser_config, dict) else []
         removed = NS["apply_enrichment_override_reset"](cls, parser_config, reset_keys)
         row.reset_removed = [k for k in before if k not in parser_config]
         return removed
 
+    @checked
     def trigger(cls, doc_id, old_parser_config, new_parser_config):
         calls.append({"call": "DocumentService.trigger_enrichment_backfill_on_config_change"})
         return NS["trigger_enrichment_backfill_on_config_change"](cls, doc_id, old_parser_config, new_parser_config)
 
-    def get_by_id(doc_id):
+    @checked
+    def get_by_id(pid):
         calls.append({"call": "DocumentService.get_by_id"})
         return True, types.SimpleNamespace(id=row.id, run=row.run, priority=0, parser_config=copy.deepcopy(row.stored))
 
-    def query(**kwargs):
+    @checked
+    def query(cols=None, reverse=None, order_by=None, **kwargs):
         calls.append(dict({"call": "DocumentService.query"}, **kwargs))
         return [types.SimpleNamespace(name=name) for name in row.docs_from_name]
 
@@ -608,6 +639,7 @@ REFUSAL = {"code": 102, "message": "<reset_document_for_reparse refused (fixture
 
 
 def reset_recorder(calls, refuses):
+    @checked
     def reset_document_for_reparse(doc, tenant_id, parser_id=None, pipeline_id=None):
         call = {"call": "reset_document_for_reparse"}
         if parser_id is not None:
@@ -657,13 +689,15 @@ def call_graphrag(parser_config, tenant, model, env=None):
 
     class TenantService:
         @staticmethod
-        def get_by_id(tenant_id):
+        @checked
+        def get_by_id(pid):
             calls.append({"call": "TenantService.get_by_id"})
             return (True, types.SimpleNamespace(llm_id=tenant["llm_id"])) if tenant["found"] else (False, None)
 
-    def get_model_config_from_provider_instance(tenant_id, model_type, llm_id):
+    @checked
+    def get_model_config_from_provider_instance(tenant_id, model_type, model_name):
         calls.append({"call": "get_model_config_from_provider_instance", "model_type": model_type,
-                      "llm_id": llm_id})
+                      "llm_id": model_name})
         if "raise" in model:
             raise FixtureError(model["raise"])
         return dict(model)
@@ -684,13 +718,15 @@ def call_vision_guard(req, kb, docstore=None):
     calls, docstore = [], dict({"quantization": True, "sparse_deleted": 0, "quantization_applied": True},
                                **(docstore or {}))
 
-    def delete_sparse_vectors_by_kb(self, collection_name, dataset_id):
-        calls.append({"call": "docStoreConn.delete_sparse_vectors_by_kb", "collection": collection_name,
-                      "dataset_id": dataset_id})
+    @checked
+    def delete_sparse_vectors_by_kb(self, index_name, kb_id):
+        calls.append({"call": "docStoreConn.delete_sparse_vectors_by_kb", "collection": index_name,
+                      "dataset_id": kb_id})
         return docstore["sparse_deleted"]
 
-    def set_vision_quantization(self, collection_name, mode):
-        calls.append({"call": "docStoreConn.set_vision_quantization", "collection": collection_name, "mode": mode})
+    @checked
+    def set_vision_quantization(self, index_name, mode):
+        calls.append({"call": "docStoreConn.set_vision_quantization", "collection": index_name, "mode": mode})
         return docstore["quantization_applied"]
 
     methods = {"delete_sparse_vectors_by_kb": delete_sparse_vectors_by_kb}
@@ -705,17 +741,20 @@ def call_propagation(parser_config, previous_parser_config, documents, listing_f
     calls = []
     rows = {d["id"]: copy.deepcopy(d.get("parser_config")) for d in documents}
 
-    def get_by_kb_id(*args):
+    @checked
+    def get_by_kb_id(kb_id, page_number, items_per_page, orderby, desc, keywords, run_status, types, suffix, name=None,
+                     doc_ids=None, return_empty_metadata=False):
         calls.append({"call": "DocumentService.get_by_kb_id"})
         if listing_fails:
             raise FixtureError("document listing failed (fixture)")
         return copy.deepcopy(documents), len(documents)
 
-    def update_parser_config(doc_id, config):
-        calls.append({"call": "DocumentService.update_parser_config", "id": doc_id, "config": copy.deepcopy(config)})
-        written, after = update_parser_config_pure(rows[doc_id], config)
+    @checked
+    def update_parser_config(id, config):
+        calls.append({"call": "DocumentService.update_parser_config", "id": id, "config": copy.deepcopy(config)})
+        written, after = update_parser_config_pure(rows[id], config)
         if written:
-            rows[doc_id] = after
+            rows[id] = after
 
     NS["DocumentService"] = type("DocumentService", (), {"get_by_kb_id": staticmethod(get_by_kb_id),
                                                          "update_parser_config": staticmethod(update_parser_config)})
@@ -732,7 +771,8 @@ def call_update_parser_config(stored, config):
 def call_trigger(old_parser_config, new_parser_config, refetched):
     calls, keys = [], NS["_ENRICHMENT_CONFIG_KEYS"]
 
-    def get_by_id(doc_id):
+    @checked
+    def get_by_id(pid):
         calls.append({"call": "DocumentService.get_by_id"})
         if not refetched["found"]:
             return False, None
@@ -763,6 +803,7 @@ class recording_defaults:
     def __enter__(self):
         self.real = real = NS["get_parser_config"]
 
+        @checked
         def get_parser_config(chunk_method, parser_config):
             self.calls.append({"call": "get_parser_config", "chunk_method": chunk_method})
             defaults = real(chunk_method, parser_config)
@@ -797,6 +838,7 @@ def call_document_patch(stored, doc, req, reset_refuses=False):
         return {"return": returned, "ocr_override_changed": ocr_changed, "template_group_changed": group_changed,
                 "calls": calls, "stored_after": row.stored}
 
+    audio_precondition(run, stored)
     if "F-SET-10" in LAB and reset_refuses:  # lab: the reparse precondition before any write
         probe = run(False)
         resets = [c for c in probe["calls"] if c["call"] == "reset_document_for_reparse"]
@@ -806,21 +848,39 @@ def call_document_patch(stored, doc, req, reset_refuses=False):
     return run(reset_refuses)
 
 
+def audio_precondition(run, stored):
+    """Lab F-SET-11: a path that would reach the `audio` defaults is refused before any of its calls; the refusal
+    carries what was done before it (no call, the row unchanged)."""
+    if "F-SET-11" in LAB:
+        try:
+            run(False)
+        except LabError as err:
+            raise LabError(err.rule, calls=[], stored_after=copy.deepcopy(stored))
+
+
 def call_update_chunk_method(stored, doc, req, reset_refuses=False):
-    calls = []
-    row = Row(stored, **doc)
-    NS["DocumentService"] = document_service(row, calls)
-    NS["reset_document_for_reparse"] = reset_recorder(calls, reset_refuses)
-    with recording_defaults(calls, row):
-        returned = NS["update_chunk_method"](req, row, "<tenant>")
-    return {"return": returned, "calls": calls, "stored_after": row.stored}
+    def run(refuses):
+        calls = []
+        row = Row(stored, **doc)
+        NS["DocumentService"] = document_service(row, calls)
+        NS["reset_document_for_reparse"] = reset_recorder(calls, refuses)
+        with recording_defaults(calls, row):
+            returned = NS["update_chunk_method"](copy.deepcopy(req), row, "<tenant>")
+        return {"return": returned, "calls": calls, "stored_after": row.stored}
+
+    audio_precondition(run, stored)
+    return run(reset_refuses)
 
 
 def call_metadata_put(stored, req):
     calls = []
     row = Row(stored)
     NS["DocumentService"] = document_service(row, calls)
-    NS["get_error_argument_result"] = lambda message: {"code": NS["RetCode"].ARGUMENT_ERROR, "message": message}
+
+    @checked
+    def get_error_argument_result(message="Invalid arguments"):
+        return {"code": NS["RetCode"].ARGUMENT_ERROR, "message": message}
+    NS["get_error_argument_result"] = get_error_argument_result
     returned = NS["update_metadata_config_write"](req, row)
     return {"return": returned, "calls": calls, "stored_after": row.stored}
 
@@ -831,7 +891,8 @@ def call_apply_kb(stored, kb, req):
 
     class KnowledgebaseService:
         @staticmethod
-        def get_by_id(kb_id):
+        @checked
+        def get_by_id(pid):
             calls.append({"call": "KnowledgebaseService.get_by_id"})
             return (True, types.SimpleNamespace(parser_config=copy.deepcopy(kb["parser_config"]))) if kb["found"] \
                 else (False, None)
@@ -921,7 +982,7 @@ class Helper:
             try:
                 result = {"output": norm(self.call(**copy.deepcopy(kwargs)))}
             except LabError as err:
-                result = {"lab_exception": {"lab_error": err.rule}}
+                result = {"lab_exception": dict({"lab_error": err.rule}, **norm(err.record))}
             except Exception as exc:
                 if HARNESS_FAULTS:
                     raise HARNESS_FAULTS[0]
@@ -1333,6 +1394,8 @@ def build():
     h.case("config with empty raptor deletes the stored raptor", stored={"raptor": {"use_raptor": True}},
            config={"raptor": {}})
     h.case("config with null raptor stores null", stored={"raptor": {"use_raptor": True}}, config={"raptor": None})
+    h.case("empty raptor over a row without raptor is stored", stored={"a": 1}, config={"raptor": {}})
+    h.case("null raptor over a row without raptor is stored", stored={"a": 1}, config={"raptor": None})
     h.case("scalar over dict", stored={"ocr": {"mode": "auto"}}, config={"ocr": "auto"})
     h.case("dict over scalar", stored={"ocr": "auto"}, config={"ocr": {"mode": "auto"}})
     h.case("stored without raptor, config without raptor", stored={"a": 1}, config={"a": 2})
@@ -1740,7 +1803,8 @@ def main():
                              "alone, and each one whose removal changes the all-rules result",
                 "lab_output / lab_exception": "the result under all lab rules, present exactly on deviation cases; "
                                               "Go asserts it instead of output/exception. lab_exception "
-                                              "{lab_error: F-SET-11} is the lab's named error",
+                                              "{lab_error: F-SET-11} is the lab's named error; on the document "
+                                              "paths it also carries `calls` and `stored_after` before the refusal",
                 "validated": "false on a route-path case whose input the fork's request model (UpdateDocumentReq / "
                              "UpdateDatasetReq) refuses before the helper runs: the record is the helper's behaviour, "
                              "not the route's (cross-checked in the lab runtime by test_fork_settings_golden.py)",

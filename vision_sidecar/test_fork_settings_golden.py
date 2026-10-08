@@ -245,12 +245,30 @@ class CommittedGoldenTests(unittest.TestCase):
                     after, lab = after["d1"], lab["d1"]
                 self.assertNotIn("raptor", after)
                 self.assertIn("raptor", lab)
-        explicit = self.case("DocumentService.update_parser_config (pure part)",
-                             "config with empty raptor deletes the stored raptor")
-        self.assertNotIn("raptor", explicit["output"]["parser_config"])
-        self.assertNotIn("deviation", explicit)  # a present-but-falsy raptor is an explicit clear
+        # plan v2.3: a sent `raptor` is stored as the fork's merge stores it; only the implicit deletion goes
+        pure = "DocumentService.update_parser_config (pure part)"
+        empty = self.case(pure, "config with empty raptor deletes the stored raptor")
+        self.assertNotIn("raptor", empty["output"]["parser_config"])
+        self.assertEqual((empty["deviation"], empty["lab_output"]["parser_config"]["raptor"]),
+                         ("F-SET-13", empty["input"]["stored"]["raptor"]))  # {} merged into the stored dict
+        for name, sent in (("config with null raptor stores null", None),
+                           ("empty raptor over a row without raptor is stored", {}),
+                           ("null raptor over a row without raptor is stored", None)):
+            c = self.case(pure, name)
+            self.assertEqual(c["output"]["parser_config"]["raptor"], sent, name)
+            self.assertNotIn("deviation", c, name)
         self.assertNotIn("deviation", self.case("_propagate_vision_settings_to_unparsed_documents",
                                                 "document without raptor"))
+
+    def test_f_set_11_lab_refuses_before_the_reset(self):
+        for helper, name in (("update_chunk_method", "switch to audio, no parser_config"),
+                             ("document PATCH config path", "chunk_method only, switch to audio")):
+            c = self.case(helper, name)
+            with self.subTest(helper=helper):
+                self.assertEqual(c["exception"]["type"], "KeyError")
+                self.assertEqual(c["deviation"], "F-SET-11")
+                self.assertEqual(c["lab_exception"], {"lab_error": "F-SET-11", "calls": [],
+                                                      "stored_after": c["input"]["stored"]})
 
     def test_new_oracles(self):
         val = self.case("validate_document_update_fields", "chunk_method empty string")["output"]
@@ -353,6 +371,13 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(out, b"")
         self.assertIn("AttributeError", err)
         self.assertIn("uuid", err)
+
+    def test_a_swallowed_stub_signature_mismatch_stops_generation(self):
+        code, out, err, _ = self.revendored("api/db/services/document_service.py", self.QUEUE,
+                                            self.QUEUE[:-1] + ', "config-change")')
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, b"")
+        self.assertIn("TypeError: too many positional arguments", err)
 
     def test_a_statement_between_the_config_and_reparse_blocks_stops_generation(self):
         anchor = '    if "pipeline_id" in req:\n'

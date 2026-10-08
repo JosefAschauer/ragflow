@@ -4,7 +4,7 @@
    "deviation": "the lab rules (header.deviations) that change this case: each one that changes it alone, and each one whose removal changes the all-rules result",
    "exception": "the fork's own exception: {type, str, match: class}. Go asserts its presence and class only (KeyError -> the port's named unknown-method error, AttributeError -> a named error); `str` is CPython's message, never compared",
    "input / output": "the helper's arguments and its normalised result (JSON, sort_keys)",
-   "lab_output / lab_exception": "the result under all lab rules, present exactly on deviation cases; Go asserts it instead of output/exception. lab_exception {lab_error: F-SET-11} is the lab's named error",
+   "lab_output / lab_exception": "the result under all lab rules, present exactly on deviation cases; Go asserts it instead of output/exception. lab_exception {lab_error: F-SET-11} is the lab's named error; on the document paths it also carries `calls` and `stored_after` before the refusal",
    "validated": "false on a route-path case whose input the fork's request model (UpdateDocumentReq / UpdateDatasetReq) refuses before the helper runs: the record is the helper's behaviour, not the route's (cross-checked in the lab runtime by test_fork_settings_golden.py)"
   },
   "corpus": {
@@ -124,15 +124,15 @@
    },
    "F-SET-11": {
     "fork": "`audio` has no get_parser_config entry: KeyError (create, or a switch without parser_config)",
-    "lab": "plan v2.3 V22-4: the lab answers a named error (lab_exception {lab_error: F-SET-11}) before any side effect: nothing is written and nothing is reset"
+    "lab": "plan v2.3 V22-4: the lab answers a named error at its precondition, before any side effect: lab_exception {lab_error: F-SET-11} plus, on the document paths, `calls` (none) and `stored_after` (the row unchanged): nothing is written and nothing is reset"
    },
    "F-SET-12": {
     "fork": "parser_config_reset_keys are removed from the merged config only; update_parser_config re-reads the row and never deletes, so the stored overrides survive and the backfill trigger decides on them",
     "lab": "the reset keys are deleted from the stored row too (the reset is persisted)"
    },
    "F-SET-13": {
-    "fork": "DocumentService.update_parser_config deletes the stored `raptor` whenever the written config has no truthy `raptor` (propagation, metadata-config PUT, method defaults)",
-    "lab": "a written config without a `raptor` key never deletes the stored `raptor`; a written `raptor` that is present but falsy is an explicit clear and deletes it as in the fork"
+    "fork": "DocumentService.update_parser_config deletes the stored `raptor` whenever the written config has no truthy `raptor` (document_service.py:1427-1428; reached from propagation, the metadata-config PUT, method defaults, and a written `raptor: {}`)",
+    "lab": "plan v2.3 (last bullet): `raptor` is never deleted as a side effect. A written config without a `raptor` key keeps the stored one; a written `raptor` (incl. null or {}) is stored exactly as the fork's merge stores it (:1424). Only the implicit deletion (:1427-1428) is removed"
    }
   },
   "document_fixture_defaults": {
@@ -196,6 +196,14 @@
      1878
     ],
     "sha256": "d1fa5e8548757290c74cc88f48ba354ccdd5f09912c1eb0a964d7d7cdc7c8ba3"
+   },
+   "DocumentService.update_parser_config (lab F-SET-13: the merge without the raptor deletion)": {
+    "file": "api/db/services/document_service.py",
+    "lines": [
+     1410,
+     1426
+    ],
+    "sha256": "ac243b585cd611f0f4be417df14c386c3f9b5d11db2679a65e133a89356e725f"
    },
    "DocumentService.update_parser_config (pure part)": {
     "file": "api/db/services/document_service.py",
@@ -1029,6 +1037,7 @@
      }
     },
     {
+     "deviation": "F-SET-13",
      "input": {
       "config": {
        "raptor": {}
@@ -1038,6 +1047,14 @@
         "use_raptor": true
        }
       }
+     },
+     "lab_output": {
+      "parser_config": {
+       "raptor": {
+        "use_raptor": true
+       }
+      },
+      "written": true
      },
      "name": "config with empty raptor deletes the stored raptor",
      "output": {
@@ -1059,6 +1076,42 @@
      "name": "config with null raptor stores null",
      "output": {
       "parser_config": {
+       "raptor": null
+      },
+      "written": true
+     }
+    },
+    {
+     "input": {
+      "config": {
+       "raptor": {}
+      },
+      "stored": {
+       "a": 1
+      }
+     },
+     "name": "empty raptor over a row without raptor is stored",
+     "output": {
+      "parser_config": {
+       "a": 1,
+       "raptor": {}
+      },
+      "written": true
+     }
+    },
+    {
+     "input": {
+      "config": {
+       "raptor": null
+      },
+      "stored": {
+       "a": 1
+      }
+     },
+     "name": "null raptor over a row without raptor is stored",
+     "output": {
+      "parser_config": {
+       "a": 1,
        "raptor": null
       },
       "written": true
@@ -39984,7 +40037,68 @@
       }
      },
      "lab_exception": {
-      "lab_error": "F-SET-11"
+      "calls": [],
+      "lab_error": "F-SET-11",
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": false,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
      },
      "name": "chunk_method only, switch to audio"
     },
@@ -72752,7 +72866,68 @@
       }
      },
      "lab_exception": {
-      "lab_error": "F-SET-11"
+      "calls": [],
+      "lab_error": "F-SET-11",
+      "stored_after": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 1024,
+       "delimiter": "\n",
+       "enable_vision_rag": true,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "Docling",
+       "llm_id": "chat-model@inst@Provider",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
      },
      "name": "switch to audio, no parser_config"
     },
