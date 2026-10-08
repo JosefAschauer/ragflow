@@ -130,6 +130,17 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Operator decisions 2026-10-08 (evening).** "yes to all … but ssh you do not need to block":
+- Gate F: write v2.2 with the round-3 fixes and review once more.
+- Q3: lab egress to production's `jina-reranker-m0` (shared GPU) approved; the grounding VLM and the chat model may be
+  used for query-time tests (still never to build ingestion products for tests).
+- Q2: add rf-chat's `/api/v1/chats/<id>/completions` route.
+- Query worker memory (~1.5–1.8 GiB per worker) accepted.
+- F-SET-1: fixed in the lab (keep the stored keys on a chunk-method-only document PATCH), reported to production.
+- Re-vendor production commit `d0cfeec38` (inv-171: every refactored-executor writer attaches the text sparse
+  vector; production's fix of F-Q-3) under L1's per-commit rule.
+- Host sshd reachable from the lab bridges (T-c-3): leave as is.
+
 **Checkpoint 2026-10-08 (late) — query seam, access fixes, fork settings.** All commits local and unpushed.
 - Dataset and tenant access (L29): `KnowledgebaseDAO.Accessible`, the dataset lookups, the dataset update lock,
   connector access and sync-log list, chat-channel access, agent list/filters/tags and the model reach checks now use
