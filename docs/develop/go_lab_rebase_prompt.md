@@ -466,6 +466,11 @@ and any (parser, layout) pair other than the observed `naive`/`general` with Dee
 PDF (vision runs under L25, TOC under L28). A refusal fails the task, and the message names the
 stages.
 
+RAPTOR stays refused by operator decision (Gate R, 2026-10-08, `audits/go_raptor_20261008/gate_r_decision.md`):
+production never ran it and the fork's clustering is not reproducible (F-R-1/F-R-2). Keep the `do_raptor`
+refusal and the absent `/datasets/<id>/index` route through a rebase; `use_raptor: true` stays admitted
+and inert at ingest, as in the fork. Reopen only by operator decision.
+
 `figure_description` (Gate D6, 2026-10-06) is refused when a DeepDOC parse would describe figures
 with the tenant's default VISION model, i.e. the tenant has an `img2txt_id`. The predicate is
 `naive.py` `by_deepdoc` → `figure_parser.py:131`; Docling never takes that path. With no VISION

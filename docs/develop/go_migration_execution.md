@@ -123,6 +123,18 @@ finalizer path the gateway cannot admit):
     against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
+**Gate R — RAPTOR (2026-10-08): refused by operator decision.** All commits local and unpushed.
+Record: `audits/go_raptor_20261008/` (`gate_r_decision.md`).
+- Research: production never ran RAPTOR (0 tasks, 0 points); the fork's clustering is not
+  reproducible (measured, F-R-1: unseeded UMAP; F-R-2: completion-order layers; seeding UMAP makes it
+  identical); F-R-3 (1024-leaf cap incl. TOC and disabled rows). Clustering runs under the sidecar
+  isolation with no new allowance (preflight).
+- Plans v1–v3 each DO NOT SHIP (25, 19, 16 findings); the gaps sat in the task, lease, fencing and
+  recovery machinery needed to fit the fork's dataset-level task into the gateway model. Operator chose
+  to keep RAPTOR refused (`do_raptor` refused by name in plan mode, no `/index` route) and continue.
+- Reopen when production fixes F-R-1/F-R-2 or uses RAPTOR; start from v3 plus round 3's findings.
+- Next: structure compile (L11 order).
+
 **Gate T — TOC (2026-10-07 to 10-08).** All commits local and unpushed. Record:
 `audits/go_toc_20261007/`.
 - Plan: v1, v2 DO NOT SHIP; v3 → v3.3 after four review rounds (`gate_t_plan_v3.md`,
