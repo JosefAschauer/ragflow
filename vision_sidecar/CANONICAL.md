@@ -251,5 +251,5 @@ Each check is the fork's own predicate or its exact inline expression:
 | `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment` | `is_artifact_enrichment_enabled_for_doc` (`document_service.py:1702`). |
 | `visual_graph` | KB `visual_graph_enabled` (`document_service.py:1654`). |
-| `llm_extras` | Canonical mode's check, a superset of `chunk_service.py:199-215`. |
+| `llm_extras` | Canonical mode's check, exactly the fork's run gates `chunk_service.py:199-215` (task `auto_keywords`/`auto_questions`, `metadata_extraction_enabled` and a metadata schema or built-in fields, dataset `tag_kb_ids`); a metadata schema alone is admitted. |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |

@@ -246,6 +246,16 @@ class ForkPlanTests(unittest.TestCase):
         parsed, binary = cp.read_plan_request(encode(req))
         return cp.plan(parsed, binary)
 
+    def test_metadata_toggle_copy_equals_the_forks(self):
+        from common.metadata_utils import metadata_extraction_enabled
+        values = [None, False, True, 0, 1, "", "yes"]
+        configs = [{}] + [{"enable_metadata": v} for v in values]
+        kb_configs = [None, {}] + [{"enable_metadata": v} for v in values]
+        for document in configs:
+            for kb in kb_configs:
+                with self.subTest(document=document, kb=kb):
+                    self.assertIs(c.metadata_extraction_enabled(document, kb), metadata_extraction_enabled(document, kb))
+
     def pages(self, outcome):
         return [(r["from_page"], r["to_page"]) for r in outcome["ranges"]]
 
@@ -432,6 +442,20 @@ class ForkPlanTests(unittest.TestCase):
         optout = request(pdf_bytes(3), parser_config=pc | {"enable_vision_rag": False},
                          kb_parser_config={"enable_vision_rag": True})
         self.assertEqual(self.plan(optout)["refused"], [])
+        # A metadata schema alone extracts nothing (chunk_service.py:209): the fork UI's default
+        # empty schema is admitted; extraction runs, and is refused, only when the toggle is on.
+        schema = {"metadata": {"type": "object", "properties": {}, "additionalProperties": False}}
+        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | schema))["refused"], [])
+        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | schema | {"enable_metadata": True}))["refused"],
+                         ["llm_extras"])
+        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | schema | {"enable_metadata": True},
+                                           kb_parser_config={"enable_metadata": False}))["refused"], [])
+        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"enable_metadata": True,
+                                           "built_in_metadata": [{"key": "author"}]}))["refused"], ["llm_extras"])
+        # Keywords and questions are read from the task's own config; tags from the dataset's.
+        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"auto_questions": 2}))["refused"], ["llm_extras"])
+        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc,
+                                           kb_parser_config={"tag_kb_ids": ["tags"]}))["refused"], ["llm_extras"])
         # use_raptor is not the fork's inline RAPTOR gate.
         self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"raptor": {"use_raptor": True}}))["refused"], [])
         # Dataset Element grouping clears the child delimiter for PDFs.

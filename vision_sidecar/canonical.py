@@ -166,13 +166,28 @@ def read_source(source):
     return binary
 
 
+def metadata_extraction_enabled(parser_config, kb_parser_config):
+    """The fork's metadata toggle (common/metadata_utils.py:604-632), copied
+    because request validation runs before the fork is imported; a test pins
+    it to the vendored function."""
+    document_value = (parser_config or {}).get("enable_metadata", False)
+    if document_value is False:
+        return False
+    if isinstance(kb_parser_config, dict) and "enable_metadata" in kb_parser_config:
+        return bool(kb_parser_config.get("enable_metadata"))
+    return bool(document_value)
+
+
 def requests_model_capability(parser_config, kb_parser_config):
-    """LLM chunk extras this boundary does not run. A superset of the fork's
-    run gates (chunk_service.py:199-215: auto_keywords, auto_questions,
-    metadata_extraction_enabled + metadata/built_in_metadata, kb tag_kb_ids):
-    any truthy key in either configuration."""
-    return any(settings.get(key) for settings in (parser_config, kb_parser_config)
-               for key in ("auto_keywords", "auto_questions", "metadata", "built_in_metadata", "tag_kb_ids"))
+    """LLM chunk extras this boundary does not run: exactly the fork's run gates
+    (chunk_service.py:199-215). A metadata schema alone extracts nothing."""
+    parser_config = parser_config or {}
+    kb_parser_config = kb_parser_config or {}
+    return bool(parser_config.get("auto_keywords", 0)
+                or parser_config.get("auto_questions", 0)
+                or (metadata_extraction_enabled(parser_config, kb_parser_config)
+                    and (parser_config.get("metadata") or parser_config.get("built_in_metadata")))
+                or kb_parser_config.get("tag_kb_ids", []))
 
 
 class ObjectCapture(Closed):
