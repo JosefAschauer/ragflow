@@ -234,3 +234,19 @@ conversation and are not repeated here.
   without a second signal (e.g. require the OSD script on several samples, or a minimum share of non-Latin
   glyphs), and log the OSD evidence that triggered it.
 - **Lab boundary:** the vendored detection is byte-identical and runs unchanged; mirrored.
+
+## F-SET-8 — Dataset create/update write unvalidated top-level `ext` keys into the dataset row (2026-10-08, security)
+
+- **Where:** `CreateDatasetReq.ext` / `UpdateDatasetReq.ext` accept any dict (`api/utils/validation_utils.py:768`);
+  the services merge it into the request after validation (`api/apps/services/dataset_api_service.py:326,348` create,
+  `:585,607` update) and pass the request to `KnowledgebaseService.create_with_name(**req)` — where the extra keys are
+  spread after the server-set fields (`api/db/services/knowledgebase_service.py:490-497`) — and to
+  `KnowledgebaseService.update_by_id(kb.id, req)` (`dataset_api_service.py:794`).
+- **Effect:** an authenticated API client can set dataset columns that the server is meant to own (ownership and
+  creator fields, counters such as `chunk_num`, status) and can replace `parser_config` without the typed validation.
+  Consequences include bypassing the vision-change guards (they read the counters) and attributing a dataset to a
+  different owner. The fork UI does not send a top-level `ext` (it uses `parser_config.ext`), so ordinary UI use does
+  not trigger it; any API key can. Found by code reading in the lab's Gate F review (round 1, F1); not exercised.
+- **Fix in the fork:** accept only a closed set of keys from top-level `ext` (or drop it), and re-validate after the
+  merge; never spread request keys after server-set fields.
+- **Lab boundary:** not mirrored — the lab's settings gate accepts only a closed key set (recorded deviation).
