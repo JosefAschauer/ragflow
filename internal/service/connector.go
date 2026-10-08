@@ -276,14 +276,8 @@ func (s *ConnectorService) canAccessConnector(ctx context.Context, connector *en
 	if connector.TenantID == userID {
 		return true, nil
 	}
-	_, err := s.userTenantDAO.FilterByUserIDAndTenantID(ctx, dao.DB, userID, connector.TenantID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
+	// The fork's connector access joins tenants via get_joined_tenants_by_user_id (L29).
+	return s.userTenantDAO.IsJoinedTenant(ctx, dao.DB, userID, connector.TenantID)
 }
 
 // cancelConnectorTasks Stop connector tasks

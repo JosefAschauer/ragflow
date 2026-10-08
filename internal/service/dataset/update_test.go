@@ -507,6 +507,39 @@ func TestDatasetServiceUpdateDatasetRejectsTeamMemberPermissionChange(t *testing
 	}
 }
 
+// The update lock admits a team member only as the fork's accessible() does (L29): an
+// invitation not yet accepted or a disabled tenant cannot rename the dataset.
+func TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers(t *testing.T) {
+	for _, tc := range []struct{ user, role, tenantStatus string }{
+		{"invited", "invite", "1"},
+		{"member-of-disabled", "normal", "0"},
+	} {
+		t.Run(tc.user, func(t *testing.T) {
+			db := setupDatasetUpdateTestDB(t)
+			pushServiceDB(t, db)
+			insertDatasetUpdateKB(t, "kb-1", "owner-1", "Original")
+			if err := dao.DB.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").
+				Update("permission", string(entity.TenantPermissionTeam)).Error; err != nil {
+				t.Fatalf("update kb permission: %v", err)
+			}
+			insertDatasetUpdateMembership(t, tc.user, "owner-1", tc.role, tc.tenantStatus)
+
+			name := "Renamed"
+			_, code, err := testDatasetUpdateService(t).UpdateDataset(t.Context(), "kb-1", tc.user, service.UpdateDatasetRequest{Name: &name})
+			if err == nil || code != common.CodeDataError || !strings.Contains(err.Error(), "lacks permission") {
+				t.Fatalf("expected lacks-permission denial, got code %v err %v", code, err)
+			}
+			persisted, err := dao.NewKnowledgebaseDAO().GetByID(t.Context(), db, "kb-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if persisted.Name != "Original" {
+				t.Fatalf("dataset renamed to %q", persisted.Name)
+			}
+		})
+	}
+}
+
 func TestDatasetServiceUpdateDatasetValidatesName(t *testing.T) {
 	db := setupDatasetUpdateTestDB(t)
 	pushServiceDB(t, db)
@@ -969,11 +1002,21 @@ func insertDatasetUpdateCanvas(t *testing.T, id, userID string) {
 
 func insertDatasetUpdateTeamMember(t *testing.T, userID, tenantID string) {
 	t.Helper()
+	insertDatasetUpdateMembership(t, userID, tenantID, "normal", "1")
+}
+
+// insertDatasetUpdateMembership creates the tenant row (if absent, with tenantStatus) and a
+// valid membership with the given role.
+func insertDatasetUpdateMembership(t *testing.T, userID, tenantID, role, tenantStatus string) {
+	t.Helper()
+	if err := dao.DB.Where("id = ?", tenantID).FirstOrCreate(&entity.Tenant{ID: tenantID, Status: sptr(tenantStatus)}).Error; err != nil {
+		t.Fatalf("insert tenant: %v", err)
+	}
 	if err := dao.DB.Create(&entity.UserTenant{
 		ID:        userID + "-" + tenantID,
 		UserID:    userID,
 		TenantID:  tenantID,
-		Role:      "normal",
+		Role:      role,
 		InvitedBy: tenantID,
 		Status:    sptr("1"),
 	}).Error; err != nil {

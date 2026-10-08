@@ -82,6 +82,21 @@ func (dao *UserTenantDAO) GetTenantIDsByUserID(ctx context.Context, db *gorm.DB,
 	return tenantIDs, err
 }
 
+// IsJoinedTenant reports whether the user has joined the tenant in the sense of
+// GetJoinedTenantsByUserID and the fork's get_joined_tenants_by_user_id: a valid
+// "normal" membership of a valid tenant. An invitation not yet accepted (role
+// "invite"), a revoked membership or a disabled tenant is not a join. Access checks
+// that admit tenant members use this rule.
+func (dao *UserTenantDAO) IsJoinedTenant(ctx context.Context, db *gorm.DB, userID, tenantID string) (bool, error) {
+	var count int64
+	err := db.WithContext(ctx).Table("user_tenant").
+		Joins("INNER JOIN tenant ON tenant.id = user_tenant.tenant_id").
+		Where("user_tenant.tenant_id = ? AND user_tenant.user_id = ? AND user_tenant.status = ? AND user_tenant.role = ? AND tenant.status = ?",
+			tenantID, userID, string(entity.StatusValid), "normal", string(entity.StatusValid)).
+		Count(&count).Error
+	return count > 0, err
+}
+
 // FilterByUserIDAndTenantID filter user tenant relationship by user ID and tenant ID
 func (dao *UserTenantDAO) FilterByUserIDAndTenantID(ctx context.Context, db *gorm.DB, userID, tenantID string) (*entity.UserTenant, error) {
 	var userTenant entity.UserTenant

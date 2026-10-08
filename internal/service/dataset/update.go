@@ -427,15 +427,13 @@ func (d *DatasetService) lockAccessibleDatasetForUpdate(tx *gorm.DB, datasetID, 
 		return nil, common.CodeDataError, fmt.Errorf("user '%s' lacks permission for dataset '%s'", userID, datasetID)
 	}
 
-	var relation entity.UserTenant
-	err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("tenant_id = ? AND user_id = ? AND status = ?", kb.TenantID, userID, "1").
-		First(&relation).Error
+	// The fork's accessible(): a valid "normal" membership of a valid tenant (L29).
+	joined, err := dao.NewUserTenantDAO().IsJoinedTenant(tx.Statement.Context, tx, userID, kb.TenantID)
 	if err != nil {
-		if dao.IsNotFoundErr(err) {
-			return nil, common.CodeDataError, fmt.Errorf("user '%s' lacks permission for dataset '%s'", userID, datasetID)
-		}
 		return nil, common.CodeServerError, errors.New("database operation failed")
+	}
+	if !joined {
+		return nil, common.CodeDataError, fmt.Errorf("user '%s' lacks permission for dataset '%s'", userID, datasetID)
 	}
 
 	return &kb, common.CodeSuccess, nil

@@ -22,7 +22,7 @@ func setupChatChannelServiceTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("failed to open sqlite: %v", err)
 	}
 
-	if err = db.AutoMigrate(&entity.ChatChannel{}, &entity.Chat{}, &entity.UserTenant{}); err != nil {
+	if err = db.AutoMigrate(&entity.ChatChannel{}, &entity.Chat{}, &entity.UserTenant{}, &entity.Tenant{}); err != nil {
 		t.Fatalf("failed to migrate test schema: %v", err)
 	}
 
@@ -66,13 +66,23 @@ func createServiceTestChannel(t *testing.T, db *gorm.DB, channel *entity.ChatCha
 
 func createServiceTestMembership(t *testing.T, db *gorm.DB, userID, tenantID string) {
 	t.Helper()
+	createServiceTestMembershipWith(t, db, userID, tenantID, "normal", "1")
+}
 
+// createServiceTestMembershipWith creates the tenant row (if absent, with tenantStatus)
+// and a valid membership with the given role.
+func createServiceTestMembershipWith(t *testing.T, db *gorm.DB, userID, tenantID, role, tenantStatus string) {
+	t.Helper()
+
+	if err := db.Where("id = ?", tenantID).FirstOrCreate(&entity.Tenant{ID: tenantID, Status: &tenantStatus}).Error; err != nil {
+		t.Fatalf("failed to create tenant: %v", err)
+	}
 	status := "1"
 	member := &entity.UserTenant{
 		ID:       userID + "_" + tenantID,
 		UserID:   userID,
 		TenantID: tenantID,
-		Role:     "normal",
+		Role:     role,
 		Status:   &status,
 	}
 	if err := db.Create(member).Error; err != nil {
@@ -140,6 +150,24 @@ func TestChatChannelServiceGetChatChannelAllowsJoinedTenant(t *testing.T) {
 	}
 	if channel == nil || channel.ID != "cc-1" {
 		t.Fatalf("unexpected channel: %+v", channel)
+	}
+}
+
+// An invitation not yet accepted and a disabled tenant grant nothing (the fork's
+// get_joined_tenants_by_user_id; L29).
+func TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers(t *testing.T) {
+	db := setupChatChannelServiceTestDB(t)
+	for _, tc := range []struct{ tenant, user, role, tenantStatus string }{
+		{"tenant-1", "invited", "invite", "1"},
+		{"tenant-off", "member", "normal", "0"},
+	} {
+		createServiceTestChannel(t, db, &entity.ChatChannel{ID: "cc-" + tc.user, TenantID: tc.tenant, Name: "bot-" + tc.user,
+			Channel: "wecom", Config: entity.JSONMap{"token": "abc"}, Status: 1})
+		createServiceTestMembershipWith(t, db, tc.user, tc.tenant, tc.role, tc.tenantStatus)
+		_, code, err := NewChatChannelService().GetChatChannel(t.Context(), tc.user, "cc-"+tc.user)
+		if err == nil || code == common.CodeSuccess {
+			t.Fatalf("%s: expected denial, got code %v err %v", tc.user, code, err)
+		}
 	}
 }
 
@@ -240,5 +268,35 @@ func TestChatChannelServiceDeleteChatChannel(t *testing.T) {
 
 	if _, err = svc.GetByID(ctx, "cc-1"); err == nil {
 		t.Fatal("expected deleted record to be gone")
+	}
+}
+
+// Connector access admits tenant members as the fork's connector service does
+// (get_joined_tenants_by_user_id; L29): owner, joined member; not an invitation or a
+// member of a disabled tenant.
+func TestConnectorServiceCanAccessConnectorFollowsJoinRule(t *testing.T) {
+	db := setupChatChannelServiceTestDB(t)
+	createServiceTestMembershipWith(t, db, "member", "tenant-1", "normal", "1")
+	createServiceTestMembershipWith(t, db, "invited", "tenant-1", "invite", "1")
+	createServiceTestMembershipWith(t, db, "member", "tenant-off", "normal", "0")
+
+	svc := NewConnectorService()
+	for _, tc := range []struct {
+		user, tenant string
+		want         bool
+	}{
+		{"tenant-1", "tenant-1", true},
+		{"member", "tenant-1", true},
+		{"invited", "tenant-1", false},
+		{"member", "tenant-off", false},
+		{"stranger", "tenant-1", false},
+	} {
+		got, err := svc.canAccessConnector(t.Context(), &entity.Connector{ID: "c", TenantID: tc.tenant}, tc.user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Fatalf("canAccessConnector(%q on %q) = %v, want %v", tc.user, tc.tenant, got, tc.want)
+		}
 	}
 }

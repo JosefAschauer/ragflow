@@ -343,33 +343,32 @@ func (dao *KnowledgebaseDAO) GetDetail(ctx context.Context, db *gorm.DB, kbID st
 //     defines it: a valid "normal" membership of a valid tenant (an invitation not yet
 //     accepted, a revoked membership or a disabled tenant grants nothing)
 func (dao *KnowledgebaseDAO) Accessible(ctx context.Context, db *gorm.DB, datasetID, userID string) bool {
+	ok, err := dao.accessible(ctx, db, datasetID, userID)
+	return ok && err == nil
+}
+
+// accessible is Accessible with database errors kept apart from a denial.
+func (dao *KnowledgebaseDAO) accessible(ctx context.Context, db *gorm.DB, datasetID, userID string) (bool, error) {
 	var kb entity.Knowledgebase
 	err := db.WithContext(ctx).Where("id = ? AND status = ?", datasetID, string(entity.StatusValid)).First(&kb).Error
 	if err != nil {
-		return false
+		if IsNotFoundErr(err) {
+			return false, nil
+		}
+		return false, err
 	}
 
 	// User is the owner tenant itself
 	if kb.TenantID == userID {
-		return true
+		return true, nil
 	}
 
 	// Fail closed for unknown, missing, or private permissions.
 	if kb.Permission != string(entity.TenantPermissionTeam) {
-		return false
+		return false, nil
 	}
 
-	var count int64
-	err = db.WithContext(ctx).Table("user_tenant").
-		Joins("INNER JOIN tenant ON tenant.id = user_tenant.tenant_id").
-		Where("user_tenant.tenant_id = ? AND user_tenant.user_id = ? AND user_tenant.status = ? AND user_tenant.role = ? AND tenant.status = ?",
-			kb.TenantID, userID, string(entity.StatusValid), "normal", string(entity.StatusValid)).
-		Count(&count).Error
-
-	if err != nil {
-		return false
-	}
-	return count > 0
+	return NewUserTenantDAO().IsJoinedTenant(ctx, db, userID, kb.TenantID)
 }
 
 // GetAccessibleIDs returns the subset of ids that are visible to the user:
@@ -542,7 +541,14 @@ func (dao *KnowledgebaseDAO) GetKBByIDAndUserID(ctx context.Context, db *gorm.DB
 	if err := db.WithContext(ctx).Where("id = ?", kbID).Limit(1).Find(&kbs).Error; err != nil {
 		return nil, err
 	}
-	if len(kbs) == 0 || !dao.Accessible(ctx, db, kbID, userID) {
+	if len(kbs) == 0 {
+		return []*entity.Knowledgebase{}, nil
+	}
+	ok, err := dao.accessible(ctx, db, kbID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
 		return []*entity.Knowledgebase{}, nil
 	}
 	return kbs, nil
@@ -556,7 +562,11 @@ func (dao *KnowledgebaseDAO) GetKBByNameAndUserID(ctx context.Context, db *gorm.
 		return nil, err
 	}
 	for _, kb := range kbs {
-		if dao.Accessible(ctx, db, kb.ID, userID) {
+		ok, err := dao.accessible(ctx, db, kb.ID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			return []*entity.Knowledgebase{kb}, nil
 		}
 	}

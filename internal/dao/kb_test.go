@@ -190,6 +190,62 @@ func TestKnowledgebaseDAO_GetKBByUserFollowsAccessible(t *testing.T) {
 	}
 }
 
+// Two valid datasets share a name; only the second is accessible: the lookup must not
+// stop at the first row.
+func TestKnowledgebaseDAO_GetKBByNameSkipsInaccessibleDuplicates(t *testing.T) {
+	db := setupKBTestDB(t)
+	dao := NewKnowledgebaseDAO()
+	for _, kb := range []entity.Knowledgebase{
+		{ID: "a-private", TenantID: "owner", CreatedBy: "owner", Name: "shared", EmbdID: "e", Permission: string(entity.TenantPermissionMe), Status: stringPtr(string(entity.StatusValid))},
+		{ID: "b-team", TenantID: "owner", CreatedBy: "owner", Name: "shared", EmbdID: "e", Permission: string(entity.TenantPermissionTeam), Status: stringPtr(string(entity.StatusValid))},
+	} {
+		if err := db.Create(&kb).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	createTenant(t, db, "owner", string(entity.StatusValid))
+	createUserTenant(t, db, "member", "owner", string(entity.StatusValid))
+
+	got, err := dao.GetKBByNameAndUserID(t.Context(), db, "shared", "member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "b-team" {
+		t.Fatalf("GetKBByNameAndUserID = %+v, want b-team", got)
+	}
+}
+
+func TestUserTenantDAO_IsJoinedTenant(t *testing.T) {
+	db := setupKBTestDB(t)
+	createTenant(t, db, "on", string(entity.StatusValid))
+	createTenant(t, db, "off", string(entity.StatusInvalid))
+	createUserTenant(t, db, "member", "on", string(entity.StatusValid))
+	createUserTenant(t, db, "revoked", "on", string(entity.StatusInvalid))
+	createUserTenantWithRole(t, db, "invited", "on", "invite", string(entity.StatusValid))
+	createUserTenant(t, db, "member", "off", string(entity.StatusValid))
+	createUserTenant(t, db, "member", "no-tenant-row", string(entity.StatusValid))
+
+	for _, tc := range []struct {
+		user, tenant string
+		want         bool
+	}{
+		{"member", "on", true},
+		{"revoked", "on", false},
+		{"invited", "on", false},
+		{"member", "off", false},
+		{"member", "no-tenant-row", false},
+		{"stranger", "on", false},
+	} {
+		got, err := NewUserTenantDAO().IsJoinedTenant(t.Context(), db, tc.user, tc.tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Fatalf("IsJoinedTenant(%q, %q) = %v, want %v", tc.user, tc.tenant, got, tc.want)
+		}
+	}
+}
+
 func TestKnowledgebaseDAO_DecreaseDocumentNum(t *testing.T) {
 	db := setupKBTestDB(t)
 	pushDB(t, db)

@@ -149,17 +149,12 @@ func (s *ChatChannelService) accessible(ctx context.Context, userID, channelID s
 		return channel, true, nil
 	}
 
-	tenantIDs, err := s.userTenantDAO.GetTenantIDsByUserID(ctx, dao.DB, userID)
+	// The fork's chat-channel access joins tenants via get_joined_tenants_by_user_id (L29).
+	joined, err := s.userTenantDAO.IsJoinedTenant(ctx, dao.DB, userID, channel.TenantID)
 	if err != nil {
 		return nil, false, err
 	}
-	for _, tenantID := range tenantIDs {
-		if tenantID == channel.TenantID {
-			return channel, true, nil
-		}
-	}
-
-	return channel, false, nil
+	return channel, joined, nil
 }
 
 func (s *ChatChannelService) GetChatChannel(ctx context.Context, userID, channelID string) (*entity.ChatChannel, common.ErrorCode, error) {

@@ -1099,9 +1099,18 @@ tenant granted access through every caller (search, chat, document list/preview/
 `get_kb_by_name` do; upstream joined `user_tenant` without status, role, dataset status or permission, exposing a
 tenant's private (`me`) datasets to its members.
 
+- One rule, one place: `UserTenantDAO.IsJoinedTenant` (`internal/dao/user_tenant.go`). It is used by `Accessible`,
+  the dataset update lock (`DatasetService.lockAccessibleDatasetForUpdate`, `internal/service/dataset/update.go`),
+  connector access (`ConnectorService.canAccessConnector`) and chat-channel access (`ChatChannelService.accessible`) —
+  the fork's `connector_service.py:139-160` and `chat_channel_service.py:69-90` use `get_joined_tenants_by_user_id`
+  too. Helpers where the fork itself filters on neither status nor role (memory, canvas, search/dialog/session
+  listings) keep their status-only rule; they are not looser than the fork (`review_access_fix.md`).
+- The lookups return database errors as errors, not as a denial.
 - On a rebase: keep the role and tenant-status conditions and the two lookups' use of `Accessible`; an upstream
   change to either helper must keep the fork's rule. Test fixtures model accepted members as role `normal` with a
   valid `tenant` row (the fork never creates `admin` memberships).
 - Pins: `TestKnowledgebaseDAO_Accessible` (invited, revoked, disabled-tenant, private, unknown permission),
-  `TestKnowledgebaseDAO_GetKBByUserFollowsAccessible`; mutations removing the role check, the tenant-status check or
-  the lookups' `Accessible` call each fail.
+  `TestKnowledgebaseDAO_GetKBByUserFollowsAccessible`, `TestKnowledgebaseDAO_GetKBByNameSkipsInaccessibleDuplicates`,
+  `TestUserTenantDAO_IsJoinedTenant`, `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`,
+  `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`, `TestConnectorServiceCanAccessConnectorFollowsJoinRule`;
+  mutations removing the role check, the tenant-status check or the lookups' `Accessible` call each fail.
