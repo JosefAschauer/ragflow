@@ -25,6 +25,7 @@ may start on v2 … v2.3 (the validator worker reuses Q1-b's worker framework: F
 - **V22-8:** "a document of the dataset is RUNNING or SCHEDULED" = its latest ingestion task is CREATED, RUNNING or
   STOPPING (`ingestion_service.go:1158-1176`).
 - **V22-9:** F-SET-1 is "to be fixed in the lab in Gate F" (defect entry corrected).
-- **F-SET-13 lab rule (decided with the F-a fixes):** a written config without a `raptor` key never deletes the stored
-  `raptor`; a present-but-falsy `raptor` (e.g. `{}`) is an explicit clear and deletes it. The golden's `lab_output`
-  follows this; F-c implements it.
+- **F-SET-13 lab rule (decided after the F-a fix review):** the lab never deletes `raptor` as a side effect — a written
+  config without a `raptor` key keeps the stored one; a `raptor` value that is sent (incl. `null` or `{}`) is stored as
+  sent, exactly as the fork's merge stores it (`document_service.py:1424`). Only the fork's implicit deletion
+  (`:1427-1428`) is removed. The golden's `lab_output` follows this; F-c implements it.

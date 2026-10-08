@@ -397,10 +397,13 @@ conversation and are not repeated here.
 
 ## F-SET-14 — A dataset update's `auto_metadata_config` maps fields the validated model never has (2026-10-08)
 
-- **Where:** `api/apps/services/dataset_api_service.py:584-600` reads `fields` and `enabled` from
-  `auto_metadata_config`; the validated `AutoMetadataConfig` dump only carries `metadata` and `built_in_metadata`.
+- **Where:** `api/apps/services/dataset_api_service.py:584-600` (update) and `:328-343` (create) read `fields` and
+  `enabled` from `auto_metadata_config`; the validated `AutoMetadataConfig` dump only carries `metadata` and
+  `built_in_metadata`.
 - **Effect:** any non-empty validated `auto_metadata_config` on a dataset update writes `parser_config.metadata = []`
-  and `enable_metadata = true`, discarding the requested schema.
+  and `enable_metadata = true`, discarding the requested schema. On create the request is dumped with
+  `exclude_unset=False` (`dataset_api.py:148`), so even `auto_metadata_config: {}` dumps to
+  `{"metadata": [], "built_in_metadata": []}`, which is truthy and has the same effect.
 - **Evidence:** Gate F golden (`vision_sidecar/testdata/fork_settings_golden.json`, "update_dataset ext +
   auto_metadata_config block" cases); not exercised live.
 - **Fix in the fork:** map the model's actual fields (`metadata`, `built_in_metadata`).
