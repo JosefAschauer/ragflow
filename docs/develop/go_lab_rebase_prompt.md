@@ -466,10 +466,13 @@ and any (parser, layout) pair other than the observed `naive`/`general` with Dee
 PDF (vision runs under L25, TOC under L28). A refusal fails the task, and the message names the
 stages.
 
-RAPTOR stays refused by operator decision (Gate R, 2026-10-08, `audits/go_raptor_20261008/gate_r_decision.md`):
-production never ran it and the fork's clustering is not reproducible (F-R-1/F-R-2). Keep the `do_raptor`
-refusal and the absent `/datasets/<id>/index` route through a rebase; `use_raptor: true` stays admitted
-and inert at ingest, as in the fork. Reopen only by operator decision.
+RAPTOR and structure compile are refused for now by operator decision (2026-10-08;
+`audits/go_raptor_20261008/gate_r_decision.md`, `audits/go_structure_compile_20261008/gate_s_decision.md`):
+production never ran either. Both refusals are temporary — the goal stays 100% of the fork's features and
+the ledger's deferred-refusal list tracks them. Until their gates land, keep through a rebase: the
+`do_raptor` and `structure_compile` refusals, the absent `/datasets/<id>/index` route, `use_raptor: true`
+admitted and inert at ingest (as in the fork), and an empty compilation group (`[]`) admitted (a no-op in
+the fork).
 
 `figure_description` (Gate D6, 2026-10-06) is refused when a DeepDOC parse would describe figures
 with the tenant's default VISION model, i.e. the tenant has an `img2txt_id`. The predicate is

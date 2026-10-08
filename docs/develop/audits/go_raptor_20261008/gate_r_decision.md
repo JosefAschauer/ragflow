@@ -36,7 +36,9 @@ mirror-everything gate / plan v4).
   (F-R-6), second task admitted mid-insert (F-R-7), failed or crashed runs keep uncredited summaries that
   block regeneration (F-R-8).
 
-## Reopen when
-Production applies F-R-1/F-R-2 (or decides to use RAPTOR), the lab re-vendors them under L1/L13, and the
-operator reopens the gate. The simpler "mirror the fork exactly, races included" variant (choice 2) is the
-other route if parity is wanted before that.
+## The refusal is temporary
+Operator (2026-10-08, with the structure-compile decision): the goal stays 100% of the fork's features;
+every refusal is temporary and is dealt with later. RAPTOR is on the deferred-refusal list in the ledger.
+Routes back: production applies F-R-1/F-R-2 and the lab re-vendors them under L1/L13 (exact clustered
+oracle), or the simpler "mirror the fork exactly, races included" variant (choice 2); start from plan v3
+plus round 3's findings.

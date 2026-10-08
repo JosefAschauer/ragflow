@@ -123,6 +123,23 @@ finalizer path the gateway cannot admit):
     against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
+**Deferred refusals (operator, 2026-10-08: the goal stays 100% of the fork's features; every refusal is
+temporary and is dealt with later).** Each entry is refused by name today and needs its own gate:
+- RAPTOR (Gate R paused; `audits/go_raptor_20261008/gate_r_decision.md`).
+- Structure compile (`audits/go_structure_compile_20261008/gate_s_decision.md`).
+- Artifact enrichment (group points), visual graph, figure description, LLM extras, parent chunks
+  (plan-mode refusals, `vision_sidecar/canonical_plan.py`).
+- Parser/layout pairs other than `naive`/`general` with DeepDOC/Docling on a PDF (`parser:*`).
+- Vision: non-PDF (`vision:non_pdf`), adaptive scope, legacy or reference-only models, other sparse modes
+  and models; vision settings changes on existing collections; chunk edits on vision documents.
+- Dataset-scope structures and the fork's dataset-level task types (`run_index` graph/raptor/mindmap).
+
+**Structure compile (2026-10-08): refused for now by operator decision.** Record:
+`audits/go_structure_compile_20261008/` (`structure_compile_map.md`, `gate_s_decision.md`). Production never
+ran it (0 compiled points, 0 compile tasks; one KB with an empty group list). A port needs search, KNN,
+update and filter deletes through the gateway; upstream Go's compiler does not produce the fork's rows.
+Temporary, on the deferred list. Next: the retrieval/query seam (research running).
+
 **Gate R — RAPTOR (2026-10-08): refused by operator decision.** All commits local and unpushed.
 Record: `audits/go_raptor_20261008/` (`gate_r_decision.md`).
 - Research: production never ran RAPTOR (0 tasks, 0 points); the fork's clustering is not
@@ -132,8 +149,8 @@ Record: `audits/go_raptor_20261008/` (`gate_r_decision.md`).
 - Plans v1–v3 each DO NOT SHIP (25, 19, 16 findings); the gaps sat in the task, lease, fencing and
   recovery machinery needed to fit the fork's dataset-level task into the gateway model. Operator chose
   to keep RAPTOR refused (`do_raptor` refused by name in plan mode, no `/index` route) and continue.
-- Reopen when production fixes F-R-1/F-R-2 or uses RAPTOR; start from v3 plus round 3's findings.
-- Next: structure compile (L11 order).
+- Temporary (deferred list above); routes back: production fixes F-R-1/F-R-2 and a re-vendor, or a
+  mirror-the-fork variant; start from v3 plus round 3's findings.
 
 **Gate T — TOC (2026-10-07 to 10-08).** All commits local and unpushed. Record:
 `audits/go_toc_20261007/`.
