@@ -150,3 +150,39 @@ conversation and are not repeated here.
   requested shape.
 - **Lab boundary:** mirrored (the lab's cache keeps the key, the value and the TTL of the fork's) and
   recorded; acceptance runs flush the lab's `forkllm:*` keys before each recording.
+
+## F-R-1 — RAPTOR's UMAP reduction is unseeded, so cluster membership changes on every run (2026-10-08)
+
+- **Where:** `rag/advanced_rag/knowlege_compile/raptor.py:329-333` (`umap.UMAP(...)` without
+  `random_state`); GMM next to it is seeded with the KB's `random_seed`.
+- **Effect:** for a document with more than 9 leaves, every RAPTOR run builds different clusters (ARI
+  between runs 0.25–0.87, cluster count e.g. 36–56 for 1024 leaves), so different summaries, prompts and
+  LLM calls. The KB's `random_seed` setting promises a reproducibility it does not give. The fork's own
+  comparator already treats RAPTOR output as non-deterministic (`api/db/services/chunk_service.py:437`).
+- **Lab evidence:** `docs/develop/audits/go_raptor_20261008/clustering_churn.md` (vendored
+  `clustering()` on production embeddings, 4 runs each; seeded UMAP gives identical labels 6/6).
+- **Fix in the fork:** pass `random_state=random_state` to `umap.UMAP` (umap-learn then runs
+  single-threaded for that call).
+- **Lab boundary:** not pinned or seeded in the lab (F-D6-2 rule). An exact clustered oracle waits for
+  the fix in production and a re-vendor.
+
+## F-R-2 — RAPTOR layers are composed in LLM completion order (2026-10-08)
+
+- **Where:** `raptor.py:813-842` (`summarize` appends its summary to `chunks` when its own LLM call
+  returns) under `asyncio.gather` of all clusters of a layer (`raptor.py:904-909`).
+- **Effect:** with fixed clusters, the order of the next layer's nodes (and so its embeddings matrix,
+  UMAP input order and clustering, and the stored row order) depends on which model call finished first.
+- **Fix in the fork:** collect `(cluster index, result)` from `gather` and append in cluster order.
+- **Lab boundary:** not fixed in the lab; part of the same re-vendor as F-R-1.
+
+## F-R-3 — RAPTOR leaves: a silent 1024-chunk cap that includes the TOC row and disabled rows (2026-10-08)
+
+- **Where:** `rag/svr/task_executor_refactor/raptor_service.py:312,339` calls
+  `settings.retriever.chunk_list(doc_id, ..., sort_by_position=True)` with the default `max_count=1024`
+  (`rag/nlp/search.py:2729-2775`); the condition excludes only `artifact_group_kind`.
+- **Effect:** a document with more than 1024 chunks gets a tree over its first 1024 positions only, with
+  no warning (production's largest document has 32,384 chunks: about 3% covered). The TOC row (a JSON
+  title list, `available_int` 0) and rows of a disabled state become leaves and are summarized.
+- **Fix in the fork:** page through all chunks (`retrieve_all=True`) or log the truncation, and exclude
+  `toc_kwd` rows; decide whether unavailable rows are leaves.
+- **Lab boundary:** mirrored exactly (same leaf rule) and recorded.
