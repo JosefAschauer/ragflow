@@ -123,16 +123,9 @@ def _read_chat_config(request):
     chat_model_key(chat["mode"])
 
 
-def _read_vision_inputs(request):
-    """Validate the vision fields (all present or all null) and return the
-    decoded source, or None for a range without vision."""
-    present = [request[key] is not None for key in VISION_FIELDS]
-    if not any(present):
-        return None
-    if not all(present):
-        raise BoundaryError("vision_fields")
-    scope, task = request["scope"], request["task"]
-    vision = request["vision_model_config"]
+def read_vision_model_config(vision):
+    """Validate the credential-free vision model config (shared with query mode); returns its
+    model endpoint."""
     if not isinstance(vision, dict):
         raise BoundaryError("vision_model_config")
     for named, code in VISION_MODEL_REFUSED:
@@ -155,7 +148,19 @@ def _read_vision_inputs(request):
             raise BoundaryError("vision_model_config")
     if type(vision["max_tokens"]) is not int or vision["max_tokens"] < 0:
         raise BoundaryError("vision_model_config")
-    _model_endpoint(vision)
+    return _model_endpoint(vision)
+
+
+def _read_vision_inputs(request):
+    """Validate the vision fields (all present or all null) and return the
+    decoded source, or None for a range without vision."""
+    present = [request[key] is not None for key in VISION_FIELDS]
+    if not any(present):
+        return None
+    if not all(present):
+        raise BoundaryError("vision_fields")
+    scope, task = request["scope"], request["task"]
+    read_vision_model_config(request["vision_model_config"])
     keys = request["object_keys"]
     if not isinstance(keys, list) or len(keys) > MAX_OBJECTS:
         raise BoundaryError("object_keys")
@@ -518,6 +523,13 @@ def vision_engine(settings):
         settings.DOC_ENGINE_QDRANT = previous
 
 
+def install_model_construction(tenant_llm_service, tenant_langfuse_service):
+    """Model construction (LLMBundle): the @DB.connection_context() wrapper and the Langfuse
+    lookup are side effects; the constructor body runs unchanged. Shared with query mode."""
+    tenant_llm_service.model_instance = classmethod(tenant_llm_service.__dict__["model_instance"].__func__.__wrapped__)
+    tenant_langfuse_service.filter_by_tenant = staticmethod(lambda **kwargs: None)
+
+
 def install_adapters(request, gateway):
     """Replace side effects of the fork's index path; never an algorithm."""
     from api.db.services.document_service import DocumentService
@@ -561,10 +573,7 @@ def install_adapters(request, gateway):
     TaskService.get_by_id = staticmethod(task_get_by_id)
     TaskService.update_chunk_ids = staticmethod(update_chunk_ids)
     DocumentService.credit_task_chunks = staticmethod(credits.credit)
-    # Model construction: the @DB.connection_context() wrapper and the Langfuse
-    # lookup are side effects; the constructor body runs unchanged.
-    TenantLLMService.model_instance = classmethod(TenantLLMService.__dict__["model_instance"].__func__.__wrapped__)
-    TenantLangfuseService.filter_by_tenant = staticmethod(lambda **kwargs: None)
+    install_model_construction(TenantLLMService, TenantLangfuseService)
 
     settings.STORAGE_IMPL = Storage(gateway, request)
     settings.EMBEDDING_BATCH_SIZE = request["embedding_batch_size"]
@@ -572,9 +581,10 @@ def install_adapters(request, gateway):
     return credits
 
 
-def qdrant_connection(gateway_url):
+def qdrant_connection(gateway_url, transport=None):
     """The fork's real QdrantConnection, built without its connecting
-    constructor, with a real REST client pointed at the Go gateway."""
+    constructor, with a real REST client pointed at the Go gateway. Query mode
+    passes its own httpx transport (request token, refusal marker)."""
     import logging
 
     from qdrant_client import QdrantClient
@@ -585,7 +595,8 @@ def qdrant_connection(gateway_url):
     conn.prefer_grpc = False
     conn.timeout = 60
     conn.url = gateway_url.rstrip("/") + "/qdrant"
-    conn.client = QdrantClient(url=conn.url, prefer_grpc=False, timeout=conn.timeout, check_compatibility=False)
+    extra = {} if transport is None else {"transport": transport}
+    conn.client = QdrantClient(url=conn.url, prefer_grpc=False, timeout=conn.timeout, check_compatibility=False, **extra)
     return conn
 
 
@@ -865,6 +876,7 @@ def endpoints(request):
 
 
 __all__ = ["SCHEMA", "INDEX_MAX_INPUT", "read_index_request", "index", "serialize_index_result", "endpoints",
+           "install_model_construction",
            "install_adapters", "install_vision_adapters", "install_chat_adapters", "install_chat_resolver", "chat_model_lookup",
            "chat_model_key", "toc_requested", "LLMCacheAdapters", "cache_frame", "vision_decision", "vision_engine", "qdrant_connection",
            "EmbeddingEvents", "Gateway", "Storage", "ProgressRecorder", "sys"]

@@ -146,6 +146,11 @@ def audit(event, args):
 # time is never tighter than the wall clock on every core: the fork's parsers
 # and OCR run multithreaded, and no fork bound limits CPU separately.
 BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150}
+# Query mode is a long-lived worker serving one request at a time: no
+# process-lifetime alarm and no cumulative CPU limit. Its parent bounds the
+# start-up (until the ready frame) and every request with its own deadline, and
+# kills and replaces the worker on overrun (vision_sidecar/QUERY.md).
+QUERY_MODE = "query"
 
 
 INPUT_DEADLINE = 60
@@ -160,6 +165,8 @@ def arm_input_deadline():
 
 
 def isolate(mode="canonical"):
+    if mode not in BUDGETS and mode != QUERY_MODE:
+        raise BoundaryError("isolation_mode")
     if sys.version_info[:3] != (3, 13, 11) or Path(sys.prefix).resolve() != Path("/lab-python"):
         raise BoundaryError("isolated_python_required")
     if Path(__file__).resolve().parent != Path("/sidecar"):
@@ -179,17 +186,22 @@ def isolate(mode="canonical"):
     # ingestor and the other jobs' sidecars, so this process is the first OOM victim.
     Path("/proc/self/oom_score_adj").write_text("1000")
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    wall = BUDGETS[mode]
-    cpu = wall * (os.cpu_count() or 1)
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+    if mode == QUERY_MODE:
+        # Cancels the input deadline the start frame was read under; nothing replaces it.
+        signal.alarm(0)
+    else:
+        wall = BUDGETS[mode]
+        cpu = wall * (os.cpu_count() or 1)
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
     # Docling writes the source (up to MAX_SOURCE) and page renders to /tmp;
     # files may be several sources large, never beyond the /tmp tmpfs.
     fsize = 4 * MAX_SOURCE
     resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
-    def deadline(*args):
-        raise SideEffectDenied("deadline")
-    signal.signal(signal.SIGALRM, deadline)
-    signal.alarm(wall)
+    if mode != QUERY_MODE:
+        def deadline(*args):
+            raise SideEffectDenied("deadline")
+        signal.signal(signal.SIGALRM, deadline)
+        signal.alarm(wall)
     os.environ.clear()
     os.environ.update(PATH="/lab-python/bin:/usr/bin:/bin", HOME="/tmp", TMPDIR="/tmp",
                       PYTHONDONTWRITEBYTECODE="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
@@ -386,6 +398,42 @@ def load_index_modules():
                       ("llm_service", "api.db.services.llm_service"),
                       ("qdrant_conn", "rag.utils.qdrant_conn"),
                       ("text_lexical_migration", "rag.utils.text_lexical_migration")):
+        module = importlib.import_module(name)
+        if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR):
+            raise BoundaryError("executor_origin")
+        modules[key] = module
+    return modules
+
+
+QUERY_MODULES = (("qdrant_conn", "rag.utils.qdrant_conn"),
+                 ("search", "rag.nlp.search"),
+                 ("settings", "common.settings"),
+                 ("vision_rag", "rag.utils.vision_rag"),
+                 ("vision_sparse", "rag.utils.vision_sparse"),
+                 # The retrieval core's lazy imports, loaded at start-up so no request pays for them.
+                 ("knowledgebase_service", "api.db.services.knowledgebase_service"),
+                 ("llm_service", "api.db.services.llm_service"),
+                 ("document_service", "api.db.services.document_service"),
+                 ("tenant_llm_service", "api.db.services.tenant_llm_service"),
+                 ("tenant_model_service", "api.db.joint_services.tenant_model_service"),
+                 ("redis_conn", "rag.utils.redis_conn"))
+
+
+def load_query_modules():
+    """Fork modules for query mode: the retrieval core without `api.apps` and without
+    `init_settings()`, under the ORM guard and origin checks of the other modes."""
+    import peewee
+    peewee.Database.connect = deny
+    peewee.Database.execute_sql = deny
+    from lab_imports import activate, BASE, VENDOR
+    activate(resource_base="/lab-assets")
+    manifest_bytes = (BASE / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes)
+    os.chdir(VENDOR)
+    sys.argv = ["canonical"]
+    modules: dict[str, Any] = {"provenance": dict(fork_commit=manifest["source_head"],
+                                                  manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest())}
+    for key, name in QUERY_MODULES:
         module = importlib.import_module(name)
         if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR):
             raise BoundaryError("executor_origin")

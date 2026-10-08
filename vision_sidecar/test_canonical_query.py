@@ -1,0 +1,955 @@
+"""Query mode (Gate Q1 slice Q1-b). Frame and request validation run anywhere; the worker tests need the lab
+runtime (the pinned image with /lab-python and /lab-assets): each starts `canonical_query.main()` as a child
+through a launcher that replaces only model construction with the golden generator's deterministic stubs (no
+model is called), against an in-process fake read gateway on loopback (harness/q1_fake_gateway.py). Answers are
+diffed against testdata/q1_retrieval_goldens.json (the vendored route's answers in the same world), request bodies
+against the shapes of the Q1-a inventory (docs/develop/audits/go_query_seam_20261008/q1a/inventory.md S1-S23) and
+the scroll continuation of q1a/continuation.md."""
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+import unittest
+
+import canonical as c
+import canonical_query as cq
+from harness import q1_fake_gateway as fg
+
+HERE = Path(__file__).resolve().parent
+LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
+GOLDEN = HERE / "testdata" / "q1_retrieval_goldens.json"
+KEY_MAPPING = {"chunk_id": "id", "content_with_weight": "content", "doc_id": "document_id",
+               "important_kwd": "important_keywords", "question_kwd": "questions", "docnm_kwd": "document_keyword",
+               "kb_id": "dataset_id"}  # chunk_api.py:586-594 (applied by the Go shell)
+DEFAULT_PARAMS = {"question": fg.QUESTION, "page": 1, "size": 30, "similarity_threshold": 0.2,
+                  "vector_similarity_weight": 0.3, "doc_ids": None, "knn_top_k": 1024, "knn_num_candidates": 2048,
+                  "highlight": False, "rerank_candidates_count": None, "include_knowledge_compilation": True}
+TOKEN_A = "token-a-0123456789abcdef"
+TOKEN_B = "token-b-0123456789abcdef"
+SPLADE = {"mode": "sentence_transformers", "model_id": "naver/splade-v3-distilbert"}
+TCM_VISION_REF = "jinaai/jina-embeddings-v4@default@HuggingFace"
+
+# The inventory's request shapes (inventory.md appendix), as query_shape digests.
+FILTER = ["available_int", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id"]
+FILTER_DOC = ["available_int", "doc_id", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id"]
+FILTER_VISION = FILTER + ["vision_context_only_b"]
+
+
+def hybrid(filter_keys, threshold=0.2):
+    return {"limit": 1024, "query": "fusion:rrf", "prefetch": [
+        {"filter": filter_keys, "limit": 1024, "query": "dense2048", "score_threshold": threshold, "using": "dense"},
+        {"filter": filter_keys, "limit": 1024, "query": "indices+values", "using": "sparse"}]}
+
+
+SHAPES = {
+    "S2": ("query", "text", hybrid(FILTER)),
+    "S10": ("query", "text", hybrid(FILTER_DOC)),
+    "S13": ("query", "text", hybrid(sorted(FILTER + ["is_empty:compile_kwd"]))),
+    "S14": ("query", "text", {"filter": FILTER, "limit": 1024, "query": "nearest:dense2048", "score_threshold": 0.2,
+                              "using": "dense"}),
+    "S15": ("query", "text", hybrid(FILTER, 0.17)),
+    "S16": ("scroll", "text", {"filter": FILTER_DOC, "limit": 256, "query": "none"}),
+    "S18": ("scroll", "text", {"filter": ["doc_id", "id", "kb_id"], "limit": 256, "query": "none"}),
+    "S19": ("query", "vision", {"limit": 20, "query": "nearest:multivector", "using": "vision_late", "prefetch": [
+        {"filter": FILTER_VISION, "limit": 128, "query": "multivector", "using": "vision_dense"}]}),
+    "S20": ("query", "vision", {"filter": FILTER_VISION, "limit": 24, "query": "nearest:sparse", "using": "sparse"}),
+    "S21": ("scroll", "text", {"filter": ["available_int", "id", "kb_id"], "limit": 256, "query": "none"}),
+    "S22": ("scroll", "vision", {"filter": ["doc_id", "id", "kb_id"], "limit": 256, "query": "none"}),
+}
+
+
+def sparse_terms_any(digest):
+    """The token-sparse leg's term count follows the question (S2 vs S7 in the inventory); the shape does not."""
+    if str(digest.get("query", "")).startswith("indices+values:"):
+        digest["query"] = "indices+values"
+    for prefetch in digest.get("prefetch", []):
+        sparse_terms_any(prefetch)
+    return digest
+
+
+def shape_of(record):
+    """The inventory shape id of a recorded gateway request; exists/info GETs are omitted as in the inventory."""
+    kind, coll_kind = record["kind"], fg.collection_kind(record["collection"]).replace("legacy_vision", "vision")
+    if kind in ("exists", "info"):
+        return None
+    if kind == "WRITE:create-payload-index":
+        return "S1"
+    if kind == "retrieve":
+        body = record["body"]
+        if "filter" not in body and body.get("with_vector", body.get("with_vectors")) == ["dense"]:
+            return "S17"
+        return "unrecorded retrieve %r" % body
+    if kind in ("documents-exists", "object-get"):
+        return kind
+    digest = sparse_terms_any(fg.query_shape(record["body"]))
+    digest.pop("offset", None)  # a continuation is its chain's first request plus offset (continuation.md)
+    for name, (want_kind, want_coll, want) in SHAPES.items():
+        if (kind, coll_kind) == (want_kind, want_coll) and digest == want:
+            return name
+    return "unrecorded %s %s %r" % (kind, coll_kind, digest)
+
+
+def embedding_config(port):
+    return {"llm_factory": "HuggingFace", "llm_name": "jina-embeddings-v4", "model_type": "embedding",
+            "api_base": "http://127.0.0.1:%d" % port, "max_tokens": 8192, "runtime_model_name": "jina-embeddings-v4",
+            "profile": None, "is_tools": False}
+
+
+def vision_config(port):
+    return {"ref": TCM_VISION_REF, "llm_factory": "HuggingFace", "llm_name": "jinaai/jina-embeddings-v4",
+            "model_type": "vision_retrieval", "api_base": "http://127.0.0.1:%d" % port, "max_tokens": 8192,
+            "profile": None, "runtime_model_name": "jinaai/jina-embeddings-v4"}
+
+
+def rerank_config(port):
+    return {"llm_factory": "Jina", "llm_name": "jina-reranker-m0", "model_type": "rerank",
+            "api_base": "http://127.0.0.1:%d" % port, "max_tokens": 8192, "runtime_model_name": "jina-reranker-m0",
+            "profile": None, "is_tools": False}
+
+
+def retrieve(port, rid, kbs, token=TOKEN_A, documents=None, vision=False, rerank=False, cfg=None, **params):
+    rows = [fg.kb_row(kb, cfg or {}) for kb in kbs]
+    p = dict(DEFAULT_PARAMS, **params)
+    p["doc_ids"] = documents
+    return {"type": "retrieve", "request_id": rid, "token": token,
+            "tenant_ids": sorted({row["tenant_id"] for row in rows}), "kbs": rows, "documents": documents,
+            "models": {"embedding": embedding_config(port), "vision": vision_config(port) if vision else None,
+                       "sparse": dict(SPLADE) if vision else None, "rerank": rerank_config(port) if rerank else None},
+            "params": p}
+
+
+def start_frame(port, **changes):
+    frame = {"type": "start", "gateway_url": "http://127.0.0.1:%d" % port, "allow": [["127.0.0.1", port]],
+             "settings": {"qdrant": dict(cq.QDRANT_SETTINGS)}}
+    frame.update(changes)
+    return frame
+
+
+class FrameTests(unittest.TestCase):
+    def roundtrip(self, blob):
+        read_fd, write_fd = os.pipe()
+        os.write(write_fd, blob)
+        os.close(write_fd)
+        try:
+            return cq.read_frame(read_fd)
+        finally:
+            os.close(read_fd)
+
+    def test_frame_roundtrip_and_eof(self):
+        value = {"type": "ready", "n": 1, "text": "ä"}
+        self.assertEqual(self.roundtrip(cq.encode_frame(value)), value)
+        self.assertIsNone(self.roundtrip(b""))
+        self.assertEqual(cq.encode_frame({"a": 1})[:4], (7).to_bytes(4, "big"))
+
+    def test_frame_refusals(self):
+        duplicate = b'{"a":1,"a":2}'
+        for blob, code in ((b"\x00\x00", "frame_truncated"), ((10).to_bytes(4, "big") + b"{}", "frame_truncated"),
+                           ((0).to_bytes(4, "big"), "frame_limit"),
+                           ((cq.MAX_FRAME + 1).to_bytes(4, "big"), "frame_limit"),
+                           ((2).to_bytes(4, "big") + b"[]", "frame_type"),
+                           ((3).to_bytes(4, "big") + b"{x}", "invalid_json"),
+                           (len(duplicate).to_bytes(4, "big") + duplicate, "duplicate_json_key"),
+                           ((9).to_bytes(4, "big") + b'{"a":NaN}', "json_number")):
+            with self.subTest(blob=blob[:16]), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                self.roundtrip(blob)
+
+    def test_output_is_finite_json(self):
+        with self.assertRaisesRegex(c.BoundaryError, "^output_nonfinite$"):
+            cq.encode_frame({"x": float("nan")})
+        with self.assertRaisesRegex(c.BoundaryError, "^output_type$"):
+            cq.encode_frame({"x": object()})
+
+
+class StartFrameTests(unittest.TestCase):
+    def test_valid(self):
+        start = cq.read_start(start_frame(9384, allow=[["127.0.0.1", 9384], ["jina-egress", 8080]]))
+        self.assertEqual(start, {"gateway_url": "http://127.0.0.1:9384", "allow": [("127.0.0.1", 9384), ("jina-egress", 8080)],
+                                 "qdrant": cq.QDRANT_SETTINGS})
+
+    def test_refusals(self):
+        cases = [
+            (dict(type="retrieve"), "start_frame"),
+            (dict(gateway_url="https://127.0.0.1:9384"), "gateway_url"),
+            (dict(gateway_url="http://127.0.0.1:9384/qdrant"), "gateway_url"),
+            (dict(gateway_url="http://u:p@127.0.0.1:9384"), "gateway_url"),
+            (dict(allow=[]), "allow"),
+            (dict(allow=[["127.0.0.1", 9384], ["127.0.0.1", 9384]]), "allow"),
+            (dict(allow=[["127.0.0.1", "9384"]]), "allow"),
+            (dict(allow=[["bad host", 1]]), "allow"),
+            (dict(allow=[["127.0.0.1", 1]]), "gateway_endpoint"),
+            (dict(settings={}), "envelope_fields"),
+            (dict(settings={"qdrant": {}}), "qdrant_settings"),
+            (dict(settings={"qdrant": dict(cq.QDRANT_SETTINGS, sparse_model="bm25")}), "qdrant_settings"),
+            (dict(settings={"qdrant": dict(cq.QDRANT_SETTINGS, sparse_vocab_size=float(2 ** 32))}), "qdrant_settings"),
+            (dict(settings={"qdrant": dict(cq.QDRANT_SETTINGS, extra=1)}), "qdrant_settings"),
+        ]
+        for changes, code in cases:
+            with self.subTest(changes=changes), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                cq.read_start(start_frame(9384, **changes))
+        with self.assertRaisesRegex(c.BoundaryError, "^envelope_fields$"):
+            cq.read_start(dict(start_frame(9384), extra=1))
+
+
+class RequestTests(unittest.TestCase):
+    ALLOW = {("127.0.0.1", 9384)}
+
+    def frame(self, **changes):
+        frame = retrieve(9384, "r1", [fg.KB1])
+        frame.update(changes)
+        return frame
+
+    def test_valid_text_and_vision(self):
+        self.assertIs(cq.read_request(self.frame(), self.ALLOW)["params"]["doc_ids"], None)
+        vision = retrieve(9384, "r2", [fg.KBV], vision=True, rerank=True, documents=[fg.DV])
+        self.assertEqual(cq.read_request(vision, self.ALLOW)["documents"], [fg.DV])
+        vision["models"]["vision"] = {"lookup_error": "TenantModel id=7 is disabled."}
+        cq.read_request(vision, self.ALLOW)
+
+    def test_refusals(self):
+        def with_model(role, **changes):
+            frame = retrieve(9384, "r", [fg.KBV], vision=True, rerank=True)
+            frame["models"][role] = dict(frame["models"][role], **changes)
+            return frame
+
+        def with_kb(**changes):
+            frame = self.frame()
+            frame["kbs"][0].update(changes)
+            return frame
+
+        def with_params(**changes):
+            frame = self.frame()
+            frame["params"].update(changes)
+            return frame
+        cases = [
+            (self.frame(token="short"), "token"),
+            (self.frame(tenant_ids=[fg.TB, fg.TA], kbs=[fg.kb_row(fg.KB2, {}), fg.kb_row(fg.KB1, {})]), "tenant_order"),
+            (self.frame(tenant_ids=[fg.TA, fg.TB]), "tenant_ids"),
+            (self.frame(kbs=[fg.kb_row(fg.KB1, {}), fg.kb_row(fg.KB1, {})]), "kbs"),
+            (with_kb(status="0"), "kb_status"),
+            (with_kb(tenant_id=fg.TB), "kb_tenant"),
+            (self.frame(kbs=[fg.kb_row(fg.KB1, {"tags": True})]), "tag_kb_ids"),
+            (with_kb(extra=1), "envelope_fields"),
+            (with_kb(pagerank=float("inf")), "kbs"),
+            (self.frame(documents=[]), "documents"),
+            (with_params(doc_ids=[fg.D1]), "doc_ids"),
+            (with_model("embedding", api_key="k"), "embedding_model_config_credential"),
+            (with_model("embedding", id=7), "embedding_model_config_id"),
+            (with_model("embedding", model_type="rerank"), "embedding_model_config_type"),
+            (with_model("embedding", api_base="http://127.0.0.1:1"), "model_endpoint"),
+            (with_model("rerank", api_base="https://127.0.0.1:9384"), "model_endpoint"),
+            (with_model("rerank", id=7), "rerank_model_config_id"),
+            (with_model("vision", id=7), "vision_legacy_model"),
+            (with_model("vision", ref="jina-v4"), "vision_legacy_model"),
+            (with_model("vision", api_key="k"), "vision_model_credential"),
+            (with_model("sparse", mode="bm25"), "vision_sparse_refused"),
+            (with_params(question=" padded "), "question"),
+            (with_params(question=""), "question"),
+            (with_params(size=101), "size"),
+            (with_params(page=0), "page"),
+            (with_params(page=True), "page"),
+            (with_params(similarity_threshold="0.2"), "similarity_threshold"),
+            (with_params(knn_top_k=0), "knn_top_k"),
+            (with_params(knn_num_candidates=10, knn_top_k=20), "knn_num_candidates"),
+            (with_params(highlight="true"), "highlight"),
+            (with_params(rerank_candidates_count=0), "rerank_candidates_count"),
+            (with_params(top=1024), "envelope_fields"),
+        ]
+        for frame, code in cases:
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                cq.read_request(frame, self.ALLOW)
+
+    def test_vision_models_must_match_the_forks_decision(self):
+        vision_rag = SimpleNamespace(
+            is_vision_enabled=lambda cfg: bool(cfg.get("enable_vision_rag")),
+            vision_sparse_mode=lambda cfg: cfg.get("vision_sparse_mode") or "off",
+            vision_sparse_model_id=lambda cfg: cfg.get("vision_sparse_model_id"))
+        ok = retrieve(9384, "r", [fg.KBV], vision=True)
+        cq.check_vision_models(ok, vision_rag)
+        cq.check_vision_models(retrieve(9384, "r", [fg.KB1]), vision_rag)
+        # F-Q-4: two vision datasets with different vision models -> the fork answers text-only.
+        cq.check_vision_models(retrieve(9384, "r", [fg.KBV, fg.KBV2]), vision_rag)
+        cases = [
+            (retrieve(9384, "r", [fg.KBV]), "vision_model_missing"),
+            (retrieve(9384, "r", [fg.KB1], vision=True), "vision_models_unexpected"),
+            (retrieve(9384, "r", [fg.KBV, fg.KBV2], vision=True), "vision_models_unexpected"),
+            (dict(ok, models=dict(ok["models"], sparse=None)), "vision_sparse_mismatch"),
+            (dict(ok, models=dict(ok["models"], vision=dict(ok["models"]["vision"], ref="other@default@X"))),
+             "vision_model_ref"),
+        ]
+        for frame, code in cases:
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                cq.check_vision_models(frame, vision_rag)
+
+
+class ErrorFrameTests(unittest.TestCase):
+    def test_code_travels_typed(self):
+        class Coded(Exception):
+            pass
+        for code, wire in ((401, 401), ("401", "401"), (None, None), (401.0, 401.0), (True, True)):
+            error = Coded("x")
+            error.code = code
+            self.assertEqual(cq.error_frame(error)["code"], wire)
+        frame = cq.error_frame(RuntimeError("boom"))
+        self.assertEqual(frame, {"type": "builtins.RuntimeError", "repr": "RuntimeError('boom')", "str": "boom", "code": None})
+
+    def test_gateway_refused_cannot_be_swallowed(self):
+        self.assertTrue(issubclass(cq.GatewayRefused, BaseException))
+        self.assertFalse(issubclass(cq.GatewayRefused, Exception))
+
+    def test_configure_sets_the_settings_contract(self):
+        settings = SimpleNamespace(DOC_ENGINE_QDRANT=False, QDRANT={}, retriever=None, STORAGE_IMPL=None,
+                                   kg_retriever="stale", docStoreConn=None)
+        search = SimpleNamespace(Dealer=lambda conn: ("Dealer", conn))
+        storage = object()
+        cq.configure(settings, search, "conn", storage, cq.QDRANT_SETTINGS)
+        self.assertIs(settings.DOC_ENGINE_QDRANT, True)
+        self.assertEqual(settings.QDRANT, {"sparse_model": "token", "sparse_vocab_size": 4294967296,
+                                           "text_index_tokenizer": "multilingual"})
+        self.assertEqual(settings.retriever, ("Dealer", "conn"))
+        self.assertIs(settings.STORAGE_IMPL, storage)
+        self.assertIsNone(settings.kg_retriever)
+        with self.assertRaises(c.SideEffectDenied):
+            settings.docStoreConn.search()
+
+
+class AdapterTests(unittest.TestCase):
+    """The adapters on stand-in fork classes: what the admitted path never asks is denied by name."""
+
+    def setUp(self):
+        def wrapped(cls, config, lang="Chinese", **kwargs):
+            return ("model", config["model_type"])
+
+        def db_wrapper(cls, config, lang="Chinese", **kwargs):
+            raise AssertionError("the DB.connection_context wrapper ran")
+        db_wrapper.__wrapped__ = wrapped
+        self.modules = {
+            "knowledgebase_service": SimpleNamespace(KnowledgebaseService=type("KnowledgebaseService", (), {})),
+            "document_service": SimpleNamespace(DocumentService=type("DocumentService", (), {})),
+            "tenant_llm_service": SimpleNamespace(
+                TenantLLMService=type("TenantLLMService", (), {"model_instance": classmethod(db_wrapper)}),
+                TenantLangfuseService=type("TenantLangfuseService", (), {})),
+            "tenant_model_service": SimpleNamespace(),
+            "vision_sparse": SimpleNamespace(get_vision_sparse_model=lambda mode, model_name=None: ("splade", model_name)),
+            "search": SimpleNamespace(),
+        }
+        self.reads = SimpleNamespace(existing=lambda ids: [i for i in ids if i == fg.D1],
+                                     get_object=lambda bucket, key: b"png")
+        cq.install_adapters(self.modules, self.reads)
+        self.addCleanup(cq._BOUND.update, current=None)
+
+    def bind(self, **kwargs):
+        cq._BOUND["current"] = cq.Binding(retrieve(9384, "r", [fg.KBV], **kwargs))
+
+    def test_everything_denies_without_a_bound_request(self):
+        kb = self.modules["knowledgebase_service"].KnowledgebaseService
+        for call in (lambda: kb.get_by_ids([fg.KBV]), lambda: cq.ObjectReader(self.reads).get(fg.KBV, "k.png"),
+                     lambda: self.modules["document_service"].DocumentService.get_by_ids([fg.D1])):
+            with self.assertRaisesRegex(c.SideEffectDenied, "^query_unbound$"):
+                call()
+
+    def test_rows_documents_objects_are_scoped(self):
+        self.bind(vision=True)
+        kb = self.modules["knowledgebase_service"].KnowledgebaseService
+        rows = kb.get_by_ids([fg.KBV, fg.KBV])
+        self.assertEqual([row.id for row in rows], [fg.KBV])
+        self.assertEqual(kb.get_by_id(fg.KBV)[1].tenant_id, fg.TA)
+        with self.assertRaisesRegex(c.SideEffectDenied, "^kb_scope$"):
+            kb.get_by_ids([fg.KBV, fg.KB1])
+        with self.assertRaisesRegex(c.SideEffectDenied, "^kb_scope$"):
+            kb.get_by_id(fg.KB1)
+        with self.assertRaisesRegex(c.SideEffectDenied, "^kb_field$"):
+            rows[0].created_by
+        with self.assertRaisesRegex(c.SideEffectDenied, "^kb_write$"):
+            rows[0].parser_config = {}
+        docs = self.modules["document_service"].DocumentService.get_by_ids([fg.D1, fg.D2, fg.D1])
+        self.assertEqual(docs.dicts(), [{"id": fg.D1}])
+        reader = cq.ObjectReader(self.reads)
+        self.assertEqual(reader.get(bucket=fg.KBV, fnm="page-1.png"), b"png")
+        with self.assertRaisesRegex(c.SideEffectDenied, "^object_scope$"):
+            reader.get(bucket=fg.KB1, fnm="page-1.png")
+        with self.assertRaisesRegex(c.SideEffectDenied, "^object_key$"):
+            reader.get(bucket=fg.KBV, fnm="../x")
+        with self.assertRaises(c.SideEffectDenied):
+            reader.put(bucket=fg.KBV, fnm="x", binary=b"")
+
+    def test_models(self):
+        self.bind(vision=True)
+        service = self.modules["tenant_llm_service"].TenantLLMService
+        self.assertEqual(service.model_instance({"model_type": "embedding"}), ("model", "embedding"))
+        self.assertIsNone(self.modules["tenant_llm_service"].TenantLangfuseService.filter_by_tenant(tenant_id=fg.TA))
+        with self.assertRaisesRegex(c.SideEffectDenied, "^usage_accounting$"):
+            service.increase_usage_by_id(7, 10)
+        lookups = self.modules["tenant_model_service"]
+        config = lookups.get_vision_model_config_by_name(fg.TA, "vision_retrieval", TCM_VISION_REF)
+        self.assertEqual((config["model_type"], "ref" in config, "id" in config), ("vision_retrieval", False, False))
+        for args, code in (((fg.TB, "vision_retrieval", TCM_VISION_REF), "tenant_scope"),
+                           ((fg.TA, "embedding", TCM_VISION_REF), "vision_model_type"),
+                           ((fg.TA, "vision_retrieval", "other@a@b"), "vision_model_ref")):
+            with self.subTest(code=code), self.assertRaisesRegex(c.SideEffectDenied, "^%s$" % code):
+                lookups.get_vision_model_config_by_name(*args)
+        for name in cq.DENIED_LOOKUPS:
+            with self.subTest(name=name), self.assertRaises(c.SideEffectDenied):
+                getattr(lookups, name)(fg.TA, "embedding", "x")
+        sparse = self.modules["search"].get_vision_sparse_model
+        self.assertEqual(sparse("sentence_transformers", SPLADE["model_id"]), ("splade", SPLADE["model_id"]))
+        self.assertIsNone(sparse("off"))
+        for args in (("bm25", None), ("sentence_transformers", "other/model")):
+            with self.assertRaisesRegex(c.SideEffectDenied, "^vision_sparse_refused$"):
+                sparse(*args)
+        cq._BOUND["current"].models["vision"] = {"lookup_error": "TenantModel id=7 is disabled."}
+        with self.assertRaisesRegex(LookupError, "^TenantModel id=7 is disabled.$"):
+            lookups.get_vision_model_config_by_name(fg.TA, "vision_retrieval", TCM_VISION_REF)
+
+
+LAUNCHER = r"""
+import sys
+sys.path.insert(0, "/sidecar")
+import canonical_query as cq
+FLAGS = set(sys.argv[1:])
+install = cq.install_adapters
+
+
+def install_with_stubs(modules, reads):
+    # Test launcher: the worker's own adapters, then model construction replaced by the golden generator's
+    # stubs (no model is ever called). Everything else is the worker as Go starts it.
+    install(modules, reads)
+    import numpy as np
+    from canonical import SideEffectDenied
+    from rag.llm.embedding_model import Base as EmbeddingBase
+    from rag.utils.sparse_vector import SparseVector
+    from harness.q1_fake_gateway import model_stubs
+    stubs = model_stubs(EmbeddingBase, SparseVector, np, SideEffectDenied)
+    service = modules["tenant_llm_service"].TenantLLMService
+    real = service.model_instance
+
+    def model_instance(cls, config, lang="Chinese", **kwargs):
+        kind = getattr(config["model_type"], "value", config["model_type"])
+        assert "id" not in config and config["api_key"] == "" and "api_key_payload" not in config, sorted(config)
+        if config["llm_name"].startswith("real-"):
+            return real(config, lang=lang, **kwargs)
+        return stubs[kind]()
+    service.model_instance = classmethod(model_instance)
+    if "real-splade" not in FLAGS:
+        def splade(mode, model_name=None):
+            return None if (mode or "off").strip().lower() == "off" else stubs["splade"]()
+        modules["vision_sparse"].get_vision_sparse_model = splade
+
+
+cq.install_adapters = install_with_stubs
+configure = cq.configure
+
+
+def configure_with_mutation(settings, search, conn, storage, qdrant):
+    configure(settings, search, conn, storage, qdrant)
+    if "mutate:engine" in FLAGS:
+        settings.DOC_ENGINE_QDRANT = False
+    if "mutate:qdrant" in FLAGS:
+        settings.QDRANT = {}
+    if "mutate:storage" in FLAGS:
+        settings.STORAGE_IMPL = None
+    if "mutate:retriever" in FLAGS:
+        settings.retriever = None
+
+
+cq.configure = configure_with_mutation
+raise SystemExit(cq.main())
+"""
+
+
+class WorkerProcess:
+    """The worker as a child process, driven by frames."""
+
+    def __init__(self, gateway, *flags):
+        self.gateway = gateway
+        self.process = subprocess.Popen([sys.executable, "-B", "-c", LAUNCHER, *flags], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(HERE),
+                                        env={"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0"})
+        self.out = self.process.stdout.fileno()
+
+    def send_raw(self, blob):
+        self.process.stdin.write(blob)
+        self.process.stdin.flush()
+
+    def send(self, value):
+        self.send_raw(cq.encode_frame(value))
+
+    def _read(self, size, deadline):
+        data = b""
+        while len(data) < size:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([self.out], [], [], remaining)[0]:
+                raise TimeoutError("no frame from the worker")
+            chunk = os.read(self.out, size - len(data))
+            if not chunk:
+                raise EOFError("worker closed its output")
+            data += chunk
+        return data
+
+    def recv(self, timeout=300):
+        deadline = time.monotonic() + timeout
+        size = int.from_bytes(self._read(4, deadline), "big")
+        return json.loads(self._read(size, deadline))
+
+    def start(self, **changes):
+        self.send(start_frame(self.gateway.port, **changes))
+        return self.recv(timeout=600)
+
+    def ask(self, frame, token=TOKEN_A, injections=(), **cfg):
+        self.gateway.configure(token, injections, **cfg)
+        self.send(frame)
+        return self.recv()
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.stdin.close()
+            try:
+                self.process.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        else:
+            self.process.stdin.close()
+        stderr = self.process.stderr.read().decode(errors="replace")
+        self.process.stdout.close()
+        self.process.stderr.close()
+        return self.process.returncode, stderr
+
+
+def golden_cases():
+    golden = json.loads(GOLDEN.read_bytes())
+    return {case["name"]: case for case in golden["cases"]}, golden["id_map"]
+
+
+def named(value, id_map):
+    text = json.dumps(value, sort_keys=True)
+    for name, raw in sorted(id_map.items(), key=lambda kv: -len(kv[1])):
+        text = text.replace(raw, "<%s>" % name)
+    return json.loads(text)
+
+
+def route_body(ranks):
+    """What the fork's route answers for these ranks (key mapping + get_result envelope)."""
+    data = dict(ranks)
+    data["chunks"] = [{KEY_MAPPING.get(key, key): value for key, value in chunk.items()} for chunk in ranks["chunks"]]
+    return {"code": 0, "data": data}
+
+
+@unittest.skipUnless(LAB_RUNTIME, "the query worker imports the vendored fork only in the lab runtime")
+class QueryWorkerTests(unittest.TestCase):
+    """One long-lived worker for the class: every test is also a reuse test of the same process."""
+    gateway: fg.FakeGateway
+    worker: WorkerProcess
+    ready: dict
+
+    @classmethod
+    def setUpClass(cls):
+        cls.goldens, cls.id_map = golden_cases()
+        cls.gateway = fg.FakeGateway()
+        cls.worker = WorkerProcess(cls.gateway)
+        cls.ready = cls.worker.start()
+        cls.counter = 0
+
+    @classmethod
+    def tearDownClass(cls):
+        code, stderr = cls.worker.close()
+        cls.gateway.close()
+        if code != 0:
+            raise AssertionError("worker exit %s: %s" % (code, stderr[-2000:]))
+
+    def rid(self):
+        type(self).counter += 1
+        return "req-%d" % type(self).counter
+
+    def ask(self, kbs, token=TOKEN_A, injections=(), cfg=None, **kwargs):
+        cfg = dict(cfg or {})
+        frame = retrieve(self.gateway.port, self.rid(), kbs, token=token, cfg=cfg, **kwargs)
+        answer = self.worker.ask(frame, token=token, injections=injections, **cfg)
+        self.assertEqual(answer["request_id"], frame["request_id"])
+        self.assertEqual(answer["type"], "result")
+        # Every request the worker sent is a recorded inventory shape and carries this request's token.
+        self.assertEqual([s for s in (shape_of(r) for r in self.gateway.recorded()) if s and s.startswith("unrecorded")], [])
+        self.assertLessEqual({r["token"] for r in self.gateway.recorded()}, {token})
+        return answer
+
+    def assert_golden(self, name, answer):
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(named(route_body(answer["ranks"]), self.id_map), self.goldens[name]["response"]["json"])
+
+    def shapes(self):
+        """Store shapes in request order; existence reads are left out (the long-lived Dealer caches them
+        across requests for 120 s, as in the fork)."""
+        return [s for s in (shape_of(r) for r in self.gateway.recorded()) if s not in (None, "documents-exists")]
+
+    def fresh_document(self):
+        type(self).counter += 1
+        return "d0c1%028x" % type(self).counter
+
+    def assert_scoped(self, token=TOKEN_A):
+        tokens = {r["token"] for r in self.gateway.recorded()}
+        self.assertEqual(tokens, {token})
+
+    def test_ready_frame_reports_start_up(self):
+        ready = self.ready
+        self.assertEqual((ready["type"], ready["protocol"]), ("ready", cq.PROTOCOL))
+        self.assertGreater(ready["import_seconds"], 0)
+        self.assertGreater(ready["rss_bytes"], 100 << 20)
+        self.assertGreaterEqual(ready["max_rss_bytes"], ready["rss_bytes"])
+        self.assertEqual(set(ready["provenance"]), {"fork_commit", "manifest_sha256"})
+        sys.stderr.write("\n[query worker ready] import_seconds=%s rss_mib=%d max_rss_mib=%d executed=%s\n" % (
+            ready["import_seconds"], ready["rss_bytes"] >> 20, ready["max_rss_bytes"] >> 20, ready["executed"]))
+
+    def test_t1_text_equals_the_routes_golden(self):
+        answer = self.ask([fg.KB1])
+        self.assert_golden("T1 text, one dataset", answer)
+        self.assertEqual(self.shapes(), ["S1", "S2"])
+        self.assert_scoped()
+
+    def test_rank_feature_is_what_label_question_returns_without_tag_kbs(self):
+        # The route passes label_question(...) = None, not Dealer.retrieval's default {pagerank_fea: 10}: a
+        # chunk carrying pagerank_fea keeps the golden's order and scores (the default would add 50 to c3).
+        answer = self.ask([fg.KB1], cfg={"pagerank": True})
+        golden = self.goldens["T1 text, one dataset"]["response"]["json"]["data"]["chunks"]
+        self.assertEqual([(ch["chunk_id"], ch["similarity"]) for ch in answer["ranks"]["chunks"]],
+                         [(ch["id"], ch["similarity"]) for ch in golden])
+
+    def test_t2_two_tenants(self):
+        answer = self.ask([fg.KB1, fg.KB2])
+        self.assert_golden("T2 text, two datasets in two tenants (team)", answer)
+        queries = [r for r in self.gateway.recorded() if r["kind"] == "query"]
+        self.assertEqual(sorted(r["collection"] for r in queries), ["ragflow_" + fg.TA, "ragflow_" + fg.TB])
+        for record in queries:  # every tenant collection receives the full dataset list (inventory T2)
+            for prefetch in record["body"]["prefetch"]:
+                kb = next(m for m in prefetch["filter"]["must"] if m.get("key") == "kb_id")
+                self.assertEqual(kb["match"]["any"], [fg.KB1, fg.KB2])
+        self.assert_golden("T2 order reversed", self.ask([fg.KB2, fg.KB1]))
+
+    def test_t3_document_ids(self):
+        answer = self.ask([fg.KB1], documents=[fg.D1])
+        self.assert_golden("T3 document_ids", answer)
+        self.assertEqual(self.shapes(), ["S1", "S10"])
+
+    def test_t4_rerank_and_t6_paging(self):
+        self.assert_golden("T4 rerank", self.ask([fg.KB1], rerank=True))
+        self.assert_golden("T6 page 2, page_size 2", self.ask([fg.KB1], page=2, size=2))
+
+    def test_t7_zero_hit_retry(self):
+        answer = self.ask([fg.KB1], cfg={"zero_text": 99})
+        self.assert_golden("T7 zero hits (retry)", answer)
+        self.assertEqual(self.shapes(), ["S1", "S2", "S1", "S15"])
+
+    def test_t7d_zero_hits_with_documents_scrolls_them(self):
+        answer = self.ask([fg.KB1], documents=[fg.D1], cfg={"zero_text": 99})
+        self.assert_golden("T7d zero hits with document_ids (filter-only scroll)", answer)
+        self.assertEqual(self.shapes(), ["S1", "S10", "S16"])
+
+    def test_p1_scroll_continuation_is_the_first_request_plus_offset(self):
+        answer = self.ask([fg.KB1], documents=[fg.D1], cfg={"zero_text": 99, "big_doc": 300, "paginate": True})
+        self.assertTrue(answer["ok"], answer)
+        scrolls = [r["body"] for r in self.gateway.recorded() if r["kind"] == "scroll"]
+        # continuation.md, P1 (KB1/D1 as raw ids): the recorded first request and its continuation.
+        first = {"filter": {"must": [{"key": "kb_id", "match": {"any": [fg.KB1]}},
+                                     {"key": "doc_id", "match": {"any": [fg.D1]}},
+                                     {"is_empty": {"key": "artifact_group_kind"}},
+                                     {"is_empty": {"key": "navigation_kind_kwd"}}],
+                            "must_not": [{"key": "available_int", "range": {"lt": 1.0}}]},
+                 "limit": 256, "with_payload": True, "with_vector": False}
+        self.assertEqual(scrolls, [first, dict(first, offset="d88d9602-9c73-5321-b114-d955c6a48d5a")])
+        self.assertEqual(len(answer["ranks"]["chunks"]), 30)
+        self.assertEqual({ch["doc_id"] for ch in answer["ranks"]["chunks"]}, {fg.D1})
+
+    def test_t8_children_t9_groups_t13_stop_characters(self):
+        self.assert_golden("T8 children (retrieval_by_children)", self.ask([fg.KB1], cfg={"children": True}))
+        self.assertEqual(self.shapes(), ["S1", "S2", "S17"])
+        self.assert_golden("T9 group members (group display)", self.ask([fg.KB1], cfg={"groups": True}))
+        self.assertIn("S18", self.shapes())
+        self.assert_golden("T13 question of stop characters", self.ask([fg.KB1], question="? ? ?"))
+        self.assertIn("S14", self.shapes())
+
+    def test_include_knowledge_compilation_false(self):
+        answer = self.ask([fg.KB1], include_knowledge_compilation=False)
+        self.assert_golden("include_knowledge_compilation false", answer)
+        self.assertIn("S13", self.shapes())
+
+    def test_team_and_children_looks_parents_up_in_the_first_sorted_tenant(self):
+        # The fork orders tenants by set() hash (F-Q-10; the golden is marked non-exact); the delegation is
+        # sorted, so the parent lookup goes to tenant A's collection.
+        answer = self.ask([fg.KB1, fg.KB2], cfg={"children": True, "children_b": True})
+        self.assertTrue(answer["ok"], answer)
+        retrieves = [r for r in self.gateway.recorded() if r["kind"] == "retrieve"]
+        self.assertEqual({r["collection"] for r in retrieves}, {"ragflow_" + fg.TA})
+        # Mirror image of the golden (hash seed 0 put tenant B first): here A's parent p1 replaces its children
+        # and B's children stay, because B's parent is not in A's collection.
+        golden = self.goldens["team + children (F-Q-10)"]["response"]["json"]["data"]
+        self.assertEqual(sorted(ch["id"] for ch in golden["chunks"]), ["b1", "bp1", "c1", "c2", "c3", "ccomp", "ch1", "ch2"])
+        self.assertEqual(sorted(ch["chunk_id"] for ch in answer["ranks"]["chunks"]),
+                         ["b1", "bch1", "bch2", "c1", "c2", "c3", "ccomp", "p1"])
+
+    def test_v1_vision(self):
+        answer = self.ask([fg.KBV], vision=True, cfg={"vision": True})
+        self.assert_golden("V1 vision", answer)
+        shapes = self.shapes()
+        self.assertEqual(sorted(set(shapes)), ["S1", "S18", "S19", "S2", "S20", "S21", "S22"])
+        self.assertEqual((shapes.count("S19"), shapes.count("S20")), (2, 2))  # per-dataset and legacy collection
+        self.assert_golden("V1 vision page 2", self.ask([fg.KBV], vision=True, cfg={"vision": True}, page=2, size=2))
+        self.assert_scoped()
+
+    def test_v2_vision_rerank_reads_images_through_the_gateway(self):
+        answer = self.ask([fg.KBV], vision=True, rerank=True, cfg={"vision": True})
+        self.assert_golden("V2 vision + rerank", answer)
+        objects = [r["path"] for r in self.gateway.recorded() if r["kind"] == "object-get"]
+        self.assertEqual(len(objects), 4)
+        self.assertTrue(all("bucket=%s" % fg.KBV in path for path in objects), objects)
+        self.assert_scoped()
+
+    def test_f_q_4_inconsistent_vision_settings_answer_text_only(self):
+        answer = self.ask([fg.KBV, fg.KBV2], cfg={"vision": True})
+        self.assert_golden("two vision datasets with different vision settings (F-Q-4)", answer)
+        self.assertNotIn("S19", self.shapes())
+
+    def test_unresolvable_vision_model_answers_text_only_as_the_fork(self):
+        frame = retrieve(self.gateway.port, self.rid(), [fg.KBV], vision=True)
+        frame["models"]["vision"] = {"lookup_error": "TenantModel id=7 is disabled."}
+        answer = self.worker.ask(frame, TOKEN_A, (), vision=True)
+        self.assertTrue(answer["ok"], answer)
+        self.assertFalse(any(ch.get("vision_hit") for ch in answer["ranks"]["chunks"]))
+        self.assertFalse([r for r in self.gateway.recorded() if fg.collection_kind(r["collection"]).endswith("vision")])
+
+    def test_error_frames(self):
+        for question, code in (("raise:x", None), ("raise:401", 401), ("raise:str401", "401")):
+            answer = self.ask([fg.KB1], question=question)
+            self.assertEqual(answer["ok"], False)
+            self.assertEqual(answer["error"], {"type": "harness.q1_fake_gateway.StubError",
+                                               "repr": "StubError('stub failure %s')" % question,
+                                               "str": "stub failure " + question, "code": code})
+        answer = self.ask([fg.KB1], injections=[{"kind": "documents-exists", "status": 500}],
+                          cfg={"extra_doc": self.fresh_document()})
+        self.assertEqual(answer["error"], {"type": "builtins.RuntimeError", "code": None,
+                                           "repr": "RuntimeError('document existence read failed: HTTP 500')",
+                                           "str": "document existence read failed: HTTP 500"})
+        self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
+
+    def test_boundary_answers_and_reuse(self):
+        frame = retrieve(self.gateway.port, self.rid(), [fg.KBV])  # vision dataset, no vision model
+        self.assertEqual(self.worker.ask(frame), {"type": "result", "request_id": frame["request_id"], "ok": False,
+                                                  "boundary": "vision_model_missing"})
+        self.assertEqual(self.gateway.recorded(), [])
+        answer = self.ask([fg.KB1], rerank=True, question="deny: rerank")
+        self.assertEqual((answer["ok"], answer.get("boundary")), (False, "stub_denied"))
+        # An image outside the delegated datasets: the object adapter denies inside the fork's per-image
+        # swallow (base64_image.py:183) and the denial still ends the request.
+        answer = self.ask([fg.KBV], vision=True, rerank=True, cfg={"vision": True, "foreign_image": True})
+        self.assertEqual((answer["ok"], answer.get("boundary")), (False, "object_scope"))
+        self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
+
+    REFUSALS = [
+        # inventory.md (d): sites that swallow a failed read into a code-0 answer.
+        ("text exists", [fg.KB1], {}, {"kind": "exists", "collection_kind": "text"}, {}),
+        ("vision exists (per dataset)", [fg.KBV], {"vision": True}, {"kind": "exists", "collection_kind": "vision"},
+         {"vision": True}),
+        ("vision exists (legacy)", [fg.KBV], {"vision": True}, {"kind": "exists", "collection_kind": "legacy_vision"},
+         {"vision": True}),
+        ("PUT index", [fg.KB1], {}, {"kind": "WRITE:create-payload-index"}, {}),
+        ("text group lookup S18", [fg.KB1], {"groups": True}, {"kind": "scroll", "collection_kind": "text"}, {}),
+        ("vision group lookup S22", [fg.KBV], {"vision": True}, {"kind": "scroll", "collection_kind": "vision"},
+         {"vision": True}),
+        ("rerank image read", [fg.KBV], {"vision": True}, {"kind": "object-get"}, {"vision": True, "rerank": True}),
+        # Sites that fail the request anyway (code 100 in the fork): a refusal is still named as one.
+        ("document existence", [fg.KB1], {"extra_doc": None}, {"kind": "documents-exists"}, {}),
+        ("children retrieve S17", [fg.KB1], {"children": True}, {"kind": "retrieve"}, {}),
+        ("text info", [fg.KB1], {}, {"kind": "info", "collection_kind": "text"}, {}),
+    ]
+
+    def test_refusal_at_every_swallow_site_surfaces_and_the_worker_answers_next(self):
+        for name, kbs, cfg, injection, extra in self.REFUSALS:
+            with self.subTest(site=name):
+                if "extra_doc" in cfg:
+                    cfg = dict(cfg, extra_doc=self.fresh_document())
+                answer = self.ask(kbs, cfg=cfg, injections=[dict(injection, status=403)], **extra)
+                self.assertEqual({k: answer[k] for k in ("ok", "refused")}, {"ok": False, "refused": True}, answer)
+                hits = [r for r in self.gateway.recorded() if r["kind"] == injection["kind"] and
+                        injection.get("collection_kind") in (None, fg.collection_kind(r["collection"]))]
+                self.assertEqual(len(hits), 1, "a refusal is never retried")
+                self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
+
+    def test_backend_failure_at_a_swallow_site_stays_fork_behaviour(self):
+        # Not a refusal: a persistent 500 on the text collection's exists is swallowed as in the fork
+        # (inventory T1: code 0, no chunks).
+        answer = self.ask([fg.KB1], injections=[{"kind": "exists", "collection_kind": "text", "status": 500, "times": 99}])
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual((answer["ranks"]["total"], answer["ranks"]["chunks"]), (0, []))
+
+    def test_two_users_share_nothing_but_existence(self):
+        a = self.ask([fg.KB1], token=TOKEN_A)
+        self.assertTrue(a["ok"])
+        self.assert_scoped(TOKEN_A)
+        b = self.ask([fg.KB2], token=TOKEN_B)
+        self.assertTrue(b["ok"])
+        self.assert_scoped(TOKEN_B)
+        self.assertEqual({ch["kb_id"] for ch in b["ranks"]["chunks"]}, {fg.KB2})
+        self.assertEqual([r["collection"] for r in self.gateway.recorded() if r["kind"] == "query"], ["ragflow_" + fg.TB])
+
+
+class SingleWorker(unittest.TestCase):
+    """A worker started for one test (mutations, protocol errors, real SPLADE)."""
+
+    def run_worker(self, *flags):
+        gateway = fg.FakeGateway()
+        worker = WorkerProcess(gateway, *flags)
+        self.addCleanup(gateway.close)
+        self.addCleanup(lambda: worker.close() if worker.process.returncode is None else None)
+        ready = worker.start()
+        self.assertEqual(ready["type"], "ready", ready)
+        return gateway, worker
+
+    def golden(self, name):
+        goldens, id_map = golden_cases()
+        return goldens[name]["response"]["json"], id_map
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class SettingsMutationTests(SingleWorker):
+    """Each settings-contract value unset after configure(): the pinned observation fails."""
+
+    def test_engine_flag(self):
+        gateway, worker = self.run_worker("mutate:engine")
+        answer = worker.ask(retrieve(gateway.port, "m1", [fg.KBV], vision=True), TOKEN_A, (), vision=True)
+        golden, id_map = self.golden("V1 vision")
+        self.assertFalse(answer["ok"] and named(route_body(answer["ranks"]), id_map) == golden)
+        self.assertFalse([r for r in gateway.recorded() if fg.collection_kind(r["collection"]).endswith("vision")])
+
+    def test_text_sparse_triple(self):
+        gateway, worker = self.run_worker("mutate:qdrant")
+        worker.ask(retrieve(gateway.port, "m1", [fg.KB1]), TOKEN_A, ())
+        self.assertNotIn("S2", [shape_of(r) for r in gateway.recorded()])
+
+    def test_storage(self):
+        gateway, worker = self.run_worker("mutate:storage")
+        worker.ask(retrieve(gateway.port, "m1", [fg.KBV], vision=True, rerank=True), TOKEN_A, (), vision=True)
+        self.assertEqual([r for r in gateway.recorded() if r["kind"] == "object-get"], [])
+
+    def test_retriever(self):
+        gateway, worker = self.run_worker("mutate:retriever")
+        answer = worker.ask(retrieve(gateway.port, "m1", [fg.KB1]), TOKEN_A, ())
+        self.assertEqual(answer["ok"], False)
+        self.assertEqual(answer["error"]["type"], "builtins.AttributeError")
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class ProtocolTests(SingleWorker):
+    def test_invalid_start_frame_is_fatal_before_any_import(self):
+        gateway = fg.FakeGateway()
+        self.addCleanup(gateway.close)
+        worker = WorkerProcess(gateway)
+        began = time.monotonic()
+        worker.send(start_frame(gateway.port, settings={"qdrant": {}}))
+        self.assertEqual(worker.recv(timeout=60), {"type": "fatal", "code": "qdrant_settings"})
+        code, stderr = worker.close()
+        self.assertEqual((code, stderr), (1, "canonical-query: qdrant_settings\n"))
+        self.assertLess(time.monotonic() - began, 30)
+
+    def test_protocol_error_after_ready_ends_the_worker_and_eof_is_clean(self):
+        gateway, worker = self.run_worker()
+        worker.send({"type": "bogus"})
+        self.assertEqual(worker.recv(), {"type": "fatal", "code": "frame_type"})
+        code, stderr = worker.close()
+        self.assertEqual(code, 1)
+        self.assertTrue(stderr.endswith("canonical-query: frame_type\n"), stderr)
+        gateway, worker = self.run_worker()
+        self.assertEqual(worker.close()[0], 0)
+
+    def test_isolation_of_query_mode(self):
+        script = r"""
+import os, resource, signal, socket, sys
+sys.path.insert(0, "/sidecar")
+import canonical as c, canonical_bootstrap as b
+cpu = resource.getrlimit(resource.RLIMIT_CPU)
+b.arm_input_deadline()
+b.isolate(sys.argv[1])
+if sys.argv[1] == "query":
+    assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0), signal.getitimer(signal.ITIMER_REAL)
+    assert resource.getrlimit(resource.RLIMIT_CPU) == cpu, resource.getrlimit(resource.RLIMIT_CPU)
+else:
+    assert signal.getitimer(signal.ITIMER_REAL)[0] > 60
+    assert resource.getrlimit(resource.RLIMIT_CPU) != cpu
+assert resource.getrlimit(resource.RLIMIT_CORE) == (0, 0)
+assert resource.getrlimit(resource.RLIMIT_FSIZE) == (4 * c.MAX_SOURCE, 4 * c.MAX_SOURCE)
+assert os.environ["OMP_NUM_THREADS"] == "2" and "PYTHONHASHSEED" not in os.environ, dict(os.environ)
+assert open("/proc/self/oom_score_adj").read().strip() == "1000"
+try:
+    socket.create_connection(("127.0.0.1", 9), timeout=1)
+    raise SystemExit("socket admitted")
+except c.SideEffectDenied:
+    pass
+try:
+    b.isolate("bogus")
+    raise SystemExit("unknown mode admitted")
+except c.BoundaryError as error:
+    assert str(error) == "isolation_mode"
+"""
+        for mode in ("query", "index"):
+            with self.subTest(mode=mode):
+                done = subprocess.run([sys.executable, "-B", "-c", script, mode], capture_output=True, timeout=120,
+                                      cwd=str(HERE), env={"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0"})
+                self.assertEqual(done.returncode, 0, done.stderr.decode()[-2000:])
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class RealModelTests(SingleWorker):
+    def test_real_splade_and_real_client_construction(self):
+        gateway, worker = self.run_worker("real-splade")
+        answer = worker.ask(retrieve(gateway.port, "s1", [fg.KBV], vision=True), TOKEN_A, (), vision=True)
+        self.assertTrue(answer["ok"], answer)
+        sparse = [r["body"]["query"]["nearest"] for r in gateway.recorded() if shape_of(r) == "S20"]
+        self.assertEqual(len(sparse), 2)
+        self.assertNotEqual(sparse[0]["indices"], [5, 77, 1001])
+        self.assertGreater(len(sparse[0]["indices"]), 3)
+        # The embedding config with a `real-` name is built by the fork's model_instance (unwrapped, no
+        # Langfuse): its client posts to the configured api_base -- the fake gateway, which answers 404.
+        frame = retrieve(gateway.port, "s2", [fg.KB1])
+        frame["models"]["embedding"].update(llm_name="real-embedding", runtime_model_name="real-embedding")
+        answer = worker.ask(frame, TOKEN_A, ())
+        self.assertEqual((answer["ok"], answer["error"]["type"]), (False, "common.exceptions.ModelException"), answer)
+        self.assertEqual([(r["method"], r["path"], r["body"]) for r in gateway.recorded()],
+                         [("POST", "/embed", {"inputs": fg.QUESTION})])
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class ForkPinTests(unittest.TestCase):
+    def test_label_question_is_none_without_tag_kbs_and_usage_sites_are_the_known_ones(self):
+        script = r"""
+import sys
+sys.path.insert(0, "/sidecar")
+import canonical_bootstrap as b
+b.write_inert_config()
+b.load_query_modules()
+from rag.app.tag import label_question
+from canonical_query import KbRow
+sys.path.insert(0, "/sidecar")
+from harness import q1_fake_gateway as fg
+rows = [KbRow(fg.kb_row(kb, {})) for kb in (fg.KB1, fg.KBV)]
+assert label_question(fg.QUESTION, rows) is None
+import ast, inspect
+from api.db.services import llm_service
+tree = ast.parse(inspect.getsource(llm_service))
+sites = sorted(f.name for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+               and "increase_usage_by_id" in ast.unparse(f) and not any(
+                   isinstance(g, (ast.FunctionDef, ast.AsyncFunctionDef)) and g is not f and "increase_usage_by_id" in ast.unparse(g)
+                   for g in ast.walk(f)))
+print(sites)
+"""
+        done = subprocess.run([sys.executable, "-B", "-c", script], capture_output=True, timeout=600, cwd=str(HERE),
+                              env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0, done.stderr.decode()[-3000:])
+        # plan v2.2: usage is recorded only at these sites, each only for a config carrying a tenant_llm `id`,
+        # which the worker refuses (read_request) and denies (increase_usage_by_id adapter).
+        sites = eval(done.stdout.decode().strip().splitlines()[-1])
+        self.assertEqual(sites, ["describe_with_prompt_and_logprobs", "encode_visual_pages", "encode_visual_query",
+                                 "score_multimodal", "score_visual_query_images"])
+
+
+if __name__ == "__main__":
+    unittest.main()

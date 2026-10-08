@@ -1,0 +1,127 @@
+# Query mode wire contract (`fork-query.v1`)
+
+The fork's retrieval core (`Dealer.retrieval`, `retrieval_by_children`) in a long-lived worker
+(Gate Q1, `docs/develop/audits/go_query_seam_20261008/gate_q1_plan_v2*.md`). Go owns the route shell of
+`POST /api/v1/retrieval` (request decoding, validation, authorization, model resolution, the key mapping and the
+envelope) and the read gateway; the worker computes and writes nothing.
+
+## Process
+
+- Start: `/lab-python/bin/python -B /sidecar/canonical_query.py`, cwd `/sidecar`, clean environment, the same
+  read-only mounts as the other modes. One request at a time per worker.
+- Isolation: `canonical_bootstrap.isolate("query")`: the audit hook, cleared environment (thread caps
+  `OMP/OPENBLAS/MKL_NUM_THREADS=2`, `TOKENIZERS_PARALLELISM=false`), `RLIMIT_CORE` 0, `RLIMIT_FSIZE` as the other
+  modes, `oom_score_adj` 1000. No process-lifetime alarm and no `RLIMIT_CPU`.
+- Network: only the `allow` endpoints of the start frame (name resolution and connections); every other socket
+  is denied. No Redis (inert configuration), no SQL (peewee connect/execute denied).
+- Budgets are the parent's: the start frame is read under the 60 s input deadline; the **start-up budget**
+  (start frame to `ready`; imports measured at about 22 s, about 1.5 GiB RSS, in the lab image) and every
+  **request deadline** are enforced by the parent, which kills the process group and replaces the worker on
+  overrun, crash, a `fatal` frame or a protocol error. The worker never times itself.
+- stdout carries frames only; fork and native logs go to `/dev/null`. stderr carries one line at `ready`
+  (`canonical-query: ready import_seconds=… rss_mib=… max_rss_mib=…`) and, on exit 1, `canonical-query: <code>`.
+  EOF on stdin ends the worker with exit 0.
+
+## Frames
+
+Each frame is a 4-byte big-endian unsigned length followed by that many bytes of UTF-8 JSON (one object;
+duplicate keys, `NaN`/`Infinity` and depth over 64 are refused). Request frames are at most 16 MiB, result
+frames at most 64 MiB.
+
+### start (parent → worker, once)
+
+```json
+{"type": "start", "gateway_url": "http://127.0.0.1:9384", "allow": [["127.0.0.1", 9384], ["jina-egress", 8080]],
+ "settings": {"qdrant": {"sparse_model": "token", "sparse_vocab_size": 4294967296, "text_index_tokenizer": "multilingual"}}}
+```
+
+- `gateway_url`: `http`, host and port only (no path). The gateway's `host:port` must be in `allow`.
+- `allow`: 1–16 distinct `[host, port]`: the gateway and the model endpoints the requests will name.
+- `settings.qdrant`: exactly production's text sparse triple (`service_conf.yaml` qdrant keys); anything else is
+  refused (`qdrant_settings`).
+
+### ready (worker → parent, once)
+
+`{"type": "ready", "protocol": "fork-query.v1", "import_seconds": 22.2, "rss_bytes": …, "max_rss_bytes": …,
+"provenance": {"fork_commit": …, "manifest_sha256": …}, "executed": [{"program": "/sbin/ldconfig", "count": 2}, …]}`
+
+### retrieve (parent → worker)
+
+```json
+{"type": "retrieve", "request_id": "r-1", "token": "<gateway token, 16-512 chars [A-Za-z0-9._~+/=-]>",
+ "tenant_ids": ["<sorted, distinct: the tenants of the kbs>"],
+ "kbs": [{"id": "…", "tenant_id": "…", "status": "1", "embd_id": "…", "tenant_embd_id": "…|int|null",
+          "permission": "me|team", "parser_config": {…}, "name": "…", "language": "…", "pagerank": 0}],
+ "documents": ["doc id", …] | null,
+ "models": {"embedding": <model cfg>, "vision": <vision cfg> | {"lookup_error": "<text>"} | null,
+            "sparse": {"mode": "sentence_transformers", "model_id": "naver/splade-v3-distilbert"} | null,
+            "rerank": <model cfg> | null},
+ "params": {"question": "…", "page": 1, "size": 30, "similarity_threshold": 0.2, "vector_similarity_weight": 0.3,
+            "doc_ids": <equal to documents>, "knn_top_k": 1024, "knn_num_candidates": 2048, "highlight": false,
+            "rerank_candidates_count": null, "include_knowledge_compilation": true}}
+```
+
+- `kbs`: the request's `dataset_ids` in request order (the first row is the route's `kb`); exactly these columns
+  (`KnowledgebaseService.get_by_ids`/`get_by_id` answer from them; any other column or dataset is denied).
+  Status must be `"1"`; a truthy `parser_config.tag_kb_ids` is refused (`tag_kb_ids`): the worker passes
+  `rank_feature=None`, which is what `label_question` returns without tag KBs.
+- `tenant_ids` sorted (the fork's `set()` order is hash-dependent, F-Q-10): `retrieval_by_children` looks parents
+  up in the first tenant's collection.
+- `documents` / `params.doc_ids`: the route's `doc_ids` after its checks: `null` (unrestricted) or a non-empty
+  list; both fields must be equal.
+- `params` are the route's values after its validation and defaults (`question` already stripped and non-empty;
+  `size` 1–100). There is no `top`: the route never passes it, so `Dealer.retrieval` keeps its default 1024.
+  `must_not` is derived: `{"exists": "compile_kwd"}` when `include_knowledge_compilation` is false.
+- `models`, credential-free (keys are read by the worker from `/run/secrets/model-api-key`, the index-mode helper;
+  no mount = empty key):
+  - `embedding`, `rerank`: index mode's `model_config` shape: `llm_factory`, `llm_name`, `model_type`
+    (`embedding` / `rerank`), `api_base` (`http`), `max_tokens`, optional `profile`, `runtime_model_name`,
+    `is_tools`. Never `api_key`, `api_key_payload` or `id` (no usage accounting is reached, plan v2.2).
+  - `vision`: index mode's `vision_model_config` shape (`ref` = the datasets' `vision_retrieval_id`, a
+    `model@instance@provider` ref; `model_type` `vision_retrieval`), or `{"lookup_error": text}` when Go could not
+    resolve it: the fork's lookup then raises `LookupError(text)` and the fork answers text-only (search.py:446).
+  - `vision`/`sparse` must agree with the fork's own vision decision over `kbs` (`is_vision_enabled`, one
+    `vision_retrieval_id`, one sparse mode and model): both `null` when no dataset is vision-enabled or the
+    settings disagree (F-Q-4); otherwise `vision` set and `sparse` = the first vision dataset's sparse mode/model
+    (`null` for mode `off`; only the provisioned SPLADE model is admitted).
+  - Every model `api_base` endpoint must be in the start frame's `allow`.
+
+### result (worker → parent, one per retrieve)
+
+| outcome | frame |
+|---|---|
+| success | `{"type": "result", "request_id": …, "ok": true, "ranks": {…}}` — the fork's ranks after `retrieval_by_children`, `vector` popped, before the route's key mapping (`total`, `chunks`, `doc_aggs`, `total_relation`, `total_scope`, `aggregation_scope`) |
+| exception inside the computation | `{"ok": false, "error": {"type": "module.Qualname", "repr": repr(e), "str": str(e), "code": getattr(e, "code", None)}}` — `code` keeps its JSON type (`401` matches the route's `== 401`, `"401"` does not; other objects travel as their repr). Go applies the route's mapping in order (`not_found` in `str` → 102; `code == 401` or `401`/`unauthorized` in `repr` → HTTP 401; `index_not_found_exception` in `repr` → 100 fixed text; else 100 `repr`). |
+| gateway refusal | `{"ok": false, "refused": true}` — a `GatewayRefused` escaped (see below) |
+| lab boundary | `{"ok": false, "boundary": "<code>"}` — the request frame failed validation, or an adapter denied a crossing (`kb_scope`, `object_scope`, `vision_model_ref`, `usage_accounting`, …). Never a fork answer: Go fails the request by name. |
+
+All result frames carry `type` and `request_id`. A frame that is not a `retrieve` with a valid `request_id`, a
+malformed frame, or a start-up failure is answered with `{"type": "fatal", "code": "<code>"}` and exit 1.
+
+## Read gateway (served by Go, every request carries `X-Lab-Token: <token>`)
+
+- `<gateway_url>/qdrant/...`: the Qdrant REST API as `qdrant-client` 1.18 calls it (the inventory's shapes
+  S1–S23 and the scroll continuation of `q1a/continuation.md`). `PUT …/index` is answered by Go.
+- `POST <gateway_url>/documents/exists` `{"ids": [...]}` → `200 {"exists": [ids that exist]}` (plain existence;
+  `DocumentService.get_by_ids(...).dicts()`); the Dealer caches these booleans for 120 s across requests, as the
+  fork does.
+- `GET <gateway_url>/objects/get?bucket=<kb id>&key=<object key>` → `200` raw bytes (multimodal rerank images;
+  the worker asks only for buckets of the request's datasets).
+- Refusal marker: HTTP 403 with header `X-Lab-Refusal: <code>`. The worker's httpx transport turns it into
+  `GatewayRefused(BaseException)`, which the fork's `except Exception` swallow sites cannot catch; it is not
+  retried. Any other status is an ordinary error and keeps the fork's retry and swallow behaviour (for example a
+  500 on a text collection's `exists` answers code 0 with no chunks, as the fork does). Go also keeps its own
+  per-token refusal ledger.
+
+## Settings contract (no `init_settings()`)
+
+`DOC_ENGINE_QDRANT = True`; `QDRANT` = the start frame's triple; `retriever` = one process-wide vendored `Dealer`
+on the vendored `QdrantConnection` whose client uses the token transport; `STORAGE_IMPL` = the object reader;
+`kg_retriever = None`; `docStoreConn` denies. Pinned by `test_canonical_query.py` (`SettingsMutationTests`,
+`ErrorFrameTests.test_configure_sets_the_settings_contract`).
+
+## Tests
+
+`test_canonical_query.py`: frames and validation anywhere; in the lab runtime a worker against an in-process fake
+gateway (`harness/q1_fake_gateway.py`) with the golden generator's model stubs, diffed against
+`testdata/q1_retrieval_goldens.json` and the inventory's request shapes.
