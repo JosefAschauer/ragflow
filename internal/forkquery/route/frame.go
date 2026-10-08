@@ -1,10 +1,13 @@
 package route
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 
 	"ragflow/internal/forkquery"
+	"ragflow/internal/forkquery/worker"
 )
 
 // Worker runs the fork's retrieval core (vision_sidecar/QUERY.md,
@@ -12,6 +15,38 @@ import (
 // lab's transport failure (deadline, crash, protocol error), never a fork answer.
 type Worker interface {
 	Retrieve(ctx context.Context, frame *RetrieveFrame) (*WorkerResult, error)
+}
+
+// ErrMalformedResult reports a worker answer that is not a result frame.
+var ErrMalformedResult = errors.New("route: malformed worker answer")
+
+// Caller sends one frame to a query worker and returns its answer frame
+// (*worker.Pool).
+type Caller interface {
+	Call(ctx context.Context, request []byte) ([]byte, error)
+}
+
+// PoolWorker is the Worker over the query worker pool.
+type PoolWorker struct{ Pool Caller }
+
+var _ Caller = (*worker.Pool)(nil)
+
+func (w PoolWorker) Retrieve(ctx context.Context, frame *RetrieveFrame) (*WorkerResult, error) {
+	body, err := json.Marshal(frame)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := w.Pool.Call(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(answer))
+	decoder.DisallowUnknownFields()
+	var result WorkerResult
+	if err := decoder.Decode(&result); err != nil || decoder.More() {
+		return nil, ErrMalformedResult
+	}
+	return &result, nil
 }
 
 // Delegations is the read gateway's delegation registry (*forkquery.Registry).

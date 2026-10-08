@@ -14,6 +14,7 @@ import (
 
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery"
+	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkrun"
 
 	"github.com/glebarez/sqlite"
@@ -666,7 +667,7 @@ func goldenAnswer(t *testing.T, g *goldenFileT, c *goldenCase) func(*RetrieveFra
 
 // ---------------------------------------------------------------- the driver
 
-func newShell(t *testing.T, g *goldenFileT, c *goldenCase, db *gorm.DB, worker Worker) (*Shell, *injectingStore) {
+func newShell(t *testing.T, g *goldenFileT, c *goldenCase, db *gorm.DB, w Worker) (*Shell, *injectingStore) {
 	t.Helper()
 	store := &injectingStore{Store: DBStore{DB: db}}
 	if raw, ok := c.Fixture["inject"]; ok {
@@ -708,7 +709,9 @@ func newShell(t *testing.T, g *goldenFileT, c *goldenCase, db *gorm.DB, worker W
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Shell{Store: store, Worker: worker, Delegations: forkquery.NewRegistry(db), Catalog: catalog}, store
+	// Every model of the golden world is served at http://model-stub.invalid.
+	return &Shell{Store: store, Worker: w, Delegations: forkquery.NewRegistry(db), Catalog: catalog,
+		Endpoints: []worker.Endpoint{{Host: "model-stub.invalid", Port: 80}}}, store
 }
 
 func request(t *testing.T, g *goldenFileT, c *goldenCase) Request {

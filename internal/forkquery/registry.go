@@ -73,10 +73,10 @@ const ledgerRetention = time.Hour
 // maxLedger bounds the refusal ledger of one delegation.
 const maxLedger = 256
 
-// maxChains bounds the scroll chains of one delegation that wait for a
-// continuation. The fork's worker continues at most one chain per scroll site
-// at a time (q1a/continuation.md); a page that would open one more is refused
-// as RefusalContinuation.
+// maxChains bounds the scroll chains of one delegation that have a page in
+// flight or wait for a continuation. The fork's worker continues at most one
+// chain per scroll site at a time (q1a/continuation.md); a first page that
+// would open one more is refused as RefusalContinuation.
 const maxChains = 64
 
 type collectionKind int
@@ -97,10 +97,19 @@ type delegation struct {
 	mu       sync.Mutex
 	refusals []string
 	// chains maps a scroll chain (chainKey: the SHA-256 of the collection and
-	// the first request's canonical body) to the next_page_offset values this
-	// gateway returned on it and that no continuation has used yet. A chain
-	// without pending offsets is deleted; at most maxChains are kept.
-	chains map[string]map[string]struct{}
+	// the first request's canonical body) to its run: a generation and the
+	// next_page_offset values this gateway returned on that run and no
+	// continuation has used yet. A chain is kept while a page of it is in
+	// flight or an offset is pending; at most maxChains are kept.
+	chains map[string]*chainRun
+	// chainGen numbers the runs of every chain of the delegation.
+	chainGen uint64
+}
+
+// chainRun is the current run of one scroll chain.
+type chainRun struct {
+	gen     uint64
+	offsets map[string]struct{}
 }
 
 // Registry holds the live delegations. It is safe for concurrent use.
@@ -159,7 +168,7 @@ func (r *Registry) build(d Delegation) (*delegation, error) {
 		tenants[tenant] = struct{}{}
 	}
 	e := &delegation{Delegation: d, kbs: map[string]struct{}{}, collections: map[string]collectionKind{},
-		chains: map[string]map[string]struct{}{}}
+		chains: map[string]*chainRun{}}
 	owners := map[string]struct{}{}
 	for _, ds := range d.Datasets {
 		if !idPattern.MatchString(ds.ID) {

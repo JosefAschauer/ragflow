@@ -182,6 +182,7 @@ const (
 	RefuseBody              = "request_body"
 	RefuseDatasetIDSpelling = "dataset_id_spelling"
 	RefuseParserConfig      = "parser_config"
+	RefuseModelEndpoint     = "model_endpoint"
 )
 
 var refusalReasons = map[string]string{
@@ -209,6 +210,7 @@ var refusalReasons = map[string]string{
 	RefuseBody:              "the request body cannot be represented (invalid UTF-8, lone surrogate or nesting)",
 	RefuseDatasetIDSpelling: "dataset ids must be spelled as stored (case and trailing spaces)",
 	RefuseParserConfig:      "the dataset's parser_config cannot be sent to the query worker (non-finite number or nesting)",
+	RefuseModelEndpoint:     "the model's endpoint is not one the query worker may reach",
 }
 
 // Failure codes of the lab's machinery.
@@ -216,6 +218,7 @@ const (
 	FailStore      = "store"
 	FailDelegation = "delegation"
 	FailWorker     = "worker"
+	FailBusy       = "worker_busy"
 	FailBoundary   = "worker_boundary"
 	FailResult     = "worker_result"
 	FailGateway    = "gateway_refusal"
@@ -227,6 +230,7 @@ var failureReasons = map[string]string{
 	FailStore:      "a database read failed",
 	FailDelegation: "the read delegation could not be registered",
 	FailWorker:     "the query worker did not answer",
+	FailBusy:       "every query worker is busy and the queue is full",
 	FailBoundary:   "the query worker refused the request at its boundary",
 	FailResult:     "the query worker's answer is malformed",
 	FailGateway:    "the read gateway refused a request of the query worker",

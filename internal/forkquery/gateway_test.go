@@ -68,6 +68,11 @@ type fakeQdrant struct {
 	failInfo bool
 	// delay holds every answer back this long, or until the caller gives up.
 	delay time.Duration
+	// holdContinuation, when set, holds scroll continuations until it is
+	// closed; held counts them. continuationNext is their next_page_offset.
+	holdContinuation chan struct{}
+	held             int
+	continuationNext string
 }
 
 func readTestdata(t *testing.T, name string) []byte {
@@ -88,7 +93,16 @@ func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	delay := f.delay
+	hold := f.holdContinuation
+	if hold != nil && strings.HasSuffix(r.URL.Path, "/points/scroll") && bytes.Contains(body, []byte(`"offset"`)) {
+		f.held++
+	} else {
+		hold = nil
+	}
 	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	if delay > 0 {
 		select {
 		case <-r.Context().Done():
@@ -127,11 +141,15 @@ func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var request map[string]any
 		_ = json.Unmarshal(body, &request)
 		var next any
-		if _, continuation := request["offset"]; f.paginate && !continuation {
+		_, continuation := request["offset"]
+		switch {
+		case f.paginate && !continuation:
 			next = continuationOffset
 			if f.next != "" {
 				next = f.next
 			}
+		case continuation && f.continuationNext != "":
+			next = f.continuationNext
 		}
 		points := f.scrollPoints
 		if points == nil {
@@ -171,6 +189,8 @@ type env struct {
 	server  *httptest.Server
 	objects map[[2]string][]byte
 	now     time.Time
+	// slowObjects makes object reads wait for their context.
+	slowObjects bool
 }
 
 func newEnv(t *testing.T) *env {
@@ -189,7 +209,11 @@ func newEnv(t *testing.T) *env {
 	v.qdrant = &fakeQdrant{t: t}
 	qdrant := httptest.NewServer(v.qdrant)
 	t.Cleanup(qdrant.Close)
-	gateway, err := NewGateway(v.reg, qdrant.URL, qdrant.Client(), func(_ context.Context, bucket, key string) ([]byte, error) {
+	gateway, err := NewGateway(v.reg, qdrant.URL, qdrant.Client(), func(ctx context.Context, bucket, key string) ([]byte, error) {
+		if v.slowObjects {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
 		data, ok := v.objects[[2]string{bucket, key}]
 		if !ok {
 			return nil, io.EOF
@@ -869,8 +893,8 @@ func pendingChains(v *env, token string) map[string]int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	out := make(map[string]int, len(e.chains))
-	for chain, offsets := range e.chains {
-		out[chain] = len(offsets)
+	for chain, run := range e.chains {
+		out[chain] = len(run.offsets)
 	}
 	return out
 }
@@ -902,6 +926,66 @@ func TestScrollRestartForgetsEarlierOffsets(t *testing.T) {
 	if chains := pendingChains(v, token); len(chains) != 0 {
 		t.Fatalf("%d chains without pending offsets are kept", len(chains))
 	}
+}
+
+// An answer of an earlier run records nothing: a continuation still in flight
+// when its chain restarts cannot leave its next offset admitted
+// (review_q1c_fix finding 1).
+func TestScrollStaleContinuationRecordsNothing(t *testing.T) {
+	first := recorded(t, "P1", "/points/scroll", 0)
+	withOffset := func(offset string) []byte {
+		return mutate(t, first, func(b map[string]any) { b["offset"] = offset })
+	}
+	const offsetA, offsetRestart, offsetC = "00000000-0000-0000-0000-00000000000a",
+		"00000000-0000-0000-0000-00000000000b", "00000000-0000-0000-0000-00000000000c"
+	v := newEnv(t)
+	v.qdrant.paginate = true
+	token := v.register(TA, datasets(KB1), []string{D1}, false)
+	send := func(body []byte, want string) {
+		t.Helper()
+		got := v.send(token, "POST", first.Path, body)
+		if got.refusal != want || (want == "" && got.status != http.StatusOK) {
+			t.Fatalf("got %+v, want refusal %q", got, want)
+		}
+	}
+	v.qdrant.next = offsetA
+	send(first.bytes(), "") // run 1: page 1 → A
+	hold := make(chan struct{})
+	v.qdrant.mu.Lock()
+	v.qdrant.holdContinuation, v.qdrant.continuationNext, v.qdrant.next = hold, offsetC, offsetRestart
+	v.qdrant.mu.Unlock()
+	stale := make(chan answer, 1)
+	go func() {
+		req, _ := http.NewRequest("POST", v.server.URL+first.Path, bytes.NewReader(withOffset(offsetA)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(TokenHeader, token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			stale <- answer{}
+			return
+		}
+		resp.Body.Close()
+		stale <- answer{status: resp.StatusCode}
+	}()
+	for i := 0; ; i++ {
+		v.qdrant.mu.Lock()
+		held := v.qdrant.held
+		v.qdrant.mu.Unlock()
+		if held == 1 {
+			break
+		}
+		if i == 500 {
+			t.Fatal("the continuation never reached Qdrant")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	send(first.bytes(), "") // run 2 restarts while run 1's continuation is in flight
+	close(hold)
+	if got := <-stale; got.status != http.StatusOK {
+		t.Fatalf("held continuation: %+v", got)
+	}
+	send(withOffset(offsetC), RefusalContinuation) // run 1's next offset
+	send(withOffset(offsetRestart), "")
 }
 
 // A delegation keeps at most maxChains chains waiting for a continuation, each
@@ -976,6 +1060,22 @@ func TestForwardEndsAtTheDelegationDeadline(t *testing.T) {
 	}
 }
 
+// An object read ends at the delegation's deadline (review_q1c_fix item 2).
+func TestObjectReadEndsAtTheDelegationDeadline(t *testing.T) {
+	v := newEnv(t)
+	v.slowObjects = true
+	token, err := v.reg.Register(Delegation{UserID: TA, TenantIDs: []string{TA}, Datasets: datasets(KB1, KBV), Vision: true,
+		Deadline: v.now.Add(300 * time.Millisecond)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	got := v.send(token, "GET", "/objects/get?bucket="+KBV+"&key=page-1-pk.png", nil)
+	if elapsed := time.Since(start); got.status != http.StatusBadGateway || got.refusal != "" || elapsed > 3*time.Second {
+		t.Fatalf("got %+v after %v, want a backend failure at the deadline", got, elapsed)
+	}
+}
+
 func TestScrollAnswersAreScoped(t *testing.T) {
 	hydration := recorded(t, "Vdoc", "/points/scroll", 0)
 	v := newEnv(t)
@@ -989,6 +1089,10 @@ func TestScrollAnswersAreScoped(t *testing.T) {
 	if got := v.send(token, "POST", hydration.Path, hydration.bytes()); got.status != 403 || got.refusal != RefusalScroll ||
 		bytes.Contains(got.body, []byte(D2)) {
 		t.Fatalf("foreign document: %+v", got)
+	}
+	// A refused page ends its run: it holds no place among the delegation's chains.
+	if chains := pendingChains(v, token); len(chains) != 0 {
+		t.Fatalf("%d chains after a refused page", len(chains))
 	}
 }
 

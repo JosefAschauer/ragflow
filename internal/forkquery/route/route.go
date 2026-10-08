@@ -18,11 +18,14 @@ import (
 	"math"
 	"math/big"
 	"net/http"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"ragflow/internal/forkquery"
+	"ragflow/internal/forkquery/worker"
 )
 
 // DefaultTimeout is the lab's computation budget of one request (plan v2.1 R14).
@@ -34,6 +37,9 @@ type Shell struct {
 	Worker      Worker
 	Delegations Delegations
 	Catalog     Catalog
+	// Endpoints are the model endpoints the worker may reach (its start
+	// frame's allow list without the gateway): a model elsewhere is refused.
+	Endpoints []worker.Endpoint
 	// Timeout bounds the delegation and the worker call (DefaultTimeout when 0).
 	Timeout time.Duration
 	// Now and NewRequestID default to the clock and a random id.
@@ -544,6 +550,9 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		params.RerankCandidatesCount = &n
 	}
 	models := FrameModels{Embedding: embedding.cfg, Vision: plan.vision, Sparse: plan.sparse, Rerank: rerank}
+	if !s.reachable(models) {
+		return Response{}, refused(RefuseModelEndpoint)
+	}
 	return s.retrieve(ctx, req.UserID, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models, params,
 		truthy(tocEnhance), truthy(useKG), enrich && !noFields)
 }
@@ -611,7 +620,12 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 	if (err == nil && result != nil && result.Refused) || len(s.Delegations.Refused(token)) > 0 {
 		return Response{}, failed(FailGateway)
 	}
-	if err != nil || result == nil {
+	switch {
+	case errors.Is(err, worker.ErrBusy):
+		return Response{}, failed(FailBusy)
+	case errors.Is(err, ErrMalformedResult):
+		return Response{}, failed(FailResult)
+	case err != nil || result == nil:
 		return Response{}, failed(FailWorker)
 	}
 	if result.Type != "result" || result.RequestID != frame.RequestID {
@@ -666,6 +680,40 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 	}
 	ranks.set("chunks", mapped)
 	return getResult(codeSuccess, "", ranks), nil
+}
+
+// reachable reports whether every model endpoint of the frame is one the
+// worker may reach, as the worker derives it (canonical_index._model_endpoint:
+// the lowercased host, the port or 80).
+func (s *Shell) reachable(models FrameModels) bool {
+	bases := []string{models.Embedding.APIBase}
+	if v, ok := models.Vision.(*VisionConfig); ok {
+		bases = append(bases, v.APIBase)
+	}
+	if models.Rerank != nil {
+		bases = append(bases, models.Rerank.APIBase)
+	}
+	for _, base := range bases {
+		parsed, err := url.Parse(base)
+		if err != nil || parsed.Scheme != "http" {
+			return false
+		}
+		port := 80
+		if text := parsed.Port(); text != "" {
+			if port, err = strconv.Atoi(text); err != nil || port < 1 || port > 65535 {
+				return false
+			}
+		}
+		host := strings.ToLower(parsed.Hostname())
+		found := false
+		for _, e := range s.Endpoints {
+			found = found || (strings.ToLower(e.Host) == host && e.Port == port)
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 // recheckFailure names a failed release recheck: a revocation, a vanished

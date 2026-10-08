@@ -1,0 +1,343 @@
+package worker
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// The test binary doubles as a fake worker speaking fork-query.v1 when
+// FAKE_QUERY_WORKER is set; the question of each retrieve frame selects its
+// behaviour.
+func TestMain(m *testing.M) {
+	switch os.Getenv("FAKE_QUERY_WORKER") {
+	case "worker":
+		os.Exit(fakeWorker())
+	case "sleeper":
+		time.Sleep(time.Hour)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func fakeWorker() int {
+	in, out := os.Stdin, os.Stdout
+	start, err := readFrame(in, MaxRequestFrame)
+	if err != nil {
+		return 2
+	}
+	var sf map[string]any
+	if json.Unmarshal(start, &sf) != nil || sf["type"] != "start" {
+		return 2
+	}
+	// Each start appends its pid to "starts" in the working directory.
+	if f, err := os.OpenFile("starts", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		fmt.Fprintln(f, os.Getpid())
+		f.Close()
+	}
+	if d, err := time.ParseDuration(os.Getenv("FAKE_READY_DELAY")); err == nil {
+		time.Sleep(d)
+	}
+	switch os.Getenv("FAKE_READY") {
+	case "never":
+		time.Sleep(time.Hour)
+	case "wrong":
+		_ = writeFrame(out, []byte(`{"type":"ready","protocol":"fork-query.v0"}`), MaxResultFrame)
+		time.Sleep(time.Hour)
+	}
+	_ = writeFrame(out, []byte(`{"type":"ready","protocol":"fork-query.v1","import_seconds":0.1,"rss_bytes":1}`), MaxResultFrame)
+	fmt.Fprintln(os.Stderr, "canonical-query: ready import_seconds=0.10 rss_mib=1 max_rss_mib=1")
+	var hold [][]byte
+	for {
+		body, err := readFrame(in, MaxRequestFrame)
+		if err != nil {
+			return 0
+		}
+		var req struct {
+			RequestID string `json:"request_id"`
+			Params    struct {
+				Question string `json:"question"`
+			} `json:"params"`
+		}
+		_ = json.Unmarshal(body, &req)
+		answer := map[string]any{"type": "result", "request_id": req.RequestID, "ok": true,
+			"ranks": map[string]any{"pid": os.Getpid(), "env": os.Environ(), "start": sf}}
+		switch req.Params.Question {
+		case "sleep":
+			time.Sleep(time.Hour)
+		case "crash":
+			fmt.Fprintln(os.Stderr, "canonical-query: worker_crash")
+			return 1
+		case "bad frame":
+			_, _ = out.Write([]byte{0, 0, 0, 0})
+			continue
+		case "grow":
+			for i := 0; i < 64; i++ {
+				block := make([]byte, 4<<20)
+				for j := range block {
+					block[j] = 1
+				}
+				hold = append(hold, block)
+			}
+			time.Sleep(time.Hour)
+		case "child":
+			child := exec.Command(os.Args[0])
+			child.Env = []string{"FAKE_QUERY_WORKER=sleeper"}
+			if child.Start() != nil {
+				return 3
+			}
+			answer["ranks"] = map[string]any{"pid": os.Getpid(), "child": child.Process.Pid}
+		}
+		blob, _ := json.Marshal(answer)
+		_ = writeFrame(out, blob, MaxResultFrame)
+	}
+}
+
+func testConfig(t *testing.T, env ...string) Config {
+	t.Helper()
+	self, err := filepath.Abs(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Config{Executable: self, Env: append([]string{"FAKE_QUERY_WORKER=worker"}, env...), Dir: t.TempDir(),
+		Start: Start{GatewayURL: "http://127.0.0.1:9384", Allow: []Endpoint{{"127.0.0.1", 9384}, {"model-egress", 8080}},
+			Qdrant: ProductionQdrant},
+		Workers: 1, StartupBudget: 10 * time.Second, MaxRSSBytes: 1 << 40, RSSInterval: 20 * time.Millisecond,
+		StopGrace: time.Second, RestartBackoff: 20 * time.Millisecond, MaxRestartBackoff: 100 * time.Millisecond}
+}
+
+func startPool(t *testing.T, cfg Config) *Pool {
+	t.Helper()
+	pool, err := NewPool(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Start()
+	t.Cleanup(pool.Stop)
+	return pool
+}
+
+type answer struct {
+	Ranks struct {
+		PID   int            `json:"pid"`
+		Child int            `json:"child"`
+		Env   []string       `json:"env"`
+		Start map[string]any `json:"start"`
+	} `json:"ranks"`
+}
+
+func call(t *testing.T, pool *Pool, question string, timeout time.Duration) (*answer, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	body, err := pool.Call(ctx, []byte(`{"type":"retrieve","request_id":"r","params":{"question":"`+question+`"}}`))
+	if err != nil {
+		return nil, err
+	}
+	var a answer
+	if err := json.Unmarshal(body, &a); err != nil {
+		t.Fatalf("answer %s: %v", body, err)
+	}
+	return &a, nil
+}
+
+func mustCall(t *testing.T, pool *Pool, question string) *answer {
+	t.Helper()
+	a, err := call(t, pool, question, 10*time.Second)
+	if err != nil {
+		t.Fatalf("%s: %v", question, err)
+	}
+	return a
+}
+
+// running reports a live process; a zombie (state Z) has ended.
+func running(pid int) bool {
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	return err == nil && !strings.Contains(string(status), ") Z ")
+}
+
+// gone waits up to 2 s for pid to end.
+func gone(pid int) bool {
+	for i := 0; i < 200; i++ {
+		if !running(pid) {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
+}
+
+// The start frame and the whole environment reach the worker; one worker
+// serves requests one after another.
+func TestStartFrameAndEnvironment(t *testing.T) {
+	pool := startPool(t, testConfig(t, "ONLY=this"))
+	a := mustCall(t, pool, "echo")
+	if strings.Join(a.Ranks.Env, " ") != "FAKE_QUERY_WORKER=worker ONLY=this" {
+		t.Errorf("worker environment %v", a.Ranks.Env)
+	}
+	want := `{"allow":[["127.0.0.1",9384],["model-egress",8080]],"gateway_url":"http://127.0.0.1:9384",` +
+		`"settings":{"qdrant":{"sparse_model":"token","sparse_vocab_size":4294967296,"text_index_tokenizer":"multilingual"}},"type":"start"}`
+	if got, _ := json.Marshal(a.Ranks.Start); string(got) != want {
+		t.Errorf("start frame %s\nwant %s", got, want)
+	}
+	if b := mustCall(t, pool, "echo"); b.Ranks.PID != a.Ranks.PID {
+		t.Errorf("a healthy worker was replaced")
+	}
+}
+
+// Each failure ends the request by name, kills the worker and a fresh one
+// serves the next request.
+func TestFailuresReplaceTheWorker(t *testing.T) {
+	for _, tc := range []struct {
+		question string
+		timeout  time.Duration
+		want     error
+	}{
+		{"sleep", 300 * time.Millisecond, ErrDeadline},
+		{"crash", 10 * time.Second, ErrCrashed},
+		{"bad frame", 10 * time.Second, ErrProtocol},
+		{"grow", 10 * time.Second, ErrMemory},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			cfg := testConfig(t)
+			cfg.MaxRSSBytes = 128 << 20
+			pool := startPool(t, cfg)
+			first := mustCall(t, pool, "echo")
+			if _, err := call(t, pool, tc.question, tc.timeout); !errors.Is(err, tc.want) {
+				t.Fatalf("error %v, want %v", err, tc.want)
+			}
+			if !gone(first.Ranks.PID) {
+				t.Errorf("worker %d still running", first.Ranks.PID)
+			}
+			if next := mustCall(t, pool, "echo"); next.Ranks.PID == first.Ranks.PID {
+				t.Errorf("not replaced")
+			}
+		})
+	}
+}
+
+// A deadline kills the worker's whole process group.
+func TestDeadlineKillsTheProcessGroup(t *testing.T) {
+	pool := startPool(t, testConfig(t))
+	a := mustCall(t, pool, "child")
+	if a.Ranks.Child == 0 || !running(a.Ranks.Child) {
+		t.Fatalf("no grandchild: %+v", a.Ranks)
+	}
+	if _, err := call(t, pool, "sleep", 200*time.Millisecond); !errors.Is(err, ErrDeadline) {
+		t.Fatalf("error %v", err)
+	}
+	if !gone(a.Ranks.Child) {
+		_ = syscall.Kill(a.Ranks.Child, syscall.SIGKILL)
+		t.Errorf("grandchild %d survived", a.Ranks.Child)
+	}
+}
+
+// Start-up is not charged to a request: one arriving first waits within its
+// own deadline; a worker that never becomes ready fails it by deadline.
+func TestStartupWithinTheRequestDeadline(t *testing.T) {
+	pool := startPool(t, testConfig(t, "FAKE_READY_DELAY=300ms"))
+	if _, err := call(t, pool, "echo", 5*time.Second); err != nil {
+		t.Fatalf("request arriving during start-up: %v", err)
+	}
+	for _, mode := range []string{"never", "wrong"} {
+		cfg := testConfig(t, "FAKE_READY="+mode)
+		cfg.StartupBudget = 200 * time.Millisecond
+		pool := startPool(t, cfg)
+		if _, err := call(t, pool, "echo", 700*time.Millisecond); !errors.Is(err, ErrDeadline) {
+			t.Errorf("%s: error %v, want ErrDeadline", mode, err)
+		}
+		// The start-up budget kills a worker that is not ready and starts another.
+		data, _ := os.ReadFile(filepath.Join(cfg.Dir, "starts"))
+		pids := strings.Fields(string(data))
+		if len(pids) < 2 {
+			t.Fatalf("%s: %d starts, want a replacement", mode, len(pids))
+		}
+		var first int
+		fmt.Sscan(pids[0], &first)
+		if !gone(first) {
+			t.Errorf("%s: worker %d over its start-up budget still runs", mode, first)
+		}
+	}
+}
+
+// The queue is bounded, and queue wait counts against the request's deadline.
+func TestQueueBound(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Queue = 1
+	pool := startPool(t, cfg)
+	mustCall(t, pool, "echo")
+	busy := make(chan error, 1)
+	go func() { _, err := call(t, pool, "sleep", time.Second); busy <- err }()
+	time.Sleep(100 * time.Millisecond)
+	queued := make(chan error, 1)
+	go func() { _, err := call(t, pool, "echo", 300*time.Millisecond); queued <- err }()
+	time.Sleep(100 * time.Millisecond)
+	if _, err := call(t, pool, "echo", time.Second); !errors.Is(err, ErrBusy) {
+		t.Errorf("third request: %v, want ErrBusy", err)
+	}
+	if err := <-queued; !errors.Is(err, ErrDeadline) {
+		t.Errorf("queued request: %v, want ErrDeadline", err)
+	}
+	if err := <-busy; !errors.Is(err, ErrDeadline) {
+		t.Errorf("busy request: %v", err)
+	}
+	mustCall(t, pool, "echo")
+}
+
+// Stop ends every worker, also one mid-request.
+func TestStopEndsWorkers(t *testing.T) {
+	pool, err := NewPool(testConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Start()
+	a := mustCall(t, pool, "echo")
+	inflight := make(chan error, 1)
+	go func() { _, err := call(t, pool, "sleep", time.Hour); inflight <- err }()
+	time.Sleep(100 * time.Millisecond)
+	stopped := make(chan struct{})
+	go func() { pool.Stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop did not return")
+	}
+	if err := <-inflight; err == nil {
+		t.Errorf("in-flight request succeeded after Stop")
+	}
+	if !gone(a.Ranks.PID) {
+		t.Errorf("worker survived Stop")
+	}
+	if _, err := call(t, pool, "echo", time.Second); !errors.Is(err, ErrStopped) {
+		t.Errorf("after Stop: %v", err)
+	}
+}
+
+func TestFrames(t *testing.T) {
+	r, w := io.Pipe()
+	go func() { _ = writeFrame(w, []byte(`{"a":1}`), 16); _ = w.Close() }()
+	if body, err := readFrame(r, 16); err != nil || string(body) != `{"a":1}` {
+		t.Errorf("frame %q %v", body, err)
+	}
+	var header [4]byte
+	binary.BigEndian.PutUint32(header[:], 17)
+	if _, err := readFrame(strings.NewReader(string(header[:])), 16); !errors.Is(err, errFrameSize) {
+		t.Errorf("oversized frame: %v", err)
+	}
+	if err := writeFrame(io.Discard, nil, 16); !errors.Is(err, errFrameSize) {
+		t.Errorf("empty frame: %v", err)
+	}
+	if _, err := NewPool(Config{Executable: "python"}); err == nil {
+		t.Errorf("relative executable admitted")
+	}
+}

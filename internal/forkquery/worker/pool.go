@@ -1,0 +1,237 @@
+// Package worker runs the fork's query workers (vision_sidecar/QUERY.md,
+// fork-query.v1): long-lived children of the API process, started at API start
+// and replaced after any failure. The parent owns every budget: the start-up
+// budget, each request's deadline (queue wait included) and the resident size
+// bound; a request never shares a worker with another.
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"ragflow/internal/common"
+
+	"go.uber.org/zap"
+)
+
+// ErrBusy reports that every worker is busy and the queue is full.
+var ErrBusy = errors.New("worker: all query workers busy and the queue is full")
+
+// ErrStopped reports a pool that was stopped.
+var ErrStopped = errors.New("worker: pool stopped")
+
+// Endpoint is one [host, port] of the start frame's allow list.
+type Endpoint struct {
+	Host string
+	Port int
+}
+
+func (e Endpoint) MarshalJSON() ([]byte, error) { return json.Marshal([]any{e.Host, e.Port}) }
+
+// QdrantSettings is the start frame's text sparse triple (production's
+// service_conf.yaml qdrant keys; the worker admits exactly these values).
+type QdrantSettings struct {
+	SparseModel        string `json:"sparse_model"`
+	SparseVocabSize    int64  `json:"sparse_vocab_size"`
+	TextIndexTokenizer string `json:"text_index_tokenizer"`
+}
+
+// ProductionQdrant is production's triple (service_conf.yaml:51-53).
+var ProductionQdrant = QdrantSettings{SparseModel: "token", SparseVocabSize: 1 << 32, TextIndexTokenizer: "multilingual"}
+
+// Start is the start frame.
+type Start struct {
+	GatewayURL string
+	Allow      []Endpoint
+	Qdrant     QdrantSettings
+}
+
+func (s Start) frame() ([]byte, error) {
+	return json.Marshal(map[string]any{"type": "start", "gateway_url": s.GatewayURL, "allow": s.Allow,
+		"settings": map[string]any{"qdrant": s.Qdrant}})
+}
+
+// Config is trusted configuration. Env is the child's whole environment.
+type Config struct {
+	Executable string
+	Args       []string
+	Env        []string
+	Dir        string
+	Start      Start
+	// Workers is the number of processes (fork_sidecar.query_workers, >= 1).
+	Workers int
+	// Queue is how many requests may wait beyond the busy workers.
+	Queue int
+	// StartupBudget bounds start frame to ready.
+	StartupBudget time.Duration
+	// MaxRSSBytes bounds a worker's resident size; RSSInterval is how often a
+	// running request checks it.
+	MaxRSSBytes int64
+	RSSInterval time.Duration
+	// StopGrace is how long Stop waits for a worker to end after EOF.
+	StopGrace time.Duration
+	// RestartBackoff and MaxRestartBackoff space failed starts.
+	RestartBackoff    time.Duration
+	MaxRestartBackoff time.Duration
+}
+
+func (c *Config) validate() error {
+	switch {
+	case !filepath.IsAbs(c.Executable), c.Dir != "" && !filepath.IsAbs(c.Dir):
+		return errors.New("worker: executable and dir must be absolute")
+	case c.Workers < 1, c.Queue < 0, c.StartupBudget <= 0, c.MaxRSSBytes <= 0, c.RSSInterval <= 0,
+		c.StopGrace <= 0, c.RestartBackoff <= 0, c.MaxRestartBackoff < c.RestartBackoff:
+		return errors.New("worker: invalid bounds")
+	}
+	return nil
+}
+
+// Pool hands one idle worker to each request.
+type Pool struct {
+	cfg    Config
+	start  []byte
+	ctx    context.Context
+	cancel context.CancelFunc
+	// idle passes a ready worker from its slot to one request.
+	idle chan *lease
+	// admit bounds the requests inside Call (busy + queued).
+	admit chan struct{}
+	wg    sync.WaitGroup
+	mu    sync.Mutex
+	live  map[*process]bool
+}
+
+// lease is one worker lent to one request; back returns it to its slot.
+type lease struct {
+	p    *process
+	back chan struct{}
+}
+
+// NewPool validates cfg; Start launches the workers.
+func NewPool(cfg Config) (*Pool, error) {
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	start, err := cfg.Start.frame()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Pool{cfg: cfg, start: start, ctx: ctx, cancel: cancel, idle: make(chan *lease),
+		admit: make(chan struct{}, cfg.Workers+cfg.Queue), live: map[*process]bool{}}, nil
+}
+
+// Start launches the worker slots in the background. Requests arriving before
+// a worker is ready wait within their own deadline.
+func (p *Pool) Start() {
+	for i := 0; i < p.cfg.Workers; i++ {
+		p.wg.Add(1)
+		go p.slot(i)
+	}
+}
+
+// Stop ends every worker and waits for the slots.
+func (p *Pool) Stop() {
+	p.cancel()
+	p.mu.Lock()
+	for w := range p.live {
+		go w.stop(p.cfg.StopGrace)
+	}
+	p.mu.Unlock()
+	p.wg.Wait()
+}
+
+// slot keeps one worker alive: start, lend, replace.
+func (p *Pool) slot(index int) {
+	defer p.wg.Done()
+	backoff := p.cfg.RestartBackoff
+	for p.ctx.Err() == nil {
+		w, err := spawn(p.ctx, &p.cfg, p.start)
+		if err != nil {
+			common.Warn("fork query worker start failed", zap.Int("slot", index), zap.Error(err))
+			select {
+			case <-time.After(backoff):
+			case <-p.ctx.Done():
+				return
+			}
+			backoff = min(2*backoff, p.cfg.MaxRestartBackoff)
+			continue
+		}
+		backoff = p.cfg.RestartBackoff
+		common.Info("fork query worker ready", zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
+			zap.Int64("rss_bytes", w.ready.RSSBytes))
+		p.track(w, true)
+		p.serve(w)
+		p.track(w, false)
+		w.stop(p.cfg.StopGrace)
+		if code := w.code(); code != "" {
+			common.Warn("fork query worker ended", zap.Int("slot", index), zap.String("stderr", code))
+		}
+	}
+}
+
+// serve lends w to one request at a time until it dies or the pool stops.
+func (p *Pool) serve(w *process) {
+	l := &lease{p: w, back: make(chan struct{}, 1)}
+	for w.alive() {
+		select {
+		case p.idle <- l:
+		case <-w.exited:
+			return
+		case <-p.ctx.Done():
+			return
+		}
+		<-l.back
+	}
+}
+
+func (p *Pool) track(w *process, on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if on {
+		p.live[w] = true
+		if p.ctx.Err() != nil {
+			go w.stop(p.cfg.StopGrace)
+		}
+	} else {
+		delete(p.live, w)
+	}
+}
+
+// Call sends one request frame to an idle worker and returns its answer
+// frame. ctx bounds the wait for a worker and the computation; when it ends
+// the worker is killed and replaced. Every error is the lab's (busy, deadline,
+// crash, protocol, memory), never a fork answer.
+func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
+	if len(request) == 0 || len(request) > MaxRequestFrame {
+		return nil, fmt.Errorf("%w: request of %d bytes", errFrameSize, len(request))
+	}
+	select {
+	case p.admit <- struct{}{}:
+	default:
+		return nil, ErrBusy
+	}
+	defer func() { <-p.admit }()
+	for {
+		var l *lease
+		select {
+		case l = <-p.idle:
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w: %v", ErrDeadline, ctx.Err())
+		case <-p.ctx.Done():
+			return nil, ErrStopped
+		}
+		if !l.p.alive() {
+			l.back <- struct{}{}
+			continue
+		}
+		answer, err := l.p.call(ctx, request, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
+		l.back <- struct{}{}
+		return answer, err
+	}
+}

@@ -225,8 +225,14 @@ func writeResponse(w http.ResponseWriter, status int, header http.Header, respon
 
 // forward sends the exact request bytes to Qdrant (never the token). The call
 // ends at the delegation's deadline, measured on the registry's clock.
+// bounded is ctx ending at the delegation's deadline (the registry's clock):
+// no outbound call of the gateway outlives the delegation.
+func (g *Gateway) bounded(ctx context.Context, e *delegation) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, e.Deadline.Sub(g.reg.now()))
+}
+
 func (g *Gateway) forward(ctx context.Context, e *delegation, method, path, query, contentType string, body []byte) (int, http.Header, []byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, e.Deadline.Sub(g.reg.now()))
+	ctx, cancel := g.bounded(ctx, e)
 	defer cancel()
 	target := *g.qdrantURL
 	target.Path = g.qdrantURL.Path + path
@@ -330,14 +336,19 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 		refuseHTTP(w, e, RefusalBody)
 		return
 	}
+	var gen uint64
 	if continuation {
 		key, ok := offsetKey(offset)
-		if !ok || !e.useOffset(chain, key) {
+		if ok {
+			gen, ok = e.useOffset(chain, key)
+		}
+		if !ok {
 			refuseHTTP(w, e, RefusalContinuation)
 			return
 		}
-	} else {
-		e.restartChain(chain)
+	} else if gen, ok = e.restartChain(chain); !ok {
+		refuseHTTP(w, e, RefusalContinuation)
+		return
 	}
 	scrollPoints := func(result any) ([]any, bool) {
 		page, ok := result.(map[string]any)
@@ -347,18 +358,26 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 		points, ok := page["points"].([]any)
 		return points, ok
 	}
+	settled := false
 	remember := func(result any) string {
+		settled = true
 		page, _ := result.(map[string]any)
+		key := ""
 		if next := page["next_page_offset"]; next != nil {
-			if key, ok := offsetKey(next); ok && !e.addOffset(chain, key) {
-				return RefusalContinuation
+			if k, valid := offsetKey(next); valid {
+				key = k
 			}
 		}
+		e.settleChain(chain, gen, key)
 		return ""
 	}
 	// Every page is checked: S21 carries no doc_id, so its answer is the only
 	// place the delegation's documents can be enforced.
 	g.serveChecked(w, r, e, path, body, RefusalScroll, scrollPoints, remember)
+	if !settled {
+		// A failed or refused page ends its run without a continuation.
+		e.settleChain(chain, gen, "")
+	}
 }
 
 // chainKey identifies a scroll chain by the SHA-256 of its collection and the
@@ -395,43 +414,54 @@ func offsetKey(offset any) (string, bool) {
 	return string(raw), err == nil
 }
 
-// addOffset records an offset this gateway returned on chain. It reports
-// false when chain would be one more pending chain than maxChains allows.
-func (e *delegation) addOffset(chain, key string) bool {
+// restartChain starts a new run of chain for a first page (the fork's retry
+// restarts a scroll at page 1, continuation.md rule 3): offsets of earlier
+// runs are no longer admitted, and answers of their pages still in flight
+// record nothing (rule 2). It reports false when chain would be one chain
+// more than maxChains allows.
+func (e *delegation) restartChain(chain string) (uint64, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.chains[chain] == nil {
-		if len(e.chains) >= maxChains {
-			return false
-		}
-		e.chains[chain] = map[string]struct{}{}
+	if e.chains[chain] == nil && len(e.chains) >= maxChains {
+		return 0, false
 	}
-	e.chains[chain][key] = struct{}{}
-	return true
+	e.chainGen++
+	e.chains[chain] = &chainRun{gen: e.chainGen, offsets: map[string]struct{}{}}
+	return e.chainGen, true
 }
 
-// useOffset consumes an offset this gateway returned on chain; a chain left
-// without pending offsets is forgotten.
-func (e *delegation) useOffset(chain, key string) bool {
+// useOffset consumes an offset this gateway returned on the current run of
+// chain and returns that run's generation.
+func (e *delegation) useOffset(chain, key string) (uint64, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if _, ok := e.chains[chain][key]; !ok {
-		return false
+	run := e.chains[chain]
+	if run == nil {
+		return 0, false
 	}
-	delete(e.chains[chain], key)
-	if len(e.chains[chain]) == 0 {
+	if _, ok := run.offsets[key]; !ok {
+		return 0, false
+	}
+	delete(run.offsets, key)
+	return run.gen, true
+}
+
+// settleChain records the answer of a page of run gen: its next_page_offset
+// (key, "" for none) when gen is still chain's current run; a chain left
+// without pending offsets is forgotten.
+func (e *delegation) settleChain(chain string, gen uint64, key string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	run := e.chains[chain]
+	if run == nil || run.gen != gen {
+		return // an answer of an earlier run
+	}
+	if key != "" {
+		run.offsets[key] = struct{}{}
+	}
+	if len(run.offsets) == 0 {
 		delete(e.chains, chain)
 	}
-	return true
-}
-
-// restartChain forgets chain's pending offsets: the fork's retry restarts a
-// scroll at page 1 (continuation.md rule 3), and only the offset returned on
-// the previous page of the current run continues it (rule 2).
-func (e *delegation) restartChain(chain string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	delete(e.chains, chain)
 }
 
 // answerIndex answers the fork's _ensure_text_indexes PUT without forwarding
@@ -517,11 +547,13 @@ func (g *Gateway) serveExists(w http.ResponseWriter, r *http.Request, e *delegat
 			ids = append(ids, id)
 		}
 	}
+	ctx, cancel := g.bounded(r.Context(), e)
+	defer cancel()
 	present := map[string]struct{}{}
 	for start := 0; start < len(ids); start += existsBatch {
 		end := min(start+existsBatch, len(ids))
 		var found []string
-		if err := g.reg.db.WithContext(r.Context()).Model(&entity.Document{}).Where("id IN ?", ids[start:end]).
+		if err := g.reg.db.WithContext(ctx).Model(&entity.Document{}).Where("id IN ?", ids[start:end]).
 			Pluck("id", &found).Error; err != nil {
 			backendFailure(w)
 			return
@@ -559,7 +591,9 @@ func (g *Gateway) serveObject(w http.ResponseWriter, r *http.Request, e *delegat
 		refuseHTTP(w, e, RefusalObject)
 		return
 	}
-	query := g.reg.db.WithContext(r.Context()).Model(&entity.ForkObjectInventory{}).
+	ctx, cancel := g.bounded(r.Context(), e)
+	defer cancel()
+	query := g.reg.db.WithContext(ctx).Model(&entity.ForkObjectInventory{}).
 		Where("kb_id = ? AND bucket = ? AND object_key = ?", bucket, bucket, key)
 	if e.Documents != nil {
 		query = query.Where("doc_id IN ?", e.Documents)
@@ -573,7 +607,7 @@ func (g *Gateway) serveObject(w http.ResponseWriter, r *http.Request, e *delegat
 		refuseHTTP(w, e, RefusalObject)
 		return
 	}
-	data, err := g.objects(r.Context(), bucket, key)
+	data, err := g.objects(ctx, bucket, key)
 	if err != nil || len(data) > forkindex.MaxObjectBytes {
 		backendFailure(w)
 		return

@@ -12,6 +12,7 @@ import (
 
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery"
+	"ragflow/internal/forkquery/worker"
 )
 
 // t1 is the golden world and request of "T1 text, one dataset" with a worker
@@ -154,7 +155,7 @@ func TestLabTextsNeverMatchTheMapping(t *testing.T) {
 		RefuseMetaFilterAuto, RefuseMetaFilterMethod, RefuseMetadataCondition, RefuseLegacyModel, RefuseModelRef,
 		RefuseModelConfig, RefuseCrossLanguages, RefuseKeyword, RefuseTagKBs, RefuseQuestionType, RefuseNonFinite,
 		RefuseDigits, RefuseTocEnhance, RefuseUseKG, RefuseMetadataEnrich, RefuseVisionModel, RefuseBody,
-		RefuseModelExtra, RefuseDatasetIDSpelling, RefuseParserConfig} {
+		RefuseModelExtra, RefuseDatasetIDSpelling, RefuseParserConfig, RefuseModelEndpoint} {
 		if refusalReasons[code] == "" {
 			t.Errorf("refusal %s has no reason", code)
 		}
@@ -876,5 +877,99 @@ func TestMultipartCharset(t *testing.T) {
 		if got, _ := form.get("f"); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.ct, got, tc.want)
 		}
+	}
+}
+
+// Every model endpoint must be one the worker may reach (its start frame's
+// allow list): the host compared lowercased, the port or 80.
+func TestModelEndpointAllowList(t *testing.T) {
+	visionHost := func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
+		row.Extra = `{"base_url": "http://Vision-Host:9000"}`
+		return row
+	}
+	stub := worker.Endpoint{Host: "model-stub.invalid", Port: 80}
+	for _, tc := range []struct {
+		name      string
+		golden    string
+		endpoints []worker.Endpoint
+		vision    bool
+		refused   bool
+	}{
+		{"no endpoint allowed", "T1 text, one dataset", nil, false, true},
+		{"host compared lowercased", "T1 text, one dataset", []worker.Endpoint{{Host: "MODEL-STUB.invalid", Port: 80}}, false, false},
+		{"other port", "T1 text, one dataset", []worker.Endpoint{{Host: "model-stub.invalid", Port: 8080}}, false, true},
+		{"rerank endpoint", "V2 vision + rerank", []worker.Endpoint{stub}, false, false},
+		{"vision endpoint not allowed", "V1 vision", []worker.Endpoint{stub}, true, true},
+		{"vision endpoint allowed", "V1 vision", []worker.Endpoint{stub, {Host: "vision-host", Port: 9000}}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, tc.golden)
+			v.shell.Endpoints = tc.endpoints
+			if tc.vision {
+				v.shell.Store = patchStore{Store: v.shell.Store, instanceByName: visionHost}
+			}
+			resp := v.serve(t)
+			if tc.refused {
+				wantAnswer(t, resp, 200, "102", labMessage(refused(RefuseModelEndpoint)))
+				if len(v.worker.frames) != 0 {
+					t.Errorf("worker called")
+				}
+				return
+			}
+			if len(v.worker.frames) != 1 {
+				t.Errorf("answer %s without a worker call", resp.Body)
+			}
+		})
+	}
+}
+
+// callerFunc is a Caller.
+type callerFunc func(ctx context.Context, request []byte) ([]byte, error)
+
+func (f callerFunc) Call(ctx context.Context, request []byte) ([]byte, error) { return f(ctx, request) }
+
+// PoolWorker sends the frame as JSON and reads the answer strictly; the pool's
+// errors keep their names.
+func TestPoolWorker(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		answer func(golden []byte) ([]byte, error)
+		code   string
+		msg    string
+	}{
+		{"result", func(golden []byte) ([]byte, error) { return golden, nil }, "0", ""},
+		{"busy", func([]byte) ([]byte, error) { return nil, worker.ErrBusy }, "100", labMessage(failed(FailBusy))},
+		{"deadline", func([]byte) ([]byte, error) { return nil, worker.ErrDeadline }, "100", labMessage(failed(FailWorker))},
+		{"fatal frame", func([]byte) ([]byte, error) { return []byte(`{"type":"fatal","code":"x"}`), nil }, "100", labMessage(failed(FailResult))},
+		{"trailing data", func(golden []byte) ([]byte, error) { return append(golden, []byte(" {}")...), nil }, "100", labMessage(failed(FailResult))},
+		{"not JSON", func([]byte) ([]byte, error) { return []byte("x"), nil }, "100", labMessage(failed(FailResult))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			fake := v.worker
+			v.shell.Worker = PoolWorker{Pool: callerFunc(func(ctx context.Context, request []byte) ([]byte, error) {
+				var frame RetrieveFrame
+				decoder := json.NewDecoder(strings.NewReader(string(request)))
+				decoder.UseNumber()
+				if err := decoder.Decode(&frame); err != nil {
+					t.Fatalf("frame is not JSON: %v", err)
+				}
+				result, err := fake.Retrieve(ctx, &frame)
+				if err != nil {
+					t.Fatal(err)
+				}
+				golden, _ := json.Marshal(result)
+				return tc.answer(golden)
+			})}
+			resp := v.serve(t)
+			if tc.code == "0" {
+				assertGolden(t, v.g, v.c, resp)
+				if len(fake.frames) == 1 {
+					assertFrame(t, v.g, v.c, fake.frames[0])
+				}
+				return
+			}
+			wantAnswer(t, resp, 200, tc.code, tc.msg)
+		})
 	}
 }
