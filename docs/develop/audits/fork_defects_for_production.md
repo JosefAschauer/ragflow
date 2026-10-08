@@ -394,3 +394,15 @@ conversation and are not repeated here.
   settings.
 - **Fix in the fork:** delete `raptor` only when the caller explicitly clears it.
 - **Lab boundary:** fixed in the lab in Gate F (the merge never deletes `raptor` implicitly), recorded deviation.
+
+## F-SET-14 — A dataset update's `auto_metadata_config` maps fields the validated model never has (2026-10-08)
+
+- **Where:** `api/apps/services/dataset_api_service.py:584-600` reads `fields` and `enabled` from
+  `auto_metadata_config`; the validated `AutoMetadataConfig` dump only carries `metadata` and `built_in_metadata`.
+- **Effect:** any non-empty validated `auto_metadata_config` on a dataset update writes `parser_config.metadata = []`
+  and `enable_metadata = true`, discarding the requested schema.
+- **Evidence:** Gate F golden (`vision_sidecar/testdata/fork_settings_golden.json`, "update_dataset ext +
+  auto_metadata_config block" cases); not exercised live.
+- **Fix in the fork:** map the model's actual fields (`metadata`, `built_in_metadata`).
+- **Lab boundary:** `ext.auto_metadata_config` is refused in Gate F; the body's `auto_metadata_config` path belongs to the
+  metadata gate (decided there).
