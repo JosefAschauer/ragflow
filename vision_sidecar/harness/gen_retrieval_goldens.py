@@ -10,19 +10,38 @@ Adapters (the only replaced crossings; everything else is the vendored code):
 * auth: an app `before_request` hook sets `g.user` to a strict fixture user (only `id`), which `_load_user`
   (`api/apps/__init__.py:151-230`) returns first; no MySQL. Cases with `authenticated: false` set nothing, so
   `_load_user` takes its session path, finds no user and `login_required` raises.
-* stores: a fake Qdrant on loopback (filters evaluated, collection info = production's schema bodies in
-  testdata/q1_retrieval_fixtures/), MinIO host `minio.invalid` (never contacted; object reads served in-process),
-  Redis replaced by an inert fake, every `*Service` class/static method and joint-service function served from a
-  named fixture (the inventory probe's set, `docs/develop/audits/go_query_seam_20261008/q1a/inventory_probe.py`)
-  or passed through (`KnowledgebaseService.accessible`, `DocMetadataService.*`) or failing the run (`Unmapped`).
-  `TenantService.get_joined_tenants_by_user_id` is served by a fixture that applies the join predicate of
-  `user_service.py:234-241` (membership `status` valid, role `normal`, tenant `status` valid) to fixture rows.
-* models: deterministic stubs (embedding 2048-d, vision multivector, SPLADE, rerank, chat); no network.
+* stores: a fake Qdrant on loopback (filters evaluated, scores by position), MinIO host `minio.invalid` (never
+  contacted; object reads served in-process), Redis replaced by an inert fake, every `*Service` class/static method
+  and joint-service function served from a named fixture (FIXTURES; a subset of the inventory probe's,
+  `docs/develop/audits/go_query_seam_20261008/q1a/inventory_probe.py`), passed through (PASSTHROUGH, incl. the
+  world-database reads below) or failing the run (`Unmapped`).
+* world database: the tenant, user_tenant, tenant_model_provider/instance/model, legacy tenant_llm and llm rows live
+  in an in-memory SQLite bound to the vendored peewee models (WORLD_MODELS). The reads in WORLD_READS run their own
+  queries on it, so `TenantService.get_joined_tenants_by_user_id` (`user_service.py:234-241`) and the
+  `tenant_model_service` resolvers (`get_model_config_by_id`, `get_model_config_from_provider_instance`,
+  `resolve_model_config`, `get_vision_model_config_by_name`, `get_tenant_default_model_by_type`,
+  `get_composite_model_name_by_ids` and their helpers) run unchanged, including every `LookupError` they raise. A case
+  patches rows with `world` ({table: {id: fields | null}}) and dataset columns with `kb`. During a case only SELECT
+  reaches the database. Limit: SQLite compares strings case-sensitively where MySQL's default collation does not;
+  every lookup here matches exactly.
+* datasets and documents stay Python fixtures (`KnowledgebaseService.get_by_id`/`get_by_ids`, `DocumentService.get_by_ids`):
+  `get_by_ids` is `WHERE id IN (...)` without ORDER BY (`common_service.py:322-333`); the fixture answers one row per
+  id in primary-key order, as the lab MySQL 8.4.5 does (EXPLAIN: range on PRIMARY); production's order is not observed.
+* models: deterministic stubs built by `TenantLLMService.model_instance` (embedding 2048-d, vision multivector,
+  SPLADE, rerank, chat); no network.
+
+Data: ids, rows, payloads and texts are synthetic. Two kinds of production data are used, read-only and without
+secrets or document content (provenance: testdata/q1_retrieval_fixtures/provenance.json): the TCM KB's vision
+settings (`tcm_kb_parser_config.json`: its parser_config, incl. production tenant-model ids and a RAPTOR prompt) and
+the schema and statistics of a production text and vision collection (`*_collection_info.json`). Those files are
+byte-identical copies of `docs/develop/audits/go_query_seam_20261008/q1a/fixtures/` (the inventory probe reads
+that copy); test_retrieval_goldens.py asserts the copies equal.
 
 Determinism: the run re-executes itself under PYTHONHASHSEED=0 (`--hash-seed N` picks another seed); cases run in
-one process with the store, the connection and the `Dealer` (its `_doc_exists_cache`) rebuilt per case;
-`--reverse` runs the cases in reverse order (the output keeps the declared order) to show that no case depends on
-another. Output: sorted keys, ASCII, no timestamps; synthetic ids written as <NAME> outside the request bytes.
+one process with the store, the world database, the connection and the `Dealer` (its `_doc_exists_cache`) rebuilt
+per case; `--reverse` runs the cases in reverse order (the output keeps the declared order) to show that no case
+depends on another. test_retrieval_goldens.py regenerates forward, reversed and under two other seeds. Output:
+sorted keys, ASCII, no timestamps; synthetic ids written as <NAME> outside the request bytes.
 Hash-dependent fork behaviour is marked `exact: false`: the tenant order (`set()`, F-Q-10) decides the parent
 lookup of `retrieval_by_children` and the order of equal-score hits across tenant collections (the fake scores
 tenant B's hits 0.01 lower so that only the case recording it has ties), and the highlight markup follows a
@@ -55,6 +74,7 @@ import io  # noqa: E402
 import json  # noqa: E402
 import pkgutil  # noqa: E402
 import socket  # noqa: E402
+import tempfile  # noqa: E402
 import threading  # noqa: E402
 import urllib.parse  # noqa: E402
 import uuid  # noqa: E402
@@ -63,12 +83,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E40
 SIDECAR = "/sidecar"
 FIXTURE_DIR = os.path.join(SIDECAR, "testdata", "q1_retrieval_fixtures")
 
-# ---------------------------------------------------------------- synthetic world (no production data)
+# ---------------------------------------------------------------- synthetic world (ids, rows, payloads, texts)
 TA = "a1" * 16  # requesting user = its own tenant (route: tenant_id = current_user.id)
 TB = "b2" * 16  # tenant A is a normal, valid member
 TC = "c3" * 16  # tenant A is not a member
 TI = "d4" * 16  # tenant A's membership has role `invite`
 TD = "e5" * 16  # tenant A is a normal member, the tenant is disabled
+TS = "f5" * 16  # tenant A's membership has status 0 (role normal, tenant valid)
 KB1 = "c0ffee01" * 4  # text, tenant A
 KB2 = "c0ffee02" * 4  # text, tenant B, team
 KBP = "c0ffee03" * 4  # text, tenant B, private (`me`)
@@ -81,6 +102,7 @@ KBNE = "c0ffee09" * 4  # text, tenant A, no embedding model
 KBV = "c0ffee0a" * 4  # vision, tenant A, TCM vision settings
 KBV2 = "c0ffee0b" * 4  # vision, tenant A, another vision retrieval model (F-Q-4)
 KBT = "c0ffee0c" * 4  # tag KB, tenant A
+KBS = "c0ffee0d" * 4  # text, tenant S, team
 KB_UNKNOWN = "c0ffeeff" * 4
 D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
 D3 = "d0c00003" * 4  # KB2
@@ -88,27 +110,59 @@ DV, DV2, DT = "d0c0000a" * 4, "d0c0000b" * 4, "d0c0000c" * 4
 D_UNKNOWN = "d0c0fffe" * 4
 DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT}
 EMBD_REF = "jina-embeddings-v4@default@HuggingFace"
-EMBD_TM_ID = "e0" * 16
 EMBD_REF_E = "bge-m3@default@BAAI"
-EMBD_TM_ID_E = "e1" * 16
 RERANK_REF = "jina-reranker-m0@default@Jina"
+CHAT_REF = "chat-model@default@OpenAI-API-Compatible"
+VISION_REF_2 = "jina-clip-v2@default@Jina"  # KBV2's (F-Q-4)
 SEARCH_ID, SEARCH_OTHER = "5e" * 16, "5f" * 16
 QUESTION = "cold herb decoction"
 
-TENANT_STATUS = {TA: "1", TB: "1", TC: "1", TI: "1", TD: "0"}
+# Model rows (tenant_model_provider / tenant_model_instance / tenant_model; legacy tenant_llm). No id contains
+# "401" or "not_found": the route and server_error_response match those substrings in an exception's text.
+PA_HF, PA_BAAI, PA_JINA, PA_OAI, PB_HF, PC_HF = ("f0" * 16, "f1" * 16, "f2" * 16, "f3" * 16, "f4" * 16, "f6" * 16)
+IA_HF, IA_BAAI, IA_JINA, IA_OAI, IB_HF, IC_HF = ("90" * 16, "91" * 16, "92" * 16, "93" * 16, "94" * 16, "96" * 16)
+EMBD_TM_ID = "e0" * 16  # tenant A's embedding model
+EMBD_TM_ID_E = "e1" * 16  # tenant A's other embedding model
+EMBD_TM_ID_B = "e2" * 16  # tenant B's embedding model
+CHAT_TM_ID = "e3" * 16  # tenant A's default chat model
+RERANK_TM_ID = "e4" * 16
+VISION_TM_ID = "e6" * 16
+VISION_TM_ID_2 = "e7" * 16
+EMBD_TM_ID_C = "e8" * 16  # an embedding model on tenant C's provider
+LEGACY_EMBD, LEGACY_CHAT, LEGACY_FOREIGN = 7, 8, 9  # tenant_llm ids (AutoField)
+PROVIDERS = [  # (id, tenant, provider_name)
+    (PA_HF, TA, "HuggingFace"), (PA_BAAI, TA, "BAAI"), (PA_JINA, TA, "Jina"), (PA_OAI, TA, "OpenAI-API-Compatible"),
+    (PB_HF, TB, "HuggingFace"), (PC_HF, TC, "HuggingFace")]
+INSTANCES = [  # (id, provider, instance_name)
+    (IA_HF, PA_HF, "default"), (IA_BAAI, PA_BAAI, "default"), (IA_JINA, PA_JINA, "default"),
+    (IA_OAI, PA_OAI, "default"), (IB_HF, PB_HF, "default"), (IC_HF, PC_HF, "default")]
+MODELS = [  # (id, provider, instance, model_name, model_type bitmask: 1 chat, 2 embedding, 16 rerank, 128 vision_retrieval)
+    (EMBD_TM_ID, PA_HF, IA_HF, "jina-embeddings-v4", 2), (EMBD_TM_ID_E, PA_BAAI, IA_BAAI, "bge-m3", 2),
+    (EMBD_TM_ID_B, PB_HF, IB_HF, "jina-embeddings-v4", 2), (CHAT_TM_ID, PA_OAI, IA_OAI, "chat-model", 1),
+    (RERANK_TM_ID, PA_JINA, IA_JINA, "jina-reranker-m0", 16), (VISION_TM_ID, PA_HF, IA_HF, "jinaai/jina-embeddings-v4", 128),
+    (VISION_TM_ID_2, PA_JINA, IA_JINA, "jina-clip-v2", 128), (EMBD_TM_ID_C, PC_HF, IC_HF, "jina-embeddings-v4", 2)]
+LEGACY_MODELS = [  # tenant_llm (id, tenant, factory, llm_name, model_type)
+    (LEGACY_EMBD, TA, "HuggingFace", "jina-embeddings-v4", "embedding"),
+    (LEGACY_CHAT, TA, "OpenAI-API-Compatible", "legacy-chat", "chat"),
+    (LEGACY_FOREIGN, TC, "HuggingFace", "jina-embeddings-v4", "embedding")]
+
+TENANT_STATUS = {TA: "1", TB: "1", TC: "1", TI: "1", TD: "0", TS: "1"}
+TENANT_DEFAULTS = {  # tenant: (llm_id, tenant_llm_id, embd_id, tenant_embd_id)
+    TA: (CHAT_REF, CHAT_TM_ID, EMBD_REF, EMBD_TM_ID), TB: ("", None, EMBD_REF, EMBD_TM_ID_B)}
 MEMBERSHIPS = [  # user_tenant rows of user A (beyond its own tenant)
     {"user_id": TA, "tenant_id": TB, "role": "normal", "status": "1"},
     {"user_id": TA, "tenant_id": TI, "role": "invite", "status": "1"},
     {"user_id": TA, "tenant_id": TD, "role": "normal", "status": "1"},
+    {"user_id": TA, "tenant_id": TS, "role": "normal", "status": "0"},
 ]
-COMPOSITE_NAMES = {EMBD_TM_ID: EMBD_REF, EMBD_TM_ID_E: EMBD_REF_E}
 KB_TABLE = {  # id: (tenant, permission, status, embd_id, tenant_embd_id, kind)
     KB1: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
-    KB2: (TB, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
-    KBP: (TB, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
-    KBN: (TC, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
-    KBI: (TI, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
-    KBD: (TD, "team", "1", EMBD_REF, EMBD_TM_ID, "text"),
+    KB2: (TB, "team", "1", EMBD_REF, EMBD_TM_ID_B, "text"),
+    KBP: (TB, "me", "1", EMBD_REF, EMBD_TM_ID_B, "text"),
+    KBN: (TC, "team", "1", EMBD_REF, EMBD_TM_ID_C, "text"),
+    KBI: (TI, "team", "1", EMBD_REF, "", "text"),
+    KBD: (TD, "team", "1", EMBD_REF, "", "text"),
+    KBS: (TS, "team", "1", EMBD_REF, "", "text"),
     KB0: (TA, "me", "0", EMBD_REF, EMBD_TM_ID, "text"),
     KBE: (TA, "me", "1", EMBD_REF_E, EMBD_TM_ID_E, "text"),
     KBNE: (TA, "me", "1", "", "", "text"),
@@ -116,10 +170,16 @@ KB_TABLE = {  # id: (tenant, permission, status, embd_id, tenant_embd_id, kind)
     KBV2: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
     KBT: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
 }
-ID_NAMES = {TA: "TA", TB: "TB", TC: "TC", TI: "TI", TD: "TD"}
-ID_NAMES.update({v: k for k, v in dict(KB1=KB1, KB2=KB2, KBP=KBP, KBN=KBN, KBI=KBI, KBD=KBD, KB0=KB0, KBE=KBE,
-                                       KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBT=KBT, KB_UNKNOWN=KB_UNKNOWN, D1=D1, D2=D2,
-                                       DX=DX, D3=D3, DV=DV, DV2=DV2, DT=DT, D_UNKNOWN=D_UNKNOWN).items()})
+ID_NAMES = {TA: "TA", TB: "TB", TC: "TC", TI: "TI", TD: "TD", TS: "TS"}
+ID_NAMES.update({v: k for k, v in dict(KB1=KB1, KB2=KB2, KBP=KBP, KBN=KBN, KBI=KBI, KBD=KBD, KBS=KBS, KB0=KB0,
+                                       KBE=KBE, KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBT=KBT, KB_UNKNOWN=KB_UNKNOWN, D1=D1,
+                                       D2=D2, DX=DX, D3=D3, DV=DV, DV2=DV2, DT=DT, D_UNKNOWN=D_UNKNOWN,
+                                       PA_HF=PA_HF, PA_BAAI=PA_BAAI, PA_JINA=PA_JINA, PA_OAI=PA_OAI, PB_HF=PB_HF,
+                                       PC_HF=PC_HF, IA_HF=IA_HF, IA_BAAI=IA_BAAI, IA_JINA=IA_JINA, IA_OAI=IA_OAI,
+                                       IB_HF=IB_HF, IC_HF=IC_HF, EMBD_TM_ID=EMBD_TM_ID, EMBD_TM_ID_E=EMBD_TM_ID_E,
+                                       EMBD_TM_ID_B=EMBD_TM_ID_B, CHAT_TM_ID=CHAT_TM_ID, RERANK_TM_ID=RERANK_TM_ID,
+                                       VISION_TM_ID=VISION_TM_ID, VISION_TM_ID_2=VISION_TM_ID_2,
+                                       EMBD_TM_ID_C=EMBD_TM_ID_C).items()})
 
 CFG = {}  # the running case's fixture flags
 
@@ -164,6 +224,10 @@ def vision_point(pid, kb, doc, scope, page, img, sources, searchable=True, **ext
                "content_with_weight": "page %d ocr text cold herb" % page, "content_ltks": "page ocr text cold herb",
                "vision_scope_kwd": scope, "source_chunk_ids_kwd": sources, "available_int": 1,
                "doc_type_kwd": "", "important_kwd": []}
+    if CFG.get("image_size"):
+        # The grounding gate (inventory V4, F-Q-8): the ingest unit carries image_width/height
+        # (task_executor.py:1312); no stored production or lab point has them.
+        payload.update(image_width=1000, image_height=1400)
     payload.update(extra)
     return {"id": qid(pid), "payload": payload, "searchable": searchable,
             "vector": {"vision_late": [vec(pid + str(i), 128) for i in range(16)],
@@ -207,7 +271,10 @@ def build_store():
               text_point("vc2", KBV, DV, "Region text: figure of cold herb", artifact_group_id="vg1", page_num_int=[1]),
               text_point("vc3", KBV, DV, "Second page text about warm herbs.", page_num_int=[2]),
               text_point("v2c1", KBV2, DV2, "Other vision dataset text on cold herb.", page_num_int=[1])]
+        present = CFG.get("vision_collections", ("pk", "lg"))  # per-KB and/or the legacy tenant-wide collection
         for name, sfx in (("ragflow_%s_%s_vision" % (TA, KBV), "pk"), ("ragflow_%s_vision" % TA, "lg")):
+            if sfx not in present:
+                continue
             store[name] = [
                 vision_point("vp1" + sfx, KBV, DV, "page", 1, "%s-page-1-%s.png" % (KBV, sfx), ["vc1"]),
                 vision_point("vr1" + sfx, KBV, DV, "region", 1, "%s-region-1-%s.png" % (KBV, sfx), ["vc2"],
@@ -215,11 +282,12 @@ def build_store():
                 vision_point("vp2" + sfx, KBV, DV, "page", 2, "%s-page-2-%s.png" % (KBV, sfx), ["vc3"]),
                 vision_point("vctx" + sfx, KBV, DV, "page", 3, "%s-page-3-%s.png" % (KBV, sfx), [], vision_context_only_b=True),
             ]
-        store["ragflow_%s_%s_vision" % (TA, KBV)].append(
-            vision_point("vg1", KBV, DV, "group", 1, "", ["vc2"], artifact_group_id="vg1",
-                         artifact_group_kind="figure_group", display_img_id="%s-group-vg1.png" % KBV,
-                         display_members_json=json.dumps({"width": 800, "height": 600, "members": [
-                             {"id": "vc2", "top": 0, "width": 800, "height": 300}]})))
+        if "pk" in present:
+            store["ragflow_%s_%s_vision" % (TA, KBV)].append(
+                vision_point("vg1", KBV, DV, "group", 1, "", ["vc2"], artifact_group_id="vg1",
+                             artifact_group_kind="figure_group", display_img_id="%s-group-vg1.png" % KBV,
+                             display_members_json=json.dumps({"width": 800, "height": 600, "members": [
+                                 {"id": "vc2", "top": 0, "width": 800, "height": 300}]})))
     store["ragflow_doc_meta_" + TA] = [
         {"id": qid(D1), "searchable": True, "vector": {"dense": [0.0] * 8},
          "payload": {"id": D1, "kb_id": KB1, "meta_fields": {"author": "alice", "year": "2020"}}},
@@ -454,8 +522,7 @@ import canonical_bootstrap as cb  # noqa: E402
 
 cb.isolate("index")
 cb.allow_endpoint("127.0.0.1", PORT)
-CONF_DIR = "/tmp/q1-goldens-conf"
-os.makedirs(CONF_DIR, exist_ok=True)
+CONF_DIR = tempfile.mkdtemp(prefix="q1-goldens-conf-", dir="/tmp")  # per process: the test runs several at once
 with open(CONF_DIR + "/service_conf.yaml", "w", encoding="utf-8") as stream:
     stream.write("mysql:\n  name: canonical_isolated\n  host: 127.0.0.1\n  port: 1\n  user: denied\n  password: ''\n"
                  "redis: {}\n"
@@ -479,6 +546,8 @@ def guarded_connect(self, address):
 socket.socket.connect = guarded_connect
 
 import peewee  # noqa: E402
+
+DB_METHODS = {name: peewee.Database.__dict__[name] for name in ("connect", "execute_sql", "is_closed", "close")}
 
 
 def guard_database(klass):
@@ -647,12 +716,6 @@ def model_type_of(config):
     return getattr(t, "value", t)
 
 
-def model_config(kind, ref):
-    return {"llm_factory": ref.split("@")[-1] if "@" in ref else "Jina", "api_key": "", "llm_name": ref.split("@")[0],
-            "api_base": "http://model-stub.invalid", "model_type": kind, "is_tools": False, "max_tokens": 8192,
-            "runtime_model_name": ref.split("@")[0], "profile": None}
-
-
 # ---------------------------------------------------------------- rows
 class Row:
     """A strict ORM row: model columns answer; anything else fails the run."""
@@ -692,7 +755,9 @@ def parser_config(kb_id):
     if kind == "vision":
         pc = copy.deepcopy(TCM_PC)
         if kb_id == KBV2:
-            pc["vision_retrieval_id"] = "jina-clip-v2@default@Jina"
+            pc["vision_retrieval_id"] = VISION_REF_2
+        if kb_id == KBV and CFG.get("stages"):
+            pc["vision_search_stages"] = CFG["stages"]
     if CFG.get("groups") and kb_id == KB1:
         pc["artifact_enrichment_enabled"] = True
     if CFG.get("tags") and kb_id == KB1:
@@ -706,6 +771,7 @@ def kb_row(kb_id):
     fields.update(id=kb_id, tenant_id=tenant, name="kb-" + kb_id[:8], embd_id=embd, tenant_embd_id=tm,
                   parser_id="naive", parser_config=parser_config(kb_id), status=status, permission=permission,
                   language="English", pagerank=0, doc_num=2, chunk_num=6, token_num=100, created_by=tenant)
+    fields.update((CFG.get("kb") or {}).get(kb_id, {}))
     return Row("knowledgebase", fields)
 
 
@@ -719,7 +785,9 @@ GET_BY_ID_CALLS = [0]
 
 
 def fx_get_by_ids(ids, cols=None):
-    return Query(kb_row(i) for i in ids if i in KB_TABLE)
+    # CommonService.get_by_ids is `WHERE id IN (...)` without ORDER BY: one row per id; rows in primary-key
+    # order, as the lab MySQL 8.4.5 answers it (EXPLAIN: range on PRIMARY); production's order is not observed.
+    return Query(kb_row(i) for i in sorted(set(ids)) if i in KB_TABLE)
 
 
 def fx_get_by_id(kb_id):
@@ -731,18 +799,11 @@ def fx_get_by_id(kb_id):
 
 
 def fx_doc_get_by_ids(ids, cols=None):
-    return Query({"id": i} for i in ids if i in DOCS)
+    return Query({"id": i} for i in sorted(set(ids)) if i in DOCS)
 
 
 def fx_list_documents_by_ids(kb_ids):
     return [d for d, kb in DOCS.items() if kb in kb_ids]
-
-
-def fx_joined_tenants(user_id):
-    # user_service.py:234-241: join user_tenant on (tenant, user, status valid, role normal), tenant status valid
-    return [{"tenant_id": m["tenant_id"], "role": m["role"]} for m in MEMBERSHIPS
-            if m["user_id"] == user_id and m["status"] == "1" and m["role"] == "normal"
-            and TENANT_STATUS.get(m["tenant_id"]) == "1"]
 
 
 def fx_model_instance(config, lang="Chinese", **kwargs):
@@ -751,23 +812,6 @@ def fx_model_instance(config, lang="Chinese", **kwargs):
     if t not in stubs:
         raise unmapped("model_instance:" + str(t))
     return stubs[t]()
-
-
-def fx_cfg_by_id(tenant_id, model_type, model_id):
-    t = getattr(model_type, "value", model_type)
-    return model_config(t, COMPOSITE_NAMES.get(model_id, str(model_id)))
-
-
-def fx_typed_config(tenant_id, model_type, ref):
-    return model_config(getattr(model_type, "value", model_type), ref)
-
-
-def fx_default_model(tenant_id, model_type):
-    return model_config(getattr(model_type, "value", model_type), "chat-model@default@OpenAI-API-Compatible")
-
-
-def fx_composite_names(ids):
-    return {i: COMPOSITE_NAMES[i] for i in ids if i in COMPOSITE_NAMES}
 
 
 def fx_search_detail(search_id):
@@ -801,21 +845,29 @@ FIXTURES = {
     "KnowledgebaseService.get_by_id": fx_get_by_id,
     "KnowledgebaseService.list_documents_by_ids": fx_list_documents_by_ids,
     "DocumentService.get_by_ids": fx_doc_get_by_ids,
-    "TenantService.get_joined_tenants_by_user_id": fx_joined_tenants,
     "TenantLLMService.model_instance": fx_model_instance,
     "TenantLLMService.increase_usage_by_id": fx_increase_usage,
     "TenantLangfuseService.filter_by_tenant": fx_langfuse,
     "SearchService.get_detail": fx_search_detail,
-    "tenant_model_service.get_model_config_by_id": fx_cfg_by_id,
-    "tenant_model_service.get_model_config_from_provider_instance": fx_typed_config,
-    "tenant_model_service.resolve_model_config": fx_typed_config,
-    "tenant_model_service.get_vision_model_config_by_name": fx_typed_config,
-    "tenant_model_service.get_tenant_default_model_by_type": fx_default_model,
-    "tenant_model_service.get_composite_model_name_by_ids": fx_composite_names,
     "peewee:Knowledgebase.get_by_id": fx_peewee_kb_get_by_id,
     "vision_sparse.get_vision_sparse_model": fx_sparse_model,
 }
-PASSTHROUGH = ("KnowledgebaseService.accessible", "DocMetadataService.")
+# Vendored service reads that run unchanged against the world database (WORLD_MODELS bound to it).
+WORLD_READS = (
+    "TenantService.get_joined_tenants_by_user_id", "TenantService.get_by_id",
+    "TenantModelService.get_by_id", "TenantModelService.get_by_ids",
+    "TenantModelService.get_by_provider_id_and_instance_id_and_model_type_and_model_name",
+    "TenantModelProviderService.get_by_id", "TenantModelProviderService.get_by_ids",
+    "TenantModelProviderService.get_by_tenant_id_and_provider_name",
+    "TenantModelInstanceService.get_by_id", "TenantModelInstanceService.get_by_ids",
+    "TenantModelInstanceService.get_by_provider_id_and_instance_name", "TenantModelInstanceService.get_all_by_provider_id",
+    "TenantLLMService.get_by_id", "TenantLLMService.get_api_key", "TenantLLMService.query",
+    "TenantLLMService.split_model_name_and_factory", "TenantLLMService._decode_api_key_config",
+    "TenantLLMService.llm_id2llm_type", "LLMService.query",
+)
+# Computation that runs unchanged: every tenant_model_service function (the resolvers and their helpers;
+# a write they would reach is a service write, which stays Unmapped), plus the access check and doc metadata.
+PASSTHROUGH = ("KnowledgebaseService.accessible", "DocMetadataService.", "tenant_model_service.") + WORLD_READS
 
 
 class InjectedUnauthorized(Exception):
@@ -928,6 +980,82 @@ for model in [m for m in vars(db_models).values() if inspect.isclass(m) and issu
             return classmethod(w)
         setattr(model, meth, make_model())
 
+# ---------------------------------------------------------------- world database (tenant, membership and model rows)
+WORLD_SEEDING = [False]
+
+
+class WorldDatabase(peewee.SqliteDatabase):
+    """In-memory SQLite holding the synthetic tenant, user_tenant, model-provider/instance/model and legacy
+    tenant_llm rows; WORLD_READS run their vendored peewee queries against it. peewee.Database's guard is lifted
+    for this class only; while a case runs, only SELECT statements pass."""
+
+    def execute_sql(self, sql, params=None, *args, **kwargs):
+        if not WORLD_SEEDING[0] and not sql.lstrip().upper().startswith("SELECT"):
+            raise unmapped("world write %s" % sql[:200])
+        return DB_METHODS["execute_sql"](self, sql, params, *args, **kwargs)
+
+
+WorldDatabase.connect = DB_METHODS["connect"]
+WorldDatabase.is_closed = DB_METHODS["is_closed"]
+WorldDatabase.close = DB_METHODS["close"]
+WORLD_MODELS = [db_models.Tenant, db_models.UserTenant, db_models.TenantModelProvider, db_models.TenantModelInstance,
+                db_models.TenantModel, db_models.TenantLLM, db_models.LLM]
+WORLD = WorldDatabase(":memory:", thread_safe=False, check_same_thread=False)
+WORLD.bind(WORLD_MODELS, bind_refs=False, bind_backrefs=False)
+WORLD_SEEDING[0] = True
+WORLD.create_tables(WORLD_MODELS)
+WORLD_SEEDING[0] = False
+STUB_BASE = json.dumps({"base_url": "http://model-stub.invalid"})
+
+
+def world_rows():
+    """The base rows by table, keyed by primary key."""
+    tenants = {}
+    for t, status in TENANT_STATUS.items():
+        llm_id, tenant_llm_id, embd_id, tenant_embd_id = TENANT_DEFAULTS.get(t, ("", None, EMBD_REF, None))
+        tenants[t] = dict(id=t, name="tenant-" + ID_NAMES[t], llm_id=llm_id, tenant_llm_id=tenant_llm_id,
+                          embd_id=embd_id, tenant_embd_id=tenant_embd_id, asr_id="", img2txt_id="", rerank_id="",
+                          parser_ids="naive:General", status=status)
+    owners = [{"user_id": t, "tenant_id": t, "role": "owner", "status": "1"} for t in TENANT_STATUS]
+    user_tenant = {}
+    for m in owners + MEMBERSHIPS:
+        key = hashlib.md5((m["user_id"] + m["tenant_id"]).encode()).hexdigest()
+        user_tenant[key] = dict(m, id=key, invited_by=m["tenant_id"])
+    return {
+        "tenant": tenants,
+        "user_tenant": user_tenant,
+        "tenant_model_provider": {i: dict(id=i, tenant_id=t, provider_name=n) for i, t, n in PROVIDERS},
+        "tenant_model_instance": {i: dict(id=i, provider_id=p, instance_name=n, api_key="", status="active", extra=STUB_BASE)
+                                  for i, p, n in INSTANCES},
+        "tenant_model": {i: dict(id=i, provider_id=p, instance_id=n, model_name=m, model_type=t, status="active", extra="{}")
+                         for i, p, n, m, t in MODELS},
+        "tenant_llm": {i: dict(id=i, tenant_id=t, llm_factory=f, llm_name=m, model_type=k, api_key="",
+                               api_base="http://model-stub.invalid", max_tokens=8192, status="1")
+                       for i, t, f, m, k in LEGACY_MODELS},
+    }
+
+
+def seed_world():
+    """Reset the world database to the base rows plus the case's `world` patch ({table: {id: fields | None}})."""
+    rows = world_rows()
+    for table, patch in (CFG.get("world") or {}).items():
+        for key, fields in patch.items():
+            key = int(key) if table == "tenant_llm" else key
+            if fields is None:
+                rows[table].pop(key)
+            else:
+                rows[table][key] = dict(rows[table].get(key, {"id": key}), **fields)
+    WORLD_SEEDING[0] = True
+    try:
+        for model in WORLD_MODELS:
+            model.delete().execute()
+            data = list(rows.get(model._meta.table_name, {}).values())
+            if data:
+                model.insert_many(data).execute()
+    finally:
+        WORLD_SEEDING[0] = False
+
+
 # ---------------------------------------------------------------- auth fixture (Q-N4)
 from quart import g  # noqa: E402
 
@@ -977,6 +1105,9 @@ def form(**fields):
 
 HIGHLIGHT_NOTE = ("the highlight markup depends on the order of the query terms, which varies with the hash seed "
                   "(PYTHONHASHSEED=4 nests <em> inside <em>); the chunk set and order do not")
+ROW_ORDER_NOTE = ("the message lists the datasets in KnowledgebaseService.get_by_ids row order: `WHERE id IN (...)` "
+                  "without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5: range scan on PRIMARY); "
+                  "production's order is not observed")
 MANUAL = {"method": "manual", "manual": [{"key": "author", "op": "=", "value": "alice"}], "logic": "and"}
 COND = {"logic": "and", "conditions": [{"name": "author", "comparison_operator": "is", "value": "alice"}]}
 
@@ -1016,9 +1147,15 @@ CASES = [
     case("team dataset, not a member", "validation", Q(dataset_ids=[KBN])),
     case("team dataset, membership role invite", "validation", Q(dataset_ids=[KBI])),
     case("team dataset, tenant disabled", "validation", Q(dataset_ids=[KBD])),
+    case("team dataset, membership disabled (status 0)", "validation", Q(dataset_ids=[KBS])),
     case("dataset_ids unknown, question missing", "validation", {"dataset_ids": [KB_UNKNOWN]}),
     # --- embedding agreement (knowledgebase_service.py:62-95)
     case("mixed embedding models", "validation", Q(dataset_ids=[KB1, KBE])),
+    case("mixed embedding models, request order reversed", "validation", Q(dataset_ids=[KBE, KB1]),
+         note=ROW_ORDER_NOTE),
+    case("mixed embedding models, a dataset id twice", "validation", Q(dataset_ids=[KBE, KB1, KBE]),
+         note=ROW_ORDER_NOTE),
+    case("dataset id twice", "validation", Q(dataset_ids=[KB1, KB1])),
     case("some datasets without embedding model", "validation", Q(dataset_ids=[KB1, KBNE])),
     case("composite names unresolvable (swallowed), same embd_id", "validation", Q(dataset_ids=[KB1, KB2]),
          inject={"tenant_model_service.get_composite_model_name_by_ids": "runtime"}),
@@ -1028,6 +1165,14 @@ CASES = [
     case("question empty", "validation", Q(question="")),
     case("question whitespace", "validation", Q(question="   ")),
     case("question null", "validation", Q(question=None)),
+    # the empty-question answer (chunk_api.py:431-432) precedes every later check
+    case("question empty, document_ids a string", "validation", Q(question="", document_ids="x")),
+    case("question whitespace, similarity_threshold not a number", "validation", Q(question=" ", similarity_threshold="x")),
+    case("question empty, meta_data_filter a string", "validation", Q(question="", meta_data_filter="auto")),
+    case("question empty, document of a dataset not requested", "validation", Q(question="", document_ids=[D3])),
+    case("question empty, knn_top_k -1 and highlight invalid", "validation", Q(question="", knn_top_k=-1, highlight="yes")),
+    case("question empty, rerank_id unknown", "validation", Q(question="", rerank_id="no-such-reranker@default@Jina")),
+    case("question empty, mixed embedding models", "validation", Q(question="", dataset_ids=[KB1, KBE])),
     case("question a number", "validation", Q(question=7)),
     case("page_size 101 (ValueError before the try)", "validation", Q(page_size=101)),
     case("page_size 101, question empty", "validation", Q(page_size=101, question="")),
@@ -1064,6 +1209,53 @@ CASES = [
     case("rerank_candidates_count below page x page_size", "validation", Q(rerank_candidates_count=10)),
     case("rerank_candidates_count equals page x page_size", "validation", Q(rerank_candidates_count=30)),
     case("rerank_candidates_count null (ignored)", "validation", Q(rerank_candidates_count=None)),
+    # --- numeric edge values: the fork accepts what Python's int()/float() accept (pagination_utils.py:23-44,
+    # chunk_api.py:486-517); JSON strings, floats and booleans included
+    case("page numeric string", "numeric", Q(page="2", page_size=2)),
+    case("page float 2.9 (truncated)", "numeric", Q(page=2.9, page_size=2)),
+    case("page float string 2.9 (silent default)", "numeric", Q(page="2.9", page_size=2)),
+    case("page true", "numeric", Q(page=True, page_size=2)),
+    case("page -1 (silent default)", "numeric", Q(page=-1, page_size=2)),
+    case("page_size numeric string", "numeric", Q(page_size="2")),
+    case("page_size float 2.9 (truncated)", "numeric", Q(page_size=2.9)),
+    case("page_size float string 2.9 (silent default)", "numeric", Q(page_size="2.9")),
+    case("page_size true", "numeric", Q(page_size=True)),
+    case("page_size false (silent default)", "numeric", Q(page_size=False)),
+    case("page_size -1 (silent default)", "numeric", Q(page_size=-1)),
+    case("page_size string 101 (ValueError before the try)", "numeric", Q(page_size="101")),
+    case("page_size float 100.9 (truncated to 100)", "numeric", Q(page_size=100.9)),
+    case("top_k numeric string", "numeric", Q(top_k="5")),
+    case("top_k float 2.9", "numeric", Q(top_k=2.9)),
+    case("top_k true", "numeric", Q(top_k=True)),
+    case("top_k false", "numeric", Q(top_k=False)),
+    case("top_k -1", "numeric", Q(top_k=-1)),
+    case("knn_top_k numeric string", "numeric", Q(knn_top_k="5")),
+    case("knn_top_k float 2.9", "numeric", Q(knn_top_k=2.9)),
+    case("knn_top_k float string 2.9", "numeric", Q(knn_top_k="2.9")),
+    case("knn_top_k true", "numeric", Q(knn_top_k=True)),
+    case("knn_top_k false", "numeric", Q(knn_top_k=False)),
+    case("knn_num_candidates numeric string", "numeric", Q(knn_num_candidates="2048")),
+    case("knn_num_candidates float 2048.9", "numeric", Q(knn_num_candidates=2048.9)),
+    case("knn_num_candidates true", "numeric", Q(knn_num_candidates=True)),
+    case("knn_num_candidates -1", "numeric", Q(knn_num_candidates=-1)),
+    case("knn_num_candidates numeric string equal to knn_top_k", "numeric", Q(knn_top_k=5, knn_num_candidates="5")),
+    case("similarity_threshold true", "numeric", Q(similarity_threshold=True)),
+    case("similarity_threshold false", "numeric", Q(similarity_threshold=False)),
+    case("similarity_threshold string nan", "numeric", Q(similarity_threshold="nan")),
+    case("similarity_threshold string inf", "numeric", Q(similarity_threshold="inf")),
+    case("similarity_threshold string -inf", "numeric", Q(similarity_threshold="-inf")),
+    case("similarity_threshold string 1e-1", "numeric", Q(similarity_threshold="1e-1")),
+    case("similarity_threshold -1", "numeric", Q(similarity_threshold=-1)),
+    case("vector_similarity_weight true", "numeric", Q(vector_similarity_weight=True)),
+    case("vector_similarity_weight string nan", "numeric", Q(vector_similarity_weight="nan")),
+    case("vector_similarity_weight string 1e-1", "numeric", Q(vector_similarity_weight="1e-1")),
+    case("vector_similarity_weight -1", "numeric", Q(vector_similarity_weight=-1)),
+    case("vector_similarity_weight 2", "numeric", Q(vector_similarity_weight=2)),
+    case("rerank_candidates_count numeric string", "numeric", Q(rerank_candidates_count="30")),
+    case("rerank_candidates_count float 30.9", "numeric", Q(rerank_candidates_count=30.9)),
+    case("rerank_candidates_count true", "numeric", Q(rerank_candidates_count=True)),
+    case("rerank_candidates_count false", "numeric", Q(rerank_candidates_count=False)),
+    case("rerank_candidates_count -1", "numeric", Q(rerank_candidates_count=-1)),
     case("include_knowledge_compilation not a boolean", "validation", Q(include_knowledge_compilation="no")),
     case("include_knowledge_compilation false", "validation", Q(include_knowledge_compilation=False)),
     case("highlight not a boolean", "validation", Q(highlight="yes")),
@@ -1135,6 +1327,63 @@ CASES = [
     case("before-try document list read fails", "exception", Q(document_ids=[D1]),
          inject={"KnowledgebaseService.list_documents_by_ids": "runtime"}),
     case("before-try accessible fails", "exception", Q(), inject={"KnowledgebaseService.get_by_id": "runtime"}),
+    # --- model resolution through the vendored resolvers (tenant_model_service.py); rows in the world database
+    # embedding by tenant_embd_id: get_model_config_by_id (:611-675), legacy tenant_llm fallback (:45-81)
+    case("embedding id unknown (legacy lookup not found)", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": "77" * 16}}),
+    case("embedding id containing 401 unknown", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": "4010" * 8}}),
+    case("embedding legacy tenant_llm id", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": str(LEGACY_EMBD)}}),
+    case("embedding legacy tenant_llm id of another tenant", "model_resolution", Q(),
+         kb={KB1: {"tenant_embd_id": str(LEGACY_FOREIGN)}}),
+    case("embedding legacy tenant_llm id of type chat", "model_resolution", Q(),
+         kb={KB1: {"tenant_embd_id": str(LEGACY_CHAT)}}),
+    case("embedding model disabled", "model_resolution", Q(), world={"tenant_model": {EMBD_TM_ID: {"status": "inactive"}}}),
+    case("embedding model unsupported", "model_resolution", Q(),
+         world={"tenant_model": {EMBD_TM_ID: {"status": "unsupported"}}}),
+    case("embedding model not of type embedding", "model_resolution", Q(),
+         world={"tenant_model": {EMBD_TM_ID: {"model_type": 1}}}),
+    case("embedding model provider missing", "model_resolution", Q(), world={"tenant_model_provider": {PA_HF: None}}),
+    case("embedding model on a provider of a tenant not joined", "model_resolution", Q(),
+         kb={KB1: {"tenant_embd_id": EMBD_TM_ID_C}}),
+    case("embedding model on a provider of a joined tenant", "model_resolution", Q(),
+         kb={KB1: {"tenant_embd_id": EMBD_TM_ID_B}}),
+    case("embedding model instance missing", "model_resolution", Q(), world={"tenant_model_instance": {IA_HF: None}}),
+    # embedding by embd_id (no tenant_embd_id): get_model_config_from_provider_instance (:525-608)
+    case("embedding by name", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": ""}}),
+    case("embedding by name, provider missing", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": ""}},
+         world={"tenant_model_provider": {PA_HF: None}}),
+    case("embedding by name, instance unknown", "model_resolution", Q(),
+         kb={KB1: {"tenant_embd_id": "", "embd_id": "jina-embeddings-v4@other@HuggingFace"}}),
+    case("embedding by name, default instance renamed, one active instance", "model_resolution", Q(),
+         kb={KB1: {"tenant_embd_id": ""}}, world={"tenant_model_instance": {IA_HF: {"instance_name": "primary"}}}),
+    case("embedding by name, default instance renamed and inactive", "model_resolution", Q(),
+         kb={KB1: {"tenant_embd_id": ""}},
+         world={"tenant_model_instance": {IA_HF: {"instance_name": "primary", "status": "inactive"}}}),
+    case("embedding by name, model disabled", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": ""}},
+         world={"tenant_model": {EMBD_TM_ID: {"status": "inactive"}}}),
+    case("embedding by name, model unsupported", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": ""}},
+         world={"tenant_model": {EMBD_TM_ID: {"status": "unsupported"}}}),
+    case("embedding by name, model not of type embedding", "model_resolution", Q(), kb={KB1: {"tenant_embd_id": ""}},
+         world={"tenant_model": {EMBD_TM_ID: {"model_type": 1}}}),
+    # rerank: resolve_model_config tries id, provider instance, legacy name; only the last error surfaces
+    case("rerank by tenant model id", "model_resolution", Q(rerank_id=RERANK_TM_ID)),
+    case("rerank model disabled", "model_resolution", Q(rerank_id=RERANK_REF),
+         world={"tenant_model": {RERANK_TM_ID: {"status": "inactive"}}}),
+    case("rerank ref unknown", "model_resolution", Q(rerank_id="no-such-reranker@default@Jina")),
+    case("rerank id of an embedding model", "model_resolution", Q(rerank_id=EMBD_TM_ID)),
+    # the tenant's default chat model: before the try (meta_data_filter auto) and inside it (keyword)
+    case("meta_data_filter auto, default chat model disabled", "model_resolution", Q(meta_data_filter={"method": "auto"}),
+         world={"tenant_model": {CHAT_TM_ID: {"status": "inactive"}}}),
+    case("meta_data_filter auto, no default chat model", "model_resolution", Q(meta_data_filter={"method": "auto"}),
+         world={"tenant": {TA: {"llm_id": "", "tenant_llm_id": None}}}),
+    case("meta_data_filter auto, chat_id unknown", "model_resolution",
+         Q(meta_data_filter={"method": "auto"}, chat_id="no-such-chat")),
+    case("meta_data_filter auto, chat_id a tenant model id", "model_resolution",
+         Q(meta_data_filter={"method": "auto"}, chat_id=CHAT_TM_ID)),
+    case("keyword, default chat model disabled", "model_resolution", Q(keyword=True),
+         world={"tenant_model": {CHAT_TM_ID: {"status": "inactive"}}}),
+    # vision: a resolution failure is swallowed (search.py:446-453): text-only answer
+    case("vision model disabled (text-only fallback)", "model_resolution", Q(dataset_ids=[KBV]), vision=True,
+         world={"tenant_model": {VISION_TM_ID: {"status": "inactive"}}}),
     # --- success branches
     case("T1 text, one dataset", "success", Q()),
     case("T2 text, two datasets in two tenants (team)", "success", Q(dataset_ids=[KB1, KB2])),
@@ -1157,6 +1406,13 @@ CASES = [
     case("V2 vision + rerank", "success", Q(dataset_ids=[KBV], rerank_id=RERANK_REF), vision=True),
     case("V1 vision page 2", "success", Q(dataset_ids=[KBV], page=2, page_size=2), vision=True),
     case("two vision datasets with different vision settings (F-Q-4)", "success", Q(dataset_ids=[KBV, KBV2]), vision=True),
+    case("V1 vision with document_ids", "success", Q(dataset_ids=[KBV], document_ids=[DV]), vision=True),
+    case("V1 vision, per-KB vision collection only", "success", Q(dataset_ids=[KBV]), vision=True, vision_collections=["pk"]),
+    case("V1 vision, legacy vision collection only", "success", Q(dataset_ids=[KBV]), vision=True,
+         vision_collections=["lg"]),
+    case("V3 vision_search_stages 3", "success", Q(dataset_ids=[KBV]), vision=True, stages=3),
+    case("V4 vision points with image_width/height (grounding gate, F-Q-8)", "success", Q(dataset_ids=[KBV]), vision=True,
+         image_size=True),
 ]
 
 
@@ -1190,6 +1446,7 @@ async def run_case(c):
     CFG["_case"] = c["name"]
     GET_BY_ID_CALLS[0] = 0
     QUERY_COUNT.clear()
+    seed_world()
     STORE = build_store()
     conn = ci.qdrant_connection("http://127.0.0.1:%d" % PORT)
     settings.docStoreConn = conn
@@ -1247,20 +1504,33 @@ def main():
     handlers = asyncio.run(error_handlers())
     with open(os.path.join(SIDECAR, "manifest.json"), encoding="utf-8") as stream:
         manifest = json.load(stream)
+    base = world_rows()
     world = {
         "user": "TA (the requesting user is its own tenant)",
-        "tenant_status": TENANT_STATUS,
-        "memberships_of_TA": MEMBERSHIPS,
+        "tenants": {t: {k: r[k] for k in ("status", "llm_id", "tenant_llm_id", "embd_id", "tenant_embd_id")}
+                    for t, r in base["tenant"].items()},
+        "user_tenant": sorted(({k: r[k] for k in ("user_id", "tenant_id", "role", "status")}
+                               for r in base["user_tenant"].values()), key=lambda r: (r["user_id"], r["tenant_id"])),
+        "tenant_model_provider": base["tenant_model_provider"],
+        "tenant_model_instance": base["tenant_model_instance"],
+        "tenant_model": base["tenant_model"],
+        "tenant_llm": {str(k): v for k, v in base["tenant_llm"].items()},
         "datasets": {kb: {"tenant_id": t, "permission": p, "status": s, "embd_id": e, "tenant_embd_id": tm, "kind": k}
                      for kb, (t, p, s, e, tm, k) in KB_TABLE.items()},
         "documents": DOCS,
         "documents_without_row": [DX],
-        "composite_model_names": COMPOSITE_NAMES,
         "search_apps": {SEARCH_ID: {"tenant_id": TA, "kb_ids": [KB1]}, SEARCH_OTHER: {"tenant_id": TB, "kb_ids": [KB2]}},
-        "vision_parser_config": "testdata/q1_retrieval_fixtures/tcm_kb_parser_config.json; KBV2 differs in vision_retrieval_id",
-        "joined_tenants_rule": ("TenantService.get_joined_tenants_by_user_id is a fixture applying the join predicate of "
-                                "user_service.py:234-241 to memberships_of_TA and tenant_status; the invite-role and "
-                                "disabled-tenant denials pin that emulation, not the fork's SQL"),
+        "vision_parser_config": ("testdata/q1_retrieval_fixtures/tcm_kb_parser_config.json; KBV2 differs in "
+                                 "vision_retrieval_id"),
+        "world_database": ("tenant, user_tenant, tenant_model_provider, tenant_model_instance, tenant_model, tenant_llm "
+                           "and llm are tables of an in-memory SQLite bound to the vendored peewee models; the vendored "
+                           "reads (TenantService.get_joined_tenants_by_user_id, the tenant_model_service resolvers' "
+                           "service reads) run their own queries on it. A case's fixture.world patches rows "
+                           "(null deletes), fixture.kb patches dataset columns. SQLite compares strings "
+                           "case-sensitively (MySQL's default collation does not); every lookup here matches exactly"),
+        "row_order": ("KnowledgebaseService.get_by_ids answers one row per id in primary-key order: `WHERE id IN (...)` "
+                      "has no ORDER BY; the lab MySQL 8.4.5 answers it by a range scan on PRIMARY (EXPLAIN), so "
+                      "datasets are listed in id order and duplicates collapse; production's order is not observed"),
     }
     out = {
         "generator": "harness/gen_retrieval_goldens.py",
@@ -1270,7 +1540,8 @@ def main():
         "id_map": {name: raw for raw, name in sorted(ID_NAMES.items(), key=lambda kv: kv[1])},
         "normalized": [],
         "determinism": ("nothing volatile was found to normalize: two runs and a reverse-order run give byte-identical "
-                        "output; under hash seeds 1-14 only the cases marked exact=false differ"),
+                        "output; under hash seeds 1-14 only the cases marked exact=false differ (seeds 4 and 8 move "
+                        "all four); test_retrieval_goldens.py checks reverse order and seeds 4 and 8 on every run"),
         "error_handlers": handlers,
         "world": named(world),
         "cases": [named(results[n]) for n in names],

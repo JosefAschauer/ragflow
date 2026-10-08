@@ -40,3 +40,12 @@ F-Q-4, F-Q-8, F-Q-9, F-Q-10 and F-Q-11 are entered in `../fork_defects_for_produ
 
 ## Verdict sought
 Slices Q1-a2 and Q1-b may start on this text; Q1-d (Go shell) depends on the table above and the goldens.
+
+## Corrections from the Q1-a2 review (2026-10-08)
+- Error mapping: `index_not_found_exception` is caught by the route's own `"not_found"` branch first and answers
+  code 102 (`chunk_api.py:599`); the goldens are authoritative over the v2.1 mapping text.
+- Order: `kb_ids` keep the request's order; everything built from the dataset rows (e.g. the "Datasets use different
+  embedding models: [...]" message, tenant ids) follows the rows' order, which the goldens pin as primary-key order
+  (lab MySQL 8.4.5 EXPLAIN: range scan on PRIMARY; production's order not observed).
+- Refused fields: the goldens record the fork's answer; Q1-d asserts them through an explicit deviation table (lab
+  refusal at the fork's position), not pair-equality.

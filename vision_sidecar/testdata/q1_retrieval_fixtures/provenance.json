@@ -1,0 +1,23 @@
+{
+ "about": "Production data in the Q1 retrieval goldens' fixtures. Read-only reads of production, no secrets, no document content. Everything else in harness/gen_retrieval_goldens.py is synthetic.",
+ "copy_of": "docs/develop/audits/go_query_seam_20261008/q1a/fixtures/ (read by q1a/inventory_probe.py); test_retrieval_goldens.py asserts both copies equal these hashes",
+ "first_committed": "c0cc77342 (2026-10-08, q1a/fixtures/); this copy since fde1b9267",
+ "measured_by": "docs/develop/audits/go_query_seam_20261008/wire_probe.py, section M2 of measurements.md (b0cf7adb1, 2026-10-08)",
+ "files": {
+  "tcm_kb_parser_config.json": {
+   "sha256": "2905523a57405d7af5518de4814cc318362fdb08dbe127fff022cef69caa6270",
+   "source": "parser_config of the production TCM vision KB 476a19c4... (a read-only production read for wire_probe.py, measurements.md M2)",
+   "contains": "the KB's settings: vision retrieval/sparse/fusion settings, chunking, RAPTOR prompt, production tenant-model ids (llm_id, artifact_enrichment_vlm_model); no credentials, no document content"
+  },
+  "text_collection_info.json": {
+   "sha256": "ca216e62ab262978ad253a049310d31b12b4df513c934751799936061871cb62",
+   "source": "GET /collections/ragflow_<tenant> on production Qdrant (read-only)",
+   "contains": "collection schema (vectors, sparse vectors, payload indexes, HNSW/optimizer config) and statistics (points_count 572929); no points"
+  },
+  "vision_collection_info.json": {
+   "sha256": "490d4902c05a3ed47e7e0aace705d3cfcbda19a701659fd4effbfbd7fdc9addd",
+   "source": "GET /collections/<the TCM KB's vision collection> on production Qdrant (read-only)",
+   "contains": "collection schema and statistics (points_count 25332); no points"
+  }
+ }
+}

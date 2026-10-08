@@ -322,3 +322,12 @@ conversation and are not repeated here.
 - **Evidence:** Gate Q1 goldens (`vision_sidecar/testdata/q1_retrieval_goldens.json`, cases marked `exact: false`), runs
   under `PYTHONHASHSEED` 1–14.
 - **Fix in the fork:** order highlight terms deterministically (e.g. by length, then text) and merge overlapping spans.
+
+## F-Q-13 — Any error text containing "401" becomes an HTTP 401 Unauthorized (2026-10-08)
+
+- **Where:** `api/utils/api_utils.py` `server_error_response`: an exception whose `repr` contains `"401"` or
+  `"unauthorized"` is answered as HTTP 401 `{code: 401, message: "Unauthorized"}`.
+- **Effect:** a "model not found" error for a model id that happens to contain the digits `401` (hex ids do, about 0.7%
+  of 32-character ids) is reported to the client as an authentication failure, and the real cause is lost.
+- **Evidence:** Gate Q1 goldens (`vision_sidecar/testdata/q1_retrieval_goldens.json`, model-resolution cases).
+- **Fix in the fork:** map 401 only from an explicit status/code attribute, never from message text.

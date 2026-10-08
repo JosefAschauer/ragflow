@@ -68,9 +68,13 @@ P2, S21 — first request and continuation (the `id` list holds 303 values, shor
 ## The rule (what the read gateway admits)
 
 1. A continuation is the chain's first scroll request with exactly one key added: `offset`. Same collection, same
-   `filter` (byte-equal after canonical JSON), `limit: 256`, `with_payload: true`, same `with_vector` (`false` on every
-   read-path scroll). This follows from the code: `_iter_scroll_points` (`qdrant_conn.py:758-785`) builds the filter
-   once outside its loop and adds only `offset`.
+   `filter` (byte-equal after canonical JSON), `limit: 256`, `with_payload: true`, same `with_vector` as the first
+   request. This follows from the code: `_iter_scroll_points` (`qdrant_conn.py:758-785`) builds the filter and the
+   vector spec once outside its loop and adds only `offset`. `with_vector` follows the caller's select fields
+   (`need_vectors = requested_vector_field is not None`, `qdrant_conn.py:1367-1368`): `false` when no vector field
+   is selected, otherwise the collection kind's vector-name list (`:761-769`). `false` is what the measured sites
+   (S16, S21 above) sent, an observation, not a rule: the gateway compares against the chain's first request and
+   must not hard-code `false`.
 2. `offset` equals the `next_page_offset` the gateway itself returned on the previous page of that chain, and the
    chain belongs to the same request/token. Any other `offset` (forged, replayed from another chain, or sent without a
    preceding page) is refused.
