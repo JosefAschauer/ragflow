@@ -550,7 +550,7 @@ func (s *AgentService) DeleteAgentSessions(ctx context.Context, userID, agentID 
 
 // ListAgentTags list agent tags
 func (s *AgentService) ListAgentTags(ctx context.Context, userID, canvasCategory string) ([]AgentTagCount, common.ErrorCode, error) {
-	tenantIDs, err := s.userTenantDAO.GetTenantIDsByUserID(ctx, dao.DB, userID)
+	tenantIDs, err := s.userTenantDAO.GetJoinedTenantIDsByUserID(ctx, dao.DB, userID)
 	if err != nil {
 		return nil, common.CodeServerError, err
 	}

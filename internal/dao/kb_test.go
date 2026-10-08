@@ -246,6 +246,44 @@ func TestUserTenantDAO_IsJoinedTenant(t *testing.T) {
 	}
 }
 
+func TestUserTenantDAO_GetJoinedTenantIDsByUserID(t *testing.T) {
+	db := setupKBTestDB(t)
+	createTenant(t, db, "on", string(entity.StatusValid))
+	createTenant(t, db, "off", string(entity.StatusInvalid))
+	createTenant(t, db, "pending", string(entity.StatusValid))
+	createUserTenant(t, db, "user", "on", string(entity.StatusValid))
+	createUserTenant(t, db, "user", "off", string(entity.StatusValid))
+	createUserTenantWithRole(t, db, "user", "pending", "invite", string(entity.StatusValid))
+	createUserTenantWithRole(t, db, "user", "user", "owner", string(entity.StatusValid))
+
+	got, err := NewUserTenantDAO().GetJoinedTenantIDsByUserID(t.Context(), db, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "on" {
+		t.Fatalf("GetJoinedTenantIDsByUserID = %v, want [on]", got)
+	}
+}
+
+// A database fault is an error, not a denial (the lookups and the update lock report it).
+func TestKnowledgebaseDAO_LookupsReportDatabaseErrors(t *testing.T) {
+	db := setupKBTestDB(t)
+	dao := NewKnowledgebaseDAO()
+	createKBAccessFixture(t, db, "team", string(entity.TenantPermissionTeam), string(entity.StatusValid))
+	if err := db.Migrator().DropTable(&entity.Tenant{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dao.GetKBByIDAndUserID(t.Context(), db, "team", "member"); err == nil {
+		t.Fatal("GetKBByIDAndUserID hid a database error as a denial")
+	}
+	if _, err := dao.GetKBByNameAndUserID(t.Context(), db, "team", "member"); err == nil {
+		t.Fatal("GetKBByNameAndUserID hid a database error as a denial")
+	}
+	if dao.Accessible(t.Context(), db, "team", "member") {
+		t.Fatal("Accessible must fail closed on a database error")
+	}
+}
+
 func TestKnowledgebaseDAO_DecreaseDocumentNum(t *testing.T) {
 	db := setupKBTestDB(t)
 	pushDB(t, db)

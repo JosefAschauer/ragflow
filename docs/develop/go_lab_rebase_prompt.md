@@ -1103,8 +1103,11 @@ tenant's private (`me`) datasets to its members.
   the dataset update lock (`DatasetService.lockAccessibleDatasetForUpdate`, `internal/service/dataset/update.go`),
   connector access (`ConnectorService.canAccessConnector`) and chat-channel access (`ChatChannelService.accessible`) —
   the fork's `connector_service.py:139-160` and `chat_channel_service.py:69-90` use `get_joined_tenants_by_user_id`
-  too. Helpers where the fork itself filters on neither status nor role (memory, canvas, search/dialog/session
-  listings) keep their status-only rule; they are not looser than the fork (`review_access_fix.md`).
+  too — plus `GetJoinedTenantIDsByUserID` for the listings that show joined tenants' resources (agent list, filters
+  and tags; connector sync-log list) and the model reach checks (`tenantCanReachProviderTenant`,
+  `resolveModelListTenant`), where the fork uses the joined rule as well. Helpers where the fork itself filters on
+  neither status nor role (memory, canvas `accessible`, search/dialog/session listings) keep their status-only rule;
+  they are not looser than the fork (`review_access_fix.md`, `review_access_followup.md`).
 - The lookups return database errors as errors, not as a denial.
 - On a rebase: keep the role and tenant-status conditions and the two lookups' use of `Accessible`; an upstream
   change to either helper must keep the fork's rule. Test fixtures model accepted members as role `normal` with a

@@ -306,6 +306,7 @@ func setupModelProviderServiceTestDB(t *testing.T) *gorm.DB {
 	}
 	if err := db.AutoMigrate(
 		&entity.UserTenant{},
+		&entity.Tenant{},
 		&entity.TenantModelProvider{},
 		&entity.TenantModelInstance{},
 		&entity.TenantModel{},
@@ -313,6 +314,44 @@ func setupModelProviderServiceTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("failed to migrate model service tables: %v", err)
 	}
 	return db
+}
+
+// Reaching another tenant's models needs the fork's joined rule (L29): an invitation not
+// yet accepted, or a disabled tenant, does not reach them; the owner always does.
+func TestTenantCanReachProviderTenantFollowsJoinRule(t *testing.T) {
+	db := setupModelProviderServiceTestDB(t)
+	useModelProviderServiceTestDB(t, db)
+	on, off := "1", "0"
+	rows := []interface{}{
+		&entity.Tenant{ID: "tenant-1", Status: &on},
+		&entity.Tenant{ID: "tenant-off", Status: &off},
+		&entity.UserTenant{ID: "m", UserID: "member", TenantID: "tenant-1", Role: "normal", InvitedBy: "tenant-1", Status: &on},
+		&entity.UserTenant{ID: "i", UserID: "invited", TenantID: "tenant-1", Role: "invite", InvitedBy: "tenant-1", Status: &on},
+		&entity.UserTenant{ID: "d", UserID: "member", TenantID: "tenant-off", Role: "normal", InvitedBy: "tenant-off", Status: &on},
+	}
+	for _, row := range rows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := &ModelProviderService{}
+	for _, tc := range []struct {
+		user, tenant string
+		want         bool
+	}{
+		{"tenant-1", "tenant-1", true},
+		{"member", "tenant-1", true},
+		{"invited", "tenant-1", false},
+		{"member", "tenant-off", false},
+	} {
+		got, err := m.tenantCanReachProviderTenant(t.Context(), tc.user, tc.tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Fatalf("tenantCanReachProviderTenant(%q, %q) = %v, want %v", tc.user, tc.tenant, got, tc.want)
+		}
+	}
 }
 
 func useModelProviderServiceTestDB(t *testing.T, db *gorm.DB) {
@@ -326,7 +365,9 @@ func seedModelProviderServiceScope(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	activeStatus := "1"
 	rows := []interface{}{
-		&entity.UserTenant{ID: "user-tenant-1", UserID: "user-1", TenantID: "tenant-1", Role: "owner", InvitedBy: "user-1", Status: &activeStatus},
+		&entity.Tenant{ID: "tenant-1", Status: &activeStatus},
+		// The owner's tenant id is the owner's user id (user.go, admin/service.go).
+		&entity.UserTenant{ID: "user-tenant-1", UserID: "tenant-1", TenantID: "tenant-1", Role: "owner", InvitedBy: "tenant-1", Status: &activeStatus},
 		&entity.TenantModelProvider{ID: "provider-1", TenantID: "tenant-1", ProviderName: "OpenAI"},
 		&entity.TenantModelInstance{ID: "instance-1", ProviderID: "provider-1", InstanceName: "default", APIKey: "sk-test", Status: "active", Extra: "{}"},
 		&entity.TenantModel{ID: "model-1", ProviderID: "provider-1", InstanceID: "instance-1", ModelName: "gpt-test", ModelType: int(entity.ModelTypeChat), Status: "active"},
@@ -343,7 +384,7 @@ func TestBedrockAPIKeyInstancePersistsDiscoveredModelsWithoutRuntimeVerification
 	useModelProviderServiceTestDB(t, db)
 	activeStatus := "1"
 	for _, row := range []interface{}{
-		&entity.UserTenant{ID: "user-tenant-bedrock", UserID: "user-1", TenantID: "tenant-bedrock", Role: "owner", InvitedBy: "user-1", Status: &activeStatus},
+		&entity.UserTenant{ID: "user-tenant-bedrock", UserID: "tenant-1", TenantID: "tenant-bedrock", Role: "owner", InvitedBy: "tenant-1", Status: &activeStatus},
 		&entity.TenantModelProvider{ID: "provider-bedrock", TenantID: "tenant-bedrock", ProviderName: "Bedrock"},
 	} {
 		if err := db.Create(row).Error; err != nil {
@@ -371,7 +412,7 @@ func TestBedrockAPIKeyInstancePersistsDiscoveredModelsWithoutRuntimeVerification
 		apiKey,
 		"",
 		"default",
-		"user-1",
+		"tenant-1",
 		[]CreateInstanceModelInfo{{
 			ModelName:  "amazon.nova-lite-v1:0",
 			ModelTypes: []string{"chat", "vision"},
@@ -397,7 +438,7 @@ func TestBedrockAPIKeyInstancePersistsDiscoveredModelsWithoutRuntimeVerification
 	}
 	code, err = NewModelProviderService().AlterProviderInstance(
 		t.Context(),
-		"user-1",
+		"tenant-1",
 		"Bedrock",
 		"api-key-instance",
 		"api-key-instance",
@@ -427,7 +468,7 @@ func TestBedrockAPIKeyInstancePersistsDiscoveredModelsWithoutRuntimeVerification
 		apiKey,
 		"",
 		"default",
-		"user-1",
+		"tenant-1",
 		nil,
 	)
 	if code != common.CodeBadRequest || err == nil {
@@ -441,7 +482,7 @@ func TestBedrockAPIKeyInstancePersistsDiscoveredModelsWithoutRuntimeVerification
 		apiKey,
 		"",
 		"default",
-		"user-1",
+		"tenant-1",
 		[]CreateInstanceModelInfo{{}},
 	)
 	if code != common.CodeBadRequest || err == nil {
@@ -471,7 +512,7 @@ func TestCreateProviderInstanceRollsBackInstanceWhenModelCreationFails(t *testin
 		"sk-rollback",
 		"",
 		"default",
-		"user-1",
+		"tenant-1",
 		[]CreateInstanceModelInfo{duplicated, duplicated},
 	)
 	if code != common.CodeServerError || err == nil {
@@ -501,7 +542,7 @@ func TestModelProviderServiceAlterModelStatusByID(t *testing.T) {
 	seedModelProviderServiceScope(t, db)
 
 	ctx := t.Context()
-	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "default", "", "user-1", "model-1", map[string]interface{}{"status": "inactive"})
+	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "default", "", "tenant-1", "model-1", map[string]interface{}{"status": "inactive"})
 	if err != nil {
 		t.Fatalf("AlterModel() error = %v", err)
 	}
@@ -524,7 +565,7 @@ func TestModelSolverResolveModelConfigByID(t *testing.T) {
 	seedModelProviderServiceScope(t, db)
 
 	ctx := t.Context()
-	target, err := NewModelSolver().ResolveModelConfig(ctx, "user-1", entity.ModelTypeChat, "model-1")
+	target, err := NewModelSolver().ResolveModelConfig(ctx, "tenant-1", entity.ModelTypeChat, "model-1")
 	if err != nil {
 		t.Fatalf("ResolveModelConfig() error = %v", err)
 	}
@@ -583,7 +624,7 @@ func TestModelProviderServiceDecodesCompatibleInstanceExtra(t *testing.T) {
 		{
 			name: "model ID",
 			resolve: func() (*ModelTarget, error) {
-				return solver.ResolveModelConfig(t.Context(), "user-1", entity.ModelTypeChat, "model-1")
+				return solver.ResolveModelConfig(t.Context(), "tenant-1", entity.ModelTypeChat, "model-1")
 			},
 		},
 		{
@@ -649,7 +690,7 @@ func TestMaxTokensFromModelInfo(t *testing.T) {
 
 func TestModelProviderServiceAlterModelRejectsInvalidStatus(t *testing.T) {
 	ctx := t.Context()
-	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "default", "", "user-1", "model-1", map[string]interface{}{"status": "disabled"})
+	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "default", "", "tenant-1", "model-1", map[string]interface{}{"status": "disabled"})
 	if err == nil {
 		t.Fatalf("AlterModel() error = nil, want invalid status error")
 	}
@@ -663,7 +704,7 @@ func TestModelProviderServiceAlterModelRejectsInvalidStatus(t *testing.T) {
 
 func TestModelProviderServiceAlterModelRejectsMissingModelSelector(t *testing.T) {
 	ctx := t.Context()
-	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "default", "", "user-1", "", map[string]interface{}{"status": "active"})
+	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "default", "", "tenant-1", "", map[string]interface{}{"status": "active"})
 	if err == nil {
 		t.Fatalf("AlterModel() error = nil, want missing model selector error")
 	}
@@ -684,7 +725,7 @@ func TestModelProviderServiceAlterModelRejectsWrongScopedModelID(t *testing.T) {
 	}
 
 	ctx := t.Context()
-	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "other", "", "user-1", "model-1", map[string]interface{}{"status": "inactive"})
+	code, err := NewModelProviderService().AlterModel(ctx, "OpenAI", "other", "", "tenant-1", "model-1", map[string]interface{}{"status": "inactive"})
 	if err == nil {
 		t.Fatalf("AlterModel() error = nil, want not found error")
 	}
@@ -1171,7 +1212,7 @@ func TestDropProviderInstancesRollsBackWhenInstanceDeleteFails(t *testing.T) {
 		_ = db.Callback().Delete().Remove("test:fail_tenant_model_instance_delete")
 	})
 
-	code, err := NewModelProviderService().DropProviderInstances(t.Context(), "provider-1", "user-1", []string{"instance-1"})
+	code, err := NewModelProviderService().DropProviderInstances(t.Context(), "provider-1", "tenant-1", []string{"instance-1"})
 	if err == nil {
 		t.Fatalf("DropProviderInstances() error = nil, want forced instance delete failure")
 	}

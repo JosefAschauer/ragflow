@@ -1317,7 +1317,7 @@ func (s *ConnectorService) ListLogs(ctx context.Context, userID, datasetID strin
 		return nil, 0, common.CodeDataError, fmt.Errorf("user_id is required")
 	}
 
-	tenantIDs, err := s.userTenantDAO.GetTenantIDsByUserID(ctx, dao.DB, userID)
+	tenantIDs, err := s.userTenantDAO.GetJoinedTenantIDsByUserID(ctx, dao.DB, userID)
 	if err != nil {
 		return nil, 0, common.CodeServerError, err
 	}

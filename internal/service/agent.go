@@ -504,7 +504,7 @@ type AgentFiltersResponse struct {
 // agents page filter bar. Mirrors the ?type=filter branch of Python
 // agent_api.list_agents.
 func (s *AgentService) ListAgentFilters(ctx context.Context, userID string) (*AgentFiltersResponse, common.ErrorCode, error) {
-	tenantIDs, err := s.userTenantDAO.GetTenantIDsByUserID(ctx, dao.DB, userID)
+	tenantIDs, err := s.userTenantDAO.GetJoinedTenantIDsByUserID(ctx, dao.DB, userID)
 	if err != nil {
 		return nil, common.CodeServerError, fmt.Errorf("failed to get tenant IDs: %w", err)
 	}
@@ -615,7 +615,7 @@ func toAgentItem(c *dao.UserCanvasListItem) *AgentItem {
 // then delegates to the DAO.
 func (s *AgentService) ListAgents(ctx context.Context, userID string, keywords string, page, pageSize int, terms []dao.OrderTerm, ownerIDs []string, canvasCategory, canvasType string, tags []string) (*ListAgentsResponse, common.ErrorCode, error) {
 	// Build the set of tenant IDs the user is authorized to query.
-	tenantIDs, err := s.userTenantDAO.GetTenantIDsByUserID(ctx, dao.DB, userID)
+	tenantIDs, err := s.userTenantDAO.GetJoinedTenantIDsByUserID(ctx, dao.DB, userID)
 	if err != nil {
 		return nil, common.CodeServerError, fmt.Errorf("failed to get tenant IDs: %w", err)
 	}

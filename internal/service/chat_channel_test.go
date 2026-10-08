@@ -165,8 +165,8 @@ func TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers(t *testing.T) {
 			Channel: "wecom", Config: entity.JSONMap{"token": "abc"}, Status: 1})
 		createServiceTestMembershipWith(t, db, tc.user, tc.tenant, tc.role, tc.tenantStatus)
 		_, code, err := NewChatChannelService().GetChatChannel(t.Context(), tc.user, "cc-"+tc.user)
-		if err == nil || code == common.CodeSuccess {
-			t.Fatalf("%s: expected denial, got code %v err %v", tc.user, code, err)
+		if code != common.CodeAuthenticationError {
+			t.Fatalf("%s: expected an authentication denial, got code %v err %v", tc.user, code, err)
 		}
 	}
 }

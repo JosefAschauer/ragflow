@@ -1836,16 +1836,14 @@ func (m *ModelProviderService) resolveModelListTenant(ctx context.Context, userI
 		}
 		ownerTenantID = tenants[0].TenantID
 	} else {
-		relations, err := m.userTenantDAO.GetByUserID(ctx, dao.DB, userID)
-		if err != nil {
-			return nil, common.CodeServerError, err
-		}
-		allowed := false
-		for _, rel := range relations {
-			if rel.TenantID == ownerTenantID {
-				allowed = true
-				break
+		// Own tenant, or a joined one under the fork's rule (models_api.py:91; L29).
+		allowed := ownerTenantID == userID
+		if !allowed {
+			joined, err := m.userTenantDAO.IsJoinedTenant(ctx, dao.DB, userID, ownerTenantID)
+			if err != nil {
+				return nil, common.CodeServerError, err
 			}
+			allowed = joined
 		}
 		if !allowed {
 			return nil, common.CodeAuthenticationError, fmt.Errorf("permission denied")
@@ -3551,16 +3549,9 @@ func (m *ModelProviderService) tenantCanReachProviderTenant(ctx context.Context,
 	if userID == ownerTenantID {
 		return true, nil
 	}
-	userTenants, err := NewUserTenantService().GetUserTenantRelationByUserIDWithContext(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-	for _, rel := range userTenants {
-		if rel != nil && rel.TenantID == ownerTenantID {
-			return true, nil
-		}
-	}
-	return false, nil
+	// The fork's joined rule (tenant_model_service.py:645,751): an invitation not yet
+	// accepted or a disabled tenant does not reach the tenant's models (L29).
+	return dao.NewUserTenantDAO().IsJoinedTenant(ctx, dao.DB, userID, ownerTenantID)
 }
 
 type AddCustomModelRequest struct {
