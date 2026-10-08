@@ -119,11 +119,12 @@ func spawn(ctx context.Context, cfg *Config, start []byte) (*process, error) {
 // its group, lets the stderr reader drain to EOF (bounded), then reaps.
 func (p *process) reap(stderrDone <-chan struct{}) {
 	if !waitExited(p.cmd.Process.Pid) {
-		// The leader cannot be left unreaped: reap it, and signal nothing more.
+		// The leader cannot be left unreaped here: reap it (os.Process signals
+		// a reaped child safely, so kill keeps working until then).
+		_ = p.cmd.Wait()
 		p.mu.Lock()
 		p.reaped = true
 		p.mu.Unlock()
-		_ = p.cmd.Wait()
 		p.dead.Store(true)
 		close(p.exited)
 		return
@@ -254,6 +255,7 @@ func (p *process) call(ctx context.Context, request []byte, maxRSS int64, rssInt
 	<-watched
 	switch {
 	case state.Load() == callKilled:
+		p.kill() // already killed by end(); dead is set before the lease returns
 		return nil, cause
 	case !answered:
 		p.kill()

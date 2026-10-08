@@ -75,6 +75,9 @@ type Config struct {
 	RSSInterval time.Duration
 	// StopGrace is how long Stop waits for a worker to end after EOF.
 	StopGrace time.Duration
+	// CheckAnswer, when set, validates a result frame's whole shape; a frame
+	// it rejects is a protocol error that ends the worker (QUERY.md).
+	CheckAnswer func(answer []byte) error
 	// RestartBackoff and MaxRestartBackoff space failed starts.
 	RestartBackoff    time.Duration
 	MaxRestartBackoff time.Duration
@@ -248,6 +251,11 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 			if json.Unmarshal(answer, &got) != nil || got.Type != "result" || got.RequestID != head.RequestID {
 				l.p.kill()
 				answer, err = nil, fmt.Errorf("%w: answer is not the request's result frame (%s)", ErrProtocol, l.p.code())
+			} else if p.cfg.CheckAnswer != nil {
+				if cerr := p.cfg.CheckAnswer(answer); cerr != nil {
+					l.p.kill()
+					answer, err = nil, fmt.Errorf("%w: malformed result frame: %v", ErrProtocol, cerr)
+				}
 			}
 		}
 		l.back <- struct{}{}

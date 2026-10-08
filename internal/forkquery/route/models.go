@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math/big"
-	"net/url"
 	"strings"
 
 	"ragflow/internal/entity"
@@ -142,8 +141,8 @@ func buildConfig(provider string, model *entity.TenantModel, modelType string, i
 	if !ok {
 		return ModelConfig{}, refused(RefuseModelConfig)
 	}
-	if parsed, err := url.Parse(apiBase); err != nil || parsed.Scheme != "http" || parsed.Hostname() == "" {
-		// The worker reaches only http endpoints of its allow list (QUERY.md).
+	if _, _, ok := modelEndpoint(apiBase); !ok {
+		// The worker reaches only http endpoints (QUERY.md), as it parses them.
 		return ModelConfig{}, refused(RefuseModelConfig)
 	}
 	maxTokens := int64(fallbackMax())

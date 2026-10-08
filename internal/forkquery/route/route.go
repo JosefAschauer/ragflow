@@ -731,17 +731,14 @@ func modelEndpoint(base string) (string, int, bool) {
 	}
 	port := 0
 	if portText != "" {
-		if len(portText) > 5 {
-			return "", 0, false
-		}
 		for _, c := range []byte(portText) {
 			if c < '0' || c > '9' {
 				return "", 0, false
 			}
-			port = port*10 + int(c-'0')
-		}
-		if port > 65535 {
-			return "", 0, false
+			// Leading zeros are allowed (int("000080") is 80); past 65535 is a ValueError.
+			if port = port*10 + int(c-'0'); port > 65535 {
+				return "", 0, false
+			}
 		}
 	}
 	if port == 0 {

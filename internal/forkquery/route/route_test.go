@@ -881,12 +881,17 @@ func TestMultipartCharset(t *testing.T) {
 }
 
 // Every model endpoint must be one the worker may reach (its start frame's
-// allow list): the host compared lowercased, the port or 80.
+// allow list) as the worker parses an api_base; the allow list compared as given.
 func TestModelEndpointAllowList(t *testing.T) {
 	visionHost := func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
 		row.Extra = `{"base_url": "http://Vision-Host:9000"}`
 		return row
 	}
+	visionHostSpaced := func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
+		row.Extra = `{"base_url": " http://vision-host\t:9000"}`
+		return row
+	}
+
 	stub := worker.Endpoint{Host: "model-stub.invalid", Port: 80}
 	for _, tc := range []struct {
 		name      string
@@ -902,12 +907,18 @@ func TestModelEndpointAllowList(t *testing.T) {
 		{"rerank endpoint", "V2 vision + rerank", []worker.Endpoint{stub}, false, false},
 		{"vision endpoint not allowed", "V1 vision", []worker.Endpoint{stub}, true, true},
 		{"vision endpoint allowed", "V1 vision", []worker.Endpoint{stub, {Host: "vision-host", Port: 9000}}, true, false},
+		// The stored base_url is parsed as the worker parses it (review_q1d2_fix finding 2).
+		{"vision endpoint with a leading space and a tab", "V1 vision", []worker.Endpoint{stub, {Host: "vision-host", Port: 9000}}, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := newT1(t, tc.golden)
 			v.shell.Endpoints = tc.endpoints
 			if tc.vision {
-				v.shell.Store = patchStore{Store: v.shell.Store, instanceByName: visionHost}
+				patch := visionHost
+				if strings.Contains(tc.name, "leading space") {
+					patch = visionHostSpaced
+				}
+				v.shell.Store = patchStore{Store: v.shell.Store, instanceByName: patch}
 			}
 			resp := v.serve(t)
 			if tc.refused {
@@ -992,6 +1003,9 @@ func TestModelEndpoint(t *testing.T) {
 		"http://h:":          "h:80",
 		"\x00http://h":       "h:80",
 		"http://h:65535?q#f": "h:65535",
+		"http://h:000080":    "h:80",
+		"http://h:0000000":   "h:80",
+		"http://h:0065536":   "",
 		"http://h:+80":       "",
 		"http://h: 80":       "",
 		"http://[::1]:5":     "",

@@ -73,7 +73,7 @@ func fakeWorker() int {
 		}
 		_ = json.Unmarshal(body, &req)
 		answer := map[string]any{"type": "result", "request_id": req.RequestID, "ok": true,
-			"ranks": map[string]any{"pid": os.Getpid(), "env": os.Environ(), "start": sf}}
+			"ranks": map[string]any{"pid": os.Getpid(), "env": os.Environ(), "start": sf, "question": req.Params.Question}}
 		switch req.Params.Question {
 		case "sleep":
 			time.Sleep(time.Hour)
@@ -236,7 +236,7 @@ func TestFailuresReplaceTheWorker(t *testing.T) {
 		{"bad frame", 10 * time.Second, ErrProtocol},
 		{"grow", 10 * time.Second, ErrMemory},
 		// QUERY.md: a fatal frame or any frame that is not this request's result.
-		{"fatal", 10 * time.Second, ErrProtocol},
+		{"fatal", 10 * time.Second, nil}, // ErrProtocol, or ErrCrashed when the exit closes stdout first
 		{"wrong id", 10 * time.Second, ErrProtocol},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
@@ -244,7 +244,12 @@ func TestFailuresReplaceTheWorker(t *testing.T) {
 			cfg.MaxRSSBytes = 128 << 20
 			pool := startPool(t, cfg)
 			first := mustCall(t, pool, "echo")
-			if _, err := call(t, pool, tc.question, tc.timeout); !errors.Is(err, tc.want) {
+			_, err := call(t, pool, tc.question, tc.timeout)
+			if tc.want == nil {
+				if !errors.Is(err, ErrProtocol) && !errors.Is(err, ErrCrashed) {
+					t.Fatalf("error %v, want ErrProtocol or ErrCrashed", err)
+				}
+			} else if !errors.Is(err, tc.want) {
 				t.Fatalf("error %v, want %v", err, tc.want)
 			}
 			if !gone(first.Ranks.PID) {
@@ -484,5 +489,25 @@ func TestNoGoroutineLeak(t *testing.T) {
 			t.Fatalf("goroutines %d > %d:\n%s", runtime.NumGoroutine(), baseline, buf[:runtime.Stack(buf, true)])
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A result frame the configured check rejects ends the worker (QUERY.md: a
+// protocol error replaces the worker).
+func TestCheckAnswerEndsTheWorker(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.CheckAnswer = func(answer []byte) error {
+		if strings.Contains(string(answer), `"pid"`) && strings.Contains(string(answer), "reject-me") {
+			return errors.New("bad shape")
+		}
+		return nil
+	}
+	pool := startPool(t, cfg)
+	first := mustCall(t, pool, "echo")
+	if _, err := call(t, pool, "reject-me", 10*time.Second); !errors.Is(err, ErrProtocol) {
+		t.Fatalf("error %v, want ErrProtocol", err)
+	}
+	if next := mustCall(t, pool, "echo"); next.Ranks.PID == first.Ranks.PID {
+		t.Errorf("worker with a malformed answer reused")
 	}
 }

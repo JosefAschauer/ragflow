@@ -41,6 +41,17 @@ func (w PoolWorker) Retrieve(ctx context.Context, frame *RetrieveFrame) (*Worker
 	if err != nil {
 		return nil, err
 	}
+	return decodeResult(answer)
+}
+
+// CheckResult validates a result frame's shape strictly (the worker pool's
+// CheckAnswer): a frame it rejects ends the worker.
+func CheckResult(answer []byte) error {
+	_, err := decodeResult(answer)
+	return err
+}
+
+func decodeResult(answer []byte) (*WorkerResult, error) {
 	decoder := json.NewDecoder(bytes.NewReader(answer))
 	decoder.DisallowUnknownFields()
 	var result WorkerResult
