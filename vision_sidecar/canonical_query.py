@@ -43,6 +43,9 @@ PARAM_FIELDS = ("question", "page", "size", "similarity_threshold", "vector_simi
                 "knn_top_k", "knn_num_candidates", "highlight", "rerank_candidates_count",
                 "include_knowledge_compilation")
 MODEL_DENIED = ("api_key", "api_key_payload")
+# The rerank model's own key (admitted by the audit hook in query mode only). The embedding/vision key
+# (canonical_index.MODEL_KEY_FILE) is never sent to the rerank endpoint, nor this one to the others.
+RERANK_KEY_FILE = "/run/secrets/rerank-model-api-key"
 # tenant_model_service lookups the admitted path never makes (the route's model resolution is Go's);
 # vision by name is answered from the request, the legacy vision id path is refused by name.
 DENIED_LOOKUPS = ("get_model_config_by_id", "get_model_config_from_provider_instance", "resolve_model_config",
@@ -213,6 +216,11 @@ def _sparse_config(cfg):
         raise BoundaryError("vision_sparse_refused")
 
 
+def _rerank_config(cfg):
+    """The rerank config without `needs_key` (Go's declaration that the reranker takes a key)."""
+    return {key: value for key, value in cfg.items() if key != "needs_key"}
+
+
 def read_request(frame, allow):
     """Validate a retrieve frame (structure only; the vision decision needs the fork, check_vision_models)."""
     fields(frame, REQUEST_FIELDS)
@@ -269,8 +277,11 @@ def read_request(frame, allow):
     if vision_endpoint is not None:
         endpoints.append(vision_endpoint)
     _sparse_config(models["sparse"])
-    if models["rerank"] is not None:
-        endpoints.append(_model_config(models["rerank"], "rerank", "rerank_model_config"))
+    rerank = models["rerank"]
+    if rerank is not None:
+        if not isinstance(rerank, dict) or type(rerank.get("needs_key")) is not bool:
+            raise BoundaryError("rerank_model_config")
+        endpoints.append(_model_config(_rerank_config(rerank), "rerank", "rerank_model_config"))
     if any(pair not in allow for pair in endpoints):
         raise BoundaryError("model_endpoint")
     params = frame["params"]
@@ -299,12 +310,28 @@ def read_request(frame, allow):
     return frame
 
 
+def read_model_keys():
+    """The model keys, read once at worker start (an unreadable mount is a start-up failure, never a
+    BoundaryError inside a fork swallow site such as search.py:445-454). No mount = empty key."""
+    return {"model": ci.model_key(), "rerank": ci._secret(RERANK_KEY_FILE, "rerank_model_key") or ""}
+
+
+def check_keys(request, keys):
+    """A reranker Go declares as keyed needs the rerank key: without it the fork's rerank would fail
+    (401) inside its swallow (search.py:2100-2115) and answer the unreranked order with code 0."""
+    rerank = request["models"]["rerank"]
+    if rerank is not None and rerank["needs_key"] and not keys["rerank"]:
+        raise BoundaryError("rerank_model_key")
+
+
 def check_vision_models(request, vision_rag):
     """The fork's vision decision (search.py:424-460, with the fork's own predicates) over the delegated
-    rows in request order: Go's models must agree with it. A mismatch is refused by name before any work;
-    inside the run the lookup would be swallowed at search.py:446 into a text-only answer."""
+    rows in KnowledgebaseService.get_by_ids order (primary key, as the adapter answers): Go's models must
+    agree with it. A mismatch is refused by name before any work; inside the run the lookup would be
+    swallowed at search.py:446 into a text-only answer."""
     models = request["models"]
-    configs = [kb["parser_config"] for kb in request["kbs"] if vision_rag.is_vision_enabled(kb["parser_config"])]
+    rows = sorted(request["kbs"], key=lambda kb: kb["id"])
+    configs = [kb["parser_config"] for kb in rows if vision_rag.is_vision_enabled(kb["parser_config"])]
     consistent = False
     if configs:
         vision_ids = {cfg.get("vision_retrieval_id") for cfg in configs if cfg.get("vision_retrieval_id")}
@@ -439,14 +466,16 @@ def _deny(code):
     return denied
 
 
-def install_adapters(modules, reads):
+def install_adapters(modules, reads, keys):
     """The retrieval core's crossings, served from the bound request or the gateway; never an algorithm."""
     kb_service = modules["knowledgebase_service"].KnowledgebaseService
 
     def kb_get_by_ids(pids, cols=None):
+        # `WHERE id IN (...)` without ORDER BY (common_service.py:322-333): one row per id in primary-key
+        # order, as production MySQL answers it (range scan on PRIMARY).
         rows = current().rows
         out = Rows()
-        for pid in dict.fromkeys(pids):
+        for pid in sorted(dict.fromkeys(pids)):
             if pid not in rows:
                 raise SideEffectDenied("kb_scope")
             out.append(rows[pid])
@@ -489,7 +518,7 @@ def install_adapters(modules, reads):
             raise SideEffectDenied("vision_model_ref")
         # model_instance reads api_key; no id, so no usage accounting.
         config = {key: value for key, value in vision.items() if key != "ref"}
-        return dict(config, api_key=ci.model_key(), model_type=ci.VISION_MODEL_TYPE)
+        return dict(config, api_key=keys["model"], model_type=ci.VISION_MODEL_TYPE)
 
     lookups.get_vision_model_config_by_name = vision_by_name
     for name in DENIED_LOOKUPS:
@@ -526,11 +555,12 @@ class Worker:
     def __init__(self, start):
         from canonical_bootstrap import load_query_modules
         self.allow = set(start["allow"])
+        self.keys = read_model_keys()
         self.modules = load_query_modules()
         transport = make_transport()
         conn = ci.qdrant_connection(start["gateway_url"], transport=transport)
         reads = GatewayReads(start["gateway_url"], transport)
-        install_adapters(self.modules, reads)
+        install_adapters(self.modules, reads, self.keys)
         configure(self.modules["settings"], self.modules["search"], conn, ObjectReader(reads), start["qdrant"])
         # The inert config has no Redis section: the synonym dealer runs without realtime synonyms, as
         # production does (no kevin_synonyms key), and every Redis-reading branch is refused in Go.
@@ -545,10 +575,11 @@ class Worker:
         kb_ids = [kb["id"] for kb in request["kbs"]]
         kb = binding.rows[kb_ids[0]]
         models = request["models"]
-        embd_mdl = bundle(kb.tenant_id, dict(models["embedding"], api_key=ci.model_key(), model_type="embedding"))
+        embd_mdl = bundle(kb.tenant_id, dict(models["embedding"], api_key=self.keys["model"], model_type="embedding"))
         rerank_mdl = None
         if models["rerank"] is not None:
-            rerank_mdl = bundle(kb.tenant_id, dict(models["rerank"], api_key=ci.model_key(), model_type="rerank"))
+            rerank_mdl = bundle(kb.tenant_id, dict(_rerank_config(models["rerank"]), api_key=self.keys["rerank"],
+                                                   model_type="rerank"))
         params = request["params"]
         doc_ids = params["doc_ids"]
         ranks = await settings.retriever.retrieval(
@@ -578,16 +609,28 @@ class Worker:
 
     def handle(self, frame, loop):
         """One retrieve frame -> one encoded result frame. A frame that is not a retrieve with a valid
-        request_id is a protocol error (BoundaryError to the caller: the worker exits)."""
+        request_id is a protocol error (BoundaryError to the caller: the worker exits); anything about the
+        request itself is answered in a result frame and the worker stays."""
         if frame.get("type") != "retrieve":
             raise BoundaryError("frame_type")
         identifier(frame.get("request_id"))
         base = {"type": "result", "request_id": frame["request_id"]}
         try:
             request = read_request(frame, self.allow)
+            check_keys(request, self.keys)
+        except BoundaryError as error:
+            return encode_frame(dict(base, ok=False, boundary=boundary_code(error)))
+        except Exception:
+            # A request the validation did not anticipate (an api_base port out of range, ...).
+            return encode_frame(dict(base, ok=False, boundary="request_invalid"))
+        try:
             check_vision_models(request, self.modules["vision_rag"])
         except BoundaryError as error:
             return encode_frame(dict(base, ok=False, boundary=boundary_code(error)))
+        except Exception as error:
+            # The fork computes the same vision decision inside the route's try (search.py:430-439), so it
+            # answers code 100 with the repr (for example an unhashable vision_retrieval_id).
+            return self.encode(base, dict(base, ok=False, error=error_frame(error)))
         _BOUND["current"] = Binding(request)
         try:
             ranks = loop.run_until_complete(self.retrieve(request))
@@ -600,6 +643,10 @@ class Worker:
             answer = dict(base, ok=False, error=error_frame(error))
         finally:
             _BOUND["current"] = None
+        return self.encode(base, answer)
+
+    @staticmethod
+    def encode(base, answer):
         try:
             return encode_frame(answer)
         except BoundaryError as error:

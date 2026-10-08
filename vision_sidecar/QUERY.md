@@ -61,8 +61,14 @@ frames at most 64 MiB.
             "rerank_candidates_count": null, "include_knowledge_compilation": true}}
 ```
 
-- `kbs`: the request's `dataset_ids` in request order (the first row is the route's `kb`); exactly these columns
-  (`KnowledgebaseService.get_by_ids`/`get_by_id` answer from them; any other column or dataset is denied).
+- `kbs`: the request's `dataset_ids` in request order; exactly these columns (`KnowledgebaseService.get_by_ids`/
+  `get_by_id` answer from them; any other column or dataset is denied). Request order governs only what the route
+  builds from `dataset_ids`: `kb_ids`, the route's `kb` (`kb_ids[0]`, `get_by_id`) and so the embedding model's
+  tenant. `get_by_ids` answers like production MySQL (`WHERE id IN (...)` without `ORDER BY`, a range scan on
+  `PRIMARY`): one row per id, sorted by `id`. Everything the fork builds from those rows follows that order; in
+  particular the first vision-enabled row's `parser_config` decides the vision settings (`vision_topk`,
+  `vision_sparse_topk`, `vision_candidate_k`, stages, ...; search.py:442), and the vision check below uses the
+  same order. Python's string order equals MySQL's collation order for the fork's lowercase hex ids.
   Status must be `"1"`; a truthy `parser_config.tag_kb_ids` is refused (`tag_kb_ids`): the worker passes
   `rank_feature=None`, which is what `label_question` returns without tag KBs.
 - `tenant_ids` sorted (the fork's `set()` order is hash-dependent, F-Q-10): `retrieval_by_children` looks parents
@@ -72,11 +78,17 @@ frames at most 64 MiB.
 - `params` are the route's values after its validation and defaults (`question` already stripped and non-empty;
   `size` 1–100). There is no `top`: the route never passes it, so `Dealer.retrieval` keeps its default 1024.
   `must_not` is derived: `{"exists": "compile_kwd"}` when `include_knowledge_compilation` is false.
-- `models`, credential-free (keys are read by the worker from `/run/secrets/model-api-key`, the index-mode helper;
-  no mount = empty key):
+- `models`, credential-free. The worker reads the keys once at start, before `ready` (a secret that exists but
+  cannot be read is a `fatal` start-up failure, never an error inside a request); no mount = empty key:
+  - `/run/secrets/model-api-key` (the index-mode helper): the embedding and vision models only.
+  - `/run/secrets/rerank-model-api-key` (readable in query mode only): the rerank model only. The embedding key is
+    never sent to the rerank endpoint.
   - `embedding`, `rerank`: index mode's `model_config` shape: `llm_factory`, `llm_name`, `model_type`
     (`embedding` / `rerank`), `api_base` (`http`), `max_tokens`, optional `profile`, `runtime_model_name`,
     `is_tools`. Never `api_key`, `api_key_payload` or `id` (no usage accounting is reached, plan v2.2).
+  - `rerank` also carries `needs_key` (boolean, required): Go's declaration that the reranker takes a key. With
+    `needs_key: true` and no rerank key mounted the request is refused (`rerank_model_key`): the fork would swallow
+    the reranker's 401 into the unreranked order with code 0 (search.py:2100-2115).
   - `vision`: index mode's `vision_model_config` shape (`ref` = the datasets' `vision_retrieval_id`, a
     `model@instance@provider` ref; `model_type` `vision_retrieval`), or `{"lookup_error": text}` when Go could not
     resolve it: the fork's lookup then raises `LookupError(text)` and the fork answers text-only (search.py:446).
@@ -93,7 +105,11 @@ frames at most 64 MiB.
 | success | `{"type": "result", "request_id": …, "ok": true, "ranks": {…}}` — the fork's ranks after `retrieval_by_children`, `vector` popped, before the route's key mapping (`total`, `chunks`, `doc_aggs`, `total_relation`, `total_scope`, `aggregation_scope`) |
 | exception inside the computation | `{"ok": false, "error": {"type": "module.Qualname", "repr": repr(e), "str": str(e), "code": getattr(e, "code", None)}}` — `code` keeps its JSON type (`401` matches the route's `== 401`, `"401"` does not; other objects travel as their repr). Go applies the route's mapping in order (`not_found` in `str` → 102; `code == 401` or `401`/`unauthorized` in `repr` → HTTP 401; `index_not_found_exception` in `repr` → 100 fixed text; else 100 `repr`). |
 | gateway refusal | `{"ok": false, "refused": true}` — a `GatewayRefused` escaped (see below) |
-| lab boundary | `{"ok": false, "boundary": "<code>"}` — the request frame failed validation, or an adapter denied a crossing (`kb_scope`, `object_scope`, `vision_model_ref`, `usage_accounting`, …). Never a fork answer: Go fails the request by name. |
+| lab boundary | `{"ok": false, "boundary": "<code>"}` — the request frame failed validation (`request_invalid` for a value the validation does not name, such as an `api_base` port out of range), or an adapter denied a crossing (`kb_scope`, `object_scope`, `vision_model_ref`, `usage_accounting`, …). Never a fork answer: Go fails the request by name. |
+
+An exception while the worker decides the fork's vision branch before any work (`check_vision_models`, the fork's
+search.py:430-439 inside the route's `try`; for example an unhashable `vision_retrieval_id`) is an `error` frame, as
+the fork answers code 100 with the repr. No request content ends the worker.
 
 All result frames carry `type` and `request_id`. A frame that is not a `retrieve` with a valid `request_id`, a
 malformed frame, or a start-up failure is answered with `{"type": "fatal", "code": "<code>"}` and exit 1.

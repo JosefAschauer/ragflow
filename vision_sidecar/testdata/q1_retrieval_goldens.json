@@ -1119,7 +1119,7 @@
    "fixture": {},
    "group": "validation",
    "name": "mixed embedding models, request order reversed",
-   "note": "the message lists the datasets in KnowledgebaseService.get_by_ids row order: `WHERE id IN (...)` without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5: range scan on PRIMARY); production's order is not observed",
+   "note": "the message lists the datasets in KnowledgebaseService.get_by_ids row order: `WHERE id IN (...)` without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5 and production MySQL: range scan on PRIMARY)",
    "request": {
     "authenticated": true,
     "body": {
@@ -1151,7 +1151,7 @@
    "fixture": {},
    "group": "validation",
    "name": "mixed embedding models, a dataset id twice",
-   "note": "the message lists the datasets in KnowledgebaseService.get_by_ids row order: `WHERE id IN (...)` without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5: range scan on PRIMARY); production's order is not observed",
+   "note": "the message lists the datasets in KnowledgebaseService.get_by_ids row order: `WHERE id IN (...)` without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5 and production MySQL: range scan on PRIMARY)",
    "request": {
     "authenticated": true,
     "body": {
@@ -18559,6 +18559,40 @@
   },
   {
    "exact": true,
+   "fixture": {
+    "vision": true,
+    "vision_id_list": true
+   },
+   "group": "exception",
+   "name": "in-try vision_retrieval_id unhashable",
+   "request": {
+    "authenticated": true,
+    "body": {
+     "b64": "eyJkYXRhc2V0X2lkcyI6IFsiYzBmZmVlMGFjMGZmZWUwYWMwZmZlZTBhYzBmZmVlMGEiXSwgInF1ZXN0aW9uIjogImNvbGQgaGVyYiBkZWNvY3Rpb24ifQ==",
+     "decoded": {
+      "json": {
+       "dataset_ids": [
+        "<KBV>"
+       ],
+       "question": "cold herb decoction"
+      }
+     }
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/api/v1/retrieval"
+   },
+   "response": {
+    "http_status": 200,
+    "json": {
+     "code": 100,
+     "data": null,
+     "message": "TypeError(\"unhashable type: 'list'\")"
+    }
+   }
+  },
+  {
+   "exact": true,
    "fixture": {},
    "group": "success",
    "name": "T1 text, one dataset",
@@ -22074,6 +22108,526 @@
     "vision": true
    },
    "group": "success",
+   "name": "two vision datasets, one vision model, other per-dataset settings",
+   "note": "the vision settings (vision_topk, vision_sparse_topk, ...) are the first vision dataset's in KnowledgebaseService.get_by_ids row order (search.py:442), primary-key order (KBV), not the request order",
+   "request": {
+    "authenticated": true,
+    "body": {
+     "b64": "eyJkYXRhc2V0X2lkcyI6IFsiYzBmZmVlMGFjMGZmZWUwYWMwZmZlZTBhYzBmZmVlMGEiLCAiYzBmZmVlMGVjMGZmZWUwZWMwZmZlZTBlYzBmZmVlMGUiXSwgInF1ZXN0aW9uIjogImNvbGQgaGVyYiBkZWNvY3Rpb24ifQ==",
+     "decoded": {
+      "json": {
+       "dataset_ids": [
+        "<KBV>",
+        "<KBV3>"
+       ],
+       "question": "cold herb decoction"
+      }
+     }
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/api/v1/retrieval"
+   },
+   "response": {
+    "http_status": 200,
+    "json": {
+     "code": 0,
+     "data": {
+      "aggregation_scope": "candidate_window",
+      "chunks": [
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "cited_content_with_weight": "Page one text on cold herb decoction.",
+        "content": "page 1 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "expansion_image_id": "<KBV>-region-1-pk.png",
+        "expansion_positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "expansion_scope": "region",
+        "expansion_source_chunk_ids": [
+         "vc2"
+        ],
+        "grounded_bbox": [],
+        "id": "vc1",
+        "image_id": "<KBV>-page-1-pk.png",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "page_num": [
+         1
+        ],
+        "positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.01639344262295082,
+        "source_branch": "vision+text",
+        "source_chunk_ids_kwd": [
+         "vc1"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.01639344262295082,
+        "vector_similarity": 0.01639344262295082,
+        "vision_hit": true,
+        "vision_scope": "page"
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "cited_content_with_weight": "Second page text about warm herbs.",
+        "content": "page 2 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "grounded_bbox": [],
+        "id": "vc3",
+        "image_id": "<KBV>-page-2-pk.png",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "page_num": [
+         2
+        ],
+        "positions": [
+         [
+          2,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.01575100806451613,
+        "source_branch": "vision+text",
+        "source_chunk_ids_kwd": [
+         "vc3"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.01575100806451613,
+        "vector_similarity": 0.01575100806451613,
+        "vision_hit": true,
+        "vision_scope": "page"
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "vg1",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "page 1 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "grounded_bbox": [],
+        "group_display_highlight": {
+         "height": 0.5,
+         "left": 0.0,
+         "top": 0.0,
+         "width": 1.0
+        },
+        "group_display_image_id": "<KBV>-group-vg1.png",
+        "group_display_kind": "figure_group",
+        "id": "vc2",
+        "image_id": "<KBV>-region-1-pk.png",
+        "important_keywords": [],
+        "modality": "vision",
+        "mom_id": "",
+        "page_num": [
+         1
+        ],
+        "positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.012096774193548388,
+        "source_branch": "vision",
+        "source_chunk_ids_kwd": [
+         "vc2"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.012096774193548388,
+        "vector_similarity": 0.012096774193548388,
+        "vision_region_chunk_id_kwd": "vc2",
+        "vision_scope": "region"
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "vg1",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "page 1 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "grounded_bbox": [],
+        "group_display_highlight": {
+         "height": 0.5,
+         "left": 0.0,
+         "top": 0.0,
+         "width": 1.0
+        },
+        "group_display_image_id": "<KBV>-group-vg1.png",
+        "group_display_kind": "figure_group",
+        "id": "vc2",
+        "image_id": "<KBV>-region-1-lg.png",
+        "important_keywords": [],
+        "modality": "vision",
+        "mom_id": "",
+        "page_num": [
+         1
+        ],
+        "positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.011904761904761904,
+        "source_branch": "vision",
+        "source_chunk_ids_kwd": [
+         "vc2"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.011904761904761904,
+        "vector_similarity": 0.011904761904761904,
+        "vision_region_chunk_id_kwd": "vc2",
+        "vision_scope": "region"
+       }
+      ],
+      "doc_aggs": [
+       {
+        "count": 4,
+        "doc_id": "<DV>",
+        "doc_name": "doc-c0000a.pdf"
+       }
+      ],
+      "total": 4,
+      "total_relation": "gte",
+      "total_scope": "candidate_window"
+     }
+    }
+   }
+  },
+  {
+   "exact": true,
+   "fixture": {
+    "vision": true
+   },
+   "group": "success",
+   "name": "two vision datasets, one vision model, other per-dataset settings, request order reversed",
+   "note": "the vision settings (vision_topk, vision_sparse_topk, ...) are the first vision dataset's in KnowledgebaseService.get_by_ids row order (search.py:442), primary-key order (KBV), not the request order",
+   "request": {
+    "authenticated": true,
+    "body": {
+     "b64": "eyJkYXRhc2V0X2lkcyI6IFsiYzBmZmVlMGVjMGZmZWUwZWMwZmZlZTBlYzBmZmVlMGUiLCAiYzBmZmVlMGFjMGZmZWUwYWMwZmZlZTBhYzBmZmVlMGEiXSwgInF1ZXN0aW9uIjogImNvbGQgaGVyYiBkZWNvY3Rpb24ifQ==",
+     "decoded": {
+      "json": {
+       "dataset_ids": [
+        "<KBV3>",
+        "<KBV>"
+       ],
+       "question": "cold herb decoction"
+      }
+     }
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/api/v1/retrieval"
+   },
+   "response": {
+    "http_status": 200,
+    "json": {
+     "code": 0,
+     "data": {
+      "aggregation_scope": "candidate_window",
+      "chunks": [
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "cited_content_with_weight": "Page one text on cold herb decoction.",
+        "content": "page 1 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "expansion_image_id": "<KBV>-region-1-pk.png",
+        "expansion_positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "expansion_scope": "region",
+        "expansion_source_chunk_ids": [
+         "vc2"
+        ],
+        "grounded_bbox": [],
+        "id": "vc1",
+        "image_id": "<KBV>-page-1-pk.png",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "page_num": [
+         1
+        ],
+        "positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.01639344262295082,
+        "source_branch": "vision+text",
+        "source_chunk_ids_kwd": [
+         "vc1"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.01639344262295082,
+        "vector_similarity": 0.01639344262295082,
+        "vision_hit": true,
+        "vision_scope": "page"
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "cited_content_with_weight": "Second page text about warm herbs.",
+        "content": "page 2 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "grounded_bbox": [],
+        "id": "vc3",
+        "image_id": "<KBV>-page-2-pk.png",
+        "important_keywords": [],
+        "modality": "text",
+        "mom_id": "",
+        "page_num": [
+         2
+        ],
+        "positions": [
+         [
+          2,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.01575100806451613,
+        "source_branch": "vision+text",
+        "source_chunk_ids_kwd": [
+         "vc3"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.01575100806451613,
+        "vector_similarity": 0.01575100806451613,
+        "vision_hit": true,
+        "vision_scope": "page"
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "vg1",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "page 1 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "grounded_bbox": [],
+        "group_display_highlight": {
+         "height": 0.5,
+         "left": 0.0,
+         "top": 0.0,
+         "width": 1.0
+        },
+        "group_display_image_id": "<KBV>-group-vg1.png",
+        "group_display_kind": "figure_group",
+        "id": "vc2",
+        "image_id": "<KBV>-region-1-pk.png",
+        "important_keywords": [],
+        "modality": "vision",
+        "mom_id": "",
+        "page_num": [
+         1
+        ],
+        "positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.012096774193548388,
+        "source_branch": "vision",
+        "source_chunk_ids_kwd": [
+         "vc2"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.012096774193548388,
+        "vector_similarity": 0.012096774193548388,
+        "vision_region_chunk_id_kwd": "vc2",
+        "vision_scope": "region"
+       },
+       {
+        "artifact_boundary_json": null,
+        "artifact_group_id": "vg1",
+        "artifact_group_region_ids": [],
+        "artifact_label": "",
+        "artifact_relation": "",
+        "artifact_relation_ver": null,
+        "content": "page 1 ocr text cold herb",
+        "content_ltks": "page ocr text cold herb",
+        "dataset_id": "<KBV>",
+        "display_image_id": "",
+        "display_positions": [],
+        "doc_type_kwd": "",
+        "document_id": "<DV>",
+        "document_keyword": "doc-c0000a.pdf",
+        "grounded_bbox": [],
+        "group_display_highlight": {
+         "height": 0.5,
+         "left": 0.0,
+         "top": 0.0,
+         "width": 1.0
+        },
+        "group_display_image_id": "<KBV>-group-vg1.png",
+        "group_display_kind": "figure_group",
+        "id": "vc2",
+        "image_id": "<KBV>-region-1-lg.png",
+        "important_keywords": [],
+        "modality": "vision",
+        "mom_id": "",
+        "page_num": [
+         1
+        ],
+        "positions": [
+         [
+          1,
+          0,
+          1000,
+          0,
+          1400
+         ]
+        ],
+        "similarity": 0.011904761904761904,
+        "source_branch": "vision",
+        "source_chunk_ids_kwd": [
+         "vc2"
+        ],
+        "source_pdf_sha256": null,
+        "source_region_provenance": null,
+        "term_similarity": 0.011904761904761904,
+        "vector_similarity": 0.011904761904761904,
+        "vision_region_chunk_id_kwd": "vc2",
+        "vision_scope": "region"
+       }
+      ],
+      "doc_aggs": [
+       {
+        "count": 4,
+        "doc_id": "<DV>",
+        "doc_name": "doc-c0000a.pdf"
+       }
+      ],
+      "total": 4,
+      "total_relation": "gte",
+      "total_scope": "candidate_window"
+     }
+    }
+   }
+  },
+  {
+   "exact": true,
+   "fixture": {
+    "vision": true
+   },
+   "group": "success",
    "name": "V1 vision with document_ids",
    "request": {
     "authenticated": true,
@@ -23074,6 +23628,7 @@
   "KBT": "c0ffee0cc0ffee0cc0ffee0cc0ffee0c",
   "KBV": "c0ffee0ac0ffee0ac0ffee0ac0ffee0a",
   "KBV2": "c0ffee0bc0ffee0bc0ffee0bc0ffee0b",
+  "KBV3": "c0ffee0ec0ffee0ec0ffee0ec0ffee0e",
   "KB_UNKNOWN": "c0ffeeffc0ffeeffc0ffeeffc0ffeeff",
   "PA_BAAI": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
   "PA_HF": "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
@@ -23192,6 +23747,14 @@
     "tenant_embd_id": "<EMBD_TM_ID>",
     "tenant_id": "<TA>"
    },
+   "<KBV3>": {
+    "embd_id": "jina-embeddings-v4@default@HuggingFace",
+    "kind": "vision",
+    "permission": "me",
+    "status": "1",
+    "tenant_embd_id": "<EMBD_TM_ID>",
+    "tenant_id": "<TA>"
+   },
    "<KBV>": {
     "embd_id": "jina-embeddings-v4@default@HuggingFace",
     "kind": "vision",
@@ -23212,7 +23775,7 @@
   "documents_without_row": [
    "<DX>"
   ],
-  "row_order": "KnowledgebaseService.get_by_ids answers one row per id in primary-key order: `WHERE id IN (...)` has no ORDER BY; the lab MySQL 8.4.5 answers it by a range scan on PRIMARY (EXPLAIN), so datasets are listed in id order and duplicates collapse; production's order is not observed",
+  "row_order": "KnowledgebaseService.get_by_ids answers one row per id in primary-key order: `WHERE id IN (...)` has no ORDER BY; the lab MySQL 8.4.5 and production MySQL answer it by a range scan on PRIMARY (EXPLAIN), so datasets are listed in id order and duplicates collapse",
   "search_apps": {
    "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e": {
     "kb_ids": [
@@ -23525,7 +24088,7 @@
     "user_id": "<TS>"
    }
   ],
-  "vision_parser_config": "testdata/q1_retrieval_fixtures/tcm_kb_parser_config.json; KBV2 differs in vision_retrieval_id",
+  "vision_parser_config": "testdata/q1_retrieval_fixtures/tcm_kb_parser_config.json; KBV2 differs in vision_retrieval_id, KBV3 in vision_topk (1) and vision_sparse_topk (3)",
   "world_database": "tenant, user_tenant, tenant_model_provider, tenant_model_instance, tenant_model, tenant_llm and llm are tables of an in-memory SQLite bound to the vendored peewee models; the vendored reads (TenantService.get_joined_tenants_by_user_id, the tenant_model_service resolvers' service reads) run their own queries on it. A case's fixture.world patches rows (null deletes), fixture.kb patches dataset columns. SQLite compares strings case-sensitively (MySQL's default collation does not); every lookup here matches exactly"
  }
 }

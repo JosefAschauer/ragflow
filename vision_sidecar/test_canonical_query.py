@@ -9,13 +9,18 @@ import json
 import os
 from pathlib import Path
 import select
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import canonical as c
+import canonical_bootstrap as bootstrap
+import canonical_index as ci
 import canonical_query as cq
 from harness import q1_fake_gateway as fg
 
@@ -108,7 +113,7 @@ def vision_config(port):
 def rerank_config(port):
     return {"llm_factory": "Jina", "llm_name": "jina-reranker-m0", "model_type": "rerank",
             "api_base": "http://127.0.0.1:%d" % port, "max_tokens": 8192, "runtime_model_name": "jina-reranker-m0",
-            "profile": None, "is_tools": False}
+            "profile": None, "is_tools": False, "needs_key": False}
 
 
 def retrieve(port, rid, kbs, token=TOKEN_A, documents=None, vision=False, rerank=False, cfg=None, **params):
@@ -242,6 +247,8 @@ class RequestTests(unittest.TestCase):
             (with_model("embedding", api_base="http://127.0.0.1:1"), "model_endpoint"),
             (with_model("rerank", api_base="https://127.0.0.1:9384"), "model_endpoint"),
             (with_model("rerank", id=7), "rerank_model_config_id"),
+            (with_model("rerank", needs_key="yes"), "rerank_model_config"),
+            (with_model("rerank", needs_key=None), "rerank_model_config"),
             (with_model("vision", id=7), "vision_legacy_model"),
             (with_model("vision", ref="jina-v4"), "vision_legacy_model"),
             (with_model("vision", api_key="k"), "vision_model_credential"),
@@ -272,6 +279,11 @@ class RequestTests(unittest.TestCase):
         cq.check_vision_models(retrieve(9384, "r", [fg.KB1]), vision_rag)
         # F-Q-4: two vision datasets with different vision models -> the fork answers text-only.
         cq.check_vision_models(retrieve(9384, "r", [fg.KBV, fg.KBV2]), vision_rag)
+        # The rows in primary-key order, as KnowledgebaseService.get_by_ids answers: the first vision dataset is
+        # KBV (it carries the model ref) although the request names KBV3 (no ref) first.
+        by_key = retrieve(9384, "r", [fg.KBV3, fg.KBV], vision=True)
+        del by_key["kbs"][0]["parser_config"]["vision_retrieval_id"]
+        cq.check_vision_models(by_key, vision_rag)
         cases = [
             (retrieve(9384, "r", [fg.KBV]), "vision_model_missing"),
             (retrieve(9384, "r", [fg.KB1], vision=True), "vision_models_unexpected"),
@@ -283,6 +295,56 @@ class RequestTests(unittest.TestCase):
         for frame, code in cases:
             with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
                 cq.check_vision_models(frame, vision_rag)
+
+
+class KeyTests(unittest.TestCase):
+    """The model keys: read once at start, each only for its own models (findings 2 and 4 of review_q1b.md)."""
+
+    def secrets(self, **files):
+        root = tempfile.mkdtemp(prefix="q1-keys-")
+        self.addCleanup(shutil.rmtree, root)
+        paths = {"model": os.path.join(root, "model-api-key"), "rerank": os.path.join(root, "rerank-model-api-key")}
+        for name, value in files.items():
+            if value is IsADirectoryError:
+                os.mkdir(paths[name])  # exists, cannot be read
+            else:
+                Path(paths[name]).write_text(value + "\n", encoding="utf-8")
+        return paths
+
+    def read(self, paths):
+        with patch.object(ci, "MODEL_KEY_FILE", paths["model"]), patch.object(cq, "RERANK_KEY_FILE", paths["rerank"]):
+            return cq.read_model_keys()
+
+    def test_each_key_from_its_own_file_and_absent_means_empty(self):
+        self.assertEqual(self.read(self.secrets()), {"model": "", "rerank": ""})
+        self.assertEqual(self.read(self.secrets(model="embed")), {"model": "embed", "rerank": ""})
+        self.assertEqual(self.read(self.secrets(rerank="rr")), {"model": "", "rerank": "rr"})
+        self.assertEqual(self.read(self.secrets(model="embed", rerank="rr")), {"model": "embed", "rerank": "rr"})
+
+    def test_an_unreadable_key_is_a_named_failure(self):
+        for files, code in (({"model": IsADirectoryError}, "model_key"), ({"rerank": IsADirectoryError}, "rerank_model_key")):
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                self.read(self.secrets(**files))
+
+    def test_a_keyed_reranker_needs_the_rerank_key(self):
+        frame = retrieve(9384, "r", [fg.KB1], rerank=True)
+        cq.check_keys(frame, {"model": "embed", "rerank": ""})
+        frame["models"]["rerank"]["needs_key"] = True
+        cq.check_keys(frame, {"model": "", "rerank": "rr"})
+        with self.assertRaisesRegex(c.BoundaryError, "^rerank_model_key$"):
+            cq.check_keys(frame, {"model": "embed", "rerank": ""})
+        cq.check_keys(retrieve(9384, "r", [fg.KB1]), {"model": "", "rerank": ""})
+
+    def test_audit_hook_admits_the_rerank_key_in_query_mode_only(self):
+        self.assertIn(Path(cq.RERANK_KEY_FILE), bootstrap.QUERY_READS)
+        with self.assertRaisesRegex(c.SideEffectDenied, "^file_read_denied$"):
+            bootstrap.audit("open", (cq.RERANK_KEY_FILE, "r", 0))
+        with patch.object(bootstrap, "_MODE_READS", bootstrap.QUERY_READS):
+            bootstrap.audit("open", (cq.RERANK_KEY_FILE, "r", 0))
+            with self.assertRaisesRegex(c.SideEffectDenied, "^file_write_denied$"):
+                bootstrap.audit("open", (cq.RERANK_KEY_FILE, "w", 0))
+            with self.assertRaisesRegex(c.SideEffectDenied, "^file_read_denied$"):
+                bootstrap.audit("open", ("/run/secrets/other", "r", 0))
 
 
 class ErrorFrameTests(unittest.TestCase):
@@ -338,11 +400,11 @@ class AdapterTests(unittest.TestCase):
         }
         self.reads = SimpleNamespace(existing=lambda ids: [i for i in ids if i == fg.D1],
                                      get_object=lambda bucket, key: b"png")
-        cq.install_adapters(self.modules, self.reads)
+        cq.install_adapters(self.modules, self.reads, {"model": "embed-key", "rerank": "rerank-key"})
         self.addCleanup(cq._BOUND.update, current=None)
 
-    def bind(self, **kwargs):
-        cq._BOUND["current"] = cq.Binding(retrieve(9384, "r", [fg.KBV], **kwargs))
+    def bind(self, kbs=(fg.KBV,), **kwargs):
+        cq._BOUND["current"] = cq.Binding(retrieve(9384, "r", list(kbs), **kwargs))
 
     def test_everything_denies_without_a_bound_request(self):
         kb = self.modules["knowledgebase_service"].KnowledgebaseService
@@ -359,6 +421,10 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(kb.get_by_id(fg.KBV)[1].tenant_id, fg.TA)
         with self.assertRaisesRegex(c.SideEffectDenied, "^kb_scope$"):
             kb.get_by_ids([fg.KBV, fg.KB1])
+        # Primary-key order whatever the request order (production MySQL: range scan on PRIMARY).
+        self.bind(kbs=(fg.KBV3, fg.KB1, fg.KBV))
+        self.assertEqual([row.id for row in kb.get_by_ids([fg.KBV3, fg.KBV, fg.KB1, fg.KBV3])], [fg.KB1, fg.KBV, fg.KBV3])
+        self.bind(vision=True)
         with self.assertRaisesRegex(c.SideEffectDenied, "^kb_scope$"):
             kb.get_by_id(fg.KB1)
         with self.assertRaisesRegex(c.SideEffectDenied, "^kb_field$"):
@@ -386,6 +452,7 @@ class AdapterTests(unittest.TestCase):
         lookups = self.modules["tenant_model_service"]
         config = lookups.get_vision_model_config_by_name(fg.TA, "vision_retrieval", TCM_VISION_REF)
         self.assertEqual((config["model_type"], "ref" in config, "id" in config), ("vision_retrieval", False, False))
+        self.assertEqual(config["api_key"], "embed-key")  # the key read at start, never the rerank key
         for args, code in (((fg.TB, "vision_retrieval", TCM_VISION_REF), "tenant_scope"),
                            ((fg.TA, "embedding", TCM_VISION_REF), "vision_model_type"),
                            ((fg.TA, "vision_retrieval", "other@a@b"), "vision_model_ref")):
@@ -411,12 +478,19 @@ sys.path.insert(0, "/sidecar")
 import canonical_query as cq
 FLAGS = set(sys.argv[1:])
 install = cq.install_adapters
+# keys:<dir>: the key files are <dir>/model-api-key and <dir>/rerank-model-api-key (instead of /run/secrets), and
+# every constructed model's key is logged to <dir>/seen.jsonl.
+KEYS = next((flag[len("keys:"):] for flag in FLAGS if flag.startswith("keys:")), None)
+if KEYS:
+    import canonical_index as ci
+    ci.MODEL_KEY_FILE = KEYS + "/model-api-key"
+    cq.RERANK_KEY_FILE = KEYS + "/rerank-model-api-key"
 
 
-def install_with_stubs(modules, reads):
+def install_with_stubs(modules, reads, keys):
     # Test launcher: the worker's own adapters, then model construction replaced by the golden generator's
     # stubs (no model is ever called). Everything else is the worker as Go starts it.
-    install(modules, reads)
+    install(modules, reads, keys)
     import numpy as np
     from canonical import SideEffectDenied
     from rag.llm.embedding_model import Base as EmbeddingBase
@@ -428,7 +502,13 @@ def install_with_stubs(modules, reads):
 
     def model_instance(cls, config, lang="Chinese", **kwargs):
         kind = getattr(config["model_type"], "value", config["model_type"])
-        assert "id" not in config and config["api_key"] == "" and "api_key_payload" not in config, sorted(config)
+        assert "id" not in config and "api_key_payload" not in config and "needs_key" not in config, sorted(config)
+        if KEYS:
+            import json
+            with open(KEYS + "/seen.jsonl", "a", encoding="utf-8") as log:
+                log.write(json.dumps({"kind": kind, "api_key": config["api_key"]}) + "\n")
+        else:
+            assert config["api_key"] == "", "no key is mounted"
         if config["llm_name"].startswith("real-"):
             return real(config, lang=lang, **kwargs)
         return stubs[kind]()
@@ -710,6 +790,36 @@ class QueryWorkerTests(unittest.TestCase):
         self.assert_golden("two vision datasets with different vision settings (F-Q-4)", answer)
         self.assertNotIn("S19", self.shapes())
 
+    def test_vision_settings_are_the_primary_key_first_datasets(self):
+        # KBV3 shares KBV's vision model and sparse settings but has vision_topk 1 and vision_sparse_topk 3: the
+        # fork takes the first row of KnowledgebaseService.get_by_ids (primary-key order: KBV) in both request
+        # orders, so S19/S20 keep KBV's limits (20 and 24; the SHAPES digests) and the answer is the golden's.
+        for name, kbs in (("two vision datasets, one vision model, other per-dataset settings", [fg.KBV, fg.KBV3]),
+                          ("two vision datasets, one vision model, other per-dataset settings, request order reversed",
+                           [fg.KBV3, fg.KBV])):
+            with self.subTest(case=name):
+                answer = self.ask(kbs, vision=True, cfg={"vision": True})
+                self.assert_golden(name, answer)
+                shapes = self.shapes()
+                self.assertEqual((shapes.count("S19"), shapes.count("S20")), (2, 2), shapes)
+
+    def test_request_content_never_ends_the_worker(self):
+        # An unhashable vision_retrieval_id: the fork's vision decision raises TypeError inside the route's try
+        # and answers code 100 with the repr (golden); the worker answers the same error frame and stays.
+        frame = retrieve(self.gateway.port, self.rid(), [fg.KBV], cfg={"vision_id_list": True})
+        answer = self.worker.ask(frame, TOKEN_A, (), vision=True, vision_id_list=True)
+        golden = self.goldens["in-try vision_retrieval_id unhashable"]["response"]["json"]
+        self.assertEqual((golden["code"], answer["ok"]), (100, False), answer)
+        self.assertEqual(answer["error"], {"type": "builtins.TypeError", "repr": golden["message"],
+                                           "str": "unhashable type: 'list'", "code": None})
+        self.assertEqual(self.gateway.recorded(), [])
+        # A value the validation does not name (an api_base port out of range): refused, not fatal.
+        frame = retrieve(self.gateway.port, self.rid(), [fg.KB1])
+        frame["models"]["embedding"]["api_base"] = "http://127.0.0.1:99999"
+        self.assertEqual(self.worker.ask(frame), {"type": "result", "request_id": frame["request_id"], "ok": False,
+                                                  "boundary": "request_invalid"})
+        self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
+
     def test_unresolvable_vision_model_answers_text_only_as_the_fork(self):
         frame = retrieve(self.gateway.port, self.rid(), [fg.KBV], vision=True)
         frame["models"]["vision"] = {"lookup_error": "TenantModel id=7 is disabled."}
@@ -839,6 +949,78 @@ class SettingsMutationTests(SingleWorker):
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class KeyWorkerTests(SingleWorker):
+    """Findings 2 and 4 of review_q1b.md on the running worker. The launcher points the two key files at a
+    directory under /tmp (the audit hook admits /tmp; the /run/secrets admission is pinned by KeyTests and
+    ProtocolTests.test_isolation_of_query_mode) and logs the key every constructed model receives."""
+
+    def key_dir(self, **files):
+        root = tempfile.mkdtemp(prefix="q1-worker-keys-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, root, True)
+        for name, value in files.items():
+            path = os.path.join(root, {"model": "model-api-key", "rerank": "rerank-model-api-key"}[name])
+            if value is IsADirectoryError:
+                os.mkdir(path)
+            else:
+                Path(path).write_text(value, encoding="utf-8")
+        return root
+
+    @staticmethod
+    def seen(root):
+        path = Path(root) / "seen.jsonl"
+        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        if path.exists():
+            path.unlink()
+        return sorted({(entry["kind"], entry["api_key"]) for entry in map(json.loads, lines)})
+
+    def test_rerank_never_receives_the_embedding_key(self):
+        root = self.key_dir(model="embed-key-1")
+        gateway, worker = self.run_worker("keys:" + root)
+        golden, id_map = self.golden("T4 rerank")
+        answer = worker.ask(retrieve(gateway.port, "k1", [fg.KB1], rerank=True), TOKEN_A, ())
+        self.assertEqual(named(route_body(answer["ranks"]), id_map), golden)
+        self.assertEqual(self.seen(root), [("embedding", "embed-key-1"), ("rerank", "")])
+        keyed = retrieve(gateway.port, "k2", [fg.KB1], rerank=True)
+        keyed["models"]["rerank"]["needs_key"] = True
+        self.assertEqual(worker.ask(keyed, TOKEN_A, ()), {"type": "result", "request_id": "k2", "ok": False,
+                                                          "boundary": "rerank_model_key"})
+        self.assertEqual((gateway.recorded(), self.seen(root)), ([], []))
+
+    def test_keys_are_read_once_at_start(self):
+        root = self.key_dir(model="embed-key-1", rerank="rerank-key-2")
+        gateway, worker = self.run_worker("keys:" + root)
+        keyed = retrieve(gateway.port, "k1", [fg.KB1], rerank=True)
+        keyed["models"]["rerank"]["needs_key"] = True
+        answer = worker.ask(keyed, TOKEN_A, ())
+        golden, id_map = self.golden("T4 rerank")
+        self.assertEqual(named(route_body(answer["ranks"]), id_map), golden)
+        self.assertEqual(self.seen(root), [("embedding", "embed-key-1"), ("rerank", "rerank-key-2")])
+        # The secrets become unreadable after start: requests still use the keys read at start, so the vision
+        # lookup inside the fork's swallow (search.py:445-454) cannot fail into a text-only answer.
+        for name in ("model-api-key", "rerank-model-api-key"):
+            os.unlink(os.path.join(root, name))
+            os.mkdir(os.path.join(root, name))
+        answer = worker.ask(retrieve(gateway.port, "k2", [fg.KBV], vision=True, rerank=True), TOKEN_A, (), vision=True)
+        golden, id_map = self.golden("V2 vision + rerank")
+        self.assertEqual(named(route_body(answer["ranks"]), id_map), golden)
+        self.assertEqual(self.seen(root), [("embedding", "embed-key-1"), ("rerank", "rerank-key-2"),
+                                           ("vision_retrieval", "embed-key-1")])
+
+    def test_an_unreadable_key_fails_the_start_before_ready(self):
+        for files, code in (({"model": IsADirectoryError}, "model_key"),
+                            ({"model": "embed-key-1", "rerank": IsADirectoryError}, "rerank_model_key")):
+            with self.subTest(code=code):
+                gateway = fg.FakeGateway()
+                self.addCleanup(gateway.close)
+                worker = WorkerProcess(gateway, "keys:" + self.key_dir(**files))
+                began = time.monotonic()
+                self.assertEqual(worker.start(), {"type": "fatal", "code": code})
+                self.assertLess(time.monotonic() - began, 30, "the keys are read before the fork is imported")
+                self.assertEqual(worker.close(), (1, "canonical-query: %s\n" % code))
+                self.assertEqual(gateway.recorded(), [])
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
 class ProtocolTests(SingleWorker):
     def test_invalid_start_frame_is_fatal_before_any_import(self):
         gateway = fg.FakeGateway()
@@ -889,6 +1071,14 @@ try:
     raise SystemExit("unknown mode admitted")
 except c.BoundaryError as error:
     assert str(error) == "isolation_mode"
+# The rerank key is readable in query mode only (absent here: the hook admits the open, the file is missing).
+try:
+    open("/run/secrets/rerank-model-api-key").close()
+    assert sys.argv[1] == "query"
+except FileNotFoundError:
+    assert sys.argv[1] == "query"
+except c.SideEffectDenied as error:
+    assert sys.argv[1] != "query" and str(error) == "file_read_denied", str(error)
 """
         for mode in ("query", "index"):
             with self.subTest(mode=mode):

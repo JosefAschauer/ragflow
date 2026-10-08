@@ -68,6 +68,10 @@ def executed():
 # resolved to. Canonical mode admits none.
 _RESOLVE_ALLOW: set[tuple[str, int]] = set()
 _CONNECT_ALLOW: set[tuple[str, int]] = set()
+# Files only query mode may read: the rerank model's own key (vision_sidecar/QUERY.md). isolate() sets
+# _MODE_READS once, before the hook is installed.
+QUERY_READS = frozenset({Path("/run/secrets/rerank-model-api-key")})
+_MODE_READS: frozenset[Path] = frozenset()
 
 
 def _port(value):
@@ -133,7 +137,7 @@ def audit(event, args):
         if not any(path.is_relative_to(root) for root in (*allowed, RUNTIME_STDLIB)) and path not in {
                 RUNTIME_ARCHIVE, Path("/etc/ld.so.cache"), Path("/etc/localtime"), Path("/etc/os-release"),
                 Path("/etc/mime.types"), Path("/run/secrets/model-api-key"),
-                Path("/run/secrets/chat-model-api-key")}:
+                Path("/run/secrets/chat-model-api-key")} and path not in _MODE_READS:
             raise SideEffectDenied("file_read_denied")
         if path.is_relative_to("/lab-assets/conf") and path.name != "llm_factories.json":
             raise SideEffectDenied("config_read_denied")
@@ -165,6 +169,7 @@ def arm_input_deadline():
 
 
 def isolate(mode="canonical"):
+    global _MODE_READS
     if mode not in BUDGETS and mode != QUERY_MODE:
         raise BoundaryError("isolation_mode")
     if sys.version_info[:3] != (3, 13, 11) or Path(sys.prefix).resolve() != Path("/lab-python"):
@@ -217,6 +222,7 @@ def isolate(mode="canonical"):
     # an IPv6 socket during import to test a compile-time capability flag.
     socket.has_ipv6 = False
     write_inert_config()
+    _MODE_READS = QUERY_READS if mode == QUERY_MODE else frozenset()
     sys.addaudithook(audit)
     # multiprocessing's spawn (the fork's isolated PDF renderer) creates its
     # child through _posixsubprocess.fork_exec, which raises no audit event;

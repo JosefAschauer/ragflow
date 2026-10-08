@@ -96,6 +96,19 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertEqual(message, self.answer("mixed embedding models, a dataset id twice")[2])
         self.assertIn("['jina-embeddings-v4@default@HuggingFace', 'bge-m3@default@BAAI']", message)
 
+    def test_vision_settings_are_the_primary_key_first_datasets(self):
+        # KBV3 shares KBV's vision model and sparse settings but has its own vision_topk/vision_sparse_topk: in
+        # both request orders the fork uses KBV's (the first row in primary-key order), i.e. V1's answer.
+        forward = self.by_name["two vision datasets, one vision model, other per-dataset settings"]["response"]
+        reverse = self.by_name["two vision datasets, one vision model, other per-dataset settings, request order "
+                               "reversed"]["response"]
+        self.assertEqual(forward, reverse)
+        self.assertEqual(forward, self.by_name["V1 vision"]["response"])
+
+    def test_unhashable_vision_retrieval_id_answers_code_100_with_the_repr(self):
+        self.assertEqual(self.answer("in-try vision_retrieval_id unhashable"),
+                         (200, 100, "TypeError(\"unhashable type: 'list'\")"))
+
     def test_every_reachable_lookup_error_site_is_pinned(self):
         for site, name in LOOKUP_ERROR_SITES.items():
             with self.subTest(site=site):

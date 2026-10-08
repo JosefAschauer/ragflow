@@ -26,7 +26,8 @@ Adapters (the only replaced crossings; everything else is the vendored code):
   every lookup here matches exactly.
 * datasets and documents stay Python fixtures (`KnowledgebaseService.get_by_id`/`get_by_ids`, `DocumentService.get_by_ids`):
   `get_by_ids` is `WHERE id IN (...)` without ORDER BY (`common_service.py:322-333`); the fixture answers one row per
-  id in primary-key order, as the lab MySQL 8.4.5 does (EXPLAIN: range on PRIMARY); production's order is not observed.
+  id in primary-key order, as the lab MySQL 8.4.5 and production MySQL do (EXPLAIN: range on PRIMARY; production
+  observed read-only on 2026-10-08).
 * models: deterministic stubs built by `TenantLLMService.model_instance` (embedding 2048-d, vision multivector,
   SPLADE, rerank, chat); no network.
 
@@ -103,6 +104,7 @@ KBV = "c0ffee0a" * 4  # vision, tenant A, TCM vision settings
 KBV2 = "c0ffee0b" * 4  # vision, tenant A, another vision retrieval model (F-Q-4)
 KBT = "c0ffee0c" * 4  # tag KB, tenant A
 KBS = "c0ffee0d" * 4  # text, tenant S, team
+KBV3 = "c0ffee0e" * 4  # vision, tenant A, KBV's vision model and sparse settings, its own vision_topk/vision_sparse_topk
 KB_UNKNOWN = "c0ffeeff" * 4
 D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
 D3 = "d0c00003" * 4  # KB2
@@ -168,11 +170,12 @@ KB_TABLE = {  # id: (tenant, permission, status, embd_id, tenant_embd_id, kind)
     KBNE: (TA, "me", "1", "", "", "text"),
     KBV: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
     KBV2: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
+    KBV3: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "vision"),
     KBT: (TA, "me", "1", EMBD_REF, EMBD_TM_ID, "text"),
 }
 ID_NAMES = {TA: "TA", TB: "TB", TC: "TC", TI: "TI", TD: "TD", TS: "TS"}
 ID_NAMES.update({v: k for k, v in dict(KB1=KB1, KB2=KB2, KBP=KBP, KBN=KBN, KBI=KBI, KBD=KBD, KBS=KBS, KB0=KB0,
-                                       KBE=KBE, KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBT=KBT, KB_UNKNOWN=KB_UNKNOWN, D1=D1,
+                                       KBE=KBE, KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBV3=KBV3, KBT=KBT, KB_UNKNOWN=KB_UNKNOWN, D1=D1,
                                        D2=D2, DX=DX, D3=D3, DV=DV, DV2=DV2, DT=DT, D_UNKNOWN=D_UNKNOWN,
                                        PA_HF=PA_HF, PA_BAAI=PA_BAAI, PA_JINA=PA_JINA, PA_OAI=PA_OAI, PB_HF=PB_HF,
                                        PC_HF=PC_HF, IA_HF=IA_HF, IA_BAAI=IA_BAAI, IA_JINA=IA_JINA, IA_OAI=IA_OAI,
@@ -756,8 +759,15 @@ def parser_config(kb_id):
         pc = copy.deepcopy(TCM_PC)
         if kb_id == KBV2:
             pc["vision_retrieval_id"] = VISION_REF_2
+        if kb_id == KBV3:
+            # Passes the consistency gate (search.py:439 compares only the model and the sparse settings) with
+            # its own per-dataset settings: whichever row comes first decides them (search.py:442).
+            pc.update(vision_topk=1, vision_sparse_topk=3)
         if kb_id == KBV and CFG.get("stages"):
             pc["vision_search_stages"] = CFG["stages"]
+        if kb_id == KBV and CFG.get("vision_id_list"):
+            # Valid JSON, unhashable: the vision_ids set (search.py:436) raises TypeError inside the route's try.
+            pc["vision_retrieval_id"] = [pc["vision_retrieval_id"]]
     if CFG.get("groups") and kb_id == KB1:
         pc["artifact_enrichment_enabled"] = True
     if CFG.get("tags") and kb_id == KB1:
@@ -786,7 +796,7 @@ GET_BY_ID_CALLS = [0]
 
 def fx_get_by_ids(ids, cols=None):
     # CommonService.get_by_ids is `WHERE id IN (...)` without ORDER BY: one row per id; rows in primary-key
-    # order, as the lab MySQL 8.4.5 answers it (EXPLAIN: range on PRIMARY); production's order is not observed.
+    # order, as the lab MySQL 8.4.5 and production MySQL answer it (EXPLAIN: range on PRIMARY).
     return Query(kb_row(i) for i in sorted(set(ids)) if i in KB_TABLE)
 
 
@@ -1106,8 +1116,11 @@ def form(**fields):
 HIGHLIGHT_NOTE = ("the highlight markup depends on the order of the query terms, which varies with the hash seed "
                   "(PYTHONHASHSEED=4 nests <em> inside <em>); the chunk set and order do not")
 ROW_ORDER_NOTE = ("the message lists the datasets in KnowledgebaseService.get_by_ids row order: `WHERE id IN (...)` "
-                  "without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5: range scan on PRIMARY); "
-                  "production's order is not observed")
+                  "without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5 and production MySQL: range scan "
+                  "on PRIMARY)")
+VISION_ROW_ORDER_NOTE = ("the vision settings (vision_topk, vision_sparse_topk, ...) are the first vision dataset's in "
+                         "KnowledgebaseService.get_by_ids row order (search.py:442), primary-key order (KBV), not the "
+                         "request order")
 MANUAL = {"method": "manual", "manual": [{"key": "author", "op": "=", "value": "alice"}], "logic": "and"}
 COND = {"logic": "and", "conditions": [{"name": "author", "comparison_operator": "is", "value": "alice"}]}
 
@@ -1384,6 +1397,7 @@ CASES = [
     # vision: a resolution failure is swallowed (search.py:446-453): text-only answer
     case("vision model disabled (text-only fallback)", "model_resolution", Q(dataset_ids=[KBV]), vision=True,
          world={"tenant_model": {VISION_TM_ID: {"status": "inactive"}}}),
+    case("in-try vision_retrieval_id unhashable", "exception", Q(dataset_ids=[KBV]), vision=True, vision_id_list=True),
     # --- success branches
     case("T1 text, one dataset", "success", Q()),
     case("T2 text, two datasets in two tenants (team)", "success", Q(dataset_ids=[KB1, KB2])),
@@ -1406,6 +1420,10 @@ CASES = [
     case("V2 vision + rerank", "success", Q(dataset_ids=[KBV], rerank_id=RERANK_REF), vision=True),
     case("V1 vision page 2", "success", Q(dataset_ids=[KBV], page=2, page_size=2), vision=True),
     case("two vision datasets with different vision settings (F-Q-4)", "success", Q(dataset_ids=[KBV, KBV2]), vision=True),
+    case("two vision datasets, one vision model, other per-dataset settings", "success", Q(dataset_ids=[KBV, KBV3]),
+         vision=True, note=VISION_ROW_ORDER_NOTE),
+    case("two vision datasets, one vision model, other per-dataset settings, request order reversed", "success",
+         Q(dataset_ids=[KBV3, KBV]), vision=True, note=VISION_ROW_ORDER_NOTE),
     case("V1 vision with document_ids", "success", Q(dataset_ids=[KBV], document_ids=[DV]), vision=True),
     case("V1 vision, per-KB vision collection only", "success", Q(dataset_ids=[KBV]), vision=True, vision_collections=["pk"]),
     case("V1 vision, legacy vision collection only", "success", Q(dataset_ids=[KBV]), vision=True,
@@ -1521,7 +1539,7 @@ def main():
         "documents_without_row": [DX],
         "search_apps": {SEARCH_ID: {"tenant_id": TA, "kb_ids": [KB1]}, SEARCH_OTHER: {"tenant_id": TB, "kb_ids": [KB2]}},
         "vision_parser_config": ("testdata/q1_retrieval_fixtures/tcm_kb_parser_config.json; KBV2 differs in "
-                                 "vision_retrieval_id"),
+                                 "vision_retrieval_id, KBV3 in vision_topk (1) and vision_sparse_topk (3)"),
         "world_database": ("tenant, user_tenant, tenant_model_provider, tenant_model_instance, tenant_model, tenant_llm "
                            "and llm are tables of an in-memory SQLite bound to the vendored peewee models; the vendored "
                            "reads (TenantService.get_joined_tenants_by_user_id, the tenant_model_service resolvers' "
@@ -1529,8 +1547,8 @@ def main():
                            "(null deletes), fixture.kb patches dataset columns. SQLite compares strings "
                            "case-sensitively (MySQL's default collation does not); every lookup here matches exactly"),
         "row_order": ("KnowledgebaseService.get_by_ids answers one row per id in primary-key order: `WHERE id IN (...)` "
-                      "has no ORDER BY; the lab MySQL 8.4.5 answers it by a range scan on PRIMARY (EXPLAIN), so "
-                      "datasets are listed in id order and duplicates collapse; production's order is not observed"),
+                      "has no ORDER BY; the lab MySQL 8.4.5 and production MySQL answer it by a range scan on "
+                      "PRIMARY (EXPLAIN), so datasets are listed in id order and duplicates collapse"),
     }
     out = {
         "generator": "harness/gen_retrieval_goldens.py",

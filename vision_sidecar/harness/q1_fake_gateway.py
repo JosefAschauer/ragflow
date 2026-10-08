@@ -34,6 +34,7 @@ KB2 = "c0ffee02" * 4  # text, tenant B, team
 KBV = "c0ffee0a" * 4  # vision, tenant A, TCM vision settings
 KBV2 = "c0ffee0b" * 4  # vision, tenant A, another vision retrieval model (F-Q-4)
 KBT = "c0ffee0c" * 4  # tag KB, tenant A
+KBV3 = "c0ffee0e" * 4  # vision, tenant A, KBV's vision model and sparse settings, its own vision_topk/vision_sparse_topk
 D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
 D3 = "d0c00003" * 4  # KB2
 DV, DV2, DT = "d0c0000a" * 4, "d0c0000b" * 4, "d0c0000c" * 4
@@ -47,6 +48,7 @@ KB_TABLE = {  # id: (tenant, permission, embd_id, tenant_embd_id, kind)
     KB2: (TB, "team", EMBD_REF, EMBD_TM_ID, "text"),
     KBV: (TA, "me", EMBD_REF, EMBD_TM_ID, "vision"),
     KBV2: (TA, "me", EMBD_REF, EMBD_TM_ID, "vision"),
+    KBV3: (TA, "me", EMBD_REF, EMBD_TM_ID, "vision"),
     KBT: (TA, "me", EMBD_REF, EMBD_TM_ID, "text"),
 }
 
@@ -76,6 +78,10 @@ def parser_config(kb_id, cfg):
         pc = load_fixture("tcm_kb_parser_config.json")
         if kb_id == KBV2:
             pc["vision_retrieval_id"] = "jina-clip-v2@default@Jina"
+        if kb_id == KBV3:
+            pc.update(vision_topk=1, vision_sparse_topk=3)
+        if kb_id == KBV and cfg.get("vision_id_list"):
+            pc["vision_retrieval_id"] = [pc["vision_retrieval_id"]]
     if cfg.get("groups") and kb_id == KB1:
         pc["artifact_enrichment_enabled"] = True
     if cfg.get("tags") and kb_id == KB1:
