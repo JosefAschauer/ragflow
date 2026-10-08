@@ -61,6 +61,27 @@ const (
 	ParserTypeKG           ParserType = "knowledge_graph"
 )
 
+// BuiltinParserAliases returns the legacy parser_id -> canonical builtin
+// pipeline id mappings: "naive" is the historical default parser whose behavior
+// lives in the "general" builtin template.
+func BuiltinParserAliases() map[string]string {
+	return map[string]string{
+		string(ParserTypeNaive): string(ParserTypeGeneral),
+	}
+}
+
+// LegacyParserID is the inverse of BuiltinParserAliases: the parser_id a
+// canonical builtin pipeline id was aliased from ("general" -> "naive"). Ids
+// without an alias are returned unchanged.
+func LegacyParserID(parserID string) string {
+	for legacy, canonical := range BuiltinParserAliases() {
+		if canonical == parserID {
+			return legacy
+		}
+	}
+	return parserID
+}
+
 // TaskStatus represents the status of a processing task
 type TaskStatus string
 

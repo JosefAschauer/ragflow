@@ -29,7 +29,7 @@ def main():
     parser.add_argument("--doc-id", required=True)
     parser.add_argument("--kb-name", default="oracle")
     parser.add_argument("--language", default="English")
-    parser.add_argument("--parser-id", default="general", help="the lab's document parser_id (the fork maps general to naive)")
+    parser.add_argument("--parser-id", default="naive", help="the parser_id the lab sends the fork (Go stores a naive dataset as general; the seam sends naive)")
     parser.add_argument("--doc-config", required=True, help="JSON file: the document's parser_config (lab fork_document_config)")
     parser.add_argument("--kb-config", required=True, help="JSON file: the dataset's parser_config (lab fork_dataset_profile)")
     parser.add_argument("--kb-embd-id", default="jinaai/jina-embeddings-v4@default@HuggingFace",
@@ -44,7 +44,7 @@ def main():
     parser.add_argument("--ranges", help="Gate T: several fork task windows 'from:to,from:to' (0-based, pages (from, to]); "
                                          "ordinals are their positions; replaces --from-page/--to-page")
     parser.add_argument("--llm-id", default="", help="the tenant's llm_id (the chat model ref); models.json must then carry a 'chat' block")
-    parser.add_argument("--chat-base-url", default="http://172.24.0.2:18090/v1")
+    parser.add_argument("--chat-base-url", default="http://chat-stub:18090/v1")
     parser.add_argument("--chat-stub-run", help="Gate T: label of the chat stub run bracketing the recording")
     parser.add_argument("--chat-stub-spec", default="{}", help="JSON: the stub run spec {mode, fail, fixtures}")
     parser.add_argument("--chat-stub-url", default="http://chat-stub:18090")

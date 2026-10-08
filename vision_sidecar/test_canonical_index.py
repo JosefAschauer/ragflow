@@ -111,6 +111,51 @@ else:
                                  capture_output=True, timeout=20)
         self.assertEqual(process.returncode, 0, process.stderr.decode())
 
+    def test_endpoint_allowlist_admits_a_name_httpx_resolves_as_bytes(self):
+        script = """
+import asyncio, socket, sys, threading, http.server
+sys.path.insert(0, sys.argv[1])
+import httpx, canonical, canonical_bootstrap as b
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
+    def log_message(self, *args): pass
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+port = server.server_address[1]
+seen = []
+def spy(event, args):
+    if event == "socket.getaddrinfo":
+        seen.append(args[0])
+sys.addaudithook(spy)
+sys.addaudithook(b.audit)
+assert b.allow_endpoint("localhost", port)
+async def get(url):
+    async with httpx.AsyncClient(timeout=5) as client:
+        return (await client.get(url)).text
+assert asyncio.run(get("http://localhost:%d/" % port)) == "ok"
+assert any(isinstance(host, bytes) for host in seen), seen
+for url in ("http://localhost.:%d/" % (port + 1), "http://example.com/"):
+    try:
+        asyncio.run(get(url))
+    except canonical.SideEffectDenied:
+        pass
+    else:
+        raise AssertionError("bytes host outside the allowlist was admitted: " + url)
+b.audit("socket.connect", (None, (b"127.0.0.1", port)))
+for denied in ((b"127.0.0.1", port + 1), (b"\\xff", port)):
+    try:
+        b.audit("socket.connect", (None, denied))
+    except canonical.SideEffectDenied:
+        pass
+    else:
+        raise AssertionError("bytes connect target outside the allowlist: %r" % (denied,))
+assert b._host(b"\\xff") is None and b._host(b"a") == "a" and b._host(3) is None
+"""
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
+                                 capture_output=True, timeout=30)
+        self.assertEqual(process.returncode, 0, process.stderr.decode())
+
 
 class CreditLedgerTests(unittest.TestCase):
     """credit_task_chunks for one attempt: the fork's per-phase difference semantics

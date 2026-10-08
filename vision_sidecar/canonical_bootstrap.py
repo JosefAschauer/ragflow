@@ -77,6 +77,17 @@ def _port(value):
         return None
 
 
+def _host(value):
+    """A host as the allowlists spell it: str. Resolvers such as anyio pass bytes;
+    ASCII-decodable (strict) bytes are the same name, anything else stays unmatchable."""
+    if isinstance(value, bytes):
+        try:
+            return value.decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    return value if isinstance(value, str) else None
+
+
 def allow_endpoint(host, port):
     """Admit one trusted host:port; returns the IPs it resolved to."""
     port = int(port)
@@ -92,10 +103,10 @@ def audit(event, args):
     if event in _PROCESS_EVENTS:
         record_process(event, args)
         return
-    if event == "socket.getaddrinfo" and args and (args[0], _port(args[1])) in _RESOLVE_ALLOW:
+    if event == "socket.getaddrinfo" and args and (_host(args[0]), _port(args[1])) in _RESOLVE_ALLOW:
         return
     if event in {"socket.connect", "socket.connect_ex"} and len(args) > 1 and isinstance(args[1], tuple) and \
-            (args[1][0], _port(args[1][1])) in _CONNECT_ALLOW:
+            (_host(args[1][0]), _port(args[1][1])) in _CONNECT_ALLOW:
         return
     if event in {"socket.connect", "socket.connect_ex", "socket.bind", "socket.getaddrinfo"}:
         raise SideEffectDenied("side_effect_denied")

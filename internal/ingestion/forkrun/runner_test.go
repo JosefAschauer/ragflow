@@ -43,6 +43,7 @@ type fakeSidecar struct {
 	plan      *visioncanonical.PlanResult
 	canonical *visioncanonical.Result
 	planned   int
+	planCalls []visioncanonical.PlanRequest
 	canonCall []map[string]any
 	indexed   []IndexAttempt
 	requests  []visioncanonical.IndexRequest
@@ -57,6 +58,7 @@ type fakeSidecar struct {
 
 func (f *fakeSidecar) Plan(_ context.Context, request visioncanonical.PlanRequest) (*visioncanonical.PlanResult, error) {
 	f.planned++
+	f.planCalls = append(f.planCalls, request)
 	return f.plan, nil
 }
 
@@ -437,5 +439,42 @@ func TestRunnerRequiresProfileAndRunIdentity(t *testing.T) {
 	}
 	if _, err := testRunner(&fakeSidecar{}, &fakeStore{}, &fakePurger{}).Run(context.Background(), testInput(), nil); err == nil {
 		t.Fatal("a dataset without the fork profile must fail")
+	}
+}
+
+// A naive dataset's documents are stored under the builtin pipeline id; the fork
+// keys its naive-only stages (the TOC step) on its own id, so the plan request
+// and every task dict carry the id the alias table maps from.
+func TestForkSeesTheLegacyParserIDOfABuiltinAlias(t *testing.T) {
+	for stored, want := range map[string]string{"general": "naive", "naive": "naive", "paper": "paper", "table": "table"} {
+		sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+		store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}}
+		in := testInput()
+		in.Doc.ParserID = stored
+		if _, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), in, nil); err != nil {
+			t.Fatalf("%s: %v", stored, err)
+		}
+		if len(sidecar.planCalls) != 1 || len(sidecar.canonCall) == 0 {
+			t.Fatalf("%s: plan calls %d, canonical calls %d", stored, len(sidecar.planCalls), len(sidecar.canonCall))
+		}
+		plan := sidecar.planCalls[0]
+		var doc, chunking map[string]any
+		if err := json.Unmarshal(plan.Doc, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(plan.ChunkingConfig, &chunking); err != nil {
+			t.Fatal(err)
+		}
+		if doc["parser_id"] != want || chunking["parser_id"] != want {
+			t.Fatalf("%s: plan doc parser_id %v, chunking parser_id %v, want %s", stored, doc["parser_id"], chunking["parser_id"], want)
+		}
+		for i, task := range sidecar.canonCall {
+			if task["parser_id"] != want {
+				t.Fatalf("%s: task %d parser_id %v, want %s", stored, i, task["parser_id"], want)
+			}
+		}
+		if in.Doc.ParserID != stored {
+			t.Fatalf("the stored document id was rewritten: %s", in.Doc.ParserID)
+		}
 	}
 }

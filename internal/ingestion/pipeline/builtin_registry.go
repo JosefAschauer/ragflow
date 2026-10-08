@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"ragflow/internal/entity"
 )
 
 const builtinTemplatePrefix = "ingestion_pipeline_"
@@ -137,9 +139,7 @@ func NewRegistryFromFS(files fs.FS, dir string) (*Registry, error) {
 // lives in the "general" builtin template, so dataset rows storing
 // parser_id="naive" resolve to "general" at lookup time.
 func builtinAliases() map[string]string {
-	return map[string]string{
-		"naive": "general",
-	}
+	return entity.BuiltinParserAliases()
 }
 
 // canonicalRef resolves a possibly-aliased ref to its canonical pipeline id.

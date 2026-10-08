@@ -6,9 +6,8 @@
 #   - the ingestor (docker/compose.go-app.yml) and the oracle runner (docker/compose.gate-v-oracle.yml) join it;
 #   - fixtures are read-only (docs/develop/audits/go_toc_20261007/toc_fixtures), transcripts are written to
 #     .runtime/chat-stub/transcripts (control: `chat_stub.py ctl begin|end|state`, see its docstring).
-# NOTE: the sidecar's audit hook cannot resolve a chat host NAME (canonical_bootstrap.py:95 compares the str host
-# with the bytes host anyio passes to getaddrinfo), so the lab and oracle address the stub by its IP literal
-# (172.24.0.2:18090, the first container on the network; see slice_tc_notes.md, defect T-c-1).
+# The lab and oracle address the stub by its service name (chat-stub:18090); the sidecar's audit hook
+# decodes the bytes host anyio passes to getaddrinfo (defect T-c-1, fixed; tc_defects_fix_notes.md).
 # Never combine with other files.
 name: ragflow-go-chat-stub
 

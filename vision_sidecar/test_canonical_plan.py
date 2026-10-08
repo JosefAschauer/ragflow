@@ -279,6 +279,14 @@ class ForkPlanTests(unittest.TestCase):
             ts.queue_tasks(copy.deepcopy(req["doc"]), "bucket", "name", 0)
         return [(t["from_page"], t["to_page"], t["digest"]) for t in inserted.call_args.args[1]]
 
+    def test_toc_follows_the_forks_naive_predicate_on_the_parser_id_it_is_sent(self):
+        # task_handler.py:1003 keys on "naive"; the fork maps "general" to the same chunker but never builds a TOC for it,
+        # so Go sends the fork's own id ("naive") for a document stored under the builtin alias ("general").
+        config = {"layout_recognize": "DeepDOC", "toc_extraction": True}
+        for parser_id, expected in (("naive", True), ("NAIVE", True), ("general", False)):
+            with self.subTest(parser_id):
+                self.assertIs(self.plan(request(pdf_bytes(3), parser_id=parser_id, parser_config=config))["toc"], expected)
+
     def test_toc_is_admitted_and_ranges_are_what_queue_tasks_queues(self):
         # toc_extraction maximises the task page size, but the fork still queues one task per
         # parser_config.pages entry, and each task builds its own TOC chunk (review finding 1).

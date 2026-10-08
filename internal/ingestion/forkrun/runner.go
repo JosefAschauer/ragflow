@@ -544,11 +544,19 @@ func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID string, rng v
 	}
 }
 
+// forkParserID is the parser id the fork's own code keys on: Go stores a naive
+// dataset's documents under the builtin pipeline id ("general"), and the fork
+// decides its naive-only stages (the TOC step) on "naive", the id upstream's
+// alias table maps to "general".
+func forkParserID(in Input) string {
+	return entity.LegacyParserID(in.Doc.ParserID)
+}
+
 // planRequest builds the fork's queue_tasks inputs from Go's records.
 func planRequest(in Input, scope visioncanonical.Scope, src visioncanonical.Source, parserConfig, kbParserConfig map[string]any) visioncanonical.PlanRequest {
 	doc := map[string]any{"id": in.Doc.ID, "kb_id": in.KB.ID, "name": src.Name, "type": in.Doc.Type,
-		"parser_id": in.Doc.ParserID, "parser_config": parserConfig, "size": in.Doc.Size, "location": stringValue(in.Doc.Location)}
-	chunking := map[string]any{"id": in.Doc.ID, "kb_id": in.KB.ID, "parser_id": in.Doc.ParserID, "parser_config": parserConfig,
+		"parser_id": forkParserID(in), "parser_config": parserConfig, "size": in.Doc.Size, "location": stringValue(in.Doc.Location)}
+	chunking := map[string]any{"id": in.Doc.ID, "kb_id": in.KB.ID, "parser_id": forkParserID(in), "parser_config": parserConfig,
 		"size": in.Doc.Size, "content_hash": stringValue(in.Doc.ContentHash), "language": stringValue(in.KB.Language),
 		"embd_id": in.KB.EmbdID, "tenant_id": in.Tenant.ID, "img2txt_id": in.Tenant.Img2TxtID,
 		"asr_id": in.Tenant.ASRID, "llm_id": in.Tenant.LLMID}
@@ -566,7 +574,7 @@ func forkTask(in Input, scope visioncanonical.Scope, src visioncanonical.Source,
 	parserConfig, kbParserConfig map[string]any, size int) map[string]any {
 	return map[string]any{"id": taskID, "doc_id": in.Doc.ID, "kb_id": in.KB.ID, "tenant_id": in.Tenant.ID,
 		"generation": scope.Generation, "name": src.Name, "type": in.Doc.Type, "size": size,
-		"location": stringValue(in.Doc.Location), "parser_id": in.Doc.ParserID, "from_page": rng.FromPage,
+		"location": stringValue(in.Doc.Location), "parser_id": forkParserID(in), "from_page": rng.FromPage,
 		"to_page": rng.ToPage, "language": stringValue(in.KB.Language), "pagerank": in.KB.Pagerank, "llm_id": in.Tenant.LLMID,
 		"embd_id": in.KB.EmbdID, "tenant_embd_id": stringValue(in.KB.TenantEmbdID), "tenant_llm_id": stringValue(in.Tenant.TenantLLMID),
 		"img2txt_id": in.Tenant.Img2TxtID, "asr_id": in.Tenant.ASRID,

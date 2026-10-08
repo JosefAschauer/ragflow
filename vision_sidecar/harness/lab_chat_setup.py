@@ -17,7 +17,7 @@ import d6_lab  # noqa: E402
 PROVIDER = "OpenAI-API-Compatible"
 INSTANCE = "chat-stub"
 MODEL = "lab-chat-stub"
-BASE_URL = "http://172.24.0.2:18090/v1"
+BASE_URL = "http://chat-stub:18090/v1"
 MAX_TOKENS = 32768
 REF = f"{MODEL}@{INSTANCE}@{PROVIDER}"
 
