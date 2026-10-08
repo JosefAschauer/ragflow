@@ -3,6 +3,7 @@ package forkquery
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -171,7 +172,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 			refuseHTTP(w, e, RefusalBody)
 			return
 		}
-		g.relay(w, r, path, body)
+		g.relay(w, r, e, path, body)
 		return
 	}
 	parsed, err := forkindex.StrictJSON(body)
@@ -185,7 +186,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 			refuseHTTP(w, e, refusalCode(err))
 			return
 		}
-		g.relay(w, r, path, body)
+		g.relay(w, r, e, path, body)
 	case "POST /points/scroll":
 		g.serveScroll(w, r, e, kind, collection, path, body, parsed)
 	case "POST /points":
@@ -205,8 +206,8 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 }
 
 // relay forwards the exact request bytes and answers Qdrant's response.
-func (g *Gateway) relay(w http.ResponseWriter, r *http.Request, path string, body []byte) {
-	status, header, response, err := g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+func (g *Gateway) relay(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte) {
+	status, header, response, err := g.forward(r.Context(), e, r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
 	if err != nil {
 		backendFailure(w)
 		return
@@ -222,8 +223,11 @@ func writeResponse(w http.ResponseWriter, status int, header http.Header, respon
 	_, _ = w.Write(response)
 }
 
-// forward sends the exact request bytes to Qdrant (never the token).
-func (g *Gateway) forward(ctx context.Context, method, path, query, contentType string, body []byte) (int, http.Header, []byte, error) {
+// forward sends the exact request bytes to Qdrant (never the token). The call
+// ends at the delegation's deadline, measured on the registry's clock.
+func (g *Gateway) forward(ctx context.Context, e *delegation, method, path, query, contentType string, body []byte) (int, http.Header, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, e.Deadline.Sub(g.reg.now()))
+	defer cancel()
 	target := *g.qdrantURL
 	target.Path = g.qdrantURL.Path + path
 	target.RawQuery = query
@@ -261,10 +265,11 @@ func qdrantResult(response []byte) (any, bool) {
 // serveChecked forwards an admitted read whose answer the filter does not
 // scope by itself and checks every returned point before the worker sees it:
 // a foreign point refuses the whole request (never filtered). after runs on
-// an admitted 200 answer's result.
+// an admitted 200 answer's result; a non-empty code it returns refuses the
+// request instead.
 func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte, code string,
-	points func(result any) ([]any, bool), after func(result any)) {
-	status, header, response, err := g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+	points func(result any) ([]any, bool), after func(result any) string) {
+	status, header, response, err := g.forward(r.Context(), e, r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
 	if err != nil {
 		backendFailure(w)
 		return
@@ -284,15 +289,20 @@ func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delega
 			return
 		}
 		if after != nil {
-			after(result)
+			if refused := after(result); refused != "" {
+				refuseHTTP(w, e, refused)
+				return
+			}
 		}
 	}
 	writeResponse(w, status, header, response)
 }
 
 // serveScroll admits a first page in a recorded shape, or a continuation that
-// is the first request plus exactly the offset this gateway returned for that
-// chain (q1a/continuation.md); it records each answer's next_page_offset.
+// is the first request plus exactly the offset this gateway returned on the
+// previous page of that chain (q1a/continuation.md); it records each answer's
+// next_page_offset. A first page restarts its chain: offsets of an earlier run
+// are no longer admitted.
 func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegation, kind collectionKind, collection, path string,
 	body []byte, parsed any) {
 	request, ok := parsed.(map[string]any)
@@ -326,6 +336,8 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 			refuseHTTP(w, e, RefusalContinuation)
 			return
 		}
+	} else {
+		e.restartChain(chain)
 	}
 	scrollPoints := func(result any) ([]any, bool) {
 		page, ok := result.(map[string]any)
@@ -335,25 +347,33 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 		points, ok := page["points"].([]any)
 		return points, ok
 	}
-	remember := func(result any) {
+	remember := func(result any) string {
 		page, _ := result.(map[string]any)
 		if next := page["next_page_offset"]; next != nil {
-			if key, ok := offsetKey(next); ok {
-				e.addOffset(chain, key)
+			if key, ok := offsetKey(next); ok && !e.addOffset(chain, key) {
+				return RefusalContinuation
 			}
 		}
+		return ""
 	}
 	// Every page is checked: S21 carries no doc_id, so its answer is the only
 	// place the delegation's documents can be enforced.
 	g.serveChecked(w, r, e, path, body, RefusalScroll, scrollPoints, remember)
 }
 
+// chainKey identifies a scroll chain by the SHA-256 of its collection and the
+// first request's canonical body, so a chain's state does not grow with the
+// body.
 func chainKey(collection string, first map[string]any) (string, error) {
 	canonical, err := json.Marshal(first)
 	if err != nil {
 		return "", err
 	}
-	return collection + "\x00" + string(canonical), nil
+	h := sha256.New()
+	h.Write([]byte(collection))
+	h.Write([]byte{0})
+	h.Write(canonical)
+	return string(h.Sum(nil)), nil
 }
 
 // offsetKey is the canonical JSON of a point id offset (UUID string or
@@ -365,7 +385,7 @@ func offsetKey(offset any) (string, bool) {
 			return "", false
 		}
 	case json.Number:
-		if n, ok := limitValue(v); !ok || n < 0 {
+		if _, ok := limitValue(v); !ok {
 			return "", false
 		}
 	default:
@@ -375,16 +395,23 @@ func offsetKey(offset any) (string, bool) {
 	return string(raw), err == nil
 }
 
-func (e *delegation) addOffset(chain, key string) {
+// addOffset records an offset this gateway returned on chain. It reports
+// false when chain would be one more pending chain than maxChains allows.
+func (e *delegation) addOffset(chain, key string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.chains[chain] == nil {
+		if len(e.chains) >= maxChains {
+			return false
+		}
 		e.chains[chain] = map[string]struct{}{}
 	}
 	e.chains[chain][key] = struct{}{}
+	return true
 }
 
-// useOffset consumes an offset this gateway returned on chain.
+// useOffset consumes an offset this gateway returned on chain; a chain left
+// without pending offsets is forgotten.
 func (e *delegation) useOffset(chain, key string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -392,7 +419,19 @@ func (e *delegation) useOffset(chain, key string) bool {
 		return false
 	}
 	delete(e.chains[chain], key)
+	if len(e.chains[chain]) == 0 {
+		delete(e.chains, chain)
+	}
 	return true
+}
+
+// restartChain forgets chain's pending offsets: the fork's retry restarts a
+// scroll at page 1 (continuation.md rule 3), and only the offset returned on
+// the previous page of the current run continues it (rule 2).
+func (e *delegation) restartChain(chain string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.chains, chain)
 }
 
 // answerIndex answers the fork's _ensure_text_indexes PUT without forwarding
@@ -418,7 +457,7 @@ func (g *Gateway) answerIndex(w http.ResponseWriter, ctx context.Context, e *del
 		refuseHTTP(w, e, RefusalBody)
 		return
 	}
-	status, _, response, err := g.forward(ctx, http.MethodGet, collectionPrefix+collection, "", "", nil)
+	status, _, response, err := g.forward(ctx, e, http.MethodGet, collectionPrefix+collection, "", "", nil)
 	if err != nil || status != http.StatusOK {
 		backendFailure(w)
 		return

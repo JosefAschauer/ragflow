@@ -3,7 +3,10 @@ package forkquery
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -57,10 +60,14 @@ type fakeQdrant struct {
 	// scrollPoints and retrievePoints are the points the next answers carry.
 	scrollPoints   []any
 	retrievePoints []any
-	// paginate answers a first scroll page with continuationOffset.
+	// paginate answers a first scroll page with next (continuationOffset
+	// when empty).
 	paginate bool
+	next     string
 	// failInfo answers collection info with HTTP 500.
 	failInfo bool
+	// delay holds every answer back this long, or until the caller gives up.
+	delay time.Duration
 }
 
 func readTestdata(t *testing.T, name string) []byte {
@@ -79,6 +86,16 @@ func envelope(result any) []byte {
 
 func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	f.mu.Lock()
+	delay := f.delay
+	f.mu.Unlock()
+	if delay > 0 {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(delay):
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, forwarded{r.Method, r.URL.Path, r.URL.RawQuery, body})
@@ -112,6 +129,9 @@ func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var next any
 		if _, continuation := request["offset"]; f.paginate && !continuation {
 			next = continuationOffset
+			if f.next != "" {
+				next = f.next
+			}
 		}
 		points := f.scrollPoints
 		if points == nil {
@@ -511,6 +531,13 @@ func setAny(filter map[string]any, key string, values ...any) {
 	filter["must"] = append(filter["must"].([]any), map[string]any{"key": key, "match": map[string]any{"any": values}})
 }
 
+// setLimits sets a hybrid query's limit and both prefetch limits.
+func setLimits(b map[string]any, limit json.Number) {
+	b["limit"] = limit
+	b["prefetch"].([]any)[0].(map[string]any)["limit"] = limit
+	b["prefetch"].([]any)[1].(map[string]any)["limit"] = limit
+}
+
 func TestRefusals(t *testing.T) {
 	hybrid := recorded(t, "T1", "/points/query", 0)
 	hybridDocs := recorded(t, "T3", "/points/query", 0)
@@ -624,11 +651,11 @@ func TestRefusals(t *testing.T) {
 		}), []string{D1}, RefusalWithVector},
 		{"payload off", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) { b["with_payload"] = false }), nil, RefusalBody},
 		{"weighted fusion", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) { b["query"] = map[string]any{"fusion": "dbsf"} }), nil, RefusalBody},
-		{"limit over the bound", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
-			b["limit"] = maxLimit + 1
-			b["prefetch"].([]any)[0].(map[string]any)["limit"] = maxLimit + 1
-			b["prefetch"].([]any)[1].(map[string]any)["limit"] = maxLimit + 1
+		{"limit over Qdrant's usize", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
+			setLimits(b, json.Number("18446744073709551616"))
 		}), nil, RefusalLimit},
+		{"negative limit", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) { setLimits(b, json.Number("-1")) }), nil, RefusalLimit},
+		{"zero limit", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) { setLimits(b, json.Number("0")) }), nil, RefusalLimit},
 		{"prefetch limit differs", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
 			b["prefetch"].([]any)[0].(map[string]any)["limit"] = 5
 		}), nil, RefusalLimit},
@@ -804,6 +831,149 @@ func TestScrollContinuation(t *testing.T) {
 	check(token, next.bytes(), RefusalContinuation) // replayed
 	check(token, first.bytes(), "")                 // the fork's retry restarts at page 1
 	check(token, next.bytes(), "")
+}
+
+// The route and the worker admit any knn_top_k > 0, so every limit Qdrant
+// parses is admitted and forwarded verbatim (review finding 1).
+func TestLargeLimitsAreAdmitted(t *testing.T) {
+	hybrid := recorded(t, "T1", "/points/query", 0)
+	dense := recorded(t, "T13", "/points/query", 0)
+	visionSparse := recorded(t, "V1", "_vision/points/query", 2)
+	text := "/qdrant/collections/ragflow_" + TA + "/points/query"
+	visionColl := "/qdrant/collections/ragflow_" + TA + "_" + KBV + "_vision/points/query"
+	for _, limit := range []json.Number{"20000", "4294967296", "18446744073709551615"} {
+		for name, c := range map[string]struct {
+			path string
+			body []byte
+		}{
+			"hybrid":        {text, mutate(t, hybrid, func(b map[string]any) { setLimits(b, limit) })},
+			"dense":         {text, mutate(t, dense, func(b map[string]any) { b["limit"] = limit })},
+			"vision sparse": {visionColl, mutate(t, visionSparse, func(b map[string]any) { b["limit"] = limit })},
+		} {
+			v := newEnv(t)
+			token := v.register(TA, datasets(KB1, KBV), nil, true)
+			got := v.send(token, "POST", c.path, c.body)
+			forwarded := v.qdrant.forwarded()
+			if got.status != http.StatusOK || got.refusal != "" || len(forwarded) != 1 || !bytes.Equal(forwarded[0].Body, c.body) {
+				t.Fatalf("%s limit %s: %+v, forwarded %d", name, limit, got, len(forwarded))
+			}
+		}
+	}
+}
+
+// pendingChains returns the delegation's scroll chains and their pending offsets.
+func pendingChains(v *env, token string) map[string]int {
+	v.reg.mu.Lock()
+	e := v.reg.entries[token]
+	v.reg.mu.Unlock()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make(map[string]int, len(e.chains))
+	for chain, offsets := range e.chains {
+		out[chain] = len(offsets)
+	}
+	return out
+}
+
+// A first page restarts its chain: only the offset of the latest run continues
+// it (continuation.md rule 2, review finding 3).
+func TestScrollRestartForgetsEarlierOffsets(t *testing.T) {
+	first := recorded(t, "P1", "/points/scroll", 0)
+	withOffset := func(offset string) []byte {
+		return mutate(t, first, func(b map[string]any) { b["offset"] = offset })
+	}
+	const offsetA, offsetB = "00000000-0000-0000-0000-00000000000a", "00000000-0000-0000-0000-00000000000b"
+	v := newEnv(t)
+	v.qdrant.paginate = true
+	token := v.register(TA, datasets(KB1), []string{D1}, false)
+	send := func(body []byte, want string) {
+		t.Helper()
+		got := v.send(token, "POST", first.Path, body)
+		if got.refusal != want || (want == "" && got.status != http.StatusOK) {
+			t.Fatalf("got %+v, want refusal %q", got, want)
+		}
+	}
+	v.qdrant.next = offsetA
+	send(first.bytes(), "") // page 1 → A
+	v.qdrant.next = offsetB
+	send(first.bytes(), "") // the retry restarts at page 1 → B
+	send(withOffset(offsetA), RefusalContinuation)
+	send(withOffset(offsetB), "")
+	if chains := pendingChains(v, token); len(chains) != 0 {
+		t.Fatalf("%d chains without pending offsets are kept", len(chains))
+	}
+}
+
+// A delegation keeps at most maxChains chains waiting for a continuation, each
+// under a fixed-size key whatever its first body (review finding 2).
+func TestScrollChainsAreBounded(t *testing.T) {
+	first := recorded(t, "P1", "/points/scroll", 0)
+	page := func(docs ...any) []byte {
+		return mutate(t, first, func(b map[string]any) { setAny(b["filter"].(map[string]any), "doc_id", docs...) })
+	}
+	v := newEnv(t)
+	v.qdrant.paginate = true
+	token := v.register(TA, datasets(KB1), nil, false)
+	send := func(body []byte, want string) {
+		t.Helper()
+		got := v.send(token, "POST", first.Path, body)
+		if got.refusal != want || (want == "" && got.status != http.StatusOK) {
+			t.Fatalf("got %+v, want refusal %q", got, want)
+		}
+	}
+	// One chain's first body lists 20000 documents (about 0.7 MB).
+	many := make([]any, 20000)
+	for i := range many {
+		many[i] = fmt.Sprintf("%032x", i)
+	}
+	send(page(many...), "")
+	for i := 1; i < maxChains; i++ {
+		send(page(fmt.Sprintf("doc-%d", i)), "")
+	}
+	chains := pendingChains(v, token)
+	if len(chains) != maxChains {
+		t.Fatalf("chains %d, want %d", len(chains), maxChains)
+	}
+	for chain := range chains {
+		if len(chain) != sha256.Size {
+			t.Fatalf("chain key of %d bytes", len(chain))
+		}
+	}
+	send(page("one-more"), RefusalContinuation)
+	if refused := v.reg.Refused(token); !reflect.DeepEqual(refused, []string{RefusalContinuation}) {
+		t.Fatalf("ledger %v", refused)
+	}
+	// Consuming a chain's last offset forgets it and frees its place.
+	send(mutate(t, first, func(b map[string]any) {
+		setAny(b["filter"].(map[string]any), "doc_id", "doc-1")
+		b["offset"] = continuationOffset
+	}), "")
+	if chains := pendingChains(v, token); len(chains) != maxChains-1 {
+		t.Fatalf("chains after the last page %d, want %d", len(chains), maxChains-1)
+	}
+	send(page("one-more"), "")
+	// A restarted chain takes no further place.
+	send(page("one-more"), "")
+	if chains := pendingChains(v, token); len(chains) != maxChains {
+		t.Fatalf("chains after a restart %d, want %d", len(chains), maxChains)
+	}
+}
+
+// A slow Qdrant call ends at the delegation's deadline (review finding 5).
+func TestForwardEndsAtTheDelegationDeadline(t *testing.T) {
+	hybrid := recorded(t, "T1", "/points/query", 0)
+	v := newEnv(t)
+	v.qdrant.delay = 5 * time.Second
+	token, err := v.reg.Register(Delegation{UserID: TA, TenantIDs: []string{TA}, Datasets: datasets(KB1),
+		Deadline: v.now.Add(300 * time.Millisecond)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	got := v.send(token, "POST", "/qdrant/collections/ragflow_"+TA+"/points/query", hybrid.bytes())
+	if elapsed := time.Since(start); got.status != http.StatusBadGateway || got.refusal != "" || elapsed > 3*time.Second {
+		t.Fatalf("got %+v after %v, want a backend failure at the deadline", got, elapsed)
+	}
 }
 
 func TestScrollAnswersAreScoped(t *testing.T) {
@@ -1007,5 +1177,23 @@ func TestRecheckReevaluatesAccess(t *testing.T) {
 	}
 	if err := v.reg.Recheck(ctx, "unknown"); err != ErrUnknownDelegation {
 		t.Fatalf("unknown: %v", err)
+	}
+}
+
+// A database error during the recheck is an error, not a denial (L29, review
+// finding 4).
+func TestRecheckReturnsDatabaseErrors(t *testing.T) {
+	v := newEnv(t)
+	token := v.register(TA, datasets(KB1), nil, false)
+	sqlDB, err := v.db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = v.reg.Recheck(context.Background(), token)
+	if err == nil || errors.Is(err, ErrAccessRevoked) || !strings.Contains(err.Error(), "access recheck") {
+		t.Fatalf("closed database: %v", err)
 	}
 }

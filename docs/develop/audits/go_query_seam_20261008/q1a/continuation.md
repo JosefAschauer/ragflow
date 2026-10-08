@@ -68,16 +68,19 @@ P2, S21 — first request and continuation (the `id` list holds 303 values, shor
 ## The rule (what the read gateway admits)
 
 1. A continuation is the chain's first scroll request with exactly one key added: `offset`. Same collection, same
-   `filter` (byte-equal after canonical JSON), `limit: 256`, `with_payload: true`, same `with_vector` as the first
-   request. This follows from the code: `_iter_scroll_points` (`qdrant_conn.py:758-785`) builds the filter and the
-   vector spec once outside its loop and adds only `offset`. `with_vector` follows the caller's select fields
-   (`need_vectors = requested_vector_field is not None`, `qdrant_conn.py:1367-1368`): `false` when no vector field
-   is selected, otherwise the collection kind's vector-name list (`:761-769`). `false` is what the measured sites
-   (S16, S21 above) sent, an observation, not a rule: the gateway compares against the chain's first request and
-   must not hard-code `false`.
+   `filter` (byte-equal after canonical JSON), `limit: 256`, `with_payload: true`, `with_vector: false`. This
+   follows from the code: `_iter_scroll_points` (`qdrant_conn.py:758-785`) builds the filter and the vector spec
+   once outside its loop and adds only `offset`. The gateway admits scrolls with `with_vector: false` only, first
+   pages and continuations alike. That is sound for Q1: `with_vector` follows the caller's select fields
+   (`need_vectors = requested_vector_field is not None`, `qdrant_conn.py:1367-1368`), and no Q1 scroll site selects
+   a vector field. `retrieval_vector_field`, which `_fetch_text_chunks_by_ids` (S21) receives as `vector_column`
+   (`search.py:2337-2342`), is only ever `None` (`search.py:1475`); `q_<n>_vec` enters `src` (S16) only for
+   OceanBase and SereneDB (`search.py:1535-1536`); the group lookups (S18/S22) select payload fields only
+   (`search.py:1086`). A scroll that asks for vectors is refused as `with_vector`; admitting one needs a
+   recorded Q1 site that selects a vector field.
 2. `offset` equals the `next_page_offset` the gateway itself returned on the previous page of that chain, and the
-   chain belongs to the same request/token. Any other `offset` (forged, replayed from another chain, or sent without a
-   preceding page) is refused.
+   chain belongs to the same request/token. Any other `offset` (forged, replayed from another chain, sent without a
+   preceding page, or returned on an earlier run of a chain that has since restarted at page 1) is refused.
 3. The first request carries no `offset`. After a failed page the fork does **not** resume: `_retry`
    (`qdrant_conn.py:948-958`, `ATTEMPT_TIME = 2`, 1 s sleep) wraps the whole `_scroll_points` list, so the retry
    restarts at page 1 without `offset` (measured: requests 3-4 of the refused run). The gateway therefore sees a

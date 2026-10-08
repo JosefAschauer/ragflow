@@ -73,6 +73,12 @@ const ledgerRetention = time.Hour
 // maxLedger bounds the refusal ledger of one delegation.
 const maxLedger = 256
 
+// maxChains bounds the scroll chains of one delegation that wait for a
+// continuation. The fork's worker continues at most one chain per scroll site
+// at a time (q1a/continuation.md); a page that would open one more is refused
+// as RefusalContinuation.
+const maxChains = 64
+
 type collectionKind int
 
 const (
@@ -90,9 +96,10 @@ type delegation struct {
 
 	mu       sync.Mutex
 	refusals []string
-	// chains maps a scroll chain (collection + the first request's canonical
-	// body) to the next_page_offset values this gateway returned on it and
-	// that no continuation has used yet.
+	// chains maps a scroll chain (chainKey: the SHA-256 of the collection and
+	// the first request's canonical body) to the next_page_offset values this
+	// gateway returned on it and that no continuation has used yet. A chain
+	// without pending offsets is deleted; at most maxChains are kept.
 	chains map[string]map[string]struct{}
 }
 
@@ -250,9 +257,10 @@ func (r *Registry) Release(token string) {
 }
 
 // Recheck re-evaluates the delegation's authorization before Go releases the
-// response (plan v2.1 R8): the deadline, KnowledgebaseDAO.Accessible for every
+// response (plan v2.1 R8): the deadline, KnowledgebaseDAO.AccessibleE for every
 // dataset and the delegation's user, and that every delegated document still
-// exists in a delegated dataset.
+// exists in a delegated dataset. A database error is returned wrapped, never
+// as a denial.
 func (r *Registry) Recheck(ctx context.Context, token string) error {
 	r.mu.Lock()
 	e, ok := r.entries[token]
@@ -266,7 +274,11 @@ func (r *Registry) Recheck(ctx context.Context, token string) error {
 	}
 	kbDAO := dao.NewKnowledgebaseDAO()
 	for _, ds := range e.Datasets {
-		if !kbDAO.Accessible(ctx, r.db, ds.ID, e.UserID) {
+		ok, err := kbDAO.AccessibleE(ctx, r.db, ds.ID, e.UserID)
+		if err != nil {
+			return fmt.Errorf("forkquery: access recheck: %w", err)
+		}
+		if !ok {
 			return ErrAccessRevoked
 		}
 	}

@@ -145,6 +145,32 @@ func TestKnowledgebaseDAO_Accessible(t *testing.T) {
 	}
 }
 
+// AccessibleE returns a database error as an error; Accessible denies.
+func TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors(t *testing.T) {
+	db := setupKBTestDB(t)
+	dao := NewKnowledgebaseDAO()
+	createKBAccessFixture(t, db, "private", string(entity.TenantPermissionMe), string(entity.StatusValid))
+	if ok, err := dao.AccessibleE(t.Context(), db, "private", "owner"); !ok || err != nil {
+		t.Fatalf("owner: %v %v", ok, err)
+	}
+	if ok, err := dao.AccessibleE(t.Context(), db, "missing", "owner"); ok || err != nil {
+		t.Fatalf("missing KB is a denial: %v %v", ok, err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := dao.AccessibleE(t.Context(), db, "private", "owner"); ok || err == nil {
+		t.Fatalf("closed database: %v %v", ok, err)
+	}
+	if dao.Accessible(t.Context(), db, "private", "owner") {
+		t.Fatal("Accessible grants on a database error")
+	}
+}
+
 // GetKBByIDAndUserID and GetKBByNameAndUserID answer as the fork's get_kb_by_id and
 // get_kb_by_name: the dataset, only when Accessible grants it.
 func TestKnowledgebaseDAO_GetKBByUserFollowsAccessible(t *testing.T) {

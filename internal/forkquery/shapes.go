@@ -10,12 +10,12 @@ import (
 	"ragflow/internal/ingestion/forkindex"
 )
 
-// Bounds of the admitted shapes. The fork's values: limits follow knn_top_k
-// (default 1024) and the datasets' vision_topk / vision_candidate_k /
-// vision_sparse_topk / vision_global_prefetch_k (20 / 128 / 24 / 512); every
-// scroll page is DEFAULT_SCROLL_BATCH_SIZE (qdrant_conn.py).
+// Bounds of the admitted shapes. Query limits follow knn_top_k (default 1024)
+// and the datasets' vision_topk / vision_candidate_k / vision_sparse_topk /
+// vision_global_prefetch_k (20 / 128 / 24 / 512), none of which the route or
+// the worker bounds, so checkLimit only refuses what Qdrant cannot parse.
+// Every scroll page is DEFAULT_SCROLL_BATCH_SIZE (qdrant_conn.py).
 const (
-	maxLimit        = 16384
 	scrollLimit     = 256
 	maxVectorLength = 1 << 16
 	maxMultiRows    = 1 << 12
@@ -70,19 +70,26 @@ func number(value any) (float64, bool) {
 	return f, err == nil && !math.IsInf(f, 0) && !math.IsNaN(f)
 }
 
-func limitValue(value any) (int64, bool) {
+// limitValue reads a non-negative integer that fits Qdrant's usize: limits,
+// integer point ids and sparse indices.
+func limitValue(value any) (uint64, bool) {
 	n, ok := value.(json.Number)
 	if !ok {
 		return 0, false
 	}
-	v, err := strconv.ParseInt(n.String(), 10, 64)
+	v, err := strconv.ParseUint(n.String(), 10, 64)
 	return v, err == nil
 }
 
-// checkLimit admits a positive integer limit up to maxLimit.
-func checkLimit(value any) (int64, error) {
+// checkLimit admits any positive integer limit Qdrant parses. Its REST API
+// reads limit as usize: Qdrant 1.19.0 (the lab's qdrant-go) accepts
+// 18446744073709551615 and answers 18446744073709551616 and -1 with "expected
+// usize", and 0 with "must be 1 or larger". The route and the worker admit any
+// knn_top_k > 0 (chunk_api.py, canonical_query.py), so a tighter bound would
+// refuse mid-computation a request the fork answers.
+func checkLimit(value any) (uint64, error) {
 	v, ok := limitValue(value)
-	if !ok || v < 1 || v > maxLimit {
+	if !ok || v < 1 {
 		return 0, refuse(RefusalLimit)
 	}
 	return v, nil
@@ -125,7 +132,7 @@ func sparseQuery(value any) bool {
 		return false
 	}
 	for i := range indices {
-		if v, ok := limitValue(indices[i]); !ok || v < 0 || v > math.MaxUint32 {
+		if v, ok := limitValue(indices[i]); !ok || v > math.MaxUint32 {
 			return false
 		}
 		if _, ok := number(values[i]); !ok {
@@ -683,7 +690,7 @@ func checkRetrieve(body any) error {
 			return refuse(RefusalBody)
 		}
 	case json.Number:
-		if v, ok := limitValue(id); !ok || v < 0 {
+		if _, ok := limitValue(id); !ok {
 			return refuse(RefusalBody)
 		}
 	default:
