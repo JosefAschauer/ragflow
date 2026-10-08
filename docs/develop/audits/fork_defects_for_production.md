@@ -202,8 +202,11 @@ conversation and are not repeated here.
   and token-sparse legs (`rag/nlp/search.py:1540-1544`). Points of documents parsed by the refactored
   executor carry an empty sparse vector, so they never score in the sparse leg; the same query ranks old
   and new documents differently, and a reparse silently removes a document's sparse vectors. Production's
-  executors were restarted on 2026-10-01 after the migration; the newest parsed document (2026-09-27) still
-  has sparse vectors, so no production document is known to be affected yet — the next parse will be.
+  executors were restarted on 2026-10-01 after the migration. Read-only check (2026-10-08, 2,000 points of
+  the main collection): every point of a document (76 documents, all `run=3`) carries a non-empty sparse
+  vector in the 2**32 space (max index 4,294,945,381), i.e. the migration ran; empty sparse vectors occur
+  only on points without `doc_id` (1,511 of 2,000, non-document rows). No production document is affected
+  yet — the next parse or reparse will be.
 - **Lab evidence:** `docs/develop/audits/go_query_seam_20261008/sparse_ingest_probe.py` runs the vendored
   `EmbeddingService.embed_chunks` (identical to P1 HEAD) offline with `sparse_model: token` active and a model
   whose `supports_sparse()` is true: the chunk gets `q_4_vec` only, no `q_sparse_vec`. Production read-only:
