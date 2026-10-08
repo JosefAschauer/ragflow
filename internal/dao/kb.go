@@ -336,10 +336,12 @@ func (dao *KnowledgebaseDAO) GetDetail(ctx context.Context, db *gorm.DB, kbID st
 
 // Accessible checks if a knowledge base is accessible by a user.
 // This matches the Python accessible method:
-// 1. KB must exist and be VALID
-// 2. If user is the owner tenant, return true
-// 3. Non-owners require the explicit "team" permission
-// 4. Team members must have a valid user_tenant relationship
+//  1. KB must exist and be VALID
+//  2. If user is the owner tenant, return true
+//  3. Non-owners require the explicit "team" permission
+//  4. Team members must have joined the owner tenant as TenantDAO.GetJoinedTenantsByUserID
+//     defines it: a valid "normal" membership of a valid tenant (an invitation not yet
+//     accepted, a revoked membership or a disabled tenant grants nothing)
 func (dao *KnowledgebaseDAO) Accessible(ctx context.Context, db *gorm.DB, datasetID, userID string) bool {
 	var kb entity.Knowledgebase
 	err := db.WithContext(ctx).Where("id = ? AND status = ?", datasetID, string(entity.StatusValid)).First(&kb).Error
@@ -359,7 +361,9 @@ func (dao *KnowledgebaseDAO) Accessible(ctx context.Context, db *gorm.DB, datase
 
 	var count int64
 	err = db.WithContext(ctx).Table("user_tenant").
-		Where("tenant_id = ? AND user_id = ? AND status = ?", kb.TenantID, userID, string(entity.StatusValid)).
+		Joins("INNER JOIN tenant ON tenant.id = user_tenant.tenant_id").
+		Where("user_tenant.tenant_id = ? AND user_tenant.user_id = ? AND user_tenant.status = ? AND user_tenant.role = ? AND tenant.status = ?",
+			kb.TenantID, userID, string(entity.StatusValid), "normal", string(entity.StatusValid)).
 		Count(&count).Error
 
 	if err != nil {
@@ -531,28 +535,32 @@ func (dao *KnowledgebaseDAO) GetFieldMap(ctx context.Context, db *gorm.DB, ids [
 	return conf, nil
 }
 
-// GetKBByIDAndUserID retrieves a knowledge base by ID and user ID with tenant join
-// This matches the Python get_kb_by_id method
+// GetKBByIDAndUserID returns the knowledge base when the user may access it
+// (Accessible), as the Python get_kb_by_id method does.
 func (dao *KnowledgebaseDAO) GetKBByIDAndUserID(ctx context.Context, db *gorm.DB, kbID, userID string) ([]*entity.Knowledgebase, error) {
 	var kbs []*entity.Knowledgebase
-	err := db.WithContext(ctx).Model(&entity.Knowledgebase{}).
-		Joins("JOIN user_tenant ON user_tenant.tenant_id = knowledgebase.tenant_id").
-		Where("knowledgebase.id = ? AND user_tenant.user_id = ?", kbID, userID).
-		Limit(1).
-		Find(&kbs).Error
-	return kbs, err
+	if err := db.WithContext(ctx).Where("id = ?", kbID).Limit(1).Find(&kbs).Error; err != nil {
+		return nil, err
+	}
+	if len(kbs) == 0 || !dao.Accessible(ctx, db, kbID, userID) {
+		return []*entity.Knowledgebase{}, nil
+	}
+	return kbs, nil
 }
 
-// GetKBByNameAndUserID retrieves a knowledge base by name and user ID with tenant join
-// This matches the Python get_kb_by_name method
+// GetKBByNameAndUserID returns the first valid knowledge base with that name the
+// user may access (Accessible), as the Python get_kb_by_name method does.
 func (dao *KnowledgebaseDAO) GetKBByNameAndUserID(ctx context.Context, db *gorm.DB, kbName, userID string) ([]*entity.Knowledgebase, error) {
 	var kbs []*entity.Knowledgebase
-	err := db.WithContext(ctx).Model(&entity.Knowledgebase{}).
-		Joins("JOIN user_tenant ON user_tenant.tenant_id = knowledgebase.tenant_id").
-		Where("knowledgebase.name = ? AND user_tenant.user_id = ?", kbName, userID).
-		Limit(1).
-		Find(&kbs).Error
-	return kbs, err
+	if err := db.WithContext(ctx).Where("name = ? AND status = ?", kbName, string(entity.StatusValid)).Find(&kbs).Error; err != nil {
+		return nil, err
+	}
+	for _, kb := range kbs {
+		if dao.Accessible(ctx, db, kb.ID, userID) {
+			return []*entity.Knowledgebase{kb}, nil
+		}
+	}
+	return []*entity.Knowledgebase{}, nil
 }
 
 // GetList retrieves knowledge bases with filtering by ID and name

@@ -43,6 +43,9 @@ func setupKBTestDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(&entity.UserTenant{}); err != nil {
 		t.Fatalf("failed to migrate user_tenant: %v", err)
 	}
+	if err := db.AutoMigrate(&entity.Tenant{}); err != nil {
+		t.Fatalf("failed to migrate tenant: %v", err)
+	}
 
 	return db
 }
@@ -79,9 +82,21 @@ func createKBAccessFixture(t *testing.T, db *gorm.DB, id, permission, status str
 
 func createUserTenant(t *testing.T, db *gorm.DB, userID, tenantID, status string) {
 	t.Helper()
-	row := &entity.UserTenant{ID: userID + "-" + tenantID, UserID: userID, TenantID: tenantID, Role: "normal", InvitedBy: "owner", Status: stringPtr(status)}
+	createUserTenantWithRole(t, db, userID, tenantID, "normal", status)
+}
+
+func createUserTenantWithRole(t *testing.T, db *gorm.DB, userID, tenantID, role, status string) {
+	t.Helper()
+	row := &entity.UserTenant{ID: userID + "-" + tenantID, UserID: userID, TenantID: tenantID, Role: role, InvitedBy: "owner", Status: stringPtr(status)}
 	if err := db.Create(row).Error; err != nil {
 		t.Fatalf("failed to create user_tenant: %v", err)
+	}
+}
+
+func createTenant(t *testing.T, db *gorm.DB, id, status string) {
+	t.Helper()
+	if err := db.Create(&entity.Tenant{ID: id, Status: stringPtr(status)}).Error; err != nil {
+		t.Fatalf("failed to create tenant: %v", err)
 	}
 }
 
@@ -94,8 +109,17 @@ func TestKnowledgebaseDAO_Accessible(t *testing.T) {
 	createKBAccessFixture(t, db, "team", string(entity.TenantPermissionTeam), string(entity.StatusValid))
 	createKBAccessFixture(t, db, "unknown", "", string(entity.StatusValid))
 	createKBAccessFixture(t, db, "invalid", string(entity.TenantPermissionTeam), string(entity.StatusInvalid))
+	createTenant(t, db, "owner", string(entity.StatusValid))
 	createUserTenant(t, db, "member", "owner", string(entity.StatusValid))
 	createUserTenant(t, db, "revoked", "owner", string(entity.StatusInvalid))
+	createUserTenantWithRole(t, db, "invited", "owner", "invite", string(entity.StatusValid))
+	// A team dataset of a disabled tenant: its members keep a valid membership row.
+	if err := db.Create(&entity.Knowledgebase{ID: "team-of-disabled", TenantID: "disabled", CreatedBy: "disabled", Name: "d", EmbdID: "embd",
+		Permission: string(entity.TenantPermissionTeam), Status: stringPtr(string(entity.StatusValid))}).Error; err != nil {
+		t.Fatal(err)
+	}
+	createTenant(t, db, "disabled", string(entity.StatusInvalid))
+	createUserTenant(t, db, "member", "disabled", string(entity.StatusValid))
 
 	tests := []struct {
 		name, kbID, userID string
@@ -105,6 +129,8 @@ func TestKnowledgebaseDAO_Accessible(t *testing.T) {
 		{"member private", "private", "member", false},
 		{"member team", "team", "member", true},
 		{"revoked member team", "team", "revoked", false},
+		{"invited, not accepted, team", "team", "invited", false},
+		{"member of a disabled tenant", "team-of-disabled", "member", false},
 		{"unrelated team", "team", "other", false},
 		{"member unknown permission", "unknown", "member", false},
 		{"invalid KB", "invalid", "owner", false},
@@ -114,6 +140,51 @@ func TestKnowledgebaseDAO_Accessible(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := dao.Accessible(ctx, db, tt.kbID, tt.userID); got != tt.want {
 				t.Fatalf("Accessible(%q, %q) = %v, want %v", tt.kbID, tt.userID, got, tt.want)
+			}
+		})
+	}
+}
+
+// GetKBByIDAndUserID and GetKBByNameAndUserID answer as the fork's get_kb_by_id and
+// get_kb_by_name: the dataset, only when Accessible grants it.
+func TestKnowledgebaseDAO_GetKBByUserFollowsAccessible(t *testing.T) {
+	db := setupKBTestDB(t)
+	dao := NewKnowledgebaseDAO()
+	ctx := t.Context()
+
+	createKBAccessFixture(t, db, "private", string(entity.TenantPermissionMe), string(entity.StatusValid))
+	createKBAccessFixture(t, db, "team", string(entity.TenantPermissionTeam), string(entity.StatusValid))
+	createKBAccessFixture(t, db, "deleted", string(entity.TenantPermissionTeam), string(entity.StatusInvalid))
+	createTenant(t, db, "owner", string(entity.StatusValid))
+	createUserTenant(t, db, "member", "owner", string(entity.StatusValid))
+	createUserTenantWithRole(t, db, "invited", "owner", "invite", string(entity.StatusValid))
+
+	tests := []struct {
+		name, kbID, userID string
+		want               bool
+	}{
+		{"owner private", "private", "owner", true},
+		{"member private", "private", "member", false},
+		{"member team", "team", "member", true},
+		{"invited team", "team", "invited", false},
+		{"owner deleted", "deleted", "owner", false},
+		{"unrelated team", "team", "other", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			byID, err := dao.GetKBByIDAndUserID(ctx, db, tt.kbID, tt.userID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			byName, err := dao.GetKBByNameAndUserID(ctx, db, tt.kbID, tt.userID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(byID) == 1 && byID[0].ID == tt.kbID; got != tt.want {
+				t.Fatalf("GetKBByIDAndUserID(%q, %q) found=%v, want %v", tt.kbID, tt.userID, got, tt.want)
+			}
+			if got := len(byName) == 1 && byName[0].ID == tt.kbID; got != tt.want {
+				t.Fatalf("GetKBByNameAndUserID(%q, %q) found=%v, want %v", tt.kbID, tt.userID, got, tt.want)
 			}
 		})
 	}

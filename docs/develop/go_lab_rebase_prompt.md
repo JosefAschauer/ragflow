@@ -1087,3 +1087,21 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   `chunk_service.insert_chunks` are the oracle; re-run `harness/gen_toc_cases.py` and the lab suite.
   If the fork changes the five overridden fields, the TOC id or the copy source, change
   `toc.go` and its fixtures in the same commit.
+
+## L29 — Dataset access follows the fork's rule (lab fix of upstream Go, 2026-10-08)
+
+`KnowledgebaseDAO.Accessible` (`internal/dao/kb.go`) grants a non-owner a `team` dataset only through a valid
+`normal` membership of a valid tenant — the predicate of `TenantDAO.GetJoinedTenantsByUserID` and of the fork's
+`KnowledgebaseService.accessible` (`get_joined_tenants_by_user_id`: role `normal`, both statuses). Upstream checked
+only the membership status, so an invitation not yet accepted (`role invite`), a non-`normal` role or a disabled
+tenant granted access through every caller (search, chat, document list/preview/artifacts, connectors, ingest, …).
+`GetKBByIDAndUserID` / `GetKBByNameAndUserID` answer through `Accessible`, as the fork's `get_kb_by_id` /
+`get_kb_by_name` do; upstream joined `user_tenant` without status, role, dataset status or permission, exposing a
+tenant's private (`me`) datasets to its members.
+
+- On a rebase: keep the role and tenant-status conditions and the two lookups' use of `Accessible`; an upstream
+  change to either helper must keep the fork's rule. Test fixtures model accepted members as role `normal` with a
+  valid `tenant` row (the fork never creates `admin` memberships).
+- Pins: `TestKnowledgebaseDAO_Accessible` (invited, revoked, disabled-tenant, private, unknown permission),
+  `TestKnowledgebaseDAO_GetKBByUserFollowsAccessible`; mutations removing the role check, the tenant-status check or
+  the lookups' `Accessible` call each fail.

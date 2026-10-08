@@ -1211,7 +1211,7 @@ func insertUserTenantForAccessCheck(t *testing.T, userID, tenantID string) {
 			ID:       userID + "_" + tenantID,
 			UserID:   userID,
 			TenantID: tenantID,
-			Role:     "admin",
+			Role:     "normal",
 		}
 		if err = dao.DB.Create(ut).Error; err != nil {
 			t.Fatalf("insert test user_tenant: %v", err)
@@ -2067,6 +2067,9 @@ func TestGetDocumentPreview_AccessControl(t *testing.T) {
 	}
 
 	// A member of the dataset's tenant reads it too.
+	if err := db.Create(&entity.Tenant{ID: "tenant-1", Status: sptr("1")}).Error; err != nil {
+		t.Fatalf("insert tenant: %v", err)
+	}
 	if err := db.Create(&entity.UserTenant{
 		ID: "ut-prev", UserID: "user-2", TenantID: "tenant-1",
 		Role: "normal", InvitedBy: "tenant-1", Status: sptr("1"),
@@ -3799,12 +3802,15 @@ func TestGetThumbnails_AlignsWithPythonFormatting(t *testing.T) {
 	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
 	insertTestKB(t, "kb-2", "tenant-1", 0, 0, 0)
 	insertTestKB(t, "kb-other", "tenant-other", 0, 0, 0)
+	if err := db.Create(&entity.Tenant{ID: "tenant-1", Status: sptr("1")}).Error; err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
 	if err := db.Create(&entity.UserTenant{
 		ID:        "user-1_tenant-1",
 		UserID:    "user-1",
 		TenantID:  "tenant-1",
-		Role:      "owner",
-		InvitedBy: "user-1",
+		Role:      "normal",
+		InvitedBy: "tenant-1",
 		Status:    sptr("1"),
 	}).Error; err != nil {
 		t.Fatalf("seed user tenant: %v", err)

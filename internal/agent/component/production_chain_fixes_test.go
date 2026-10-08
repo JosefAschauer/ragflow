@@ -240,7 +240,7 @@ func TestRetrieval_LegacyQueryStringNormalized(t *testing.T) {
 	if err = db.Create(&entity.UserTenant{
 		ID:        "ut-1",
 		UserID:    "user-1",
-		TenantID:  "tenant-1",
+		TenantID:  "user-1",
 		Role:      "owner",
 		InvitedBy: "user-1",
 		Status:    &activeStatus,
@@ -251,7 +251,7 @@ func TestRetrieval_LegacyQueryStringNormalized(t *testing.T) {
 	if err = db.Create(&entity.Knowledgebase{
 		ID:         "kb-da1",
 		Name:       "da1",
-		TenantID:   "tenant-1",
+		TenantID:   "user-1",
 		EmbdID:     "BAAI/bge-m3@yy2@SILICONFLOW",
 		Permission: "me",
 		CreatedBy:  "user-1",
@@ -302,7 +302,7 @@ func TestRetrieval_StructuredUserFillInputNormalized(t *testing.T) {
 	if err = db.Create(&entity.UserTenant{
 		ID:        "ut-1",
 		UserID:    "user-1",
-		TenantID:  "tenant-1",
+		TenantID:  "user-1",
 		Role:      "owner",
 		InvitedBy: "user-1",
 		Status:    &activeStatus,
@@ -312,7 +312,7 @@ func TestRetrieval_StructuredUserFillInputNormalized(t *testing.T) {
 	if err = db.Create(&entity.Knowledgebase{
 		ID:         "kb-da1",
 		Name:       "da1",
-		TenantID:   "tenant-1",
+		TenantID:   "user-1",
 		EmbdID:     "BAAI/bge-m3@yy2@SILICONFLOW",
 		Permission: "me",
 		CreatedBy:  "user-1",

@@ -69,11 +69,14 @@ func insertAggregateTagsKB(t *testing.T, datasetID, tenantID, permission, tagFil
 
 func insertAggregateTagsMembership(t *testing.T, tenantID, userID string) {
 	t.Helper()
+	if err := dao.DB.Create(&entity.Tenant{ID: tenantID, Name: sptr(tenantID), Status: sptr(string(entity.StatusValid))}).Error; err != nil {
+		t.Fatalf("insert tenant: %v", err)
+	}
 	row := &entity.UserTenant{
 		ID:        tenantID + "-" + userID,
 		UserID:    userID,
 		TenantID:  tenantID,
-		Role:      "member",
+		Role:      "normal",
 		InvitedBy: tenantID,
 		Status:    sptr(string(entity.StatusValid)),
 	}

@@ -317,6 +317,7 @@ func setupDocumentPermissionDB(t *testing.T, accessible bool) {
 	}
 	if err := db.AutoMigrate(
 		&entity.Knowledgebase{},
+		&entity.Tenant{},
 		&entity.UserTenant{},
 	); err != nil {
 		t.Fatalf("failed to migrate permission tables: %v", err)
@@ -333,6 +334,9 @@ func setupDocumentPermissionDB(t *testing.T, accessible bool) {
 		t.Fatalf("insert knowledgebase: %v", err)
 	}
 	if accessible {
+		if err := db.Create(&entity.Tenant{ID: "tenant-owner", Status: sptr(string(entity.StatusValid))}).Error; err != nil {
+			t.Fatalf("insert tenant: %v", err)
+		}
 		if err := db.Create(&entity.UserTenant{
 			ID:       "ut-user-1",
 			UserID:   "user-1",
@@ -1178,7 +1182,7 @@ func setupHandlerAccessDB(t *testing.T) *gorm.DB {
 	// Insert tenant
 	db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "llm-1", EmbdID: "embd-1", ASRID: "asr-1"})
 	// Insert user_tenant mapping
-	db.Create(&entity.UserTenant{ID: "ut-1", UserID: "user-1", TenantID: "tenant-1", Role: "admin"})
+	db.Create(&entity.UserTenant{ID: "ut-1", UserID: "user-1", TenantID: "tenant-1", Role: "normal"})
 	// Insert knowledgebase
 	db.Create(&entity.Knowledgebase{
 		ID: "ds-1", TenantID: "tenant-1", Name: "test-kb", EmbdID: "embd-1",
