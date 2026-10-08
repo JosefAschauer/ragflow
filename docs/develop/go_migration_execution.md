@@ -130,6 +130,32 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-09 — Gate Q1 slices d1 (fixed) and d2 part 1.** All commits local and unpushed.
+- Q1-d1 route shell `3a8b7d361` reviewed (`review_q1d1.md`, SHIP WITH FIXES: 1 High — vision configs the lab cannot
+  serve were swallowed into text-only answers — and 10 Low); fixed in `fe228c526`; the fix review
+  (`review_q1d1_fix.md`, SHIP WITH FIXES, 5 Low + record fixes) fixed in `f90486e58`: request form decoding is now a
+  port of werkzeug's `MultipartDecoder`/`parse_options_header` and urllib's `unquote`, pinned by goldens from the
+  production venv's Quart 0.20.0 / werkzeug 3.1.8 on CPython 3.13.11 (`vision_sidecar/harness/gen_form_goldens.py`,
+  sidecar test `test_form_goldens`). `DBStore` is pinned on MySQL by an `integration` test replaying all 237 goldens
+  on a throwaway server under the lab's and production's collations.
+- Lab environment finding for the operator: production's `rag_flow` uses `utf8mb4_0900_ai_ci` (NO PAD), the lab's
+  `ragflow_go` `utf8mb4_unicode_ci` (PAD SPACE): ids with trailing spaces match in the lab only. The shell refuses
+  any id the database matched under its collation (`dataset_id_spelling`); aligning the lab collation is open.
+- Q1-d2 part 1 `2a7f12873`: `internal/forkquery/worker` (the query worker pool: start frame, start-up budget,
+  per-request deadline killing the process group, crash/protocol/RSS replacement, bounded queue, stop), gateway
+  scroll-chain run generations and deadline-bounded object/existence reads (review_q1c_fix carry items), route
+  `PoolWorker`, `model_endpoint` refusal, `worker_busy`. Review `review_q1d2.md` (SHIP WITH FIXES: 1 High — the
+  stderr reader could spin after a worker exit — 3 Medium, 6 Low) fixed in `24f7e70af` (reaper with `waitid`
+  WNOWAIT, answer/watchdog settled by one CAS, frame checks, `urlsplit`-exact endpoints); fix review pending.
+- Q1-d3 plan `q1d3_plan.md` reviewed (`review_q1d3_plan.md`, SHIP WITH FIXES, 14 findings: upstream's JWT check
+  expires tokens after 24 h where the fork's does not; the API server's 180 s write timeout; authenticate before
+  reading the body; ...). Plan v2 `q1d3_plan_v2.md` under review. Finding for the record: on the lab's Qdrant engine
+  every upstream ranked retrieval is already refused (L17) and all 24 lab datasets carry the fork profile, so d3 makes
+  that refusal loud and named wherever a caller would swallow it.
+- Operator decision pending (A11 of plan v2): query-time encodes on production's shared Jina runtime outside the
+  vision lease, and the egress forwarder running while the fork route is served.
+- Deferred list gained https model endpoints at query time.
+
 **Operator decisions 2026-10-08 (evening).** "yes to all … but ssh you do not need to block":
 - Gate F: write v2.2 with the round-3 fixes and review once more.
 - Q3: lab egress to production's `jina-reranker-m0` (shared GPU) approved; the grounding VLM and the chat model may be
