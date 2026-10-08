@@ -217,3 +217,20 @@ conversation and are not repeated here.
 - **Lab boundary:** the lab's index mode keeps `settings.QDRANT.sparse_model` empty and so writes no text
   sparse vector — the same rows the refactored executor writes. The query seam must still run with
   `sparse_model: token` to rank like production. Re-vendor the fix when it lands (L1/L13).
+
+## F-OCR-1 — English books are OCR'd as Arabic by the image-script override (2026-10-08)
+
+- **Where:** `deepdoc/parser/ocr_language.py:632-676`: when Tesseract OSD on the sampled page images names a
+  script other than the native text's, a single-candidate script (Arabic → `ar`) resolves with confidence
+  1.0 and forces full-page OCR with `ara+eng` (`force_full_page_ocr=True`), discarding the native text layer.
+- **Effect:** production executor logs (2026-09-03..10-05, `/ragflow-src/logs`) record about 175 ranges as
+  `ar via image_script_override` against 219 `en via native_text` — all KBs are English; e.g. task
+  `0895d388b5f811f186c4650caf3b71d3`, "Chinese Herbal Medicines" (`eb0351a4…`), pages 13-24, 2026-09-21. The
+  cost is full-page OCR instead of the native text on those ranges (slower; text quality depends on OCR).
+  Harm checked read-only on the stored parse of that document (2026-09-24, refactored executor): the sampled
+  chunk text on the affected pages is clean English, no Arabic-script characters, and no page block of the
+  document holds Han characters either, so no text loss was observed in this sample.
+- **Fix in the fork:** do not let an image-script detection override a confident native-text language
+  without a second signal (e.g. require the OSD script on several samples, or a minimum share of non-Latin
+  glyphs), and log the OSD evidence that triggered it.
+- **Lab boundary:** the vendored detection is byte-identical and runs unchanged; mirrored.
