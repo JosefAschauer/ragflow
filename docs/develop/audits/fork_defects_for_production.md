@@ -342,11 +342,13 @@ conversation and are not repeated here.
   method is unchanged. The fork UI always sends the full form, so only API/SDK callers hit it; the dataset-level path
   preserves the vision keys for this reason.
 - **Fix in the fork:** keep the stored keys; add only defaults the stored config lacks.
-- **Lab boundary:** fixed in the lab (operator decision 2026-10-08), recorded deviation.
+- **Lab boundary:** to be fixed in the lab in Gate F (operator decision 2026-10-08), recorded deviation.
 
 ## F-SET-11 — `audio` passes dataset validation but has no default config (2026-10-08)
 
 - **Where:** `api/utils/validation_utils.py` accepts `chunk_method: audio`; `api/utils/api_utils.py` `get_parser_config`
   has no `audio` entry and raises `KeyError`.
-- **Effect:** creating or switching a dataset to `audio` fails with a server error instead of a validation message.
+- **Effect:** creating an `audio` dataset, or switching one to `audio` without a `parser_config`, fails with a server
+  error instead of a validation message. A switch that carries a non-empty `parser_config` skips `get_parser_config`
+  and is saved (`dataset_api_service.py:735, 794`).
 - **Fix in the fork:** add the method's defaults or reject it in the validator.
