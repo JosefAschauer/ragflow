@@ -152,8 +152,11 @@ one).
   reading the body; ...). Plan v2 `q1d3_plan_v2.md` under review. Finding for the record: on the lab's Qdrant engine
   every upstream ranked retrieval is already refused (L17) and all 24 lab datasets carry the fork profile, so d3 makes
   that refusal loud and named wherever a caller would swallow it.
-- Operator decision pending (A11 of plan v2): query-time encodes on production's shared Jina runtime outside the
-  vision lease, and the egress forwarder running while the fork route is served.
+- Operator decisions 2026-10-09: (1) query-time encodes on production's shared Jina runtime are approved (plan v2
+  A11: outside the vision lease, the egress forwarder runs while the fork route is served). (2) "For testing, the
+  psychology and the 56 parsed tcm documents plus music can be copied over to lab, not more for now": plan
+  `audits/go_query_seam_20261008/lab_test_data_import_plan.md` (parsed documents only, no knowledge-graph points,
+  production ids kept, production read-only), review pending.
 - Deferred list gained https model endpoints at query time.
 
 **Operator decisions 2026-10-08 (evening).** "yes to all … but ssh you do not need to block":
