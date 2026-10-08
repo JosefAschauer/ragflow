@@ -123,12 +123,37 @@ finalizer path the gateway cannot admit):
     against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
-**Gate T — TOC (2026-10-07, in progress).** Plan v3 (`audits/go_toc_20261007/`); operator: close
-both parity gaps now (LLM cache, invariant 170). Operator exception to L1 and the project
-CLAUDE.md "never re-copy": P1 commit `2d3c63ea4` (the only commit after the vendored head) is
-re-vendored from committed blobs, 14 files; later fork commits need a new decision. The cloud chat
-model is wired but never used to build test products.
-T-c-1 (name-addressed chat hosts) and T-c-2 (the fork sees the legacy parser id of a builtin alias) are fixed.
+**Gate T — TOC (2026-10-07 to 10-08).** All commits local and unpushed. Record:
+`audits/go_toc_20261007/`.
+- Plan: v1, v2 DO NOT SHIP; v3 → v3.3 after four review rounds (`gate_t_plan_v3.md`,
+  `review_gate_t_plan_v1.md`). Operator: close both parity gaps now (LLM cache, invariant 170); the
+  cloud chat model is wired but never used to build test products (later allowed for grounding and
+  chat tests).
+- Operator exception to L1 and the project CLAUDE.md "never re-copy": P1 commit `2d3c63ea4`
+  (invariant 170, the only commit after the vendored head) re-vendored from committed blobs, 14
+  files, by the vendor tool's verified update action (dd947e1c7); later fork commits need a new
+  decision. Regression: text self-consistency unchanged, Gate V smoke EQUAL.
+- Code: chat model config + scoped LLM cache route (7f1e596a0, 5b6eca5e1): Go resolves the tenant
+  chat model like the fork, stub by default, cloud only with a mounted key; Kvrocks cache with the
+  fork's key, written only after the attempt's own miss. TOC step in index mode + gateway admission
+  (d8bcaba19, f4381439b, 2699a4d7d): the fork's `_build_toc` on the mutated chunks; one TOC point
+  per range, equal to one of the attempt's own canonical rows (digest set); +1 chunk / 0 tokens.
+  Defect fixes from acceptance (9b6911c63, 2ccbc2761): name-addressed hosts through the audit
+  hook (bytes host), the fork receives its own parser id (`general` → `naive`), datagram and legacy
+  lookup events ruled. Invariant L28; fork defects F-T-1 (toggle re-enables TOC), F-T-2 (vision
+  provenance race), F-T-3 (error answers cached 24 h).
+- Acceptance (local chat stub, scripted answers, strict misses; 7accb5695, a51b43ab5): oracle
+  replays EQUAL — O1 whole document (45 text points incl. TOC), two ranges (two TOC points),
+  TOC+vision; re-run by name with a Go-API `general` document EQUAL; equal request-hash multisets,
+  zero misses, cache errors 0. Live failure matrix as the fork (partial TOC on one failed batch; no
+  TOC on all-failed batches or a levels error); rerun within the TTL makes zero stub calls; toggle
+  0 → 0 → 1; delete clean; the 7 MySQL purge tests pass.
+- Lab state: chat model `lab-chat-stub@chat-stub@OpenAI-API-Compatible` (tenant `llm_id`), stub
+  container `ragflow-go-chat-stub-chat-stub-1`, `fork_sidecar.chat_model: stub`,
+  `chat_stub_url: http://chat-stub:18090/v1`; datasets gv-toc-* hold the acceptance runs; the cloud
+  forwarder (profile `cloud-chat`) is defined and not started.
+- Open for the operator: the host sshd is reachable from the lab bridge gateways (pre-existing,
+  host firewall).
 
 **Gate V — vision points (2026-10-07).** All commits local and unpushed. Record:
 `audits/go_vision_points_20261007/`.
