@@ -128,6 +128,7 @@ both parity gaps now (LLM cache, invariant 170). Operator exception to L1 and th
 CLAUDE.md "never re-copy": P1 commit `2d3c63ea4` (the only commit after the vendored head) is
 re-vendored from committed blobs, 14 files; later fork commits need a new decision. The cloud chat
 model is wired but never used to build test products.
+T-c-1 (name-addressed chat hosts) and T-c-2 (the fork sees the legacy parser id of a builtin alias) are fixed.
 
 **Gate V — vision points (2026-10-07).** All commits local and unpushed. Record:
 `audits/go_vision_points_20261007/`.

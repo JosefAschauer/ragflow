@@ -70,14 +70,22 @@ func BuiltinParserAliases() map[string]string {
 	}
 }
 
+// legacyByCanonical is the inverse of BuiltinParserAliases, built once.
+// TestBuiltinParserAliasesAreOneToOne rejects a table that has no unique inverse.
+var legacyByCanonical = func() map[string]string {
+	inverse := map[string]string{}
+	for legacy, canonical := range BuiltinParserAliases() {
+		inverse[canonical] = legacy
+	}
+	return inverse
+}()
+
 // LegacyParserID is the inverse of BuiltinParserAliases: the parser_id a
 // canonical builtin pipeline id was aliased from ("general" -> "naive"). Ids
 // without an alias are returned unchanged.
 func LegacyParserID(parserID string) string {
-	for legacy, canonical := range BuiltinParserAliases() {
-		if canonical == parserID {
-			return legacy
-		}
+	if legacy, ok := legacyByCanonical[parserID]; ok {
+		return legacy
 	}
 	return parserID
 }

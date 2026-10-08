@@ -135,7 +135,7 @@ async def get(url):
         return (await client.get(url)).text
 assert asyncio.run(get("http://localhost:%d/" % port)) == "ok"
 assert any(isinstance(host, bytes) for host in seen), seen
-for url in ("http://localhost.:%d/" % (port + 1), "http://example.com/"):
+for url in ("http://localhost.:%d/" % port, "http://localhost:%d/" % (port + 1), "http://example.com/"):
     try:
         asyncio.run(get(url))
     except canonical.SideEffectDenied:
@@ -151,6 +151,49 @@ for denied in ((b"127.0.0.1", port + 1), (b"\\xff", port)):
     else:
         raise AssertionError("bytes connect target outside the allowlist: %r" % (denied,))
 assert b._host(b"\\xff") is None and b._host(b"a") == "a" and b._host(3) is None
+"""
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
+                                 capture_output=True, timeout=30)
+        self.assertEqual(process.returncode, 0, process.stderr.decode())
+
+
+    def test_audit_hook_decides_datagram_and_name_lookup_events(self):
+        script = """
+import socket, sys
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+def denied(event, *args):
+    try:
+        b.audit(event, args)
+    except canonical.SideEffectDenied:
+        return True
+    return False
+for event in ("socket.sendto", "socket.sendmsg"):
+    assert denied(event, s, ("127.0.0.1", 9)), event
+    assert denied(event, s, None), event
+    assert denied(event, s, "/tmp/x"), event
+for event in ("socket.gethostbyname", "socket.gethostbyaddr"):
+    assert denied(event, "localhost"), event
+assert denied("socket.getnameinfo", ("127.0.0.1", 80))
+b._RESOLVE_ALLOW.add(("trusted.example", 443))
+b._CONNECT_ALLOW.add(("127.0.0.1", 9))
+for event in ("socket.sendto", "socket.sendmsg"):
+    assert not denied(event, s, ("127.0.0.1", 9)), event
+    assert not denied(event, s, (b"127.0.0.1", 9)), event
+    assert not denied(event, s, ("127.0.0.1", 9, 0, 0)), event
+    assert denied(event, s, ("127.0.0.1", 10)), event
+    assert denied(event, s, ("127.0.0.2", 9)), event
+    assert denied(event, s, (b"\\xff", 9)), event
+    assert denied(event, s, None), event
+assert not denied("socket.gethostbyname", "trusted.example")
+assert not denied("socket.gethostbyname", b"trusted.example")
+assert denied("socket.gethostbyname", "other.example")
+assert denied("socket.gethostbyname", "trusted.example.")
+assert denied("socket.gethostbyname", b"\\xff")
+assert denied("socket.gethostbyaddr", "trusted.example")
+assert denied("socket.gethostbyaddr", "127.0.0.1")
+assert denied("socket.getnameinfo", ("127.0.0.1", 9))
 """
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
                                  capture_output=True, timeout=30)

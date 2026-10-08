@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ragflow/internal/entity"
 )
 
 func TestRegistryLoadsSummaries(t *testing.T) {
@@ -264,5 +266,17 @@ func TestLoadBuiltinDSL_UnknownFails(t *testing.T) {
 	_, err := LoadBuiltinDSL("nonexistent")
 	if err == nil {
 		t.Fatal("LoadBuiltinDSL(nonexistent) = nil, want error")
+	}
+}
+
+func TestBuiltinAliasesAreTheEntityTable(t *testing.T) {
+	got, want := builtinAliases(), entity.BuiltinParserAliases()
+	if len(got) != len(want) {
+		t.Fatalf("builtinAliases() = %v, want %v", got, want)
+	}
+	for legacy, canonical := range want {
+		if got[legacy] != canonical {
+			t.Errorf("builtinAliases()[%q] = %q, want %q", legacy, got[legacy], canonical)
+		}
 	}
 }

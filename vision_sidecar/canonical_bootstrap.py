@@ -108,7 +108,19 @@ def audit(event, args):
     if event in {"socket.connect", "socket.connect_ex"} and len(args) > 1 and isinstance(args[1], tuple) and \
             (_host(args[1][0]), _port(args[1][1])) in _CONNECT_ALLOW:
         return
-    if event in {"socket.connect", "socket.connect_ex", "socket.bind", "socket.getaddrinfo"}:
+    # gethostbyname and gethostbyname_ex both emit "socket.gethostbyname" with (name,); a name
+    # is admitted when any trusted endpoint uses it (no port is carried, and a connection still
+    # needs its resolved IP in _CONNECT_ALLOW). Reverse lookups (gethostbyaddr, getnameinfo) ask a
+    # resolver about an arbitrary address and nothing the fork runs needs them: always denied.
+    if event == "socket.gethostbyname" and args and _host(args[0]) in {host for host, _ in _RESOLVE_ALLOW}:
+        return
+    # sendto/sendmsg carry (socket, address); the address must be a connect-admitted (IP, port) like connect.
+    # sendmsg on a connected socket emits the event with address None: denied (nothing admitted uses it).
+    if event in {"socket.sendto", "socket.sendmsg"} and len(args) > 1 and isinstance(args[1], tuple) and \
+            len(args[1]) >= 2 and (_host(args[1][0]), _port(args[1][1])) in _CONNECT_ALLOW:
+        return
+    if event in {"socket.connect", "socket.connect_ex", "socket.bind", "socket.getaddrinfo", "socket.sendto",
+                 "socket.sendmsg", "socket.gethostbyname", "socket.gethostbyaddr", "socket.getnameinfo"}:
         raise SideEffectDenied("side_effect_denied")
     if event == "open" and isinstance(args[0], (str, bytes)):
         path = Path(os.fsdecode(args[0])).resolve()

@@ -76,6 +76,15 @@ drop the inventory.
   `test_process_creation_is_recorded_not_denied`,
   `test_process_inventory_program_names_and_bounds`, `test_result_records_executed_programs`,
   `test_pdf_renderer_child_runs_under_isolate` (spawn recorded) and `TestExecutedInventoryKept`.
+- Network events (index mode admits only the trusted gateway and model endpoints): the hook decides
+  `socket.getaddrinfo`, `connect`, `connect_ex`, `bind` (always denied), `sendto`, `sendmsg`
+  (address must be a connect-admitted IP:port, as for connect), `gethostbyname` (also emitted by
+  `gethostbyname_ex`; admitted only for a host of an admitted endpoint), `gethostbyaddr` and
+  `getnameinfo` (always denied; no path the sidecar runs uses them, probed over the full suite).
+  A resolver may pass a bytes host (anyio): `_host` decodes strict ASCII, anything else matches
+  nothing. Pins: `test_endpoint_allowlist_admits_only_resolved_trusted_endpoints`,
+  `test_endpoint_allowlist_admits_a_name_httpx_resolves_as_bytes` (incl. the trailing-dot name on the
+  admitted port stays denied) and `test_audit_hook_decides_datagram_and_name_lookup_events`.
 
 ## L4 — Fork rows reach Qdrant only through the sidecar's index mode (rewritten 2026-10-05)
 
@@ -940,8 +949,11 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
 
 - **Scope.** PDFs whose `parser_id.lower() == "naive"` with a truthy `parser_config.toc_extraction`
   (the fork's predicate, `task_handler.py:1003`, decided by the plan and again by index mode, which
-  refuses a disagreement with `chat_model_config`, `toc_inputs`). `general` with `toc_extraction`
-  gets the fork's page-size effect and no TOC. Admitted beside vision. RAPTOR, GraphRAG, figure
+  refuses a disagreement with `chat_model_config`, `toc_inputs`). Go stores a naive
+  dataset's documents as `general`, so the lab sends the fork the legacy id of a builtin alias
+  (`forkParserID` in `internal/ingestion/forkrun/runner.go`, from `entity.LegacyParserID`) in the plan
+  request's `doc.parser_id` and `chunking_config.parser_id` and in every canonical task; Go-stored
+  `general` rows therefore get the TOC. The stored row is never rewritten. Admitted beside vision. RAPTOR, GraphRAG, figure
   description, LLM extras, artifact enrichment, visual graph, parent chunks and structure compile stay
   refused. `toc_enhance` (the read side) is not part of this invariant.
 - **Ranges are `queue_tasks`'.** `toc_extraction` maximises the task page size, but the fork still
@@ -1039,6 +1051,17 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   `TestForkRedeliveryAfterCountsDoesNotDoubleCount`, `TestPurgeDocumentCoversTheTOCPoint`,
   `TestDeleteChunksByDocumentCoversTheUnavailableTOCPoint`,
   `TestDocumentStatusToggleLeavesTheTOCRowAvailableAfterDisableAndEnable`.
+- **Parser-id translation (T-c-2, 2026-10-08).** The single alias table is
+  `entity.BuiltinParserAliases()` (`internal/entity/dataset.go`, `{"naive": "general"}`);
+  `pipeline.builtinAliases()` (`internal/ingestion/pipeline/builtin_registry.go`, an upstream file) must
+  return it. A conflict resolution that restores upstream's inline map, or an upstream second alias there,
+  leaves the table stale; `TestBuiltinAliasesAreTheEntityTable` fails on that. Anchors: `entity.BuiltinParserAliases`,
+  `entity.LegacyParserID`, `forkrun.forkParserID` (all three fork-bound sites). Pins:
+  `TestForkSeesTheLegacyParserIDOfABuiltinAlias`, `entity.TestLegacyParserIDInvertsTheAliasTable`,
+  `entity.TestBuiltinParserAliasesAreOneToOne`, `TestBuiltinAliasesAreTheEntityTable`, and the Python
+  predicate documentation `test_toc_follows_the_forks_naive_predicate_on_the_parser_id_it_is_sent`
+  (it survives a revert of the Go fix; the Go pin is the regression pin). Oracle seeds use
+  `harness/make_spec.py --parser-id naive`.
 - **On a rebase / vendor refresh:** the vendored `task_handler.py` (`_build_toc`, the await at the end
   of the insert), `post_processor.py` (`insert_toc_chunk`), `rag/prompts/generator.py` and
   `chunk_service.insert_chunks` are the oracle; re-run `harness/gen_toc_cases.py` and the lab suite.
