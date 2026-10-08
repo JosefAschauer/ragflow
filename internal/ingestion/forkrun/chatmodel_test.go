@@ -396,6 +396,12 @@ func TestFactoryCatalogParse(t *testing.T) {
 			t.Errorf("F/%s = %d, want %d", model, got, want)
 		}
 	}
+	// A factory is listed with or without models.
+	empty, err := parseFactoryCatalog([]byte(`{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a"}]},{"name":"E","llm":[]}]}`))
+	must(t, err)
+	if !empty.HasFactory("F") || !empty.HasFactory("E") || empty.HasFactory("G") {
+		t.Errorf("HasFactory: F=%v E=%v G=%v", empty.HasFactory("F"), empty.HasFactory("E"), empty.HasFactory("G"))
+	}
 	for _, bad := range []string{`{"factory_llm_infos":[]}`, `[]`, `{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":"7"}]}]}`,
 		`{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":1.5}]}]}`, `{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":-1}]}]}`} {
 		if _, err := parseFactoryCatalog([]byte(bad)); err == nil {

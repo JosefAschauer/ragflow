@@ -1,0 +1,697 @@
+// Package route is the Go route shell of the fork's POST /api/v1/retrieval
+// (Gate Q1, slice Q1-d; plan gate_q1_plan_v2*.md, invariant L30). It answers
+// exactly as the vendored route (vision_sidecar/vendor/api/apps/restful_apis/
+// chunk_api.py retrieval_test) does — request decoding, every validation
+// message in the fork's order, model resolution with the fork's exception
+// texts, the error mapping, the key mapping and the envelope — pinned by
+// vision_sidecar/testdata/q1_retrieval_goldens.json. The fork's retrieval core
+// runs in the query worker (Worker) under a read delegation (Delegations);
+// features the lab does not serve are refused by name at the fork's position.
+package route
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"math"
+	"math/big"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"ragflow/internal/forkquery"
+)
+
+// DefaultTimeout is the lab's computation budget of one request (plan v2.1 R14).
+const DefaultTimeout = 600 * time.Second
+
+// Shell serves the route for fork-profile datasets.
+type Shell struct {
+	Store       Store
+	Worker      Worker
+	Delegations Delegations
+	Catalog     Catalog
+	// Timeout bounds the delegation and the worker call (DefaultTimeout when 0).
+	Timeout time.Duration
+	// Now and NewRequestID default to the clock and a random id.
+	Now          func() time.Time
+	NewRequestID func() string
+}
+
+// Request is the raw HTTP request as the route receives it.
+type Request struct {
+	Method      string
+	ContentType string
+	Body        []byte
+	// UserID is the authenticated user; "" when login_required finds none.
+	UserID string
+}
+
+// tryExc is an exception raised inside the route's try (chunk_api.py:531-601).
+type tryExc struct{ e *pyExc }
+
+func (t tryExc) Error() string { return t.e.Repr }
+
+// inTry marks a fork exception raised inside the route's try.
+func inTry(err error) error {
+	if e, ok := err.(*pyExc); ok {
+		return tryExc{e}
+	}
+	return err
+}
+
+// errorAnswer answers an error of the pipeline: a fork exception through the
+// handler that catches it at its position, a lab refusal or failure by name, a
+// failed read as a lab failure.
+func errorAnswer(err error) Response {
+	switch e := err.(type) {
+	case *labError:
+		return e.answer()
+	case tryExc:
+		return routeException(e.e)
+	case *pyExc:
+		return serverErrorResponse(e)
+	}
+	return failed(FailStore).answer()
+}
+
+// Serve answers one request.
+func (s *Shell) Serve(ctx context.Context, req Request) Response {
+	if req.Method != http.MethodPost {
+		// Routing fails before any hook: the app's handler answers the 405.
+		return serverErrorResponse(werkzeugExc("MethodNotAllowed", 405, "Method Not Allowed"))
+	}
+	if req.UserID == "" {
+		return unauthenticated()
+	}
+	resp, err := s.serve(ctx, req)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	return resp
+}
+
+// The fork's numeric defaults (chunk_api.py, pagination_utils.py).
+const (
+	defaultPage     = 1
+	defaultPageSize = 30
+	maxPageSize     = 100
+)
+
+// validatePage is pagination_utils.validate_rest_api_page.
+func validatePage(value any) (*big.Int, error) {
+	n, c := pyInt(value)
+	switch c.kind {
+	case convValue, convType:
+		return big.NewInt(defaultPage), nil
+	case convOverflow:
+		return nil, newPyExc("builtins.OverflowError", c.msg)
+	case convRefused:
+		return nil, refused(RefuseDigits)
+	}
+	if n.Sign() < 1 {
+		return big.NewInt(defaultPage), nil
+	}
+	return n, nil
+}
+
+// validatePageSize is pagination_utils.validate_rest_api_page_size.
+func validatePageSize(value any) (*big.Int, error) {
+	n, c := pyInt(value)
+	switch c.kind {
+	case convValue, convType:
+		return big.NewInt(defaultPageSize), nil
+	case convOverflow:
+		return nil, newPyExc("builtins.OverflowError", c.msg)
+	case convRefused:
+		return nil, refused(RefuseDigits)
+	}
+	if n.Sign() < 1 {
+		return big.NewInt(defaultPageSize), nil
+	}
+	if n.Cmp(big.NewInt(maxPageSize)) > 0 {
+		return nil, newPyExc("builtins.ValueError", "page_size must be less than or equal to 100")
+	}
+	return n, nil
+}
+
+// floatParam and intParam are `float(value)` / `int(value)` under the route's
+// `except (TypeError, ValueError)`: msg answers those, an OverflowError escapes.
+func floatParam(value any, msg string) (float64, Response, error) {
+	f, c := pyFloat(value)
+	switch c.kind {
+	case convValue, convType:
+		return 0, errorData(msg), nil
+	case convOverflow:
+		return 0, Response{}, newPyExc("builtins.OverflowError", c.msg)
+	case convRefused:
+		return 0, Response{}, refused(RefuseDigits)
+	}
+	return f, Response{}, nil
+}
+
+func intParam(value any, msg string) (*big.Int, Response, error) {
+	n, c := pyInt(value)
+	switch c.kind {
+	case convValue, convType:
+		return nil, errorData(msg), nil
+	case convOverflow:
+		return nil, Response{}, newPyExc("builtins.OverflowError", c.msg)
+	case convRefused:
+		return nil, Response{}, refused(RefuseDigits)
+	}
+	return n, Response{}, nil
+}
+
+// includeMetadata is resolve_reference_metadata_preferences(req)[0] without a
+// search config.
+func includeMetadata(req *object) bool {
+	include := any(nil)
+	if ref, ok := getOr(req, "reference_metadata", nil).(*object); ok {
+		include, _ = ref.get("include")
+	}
+	if value, ok := req.get("include_metadata"); ok {
+		include = truthy(value)
+	}
+	return truthy(include)
+}
+
+// keyMapping is the route's response key mapping.
+var keyMapping = map[string]string{
+	"chunk_id":            "id",
+	"content_with_weight": "content",
+	"doc_id":              "document_id",
+	"important_kwd":       "important_keywords",
+	"question_kwd":        "questions",
+	"docnm_kwd":           "document_keyword",
+	"kb_id":               "dataset_id",
+}
+
+func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
+	payload, err := decodeBody(req.ContentType, req.Body)
+	if err != nil {
+		return Response{}, err
+	}
+	if !payload.has("document_ids") && payload.has("doc_ids") {
+		value, _ := payload.get("doc_ids")
+		payload.set("document_ids", value)
+	}
+	if !payload.has("page_size") && payload.has("size") {
+		value, _ := payload.get("size")
+		payload.set("page_size", value)
+	}
+	requestFields := map[string]bool{}
+	for _, key := range payload.keys {
+		requestFields[key] = true
+	}
+	if value, _ := payload.get("search_id"); truthy(value) {
+		return Response{}, refused(RefuseSearchID)
+	}
+	datasetIDs, _ := payload.get("dataset_ids")
+	if !truthy(datasetIDs) {
+		return errorData("`dataset_ids` is required."), nil
+	}
+	list, ok := datasetIDs.([]any)
+	if !ok {
+		return errorData("`dataset_ids` should be a list"), nil
+	}
+	kbIDs := make([]string, 0, len(list))
+	for _, item := range list {
+		id, ok := item.(string)
+		if !ok {
+			return Response{}, refused(RefuseDatasetIDType)
+		}
+		accessible, err := s.Store.Accessible(ctx, id, req.UserID)
+		if err != nil {
+			return Response{}, err
+		}
+		if !accessible {
+			return errorData("You don't own the dataset " + id + "."), nil
+		}
+		kbIDs = append(kbIDs, id)
+	}
+	rows, err := s.Store.KnowledgebasesByIDs(ctx, kbIDs)
+	if err != nil {
+		return Response{}, err
+	}
+	// get_by_ids answers one row per id in primary-key order (plan v2.2); the
+	// embedding message and the vision settings follow that order, so the shell
+	// does not rely on the store for it.
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	configs := map[string]*object{}
+	for i := range rows {
+		if !rows[i].Profile {
+			return Response{}, refused(RefuseProfile)
+		}
+		pc := newObject()
+		if rows[i].ParserConfig != "" {
+			parsed, err := parsePyJSON(rows[i].ParserConfig)
+			obj, isObj := parsed.(*object)
+			if err != nil || !isObj {
+				return Response{}, refused(RefuseProfile)
+			}
+			pc = obj
+		}
+		configs[rows[i].ID] = pc
+	}
+	r := &resolver{ctx: ctx, store: s.Store, catalog: s.Catalog}
+	if msg := r.embeddingAgreement(rows); msg != "" {
+		return getResult(codeDataError, msg, nil), nil
+	}
+	if !payload.has("question") {
+		return errorData("`question` is required."), nil
+	}
+	page, err := validatePage(getOr(payload, "page", big.NewInt(defaultPage)))
+	if err != nil {
+		return Response{}, err
+	}
+	size, err := validatePageSize(getOr(payload, "page_size", big.NewInt(defaultPageSize)))
+	if err != nil {
+		return Response{}, err
+	}
+	question, _ := payload.get("question")
+	if text, isText := question.(string); isText {
+		question = pyStrip(text)
+	}
+	if !truthy(question) {
+		return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": newObject()}), nil
+	}
+	documentIDs := getOr(payload, "document_ids", []any{})
+	useKG := getOr(payload, "use_kg", false)
+	tocEnhance := getOr(payload, "toc_enhance", false)
+	langs := getOr(payload, "cross_languages", []any{})
+	docList, ok := documentIDs.([]any)
+	if !ok {
+		return errorData("`document_ids` should be a list"), nil
+	}
+	if len(docList) > 0 {
+		owned, err := s.Store.DocumentIDsOfDatasets(ctx, kbIDs)
+		if err != nil {
+			return Response{}, err
+		}
+		ownedSet := map[string]bool{}
+		for _, id := range owned {
+			ownedSet[id] = true
+		}
+		for _, doc := range docList {
+			if id, isText := doc.(string); !isText || !ownedSet[id] {
+				return errorData("The datasets don't own the document " + pyStr(doc)), nil
+			}
+		}
+	}
+	// Every listed document is an owned id (a string) from here on.
+	var docIDs []string
+	for _, doc := range docList {
+		docIDs = append(docIDs, doc.(string))
+	}
+	metadataCondition, _ := payload.get("metadata_condition")
+	var metaFilter any
+	if !requestFields["metadata_condition"] {
+		metaFilter, _ = payload.get("meta_data_filter")
+	}
+	switch {
+	case truthy(metaFilter):
+		filter, isObj := metaFilter.(*object)
+		if !isObj {
+			return Response{}, newPyExc("builtins.AttributeError", "'"+pyTypeName(metaFilter)+"' object has no attribute 'get'")
+		}
+		method, _ := filter.get("method")
+		switch method {
+		case "auto", "semi_auto":
+			return Response{}, refused(RefuseMetaFilterAuto)
+		case "disabled":
+			// apply_meta_data_filter keeps the caller's scope: None when unrestricted.
+		case "manual":
+			return Response{}, refused(RefuseMetaFilterManual)
+		default:
+			// F-Q-11: the fork falls through to an empty scope (or the caller's ids).
+			return Response{}, refused(RefuseMetaFilterMethod)
+		}
+	case truthy(metadataCondition):
+		return Response{}, refused(RefuseMetadataCondition)
+	}
+	similarity, resp, err := floatParam(getOr(payload, "similarity_threshold", 0.2), "`similarity_threshold` should be a number")
+	if err != nil || resp.Body != nil {
+		return resp, err
+	}
+	vectorWeight, resp, err := floatParam(getOr(payload, "vector_similarity_weight", 0.3), "`vector_similarity_weight` should be a number")
+	if err != nil || resp.Body != nil {
+		return resp, err
+	}
+	knnParam := "top_k"
+	if payload.has("knn_top_k") {
+		knnParam = "knn_top_k"
+	}
+	knnTopK, resp, err := intParam(getOr(payload, knnParam, big.NewInt(1024)), "`"+knnParam+"` should be an integer")
+	if err != nil || resp.Body != nil {
+		return resp, err
+	}
+	if knnTopK.Sign() <= 0 {
+		return errorData("`" + knnParam + "` must be greater than 0"), nil
+	}
+	candidatesDefault := big.NewInt(2048)
+	if knnTopK.Cmp(candidatesDefault) > 0 {
+		candidatesDefault = knnTopK
+	}
+	knnCandidates, resp, err := intParam(getOr(payload, "knn_num_candidates", candidatesDefault), "`knn_num_candidates` should be an integer")
+	if err != nil || resp.Body != nil {
+		return resp, err
+	}
+	if knnCandidates.Cmp(knnTopK) < 0 {
+		return errorData("`knn_num_candidates` must be greater than or equal to `knn_top_k`"), nil
+	}
+	var rerankCandidates *big.Int
+	if value, _ := payload.get("rerank_candidates_count"); value != nil {
+		rerankCandidates, resp, err = intParam(value, "`rerank_candidates_count` should be an integer")
+		if err != nil || resp.Body != nil {
+			return resp, err
+		}
+		if rerankCandidates.Sign() <= 0 {
+			return errorData("`rerank_candidates_count` must be greater than 0"), nil
+		}
+		window := new(big.Int).Mul(page, size)
+		if rerankCandidates.Cmp(window) < 0 {
+			return errorData("`rerank_candidates_count` must be at least `page` multiplied by `page_size` (" + window.String() + ")"), nil
+		}
+	}
+	includeCompilation, isBool := getOr(payload, "include_knowledge_compilation", true).(bool)
+	if !isBool {
+		return errorData("`include_knowledge_compilation` should be a boolean"), nil
+	}
+	highlight := false
+	switch v := getOr(payload, "highlight", nil).(type) {
+	case nil:
+	case bool:
+		highlight = v
+	case string:
+		lower := pyLower(v)
+		if lower != "true" && lower != "false" {
+			return errorData("`highlight` should be a boolean"), nil
+		}
+		highlight = lower == "true"
+	default:
+		return errorData("`highlight` should be a boolean"), nil
+	}
+	enrich := includeMetadata(payload)
+
+	// ---- the route's try (chunk_api.py:531-601)
+	tenantIDs := make([]string, 0, len(rows))
+	for i := range rows {
+		tenantIDs = append(tenantIDs, rows[i].TenantID)
+	}
+	tenantIDs = distinctSorted(tenantIDs) // the fork's set() order is hash-dependent (F-Q-10)
+	kb, err := s.Store.KnowledgebaseByID(ctx, kbIDs[0])
+	if err != nil {
+		return Response{}, inTry(err)
+	}
+	if kb == nil {
+		return errorData("Dataset not found!"), nil
+	}
+	embedding, err := r.kbEmbedding(kb)
+	if err != nil {
+		return Response{}, inTry(err)
+	}
+	var rerank *RerankConfig
+	if value, _ := payload.get("rerank_id"); truthy(value) {
+		ref, isText := value.(string)
+		if !isText {
+			return Response{}, refused(RefuseModelRef)
+		}
+		model, err := r.resolveModelConfig(kb.TenantID, typeRerank, ref)
+		if err != nil {
+			return Response{}, inTry(err)
+		}
+		rerank = &RerankConfig{ModelConfig: model.cfg, NeedsKey: model.keyed}
+	}
+	if truthy(langs) {
+		return Response{}, refused(RefuseCrossLanguages)
+	}
+	if truthy(getOr(payload, "keyword", false)) {
+		return Response{}, refused(RefuseKeyword)
+	}
+	// retrieval(..., rank_feature=label_question(question, kbs)): tag datasets.
+	for i := range rows {
+		if value, _ := configs[rows[i].ID].get("tag_kb_ids"); truthy(value) {
+			return Response{}, refused(RefuseTagKBs)
+		}
+	}
+	// Inside Dealer.retrieval: search() reads the question before anything else.
+	questionText, isText := question.(string)
+	if !isText {
+		switch question.(type) {
+		case *big.Int, float64, bool:
+			return Response{}, tryExc{newPyExc("builtins.TypeError",
+				"expected string or bytes-like object, got '"+pyTypeName(question)+"'")}
+		}
+		return Response{}, refused(RefuseQuestionType)
+	}
+	if math.IsNaN(similarity) || math.IsInf(similarity, 0) || math.IsNaN(vectorWeight) || math.IsInf(vectorWeight, 0) {
+		return Response{}, refused(RefuseNonFinite)
+	}
+	plan, err := r.decideVision(rows, configs)
+	if err != nil {
+		return Response{}, inTry(err)
+	}
+	params := FrameParams{
+		Question:                    questionText,
+		Page:                        json.Number(page.String()),
+		Size:                        json.Number(size.String()),
+		SimilarityThreshold:         json.Number(pyFloatRepr(similarity)),
+		VectorSimilarityWeight:      json.Number(pyFloatRepr(vectorWeight)),
+		DocIDs:                      docIDs,
+		KnnTopK:                     json.Number(knnTopK.String()),
+		KnnNumCandidates:            json.Number(knnCandidates.String()),
+		Highlight:                   highlight,
+		IncludeKnowledgeCompilation: includeCompilation,
+	}
+	if rerankCandidates != nil {
+		n := json.Number(rerankCandidates.String())
+		params.RerankCandidatesCount = &n
+	}
+	models := FrameModels{Embedding: embedding.cfg, Vision: plan.vision, Sparse: plan.sparse, Rerank: rerank}
+	return s.retrieve(ctx, req.UserID, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models, params,
+		truthy(tocEnhance), truthy(useKG), enrich)
+}
+
+// retrieve delegates the reads, runs the worker and releases its answer.
+func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, rows []Knowledgebase,
+	configs map[string]*object, tenantIDs, docIDs []string, vision bool, models FrameModels, params FrameParams,
+	tocEnhance, useKG, enrich bool) (Response, error) {
+	byID := map[string]*Knowledgebase{}
+	for i := range rows {
+		byID[rows[i].ID] = &rows[i]
+	}
+	var datasets []forkquery.Dataset
+	var kbs []FrameKB
+	seen := map[string]bool{}
+	for _, id := range kbIDs {
+		if seen[id] {
+			continue // a repeated id filters nothing more (kb_id match-any)
+		}
+		seen[id] = true
+		row := byID[id]
+		if row == nil {
+			// Deleted between the access check and get_by_ids.
+			return Response{}, failed(FailStore)
+		}
+		datasets = append(datasets, forkquery.Dataset{ID: id, TenantID: row.TenantID})
+		var pc strings.Builder
+		encodePy(&pc, configs[id])
+		kbs = append(kbs, FrameKB{ID: id, TenantID: row.TenantID, Status: row.Status, EmbdID: row.EmbdID,
+			TenantEmbdID: row.TenantEmbdID, Permission: row.Permission, ParserConfig: json.RawMessage(pc.String()),
+			Name: row.Name, Language: row.Language, Pagerank: row.Pagerank})
+	}
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	now := time.Now
+	if s.Now != nil {
+		now = s.Now
+	}
+	deadline := now().Add(timeout)
+	token, err := s.Delegations.Register(forkquery.Delegation{UserID: userID, TenantIDs: tenantIDs,
+		Datasets: datasets, Vision: vision, Documents: docIDs, Deadline: deadline})
+	if err != nil {
+		return Response{}, failed(FailDelegation)
+	}
+	defer s.Delegations.Release(token)
+	frame := &RetrieveFrame{Type: "retrieve", RequestID: s.requestID(), Token: token, TenantIDs: tenantIDs,
+		KBs: kbs, Documents: docIDs, Models: models, Params: params}
+	callCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	result, err := s.Worker.Retrieve(callCtx, frame)
+	// A gateway refusal takes precedence over every answer of the worker: it may
+	// have been swallowed into a code 0 answer or surfaced as an exception.
+	if (err == nil && result != nil && result.Refused) || len(s.Delegations.Refused(token)) > 0 {
+		return Response{}, failed(FailGateway)
+	}
+	if err != nil || result == nil {
+		return Response{}, failed(FailWorker)
+	}
+	if result.Type != "result" || result.RequestID != frame.RequestID {
+		return Response{}, failed(FailResult)
+	}
+	if result.Boundary != "" {
+		return Response{}, failed(FailBoundary)
+	}
+	if !result.OK {
+		if result.Error == nil {
+			return Response{}, failed(FailResult)
+		}
+		exc, err := result.Error.exception()
+		if err != nil {
+			return Response{}, failed(FailResult)
+		}
+		return routeException(exc), nil
+	}
+	ranks, chunks, err := parseRanks(result.Ranks)
+	if err != nil {
+		return Response{}, err
+	}
+	if tocEnhance {
+		return Response{}, refused(RefuseTocEnhance)
+	}
+	if useKG {
+		return Response{}, refused(RefuseUseKG)
+	}
+	for _, chunk := range chunks {
+		chunk.pop("vector")
+	}
+	if enrich {
+		return Response{}, refused(RefuseMetadataEnrich)
+	}
+	if err := s.checkScope(ctx, ranks, chunks, datasets, docIDs); err != nil {
+		return Response{}, err
+	}
+	if err := s.Delegations.Recheck(ctx, token); err != nil {
+		return Response{}, recheckFailure(err)
+	}
+	mapped := make([]any, len(chunks))
+	for i, chunk := range chunks {
+		out := newObject()
+		for _, key := range chunk.keys {
+			name := key
+			if renamed, ok := keyMapping[key]; ok {
+				name = renamed
+			}
+			out.set(name, chunk.vals[key])
+		}
+		mapped[i] = out
+	}
+	ranks.set("chunks", mapped)
+	return getResult(codeSuccess, "", ranks), nil
+}
+
+// recheckFailure names a failed release recheck: a revocation, a vanished
+// document or an expired delegation is FailRecheck; anything else (the wrapped
+// database error) is a failed read, never a revocation.
+func recheckFailure(err error) *labError {
+	for _, named := range []error{forkquery.ErrAccessRevoked, forkquery.ErrDocumentGone,
+		forkquery.ErrDelegationExpired, forkquery.ErrUnknownDelegation} {
+		if errors.Is(err, named) {
+			return failed(FailRecheck)
+		}
+	}
+	return failed(FailStore)
+}
+
+func (s *Shell) requestID() string {
+	if s.NewRequestID != nil {
+		return s.NewRequestID()
+	}
+	raw := make([]byte, 12)
+	_, _ = rand.Read(raw)
+	return "q-" + hex.EncodeToString(raw)
+}
+
+// parseRanks reads the worker's ranks: an object whose chunks are objects, key
+// order kept (the key mapping's collisions resolve by it, as in the fork).
+func parseRanks(raw json.RawMessage) (*object, []*object, error) {
+	parsed, err := parsePyJSON(string(raw))
+	ranks, ok := parsed.(*object)
+	if err != nil || !ok {
+		return nil, nil, failed(FailResult)
+	}
+	list, ok := getOr(ranks, "chunks", nil).([]any)
+	if !ok {
+		return nil, nil, failed(FailResult)
+	}
+	chunks := make([]*object, len(list))
+	for i, item := range list {
+		if chunks[i], ok = item.(*object); !ok {
+			return nil, nil, failed(FailResult)
+		}
+	}
+	return ranks, chunks, nil
+}
+
+// checkScope is the response scope check (plan v2 Q1-4, F11): every chunk's
+// dataset is delegated, and every chunk's and doc_aggs' document is a delegated
+// document, or with no document restriction a document of a delegated dataset.
+func (s *Shell) checkScope(ctx context.Context, ranks *object, chunks []*object, datasets []forkquery.Dataset,
+	docIDs []string) error {
+	kbSet := map[string]bool{}
+	var kbIDs []string
+	for _, ds := range datasets {
+		kbSet[ds.ID] = true
+		kbIDs = append(kbIDs, ds.ID)
+	}
+	var docs []string
+	for _, chunk := range chunks {
+		kb, _ := getOr(chunk, "kb_id", nil).(string)
+		doc, isText := getOr(chunk, "doc_id", nil).(string)
+		if !kbSet[kb] || !isText {
+			return failed(FailScope)
+		}
+		docs = append(docs, doc)
+	}
+	switch aggs := getOr(ranks, "doc_aggs", nil).(type) {
+	case []any:
+		for _, item := range aggs {
+			agg, isObj := item.(*object)
+			if !isObj {
+				return failed(FailScope)
+			}
+			doc, isText := getOr(agg, "doc_id", nil).(string)
+			if !isText {
+				return failed(FailScope)
+			}
+			docs = append(docs, doc)
+		}
+	case *object:
+		if len(aggs.keys) > 0 {
+			return failed(FailScope)
+		}
+	default:
+		return failed(FailScope)
+	}
+	if len(docs) == 0 {
+		return nil
+	}
+	if docIDs != nil {
+		allowed := map[string]bool{}
+		for _, id := range docIDs {
+			allowed[id] = true
+		}
+		for _, doc := range docs {
+			if !allowed[doc] {
+				return failed(FailScope)
+			}
+		}
+		return nil
+	}
+	present, err := s.Store.DocumentsInDatasets(ctx, distinctSorted(docs), kbIDs)
+	if err != nil {
+		return failed(FailStore)
+	}
+	for _, doc := range docs {
+		if !present[doc] {
+			return failed(FailScope)
+		}
+	}
+	return nil
+}

@@ -1,0 +1,243 @@
+{
+ "description": "Q1-d1 deviation table: golden cases where the lab's answer differs from the fork's by design. Each row: the golden case, the fork's answer as the golden records it, the lab's answer (a named refusal code of internal/forkquery/route, or router), whether the lab calls the worker before refusing, and the reason. golden_test.go asserts each row against the goldens and the shell.",
+ "rows": [
+  {
+   "case": "route /datasets/<id>/retrieval does not exist",
+   "fork": "HTTP 200 code 100: <MethodNotAllowed '405: Method Not Allowed'>",
+   "lab": "router",
+   "worker": false,
+   "reason": "the path is not this route: which handler answers /api/v1/datasets/<id>/retrieval is the router's (slice Q1-d3); the shell serves only POST /api/v1/retrieval"
+  },
+  {
+   "case": "search_id unknown",
+   "fork": "HTTP 200 code 102: Invalid search_id",
+   "lab": "search_id",
+   "worker": false,
+   "reason": "search apps: 0 in production; the lab refuses any truthy search_id at the fork's first check instead of reading the search app (plan v2 scope)"
+  },
+  {
+   "case": "search_id of another tenant",
+   "fork": "HTTP 200 code 102: Invalid search_id",
+   "lab": "search_id",
+   "worker": false,
+   "reason": "search apps: 0 in production; the lab refuses any truthy search_id at the fork's first check instead of reading the search app (plan v2 scope)"
+  },
+  {
+   "case": "search_id unknown, dataset_ids missing too",
+   "fork": "HTTP 200 code 102: Invalid search_id",
+   "lab": "search_id",
+   "worker": false,
+   "reason": "search apps: 0 in production; the lab refuses any truthy search_id at the fork's first check instead of reading the search app (plan v2 scope)"
+  },
+  {
+   "case": "similarity_threshold string nan",
+   "fork": "HTTP 200 code 0",
+   "lab": "non_finite_number",
+   "worker": false,
+   "reason": "fork-query.v1 frames refuse NaN/Infinity (QUERY.md), so a non-finite threshold cannot reach the worker; refused just before the worker call, after every later validation"
+  },
+  {
+   "case": "similarity_threshold string inf",
+   "fork": "HTTP 200 code 0",
+   "lab": "non_finite_number",
+   "worker": false,
+   "reason": "fork-query.v1 frames refuse NaN/Infinity (QUERY.md), so a non-finite threshold cannot reach the worker; refused just before the worker call, after every later validation"
+  },
+  {
+   "case": "similarity_threshold string -inf",
+   "fork": "HTTP 200 code 0",
+   "lab": "non_finite_number",
+   "worker": false,
+   "reason": "fork-query.v1 frames refuse NaN/Infinity (QUERY.md), so a non-finite threshold cannot reach the worker; refused just before the worker call, after every later validation"
+  },
+  {
+   "case": "vector_similarity_weight string nan",
+   "fork": "HTTP 200 code 0",
+   "lab": "non_finite_number",
+   "worker": false,
+   "reason": "fork-query.v1 frames refuse NaN/Infinity (QUERY.md), so a non-finite threshold cannot reach the worker; refused just before the worker call, after every later validation"
+  },
+  {
+   "case": "meta_data_filter manual",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_manual",
+   "worker": false,
+   "reason": "manual filtering reads the doc-meta store, which Q1 does not serve (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter manual, no match",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_manual",
+   "worker": false,
+   "reason": "manual filtering reads the doc-meta store, which Q1 does not serve (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter auto",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_auto",
+   "worker": false,
+   "reason": "auto/semi_auto need a chat model (Gate Q3); refused where the fork resolves the chat model, before its later checks (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter semi_auto",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_auto",
+   "worker": false,
+   "reason": "auto/semi_auto need a chat model (Gate Q3); refused where the fork resolves the chat model, before its later checks (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter unknown method",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_method",
+   "worker": false,
+   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter unknown method with document_ids",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_method",
+   "worker": false,
+   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter without method",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_method",
+   "worker": false,
+   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter auto before an invalid similarity_threshold",
+   "fork": "HTTP 200 code 102: `similarity_threshold` should be a number",
+   "lab": "meta_data_filter_auto",
+   "worker": false,
+   "reason": "auto/semi_auto need a chat model (Gate Q3); refused where the fork resolves the chat model, before its later checks (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter unknown before an invalid similarity_threshold",
+   "fork": "HTTP 200 code 102: `similarity_threshold` should be a number",
+   "lab": "meta_data_filter_method",
+   "worker": false,
+   "reason": "an unknown or missing method is F-Q-11 (the fork answers an empty scope, or the caller's ids); refused by name (plan v2.2 table)"
+  },
+  {
+   "case": "toc_enhance",
+   "fork": "HTTP 200 code 0",
+   "lab": "toc_enhance",
+   "worker": true,
+   "reason": "needs a chat model (Gate Q3); refused where the fork uses it, after the retrieval returns"
+  },
+  {
+   "case": "use_kg",
+   "fork": "HTTP 200 code 0",
+   "lab": "use_kg",
+   "worker": true,
+   "reason": "knowledge-graph retrieval is not in Q1 (0 production uses); refused where the fork uses it, after retrieval_by_children"
+  },
+  {
+   "case": "keyword",
+   "fork": "HTTP 200 code 0",
+   "lab": "keyword",
+   "worker": false,
+   "reason": "keyword extraction needs a chat model (Gate Q3); refused at the fork's position inside the try"
+  },
+  {
+   "case": "cross_languages",
+   "fork": "HTTP 200 code 0",
+   "lab": "cross_languages",
+   "worker": false,
+   "reason": "used by 5 production dialogs, deferred with restoration gate Q3 (plan v2.1); refused at the fork's position inside the try"
+  },
+  {
+   "case": "metadata_condition",
+   "fork": "HTTP 200 code 0",
+   "lab": "metadata_condition",
+   "worker": false,
+   "reason": "reads the doc-meta store (0 production dialogs); refused where the fork evaluates it, before the numeric checks"
+  },
+  {
+   "case": "metadata_condition, no match",
+   "fork": "HTTP 200 code 0",
+   "lab": "metadata_condition",
+   "worker": false,
+   "reason": "reads the doc-meta store (0 production dialogs); refused where the fork evaluates it, before the numeric checks"
+  },
+  {
+   "case": "metadata_condition, similarity_threshold invalid",
+   "fork": "HTTP 200 code 102: `similarity_threshold` should be a number",
+   "lab": "metadata_condition",
+   "worker": false,
+   "reason": "reads the doc-meta store (0 production dialogs); refused where the fork evaluates it, before the numeric checks"
+  },
+  {
+   "case": "include_metadata (response metadata enrichment)",
+   "fork": "HTTP 200 code 0",
+   "lab": "reference_metadata",
+   "worker": true,
+   "reason": "response metadata enrichment reads the doc-meta store; refused where the fork enriches, after the retrieval"
+  },
+  {
+   "case": "search_id of the user",
+   "fork": "HTTP 200 code 0",
+   "lab": "search_id",
+   "worker": false,
+   "reason": "search apps: 0 in production; the lab refuses any truthy search_id at the fork's first check instead of reading the search app (plan v2 scope)"
+  },
+  {
+   "case": "search_id of the user, dataset_ids given",
+   "fork": "HTTP 200 code 0",
+   "lab": "search_id",
+   "worker": false,
+   "reason": "search apps: 0 in production; the lab refuses any truthy search_id at the fork's first check instead of reading the search app (plan v2 scope)"
+  },
+  {
+   "case": "dataset with tag_kb_ids",
+   "fork": "HTTP 200 code 0",
+   "lab": "tag_kb_ids",
+   "worker": false,
+   "reason": "tag datasets: 0 in production, reads outside the delegation; refused where the fork calls label_question (the retrieval call)"
+  },
+  {
+   "case": "embedding legacy tenant_llm id",
+   "fork": "HTTP 200 code 0",
+   "lab": "legacy_model",
+   "worker": false,
+   "reason": "legacy tenant_llm model references are not served (plan v2.2: no usage accounting path); the fork's errors on that path are reproduced, its success is refused"
+  },
+  {
+   "case": "meta_data_filter auto, default chat model disabled",
+   "fork": "HTTP 200 code 100: LookupError('Tenant Model with name chat-model@default@OpenAI-API-Compatible and type chat not found')",
+   "lab": "meta_data_filter_auto",
+   "worker": false,
+   "reason": "auto/semi_auto need a chat model (Gate Q3); refused where the fork resolves the chat model, before its later checks (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter auto, no default chat model",
+   "fork": "HTTP 200 code 100: Exception('No default chat model is set.')",
+   "lab": "meta_data_filter_auto",
+   "worker": false,
+   "reason": "auto/semi_auto need a chat model (Gate Q3); refused where the fork resolves the chat model, before its later checks (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter auto, chat_id unknown",
+   "fork": "HTTP 200 code 100: LookupError('Tenant Model with name no-such-chat and type chat not found')",
+   "lab": "meta_data_filter_auto",
+   "worker": false,
+   "reason": "auto/semi_auto need a chat model (Gate Q3); refused where the fork resolves the chat model, before its later checks (plan v2.2 table)"
+  },
+  {
+   "case": "meta_data_filter auto, chat_id a tenant model id",
+   "fork": "HTTP 200 code 0",
+   "lab": "meta_data_filter_auto",
+   "worker": false,
+   "reason": "auto/semi_auto need a chat model (Gate Q3); refused where the fork resolves the chat model, before its later checks (plan v2.2 table)"
+  },
+  {
+   "case": "keyword, default chat model disabled",
+   "fork": "HTTP 200 code 100: LookupError('Tenant Model with name chat-model@default@OpenAI-API-Compatible and type chat not found')",
+   "lab": "keyword",
+   "worker": false,
+   "reason": "keyword extraction needs a chat model (Gate Q3); refused at the fork's position inside the try"
+  }
+ ]
+}

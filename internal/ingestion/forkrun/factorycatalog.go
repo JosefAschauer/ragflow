@@ -29,6 +29,8 @@ type FactoryCatalog struct {
 	// tokens maps factory name to model name to the listed max_tokens (the
 	// fork's default for an entry that lists none).
 	tokens map[string]map[string]int
+	// names are the listed factory names, with or without models.
+	names map[string]bool
 }
 
 // LoadFactoryCatalog reads <dir>/vendor/conf/llm_factories.json and checks it
@@ -72,8 +74,9 @@ func parseFactoryCatalog(data []byte) (*FactoryCatalog, error) {
 	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&parsed); err != nil || len(parsed.Factories) == 0 {
 		return nil, errors.New("fork profile: factory catalog is not a factory_llm_infos list")
 	}
-	catalog := &FactoryCatalog{tokens: map[string]map[string]int{}}
+	catalog := &FactoryCatalog{tokens: map[string]map[string]int{}, names: map[string]bool{}}
 	for _, factory := range parsed.Factories {
+		catalog.names[factory.Name] = true
 		for _, model := range factory.LLM {
 			tokens := int64(catalogDefaultMaxTokens)
 			if model.MaxTokens != nil {
@@ -95,6 +98,10 @@ func parseFactoryCatalog(data []byte) (*FactoryCatalog, error) {
 	}
 	return catalog, nil
 }
+
+// HasFactory reports a factory the catalog lists (the provider names of
+// TenantLLMService.split_model_name_and_factory).
+func (c *FactoryCatalog) HasFactory(name string) bool { return c.names[name] }
 
 // MaxTokens is the fork's _resolve_factory_max_tokens: the catalog's max_tokens
 // for the model of the factory named exactly as the reference spells it

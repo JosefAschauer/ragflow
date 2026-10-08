@@ -1,0 +1,493 @@
+package route
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"math/big"
+	"strings"
+	"testing"
+
+	"ragflow/internal/forkquery"
+)
+
+// t1 is the golden world and request of "T1 text, one dataset" with a worker
+// that answers through answer.
+type t1 struct {
+	g      *goldenFileT
+	c      *goldenCase
+	shell  *Shell
+	worker *fakeWorker
+	deleg  *spyDelegations
+}
+
+// spyDelegations wraps the registry: refusals and recheck errors can be forced.
+type spyDelegations struct {
+	*forkquery.Registry
+	refusals   []string
+	recheckErr error
+	released   int
+}
+
+func (s *spyDelegations) Refused(token string) []string {
+	if s.refusals != nil {
+		return s.refusals
+	}
+	return s.Registry.Refused(token)
+}
+
+func (s *spyDelegations) Recheck(ctx context.Context, token string) error {
+	if s.recheckErr != nil {
+		return s.recheckErr
+	}
+	return s.Registry.Recheck(ctx, token)
+}
+
+func (s *spyDelegations) Release(token string) {
+	s.released++
+	s.Registry.Release(token)
+}
+
+func newT1(t *testing.T, caseName string) *t1 {
+	t.Helper()
+	g := loadGoldens(t)
+	var c *goldenCase
+	for i := range g.Cases {
+		if g.Cases[i].Name == caseName {
+			c = &g.Cases[i]
+		}
+	}
+	if c == nil {
+		t.Fatalf("no golden %q", caseName)
+	}
+	db := seed(t, g, c)
+	worker := &fakeWorker{answer: goldenAnswer(t, g, c)}
+	shell, _ := newShell(t, g, c, db, worker)
+	spy := &spyDelegations{Registry: shell.Delegations.(*forkquery.Registry)}
+	shell.Delegations = spy
+	return &t1{g: g, c: c, shell: shell, worker: worker, deleg: spy}
+}
+
+func (v *t1) serve(t *testing.T) Response {
+	t.Helper()
+	return v.shell.Serve(context.Background(), request(t, v.g, v.c))
+}
+
+func (v *t1) answerWith(f func(frame *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error)) {
+	golden := v.worker.answer
+	v.worker.answer = func(frame *RetrieveFrame) (*WorkerResult, error) {
+		res, _ := golden(frame)
+		return f(frame, res)
+	}
+}
+
+func bodyOf(t *testing.T, resp Response) map[string]any {
+	t.Helper()
+	return decodeNumbers(t, string(resp.Body)).(map[string]any)
+}
+
+func wantAnswer(t *testing.T, resp Response, status int, code, message string) {
+	t.Helper()
+	body := bodyOf(t, resp)
+	if resp.Status != status || fmt.Sprint(body["code"]) != code || body["message"] != message {
+		t.Errorf("answer %d %s, want %d code %s %q", resp.Status, resp.Body, status, code, message)
+	}
+}
+
+// The route's in-try mapping applied to the worker's error frame, in the fork's
+// order: not_found in str first (102), then code == 401 (typed) or 401 /
+// unauthorized in repr (HTTP 401), index_not_found_exception, else repr.
+func TestWorkerErrorFrameMapping(t *testing.T) {
+	cases := []struct {
+		name, repr, str, code string
+		status                int
+		wantCode, wantMsg     string
+	}{
+		{"not_found in str", "RuntimeError('x not_found')", "x not_found", "null", 200, "102", "No chunk found! Check the chunk status please!"},
+		{"not_found beats 401", "RuntimeError('401 not_found')", "401 not_found", "401", 200, "102", "No chunk found! Check the chunk status please!"},
+		{"index_not_found_exception in str is not_found", "E('index_not_found_exception')", "index_not_found_exception", "null", 200, "102", "No chunk found! Check the chunk status please!"},
+		{"index_not_found_exception only in repr", "E('index_not_found_exception')", "other", "null", 200, "100", "No chunk found, please upload file and parse it."},
+		{"code 401 int", "E('x')", "x", "401", 401, "401", "Unauthorized"},
+		{"code 401.0 float", "E('x')", "x", "401.0", 401, "401", "Unauthorized"},
+		{"code \"401\" string is not 401", "E('x')", "x", `"401"`, 200, "100", "E('x')"},
+		{"code true is not 401", "E('x')", "x", "true", 200, "100", "E('x')"},
+		{"401 in repr", "E('HTTP 401')", "HTTP 401", "null", 401, "401", "Unauthorized"},
+		{"unauthorized in repr, any case", "E('UnAuthorized')", "UnAuthorized", "null", 401, "401", "Unauthorized"},
+		{"dotted capital I is not i", "E('UNAUTHORİZED')", "x", "null", 200, "100", "E('UNAUTHORİZED')"},
+		{"generic", "TypeError('boom')", "boom", "null", 200, "100", "TypeError('boom')"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.answerWith(func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+				return &WorkerResult{Type: "result", RequestID: frame.RequestID,
+					Error: &ErrorFrame{Type: "x.E", Repr: tc.repr, Str: tc.str, Code: json.RawMessage(tc.code)}}, nil
+			})
+			wantAnswer(t, v.serve(t), tc.status, tc.wantCode, tc.wantMsg)
+		})
+	}
+}
+
+// Every refusal and failure text is free of the substrings the error mapping
+// reacts to, so no lab answer can be taken for a fork answer.
+func TestLabTextsNeverMatchTheMapping(t *testing.T) {
+	var texts []string
+	for code := range refusalReasons {
+		texts = append(texts, refused(code).message())
+	}
+	for code := range failureReasons {
+		texts = append(texts, failed(code).message())
+	}
+	for _, text := range texts {
+		lower := pyLower(text)
+		for _, bad := range []string{"not_found", "401", "unauthorized"} {
+			if strings.Contains(lower, bad) {
+				t.Errorf("%q contains %q", text, bad)
+			}
+		}
+	}
+	// Every refusal code used by the shell has a reason.
+	for _, code := range []string{RefuseSearchID, RefuseDatasetIDType, RefuseProfile, RefuseMetaFilterManual,
+		RefuseMetaFilterAuto, RefuseMetaFilterMethod, RefuseMetadataCondition, RefuseLegacyModel, RefuseModelRef,
+		RefuseModelConfig, RefuseCrossLanguages, RefuseKeyword, RefuseTagKBs, RefuseQuestionType, RefuseNonFinite,
+		RefuseDigits, RefuseTocEnhance, RefuseUseKG, RefuseMetadataEnrich, RefuseVisionModel, RefuseBody} {
+		if refusalReasons[code] == "" {
+			t.Errorf("refusal %s has no reason", code)
+		}
+	}
+}
+
+func labMessage(e *labError) string { return e.message() }
+
+// A gateway refusal takes precedence over every worker answer: a code-0 answer
+// with a ledger entry, an exception frame, refused:true, even a transport error.
+func TestGatewayRefusalPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ledger []string
+		answer func(frame *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error)
+	}{
+		{"ok answer with a ledger entry", []string{forkquery.RefusalKBScope}, func(_ *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error) {
+			return golden, nil
+		}},
+		{"401 exception with a ledger entry", []string{forkquery.RefusalFilter}, func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+			return &WorkerResult{Type: "result", RequestID: frame.RequestID,
+				Error: &ErrorFrame{Repr: "E('401')", Str: "401", Code: json.RawMessage("401")}}, nil
+		}},
+		{"refused true, empty ledger", nil, func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+			return &WorkerResult{Type: "result", RequestID: frame.RequestID, Refused: true}, nil
+		}},
+		{"transport error with a ledger entry", []string{forkquery.RefusalRoute}, func(*RetrieveFrame, *WorkerResult) (*WorkerResult, error) {
+			return nil, errors.New("worker died")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.deleg.refusals = tc.ledger
+			v.answerWith(tc.answer)
+			wantAnswer(t, v.serve(t), 200, "100", labMessage(failed(FailGateway)))
+			if v.deleg.released != 1 {
+				t.Errorf("delegation released %d times", v.deleg.released)
+			}
+		})
+	}
+}
+
+func TestWorkerFailuresAreNamed(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		want   string
+		answer func(frame *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error)
+	}{
+		{"transport", FailWorker, func(*RetrieveFrame, *WorkerResult) (*WorkerResult, error) { return nil, context.DeadlineExceeded }},
+		{"boundary", FailBoundary, func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+			return &WorkerResult{Type: "result", RequestID: frame.RequestID, Boundary: "kb_scope"}, nil
+		}},
+		{"request id mismatch", FailResult, func(_ *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error) {
+			golden.RequestID = "other"
+			return golden, nil
+		}},
+		{"chunks not a list", FailResult, func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+			return &WorkerResult{Type: "result", RequestID: frame.RequestID, OK: true, Ranks: json.RawMessage(`{"chunks":{}}`)}, nil
+		}},
+		{"not ok without error", FailResult, func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+			return &WorkerResult{Type: "result", RequestID: frame.RequestID}, nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.answerWith(tc.answer)
+			wantAnswer(t, v.serve(t), 200, "100", labMessage(failed(tc.want)))
+		})
+	}
+}
+
+// The release recheck: a revocation or a vanished document is a recheck
+// failure; the wrapped database error is a failed read, never a revocation.
+func TestReleaseRecheckClasses(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{forkquery.ErrAccessRevoked, FailRecheck},
+		{forkquery.ErrDocumentGone, FailRecheck},
+		{forkquery.ErrDelegationExpired, FailRecheck},
+		{fmt.Errorf("forkquery: access recheck: %w", errors.New("db down")), FailStore},
+	} {
+		v := newT1(t, "T1 text, one dataset")
+		v.deleg.recheckErr = tc.err
+		wantAnswer(t, v.serve(t), 200, "100", labMessage(failed(tc.want)))
+	}
+	// A real revocation between the worker call and the release.
+	v := newT1(t, "T1 text, one dataset")
+	v.answerWith(func(_ *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error) {
+		db := v.shell.Store.(*injectingStore).Store.(DBStore).DB
+		if err := db.Exec("UPDATE knowledgebase SET status = '0' WHERE id = ?", v.g.IDMap["KB1"]).Error; err != nil {
+			t.Fatal(err)
+		}
+		return golden, nil
+	})
+	wantAnswer(t, v.serve(t), 200, "100", labMessage(failed(FailRecheck)))
+}
+
+// The response scope check: a chunk of a foreign dataset or a doc_aggs document
+// outside the delegated datasets fails the release.
+func TestResponseScope(t *testing.T) {
+	for _, tc := range []struct{ name, from, to string }{
+		{"foreign dataset", `"kb_id":"c0ffee01c0ffee01c0ffee01c0ffee01"`, `"kb_id":"c0ffee02c0ffee02c0ffee02c0ffee02"`},
+		{"document without a row", `"doc_id":"d0c00002d0c00002d0c00002d0c00002","doc_name"`, `"doc_id":"d0c000ffd0c000ffd0c000ffd0c000ff","doc_name"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.answerWith(func(_ *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error) {
+				text := string(golden.Ranks)
+				if !strings.Contains(text, tc.from) {
+					t.Fatalf("ranks lack %s: %s", tc.from, text)
+				}
+				golden.Ranks = json.RawMessage(strings.Replace(text, tc.from, tc.to, 1))
+				return golden, nil
+			})
+			wantAnswer(t, v.serve(t), 200, "100", labMessage(failed(FailScope)))
+		})
+	}
+	// With document_ids the scope is the listed documents.
+	v := newT1(t, "T3 document_ids")
+	v.answerWith(func(_ *RetrieveFrame, golden *WorkerResult) (*WorkerResult, error) {
+		golden.Ranks = json.RawMessage(strings.Replace(string(golden.Ranks), "d0c00001d0c00001d0c00001d0c00001",
+			"d0c00002d0c00002d0c00002d0c00002", 1))
+		return golden, nil
+	})
+	wantAnswer(t, v.serve(t), 200, "100", labMessage(failed(FailScope)))
+}
+
+// The key mapping renames in the worker's key order with the later key winning
+// (a dict comprehension), and vector is popped.
+func TestKeyMappingAndVector(t *testing.T) {
+	v := newT1(t, "T1 text, one dataset")
+	kb, doc := v.g.IDMap["KB1"], v.g.IDMap["D1"]
+	v.answerWith(func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+		ranks := fmt.Sprintf(`{"total":1,"chunks":[{"id":"first","chunk_id":"second","content":"x","content_with_weight":"y",`+
+			`"kb_id":%q,"doc_id":%q,"important_kwd":[],"question_kwd":[],"docnm_kwd":"n","vector":[1.5],"keep":1e-07}],`+
+			`"doc_aggs":[{"doc_id":%q,"doc_name":"n","count":1}]}`, kb, doc, doc)
+		return &WorkerResult{Type: "result", RequestID: frame.RequestID, OK: true, Ranks: json.RawMessage(ranks)}, nil
+	})
+	resp := v.serve(t)
+	want := fmt.Sprintf(`{"code":0,"data":{"chunks":[{"content":"y","dataset_id":%q,"document_id":%q,"document_keyword":"n",`+
+		`"id":"second","important_keywords":[],"keep":1e-07,"questions":[]}],"doc_aggs":[{"count":1,"doc_id":%q,"doc_name":"n"}],"total":1}}`+"\n",
+		kb, doc, doc)
+	if string(resp.Body) != want {
+		t.Errorf("body\n got %s\nwant %s", resp.Body, want)
+	}
+	// Reversed key order: the earlier key loses.
+	v = newT1(t, "T1 text, one dataset")
+	v.answerWith(func(frame *RetrieveFrame, _ *WorkerResult) (*WorkerResult, error) {
+		ranks := fmt.Sprintf(`{"chunks":[{"chunk_id":"second","id":"first","kb_id":%q,"doc_id":%q}],"doc_aggs":[]}`, kb, doc)
+		return &WorkerResult{Type: "result", RequestID: frame.RequestID, OK: true, Ranks: json.RawMessage(ranks)}, nil
+	})
+	if body := string(v.serve(t).Body); !strings.Contains(body, `"id":"first"`) {
+		t.Errorf("later key must win: %s", body)
+	}
+}
+
+// Request decoding variants the goldens do not record.
+func TestDecodingEdges(t *testing.T) {
+	for _, tc := range []struct {
+		name, ct, body string
+		code, msg      string
+	}{
+		{"NaN literal is JSON for Python, and truthy", "application/json", `{"dataset_ids": NaN}`, "102", "`dataset_ids` should be a list"},
+		{"duplicate key: last value wins", "application/json", `{"dataset_ids": ["x"], "dataset_ids": []}`, "102", "`dataset_ids` is required."},
+		{"leading zero is invalid", "application/json", `{"a": 01}`, "100", "<BadRequest '400: Bad Request'>"},
+		{"BOM is invalid", "application/json", "\ufeff{}", "100", "<BadRequest '400: Bad Request'>"},
+		{"trailing data is invalid", "application/json", `{} {}`, "100", "<BadRequest '400: Bad Request'>"},
+		{"control character in a string is invalid", "application/json", "{\"a\": \"\x01\"}", "100", "<BadRequest '400: Bad Request'>"},
+		{"application/jsonx is not JSON", "application/jsonx", `{}`, "100", "TypeError('JSON payload must be an object.')"},
+		{"application/json...+json is JSON", "application/json-patch+json", `{"dataset_ids": "a"}`, "102", "`dataset_ids` should be a list"},
+		{"application/vnd.x+json is a form body", "application/vnd.x+json", `{"dataset_ids": "a"}`, "100", "TypeError('Request body is not a valid form payload.')"},
+		{"invalid UTF-8 in JSON is refused", "application/json", "{\"a\": \"\xff\"}", "102", labMessage(refused(RefuseBody))},
+		{"lone surrogate is refused", "application/json", `{"a": "\ud800"}`, "102", labMessage(refused(RefuseBody))},
+		{"urlencoded percent name", "application/x-www-form-urlencoded", "dataset%5Fids=x", "102", "`dataset_ids` should be a list"},
+		{"urlencoded empty value is falsy", "application/x-www-form-urlencoded", "dataset_ids=", "102", "`dataset_ids` is required."},
+		{"urlencoded only separators is no form", "application/x-www-form-urlencoded", "&&", "100", "TypeError('Request body is not a valid form payload.')"},
+		{"urlencoded invalid UTF-8", "application/x-www-form-urlencoded", "a=\xff", "100", "<RequestEntityTooLarge '413: Request Entity Too Large'>"},
+		{"urlencoded field limit", "application/x-www-form-urlencoded", strings.Repeat("a=1&", 1000), "100", "<RequestEntityTooLarge '413: Request Entity Too Large'>"},
+		{"multipart field", "multipart/form-data; boundary=XX", "--XX\r\nContent-Disposition: form-data; name=\"dataset_ids\"\r\n\r\nx\r\n--XX--\r\n", "102", "`dataset_ids` should be a list"},
+		{"multipart without boundary", "multipart/form-data", "--XX--", "100", "TypeError('Request body is not a valid form payload.')"},
+		{"non-string dataset id is refused", "application/json", `{"dataset_ids": [5]}`, "102", labMessage(refused(RefuseDatasetIDType))},
+		{"page Infinity overflows before the try", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "page": 1e999}`, "100",
+			"OverflowError('cannot convert float infinity to integer')"},
+		{"knn_top_k -Infinity overflows", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "knn_top_k": -Infinity}`, "100",
+			"OverflowError('cannot convert float infinity to integer')"},
+		{"huge int threshold overflows", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "similarity_threshold": 1` + strings.Repeat("0", 400) + `}`,
+			"100", "OverflowError('int too large to convert to float')"},
+		{"page_size with underscores and spaces", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "page_size": " 1_01 "}`, "100",
+			"ValueError('page_size must be less than or equal to 100')"},
+		{"non-ASCII digits are refused", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "page_size": "٥"}`, "102", labMessage(refused(RefuseDigits))},
+		{"meta_data_filter a number", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "meta_data_filter": 3}`, "100",
+			`AttributeError("'int' object has no attribute 'get'")`},
+		{"document id of another type is quoted as Python prints it", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "document_ids": [{"a": [1.0, true, null, "it's"]}]}`,
+			"102", `The datasets don't own the document {'a': [1.0, True, None, "it's"]}`},
+		{"question a list is refused", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": ["q"]}`, "102", labMessage(refused(RefuseQuestionType))},
+		{"question a float", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": 1.5}`, "100",
+			`TypeError("expected string or bytes-like object, got 'float'")`},
+		{"question whitespace by Python's isspace", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "\u001f\u3000 "}`, "0", ""},
+		{"rerank_id not a string is refused", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "rerank_id": 5}`, "102", labMessage(refused(RefuseModelRef))},
+		{"rerank_id with 401 answers HTTP 401 as the fork", "application/json",
+			`{"dataset_ids": ["c0ffee01c0ffee01c0ffee01c0ffee01"], "question": "q", "rerank_id": "r401"}`, "401", "Unauthorized"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, "T1 text, one dataset")
+			v.worker.answer = nil
+			resp := v.shell.Serve(context.Background(), Request{Method: "POST", ContentType: tc.ct, Body: []byte(tc.body),
+				UserID: v.g.IDMap["TA"]})
+			body := bodyOf(t, resp)
+			msg, _ := body["message"].(string)
+			if fmt.Sprint(body["code"]) != tc.code || msg != tc.msg {
+				t.Errorf("answer %s, want code %s %q", resp.Body, tc.code, tc.msg)
+			}
+			if len(v.worker.frames) != 0 {
+				t.Errorf("worker called")
+			}
+		})
+	}
+}
+
+// reversingStore answers get_by_ids in reverse key order: the shell must not
+// depend on the store for the fork's primary-key row order.
+type reversingStore struct{ Store }
+
+func (s reversingStore) KnowledgebasesByIDs(ctx context.Context, ids []string) ([]Knowledgebase, error) {
+	rows, err := s.Store.KnowledgebasesByIDs(ctx, ids)
+	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+		rows[i], rows[j] = rows[j], rows[i]
+	}
+	return rows, err
+}
+
+// The rows' primary-key order decides the embedding message and the vision
+// settings (plan v2.2), whatever order the store answers in.
+func TestRowOrderIsPrimaryKey(t *testing.T) {
+	for _, name := range []string{"mixed embedding models, request order reversed",
+		"two vision datasets, one vision model, other per-dataset settings, request order reversed"} {
+		t.Run(name, func(t *testing.T) {
+			v := newT1(t, name)
+			v.shell.Store = reversingStore{v.shell.Store}
+			resp := v.serve(t)
+			assertGolden(t, v.g, v.c, resp)
+			if len(v.worker.frames) == 1 {
+				assertFrame(t, v.g, v.c, v.worker.frames[0])
+			}
+		})
+	}
+}
+
+// Fork order the goldens leave open: the embedding agreement precedes the
+// question check (chunk_api.py:420-424), and cross_languages and keyword are
+// refused before label_question's tag datasets (chunk_api.py:543-571).
+func TestUnpinnedOrder(t *testing.T) {
+	kb1, kbe := "c0ffee01c0ffee01c0ffee01c0ffee01", "c0ffee08c0ffee08c0ffee08c0ffee08"
+	for _, tc := range []struct{ name, golden, body, code, msg string }{
+		{"embedding agreement before question", "T1 text, one dataset", `{"dataset_ids": ["` + kb1 + `", "` + kbe + `"]}`, "102",
+			"Datasets use different embedding models: ['jina-embeddings-v4@default@HuggingFace', 'bge-m3@default@BAAI']"},
+		{"cross_languages before tag datasets", "dataset with tag_kb_ids", `{"dataset_ids": ["` + kb1 + `"], "question": "q", "cross_languages": ["German"]}`,
+			"102", labMessage(refused(RefuseCrossLanguages))},
+		{"keyword before tag datasets", "dataset with tag_kb_ids", `{"dataset_ids": ["` + kb1 + `"], "question": "q", "keyword": true}`,
+			"102", labMessage(refused(RefuseKeyword))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newT1(t, tc.golden)
+			v.worker.answer = nil
+			resp := v.shell.Serve(context.Background(), Request{Method: "POST", ContentType: "application/json",
+				Body: []byte(tc.body), UserID: v.g.IDMap["TA"]})
+			wantAnswer(t, resp, 200, tc.code, tc.msg)
+		})
+	}
+}
+
+// Python's repr and jsonify byte forms.
+func TestPythonForms(t *testing.T) {
+	tenth := 0.1 // a variable: float64 arithmetic, not exact constant arithmetic
+	for f, want := range map[float64]string{0.2: "0.2", 1: "1.0", -1: "-1.0", 1e16: "1e+16", 1e15: "1000000000000000.0",
+		1e-5: "1e-05", 0.0001: "0.0001", 1.5e300: "1.5e+300", 123.456: "123.456", math.Copysign(0, -1): "-0.0",
+		math.Inf(1): "inf", 2.5e-7: "2.5e-07", tenth + 0.2: "0.30000000000000004"} {
+		if got := pyFloatRepr(f); got != want {
+			t.Errorf("repr(%v) = %s, want %s", f, got, want)
+		}
+	}
+	for s, want := range map[string]string{"a": "'a'", "it's": `"it's"`, `it's "x"`: `'it\'s "x"'`, "a\nb\\": `'a\nb\\'`,
+		"\x01\x7f": `'\x01\x7f'`, "é": "'é'", "\u00a0": `'\xa0'`, "\u2028": `'\u2028'`, "😀": "'😀'"} {
+		if got := pyStringRepr(s); got != want {
+			t.Errorf("repr(%q) = %s, want %s", s, got, want)
+		}
+	}
+	obj := newObject()
+	obj.set("b", []any{"\u00e9\u2028\U0001F600", big.NewInt(5), 0.5, nil, true})
+	obj.set("a<", "\b\f\x01\"\\/")
+	if got := string(jsonify(obj)); got != `{"a<":"\b\f\u0001\"\\/","b":["\u00e9\u2028\ud83d\ude00",5,0.5,null,true]}`+"\n" {
+		t.Errorf("jsonify = %s", got)
+	}
+	for in, want := range map[string]string{"5": "5", " 5 ": "5", "+5": "5", "-0": "0", "1_000": "1000", "true": "1"} {
+		var value any = in
+		if in == "true" {
+			value = true
+		}
+		n, c := pyInt(value)
+		if c.kind != convOK || n.String() != want {
+			t.Errorf("int(%q) = %v %v", in, n, c)
+		}
+	}
+	for _, in := range []any{"2.9", "", "1__0", "_1", "0x10", "1e3"} {
+		if _, c := pyInt(in); c.kind != convValue {
+			t.Errorf("int(%v) kind %v, want ValueError", in, c.kind)
+		}
+	}
+	if _, c := pyInt(math.NaN()); c.kind != convValue {
+		t.Errorf("int(nan) must be ValueError")
+	}
+	for in, want := range map[string]float64{"1e-1": 0.1, ".5": 0.5, "5.": 5, " +1_0.5 ": 10.5, "INFINITY": math.Inf(1), "-inf": math.Inf(-1)} {
+		if f, c := pyFloat(in); c.kind != convOK || f != want {
+			t.Errorf("float(%q) = %v %v", in, f, c)
+		}
+	}
+	if f, c := pyFloat("-NaN"); c.kind != convOK || !math.IsNaN(f) {
+		t.Errorf("float(-NaN) must be nan")
+	}
+	for _, in := range []string{"0x1p-2", "1e", "e1", ".", "1._5", "nanx"} {
+		if _, c := pyFloat(in); c.kind != convValue {
+			t.Errorf("float(%q) kind %v, want ValueError", in, c.kind)
+		}
+	}
+}
