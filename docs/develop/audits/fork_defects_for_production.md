@@ -352,3 +352,22 @@ conversation and are not repeated here.
   error instead of a validation message. A switch that carries a non-empty `parser_config` skips `get_parser_config`
   and is saved (`dataset_api_service.py:735, 794`).
 - **Fix in the fork:** add the method's defaults or reject it in the validator.
+
+## F-Q-14 — Non-English datasets are stemmed in their language at ingest but in English at query time (2026-10-08, dormant)
+
+- **Where:** ingestion sets the tokenizer language from the parser (`chunk_builder.py:111` → `rag/nlp/__init__.py:427,
+  1123`); the query path never calls `set_language` (`rag/nlp/query.py`, `rag/nlp/search.py`, `api/`), so queries
+  tokenise and stem in English.
+- **Effect:** for a German or Dutch dataset, stored lexical/sparse terms and query terms use different stems; the
+  lexical and sparse legs lose matches. Dormant: all production datasets are English.
+- **Fix in the fork:** set the query tokenizer language from the dataset(s) being searched.
+
+## F-Q-15 — Tokenizer language is process-global state: wrong language for titles, migrations and concurrent tasks (2026-10-08)
+
+- **Where:** `rag/app/naive.py:1182` tokenises `title_tks` before the first `set_language` of the task (it inherits the
+  previous task's language); `migrate_text_sparse_space.py` (`--recreate-missing`, `--verify`) and the `text_lexical`
+  migration never set it (always English); the executor runs `MAX_CONCURRENT_TASKS` (2 in production) tasks on one
+  shared tokenizer (suspected interference).
+- **Effect:** non-English documents can get title tokens, migrated vectors and (under concurrency) chunk tokens in the
+  wrong language. Dormant while all datasets are English.
+- **Fix in the fork:** pass the language explicitly to tokenisation instead of mutating a process-global tokenizer.
