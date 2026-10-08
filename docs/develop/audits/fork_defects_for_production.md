@@ -250,3 +250,46 @@ conversation and are not repeated here.
 - **Fix in the fork:** accept only a closed set of keys from top-level `ext` (or drop it), and re-validate after the
   merge; never spread request keys after server-set fields.
 - **Lab boundary:** not mirrored — the lab's settings gate accepts only a closed key set (recorded deviation).
+
+## F-Q-4 — Multi-dataset retrieval silently drops the vision branch when the datasets' vision settings differ (2026-10-08)
+
+- **Where:** `rag/nlp/search.py:439-441` (`_resolve_vision_context`): if the selected datasets disagree on
+  `vision_retrieval_id`, sparse mode or sparse model id, it logs a warning and returns "no vision".
+- **Effect:** a chat or retrieval over two vision datasets on different models answers text-only with code 0 —
+  contrary to the fork's own invariant 2 ("retrieval never silently drops the vision branch").
+- **Fix in the fork:** retrieve each vision group with its own model and fuse, or refuse with a named error.
+- **Lab boundary:** mirrored in Gate Q1 with a golden (code read; not exercised in production).
+
+## F-Q-8 — The grounding vision-vector read requires a field no stored point has, and crashes when it is present (2026-10-08)
+
+- **Where:** `rag/nlp/search.py` around `:812`: the read needs `image_width`; 0 of 8 production and 0 of 6 lab vision
+  collections carry it. When present, `get_fields` returns it as a string and the arithmetic raises `TypeError`, failing
+  the whole request (code 100).
+- **Effect:** unreachable on current data; the first deployment that stores `image_width` breaks retrieval.
+- **Evidence:** Gate Q1 inventory (`go_query_seam_20261008/q1a/inventory.md`, branch V4).
+- **Fix in the fork:** keep numeric payload types in `get_fields` (or cast), and store the field at ingest if grounding
+  needs it.
+
+## F-Q-9 — `use_kg` path catches a non-existent exception class (2026-10-08)
+
+- **Where:** the knowledge-graph retrieval path catches `json_repair.JSONDecodeError`, which exists in neither
+  production's json_repair 0.35.0 nor the lab's 0.60.1; the `except` clause itself raises `AttributeError` when reached.
+- **Evidence:** Gate Q1 inventory, branch R2. `use_kg` is off on every production dialog.
+
+## F-Q-10 — Team retrieval orders tenants by Python set hash (2026-10-08)
+
+- **Where:** `api/apps/restful_apis/chunk_api.py:532` (`tenant_ids = list(set(...))`), used by
+  `retrieval_by_children` (`rag/nlp/search.py:2889,2908`, `idx_nms[0]`) and the collection order.
+- **Effect:** with datasets of several tenants, parent chunks are looked up in an arbitrary tenant's collection and
+  the collection order varies per process (no `PYTHONHASHSEED` in production).
+- **Fix in the fork:** keep the request order (or sort), and look parents up in the child's own collection.
+
+## F-Q-11 — A `meta_data_filter` with an unknown or missing method returns an empty answer (2026-10-08)
+
+- **Where:** `common/metadata_utils.py` `apply_meta_data_filter` falls through to `return doc_ids` (`[]`) for a truthy
+  filter whose method is none of disabled/auto/semi_auto/manual; the retrieval route then filters by `doc_id` match-any
+  `[]`, which matches nothing.
+- **Effect:** a typo in the method silently yields no results instead of an error. (`disabled` itself is correct: it
+  keeps the caller's scope.)
+- **Fix in the fork:** validate the method (refuse unknown values).
+- **Lab boundary:** refused by name in Gate Q1.
