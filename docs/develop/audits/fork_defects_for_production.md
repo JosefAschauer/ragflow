@@ -293,3 +293,21 @@ conversation and are not repeated here.
   keeps the caller's scope.)
 - **Fix in the fork:** validate the method (refuse unknown values).
 - **Lab boundary:** refused by name in Gate Q1.
+
+## F-SET-9 — Dataset update applies vision side effects before checks that can still refuse (2026-10-08)
+
+- **Where:** `api/apps/services/dataset_api_service.py:652-731` (sparse-vector wipe, quantization change) run before
+  `:735-794` (chunk-method change, model re-verify, name uniqueness, embedding check, write).
+- **Effect:** a request refused later (e.g. duplicate name, unavailable model) has already wiped the dataset's sparse
+  vectors or changed its quantization, while the stored config is unchanged.
+- **Fix in the fork:** run every check first, then the store steps, then the write.
+- **Lab boundary:** refusals first (Gate F); recorded deviation.
+
+## F-SET-10 — Document PATCH writes the config before the reparse can refuse (2026-10-08)
+
+- **Where:** `api/apps/restful_apis/document_api.py:349` writes the parser config; the reset afterwards refuses while the
+  prior parse is active (`api/apps/services/document_api_service.py:124-131`).
+- **Effect:** the refused request still changed the stored config (e.g. a new `ocr_override`); a retry sees no change and
+  never triggers the reparse the user asked for.
+- **Fix in the fork:** check the reparse precondition before writing.
+- **Lab boundary:** precondition first (Gate F); recorded deviation.
