@@ -1,0 +1,731 @@
+package forkquery
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"reflect"
+	"strconv"
+
+	"ragflow/internal/ingestion/forkindex"
+)
+
+// Bounds of the admitted shapes. The fork's values: limits follow knn_top_k
+// (default 1024) and the datasets' vision_topk / vision_candidate_k /
+// vision_sparse_topk / vision_global_prefetch_k (20 / 128 / 24 / 512); every
+// scroll page is DEFAULT_SCROLL_BATCH_SIZE (qdrant_conn.py).
+const (
+	maxLimit        = 16384
+	scrollLimit     = 256
+	maxVectorLength = 1 << 16
+	maxMultiRows    = 1 << 12
+)
+
+// The fork's vector names (qdrant_conn.py, vision_rag.py).
+const (
+	denseVector        = "dense"
+	sparseVector       = "sparse"
+	visionDenseVector  = "vision_dense"
+	visionLateVector   = "vision_late"
+	visionGlobalVector = "vision_global"
+)
+
+// Shape ids, as in q1a/inventory.md. S19 includes its optional top-level
+// score_threshold and quantization rescore params, which slice Q1-c recorded
+// (the inventory's fixture had neither).
+const (
+	shapeHybrid         = "S2/S10/S13/S15"
+	shapeDense          = "S14"
+	shapeVision         = "S19"
+	shapeVisionStages3  = "S23"
+	shapeVisionSparse   = "S20"
+	shapeDocumentScroll = "S16"
+	shapeHydration      = "S21"
+	shapeGroupText      = "S18"
+	shapeGroupVision    = "S22"
+	shapeRetrieve       = "S17"
+)
+
+// refusal is a request the gateway does not admit; code is its X-Lab-Refusal.
+type refusal struct{ code string }
+
+func (r *refusal) Error() string { return "forkquery: refused " + r.code }
+
+func refuse(code string) error { return &refusal{code} }
+
+func refusalCode(err error) string {
+	var r *refusal
+	if errors.As(err, &r) {
+		return r.code
+	}
+	return RefusalBody
+}
+
+func number(value any) (float64, bool) {
+	n, ok := value.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	return f, err == nil && !math.IsInf(f, 0) && !math.IsNaN(f)
+}
+
+func limitValue(value any) (int64, bool) {
+	n, ok := value.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(n.String(), 10, 64)
+	return v, err == nil
+}
+
+// checkLimit admits a positive integer limit up to maxLimit.
+func checkLimit(value any) (int64, error) {
+	v, ok := limitValue(value)
+	if !ok || v < 1 || v > maxLimit {
+		return 0, refuse(RefusalLimit)
+	}
+	return v, nil
+}
+
+func denseQuery(value any) bool {
+	list, ok := value.([]any)
+	if !ok || len(list) == 0 || len(list) > maxVectorLength {
+		return false
+	}
+	for _, item := range list {
+		if _, ok := number(item); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func multiVectorQuery(value any) bool {
+	rows, ok := value.([]any)
+	if !ok || len(rows) == 0 || len(rows) > maxMultiRows {
+		return false
+	}
+	for _, row := range rows {
+		if !denseQuery(row) {
+			return false
+		}
+	}
+	return true
+}
+
+func sparseQuery(value any) bool {
+	sparse, err := forkindex.StrictObject(value, "indices", "values")
+	if err != nil || len(sparse) != 2 {
+		return false
+	}
+	indices, ok1 := sparse["indices"].([]any)
+	values, ok2 := sparse["values"].([]any)
+	if !ok1 || !ok2 || len(indices) == 0 || len(indices) != len(values) || len(indices) > maxVectorLength {
+		return false
+	}
+	for i := range indices {
+		if v, ok := limitValue(indices[i]); !ok || v < 0 || v > math.MaxUint32 {
+			return false
+		}
+		if _, ok := number(values[i]); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// nearest unwraps the client's {"nearest": <query>} wrapper.
+func nearest(value any) (any, bool) {
+	wrapper, err := forkindex.StrictObject(value, "nearest")
+	if err != nil || len(wrapper) != 1 {
+		return nil, false
+	}
+	return wrapper["nearest"], true
+}
+
+// requireKeys checks that body is an object with all of required and any of
+// optional, nothing else.
+func requireKeys(value any, required []string, optional ...string) (map[string]any, error) {
+	obj, err := forkindex.StrictObject(value, append(append([]string(nil), required...), optional...)...)
+	if err != nil {
+		return nil, refuse(RefusalBody)
+	}
+	for _, key := range required {
+		if _, ok := obj[key]; !ok {
+			return nil, refuse(RefusalBody)
+		}
+	}
+	return obj, nil
+}
+
+func isFalse(value any) bool { return value == false }
+func isTrue(value any) bool  { return value == true }
+
+// readEnvelope checks the with_payload/with_vector pair every admitted query
+// and scroll carries: payload on, no vectors.
+func readEnvelope(obj map[string]any) error {
+	if !isTrue(obj["with_payload"]) {
+		return refuse(RefusalBody)
+	}
+	if !isFalse(obj["with_vector"]) {
+		return refuse(RefusalWithVector)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- filters
+
+// leafSpec is one admitted filter: the match-any keys it must and may carry,
+// its is_empty exclusions and its must_not clauses (qdrant_conn.py
+// _build_filter on the conditions search.py builds).
+type leafSpec struct {
+	anyRequired []string
+	anyOptional []string
+	// docRequiredWhenRestricted makes doc_id required when the delegation
+	// names documents.
+	docRequiredWhenRestricted bool
+	emptyRequired             []string
+	emptyOptional             []string
+	availableInt              bool // must_not available_int < 1
+	visionContextOnly         bool // must_not vision_context_only_b == true
+}
+
+var (
+	// Text retrieval leaves (S2/S10/S13/S15 prefetches, S14): kb_id, the
+	// group and navigation exclusions, compile_kwd when compilation is off.
+	textSearchLeaf = leafSpec{anyRequired: []string{"kb_id"}, anyOptional: []string{"doc_id"}, docRequiredWhenRestricted: true,
+		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true}
+	// S16: the zero-hit retry scrolls the same filter; it runs only with doc_id.
+	documentScrollLeaf = leafSpec{anyRequired: []string{"kb_id", "doc_id"},
+		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true}
+	// Vision retrieval leaves (S19/S23 innermost prefetch, S20).
+	visionSearchLeaf = leafSpec{anyRequired: []string{"kb_id"}, anyOptional: []string{"doc_id"}, docRequiredWhenRestricted: true,
+		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, availableInt: true, visionContextOnly: true}
+	// S21: hydration of vision hits' source chunks by id (no doc_id, even when
+	// the request names documents: the response is checked instead).
+	hydrationLeaf = leafSpec{anyRequired: []string{"id", "kb_id"}, availableInt: true}
+	// S18/S22: group display lookups of a page's members.
+	groupLeaf = leafSpec{anyRequired: []string{"id", "doc_id", "kb_id"}}
+)
+
+// checkFilter admits value as spec scoped to e.
+func (e *delegation) checkFilter(value any, spec leafSpec) error {
+	filter, err := forkindex.StrictObject(value, "must", "must_not")
+	if err != nil {
+		return refuse(RefusalFilter)
+	}
+	must, ok := filter["must"].([]any)
+	if !ok || len(must) == 0 {
+		return refuse(RefusalFilter)
+	}
+	matches := map[string][]any{}
+	empties := map[string]struct{}{}
+	for _, clause := range must {
+		if key, list, ok := matchAnyClause(clause); ok {
+			if _, dup := matches[key]; dup {
+				return refuse(RefusalFilter)
+			}
+			matches[key] = list
+			continue
+		}
+		key, ok := isEmptyClause(clause)
+		if !ok {
+			return refuse(RefusalFilter)
+		}
+		if _, dup := empties[key]; dup {
+			return refuse(RefusalFilter)
+		}
+		empties[key] = struct{}{}
+	}
+	if err := sameKeys(matches, spec.anyRequired, spec.anyOptional); err != nil {
+		return err
+	}
+	if err := sameSet(empties, spec.emptyRequired, spec.emptyOptional); err != nil {
+		return err
+	}
+	if err := checkMustNot(filter, spec); err != nil {
+		return err
+	}
+	if err := e.checkScopeValues(matches["kb_id"], e.kbs, RefusalKBScope); err != nil {
+		return err
+	}
+	if docs, ok := matches["doc_id"]; ok {
+		if e.docs != nil {
+			if err := e.checkScopeValues(docs, e.docs, RefusalDocScope); err != nil {
+				return err
+			}
+		} else if err := stringList(docs); err != nil {
+			return err
+		}
+	} else if e.docs != nil && spec.docRequiredWhenRestricted {
+		return refuse(RefusalDocScope)
+	}
+	if ids, ok := matches["id"]; ok {
+		if err := stringList(ids); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sameKeys(matches map[string][]any, required, optional []string) error {
+	set := make(map[string]struct{}, len(matches))
+	for key := range matches {
+		set[key] = struct{}{}
+	}
+	return sameSet(set, required, optional)
+}
+
+// sameSet checks that got holds every required key and otherwise only
+// optional ones.
+func sameSet(got map[string]struct{}, required, optional []string) error {
+	allowed := map[string]struct{}{}
+	for _, key := range required {
+		if _, ok := got[key]; !ok {
+			return refuse(RefusalFilter)
+		}
+		allowed[key] = struct{}{}
+	}
+	for _, key := range optional {
+		allowed[key] = struct{}{}
+	}
+	for key := range got {
+		if _, ok := allowed[key]; !ok {
+			return refuse(RefusalFilter)
+		}
+	}
+	return nil
+}
+
+func stringList(list []any) error {
+	if len(list) == 0 {
+		return refuse(RefusalFilter)
+	}
+	for _, item := range list {
+		if s, ok := item.(string); !ok || s == "" {
+			return refuse(RefusalFilter)
+		}
+	}
+	return nil
+}
+
+func (e *delegation) checkScopeValues(list []any, scope map[string]struct{}, code string) error {
+	if err := stringList(list); err != nil {
+		return err
+	}
+	for _, item := range list {
+		if _, ok := scope[item.(string)]; !ok {
+			return refuse(code)
+		}
+	}
+	return nil
+}
+
+// matchAnyClause reads {"key": k, "match": {"any": [...]}}.
+func matchAnyClause(clause any) (string, []any, bool) {
+	obj, err := forkindex.StrictObject(clause, "key", "match")
+	if err != nil || len(obj) != 2 {
+		return "", nil, false
+	}
+	key, ok := obj["key"].(string)
+	if !ok {
+		return "", nil, false
+	}
+	match, err := forkindex.StrictObject(obj["match"], "any")
+	if err != nil || len(match) != 1 {
+		return "", nil, false
+	}
+	list, ok := match["any"].([]any)
+	return key, list, ok
+}
+
+// isEmptyClause reads {"is_empty": {"key": k}}.
+func isEmptyClause(clause any) (string, bool) {
+	obj, err := forkindex.StrictObject(clause, "is_empty")
+	if err != nil || len(obj) != 1 {
+		return "", false
+	}
+	field, err := forkindex.StrictObject(obj["is_empty"], "key")
+	if err != nil || len(field) != 1 {
+		return "", false
+	}
+	key, ok := field["key"].(string)
+	return key, ok
+}
+
+// checkMustNot admits exactly the spec's must_not clauses: available_int < 1
+// and vision_context_only_b == true.
+func checkMustNot(filter map[string]any, spec leafSpec) error {
+	raw, present := filter["must_not"]
+	want := 0
+	if spec.availableInt {
+		want++
+	}
+	if spec.visionContextOnly {
+		want++
+	}
+	if !present {
+		if want == 0 {
+			return nil
+		}
+		return refuse(RefusalFilter)
+	}
+	list, ok := raw.([]any)
+	if !ok || len(list) != want {
+		return refuse(RefusalFilter)
+	}
+	seenAvailable, seenContext := false, false
+	for _, clause := range list {
+		switch {
+		case spec.availableInt && !seenAvailable && availableClause(clause):
+			seenAvailable = true
+		case spec.visionContextOnly && !seenContext && contextOnlyClause(clause):
+			seenContext = true
+		default:
+			return refuse(RefusalFilter)
+		}
+	}
+	return nil
+}
+
+func availableClause(clause any) bool {
+	obj, err := forkindex.StrictObject(clause, "key", "range")
+	if err != nil || len(obj) != 2 || obj["key"] != "available_int" {
+		return false
+	}
+	rng, err := forkindex.StrictObject(obj["range"], "lt")
+	if err != nil || len(rng) != 1 {
+		return false
+	}
+	v, ok := number(rng["lt"])
+	return ok && v == 1
+}
+
+func contextOnlyClause(clause any) bool {
+	obj, err := forkindex.StrictObject(clause, "key", "match")
+	if err != nil || len(obj) != 2 || obj["key"] != "vision_context_only_b" {
+		return false
+	}
+	match, err := forkindex.StrictObject(obj["match"], "value")
+	return err == nil && len(match) == 1 && match["value"] == true
+}
+
+// ---------------------------------------------------------------- queries
+
+// checkQuery admits a points/query body on a collection of kind.
+func (e *delegation) checkQuery(kind collectionKind, body any) (string, error) {
+	top, ok := body.(map[string]any)
+	if !ok {
+		return "", refuse(RefusalBody)
+	}
+	switch kind {
+	case textCollection:
+		if _, ok := top["prefetch"]; ok {
+			return shapeHybrid, e.checkHybrid(body)
+		}
+		return shapeDense, e.checkDenseOnly(body)
+	case visionCollection:
+		if _, ok := top["prefetch"]; ok {
+			return e.checkMaxSim(body)
+		}
+		return shapeVisionSparse, e.checkVisionSparse(body)
+	}
+	return "", refuse(RefusalRoute)
+}
+
+// checkHybrid admits _query_points_hybrid: a dense and a token-sparse
+// prefetch with one filter, fused by RRF, every limit equal.
+func (e *delegation) checkHybrid(body any) error {
+	top, err := requireKeys(body, []string{"prefetch", "query", "limit", "with_vector", "with_payload"})
+	if err != nil {
+		return err
+	}
+	if err := readEnvelope(top); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(top["query"], map[string]any{"fusion": "rrf"}) {
+		return refuse(RefusalBody)
+	}
+	limit, err := checkLimit(top["limit"])
+	if err != nil {
+		return err
+	}
+	prefetch, ok := top["prefetch"].([]any)
+	if !ok || len(prefetch) != 2 {
+		return refuse(RefusalBody)
+	}
+	dense, err := requireKeys(prefetch[0], []string{"query", "using", "filter", "limit"}, "score_threshold")
+	if err != nil {
+		return err
+	}
+	sparse, err := requireKeys(prefetch[1], []string{"query", "using", "filter", "limit"})
+	if err != nil {
+		return err
+	}
+	if dense["using"] != denseVector || !denseQuery(dense["query"]) || sparse["using"] != sparseVector || !sparseQuery(sparse["query"]) {
+		return refuse(RefusalBody)
+	}
+	if threshold, ok := dense["score_threshold"]; ok {
+		if _, ok := number(threshold); !ok {
+			return refuse(RefusalBody)
+		}
+	}
+	for _, leg := range []map[string]any{dense, sparse} {
+		v, err := checkLimit(leg["limit"])
+		if err != nil {
+			return err
+		}
+		if v != limit {
+			return refuse(RefusalLimit)
+		}
+	}
+	if !reflect.DeepEqual(dense["filter"], sparse["filter"]) {
+		return refuse(RefusalFilter)
+	}
+	if err := e.checkFilter(dense["filter"], textSearchLeaf); err != nil {
+		return err
+	}
+	return e.checkFilter(sparse["filter"], textSearchLeaf)
+}
+
+// checkDenseOnly admits _search_points (an empty token-sparse query, S14).
+func (e *delegation) checkDenseOnly(body any) error {
+	top, err := requireKeys(body, []string{"query", "using", "filter", "limit", "with_vector", "with_payload"}, "score_threshold")
+	if err != nil {
+		return err
+	}
+	if err := readEnvelope(top); err != nil {
+		return err
+	}
+	query, ok := nearest(top["query"])
+	if !ok || top["using"] != denseVector || !denseQuery(query) {
+		return refuse(RefusalBody)
+	}
+	if threshold, ok := top["score_threshold"]; ok {
+		if _, ok := number(threshold); !ok {
+			return refuse(RefusalBody)
+		}
+	}
+	if _, err := checkLimit(top["limit"]); err != nil {
+		return err
+	}
+	return e.checkFilter(top["filter"], textSearchLeaf)
+}
+
+// checkMaxSim admits _query_points_multivector as search.py's vision branch
+// calls it: one vision_dense stage-1 prefetch (filtered), or the three-stage
+// cascade with the filtered vision_global prefetch nested inside it; an
+// optional score threshold and the quantization rescore params.
+func (e *delegation) checkMaxSim(body any) (string, error) {
+	top, err := requireKeys(body, []string{"prefetch", "query", "using", "limit", "with_vector", "with_payload"}, "score_threshold", "params")
+	if err != nil {
+		return "", err
+	}
+	if err := readEnvelope(top); err != nil {
+		return "", err
+	}
+	query, ok := nearest(top["query"])
+	if !ok || top["using"] != visionLateVector || !multiVectorQuery(query) {
+		return "", refuse(RefusalBody)
+	}
+	if threshold, ok := top["score_threshold"]; ok {
+		if v, ok := number(threshold); !ok || v <= 0 {
+			return "", refuse(RefusalBody)
+		}
+	}
+	if params, ok := top["params"]; ok && !rescoreParams(params) {
+		return "", refuse(RefusalBody)
+	}
+	if _, err := checkLimit(top["limit"]); err != nil {
+		return "", err
+	}
+	prefetch, ok := top["prefetch"].([]any)
+	if !ok || len(prefetch) != 1 {
+		return "", refuse(RefusalBody)
+	}
+	stage1, ok := prefetch[0].(map[string]any)
+	if !ok {
+		return "", refuse(RefusalBody)
+	}
+	if _, nested := stage1["prefetch"]; !nested {
+		inner, err := requireKeys(stage1, []string{"query", "using", "filter", "limit"})
+		if err != nil {
+			return "", err
+		}
+		if inner["using"] != visionDenseVector || !multiVectorQuery(inner["query"]) {
+			return "", refuse(RefusalBody)
+		}
+		if _, err := checkLimit(inner["limit"]); err != nil {
+			return "", err
+		}
+		return shapeVision, e.checkFilter(inner["filter"], visionSearchLeaf)
+	}
+	outer, err := requireKeys(stage1, []string{"query", "using", "limit", "prefetch"})
+	if err != nil {
+		return "", err
+	}
+	if outer["using"] != visionDenseVector || !multiVectorQuery(outer["query"]) {
+		return "", refuse(RefusalBody)
+	}
+	if _, err := checkLimit(outer["limit"]); err != nil {
+		return "", err
+	}
+	// The cascade nests one prefetch object (not a list).
+	global, err := requireKeys(outer["prefetch"], []string{"query", "using", "filter", "limit"})
+	if err != nil {
+		return "", err
+	}
+	if global["using"] != visionGlobalVector || !denseQuery(global["query"]) {
+		return "", refuse(RefusalBody)
+	}
+	if _, err := checkLimit(global["limit"]); err != nil {
+		return "", err
+	}
+	return shapeVisionStages3, e.checkFilter(global["filter"], visionSearchLeaf)
+}
+
+// rescoreParams admits exactly {"quantization": {"rescore": true,
+// "oversampling": 2.0}} (search.py: quantized vision collections).
+func rescoreParams(value any) bool {
+	params, err := forkindex.StrictObject(value, "quantization")
+	if err != nil || len(params) != 1 {
+		return false
+	}
+	quant, err := forkindex.StrictObject(params["quantization"], "rescore", "oversampling")
+	if err != nil || len(quant) != 2 || quant["rescore"] != true {
+		return false
+	}
+	v, ok := number(quant["oversampling"])
+	return ok && v == 2
+}
+
+// checkVisionSparse admits _query_points_sparse on a vision collection (S20).
+func (e *delegation) checkVisionSparse(body any) error {
+	top, err := requireKeys(body, []string{"query", "using", "filter", "limit", "with_vector", "with_payload"})
+	if err != nil {
+		return err
+	}
+	if err := readEnvelope(top); err != nil {
+		return err
+	}
+	query, ok := nearest(top["query"])
+	if !ok || top["using"] != sparseVector || !sparseQuery(query) {
+		return refuse(RefusalBody)
+	}
+	if _, err := checkLimit(top["limit"]); err != nil {
+		return err
+	}
+	return e.checkFilter(top["filter"], visionSearchLeaf)
+}
+
+// ---------------------------------------------------------------- scrolls
+
+// checkScroll admits a first scroll page (no offset) on a collection of kind.
+// The gateway checks every page's points as well: S21 carries no doc_id.
+func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (string, error) {
+	top, err := requireKeys(body, []string{"filter", "limit", "with_payload", "with_vector"})
+	if err != nil {
+		return "", err
+	}
+	if err := readEnvelope(top); err != nil {
+		return "", err
+	}
+	if v, ok := limitValue(top["limit"]); !ok || v != scrollLimit {
+		return "", refuse(RefusalLimit)
+	}
+	filter, ok := top["filter"].(map[string]any)
+	if !ok {
+		return "", refuse(RefusalFilter)
+	}
+	keys := filterMatchKeys(filter)
+	switch {
+	case kind == visionCollection:
+		return shapeGroupVision, e.checkFilter(filter, groupLeaf)
+	case keys["id"] && keys["doc_id"]:
+		return shapeGroupText, e.checkFilter(filter, groupLeaf)
+	case keys["id"]:
+		return shapeHydration, e.checkFilter(filter, hydrationLeaf)
+	default:
+		return shapeDocumentScroll, e.checkFilter(filter, documentScrollLeaf)
+	}
+}
+
+// filterMatchKeys returns the keys of the filter's match-any clauses; it only
+// selects the spec, which checkFilter then applies in full.
+func filterMatchKeys(filter map[string]any) map[string]bool {
+	keys := map[string]bool{}
+	must, _ := filter["must"].([]any)
+	for _, clause := range must {
+		if key, _, ok := matchAnyClause(clause); ok {
+			keys[key] = true
+		}
+	}
+	return keys
+}
+
+// ---------------------------------------------------------------- retrieve
+
+// checkRetrieve admits QdrantConnection.get as retrieval_by_children calls it:
+// one point id, payload, the dense vector, no filter (S17).
+func checkRetrieve(body any) error {
+	top, err := requireKeys(body, []string{"ids", "with_payload", "with_vector"})
+	if err != nil {
+		return err
+	}
+	ids, ok := top["ids"].([]any)
+	if !ok || len(ids) != 1 {
+		return refuse(RefusalBody)
+	}
+	switch id := ids[0].(type) {
+	case string:
+		if id == "" {
+			return refuse(RefusalBody)
+		}
+	case json.Number:
+		if v, ok := limitValue(id); !ok || v < 0 {
+			return refuse(RefusalBody)
+		}
+	default:
+		return refuse(RefusalBody)
+	}
+	if !isTrue(top["with_payload"]) {
+		return refuse(RefusalBody)
+	}
+	if !reflect.DeepEqual(top["with_vector"], []any{denseVector}) {
+		return refuse(RefusalWithVector)
+	}
+	return nil
+}
+
+// checkPoints checks every returned point's payload against the delegation:
+// kb_id always, doc_id when the delegation names documents.
+func (e *delegation) checkPoints(points []any, code string) error {
+	for _, item := range points {
+		point, ok := item.(map[string]any)
+		if !ok {
+			return refuse(code)
+		}
+		payload, ok := point["payload"].(map[string]any)
+		if !ok {
+			return refuse(code)
+		}
+		kb, ok := payload["kb_id"].(string)
+		if !ok {
+			return refuse(code)
+		}
+		if _, ok := e.kbs[kb]; !ok {
+			return refuse(code)
+		}
+		if e.docs != nil {
+			doc, ok := payload["doc_id"].(string)
+			if !ok {
+				return refuse(code)
+			}
+			if _, ok := e.docs[doc]; !ok {
+				return refuse(code)
+			}
+		}
+	}
+	return nil
+}

@@ -9,14 +9,14 @@ import (
 	"unicode/utf8"
 )
 
-// strictJSON parses one JSON value with exact, case-sensitive object keys and
+// StrictJSON parses one JSON value with exact, case-sensitive object keys and
 // numbers kept as json.Number, rejecting duplicate keys and trailing data.
 // Qdrant reads keys case-sensitively, while encoding/json folds case and keeps
 // the last duplicate; validating a strict parse of the exact bytes that are
 // forwarded closes that gap. Case variants are refused where it matters: every
-// admitted envelope is checked by object(), whose exact key allowlist rejects
+// admitted envelope is checked by StrictObject, whose exact key allowlist rejects
 // them, while open payload dictionaries keep their keys unchanged.
-func strictJSON(body []byte) (any, error) {
+func StrictJSON(body []byte) (any, error) {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
 	value, err := strictValue(d, body)
@@ -185,8 +185,8 @@ func appendWTF8(out []byte, r rune) []byte {
 	return utf8.AppendRune(out, r)
 }
 
-// object returns a strict object with exactly a subset of the allowed keys.
-func object(value any, allowed ...string) (map[string]any, error) {
+// StrictObject returns a strict object with exactly a subset of the allowed keys.
+func StrictObject(value any, allowed ...string) (map[string]any, error) {
 	m, ok := value.(map[string]any)
 	if !ok {
 		return nil, errors.New("expected a JSON object")

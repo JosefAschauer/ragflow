@@ -273,7 +273,7 @@ func (g *Gateway) AdmittedTOCID() string {
 // validProvenance is the shape of region_provenance's result
 // (rag/utils/vision_provenance.py:74-103).
 func validProvenance(value any) bool {
-	stamp, err := object(value, "kind", "visible_glyphs", "invisible_glyphs", "source_images", "unresolved", "version")
+	stamp, err := StrictObject(value, "kind", "visible_glyphs", "invisible_glyphs", "source_images", "unresolved", "version")
 	if err != nil {
 		return false
 	}
@@ -302,13 +302,13 @@ func validProvenance(value any) bool {
 // entries with a level, a title and, when the entry maps to chunks, ids that
 // are all canonical ids of this attempt.
 func (g *Gateway) checkTOCContent(content string) error {
-	parsed, err := strictJSON([]byte(content))
+	parsed, err := StrictJSON([]byte(content))
 	list, ok := parsed.([]any)
 	if err != nil || !ok || len(list) == 0 {
 		return errors.New("TOC point: content is not a nonempty JSON list")
 	}
 	for _, item := range list {
-		entry, err := object(item, "level", "title", "ids")
+		entry, err := StrictObject(item, "level", "title", "ids")
 		if err != nil {
 			return errors.New("TOC point: entry is not a {level, title, ids} object")
 		}

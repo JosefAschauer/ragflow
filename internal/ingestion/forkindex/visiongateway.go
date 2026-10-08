@@ -154,11 +154,11 @@ func expectedMultivector(size json.Number, quantization map[string]any) map[stri
 // MaxSim multivectors (and vision_global when it has a size), the idf
 // sparse vector and on-disk payload; null fields are omitted.
 func (g *Gateway) checkVisionCreate(body any, _ []string) error {
-	create, err := object(body, "vectors", "sparse_vectors", "on_disk_payload")
+	create, err := StrictObject(body, "vectors", "sparse_vectors", "on_disk_payload")
 	if err != nil || create["on_disk_payload"] != true {
 		return errors.New("vision collection create differs from the fork's")
 	}
-	vectors, err := object(create["vectors"], visionDenseVector, visionLateVector, visionGlobalVector)
+	vectors, err := StrictObject(create["vectors"], visionDenseVector, visionLateVector, visionGlobalVector)
 	if err != nil {
 		return errors.New("vision collection vectors must be the fork's")
 	}
@@ -182,7 +182,7 @@ func (g *Gateway) checkVisionCreate(body any, _ []string) error {
 			return errors.New("vision_global differs from the fork's vector")
 		}
 	}
-	sparse, err := object(create["sparse_vectors"], sparseVector)
+	sparse, err := StrictObject(create["sparse_vectors"], sparseVector)
 	if err != nil || !reflect.DeepEqual(sparse[sparseVector], forkSparseParams) {
 		return errors.New("vision sparse vector differs from the fork's")
 	}
@@ -205,11 +205,11 @@ func vectorSize(value any) (json.Number, error) {
 // checkVisionSparsePatch admits the fork's _ensure_sparse_schema update of a
 // vision collection: only the sparse vector's params.
 func checkVisionSparsePatch(_ *Gateway, body any, _ []string) error {
-	patch, err := object(body, "sparse_vectors")
+	patch, err := StrictObject(body, "sparse_vectors")
 	if err != nil {
 		return errors.New("vision collection update differs from the fork's")
 	}
-	sparse, err := object(patch["sparse_vectors"], sparseVector)
+	sparse, err := StrictObject(patch["sparse_vectors"], sparseVector)
 	if err != nil || !reflect.DeepEqual(sparse[sparseVector], forkSparseParams) {
 		return errors.New("vision sparse update differs from the fork's")
 	}
@@ -286,7 +286,7 @@ func (g *Gateway) checkVisionPoint(point map[string]any, ev *tocEvidence) error 
 	if err != nil {
 		return err
 	}
-	vector, err := object(point["vector"], visionDenseVector, visionLateVector, visionGlobalVector, sparseVector)
+	vector, err := StrictObject(point["vector"], visionDenseVector, visionLateVector, visionGlobalVector, sparseVector)
 	if err != nil || vector[visionDenseVector] == nil || vector[visionLateVector] == nil {
 		return errors.New("vision point vectors must be the fork's named vectors")
 	}

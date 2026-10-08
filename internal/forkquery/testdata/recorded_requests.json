@@ -1,0 +1,6969 @@
+{
+ "provenance": "Recorded 2026-10-08 (Gate Q1 slice Q1-c): every request the Q1-b query worker (vision_sidecar/canonical_query.py, working tree of that day) sent to harness/q1_fake_gateway.py in image ragflow-go-lab-app:local (--network none), driven by the worker harness of test_canonical_query.py. Bodies are verbatim except numeric vectors: dense vectors keep their first 4 values and multivectors their first 2 rows of 4 (the gateway checks vector structure, not dimensions). Ids are the golden generator's (harness/q1_fake_gateway.py).",
+ "cases": {
+  "T1": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/documents/exists",
+    "body": {
+     "ids": [
+      "d0c00001d0c00001d0c00001d0c00001",
+      "d0c00002d0c00002d0c00002d0c00002",
+      "d0c000ffd0c000ffd0c000ffd0c000ff"
+     ]
+    }
+   }
+  ],
+  "T2": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/documents/exists",
+    "body": {
+     "ids": [
+      "d0c00003d0c00003d0c00003d0c00003"
+     ]
+    }
+   }
+  ],
+  "T3": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c00001d0c00001d0c00001d0c00001"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c00001d0c00001d0c00001d0c00001"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   }
+  ],
+  "T7": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.17,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   }
+  ],
+  "T7d": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c00001d0c00001d0c00001d0c00001"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c00001d0c00001d0c00001d0c00001"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c00001d0c00001d0c00001d0c00001"
+         ]
+        }
+       },
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "P1": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c00001d0c00001d0c00001d0c00001"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c00001d0c00001d0c00001d0c00001"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c00001d0c00001d0c00001d0c00001"
+         ]
+        }
+       },
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "offset": "d88d9602-9c73-5321-b114-d955c6a48d5a",
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c00001d0c00001d0c00001d0c00001"
+         ]
+        }
+       },
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "T8": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points",
+    "body": {
+     "ids": [
+      "cdc182a1-39b5-5793-827b-b86979befbd3"
+     ],
+     "with_payload": true,
+     "with_vector": [
+      "dense"
+     ]
+    }
+   }
+  ],
+  "T9": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "g1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c00001d0c00001d0c00001d0c00001"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "T12": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "compile_kwd"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "compile_kwd"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   }
+  ],
+  "T13": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "query": {
+      "nearest": [
+       -0.006048237686655435,
+       -0.00702903298719415,
+       -0.022067894262121177,
+       0.02370255309635237
+      ]
+     },
+     "using": "dense",
+     "filter": {
+      "must": [
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01"
+         ]
+        }
+       },
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "score_threshold": 0.2,
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   }
+  ],
+  "T13d": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "query": {
+      "nearest": [
+       -0.006048237686655435,
+       -0.00702903298719415,
+       -0.022067894262121177,
+       0.02370255309635237
+      ]
+     },
+     "using": "dense",
+     "filter": {
+      "must": [
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c00001d0c00001d0c00001d0c00001"
+         ]
+        }
+       },
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "score_threshold": 0.2,
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   }
+  ],
+  "SIM": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.35,
+       "limit": 90
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 90
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 90,
+     "with_vector": false,
+     "with_payload": true
+    }
+   }
+  ],
+  "V1": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/documents/exists",
+    "body": {
+     "ids": [
+      "d0c0000ad0c0000ad0c0000ad0c0000a"
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "V2": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/objects/get?bucket=c0ffee0ac0ffee0ac0ffee0ac0ffee0a&key=page-1-pk.png",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/objects/get?bucket=c0ffee0ac0ffee0ac0ffee0ac0ffee0a&key=page-2-pk.png",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/objects/get?bucket=c0ffee0ac0ffee0ac0ffee0ac0ffee0a&key=region-1-pk.png",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/objects/get?bucket=c0ffee0ac0ffee0ac0ffee0ac0ffee0a&key=region-1-lg.png",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "V3": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "prefetch": {
+        "query": [
+         -0.34705882352941175,
+         0.292156862745098,
+         0.27254901960784317,
+         -0.18627450980392157
+        ],
+        "using": "vision_global",
+        "filter": {
+         "must": [
+          {
+           "is_empty": {
+            "key": "artifact_group_kind"
+           }
+          },
+          {
+           "is_empty": {
+            "key": "navigation_kind_kwd"
+           }
+          },
+          {
+           "key": "kb_id",
+           "match": {
+            "any": [
+             "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+            ]
+           }
+          }
+         ],
+         "must_not": [
+          {
+           "key": "available_int",
+           "range": {
+            "lt": 1.0
+           }
+          },
+          {
+           "key": "vision_context_only_b",
+           "match": {
+            "value": true
+           }
+          }
+         ]
+        },
+        "limit": 512
+       },
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "prefetch": {
+        "query": [
+         -0.34705882352941175,
+         0.292156862745098,
+         0.27254901960784317,
+         -0.18627450980392157
+        ],
+        "using": "vision_global",
+        "filter": {
+         "must": [
+          {
+           "is_empty": {
+            "key": "artifact_group_kind"
+           }
+          },
+          {
+           "is_empty": {
+            "key": "navigation_kind_kwd"
+           }
+          },
+          {
+           "key": "kb_id",
+           "match": {
+            "any": [
+             "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+            ]
+           }
+          }
+         ],
+         "must_not": [
+          {
+           "key": "available_int",
+           "range": {
+            "lt": 1.0
+           }
+          },
+          {
+           "key": "vision_context_only_b",
+           "match": {
+            "value": true
+           }
+          }
+         ]
+        },
+        "limit": 512
+       },
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "Vdoc": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c0000ad0c0000ad0c0000ad0c0000a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c0000ad0c0000ad0c0000ad0c0000a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c0000ad0c0000ad0c0000ad0c0000a"
+           ]
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "doc_id",
+          "match": {
+           "any": [
+            "d0c0000ad0c0000ad0c0000ad0c0000a"
+           ]
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "Vthr": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "score_threshold": 0.4,
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "score_threshold": 0.4,
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "Vint8": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "params": {
+      "quantization": {
+       "rescore": true,
+       "oversampling": 2.0
+      }
+     },
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "params": {
+      "quantization": {
+       "rescore": true,
+       "oversampling": 2.0
+      }
+     },
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "VT": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee01c0ffee01c0ffee01c0ffee01_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee01c0ffee01c0ffee01c0ffee01_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01",
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01",
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee01c0ffee01c0ffee01c0ffee01",
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "Vcomp": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "compile_kwd"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "compile_kwd"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
+       "limit": 128
+      }
+     ],
+     "query": {
+      "nearest": [
+       [
+        -0.31176470588235294,
+        -0.15098039215686276,
+        0.10784313725490191,
+        0.08823529411764708
+       ],
+       [
+        -0.17843137254901958,
+        0.39803921568627454,
+        -0.49215686274509807,
+        0.4725490196078431
+       ]
+      ]
+     },
+     "using": "vision_late",
+     "limit": 20,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
+    "body": {
+     "query": {
+      "nearest": {
+       "indices": [
+        5,
+        77,
+        1001
+       ],
+       "values": [
+        0.4,
+        0.3,
+        0.2
+       ]
+      }
+     },
+     "using": "sparse",
+     "filter": {
+      "must": [
+       {
+        "is_empty": {
+         "key": "artifact_group_kind"
+        }
+       },
+       {
+        "is_empty": {
+         "key": "navigation_kind_kwd"
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       },
+       {
+        "key": "vision_context_only_b",
+        "match": {
+         "value": true
+        }
+       }
+      ]
+     },
+     "limit": 24,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vc1",
+          "vc2",
+          "vc3"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "key": "available_int",
+        "range": {
+         "lt": 1.0
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
+    "body": null
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/points/scroll",
+    "body": {
+     "limit": 256,
+     "filter": {
+      "must": [
+       {
+        "key": "id",
+        "match": {
+         "any": [
+          "vg1"
+         ]
+        }
+       },
+       {
+        "key": "doc_id",
+        "match": {
+         "any": [
+          "d0c0000ad0c0000ad0c0000ad0c0000a"
+         ]
+        }
+       },
+       {
+        "key": "kb_id",
+        "match": {
+         "any": [
+          "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+         ]
+        }
+       }
+      ]
+     },
+     "with_payload": true,
+     "with_vector": false
+    }
+   }
+  ],
+  "TB": [
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "body": null
+   },
+   {
+    "method": "PUT",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2/index?wait=true",
+    "body": {
+     "field_name": "content_with_weight",
+     "field_schema": {
+      "type": "text",
+      "tokenizer": "multilingual",
+      "lowercase": true,
+      "on_disk": true
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2/points/query",
+    "body": {
+     "prefetch": [
+      {
+       "query": [
+        -0.02923728608519166,
+        -0.008497536349883289,
+        -0.0303894944038199,
+        0.027220921527592236
+       ],
+       "using": "dense",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "score_threshold": 0.2,
+       "limit": 1024
+      },
+      {
+       "query": {
+        "indices": [
+         195669580,
+         3463068499,
+         3765834986
+        ],
+        "values": [
+         1.6931471805599454,
+         1.6931471805599454,
+         1.6931471805599454
+        ]
+       },
+       "using": "sparse",
+       "filter": {
+        "must": [
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee01c0ffee01c0ffee01c0ffee01",
+            "c0ffee02c0ffee02c0ffee02c0ffee02"
+           ]
+          }
+         },
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         }
+        ]
+       },
+       "limit": 1024
+      }
+     ],
+     "query": {
+      "fusion": "rrf"
+     },
+     "limit": 1024,
+     "with_vector": false,
+     "with_payload": true
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points",
+    "body": {
+     "ids": [
+      "f446a86d-8368-5e52-aa64-629d34897632"
+     ],
+     "with_payload": true,
+     "with_vector": [
+      "dense"
+     ]
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points",
+    "body": {
+     "ids": [
+      "cdc182a1-39b5-5793-827b-b86979befbd3"
+     ],
+     "with_payload": true,
+     "with_vector": [
+      "dense"
+     ]
+    }
+   }
+  ]
+ }
+}

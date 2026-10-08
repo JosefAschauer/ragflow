@@ -16,11 +16,11 @@ func readStrictObject(body io.Reader, allowed ...string) (map[string]string, err
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := strictJSON(raw)
+	parsed, err := StrictJSON(raw)
 	if err != nil {
 		return nil, err
 	}
-	fields, err := object(parsed, allowed...)
+	fields, err := StrictObject(parsed, allowed...)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (g *Gateway) readStateRecord(name string, body io.Reader) (StateRow, error)
 	if record["source"] != stateSource || record["data_type"] != stateDataType {
 		return StateRow{}, errors.New("state record source or data type differs from the fork's")
 	}
-	value, err := strictJSON([]byte(record["value"]))
+	value, err := StrictJSON([]byte(record["value"]))
 	if err != nil {
 		return StateRow{}, errors.New("state value must be strict JSON")
 	}

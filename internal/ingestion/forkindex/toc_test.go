@@ -49,7 +49,7 @@ func loadTOCCases(t *testing.T) tocCases {
 func TestTOCChunkIDMatchesTheFork(t *testing.T) {
 	for _, c := range loadTOCCases(t).IDs {
 		t.Run(c.Name+"/"+c.DocID[:3], func(t *testing.T) {
-			parsed, err := strictJSON([]byte(`{"content_with_weight":` + c.Wire + `}`))
+			parsed, err := StrictJSON([]byte(`{"content_with_weight":` + c.Wire + `}`))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +104,7 @@ func TestStrictJSONKeepsLoneSurrogatesAndNothingElseChanges(t *testing.T) {
 	} {
 		wire = strings.ReplaceAll(wire, "~u", "\\u")
 		want = strings.ReplaceAll(want, "~u", "\\u")
-		parsed, err := strictJSON([]byte(`{"k":` + wire + `,` + wire + `:1}`))
+		parsed, err := StrictJSON([]byte(`{"k":` + wire + `,` + wire + `:1}`))
 		if err != nil {
 			t.Errorf("%s: %v", wire, err)
 			continue

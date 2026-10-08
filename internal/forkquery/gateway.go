@@ -1,0 +1,544 @@
+package forkquery
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"reflect"
+	"regexp"
+	"strings"
+
+	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkindex"
+)
+
+// Wire names of the worker contract (vision_sidecar/QUERY.md).
+const (
+	TokenHeader   = "X-Lab-Token"
+	RefusalHeader = "X-Lab-Refusal"
+)
+
+// Refusal codes: the X-Lab-Refusal value and the ledger entry. They are fixed
+// codes, never request text, and none contains "not_found", "401" or
+// "unauthorized" (the route's error mapping would turn such a text into a
+// different answer).
+const (
+	RefusalTokenMissing = "token_missing"
+	RefusalTokenUnknown = "token_unknown"
+	RefusalTokenExpired = "token_expired"
+	RefusalRoute        = "route"
+	RefusalCollection   = "collection"
+	RefusalQueryString  = "query_string"
+	RefusalBodySize     = "body_size"
+	RefusalBody         = "body"
+	RefusalFilter       = "filter"
+	RefusalKBScope      = "kb_scope"
+	RefusalDocScope     = "doc_scope"
+	RefusalWithVector   = "with_vector"
+	RefusalLimit        = "limit"
+	RefusalContinuation = "continuation"
+	RefusalIndexSchema  = "index_schema"
+	RefusalRetrieve     = "retrieve_scope"
+	RefusalScroll       = "scroll_scope"
+	RefusalObject       = "object_scope"
+)
+
+// RefusalCodes lists every refusal code the gateway answers.
+var RefusalCodes = []string{RefusalTokenMissing, RefusalTokenUnknown, RefusalTokenExpired, RefusalRoute,
+	RefusalCollection, RefusalQueryString, RefusalBodySize, RefusalBody, RefusalFilter, RefusalKBScope,
+	RefusalDocScope, RefusalWithVector, RefusalLimit, RefusalContinuation, RefusalIndexSchema, RefusalRetrieve,
+	RefusalScroll, RefusalObject}
+
+const (
+	maxRequestBytes  = 64 << 20
+	maxExistsIDs     = 1 << 16
+	existsBatch      = 500
+	textIndexField   = "content_with_weight"
+	indexWaitQuery   = "wait=true"
+	collectionPrefix = "/collections/"
+)
+
+// ObjectReader reads one stored object.
+type ObjectReader func(ctx context.Context, bucket, key string) ([]byte, error)
+
+// Gateway serves the worker's reads for every registered delegation.
+type Gateway struct {
+	reg       *Registry
+	qdrantURL *url.URL
+	client    *http.Client
+	objects   ObjectReader
+}
+
+// NewGateway builds the gateway in front of the Qdrant REST endpoint
+// qdrantURL. objects reads the fork's stored objects; nil refuses every
+// object read.
+func NewGateway(reg *Registry, qdrantURL string, client *http.Client, objects ObjectReader) (*Gateway, error) {
+	base, err := url.Parse(strings.TrimRight(qdrantURL, "/"))
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return nil, errors.New("forkquery: invalid Qdrant URL")
+	}
+	if reg == nil || client == nil {
+		return nil, errors.New("forkquery: gateway needs a registry and an HTTP client")
+	}
+	return &Gateway{reg: reg, qdrantURL: base, client: client, objects: objects}, nil
+}
+
+// refuseHTTP answers the refusal marker (QUERY.md): HTTP 403 with
+// X-Lab-Refusal. e is nil when the token is not a live delegation.
+func refuseHTTP(w http.ResponseWriter, e *delegation, code string) {
+	if e != nil {
+		e.record(code)
+	}
+	w.Header().Set(RefusalHeader, code)
+	http.Error(w, "forkquery: refused "+code, http.StatusForbidden)
+}
+
+// backendFailure is an ordinary error (no marker): the fork's retry and
+// swallow behaviour applies to it, as to any Qdrant failure.
+func backendFailure(w http.ResponseWriter) {
+	http.Error(w, "forkquery: backend unavailable", http.StatusBadGateway)
+}
+
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tokens := r.Header.Values(TokenHeader)
+	if len(tokens) != 1 || tokens[0] == "" {
+		refuseHTTP(w, nil, RefusalTokenMissing)
+		return
+	}
+	e, code := g.reg.lookup(tokens[0])
+	if code != "" {
+		refuseHTTP(w, nil, code) // an expired delegation recorded it already
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBytes+1))
+	if err != nil || len(body) > maxRequestBytes {
+		refuseHTTP(w, e, RefusalBodySize)
+		return
+	}
+	switch {
+	case r.URL.Path == "/documents/exists":
+		g.serveExists(w, r, e, body)
+	case r.URL.Path == "/objects/get":
+		g.serveObject(w, r, e, body)
+	case strings.HasPrefix(r.URL.Path, "/qdrant/"):
+		g.serveQdrant(w, r, e, body)
+	default:
+		refuseHTTP(w, e, RefusalRoute)
+	}
+}
+
+// collectionPath splits /collections/<name>[<suffix>].
+var collectionPath = regexp.MustCompile(`^/collections/([^/]+)(/exists|/index|/points|/points/query|/points/scroll)?$`)
+
+func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegation, body []byte) {
+	path := strings.TrimPrefix(r.URL.Path, "/qdrant")
+	m := collectionPath.FindStringSubmatch(path)
+	if m == nil {
+		refuseHTTP(w, e, RefusalRoute)
+		return
+	}
+	collection, suffix := m[1], m[2]
+	route := r.Method + " " + suffix
+	switch route {
+	case "GET /exists", "GET ", "PUT /index", "POST /points/query", "POST /points/scroll", "POST /points":
+	default:
+		refuseHTTP(w, e, RefusalRoute)
+		return
+	}
+	kind, ok := e.collections[collection]
+	if !ok {
+		refuseHTTP(w, e, RefusalCollection)
+		return
+	}
+	if route == "PUT /index" {
+		if r.URL.RawQuery != indexWaitQuery {
+			refuseHTTP(w, e, RefusalQueryString)
+			return
+		}
+		g.answerIndex(w, r.Context(), e, kind, collection, body)
+		return
+	}
+	if r.URL.RawQuery != "" {
+		refuseHTTP(w, e, RefusalQueryString)
+		return
+	}
+	if r.Method == http.MethodGet {
+		if len(body) != 0 {
+			refuseHTTP(w, e, RefusalBody)
+			return
+		}
+		g.relay(w, r, path, body)
+		return
+	}
+	parsed, err := forkindex.StrictJSON(body)
+	if err != nil {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	switch route {
+	case "POST /points/query":
+		if _, err := e.checkQuery(kind, parsed); err != nil {
+			refuseHTTP(w, e, refusalCode(err))
+			return
+		}
+		g.relay(w, r, path, body)
+	case "POST /points/scroll":
+		g.serveScroll(w, r, e, kind, collection, path, body, parsed)
+	case "POST /points":
+		if kind != textCollection {
+			refuseHTTP(w, e, RefusalRoute)
+			return
+		}
+		if err := checkRetrieve(parsed); err != nil {
+			refuseHTTP(w, e, refusalCode(err))
+			return
+		}
+		g.serveChecked(w, r, e, path, body, RefusalRetrieve, func(result any) ([]any, bool) {
+			points, ok := result.([]any)
+			return points, ok
+		}, nil)
+	}
+}
+
+// relay forwards the exact request bytes and answers Qdrant's response.
+func (g *Gateway) relay(w http.ResponseWriter, r *http.Request, path string, body []byte) {
+	status, header, response, err := g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+	if err != nil {
+		backendFailure(w)
+		return
+	}
+	writeResponse(w, status, header, response)
+}
+
+func writeResponse(w http.ResponseWriter, status int, header http.Header, response []byte) {
+	if ct := header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(response)
+}
+
+// forward sends the exact request bytes to Qdrant (never the token).
+func (g *Gateway) forward(ctx context.Context, method, path, query, contentType string, body []byte) (int, http.Header, []byte, error) {
+	target := *g.qdrantURL
+	target.Path = g.qdrantURL.Path + path
+	target.RawQuery = query
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := g.client.Do(req)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	defer resp.Body.Close()
+	response, err := io.ReadAll(io.LimitReader(resp.Body, maxRequestBytes+1))
+	if err == nil && len(response) > maxRequestBytes {
+		return 0, nil, nil, errors.New("qdrant response exceeds the limit")
+	}
+	return resp.StatusCode, resp.Header, response, err
+}
+
+// qdrantResult decodes Qdrant's {"result": ...} envelope.
+func qdrantResult(response []byte) (any, bool) {
+	d := json.NewDecoder(bytes.NewReader(response))
+	d.UseNumber()
+	var envelope map[string]any
+	if d.Decode(&envelope) != nil {
+		return nil, false
+	}
+	result, ok := envelope["result"]
+	return result, ok
+}
+
+// serveChecked forwards an admitted read whose answer the filter does not
+// scope by itself and checks every returned point before the worker sees it:
+// a foreign point refuses the whole request (never filtered). after runs on
+// an admitted 200 answer's result.
+func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte, code string,
+	points func(result any) ([]any, bool), after func(result any)) {
+	status, header, response, err := g.forward(r.Context(), r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+	if err != nil {
+		backendFailure(w)
+		return
+	}
+	if status == http.StatusOK {
+		result, ok := qdrantResult(response)
+		var list []any
+		if ok {
+			list, ok = points(result)
+		}
+		if !ok {
+			backendFailure(w)
+			return
+		}
+		if err := e.checkPoints(list, code); err != nil {
+			refuseHTTP(w, e, code)
+			return
+		}
+		if after != nil {
+			after(result)
+		}
+	}
+	writeResponse(w, status, header, response)
+}
+
+// serveScroll admits a first page in a recorded shape, or a continuation that
+// is the first request plus exactly the offset this gateway returned for that
+// chain (q1a/continuation.md); it records each answer's next_page_offset.
+func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegation, kind collectionKind, collection, path string,
+	body []byte, parsed any) {
+	request, ok := parsed.(map[string]any)
+	if !ok {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	first := request
+	offset, continuation := request["offset"]
+	if continuation {
+		first = make(map[string]any, len(request)-1)
+		for key, value := range request {
+			if key != "offset" {
+				first[key] = value
+			}
+		}
+	}
+	_, err := e.checkScroll(kind, first)
+	if err != nil {
+		refuseHTTP(w, e, refusalCode(err))
+		return
+	}
+	chain, err := chainKey(collection, first)
+	if err != nil {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	if continuation {
+		key, ok := offsetKey(offset)
+		if !ok || !e.useOffset(chain, key) {
+			refuseHTTP(w, e, RefusalContinuation)
+			return
+		}
+	}
+	scrollPoints := func(result any) ([]any, bool) {
+		page, ok := result.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		points, ok := page["points"].([]any)
+		return points, ok
+	}
+	remember := func(result any) {
+		page, _ := result.(map[string]any)
+		if next := page["next_page_offset"]; next != nil {
+			if key, ok := offsetKey(next); ok {
+				e.addOffset(chain, key)
+			}
+		}
+	}
+	// Every page is checked: S21 carries no doc_id, so its answer is the only
+	// place the delegation's documents can be enforced.
+	g.serveChecked(w, r, e, path, body, RefusalScroll, scrollPoints, remember)
+}
+
+func chainKey(collection string, first map[string]any) (string, error) {
+	canonical, err := json.Marshal(first)
+	if err != nil {
+		return "", err
+	}
+	return collection + "\x00" + string(canonical), nil
+}
+
+// offsetKey is the canonical JSON of a point id offset (UUID string or
+// unsigned integer).
+func offsetKey(offset any) (string, bool) {
+	switch v := offset.(type) {
+	case string:
+		if v == "" {
+			return "", false
+		}
+	case json.Number:
+		if n, ok := limitValue(v); !ok || n < 0 {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	raw, err := json.Marshal(offset)
+	return string(raw), err == nil
+}
+
+func (e *delegation) addOffset(chain, key string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.chains[chain] == nil {
+		e.chains[chain] = map[string]struct{}{}
+	}
+	e.chains[chain][key] = struct{}{}
+}
+
+// useOffset consumes an offset this gateway returned on chain.
+func (e *delegation) useOffset(chain, key string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, ok := e.chains[chain][key]; !ok {
+		return false
+	}
+	delete(e.chains[chain], key)
+	return true
+}
+
+// answerIndex answers the fork's _ensure_text_indexes PUT without forwarding
+// it: success only when the live collection already has exactly that payload
+// index (inventory S1, review F14).
+func (g *Gateway) answerIndex(w http.ResponseWriter, ctx context.Context, e *delegation, kind collectionKind, collection string, body []byte) {
+	if kind != textCollection {
+		refuseHTTP(w, e, RefusalRoute)
+		return
+	}
+	parsed, err := forkindex.StrictJSON(body)
+	if err != nil {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	index, err := requireKeys(parsed, []string{"field_name", "field_schema"})
+	if err != nil || index["field_name"] != textIndexField {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	schema, err := requireKeys(index["field_schema"], []string{"type", "tokenizer", "lowercase", "on_disk"})
+	if err != nil {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	status, _, response, err := g.forward(ctx, http.MethodGet, collectionPrefix+collection, "", "", nil)
+	if err != nil || status != http.StatusOK {
+		backendFailure(w)
+		return
+	}
+	info, ok := qdrantResult(response)
+	if !ok {
+		backendFailure(w)
+		return
+	}
+	infoMap, _ := info.(map[string]any)
+	payloadSchema, _ := infoMap["payload_schema"].(map[string]any)
+	live, _ := payloadSchema[textIndexField].(map[string]any)
+	if live == nil || live["data_type"] != "text" || !reflect.DeepEqual(live["params"], map[string]any(schema)) {
+		refuseHTTP(w, e, RefusalIndexSchema)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"result":{"operation_id":0,"status":"completed"},"status":"ok","time":0}`))
+}
+
+// serveExists answers DocumentService.get_by_ids(ids).dicts() as plain
+// existence of document rows: no scope filtering (review F23).
+func (g *Gateway) serveExists(w http.ResponseWriter, r *http.Request, e *delegation, body []byte) {
+	if r.Method != http.MethodPost {
+		refuseHTTP(w, e, RefusalRoute)
+		return
+	}
+	if r.URL.RawQuery != "" {
+		refuseHTTP(w, e, RefusalQueryString)
+		return
+	}
+	parsed, err := forkindex.StrictJSON(body)
+	if err != nil {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	request, err := requireKeys(parsed, []string{"ids"})
+	if err != nil {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	list, ok := request["ids"].([]any)
+	if !ok || len(list) > maxExistsIDs {
+		refuseHTTP(w, e, RefusalBody)
+		return
+	}
+	ids := make([]string, 0, len(list))
+	seen := map[string]struct{}{}
+	for _, item := range list {
+		id, ok := item.(string)
+		if !ok {
+			refuseHTTP(w, e, RefusalBody)
+			return
+		}
+		if _, dup := seen[id]; !dup {
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	present := map[string]struct{}{}
+	for start := 0; start < len(ids); start += existsBatch {
+		end := min(start+existsBatch, len(ids))
+		var found []string
+		if err := g.reg.db.WithContext(r.Context()).Model(&entity.Document{}).Where("id IN ?", ids[start:end]).
+			Pluck("id", &found).Error; err != nil {
+			backendFailure(w)
+			return
+		}
+		for _, id := range found {
+			present[id] = struct{}{}
+		}
+	}
+	exists := make([]string, 0, len(present))
+	for _, id := range ids {
+		if _, ok := present[id]; ok {
+			exists = append(exists, id)
+		}
+	}
+	out, _ := json.Marshal(map[string]any{"exists": exists})
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(out)
+}
+
+// serveObject serves one object of a delegated dataset's fork object
+// inventory (multimodal rerank images); when the delegation names documents
+// the object must belong to one of them.
+func (g *Gateway) serveObject(w http.ResponseWriter, r *http.Request, e *delegation, body []byte) {
+	if r.Method != http.MethodGet || len(body) != 0 {
+		refuseHTTP(w, e, RefusalRoute)
+		return
+	}
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(values) != 2 || len(values["bucket"]) != 1 || len(values["key"]) != 1 {
+		refuseHTTP(w, e, RefusalQueryString)
+		return
+	}
+	bucket, key := values["bucket"][0], values["key"][0]
+	if _, ok := e.kbs[bucket]; !ok || key == "" || g.objects == nil {
+		refuseHTTP(w, e, RefusalObject)
+		return
+	}
+	query := g.reg.db.WithContext(r.Context()).Model(&entity.ForkObjectInventory{}).
+		Where("kb_id = ? AND bucket = ? AND object_key = ?", bucket, bucket, key)
+	if e.Documents != nil {
+		query = query.Where("doc_id IN ?", e.Documents)
+	}
+	var count int64
+	if err := query.Count(&count).Error; err != nil {
+		backendFailure(w)
+		return
+	}
+	if count == 0 {
+		refuseHTTP(w, e, RefusalObject)
+		return
+	}
+	data, err := g.objects(r.Context(), bucket, key)
+	if err != nil || len(data) > forkindex.MaxObjectBytes {
+		backendFailure(w)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	_, _ = w.Write(data)
+}

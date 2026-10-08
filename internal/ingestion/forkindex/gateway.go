@@ -478,7 +478,7 @@ var (
 // checkSparseParams admits the fork's sparse params for its two sparse names;
 // requireBoth demands both (collection create).
 func checkSparseParams(value any, requireBoth bool) error {
-	vectors, err := object(value, sparseVector, textLexicalVector)
+	vectors, err := StrictObject(value, sparseVector, textLexicalVector)
 	if err != nil || len(vectors) == 0 || (requireBoth && len(vectors) != 2) {
 		return errors.New("sparse vectors must be the fork's sparse and text_lexical")
 	}
@@ -493,15 +493,15 @@ func checkSparseParams(value any, requireBoth bool) error {
 // checkCreate admits the fork's create_idx body exactly: one dense cosine
 // vector of positive size, both sparse vectors, on-disk payload.
 func checkCreate(_ *Gateway, body any, _ []string) error {
-	create, err := object(body, "vectors", "sparse_vectors", "on_disk_payload")
+	create, err := StrictObject(body, "vectors", "sparse_vectors", "on_disk_payload")
 	if err != nil || create["on_disk_payload"] != true || len(create) != 3 {
 		return errors.New("collection create differs from the fork's")
 	}
-	vectors, err := object(create["vectors"], denseVector)
+	vectors, err := StrictObject(create["vectors"], denseVector)
 	if err != nil || len(vectors) != 1 {
 		return errors.New("collection must define only the dense vector")
 	}
-	dense, err := object(vectors[denseVector], "size", "distance")
+	dense, err := StrictObject(vectors[denseVector], "size", "distance")
 	if err != nil || dense["distance"] != "Cosine" || len(dense) != 2 {
 		return errors.New("dense vector must be the fork's single cosine vector")
 	}
@@ -519,7 +519,7 @@ func positiveInteger(n json.Number) bool {
 // checkSparsePatch admits the fork's update_collection calls, which only set
 // sparse-vector params (_ensure_sparse_schema, ensure_schema).
 func checkSparsePatch(_ *Gateway, body any, _ []string) error {
-	patch, err := object(body, "sparse_vectors")
+	patch, err := StrictObject(body, "sparse_vectors")
 	if err != nil || len(patch) != 1 {
 		return errors.New("collection update differs from the fork's")
 	}
@@ -528,7 +528,7 @@ func checkSparsePatch(_ *Gateway, body any, _ []string) error {
 
 // checkPayloadIndex admits the fork's two payload indexes with its exact schemas.
 func checkPayloadIndex(_ *Gateway, body any, _ []string) error {
-	index, err := object(body, "field_name", "field_schema")
+	index, err := StrictObject(body, "field_name", "field_schema")
 	if err != nil || len(index) != 2 {
 		return errors.New("payload index differs from the fork's")
 	}
@@ -538,7 +538,7 @@ func checkPayloadIndex(_ *Gateway, body any, _ []string) error {
 			return errors.New("generation marker index must be keyword")
 		}
 	case "content_with_weight":
-		schema, err := object(index["field_schema"], "type", "tokenizer", "lowercase", "on_disk")
+		schema, err := StrictObject(index["field_schema"], "type", "tokenizer", "lowercase", "on_disk")
 		tokenizer, _ := schema["tokenizer"].(string)
 		_, known := forkTextTokenizers[tokenizer]
 		if err != nil || len(schema) != 4 || schema["type"] != "text" || !known || schema["lowercase"] != true || schema["on_disk"] != true {
@@ -606,7 +606,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer g.endMutation()
-		parsed, err := strictJSON(body)
+		parsed, err := StrictJSON(body)
 		if err != nil {
 			g.refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
 			return
@@ -689,7 +689,7 @@ func (g *Gateway) forward(ctx context.Context, method, path, query, contentType 
 
 // upsertPoints returns the strict points list of an upsert body.
 func upsertPoints(body any) ([]map[string]any, error) {
-	upsert, err := object(body, "points")
+	upsert, err := StrictObject(body, "points")
 	if err != nil {
 		return nil, errors.New("upsert must be a points list")
 	}
@@ -699,7 +699,7 @@ func upsertPoints(body any) ([]map[string]any, error) {
 	}
 	points := make([]map[string]any, 0, len(list))
 	for _, item := range list {
-		point, err := object(item, "id", "vector", "payload")
+		point, err := StrictObject(item, "id", "vector", "payload")
 		if err != nil {
 			return nil, err
 		}
@@ -772,7 +772,7 @@ func (g *Gateway) checkDelete(body any, m []string) error {
 }
 
 func deleteIDs(body any) ([]any, error) {
-	del, err := object(body, "points")
+	del, err := StrictObject(body, "points")
 	if err != nil {
 		return nil, errors.New("delete must list point ids")
 	}
