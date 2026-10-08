@@ -34,6 +34,18 @@ runtime.
 - Pins: `vision_sidecar/test_vendor.py`
   (`test_real_manifest_bytes_and_origins`, `test_byte_drift_and_missing_and_unexpected`,
   `test_cached_foreign_module_fails`).
+- **Operator ruling (2026-10-08), supersedes "never edit" above:** the target is production's
+  features, not byte identity with the fork's code. No working production function may be retired;
+  every one must work with upstream's changes, and the lab may change the fork's part to get there —
+  edit vendored code, change or move its API, or port it to Go. Operator's words: "In lab there is no
+  rule that we change code to fit the new requirements. I just meant that working functions should
+  not get retired. All in prod is needed but needs to work with the upstream changes. So if you need
+  to change the forks part, eg api and other things, you are welcome." What stays: provenance — a
+  lab change to a vendored file is recorded (manifest entry with the new digest and the reason, and
+  `test_vendor.py` taught to accept exactly that), so a rebase or a later re-vendor can tell fork code
+  from lab changes; the unmodified fork remains the oracle wherever an exact comparison is possible;
+  never import or mount `/home/jo/rf/ragflow_p1` at runtime. Re-copying a later production commit
+  still needs an operator decision per commit (the inv-170 precedent).
 
 ## L2 — Fork canonical rows are never normalized by Go
 

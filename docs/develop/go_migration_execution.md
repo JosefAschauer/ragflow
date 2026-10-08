@@ -123,6 +123,13 @@ finalizer path the gateway cannot admit):
     against the recovered revisions.
 - Next: the open D6 items, then the remaining parity gates of L11.
 
+**Operator ruling (2026-10-08): fork code may change.** The lab target is production's features, not
+byte identity with the fork's code: no working production function is retired, and the fork's part may
+be edited, re-shaped or ported to Go to work with upstream (L1 amended; vendored changes are recorded).
+Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extras` check narrowed to
+the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
+one).
+
 **Deferred refusals (operator, 2026-10-08: the goal stays 100% of the fork's features; every refusal is
 temporary and is dealt with later).** Each entry is refused by name today and needs its own gate:
 - RAPTOR (Gate R paused; `audits/go_raptor_20261008/gate_r_decision.md`).
