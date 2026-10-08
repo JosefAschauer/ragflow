@@ -1,0 +1,16 @@
+{
+ "distinct_hashes": 0,
+ "fail": [],
+ "fixtures": [
+  "o1-whole"
+ ],
+ "hits": 0,
+ "kinds": {},
+ "misses": 0,
+ "mode": "strict",
+ "multiset_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "requests": 0,
+ "run": "live-d-rerun",
+ "seconds": 917.3,
+ "statuses": {}
+}

@@ -55,7 +55,9 @@ type recording struct {
 	DocParserConfig map[string]any `json:"doc_parser_config"`
 	KBParserConfig  map[string]any `json:"kb_parser_config"`
 	TaskDict        map[string]any `json:"task_dict"`
-	Ranges          []replayRange  `json:"ranges"`
+	// TaskDicts holds each range's own task dict by fork task id (a multi-range recording); TaskDict is the first's.
+	TaskDicts map[string]map[string]any `json:"task_dicts"`
+	Ranges    []replayRange             `json:"ranges"`
 }
 
 type replayRange struct {
@@ -64,6 +66,8 @@ type replayRange struct {
 	ToPage   int64             `json:"to_page"`
 	Chunks   []json.RawMessage `json:"chunks"`
 	Objects  []recordedObject  `json:"canonical_objects"`
+	// VisionObjects are the range's vision page images (empty for a range without a vision step).
+	VisionObjects []recordedObject `json:"vision_objects"`
 }
 
 type recordedObject struct {
@@ -127,8 +131,18 @@ func (s *replaySidecar) Plan(ctx context.Context, request visioncanonical.PlanRe
 			return nil, fmt.Errorf("range %d: the ledger id %s would not equal the oracle's task id %s", i, want, recorded.TaskID)
 		}
 	}
-	if !plan.Vision {
-		return nil, errors.New("lab plan says the document has no vision step")
+	// The plan must agree with the recording on the optional steps: a vision step exactly when the oracle stored
+	// vision objects, a TOC step exactly when the oracle's document asked for toc_extraction on a naive parser.
+	recordedVision := false
+	for _, recorded := range s.rec.Ranges {
+		recordedVision = recordedVision || len(recorded.VisionObjects) > 0
+	}
+	if plan.Vision != recordedVision {
+		return nil, fmt.Errorf("lab plan vision step = %v, the recording's vision objects say %v", plan.Vision, recordedVision)
+	}
+	wantTOC, _ := s.rec.DocParserConfig["toc_extraction"].(bool)
+	if plan.TOC != wantTOC {
+		return nil, fmt.Errorf("lab plan toc = %v, the oracle's toc_extraction is %v", plan.TOC, wantTOC)
 	}
 	return plan, nil
 }
@@ -157,7 +171,11 @@ func (s *replaySidecar) Canonical(_ context.Context, request []byte, expected vi
 	// every other shared key is reported (lab and oracle rows legitimately differ in a few, e.g. update_time).
 	diff := map[string]any{}
 	for key, labValue := range task {
-		if oracleValue, ok := s.rec.TaskDict[key]; ok && !sameJSON(labValue, oracleValue) {
+		oracleTask := s.rec.TaskDict
+		if own, ok := s.rec.TaskDicts[recorded.TaskID]; ok {
+			oracleTask = own
+		}
+		if oracleValue, ok := oracleTask[key]; ok && !sameJSON(labValue, oracleValue) {
 			diff[key] = map[string]any{"lab": labValue, "oracle": oracleValue}
 		}
 	}
@@ -186,15 +204,46 @@ func (s *replaySidecar) Index(ctx context.Context, request visioncanonical.Index
 	started := time.Now()
 	result, err := s.inner.Index(ctx, request, attempt)
 	s.t.Logf("index %s: %d chunks, %d vision objects allowed, %s, err=%v", attempt.TaskID, len(request.Chunks), len(attempt.Objects), time.Since(started).Round(time.Second), err)
+	if result != nil {
+		toc, _ := json.Marshal(result.TOC)
+		cacheErrors := int64(-1)
+		if result.CacheErrors != nil {
+			cacheErrors = *result.CacheErrors
+		}
+		s.t.Logf("index %s result: toc=%s cache_errors=%d", attempt.TaskID, toc, cacheErrors)
+	}
 	return result, err
 }
 
 // labModels is the service package's forkModels (internal/ingestion/service/fork_document.go): the embedding
 // config through the lab's model solver, the vision config through the provider-instance resolver.
-type labModels struct{ vision forkrun.VisionModelResolver }
+type labModels struct {
+	vision forkrun.VisionModelResolver
+	chat   forkrun.ChatModelResolver
+}
 
-func (labModels) ChatConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
-	return visioncanonical.ChatModelConfig{}, errors.New("the vision replay has no chat model")
+func (m labModels) ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
+	return m.chat.ChatConfig(ctx, tenantID, ref)
+}
+
+// kvrocksLLMCache is ingestion/service.kvrocksLLMCache (unexported there): the fork's shared LLM answer cache on
+// the lab's Kvrocks (drift risk: change both together).
+type kvrocksLLMCache struct{}
+
+func (kvrocksLLMCache) Get(ctx context.Context, key string) (string, error) {
+	client := kvrocks.Get()
+	if client == nil {
+		return "", errors.New("no Kvrocks client for the LLM cache")
+	}
+	return client.Get(ctx, key)
+}
+
+func (kvrocksLLMCache) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	client := kvrocks.Get()
+	if client == nil || !client.Set(ctx, key, value, ttl) {
+		return errors.New("LLM cache write failed")
+	}
+	return nil
 }
 
 func (m labModels) VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error) {
@@ -345,10 +394,14 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 	replay := &replaySidecar{inner: process, rec: &rec, dir: oracleDir, t: t}
 	sum := sha256.Sum256(manifest)
 	runner := &forkrun.Runner{
-		Sidecar:            replay,
-		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documentpkg.NewDocumentService().GetDocumentStorageAddress},
-		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
-		Models:             labModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens}},
+		Sidecar: replay,
+		Store:   forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documentpkg.NewDocumentService().GetDocumentStorageAddress},
+		Purger:  forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
+		Models: labModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens},
+			chat: forkrun.ChatModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens}},
+		ChatMode:           sidecar.ChatModel,
+		ChatStubURL:        sidecar.ChatStubURL,
+		LLMCache:           kvrocksLLMCache{},
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},
 		EmbeddingBatchSize: 16, DocBulkSize: 4,
 	}

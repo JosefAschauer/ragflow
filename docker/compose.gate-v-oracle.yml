@@ -5,7 +5,7 @@
 #   - anonymous volumes (removed by `docker compose down -v`), no host binds for data;
 #   - images pinned to the lab's own (mysql 8.4, qdrant 1.19.0 = qdrant-go, pgsty/minio) and the local redis 7.4;
 #   - only the runner joins the lab's internal model-egress network, to reach the
-#     single-destination Jina forwarder (model-egress:18080). Start only while no
+#     single-destination Jina forwarder (model-egress:18080), and (Gate T) the chat-stub network. Start only while no
 #     lab vision range is in flight, one range at a time (operator rule).
 # Drive it with vision_sidecar/harness/oracle.sh. Never combine with other files.
 # Required variables: ORACLE_SECRETS_DIR (files oracle-mysql, oracle-redis, oracle-minio-user,
@@ -28,6 +28,11 @@ networks:
     internal: true
   model-egress:
     name: ragflow-go-lab_model-egress
+    external: true
+  # Gate T: the local chat stub (docker/compose.chat-stub.yml, started separately). The oracle tenant's
+  # chat model row points at it, as the lab tenant's does.
+  chat-stub:
+    name: ragflow-go-lab_chat-stub
     external: true
 
 services:
@@ -105,7 +110,7 @@ services:
     cpus: 8
     pids_limit: 512
     entrypoint: ["/lab-python/bin/python"]
-    networks: [oracle, model-egress]
+    networks: [oracle, model-egress, chat-stub]
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}

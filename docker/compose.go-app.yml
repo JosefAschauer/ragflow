@@ -46,6 +46,11 @@ networks:
   model-egress:
     name: ragflow-go-lab_model-egress
     external: true
+  # The local chat stub of the TOC step (L28, docker/compose.chat-stub.yml). The sidecar is the
+  # ingestor's child (L22), so only the ingestor joins it; the api and admin do not.
+  chat-stub:
+    name: ragflow-go-lab_chat-stub
+    external: true
 
 services:
   api:
@@ -57,7 +62,7 @@ services:
   ingestor:
     <<: *app
     command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
-    networks: [lab, model-egress]
+    networks: [lab, model-egress, chat-stub]
   admin:
     <<: *app
     # Shares the API's network namespace: the API reaches the admin server on

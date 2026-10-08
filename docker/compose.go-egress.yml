@@ -12,6 +12,17 @@ networks:
   production:
     name: rf_ragflow-network
     external: true
+  # Cloud chat path (profile cloud-chat below; NOT started, no network below exists until it is).
+  # cloud-chat is the internal network the ingestor would join; the forwarder has a static address
+  # on it. cloud-chat-uplink is the forwarder's only route out.
+  cloud-chat:
+    name: ragflow-go-lab_cloud-chat
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/29
+  cloud-chat-uplink:
+    name: ragflow-go-lab_cloud-chat-uplink
 
 services:
   jina-egress:
@@ -42,3 +53,51 @@ services:
       model-egress:
         aliases: [model-egress]
       production: {}
+
+  # The cloud chat endpoint for the TOC step (rebase invariant L28, plan Gate T T6, findings 11, 21, 26,
+  # 31). DEFINED, NOT STARTED: the operator's tests never call the cloud chat model; the lab's TOC step
+  # uses the local stub (fork_sidecar.chat_model: stub). It is a raw TCP pipe that keeps TLS end to end:
+  # the sidecar resolves the chat endpoint's own hostname to this forwarder, so SNI and the certificate
+  # match and the https client works unchanged.
+  # To use it (explicit operator change, all of these together; none is done in the lab today):
+  #   1. CHAT_CLOUD_HOST=<chat endpoint host> docker compose -p ragflow-go-egress -f docker/compose.go-egress.yml
+  #      --profile cloud-chat up -d chat-cloud-egress
+  #   2. in docker/compose.go-app.yml give the ingestor the network ragflow-go-lab_cloud-chat (external) and
+  #      extra_hosts: ["<chat endpoint host>:172.31.250.2"]. The sidecar is the ingestor's child (L22), so
+  #      the mapping affects every process of the ingestor container, not only the sidecar.
+  #   3. mount the chat key at /run/secrets/chat-model-api-key in the ingestor and set
+  #      fork_sidecar.chat_model: cloud in the lab conf (Go refuses a cloud TOC document without the key).
+  #   4. run the L14 probes from the ingestor's networks: only model-egress:18080, the stub (if kept) and
+  #      <chat endpoint host>:443 (through 172.31.250.2) may be reachable; every production IP, host gateway
+  #      and published port must stay blocked. Stop the forwarder after the run and remove the mapping.
+  chat-cloud-egress:
+    profiles: ["cloud-chat"]
+    image: alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    pull_policy: never
+    entrypoint: ["/egress/golabegress"]
+    environment:
+      EGRESS_LISTEN: ":443"
+      EGRESS_TARGET: "${CHAT_CLOUD_HOST:-chat-cloud-host-not-set.invalid}:443"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - type: bind
+        source: /home/jo/rf/ragflow_go/.runtime/egress
+        target: /egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      cloud-chat:
+        ipv4_address: 172.31.250.2
+      cloud-chat-uplink: {}

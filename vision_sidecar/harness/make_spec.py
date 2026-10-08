@@ -36,11 +36,18 @@ def main():
                         help="knowledgebase.embd_id (model@instance@provider); the instance must match the seeded instance name")
     parser.add_argument("--instance-name", help="override the seeded instance name (default: production's)")
     parser.add_argument("--model-base-url", default="http://model-egress:18080")
-    parser.add_argument("--from-page", type=int, required=True)
-    parser.add_argument("--to-page", type=int, required=True)
+    parser.add_argument("--from-page", type=int, default=0)
+    parser.add_argument("--to-page", type=int, default=0)
     parser.add_argument("--ingestion-task-id", required=True)
     parser.add_argument("--generation", required=True)
     parser.add_argument("--ordinal", type=int, default=0)
+    parser.add_argument("--ranges", help="Gate T: several fork task windows 'from:to,from:to' (0-based, pages (from, to]); "
+                                         "ordinals are their positions; replaces --from-page/--to-page")
+    parser.add_argument("--llm-id", default="", help="the tenant's llm_id (the chat model ref); models.json must then carry a 'chat' block")
+    parser.add_argument("--chat-base-url", default="http://172.24.0.2:18090/v1")
+    parser.add_argument("--chat-stub-run", help="Gate T: label of the chat stub run bracketing the recording")
+    parser.add_argument("--chat-stub-spec", default="{}", help="JSON: the stub run spec {mode, fail, fixtures}")
+    parser.add_argument("--chat-stub-url", default="http://chat-stub:18090")
     args = parser.parse_args()
     new_id = lambda: uuid.uuid4().hex
     spec = {
@@ -51,13 +58,18 @@ def main():
         "kb_embd_id": args.kb_embd_id, "doc_name": args.doc_name, "location": args.location or args.doc_name, "pdf": args.pdf,
         "models_json": args.models_json, "model_base_url": args.model_base_url,
         # The lab tenant row's model columns are empty: the dataset carries its models (lab: tenant b6d5c4fe...).
-        "tenant": {"llm_id": "", "embd_id": "", "asr_id": "", "img2txt_id": "", "rerank_id": "", "vision_retrieval_id": "",
+        "tenant": {"llm_id": args.llm_id, "embd_id": "", "asr_id": "", "img2txt_id": "", "rerank_id": "", "vision_retrieval_id": "",
                    "vision_rerank_id": ""},
         "from_page": args.from_page, "to_page": args.to_page,
         "ingestion_task_id": args.ingestion_task_id, "generation": args.generation, "ordinal": args.ordinal,
     }
     if args.instance_name:
         spec["instance_name"] = args.instance_name
+    if args.ranges:
+        spec["ranges"] = [{"from_page": int(a), "to_page": int(b)} for a, b in (r.split(":") for r in args.ranges.split(","))]
+    spec["chat_base_url"] = args.chat_base_url
+    if args.chat_stub_run:
+        spec["chat_stub"] = {"url": args.chat_stub_url, "run": args.chat_stub_run, "spec": json.loads(args.chat_stub_spec)}
     json.dump(spec, open(args.out, "w"), indent=1, sort_keys=True)
 
 

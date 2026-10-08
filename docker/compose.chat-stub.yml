@@ -1,0 +1,50 @@
+# Gate T local chat stub (rebase invariant L28; plan docs/develop/audits/go_toc_20261007/gate_t_plan_v3.md).
+# One shared definition for the lab ingestor's sidecar and the Gate V/T oracle runner: an OpenAI-compatible
+# chat endpoint with scripted answers (vision_sidecar/harness/chat_stub.py). The cloud chat model is never
+# called to build a TOC; the stub is the chat model of the lab tenant and of the oracle tenant.
+#   - own internal network ragflow-go-lab_chat-stub, no published port, no route to anything else;
+#   - the ingestor (docker/compose.go-app.yml) and the oracle runner (docker/compose.gate-v-oracle.yml) join it;
+#   - fixtures are read-only (docs/develop/audits/go_toc_20261007/toc_fixtures), transcripts are written to
+#     .runtime/chat-stub/transcripts (control: `chat_stub.py ctl begin|end|state`, see its docstring).
+# NOTE: the sidecar's audit hook cannot resolve a chat host NAME (canonical_bootstrap.py:95 compares the str host
+# with the bytes host anyio passes to getaddrinfo), so the lab and oracle address the stub by its IP literal
+# (172.24.0.2:18090, the first container on the network; see slice_tc_notes.md, defect T-c-1).
+# Never combine with other files.
+name: ragflow-go-chat-stub
+
+networks:
+  chat-stub:
+    name: ragflow-go-lab_chat-stub
+    driver: bridge
+    internal: true
+
+services:
+  chat-stub:
+    image: ragflow-go-lab-app:local
+    pull_policy: never
+    restart: "no"
+    read_only: true
+    user: "0:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    entrypoint: ["/lab-python/bin/python", "-B", "/stub/chat_stub.py", "serve"]
+    environment:
+      CHAT_STUB_PORT: "18090"
+      CHAT_STUB_FIXTURES: /fixtures
+      CHAT_STUB_TRANSCRIPTS: /transcripts
+    networks:
+      chat-stub:
+        aliases: [chat-stub]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/chat_stub.py, target: /stub/chat_stub.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/docs/develop/audits/go_toc_20261007/toc_fixtures, target: /fixtures, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/chat-stub/transcripts, target: /transcripts, bind: {create_host_path: false}}

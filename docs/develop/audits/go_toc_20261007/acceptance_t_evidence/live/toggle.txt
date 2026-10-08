@@ -1,0 +1,10 @@
+created:
+{"available_int": {"0": 1, "1": 44}, "points": 45, "toc": [{"available_int": 0, "chunk_id": "f73b32b5d584b0c6", "entries": 86, "page_num_int": [100000000]}]}
+disable:
+toggle0 200 0 success {'645b63cb258e4061af1486cdbe7d6f42': {'status': '0'}}
+{"available_int": {"0": 45}, "points": 45, "toc": [{"available_int": 0, "chunk_id": "f73b32b5d584b0c6", "entries": 86, "page_num_int": [100000000]}]}
+0
+enable:
+toggle1 200 0 success {'645b63cb258e4061af1486cdbe7d6f42': {'status': '1'}}
+{"available_int": {"1": 45}, "points": 45, "toc": [{"available_int": 1, "chunk_id": "f73b32b5d584b0c6", "entries": 86, "page_num_int": [100000000]}]}
+1

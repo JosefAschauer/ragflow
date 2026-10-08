@@ -1,0 +1,15 @@
+-- document (status run progress chunk_num token_num) / kb counters
+1	1	44	13617
+1	44	13617
+-- ingestion task
+COMPLETED
+-- ledger (from to progress)
+0	38	1
+-- task log (event phase message)
+1	0	Task is queued...
+1	0	Task is running...
+0	1	Page(1~38): 44 chunks
+0	1	Page(1~38): indexed 44 chunks, LLM cache errors: 0
+2	0	Task completed.
+-- qdrant
+{"available_int": {"1": 44}, "points": 44, "toc": []}

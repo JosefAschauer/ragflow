@@ -23,6 +23,13 @@ if [ "$running" != "0" ]; then
 fi
 echo "lab ingestion tasks RUNNING: 0 ($(date -u +%FT%TZ))" | tee "$out/preflight.txt"
 
+if python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('chat_stub') else 1)" "$in/seed.json"; then
+  # Gate T: the recording brackets one run of the local chat stub (docker/compose.chat-stub.yml, started separately).
+  docker inspect -f '{{.State.Running}}' ragflow-go-chat-stub-chat-stub-1 2>/dev/null | grep -qx true \
+    || { echo "refused: the chat stub is not running (docker compose -f docker/compose.chat-stub.yml up -d)" >&2; exit 3; }
+  echo "chat stub running ($(date -u +%FT%TZ))" | tee -a "$out/preflight.txt"
+fi
+
 secrets=$(mktemp -d "${TMPDIR:-/tmp}/oracle-secrets.XXXXXX")
 chmod 750 "$secrets"
 for name in oracle-mysql oracle-redis oracle-minio-password; do

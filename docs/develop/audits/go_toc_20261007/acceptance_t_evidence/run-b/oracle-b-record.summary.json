@@ -1,0 +1,19 @@
+{
+ "distinct_hashes": 32,
+ "fail": [],
+ "fixtures": null,
+ "hits": 32,
+ "kinds": {
+  "batch": 30,
+  "levels": 2
+ },
+ "misses": 0,
+ "mode": "record",
+ "multiset_sha256": "40fdf9f6169fbc1a68b1278e1f4e078b37140152505d151c431a9d05e9c8cad0",
+ "requests": 32,
+ "run": "oracle-b-record",
+ "seconds": 52.8,
+ "statuses": {
+  "200": 32
+ }
+}

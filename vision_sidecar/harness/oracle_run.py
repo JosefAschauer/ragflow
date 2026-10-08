@@ -32,6 +32,11 @@ sys.path.insert(0, "/sidecar/harness")
 import oracle_common  # noqa: E402  (sets the environment before any heavy import)
 
 
+# The fork's OpenAI client refuses an empty key; the lab sidecar sends this placeholder in stub mode
+# (canonical_index.CHAT_KEY_PLACEHOLDER), the stub ignores it.
+CHAT_STUB_KEY = "lab-chat-stub-no-key"
+
+
 def ledger_id(ingestion_task_id, generation, ordinal, from_page, to_page):
     """Go's runner.ledgerID: the lab's fork task id for a range. Using it as the oracle's task id makes
     every task-id-bearing field comparable by construction when the replay uses the same run identity."""
@@ -42,12 +47,23 @@ def ledger_id(ingestion_task_id, generation, ordinal, from_page, to_page):
 class Observer:
     """Pass-through evidence: which objects were stored when, what the fork said."""
 
-    def __init__(self, task_id, from_page, to_page):
+    def __init__(self, windows):
         self.phase = "canonical"
         self.object_puts = []
         self.object_gets = []
         self.progress = []
-        self.range = {"task_id": task_id, "from_page": from_page, "to_page": to_page, "chunks": None}
+        self.current = -1
+        self.task_dicts = {}
+        self.ranges = [{"task_id": w["task_id"], "from_page": w["from_page"], "to_page": w["to_page"], "chunks": None} for w in windows]
+
+    def begin_range(self, index):
+        """Objects and chunks are attributed to the range being run (a document's ranges run one after the other)."""
+        self.current = index
+        self.phase = "canonical"
+
+    @property
+    def range(self):
+        return self.ranges[self.current]
 
     def storage(self, inner):
         observer = self
@@ -63,7 +79,7 @@ class Observer:
                 result = inner.put(*args, **kwargs)
                 blob = bytes(values["binary"])
                 observer.object_puts.append({"bucket": values["bucket"], "key": values["fnm"], "size": len(blob),
-                                             "sha256": hashlib.sha256(blob).hexdigest(), "phase": observer.phase,
+                                             "sha256": hashlib.sha256(blob).hexdigest(), "phase": observer.phase, "range": observer.current,
                                              "result": repr(result)[:80]})
                 return result
 
@@ -132,6 +148,18 @@ def seed(spec, models, models_ns):
     for model in models["models"]:
         create(TenantModel, id=model["id"], model_name=model["model_name"], provider_id=provider["id"],
                instance_id=instance["id"], model_type=model["model_type"], status=model["status"], extra=model["extra"])
+    chat = models.get("chat")
+    if chat:
+        # Gate T: the tenant's chat model is the local chat stub (rows as the lab's, from lab_chat_setup.py);
+        # its base_url is the stub's URL. The tenant's llm_id (spec["tenant"]) names it.
+        create(TenantModelProvider, id=chat["provider"]["id"], provider_name=chat["provider"]["provider_name"], tenant_id=tenant_id)
+        chat_extra = json.loads(chat["instance"]["extra"])
+        chat_extra["base_url"] = spec["chat_base_url"]
+        create(TenantModelInstance, id=chat["instance"]["id"], instance_name=chat["instance"]["instance_name"],
+               provider_id=chat["provider"]["id"], api_key=CHAT_STUB_KEY, status=chat["instance"]["status"], extra=json.dumps(chat_extra))
+        create(TenantModel, id=chat["model"]["id"], model_name=chat["model"]["model_name"], provider_id=chat["provider"]["id"],
+               instance_id=chat["instance"]["id"], model_type=chat["model"]["model_type"], status=chat["model"]["status"],
+               extra=chat["model"]["extra"])
     create(Knowledgebase, id=kb_id, tenant_id=tenant_id, name=spec["kb_name"], language=spec["language"],
            embd_id=spec["kb_embd_id"], tenant_embd_id=models_ns["embedding_model_id"], permission="me", created_by=user_id,
            doc_num=1, parser_id=spec["parser_id"], parser_config=spec["kb_parser_config"], pagerank=0, status="1")
@@ -150,12 +178,15 @@ def seed(spec, models, models_ns):
                 if secret_field in row and row[secret_field]:
                     row[secret_field] = "REDACTED"
     rows["tenant_model_instance"][0]["api_key"] = "REDACTED(lab key file)" if lab_key else "(empty: no /run/secrets/model-api-key)"
+    if chat:
+        rows["tenant_model_instance"][1]["api_key"] = "REDACTED(stub placeholder %s)" % CHAT_STUB_KEY
     return rows, lab_key
 
 
-def build_task_row(spec):
-    """The task row as queue_tasks builds one range (task_service.queue_tasks): ids, page window, digest,
-    begin_at, progress 0; chunking-config digest over the sorted config fields exactly as queue_tasks hashes it."""
+def build_task_row(spec, window, count):
+    """The task row of one range as queue_tasks builds it (task_service.queue_tasks): ids, page window, digest,
+    begin_at, progress 0; chunking-config digest over the sorted config fields exactly as queue_tasks hashes it.
+    The first call also begins the document and seeds the pending-task counter with the number of ranges."""
     import xxhash
     from datetime import datetime
 
@@ -164,8 +195,8 @@ def build_task_row(spec):
     from api.db.services.document_service import DocumentService
     from api.db.services.task_service import seed_doc_chunking_counter
 
-    task = {"id": spec["task_id"], "doc_id": spec["doc_id"], "progress": 0.0, "from_page": spec["from_page"],
-            "to_page": spec["to_page"], "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    task = {"id": window["task_id"], "doc_id": spec["doc_id"], "progress": 0.0, "from_page": window["from_page"],
+            "to_page": window["to_page"], "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     chunking_config = DocumentService.get_chunking_config(spec["doc_id"])
     hasher = xxhash.xxh64()
     for field in sorted(chunking_config.keys()):
@@ -179,12 +210,44 @@ def build_task_row(spec):
     task["digest"] = hasher.hexdigest()
     task["priority"] = 0
     bulk_insert_into_db(Task, [dict(task)], True)
-    DocumentService.begin2parse(spec["doc_id"])
-    assert seed_doc_chunking_counter(spec["doc_id"], 1), "Can't access Redis."
+    if window["ordinal"] == 0:
+        DocumentService.begin2parse(spec["doc_id"])
+        assert seed_doc_chunking_counter(spec["doc_id"], count), "Can't access Redis."
     return task
 
 
-async def run_task(executor, observer, spec):
+class ChatStubRun:
+    """Gate T: bracket the recording with one run of the local chat stub (harness/chat_stub.py control API).
+    spec: {"url": "http://chat-stub:18090", "run": label, "spec": {mode, fail, fixtures}} or None."""
+
+    def __init__(self, config):
+        self.config = config
+
+    def _call(self, method, path, body=None):
+        import urllib.request
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self.config["url"] + path, data=data, method=method)
+        return json.loads(urllib.request.urlopen(request, timeout=60).read())
+
+    def begin(self):
+        if self.config:
+            print("CHAT STUB begin", json.dumps(self._call("PUT", "/_run/" + self.config["run"], self.config.get("spec", {}))), flush=True)
+
+    def end(self):
+        return self._call("DELETE", "/_run/" + self.config["run"]) if self.config else None
+
+
+def chat_client_defaults():
+    """What the fork's OpenAI-compatible chat client resolves with the environment of this run: the three
+    bounds LLM_TIMEOUT_SECONDS / LLM_MAX_RETRIES / LLM_BASE_DELAY (Gate T, equal on the lab and the oracle)."""
+    from rag.llm.chat_model import OpenAI_APIChat
+
+    client = OpenAI_APIChat("k", "m", "http://127.0.0.1:1/v1")
+    return {"env": {k: os.environ.get(k) for k in ("LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES", "LLM_BASE_DELAY")},
+            "timeout_seconds": client.client.timeout, "max_retries": client.max_retries, "base_delay": client.base_delay}
+
+
+async def run_task(executor, observer, spec, task_id):
     """The fork's handle_task body for TE_RUN_MODE=0, minus the queue: collect()'s task assembly and
     TaskManager.run_refactored_task, with the failure handling handle_task applies."""
     from common.llm_request_context import normalize_llm_user_id, reset_llm_request_context, set_llm_request_context
@@ -192,11 +255,11 @@ async def run_task(executor, observer, spec):
 
     from api.db.services.task_service import TaskService
 
-    task = TaskService.get_task(spec["task_id"])
+    task = TaskService.get_task(task_id)
     if not task:
         raise RuntimeError("get_task returned nothing: the task row was not receivable")
     task["task_type"] = ""  # collect(): task_type = msg.get("task_type", "") and queue_tasks messages carry none
-    observer.task_dict = {k: v for k, v in task.items()}
+    observer.task_dicts[task_id] = {k: v for k, v in task.items()}
     ctx_token = set_llm_request_context(user_id=normalize_llm_user_id(task.get("user_id")))
     failure = None
     try:
@@ -206,7 +269,7 @@ async def run_task(executor, observer, spec):
     except Exception as error:
         failure = "".join(traceback.format_exception(error))
         try:
-            executor.set_progress(spec["task_id"], prog=-1, msg=f"[Exception]: {error}")
+            executor.set_progress(task_id, prog=-1, msg=f"[Exception]: {error}")
         except Exception:
             logging.exception("set_progress after failure")
     finally:
@@ -249,43 +312,73 @@ def main():
     models = json.loads(Path(spec["models_json"]).read_text())
     models_ns = {"embedding_model_id": models["models"][0]["id"]}
     pdf = Path(spec["pdf"]).read_bytes()
-    spec["task_id"] = spec.get("task_id") or ledger_id(spec["ingestion_task_id"], spec["generation"],
-                                                      spec.get("ordinal", 0), spec["from_page"], spec["to_page"])
+    # One window per range (a fork task each, queue_tasks): "ranges" for a multi-range document, else the single
+    # from_page/to_page. The task id is the lab's ledger id of (run identity, ordinal, window).
+    raw_windows = spec.get("ranges") or [{"from_page": spec["from_page"], "to_page": spec["to_page"]}]
+    windows = []
+    for ordinal, window in enumerate(raw_windows):
+        ordinal = ordinal if spec.get("ranges") else spec.get("ordinal", 0)
+        windows.append({"ordinal": ordinal, "from_page": window["from_page"], "to_page": window["to_page"],
+                        "task_id": ledger_id(spec["ingestion_task_id"], spec["generation"], ordinal, window["from_page"], window["to_page"])})
+    spec["task_id"] = windows[0]["task_id"]
+    # Gate T: flush the fork's Redis (its LLM answer cache lives there) before the recording; the stack is
+    # throwaway, so this records the starting state rather than changing it.
+    from rag.utils.redis_conn import REDIS_CONN
+    evidence["redis_flush"] = {"keys_before": REDIS_CONN.REDIS.dbsize()}
+    REDIS_CONN.REDIS.flushdb()
+    evidence["redis_flush"]["keys_after"] = REDIS_CONN.REDIS.dbsize()
+    evidence["chat_client_defaults"] = chat_client_defaults()
     rows, _ = seed(spec, models, models_ns)
     # The source where the fork reads it: (kb_id, location), as a dataset upload stores it.
     settings.STORAGE_IMPL.put(spec["kb_id"], spec["location"], pdf)
-    task_row = build_task_row(spec)
+    task_rows = [build_task_row(spec, window, len(windows)) for window in windows]
     evidence["seeded_rows"] = rows
-    evidence["task_row"] = task_row
+    evidence["task_rows"] = task_rows
     oracle_common.write_json(out / "seed_evidence.json", evidence)
 
     import rag.svr.task_executor as executor
     from rag.svr.task_executor_refactor.chunk_service import ChunkService
 
-    observer = Observer(spec["task_id"], spec["from_page"], spec["to_page"])
+    observer = Observer(windows)
     settings.STORAGE_IMPL = observer.storage(settings.STORAGE_IMPL)
     observer.chunk_builder(ChunkService)
+    stub = ChatStubRun(spec.get("chat_stub"))
+    stub.begin()
     run_started = time.time()
-    failure = asyncio.run(run_task(executor, observer, spec))
+
+    async def run_ranges():
+        for index, window in enumerate(windows):
+            observer.begin_range(index)
+            failure = await run_task(executor, observer, spec, window["task_id"])
+            if failure:
+                return failure
+        return None
+
+    failure = asyncio.run(run_ranges())
     run_seconds = time.time() - run_started
+    stub_summary = stub.end()
 
     from api.db.db_models import DB, Document, Knowledgebase, SystemSettings, Task
     with DB.connection_context():
-        final = {"task": Task.select().where(Task.id == spec["task_id"]).dicts().get(),
+        final = {"tasks": [Task.select().where(Task.id == w["task_id"]).dicts().get() for w in windows],
                  "document": {k: v for k, v in Document.select().where(Document.id == spec["doc_id"]).dicts().get().items()
                               if k != "thumbnail"},
                  "knowledgebase": Knowledgebase.select().where(Knowledgebase.id == spec["kb_id"]).dicts().get(),
                  "system_settings": list(SystemSettings.select().dicts())}
+    final["task"] = final["tasks"][0]
     redis_keys = sorted(k.decode() if isinstance(k, bytes) else k for k in executor.REDIS_CONN.REDIS.scan_iter("*"))
-    run_log = {"task_id": spec["task_id"], "ranges": [observer.range], "object_puts": observer.object_puts,
+    run_log = {"task_id": spec["task_id"], "ranges": observer.ranges, "object_puts": observer.object_puts,
                "object_gets": observer.object_gets, "progress": observer.progress, "failure": failure,
                "run_seconds": round(run_seconds, 1), "total_seconds": round(time.time() - started, 1),
-               "task_dict": observer.task_dict, "final": final, "redis_keys": redis_keys,
+               "task_dict": observer.task_dicts[spec["task_id"]], "task_dicts": observer.task_dicts, "final": final,
+               "redis_keys": redis_keys, "chat_stub": stub_summary,
                "peak_rss_mib": {"self": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,
                                 "children": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024}}
     oracle_common.write_json(out / "run_log.json", run_log)
-    ok = failure is None and final["task"]["progress"] == 1.0 and observer.range["chunks"] is not None
-    print("TASK", "OK" if ok else "FAILED", "progress", final["task"]["progress"], "seconds", run_log["run_seconds"], flush=True)
+    ok = failure is None and all(t["progress"] == 1.0 for t in final["tasks"]) and all(r["chunks"] is not None for r in observer.ranges)
+    print("TASK", "OK" if ok else "FAILED", "progress", [t["progress"] for t in final["tasks"]], "seconds", run_log["run_seconds"], flush=True)
+    if stub_summary:
+        print("CHAT STUB", json.dumps(stub_summary, sort_keys=True), flush=True)
     if not ok:
         print((failure or "no failure text; see progress messages in run_log.json")[-3000:], file=sys.stderr)
         raise SystemExit(1)
@@ -293,6 +386,9 @@ def main():
     import oracle_export
     manifest = oracle_export.export(settings, spec, run_log, out)
     print(json.dumps(manifest["counts"], indent=1), flush=True)
+    if stub_summary and stub_summary.get("misses"):
+        print("chat stub misses: %d (zero required)" % stub_summary["misses"], file=sys.stderr)
+        raise SystemExit(4)
 
 
 if __name__ == "__main__":

@@ -78,6 +78,8 @@ fork_sidecar:
   # the stub needs none. To use a keyed endpoint the operator adds a Docker/compose
   # secret (or a read-only file bind) at /run/secrets/chat-model-api-key in the app
   # container; the sidecar reads it only for the chat model, never the embedding/vision
-  # key file. Set chat_stub_url in the same change when the stub is started.
+  # key file. The stub is addressed by IP literal: the sidecar's audit hook cannot resolve a host name for the
+  # chat client (canonical_bootstrap.py:95, defect T-c-1). The stub is docker/compose.chat-stub.yml (network ragflow-go-lab_chat-stub, which
+  # the ingestor joins in docker/compose.go-app.yml).
   chat_model: stub
-  chat_stub_url: ""
+  chat_stub_url: http://172.24.0.2:18090/v1

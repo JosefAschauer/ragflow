@@ -1,0 +1,5 @@
+delete 200 0 success {'deleted': 1}
+{"available_int": {}, "points": 0, "toc": []}
+0
+0	0	0
+0

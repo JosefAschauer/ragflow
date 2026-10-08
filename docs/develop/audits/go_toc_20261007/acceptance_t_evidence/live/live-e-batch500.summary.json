@@ -1,0 +1,28 @@
+{
+ "distinct_hashes": 31,
+ "fail": [
+  {
+   "action": "http500",
+   "first_chunk": 19,
+   "kind": "batch"
+  }
+ ],
+ "fixtures": [
+  "o1-whole"
+ ],
+ "hits": 36,
+ "kinds": {
+  "batch": 35,
+  "levels": 1
+ },
+ "misses": 0,
+ "mode": "strict",
+ "multiset_sha256": "6d7b3e6a072f4818d71f386ef0465befa1d4d27e65267757c94df87f4d4feb2d",
+ "requests": 36,
+ "run": "live-e-batch500",
+ "seconds": 212.3,
+ "statuses": {
+  "200": 30,
+  "500": 6
+ }
+}

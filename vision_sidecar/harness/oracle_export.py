@@ -136,12 +136,15 @@ def export(settings, spec, run_log, out_dir):
     storage = settings.STORAGE_IMPL
     out, objects, collections, text_rows, other_rows = write_export(
         out_dir, scope, client, storage.conn, storage.bucket, phases, (spec["kb_id"], spec["location"]))
+    # An object belongs to the range that was running when it was put (a document's ranges run in turn).
+    owner = {(o["bucket"], o["key"]): o.get("range", 0) for o in run_log["object_puts"]}
     ranges = []
-    for item in run_log["ranges"]:
+    for index, item in enumerate(run_log["ranges"]):
+        mine = [o for o in objects if owner.get((o["bucket"], o["key"])) == index]
         ranges.append({"task_id": item["task_id"], "from_page": item["from_page"], "to_page": item["to_page"],
                        "chunks": item["chunks"],
-                       "canonical_objects": [o for o in objects if o["phase"] == "canonical"],
-                       "vision_objects": [o for o in objects if o["phase"] == "vision"]})
+                       "canonical_objects": [o for o in mine if o["phase"] == "canonical"],
+                       "vision_objects": [o for o in mine if o["phase"] == "vision"]})
     source = Path(spec["pdf"]).read_bytes()
     recording = {"schema": SCHEMA, "scope": scope,
                  "source": {"name": spec["doc_name"], "size": len(source), "sha256": sha256(source), "file": spec["pdf"]},
@@ -150,7 +153,9 @@ def export(settings, spec, run_log, out_dir):
                                   "ordinal": spec.get("ordinal", 0), "task_id": spec["task_id"]},
                  "doc_parser_config": spec["doc_parser_config"], "kb_parser_config": spec["kb_parser_config"],
                  # The task dict the fork's TaskHandler ran with (TaskService.get_task), for the replay's field check.
-                 "task_dict": json.loads(json.dumps(run_log["task_dict"], default=str))}
+                 "task_dict": json.loads(json.dumps(run_log["task_dict"], default=str)),
+                 # One per range (the replay compares the range's own window and ids).
+                 "task_dicts": json.loads(json.dumps(run_log.get("task_dicts", {}), default=str))}
     return finish_manifest(out, scope, objects, collections, text_rows, other_rows, ranges, recording)
 
 
