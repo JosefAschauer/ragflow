@@ -186,3 +186,31 @@ conversation and are not repeated here.
 - **Fix in the fork:** page through all chunks (`retrieve_all=True`) or log the truncation, and exclude
   `toc_kwd` rows; decide whether unavailable rows are leaves.
 - **Lab boundary:** mirrored exactly (same leaf rule) and recorded.
+
+## F-Q-3 — The refactored task executor writes no text sparse vector; new documents lose the sparse retrieval leg (2026-10-08)
+
+- **Where:** production runs the refactored executor by default (`rag/svr/task_executor.py:3268`,
+  `TE_RUN_MODE` default `"0"`; unset in `ragflow_test`). Its embedding step
+  (`rag/svr/task_executor_refactor/embedding_service.py:61-117`, `EmbeddingUtils.attach_vectors`) attaches
+  only the dense `q_<dim>_vec`. Only the legacy `embedding()` attaches `q_sparse_vec` from
+  `encode_sparse` (`rag/svr/task_executor.py:2176-2191`, also `:2305`), and chunk edits do
+  (`api/apps/restful_apis/chunk_api.py:107-113`). Invariant 169 (`3ce39fb67`, 2026-10-01) changed the legacy
+  path and recreated stored vectors with `scripts/migrate_text_sparse_space.py`; its doc says the recreated
+  vectors "agree with ordinary ingestion" (`docs/develop/text_sparse_space_migration.md:16`), which holds
+  only for the legacy executor.
+- **Effect:** with `qdrant.sparse_model: token` (production `service_conf.yaml:51`), retrieval fuses dense
+  and token-sparse legs (`rag/nlp/search.py:1540-1544`). Points of documents parsed by the refactored
+  executor carry an empty sparse vector, so they never score in the sparse leg; the same query ranks old
+  and new documents differently, and a reparse silently removes a document's sparse vectors. Production's
+  executors were restarted on 2026-10-01 after the migration; the newest parsed document (2026-09-27) still
+  has sparse vectors, so no production document is known to be affected yet — the next parse will be.
+- **Lab evidence:** `docs/develop/audits/go_query_seam_20261008/sparse_ingest_probe.py` runs the vendored
+  `EmbeddingService.embed_chunks` (identical to P1 HEAD) offline with `sparse_model: token` active and a model
+  whose `supports_sparse()` is true: the chunk gets `q_4_vec` only, no `q_sparse_vec`. Production read-only:
+  recent points (2026-09-24/27) carry non-empty sparse vectors (recreated or legacy-written).
+- **Fix in the fork:** attach `encode_sparse(build_sparse_text(title, content))` in the refactored
+  `EmbeddingService.embed_chunks` exactly as the legacy `embedding()` does, with a test on the refactored
+  path; then re-run the migration's `--recreate-missing` for documents parsed since the switch.
+- **Lab boundary:** the lab's index mode keeps `settings.QDRANT.sparse_model` empty and so writes no text
+  sparse vector — the same rows the refactored executor writes. The query seam must still run with
+  `sparse_model: token` to rank like production. Re-vendor the fix when it lands (L1/L13).
