@@ -1,0 +1,7172 @@
+{
+ "production_doc_shapes": [
+  {
+   "documents": 7296,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 1120,
+   "parser_id": "picture",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 999,
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 493,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 319,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": [
+     "list",
+     {
+      "description": "str",
+      "enum": [
+       "list",
+       "str"
+      ],
+      "key": "str"
+     }
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "ext": {
+      "scope": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 286,
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 113,
+   "parser_id": "picture",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 70,
+   "parser_id": "picture",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "compilation_template_group_id": [
+     "list"
+    ],
+    "delimiter": "str",
+    "enable_vision_rag": "bool",
+    "ext": {},
+    "filename_embd_weight": "float",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community": "bool",
+     "community_timeout_seconds": "int",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "provider_outage_timeout_seconds": "int",
+     "provider_probe_initial_seconds": "float",
+     "provider_probe_max_seconds": "float",
+     "provider_probe_timeout_seconds": "int",
+     "resolution": "bool",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "ocr_override": "null",
+    "pages": "null",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "auto_disable_for_structured_data": "bool",
+     "clustering_method": "str",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "null",
+    "table_column_mode": "null",
+    "table_column_names": "null",
+    "table_column_roles": "null",
+    "table_context_size": "int",
+    "tag_kb_ids": [
+     "list"
+    ],
+    "task_page_size": "null",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_adjacency_radius": "null",
+    "visual_graph_align_k": "null",
+    "visual_graph_cluster_size": "null",
+    "visual_graph_clusters": "null",
+    "visual_graph_enabled": "null",
+    "visual_graph_harvest": "null",
+    "visual_graph_knn_k": "null",
+    "visual_graph_neighbor_k": "null",
+    "visual_graph_scope": "null",
+    "visual_graph_text_k": "null",
+    "visual_graph_text_vision_budget": "null"
+   }
+  },
+  {
+   "documents": 69,
+   "parser_id": "picture",
+   "shape": {
+    "graphrag": {
+     "use_graphrag": "bool"
+    },
+    "image_context_size": "int",
+    "llm_id": "str",
+    "raptor": {
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int"
+   }
+  },
+  {
+   "documents": 68,
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "overlapped_percent": "int",
+    "raptor": {
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool"
+   }
+  },
+  {
+   "documents": 42,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "ext": {
+      "scope": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 41,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 37,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "documents": 28,
+   "parser_id": "naive",
+   "shape": {
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ]
+   }
+  },
+  {
+   "documents": 25,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 23,
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "graphrag": {
+     "use_graphrag": "bool"
+    },
+    "layout_recognize": "str",
+    "raptor": {
+     "use_raptor": "bool"
+    }
+   }
+  },
+  {
+   "documents": 23,
+   "parser_id": "book",
+   "shape": {
+    "graphrag": {
+     "use_graphrag": "bool"
+    },
+    "image_context_size": "int",
+    "llm_id": "str",
+    "raptor": {
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int"
+   }
+  },
+  {
+   "documents": 22,
+   "parser_id": "picture",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "overlapped_percent": "int",
+    "raptor": {
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool"
+   }
+  },
+  {
+   "documents": 17,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "clustering_ratio": "float",
+     "clustering_threshold": "float",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "documents": 11,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 10,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 8,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": [
+     "list",
+     {
+      "description": "str",
+      "enum": [
+       "list",
+       "str"
+      ],
+      "key": "str"
+     }
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_adaptive_scope": "bool",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 7,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "ext": {
+      "scope": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 7,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "entity_types": [
+     "list"
+    ],
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "task_page_size": "int",
+    "toc_extraction": "bool"
+   }
+  },
+  {
+   "documents": 6,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 6,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": [
+     "list",
+     {
+      "description": "str",
+      "enum": [
+       "list",
+       "str"
+      ],
+      "key": "str"
+     }
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 6,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "ocr_override": {
+      "languages": [
+       "list"
+      ],
+      "mode": "str",
+      "scan_policy": "str"
+     },
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr_override": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 6,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "float",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 5,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {},
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 5,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 5,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 4,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 3,
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "layout_recognize": "str",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "use_raptor": "bool"
+    },
+    "task_page_size": "int"
+   }
+  },
+  {
+   "documents": 3,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 3,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 3,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 3,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "null",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 3,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 2,
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 2,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "artifact_heading_prefix_enabled": "bool",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "ocr_override": {
+      "languages": [
+       "list"
+      ],
+      "mode": "str",
+      "scan_policy": "str"
+     },
+     "table_context_size": "int"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "ocr_override": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_clusters": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "documents": 2,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 2,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 2,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_ratio": "float",
+     "clustering_threshold": "float",
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "null",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 2,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "bool",
+    "llm_id": "str",
+    "table_context_size": "int",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "artifact_heading_prefix_enabled": "bool",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "ocr_override": {
+      "languages": [
+       "list"
+      ],
+      "mode": "str",
+      "scan_policy": "str"
+     },
+     "table_context_size": "int"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "ocr_override": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_clusters": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "artifact_heading_prefix_enabled": "bool",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "clustering_ratio": "float",
+     "clustering_threshold": "float",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_clusters": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": [
+     "list",
+     {
+      "description": "str",
+      "enum": [
+       "list",
+       "str"
+      ],
+      "key": "str"
+     }
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_adaptive_scope": "bool",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_vlm_model": "str",
+    "artifact_heading_prefix_enabled": "bool",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "ocr_override": {
+      "languages": [
+       "list",
+       "str"
+      ],
+      "mode": "str",
+      "scan_policy": "str"
+     },
+     "table_context_size": "int"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "ocr_override": {
+     "languages": [
+      "list",
+      "str"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_clusters": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_vlm_model": "str",
+    "artifact_heading_prefix_enabled": "bool",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "ocr_override": {
+      "languages": [
+       "list"
+      ],
+      "mode": "str",
+      "scan_policy": "str"
+     },
+     "table_context_size": "int"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "ocr_override": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_clusters": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_adaptive_scope": "bool",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "ocr_override": {
+      "languages": [
+       "list"
+      ],
+      "mode": "str",
+      "scan_policy": "str"
+     },
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr_override": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "clustering_threshold": "float",
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "built_in_metadata": [
+      "list"
+     ],
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {},
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "int",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "ext": {
+     "enable_metadata": "bool",
+     "entity_types": [
+      "list"
+     ],
+     "image_context_size": "int",
+     "image_table_context_window": "int",
+     "metadata": {
+      "additionalProperties": "bool",
+      "properties": {
+       "<key1>": {
+        "description": "str",
+        "enum": [
+         "list",
+         "str"
+        ],
+        "type": "str"
+       }
+      },
+      "type": "str"
+     },
+     "mineru_formula_enable": "bool",
+     "mineru_lang": "str",
+     "mineru_parse_method": "str",
+     "mineru_table_enable": "bool",
+     "table_context_size": "int",
+     "toc_extraction": "bool"
+    },
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {
+      "<key1>": {
+       "description": "str",
+       "enum": [
+        "list",
+        "str"
+       ],
+       "type": "str"
+      }
+     },
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": [
+     "list"
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr_override": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context": "int",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context": "int",
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": [
+     "list"
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "tenant_vision_retrieval_id": "null",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "null",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": [
+     "list"
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "overlapped_percent": "int",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "task_page_size": "int",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "documents": 1,
+   "parser_id": "paper",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "entity_types": [
+     "list"
+    ],
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ],
+    "task_page_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  }
+ ],
+ "production_kb_shapes": [
+  {
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "graphrag": {
+     "use_graphrag": "bool"
+    },
+    "layout_recognize": "str",
+    "raptor": {
+     "use_raptor": "bool"
+    }
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "pages": [
+     "list",
+     [
+      "list",
+      "int"
+     ]
+    ]
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "layout_recognize": "str",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "topn_tags": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "float",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "parser_id": "book",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "float",
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "resolution": "bool",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {},
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": [
+     "list",
+     {
+      "description": "str",
+      "enum": [
+       "list",
+       "str"
+      ],
+      "key": "str"
+     }
+    ],
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "clustering_threshold": "float",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_adaptive_scope": "bool",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_align_k": "int",
+    "visual_graph_enabled": "bool",
+    "visual_graph_neighbor_k": "int",
+    "visual_graph_text_k": "int",
+    "visual_graph_text_vision_budget": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "parent_child": {},
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "method": "str",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "null",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "clustering_threshold": "float",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution": "bool",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "ext": {
+      "clustering_method": "str",
+      "scope": "str",
+      "tree_builder": "str"
+     },
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "threshold": "float",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "toc_extraction": "bool",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_align_k": "int",
+    "visual_graph_enabled": "bool",
+    "visual_graph_neighbor_k": "int",
+    "visual_graph_text_k": "int",
+    "visual_graph_text_vision_budget": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "compilation_template_group_id": [
+     "list"
+    ],
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_vision_rag": "bool",
+    "ext": {},
+    "filename_embd_weight": "float",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community": "bool",
+     "community_timeout_seconds": "int",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "provider_outage_timeout_seconds": "int",
+     "provider_probe_initial_seconds": "float",
+     "provider_probe_max_seconds": "float",
+     "provider_probe_timeout_seconds": "int",
+     "resolution": "bool",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "ocr_override": "null",
+    "pages": "null",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "auto_disable_for_structured_data": "bool",
+     "clustering_method": "str",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "threshold": "float",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "null",
+    "table_column_mode": "null",
+    "table_column_names": "null",
+    "table_column_roles": "null",
+    "table_context_size": "int",
+    "tag_kb_ids": [
+     "list"
+    ],
+    "task_page_size": "null",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_adjacency_radius": "null",
+    "visual_graph_align_k": "null",
+    "visual_graph_cluster_size": "null",
+    "visual_graph_clusters": "null",
+    "visual_graph_enabled": "null",
+    "visual_graph_harvest": "null",
+    "visual_graph_knn_k": "null",
+    "visual_graph_neighbor_k": "null",
+    "visual_graph_scope": "null",
+    "visual_graph_text_k": "null",
+    "visual_graph_text_vision_budget": "null"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_ratio": "float",
+     "clustering_threshold": "float",
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "use_raptor": "bool"
+    },
+    "table_context_size": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_page_dpi": "int",
+    "vision_retrieval_id": "null",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_topk": "int"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "clustering_ratio": "float",
+     "clustering_threshold": "float",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  },
+  {
+   "parser_id": "naive",
+   "shape": {
+    "artifact_enrichment_enabled": "bool",
+    "artifact_enrichment_vlm_model": "str",
+    "artifact_heading_prefix_enabled": "bool",
+    "auto_keywords": "int",
+    "auto_questions": "int",
+    "built_in_metadata": [
+     "list"
+    ],
+    "children_delimiter": "str",
+    "chunk_token_num": "int",
+    "delimiter": "str",
+    "enable_children": "bool",
+    "enable_metadata": "bool",
+    "enable_vision_rag": "bool",
+    "graphrag": {
+     "batch_chunk_token_size": "int",
+     "build_subgraph_idle_timeout_seconds": "int",
+     "build_subgraph_min_timeout_seconds": "int",
+     "build_subgraph_timeout_per_chunk_seconds": "int",
+     "community_timeout_seconds": "int",
+     "entity_extract_context_window_tokens": "int",
+     "entity_extract_dense_source_token_budget": "int",
+     "entity_extract_description_consolidation_mode": "str",
+     "entity_extract_max_completion_tokens": "int",
+     "entity_extract_max_concurrent_requests": "int",
+     "entity_extract_max_gleanings": "int",
+     "entity_extract_max_parallel_documents": "int",
+     "entity_extract_max_prompt_tokens": "int",
+     "entity_extract_max_requests_per_minute": "int",
+     "entity_extract_pre_admission_split_mode": "str",
+     "entity_extract_prompt_profile": "str",
+     "entity_extract_request_timeout_seconds": "int",
+     "entity_extract_stream": "bool",
+     "entity_extract_system_prompt_prefix": "str",
+     "entity_types": [
+      "list",
+      "str"
+     ],
+     "lock_acquire_timeout_seconds": "int",
+     "merge_timeout_seconds": "int",
+     "method": "str",
+     "resolution_timeout_seconds": "int",
+     "retry_attempts": "int",
+     "retry_backoff_max_seconds": "float",
+     "retry_backoff_seconds": "float",
+     "use_graphrag": "bool"
+    },
+    "html4excel": "bool",
+    "image_context_size": "int",
+    "image_table_context_window": "int",
+    "layout_recognize": "str",
+    "llm_id": "str",
+    "metadata": {
+     "additionalProperties": "bool",
+     "properties": {},
+     "type": "str"
+    },
+    "mineru_formula_enable": "bool",
+    "mineru_lang": "str",
+    "mineru_parse_method": "str",
+    "mineru_table_enable": "bool",
+    "ocr": {
+     "languages": [
+      "list"
+     ],
+     "mode": "str",
+     "scan_policy": "str"
+    },
+    "overlapped_percent": "int",
+    "parent_child": {
+     "children_delimiter": "str",
+     "use_parent_child": "bool"
+    },
+    "raptor": {
+     "clustering_method": "str",
+     "clustering_ratio": "float",
+     "clustering_threshold": "float",
+     "ext": {},
+     "max_cluster": "int",
+     "max_token": "int",
+     "prompt": "str",
+     "random_seed": "int",
+     "scope": "str",
+     "tree_builder": "str",
+     "use_raptor": "bool"
+    },
+    "symbol_domain": "str",
+    "table_context_size": "int",
+    "tenant_llm_id": "int",
+    "tenant_vision_retrieval_id": "null",
+    "topn_tags": "int",
+    "vision_answer_expansion": "bool",
+    "vision_autocrop": "bool",
+    "vision_autocrop_threshold": "float",
+    "vision_batch_size": "int",
+    "vision_candidate_k": "int",
+    "vision_global_prefetch_k": "int",
+    "vision_iou_threshold": "float",
+    "vision_page_dpi": "int",
+    "vision_patch_percentile": "int",
+    "vision_pool_max_rows": "int",
+    "vision_pool_strategy": "str",
+    "vision_quantization": "str",
+    "vision_retrieval_id": "str",
+    "vision_rrf_k": "int",
+    "vision_rrf_weights": "str",
+    "vision_score_threshold": "float",
+    "vision_search_stages": "int",
+    "vision_sparse_mode": "str",
+    "vision_sparse_model_id": "str",
+    "vision_sparse_topk": "int",
+    "vision_token_pool": "str",
+    "vision_topk": "int",
+    "vision_use_toolkit": "bool",
+    "visual_graph_clusters": "bool",
+    "visual_graph_enabled": "bool"
+   }
+  }
+ ],
+ "provenance": {
+  "production_shapes": "Read-only SELECT of knowledgebase.parser_config (25 rows) and document.parser_config (11,229 rows) on rf-mysql-1 db rag_flow, 2026-10-08, with that container's own credential. Only key names and JSON value types are kept (null/bool/int/float/str; lists as [\"list\", element shapes...]); keys under metadata.properties and table_column_roles are operator-chosen and replaced by <keyN>. No value was copied. KB shapes: distinct (parser_id, shape) in create_time order; document shapes: distinct (parser_id, shape) with their document counts, most frequent first.",
+  "ui_bodies": "Request bodies the fork UI sends, computed by running production's own extractParserConfigExt / extractRaptorConfigExt (web/src/hooks/parser-config-utils.ts, blob c1889c9a) and buildDatasetUpdateRequestBody (web/src/hooks/use-knowledge-request.ts, blob 0efd7511) under node 20 on type-stripped copies, at ragflow_p1 HEAD d0cfeec38 (these files are identical at the vendored 2d3c63ea4). Inputs are synthetic form values restricted to the zod key sets: dataset page defaults (python/index.tsx, blob 7f08cd79; SavingButton pipeline_id rule, saving-button.tsx blob 5066506b), chunk-method dialog (index.tsx blob d6af559e: fillDefaultParserValue keys from use-default-parser-values.ts blob 3ee674c6, onSubmit context-size/children/pages rules; its raptor schema has `threshold`, so a stored `clustering_threshold` is stripped), enrichment override dialog (use-enrichment-override.ts blob c1cc8103). The document PATCH body builder (useSetDocumentParser, use-document-request.ts blob 219e1044) was transcribed. Not a recorded browser request."
+ },
+ "ui_bodies": {
+  "chunk dialog submit, explicit OCR override + pages": {
+   "body": {
+    "chunk_method": "naive",
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_children": false,
+     "ext": {
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "entity_types": [],
+      "image_context_size": 0,
+      "image_table_context_window": 0,
+      "metadata": [],
+      "mineru_formula_enable": true,
+      "mineru_lang": "English",
+      "mineru_parse_method": "auto",
+      "mineru_table_enable": true,
+      "ocr_override": {
+       "languages": [
+        "deu"
+       ],
+       "mode": "explicit",
+       "scan_policy": "force"
+      },
+      "table_context_size": 0
+     },
+     "html4excel": false,
+     "layout_recognize": "DeepDOC",
+     "pages": [
+      [
+       1,
+       20
+      ]
+     ],
+     "raptor": {
+      "clustering_method": "gmm",
+      "ext": {},
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "<raptor prompt text>",
+      "random_seed": 0,
+      "scope": "file",
+      "tree_builder": "raptor",
+      "use_raptor": true
+     },
+     "task_page_size": 12,
+     "vision_batch_size": 8,
+     "vision_page_dpi": 144
+    }
+   },
+   "route": "PATCH /api/v1/datasets/<id>/documents/<doc>"
+  },
+  "chunk dialog submit, method switch to book, parent-child on": {
+   "body": {
+    "chunk_method": "book",
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "\n\n",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_children": true,
+     "ext": {
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "entity_types": [],
+      "image_context_size": 0,
+      "image_table_context_window": 0,
+      "metadata": [],
+      "mineru_formula_enable": true,
+      "mineru_lang": "English",
+      "mineru_parse_method": "auto",
+      "mineru_table_enable": true,
+      "ocr_override": {
+       "languages": [],
+       "mode": "inherit",
+       "scan_policy": "auto"
+      },
+      "table_context_size": 0
+     },
+     "html4excel": false,
+     "layout_recognize": "DeepDOC",
+     "pages": [],
+     "parent_child": {
+      "children_delimiter": "\n\n",
+      "use_parent_child": true
+     },
+     "raptor": {
+      "clustering_method": "gmm",
+      "ext": {},
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "<raptor prompt text>",
+      "random_seed": 0,
+      "scope": "file",
+      "tree_builder": "raptor",
+      "use_raptor": true
+     },
+     "task_page_size": 12,
+     "vision_batch_size": 8,
+     "vision_page_dpi": 144
+    }
+   },
+   "route": "PATCH /api/v1/datasets/<id>/documents/<doc>"
+  },
+  "chunk dialog submit, unchanged naive, inherit OCR": {
+   "body": {
+    "chunk_method": "naive",
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_children": false,
+     "ext": {
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "entity_types": [],
+      "image_context_size": 0,
+      "image_table_context_window": 0,
+      "metadata": [],
+      "mineru_formula_enable": true,
+      "mineru_lang": "English",
+      "mineru_parse_method": "auto",
+      "mineru_table_enable": true,
+      "ocr_override": {
+       "languages": [],
+       "mode": "inherit",
+       "scan_policy": "auto"
+      },
+      "table_context_size": 0
+     },
+     "html4excel": false,
+     "layout_recognize": "DeepDOC",
+     "pages": [],
+     "raptor": {
+      "clustering_method": "gmm",
+      "ext": {},
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "<raptor prompt text>",
+      "random_seed": 0,
+      "scope": "file",
+      "tree_builder": "raptor",
+      "use_raptor": true
+     },
+     "task_page_size": 12,
+     "vision_batch_size": 8,
+     "vision_page_dpi": 144
+    }
+   },
+   "route": "PATCH /api/v1/datasets/<id>/documents/<doc>"
+  },
+  "dataset general save (no parser_config)": {
+   "body": {
+    "chunk_method": "naive",
+    "description": "d",
+    "name": "ds-renamed",
+    "permission": "team",
+    "pipeline_id": null
+   },
+   "route": "PUT /api/v1/datasets/<id>"
+  },
+  "dataset settings save, defaults (naive, no vision)": {
+   "body": {
+    "chunk_method": "naive",
+    "connectors": [],
+    "description": "",
+    "embedding_model": "emb-model@Factory",
+    "language": "English",
+    "name": "ds-synthetic",
+    "pagerank": 0,
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "\n",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_children": false,
+     "enable_vision_rag": false,
+     "ext": {
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "image_context_size": 0,
+      "image_table_context_window": 0,
+      "llm_id": "",
+      "metadata": {
+       "additionalProperties": false,
+       "properties": {},
+       "type": "object"
+      },
+      "mineru_formula_enable": true,
+      "mineru_lang": "English",
+      "mineru_parse_method": "auto",
+      "mineru_table_enable": true,
+      "ocr": {
+       "languages": [],
+       "mode": "auto",
+       "scan_policy": "auto"
+      },
+      "overlapped_percent": 0,
+      "symbol_domain": "",
+      "table_context_size": 0,
+      "vision_quantization": "none",
+      "vision_token_pool": "none",
+      "visual_graph_enabled": false
+     },
+     "graphrag": {
+      "batch_chunk_token_size": 4096,
+      "build_subgraph_idle_timeout_seconds": 0,
+      "entity_extract_context_window_tokens": 0,
+      "entity_extract_dense_source_token_budget": 2048,
+      "entity_extract_description_consolidation_mode": "llm",
+      "entity_extract_max_completion_tokens": 4096,
+      "entity_extract_max_concurrent_requests": 4,
+      "entity_extract_max_gleanings": 2,
+      "entity_extract_max_parallel_documents": 0,
+      "entity_extract_max_prompt_tokens": 24576,
+      "entity_extract_max_requests_per_minute": 0,
+      "entity_extract_pre_admission_split_mode": "off",
+      "entity_extract_prompt_profile": "legacy",
+      "entity_extract_request_timeout_seconds": 300,
+      "entity_extract_stream": false,
+      "entity_extract_system_prompt_prefix": "",
+      "entity_types": [
+       "organization",
+       "person",
+       "geo",
+       "event",
+       "category"
+      ],
+      "method": "light",
+      "use_graphrag": true
+     },
+     "html4excel": false,
+     "layout_recognize": "DeepDOC",
+     "raptor": {
+      "clustering_method": "gmm",
+      "clustering_threshold": 0.1,
+      "ext": {},
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "<raptor prompt text>",
+      "random_seed": 0,
+      "scope": "file",
+      "tree_builder": "raptor",
+      "use_raptor": true
+     },
+     "topn_tags": 3,
+     "vision_answer_expansion": false,
+     "vision_autocrop": true,
+     "vision_autocrop_threshold": 0.95,
+     "vision_batch_size": 8,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_iou_threshold": 0.3,
+     "vision_page_dpi": 144,
+     "vision_patch_percentile": 75,
+     "vision_pool_max_rows": 32,
+     "vision_pool_strategy": "auto",
+     "vision_retrieval_id": "",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "off",
+     "vision_sparse_model_id": "",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true
+    },
+    "permission": "me",
+    "pipeline_id": null
+   },
+   "route": "PUT /api/v1/datasets/<id>"
+  },
+  "dataset settings save, hydrated raptor.ext (legacy aliases)": {
+   "body": {
+    "chunk_method": "naive",
+    "connectors": [],
+    "description": "",
+    "embedding_model": "emb-model@Factory",
+    "language": "English",
+    "name": "ds-synthetic",
+    "pagerank": 0,
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "\n",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_children": false,
+     "enable_vision_rag": false,
+     "ext": {
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "image_context_size": 0,
+      "image_table_context_window": 0,
+      "llm_id": "",
+      "metadata": {
+       "additionalProperties": false,
+       "properties": {},
+       "type": "object"
+      },
+      "mineru_formula_enable": true,
+      "mineru_lang": "English",
+      "mineru_parse_method": "auto",
+      "mineru_table_enable": true,
+      "ocr": {
+       "languages": [],
+       "mode": "auto",
+       "scan_policy": "auto"
+      },
+      "overlapped_percent": 0,
+      "symbol_domain": "",
+      "table_context_size": 0,
+      "vision_quantization": "none",
+      "vision_token_pool": "none",
+      "visual_graph_enabled": false
+     },
+     "graphrag": {
+      "batch_chunk_token_size": 4096,
+      "build_subgraph_idle_timeout_seconds": 0,
+      "entity_extract_context_window_tokens": 0,
+      "entity_extract_dense_source_token_budget": 2048,
+      "entity_extract_description_consolidation_mode": "llm",
+      "entity_extract_max_completion_tokens": 4096,
+      "entity_extract_max_concurrent_requests": 4,
+      "entity_extract_max_gleanings": 2,
+      "entity_extract_max_parallel_documents": 0,
+      "entity_extract_max_prompt_tokens": 24576,
+      "entity_extract_max_requests_per_minute": 0,
+      "entity_extract_pre_admission_split_mode": "off",
+      "entity_extract_prompt_profile": "legacy",
+      "entity_extract_request_timeout_seconds": 300,
+      "entity_extract_stream": false,
+      "entity_extract_system_prompt_prefix": "",
+      "entity_types": [
+       "organization",
+       "person",
+       "geo",
+       "event",
+       "category"
+      ],
+      "method": "light",
+      "use_graphrag": true
+     },
+     "html4excel": false,
+     "layout_recognize": "DeepDOC",
+     "raptor": {
+      "clustering_method": "gmm",
+      "clustering_threshold": 0.1,
+      "ext": {
+       "clustering_method": "ahc",
+       "extra_knob": 1,
+       "tree_builder": "psi"
+      },
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "<raptor prompt text>",
+      "random_seed": 0,
+      "scope": "file",
+      "tree_builder": "raptor",
+      "use_raptor": true
+     },
+     "topn_tags": 3,
+     "vision_answer_expansion": false,
+     "vision_autocrop": true,
+     "vision_autocrop_threshold": 0.95,
+     "vision_batch_size": 8,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_iou_threshold": 0.3,
+     "vision_page_dpi": 144,
+     "vision_patch_percentile": 75,
+     "vision_pool_max_rows": 32,
+     "vision_pool_strategy": "auto",
+     "vision_retrieval_id": "",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "off",
+     "vision_sparse_model_id": "",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true
+    },
+    "permission": "me",
+    "pipeline_id": null
+   },
+   "route": "PUT /api/v1/datasets/<id>"
+  },
+  "dataset settings save, parent-child on": {
+   "body": {
+    "chunk_method": "naive",
+    "connectors": [],
+    "description": "",
+    "embedding_model": "emb-model@Factory",
+    "language": "English",
+    "name": "ds-synthetic",
+    "pagerank": 0,
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "\n\n",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_children": true,
+     "enable_vision_rag": false,
+     "ext": {
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "image_context_size": 0,
+      "image_table_context_window": 0,
+      "llm_id": "",
+      "metadata": {
+       "additionalProperties": false,
+       "properties": {},
+       "type": "object"
+      },
+      "mineru_formula_enable": true,
+      "mineru_lang": "English",
+      "mineru_parse_method": "auto",
+      "mineru_table_enable": true,
+      "ocr": {
+       "languages": [],
+       "mode": "auto",
+       "scan_policy": "auto"
+      },
+      "overlapped_percent": 0,
+      "symbol_domain": "",
+      "table_context_size": 0,
+      "vision_quantization": "none",
+      "vision_token_pool": "none",
+      "visual_graph_enabled": false
+     },
+     "graphrag": {
+      "batch_chunk_token_size": 4096,
+      "build_subgraph_idle_timeout_seconds": 0,
+      "entity_extract_context_window_tokens": 0,
+      "entity_extract_dense_source_token_budget": 2048,
+      "entity_extract_description_consolidation_mode": "llm",
+      "entity_extract_max_completion_tokens": 4096,
+      "entity_extract_max_concurrent_requests": 4,
+      "entity_extract_max_gleanings": 2,
+      "entity_extract_max_parallel_documents": 0,
+      "entity_extract_max_prompt_tokens": 24576,
+      "entity_extract_max_requests_per_minute": 0,
+      "entity_extract_pre_admission_split_mode": "off",
+      "entity_extract_prompt_profile": "legacy",
+      "entity_extract_request_timeout_seconds": 300,
+      "entity_extract_stream": false,
+      "entity_extract_system_prompt_prefix": "",
+      "entity_types": [
+       "organization",
+       "person",
+       "geo",
+       "event",
+       "category"
+      ],
+      "method": "light",
+      "use_graphrag": true
+     },
+     "html4excel": false,
+     "layout_recognize": "DeepDOC",
+     "parent_child": {
+      "children_delimiter": "\n\n",
+      "use_parent_child": true
+     },
+     "raptor": {
+      "clustering_method": "gmm",
+      "clustering_threshold": 0.1,
+      "ext": {},
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "<raptor prompt text>",
+      "random_seed": 0,
+      "scope": "file",
+      "tree_builder": "raptor",
+      "use_raptor": true
+     },
+     "topn_tags": 3,
+     "vision_answer_expansion": false,
+     "vision_autocrop": true,
+     "vision_autocrop_threshold": 0.95,
+     "vision_batch_size": 8,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_iou_threshold": 0.3,
+     "vision_page_dpi": 144,
+     "vision_patch_percentile": 75,
+     "vision_pool_max_rows": 32,
+     "vision_pool_strategy": "auto",
+     "vision_retrieval_id": "",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "off",
+     "vision_sparse_model_id": "",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true
+    },
+    "permission": "me",
+    "pipeline_id": null
+   },
+   "route": "PUT /api/v1/datasets/<id>"
+  },
+  "dataset settings save, vision on + Docling + explicit OCR + quantization": {
+   "body": {
+    "chunk_method": "naive",
+    "connectors": [],
+    "description": "",
+    "embedding_model": "emb-model@Factory",
+    "language": "English",
+    "name": "ds-synthetic",
+    "pagerank": 0,
+    "parser_config": {
+     "artifact_enrichment_enabled": true,
+     "artifact_enrichment_vlm_model": "vlm-model@inst@Provider",
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "\n",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_children": false,
+     "enable_vision_rag": true,
+     "ext": {
+      "built_in_metadata": [],
+      "enable_metadata": false,
+      "image_context_size": 0,
+      "image_table_context_window": 0,
+      "llm_id": "",
+      "metadata": {
+       "additionalProperties": false,
+       "properties": {},
+       "type": "object"
+      },
+      "mineru_formula_enable": true,
+      "mineru_lang": "English",
+      "mineru_parse_method": "auto",
+      "mineru_table_enable": true,
+      "ocr": {
+       "languages": [
+        "deu"
+       ],
+       "mode": "explicit",
+       "scan_policy": "force"
+      },
+      "overlapped_percent": 0,
+      "symbol_domain": "domain-x",
+      "table_context_size": 0,
+      "vision_quantization": "int8",
+      "vision_token_pool": "mean_2",
+      "visual_graph_enabled": false
+     },
+     "graphrag": {
+      "batch_chunk_token_size": 4096,
+      "build_subgraph_idle_timeout_seconds": 0,
+      "entity_extract_context_window_tokens": 0,
+      "entity_extract_dense_source_token_budget": 2048,
+      "entity_extract_description_consolidation_mode": "llm",
+      "entity_extract_max_completion_tokens": 4096,
+      "entity_extract_max_concurrent_requests": 4,
+      "entity_extract_max_gleanings": 2,
+      "entity_extract_max_parallel_documents": 0,
+      "entity_extract_max_prompt_tokens": 24576,
+      "entity_extract_max_requests_per_minute": 0,
+      "entity_extract_pre_admission_split_mode": "off",
+      "entity_extract_prompt_profile": "legacy",
+      "entity_extract_request_timeout_seconds": 300,
+      "entity_extract_stream": false,
+      "entity_extract_system_prompt_prefix": "",
+      "entity_types": [
+       "organization",
+       "person",
+       "geo",
+       "event",
+       "category"
+      ],
+      "method": "light",
+      "use_graphrag": true
+     },
+     "html4excel": false,
+     "layout_recognize": "Docling",
+     "raptor": {
+      "clustering_method": "gmm",
+      "clustering_threshold": 0.1,
+      "ext": {},
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "<raptor prompt text>",
+      "random_seed": 0,
+      "scope": "file",
+      "tree_builder": "raptor",
+      "use_raptor": true
+     },
+     "topn_tags": 3,
+     "vision_answer_expansion": false,
+     "vision_autocrop": true,
+     "vision_autocrop_threshold": 0.95,
+     "vision_batch_size": 8,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_iou_threshold": 0.3,
+     "vision_page_dpi": 144,
+     "vision_patch_percentile": 75,
+     "vision_pool_max_rows": 32,
+     "vision_pool_strategy": "auto",
+     "vision_retrieval_id": "vis-model@inst@Provider",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true
+    },
+    "permission": "me",
+    "pipeline_id": null
+   },
+   "route": "PUT /api/v1/datasets/<id>"
+  },
+  "enrichment override dialog, opt out": {
+   "body": {
+    "parser_config": {
+     "artifact_enrichment_enabled": false,
+     "ext": {}
+    }
+   },
+   "route": "PATCH /api/v1/datasets/<id>/documents/<doc>"
+  },
+  "enrichment override dialog, reset to inherit": {
+   "body": {
+    "parser_config_reset_keys": [
+     "artifact_enrichment_enabled",
+     "artifact_enrichment_vlm_model"
+    ]
+   },
+   "route": "PATCH /api/v1/datasets/<id>/documents/<doc>"
+  }
+ }
+}
