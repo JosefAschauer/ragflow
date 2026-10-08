@@ -394,7 +394,7 @@ def admission(request, fork):
     if (kb or {}).get("visual_graph_enabled") or False:
         refused.append("visual_graph")
 
-    # chunk_service.py:199-215, through canonical mode's stricter shared check.
+    # chunk_service.py:199-215, through the shared check (the fork's exact gates).
     if requests_model_capability(pc, kb):
         refused.append("llm_extras")
 

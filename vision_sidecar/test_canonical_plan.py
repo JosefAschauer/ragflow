@@ -452,7 +452,10 @@ class ForkPlanTests(unittest.TestCase):
                                            kb_parser_config={"enable_metadata": False}))["refused"], [])
         self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"enable_metadata": True,
                                            "built_in_metadata": [{"key": "author"}]}))["refused"], ["llm_extras"])
-        # Keywords and questions are read from the task's own config; tags from the dataset's.
+        # Keywords, questions and metadata are read from the task's own config; tags from the dataset's.
+        for kb_only in ({"auto_keywords": 3}, {"auto_questions": 2}, schema | {"enable_metadata": True}):
+            self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc, kb_parser_config=kb_only))["refused"], [])
+        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"tag_kb_ids": ["tags"]}))["refused"], [])
         self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"auto_questions": 2}))["refused"], ["llm_extras"])
         self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc,
                                            kb_parser_config={"tag_kb_ids": ["tags"]}))["refused"], ["llm_extras"])

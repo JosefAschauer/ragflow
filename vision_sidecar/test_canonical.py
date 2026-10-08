@@ -65,6 +65,27 @@ class BoundaryTests(unittest.TestCase):
             with self.subTest(request=request), self.assertRaises(c.BoundaryError):
                 read(request)
 
+    def test_llm_extras_follow_the_forks_gates(self):
+        schema = {"metadata": {"type": "object", "properties": {}}}
+        admitted = [lambda r: r["task"]["parser_config"].update(schema),
+                    lambda r: r["task"]["parser_config"].update(schema, enable_metadata=True) or
+                    r["task"]["kb_parser_config"].update(enable_metadata=False),
+                    lambda r: r["task"]["kb_parser_config"].update(auto_keywords=3, auto_questions=2,
+                                                                   enable_metadata=True, **schema),
+                    lambda r: r["task"]["parser_config"].update(tag_kb_ids=["other"])]
+        for mutate in admitted:
+            request = fixture()
+            mutate(request)
+            with self.subTest(request=request):
+                read(request)
+        refused = [lambda r: r["task"]["parser_config"].update(schema, enable_metadata=True),
+                   lambda r: r["task"]["parser_config"].update(auto_questions=2)]
+        for mutate in refused:
+            request = fixture()
+            mutate(request)
+            with self.subTest(request=request), self.assertRaisesRegex(c.BoundaryError, "unsupported_model_capability"):
+                read(request)
+
     def test_local_layout_parsers_admitted(self):
         for layout in ("DeepDOC", "Docling"):
             request = fixture()

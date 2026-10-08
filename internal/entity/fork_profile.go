@@ -25,8 +25,9 @@ type ForkDatasetProfile struct {
 
 func (ForkDatasetProfile) TableName() string { return "fork_dataset_profile" }
 
-// ForkDocumentConfig holds a fork-profile document's own parser_config
-// overrides, merged over the dataset's as the fork does.
+// ForkDocumentConfig holds a fork-profile document's own parser_config: a full
+// snapshot that replaces the dataset's for the document's runs, as the fork's
+// document row does (no merge).
 type ForkDocumentConfig struct {
 	DocID        string  `gorm:"column:doc_id;primaryKey;size:32" json:"doc_id"`
 	KbID         string  `gorm:"column:kb_id;size:32;not null;index:idx_fork_document_config_kb_id" json:"kb_id"`
