@@ -1,0 +1,21 @@
+{
+ "distinct_hashes": 31,
+ "fail": [],
+ "fixtures": [
+  "o1-whole"
+ ],
+ "hits": 31,
+ "kinds": {
+  "batch": 30,
+  "levels": 1
+ },
+ "misses": 0,
+ "mode": "strict",
+ "multiset_sha256": "3e86c285585e81f280e6c3ee5bc09107e58579687d5dd15ababe8799e785fef2",
+ "requests": 31,
+ "run": "lab-name-a",
+ "seconds": 83.8,
+ "statuses": {
+  "200": 31
+ }
+}

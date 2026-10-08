@@ -1,0 +1,1 @@
+{"run": "live-name-b", "mode": "record", "fail": [], "fixtures": null, "requests": 11, "hits": 11, "misses": 0, "statuses": {"200": 11}, "kinds": {"batch": 10, "levels": 1}, "distinct_hashes": 11, "multiset_sha256": "ccc2edc5c95ae45f4d7f5d7cde796082233bc6bfad897f300eb1e21e54b9bfe9", "seconds": 131.7}
