@@ -331,3 +331,22 @@ conversation and are not repeated here.
   of 32-character ids) is reported to the client as an authentication failure, and the real cause is lost.
 - **Evidence:** Gate Q1 goldens (`vision_sidecar/testdata/q1_retrieval_goldens.json`, model-resolution cases).
 - **Fix in the fork:** map 401 only from an explicit status/code attribute, never from message text.
+
+## F-SET-1 — A document chunk-method change without settings resets the document's settings to method defaults (2026-10-08)
+
+- **Where:** `api/apps/restful_apis/document_api.py` (PATCH with `chunk_method`, no `parser_config`) →
+  `api/apps/services/document_api_service.py:75-105` (`update_chunk_method`) → `DocumentService.update_parser_config`
+  merges `get_parser_config(method)` over the stored config (`api/db/services/document_service.py:1409-1429`).
+- **Effect:** the method defaults overwrite the stored keys: `enable_vision_rag` becomes `false` (an explicit opt-out
+  the executor honours), Docling returns to DeepDOC, chunk size and RAPTOR/GraphRAG flags reset. Fires even when the
+  method is unchanged. The fork UI always sends the full form, so only API/SDK callers hit it; the dataset-level path
+  preserves the vision keys for this reason.
+- **Fix in the fork:** keep the stored keys; add only defaults the stored config lacks.
+- **Lab boundary:** fixed in the lab (operator decision 2026-10-08), recorded deviation.
+
+## F-SET-11 — `audio` passes dataset validation but has no default config (2026-10-08)
+
+- **Where:** `api/utils/validation_utils.py` accepts `chunk_method: audio`; `api/utils/api_utils.py` `get_parser_config`
+  has no `audio` entry and raises `KeyError`.
+- **Effect:** creating or switching a dataset to `audio` fails with a server error instead of a validation message.
+- **Fix in the fork:** add the method's defaults or reject it in the validator.
