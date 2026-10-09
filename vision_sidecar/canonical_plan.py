@@ -56,11 +56,27 @@ def read_plan_request(blob):
     binary = read_source(request["source"])
 
     doc = request["doc"]
+    check_doc(doc, scope, request["kb_parser_config"])
+    if doc["name"] != request["source"]["name"] or type(doc["size"]) is not int or doc["size"] != len(binary):
+        raise BoundaryError("doc_source")
+    check_chunking(request["chunking_config"], doc, scope)
+
+    # Go marshals an empty map as null; both mean no composite model ids.
+    if request["composite_models"] is None:
+        request["composite_models"] = {}
+    models = request["composite_models"]
+    if not isinstance(models, dict) or any(
+            len(key) != 32 or not isinstance(value, str) or not 1 <= len(value) <= 256 for key, value in models.items()):
+        raise BoundaryError("composite_models")
+    return request, binary
+
+
+def check_doc(doc, scope, kb_parser_config):
+    """The document record and the dataset config every mode that judges a document reads (plan mode and admit
+    mode, ADMIT.md); `scope` needs `kb_id` and `doc_id`."""
     fields(doc, DOC_FIELDS)
     if doc["id"] != scope["doc_id"] or doc["kb_id"] != scope["kb_id"]:
         raise BoundaryError("doc_scope")
-    if doc["name"] != request["source"]["name"] or type(doc["size"]) is not int or doc["size"] != len(binary):
-        raise BoundaryError("doc_source")
     # The fork FileType value string (api/db/__init__.py:40-47); compared, never mapped.
     if not isinstance(doc["type"], str) or not re.fullmatch(r"[a-z]{1,32}", doc["type"]):
         raise BoundaryError("doc_type")
@@ -70,10 +86,13 @@ def read_plan_request(blob):
         raise BoundaryError("doc_config")
     if not isinstance(doc["location"], str) or len(doc["location"]) > 1024:
         raise BoundaryError("doc_location")
-    if not isinstance(request["kb_parser_config"], dict):
+    if not isinstance(kb_parser_config, dict):
         raise BoundaryError("kb_config")
 
-    config = request["chunking_config"]
+
+def check_chunking(config, doc, scope):
+    """DocumentService.get_chunking_config's record against the document record (both modes); `scope` needs
+    `tenant_id`, `kb_id` and `doc_id`."""
     fields(config, CHUNKING_FIELDS)
     if config["id"] != scope["doc_id"] or config["kb_id"] != scope["kb_id"] or config["tenant_id"] != scope["tenant_id"]:
         raise BoundaryError("chunking_scope")
@@ -85,15 +104,6 @@ def read_plan_request(blob):
     if any(not (value is None or isinstance(value, str)) for key, value in config.items()
            if key not in ("parser_config", "size")):
         raise BoundaryError("chunking_config")
-
-    # Go marshals an empty map as null; both mean no composite model ids.
-    if request["composite_models"] is None:
-        request["composite_models"] = {}
-    models = request["composite_models"]
-    if not isinstance(models, dict) or any(
-            len(key) != 32 or not isinstance(value, str) or not 1 <= len(value) <= 256 for key, value in models.items()):
-        raise BoundaryError("composite_models")
-    return request, binary
 
 
 class SourceStorage(Closed):

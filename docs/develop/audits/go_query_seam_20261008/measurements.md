@@ -56,3 +56,64 @@ retrieval, follow-up paths.
 []map[string]interface{}, Total int64}`; constructed at the five `NewRetrievalService` sites (map §3.4). The
 fork's chunk dicts fit `Chunks` verbatim; `doc_aggs` and `total*` need a projection pinned against the fork
 route's response.
+
+# Plan-before-purge step 0 (2026-10-09)
+
+Plan `plan_before_purge_plan_v2.md` §7 step 0, amended by `plan_before_purge_plan_v2_1.md` A11 (M5). Probe
+`admit_probe.py` (this directory). Each run: `docker run --rm --network none --read-only --tmpfs /tmp --user 0:1000
+--cap-drop ALL --security-opt no-new-privileges --memory 12g --cpus 8 --pids-limit 512 ragflow-go-lab-app:local`
+with the api service's read-only binds (`/sidecar`, `/lab-python` and its site-packages bind, `/lab-assets` and its
+three sub-binds, `/lab-hf`; `docker/compose.go-app.yml` `x-app`), entrypoint `/lab-python/bin/python3 -B`. The probe
+and its input are read-only binds under `/tmp/probe` (an `isolate()` read root: torch reads stack-frame sources while
+it imports, which denies any other path). Input: the 25 lab fork documents (23 datasets, 22 with a
+`fork_document_config` row) from one read-only SELECT on `ragflow_go` (`document` ⋈ `fork_dataset_profile` ⋈
+`knowledgebase` ⋈ `tenant` ⟕ `fork_document_config`), shaped as `planRequest` builds `doc`, `kb_parser_config` and
+`chunking_config` (`runner.go:556-568`, `general` sent as `naive`), plus 17 requests of `test_canonical_plan.py`'s
+predicate corpus. Nothing was written to the lab stack or its data.
+
+## M4 — admission worker: cold start, RSS, warm admission (two runs)
+`t_isolate` = `isolate("plan")` (the closest existing mode; `admit` did not exist yet), `t_load` = `load_plan_modules()`.
+Per-document wall = `admission()` + `toc_requested()` on a deep copy of one document's inputs.
+| measure | run 1 | run 2 |
+|---|---|---|
+| `t_isolate` | 0.021 s | 0.019 s |
+| `t_load` | 26.72 s | 26.53 s |
+| cold start (`t_isolate + t_load`) | 26.74 s | 26.55 s |
+| VmRSS / `ru_maxrss` after load | 1,473.8 / 1,473.8 MiB | 1,474.6 / 1,474.6 MiB |
+| lab documents (25): median / max per document | 0.249 / 0.458 ms | 0.209 / 0.268 ms |
+| corpus (17): median / max per document | 0.099 / 0.110 ms | 0.050 / 0.053 ms |
+| one 256-document frame (lab + corpus, cycled) | 0.038 s | 0.034 s |
+| VmRSS / `ru_maxrss` after all calls | 1,473.8 / 1,473.8 MiB | 1,474.6 / 1,474.6 MiB |
+| `executed()` | `/sbin/ldconfig` ×2, `uname` ×1 | same |
+Lab verdicts (both runs): 1 document refused `raptor`, the rest admitted (vision on or off, TOC on or off); no lab
+dataset has `visual_graph_enabled` (the copied TCM documents are not imported yet). `load_plan_modules` costs far more
+than M1's `activate` alone: `api.db.services.task_service` imports `rag.llm`, which imports torch.
+
+## M5 — validate worker ready frame (`canonical_validate.py`, start frame only; two runs)
+| measure | run 1 | run 2 |
+|---|---|---|
+| start frame → ready (wall, parent side) | 4.46 s | 4.50 s |
+| `import_seconds` | 4.141 | 4.199 |
+| `rss_bytes` | 62.6 MiB | 63.2 MiB |
+| `max_rss_bytes` | 69.1 MiB | 69.3 MiB |
+| `executed` | `[]` | `[]` |
+The probe starts the validator before M4 loads anything. A first attempt that started it after M4's load reported
+`max_rss_bytes` 1,476.6 MiB for the 63 MiB validator: a child's `ru_maxrss` starts at its parent's resident size at
+the fork and survives the exec. That attempt is discarded. The pool's bound reads VmRSS (`worker/process.go`
+`residentBytes`), which this artifact does not affect.
+
+## Decision and sizing (plan v2 §7 step 0 rule)
+- **Option A** (long-lived `fork-admit.v1` worker kind): cold start 26.5-26.7 s > 0.5 s and RSS 1,474 MiB > 256 MiB in
+  both runs. Option B (one process per request) is ruled out.
+- `fork_sidecar.admit.max_rss_bytes` = 1.5 × 1,474.6 MiB = 2,211.9 MiB, rounded up to 64 MiB: **2,240 MiB**
+  (2,348,810,240 bytes).
+- `startup_budget` = max(30 s, 3 × 26.74 s) = **81 s** (80.2 s rounded up to the second).
+- One call's `timeout` = max(10 s, 20 × 0.458 ms × 256) = max(10 s, 2.3 s) = **10 s**.
+- `AdmitBudget` = **60 s**: a 256-document frame took 0.038 s, far under 10 s, so `MAX_ADMIT_DOCUMENTS` stays 256.
+- Memory in the api container (12 GiB, `docker/compose.go-app.yml:19`), one worker per pool (lab config
+  `fork_sidecar.query.workers: 1`; `admit.workers` default 1; `validate.workers` taken as 1, not configured yet):
+  measured: query 1,525 MiB (M1) + admit 1,475 MiB (M4) + validate 69 MiB (M5) + Go api process 178 MiB (VmRSS of
+  `ragflow_server --api` in `ragflow-go-app-api-1`, 2026-10-09) = **3,247 MiB**; at the configured bounds: query
+  3,072 MiB (`max_rss_mib`) + admit 2,240 MiB + validate 1,024 MiB (the bound its integration test uses) + 178 MiB =
+  **6,514 MiB**. Both fit 12,288 MiB. Whichever of this slice and Gate F's validate wiring lands second re-checks the
+  sum with both pools configured (v2.1 A11).

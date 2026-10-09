@@ -143,14 +143,19 @@ def read_request(stream):
     return request, binary
 
 
-def read_source(source):
-    """The original source binary, validated against its name, encoding and digest."""
-    fields(source, ("name", "sha256", "bytes_b64"))
-    name = source["name"]
+def check_source_name(name):
+    """A source name: 1-255 UTF-8 bytes, not `.` or `..`, no `/`, `\\`, NUL or control character. Shared by every
+    mode that reads a document name (plan mode through read_source, admit mode on the document row's name)."""
     if (not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= 255
             or name in {".", ".."} or any(c in name for c in '/\\\x00')
             or any(ord(c) < 32 for c in name)):
         raise BoundaryError("source_name")
+
+
+def read_source(source):
+    """The original source binary, validated against its name, encoding and digest."""
+    fields(source, ("name", "sha256", "bytes_b64"))
+    check_source_name(source["name"])
     if not isinstance(source["bytes_b64"], str):
         raise BoundaryError("source_base64")
     try:

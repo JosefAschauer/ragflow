@@ -139,6 +139,10 @@ func TestParseForkAdmitConfig(t *testing.T) {
 	if a.Workers != 1 || a.Queue != 8 {
 		t.Fatalf("plan defaults: %+v", a)
 	}
+	// The step 0 sizing (measurements.md M4).
+	if a.StartupBudget != 81*time.Second || a.Timeout != 10*time.Second || a.MaxRSSBytes != 2240<<20 {
+		t.Fatalf("step 0 sizing: %+v", a)
+	}
 	a, err = parseForkAdmitBlock(map[string]any{"workers": 2, "queue": 0, "startup_budget": "45s",
 		"timeout": "15s", "max_rss_mib": 1024}, true)
 	if err != nil || a != (ForkAdmitConfig{Workers: 2, Queue: 0, StartupBudget: 45 * time.Second,

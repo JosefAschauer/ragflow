@@ -158,7 +158,10 @@ QUERY_MODE = "query"
 # Validate mode (vision_sidecar/VALIDATE.md) is long-lived the same way; it reads
 # nothing beyond the shared allow list and admits no endpoint.
 VALIDATE_MODE = "validate"
-LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE)
+# Admit mode (vision_sidecar/ADMIT.md) is long-lived the same way: plan mode's
+# fork modules and predicates, no source, no endpoint, no extra read.
+ADMIT_MODE = "admit"
+LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE, ADMIT_MODE)
 
 
 INPUT_DEADLINE = 60

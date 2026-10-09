@@ -95,16 +95,18 @@ type ForkAdmitConfig struct {
 func (a ForkAdmitConfig) Enabled() bool { return a.Workers > 0 }
 
 // Defaults of fork_sidecar.admit (plan-before-purge v2 §2.2.3). Workers and
-// queue are the plan's. Start-up budget and timeout are the floors of the §7
-// step 0 sizing rule (max(30 s, 3 × cold start); max(10 s, 20 × max
-// per-document wall × documents per frame)) and the RSS bound is a
-// placeholder: all three await step 0's measurement (M4).
+// queue are the plan's. The rest follow the §7 step 0 sizing rule on the
+// measured worker (docs/develop/audits/go_query_seam_20261008/measurements.md
+// M4: cold start 26.7 s, 1,475 MiB RSS, 0.46 ms per document at most): start-up
+// budget max(30 s, 3 × cold start) = 81 s; timeout max(10 s, 20 × max
+// per-document wall × 256 documents) = 10 s; RSS bound 1.5 × RSS rounded up
+// to 64 MiB = 2,240 MiB.
 const (
 	defaultForkAdmitWorkers       = 1
 	defaultForkAdmitQueue         = 8
-	defaultForkAdmitStartupBudget = 30 * time.Second
+	defaultForkAdmitStartupBudget = 81 * time.Second
 	defaultForkAdmitTimeout       = 10 * time.Second
-	defaultForkAdmitMaxRSSMiB     = 2048
+	defaultForkAdmitMaxRSSMiB     = 2240
 )
 
 // forkEndpointHost is the worker's host pattern, lowercase: the worker
