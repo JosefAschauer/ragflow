@@ -435,16 +435,17 @@ func TestForkReparseRefusesTheWholeBatchFirst(t *testing.T) {
 
 // TestForkReparseHoldsOneGuardAcrossAdmissionAndClears pins #5: both leases are
 // taken once, before the admission, held through every clear (which reuse them)
-// and released only when the request returns.
+// and released only when the request returns. The leases are taken in document
+// id order (GuardDocumentsByID's ORDER BY), not in insertion or request order.
 func TestForkReparseHoldsOneGuardAcrossAdmissionAndClears(t *testing.T) {
 	f := newReparseFixture(t)
 	f.forkDataset("kb-1")
-	f.document("doc-1", "kb-1")
 	f.document("doc-2", "kb-1")
-	if code, err := f.ingest("doc-1", "doc-2"); code != common.CodeSuccess || err != nil {
+	f.document("doc-1", "kb-1")
+	if code, err := f.ingest("doc-2", "doc-1"); code != common.CodeSuccess || err != nil {
 		t.Fatalf("Ingest = %v, %v", code, err)
 	}
-	want := "lease doc-1, lease doc-2, admit doc-1+doc-2, purge doc-1, purge doc-2, release doc-1, release doc-2"
+	want := "lease doc-1, lease doc-2, admit doc-2+doc-1, purge doc-2, purge doc-1, release doc-1, release doc-2"
 	if got := f.log.String(); got != want || f.locks.acquired != 2 {
 		t.Fatalf("order = %s (%d acquisitions)\nwant    %s (2)", got, f.locks.acquired, want)
 	}

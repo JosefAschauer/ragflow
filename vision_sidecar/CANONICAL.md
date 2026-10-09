@@ -180,7 +180,11 @@ the collection is created after embedding, with the observed vector size.
 
 Same entrypoint; the request's `schema` selects the mode. Plan mode runs the fork's own
 `queue_tasks` (`api/db/services/task_service.py:578-732`) unchanged, so Go learns the fork's
-exact parse-task split for a document, plus an admission verdict. It parses nothing.
+exact parse-task split for a document, plus an admission verdict. It parses nothing. The same
+admission predicates (`admission()`, `toc_requested()`) and the shared request checks (`check_doc`,
+`check_chunking`, `check_source_name`) are served by the long-lived admit worker `fork-admit.v1`
+(`canonical_admit.py`, contract `ADMIT.md`), which Go asks before a re-parse purges anything
+(rebase invariant L32).
 
 **Request** (all fields required, strict; duplicate JSON keys reject).
 - Identity and scope: `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`,
@@ -238,7 +242,9 @@ denied. There is no network: the audit hook admits no endpoint.
 **Digests are informational.** The fork hashes `str(value)` of every chunking-config field, so a
 digest depends on the `parser_config` key order and number spelling (`1` against `1.0`) as Go
 decodes them from MySQL JSON. It also depends on `null` against `""`. Reuse is unreachable, so
-no decision reads a digest.
+no decision reads a digest. Lab deviation: for a connector-synced document Go may send
+`chunking_config.content_hash` as `""` (the sync commits its hash after the enqueue, rebase
+invariant L32); the range digest then differs from the fork's. No lab reader uses the digest.
 
 **Admission** (`refused`). Each entry is a stable string that Go records in the FAILED reason.
 Each check is the fork's own predicate or its exact inline expression:

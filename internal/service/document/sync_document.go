@@ -70,7 +70,7 @@ func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpse
 		return service.DocumentUpsertResult{}, err
 	}
 	if existing != nil && existing.ContentHash != nil && *existing.ContentHash == contentHash {
-		if err := s.ensureSyncDocumentPostWrite(ctx, input, existing); err != nil {
+		if err := s.ensureSyncDocumentPostWrite(ctx, input, existing.ID); err != nil {
 			return service.DocumentUpsertResult{}, err
 		}
 		return service.DocumentUpsertResult{DocID: input.DocumentID, Action: service.DocumentActionSkipped}, nil
@@ -107,7 +107,8 @@ type syncStagedObject struct {
 // insertSyncDocument inserts a new synced document and its file-manager link.
 // The row carries no content_hash until the commit, its last write (rebase
 // invariant L32): until then every skip layer of the syncer misses it, so a
-// failed attempt is retried by the next sync, through the update path.
+// failed attempt is retried by the next sync, through the update path. The
+// row and its link are written under the parse lock, like every publish.
 func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.DocumentUpsertInput, filename, filetype, contentHash, tenantID string, staged *syncStagedObject) (service.DocumentUpsertResult, error) {
 	kb := &input.TaskContext.Knowledgebase
 	kbFolder, err := s.ensureKBFolder(ctx, kb, tenantID)
@@ -121,18 +122,22 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 	// The insert stores the column default, never the blob's hash; the
 	// location write below stores NULL explicitly.
 	doc.ContentHash = nil
-	if err = s.InsertDocument(doc); err != nil {
-		return service.DocumentUpsertResult{}, err
+	publish := func() error {
+		defer lockDocumentParse(doc.ID)()
+		if err := s.InsertDocument(doc); err != nil {
+			return err
+		}
+		if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]any{"location": staged.key, "content_hash": nil}); err != nil {
+			return s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
+		}
+		doc.Location = &staged.key
+		staged.armed = false
+		if err := s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
+			return s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
+		}
+		return s.writeSyncMetadata(ctx, input, doc)
 	}
-	if err = s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]any{"location": staged.key, "content_hash": nil}); err != nil {
-		return service.DocumentUpsertResult{}, s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
-	}
-	doc.Location = &staged.key
-	staged.armed = false
-	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
-		return service.DocumentUpsertResult{}, s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
-	}
-	if err = s.writeSyncMetadata(ctx, input, doc); err != nil {
+	if err = publish(); err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
 	// A new document has no prior output: it is queued without delete.
@@ -141,10 +146,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 			return service.DocumentUpsertResult{}, err
 		}
 	}
-	if err = s.commitSyncDocument(ctx, doc.ID, contentHash); err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
-	return service.DocumentUpsertResult{DocID: doc.ID, Action: service.DocumentActionAdded}, nil
+	return s.commitSyncDocument(ctx, doc.ID, staged.key, contentHash, service.DocumentActionAdded)
 }
 
 // rollbackSyncInsert deletes the row of a failed insert. Once the row is gone
@@ -163,16 +165,14 @@ func (s *DocumentService) rollbackSyncInsert(ctx context.Context, doc *entity.Do
 // parse start has passed every refusal: with auto_parse, the row's hash is
 // invalidated inside the clear right before the purge (BeforePurge) and the
 // new source is published after the clear and before the enqueue (Publish);
-// without auto_parse it is published directly. Once the publish write was
-// made, the objects the row named before are retired, whether or not the rest
-// of the attempt succeeds; the hash is committed last.
+// without auto_parse it is published directly. Either way the publish runs
+// under the document's parse lock, which serializes every write of a synced
+// document's location in the process, and first re-reads the locations the
+// row and its file row name: those it replaces. Once the publish write was
+// made, those objects are retired, whether or not the rest of the attempt
+// succeeds; the hash is committed last.
 func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl storage.Storage, input service.DocumentUpsertInput, existing *entity.Document, filename, filetype, contentHash string, staged *syncStagedObject) (service.DocumentUpsertResult, error) {
 	kb := &input.TaskContext.Knowledgebase
-	prevFileLocation, err := s.syncDocumentFileLocation(ctx, existing.ID)
-	if err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
-	prev := []string{stringValue(existing.Location), prevFileLocation}
 
 	// next is the row as the publish writes it; nothing is written yet. The
 	// clear admits it (new name, type, source object and size).
@@ -187,8 +187,17 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 	next.Location = &staged.key
 	next.ContentHash = nil
 
+	var replaced []string
 	published := false
 	publish := func(ctx context.Context) error {
+		current, err := s.documentDAO.GetByID(ctx, dao.DB, next.ID)
+		if err != nil {
+			return err
+		}
+		fileLocation, err := s.syncDocumentFileLocation(ctx, next.ID)
+		if err != nil {
+			return err
+		}
 		if err := s.documentDAO.UpdateByID(ctx, dao.DB, next.ID, map[string]any{
 			"name":         filename,
 			"size":         size,
@@ -200,6 +209,7 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 		}); err != nil {
 			return err
 		}
+		replaced = []string{stringValue(current.Location), fileLocation}
 		published = true
 		staged.armed = false
 		if err := s.updateSyncDocumentFile(ctx, input, &next); err != nil {
@@ -207,6 +217,7 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 		}
 		return s.writeSyncMetadata(ctx, input, &next)
 	}
+	var err error
 	if input.AutoParse {
 		err = s.StartParseDocuments(ctx, &next, kb, input.TaskContext.Connector.TenantID, StartParseOptions{
 			RerunWithDelete: true,
@@ -216,24 +227,37 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 			Publish: publish,
 		})
 	} else {
+		unlock := lockDocumentParse(next.ID)
 		err = publish(ctx)
+		unlock()
 	}
 	if published {
-		s.retireSyncObjects(ctx, storageImpl, kb.ID, next.ID, staged.key, prev, !input.AutoParse)
+		s.retireSyncObjects(ctx, storageImpl, kb.ID, next.ID, staged.key, replaced, !input.AutoParse)
 	}
 	if err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
-	if err = s.commitSyncDocument(ctx, next.ID, contentHash); err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
-	return service.DocumentUpsertResult{DocID: next.ID, Action: service.DocumentActionUpdated}, nil
+	return s.commitSyncDocument(ctx, next.ID, staged.key, contentHash, service.DocumentActionUpdated)
 }
 
 // commitSyncDocument stores the synced source's hash: the attempt's commit
-// marker, written last.
-func (s *DocumentService) commitSyncDocument(ctx context.Context, docID, contentHash string) error {
-	return s.documentDAO.UpdateByID(ctx, dao.DB, docID, map[string]any{"content_hash": contentHash})
+// marker, written last and fenced on the attempt's own staged key, so the row
+// never pairs one attempt's location with another's hash (rebase invariant
+// L32). When the row no longer names the key, a later attempt published over
+// this one, read the key as replaced and retired it (or the document was
+// deleted): the sync is not failed, and the result is Skipped instead of the
+// attempt's action.
+func (s *DocumentService) commitSyncDocument(ctx context.Context, docID, key, contentHash, action string) (service.DocumentUpsertResult, error) {
+	res := dao.DB.WithContext(ctx).Model(&entity.Document{}).Where("id = ? AND location = ?", docID, key).
+		Updates(map[string]any{"content_hash": contentHash})
+	if res.Error != nil {
+		return service.DocumentUpsertResult{}, res.Error
+	}
+	if res.RowsAffected == 0 {
+		common.Warn(fmt.Sprintf("sync: document %s no longer names %s (a later attempt published over this one); hash %s not committed", docID, key, contentHash))
+		action = service.DocumentActionSkipped
+	}
+	return service.DocumentUpsertResult{DocID: docID, Action: action}, nil
 }
 
 // syncDocumentFileLocation returns the location of the file row linked to
@@ -330,12 +354,21 @@ func (s *DocumentService) writeSyncMetadata(ctx context.Context, input service.D
 	return s.SetDocumentMetadata(ctx, doc.ID, input.SourceDocument.Metadata)
 }
 
-// ensureSyncDocumentPostWrite retries dependent work before an unchanged document is skipped.
-func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input service.DocumentUpsertInput, doc *entity.Document) error {
-	if err := s.updateSyncDocumentFile(ctx, input, doc); err != nil {
-		return err
+// ensureSyncDocumentPostWrite retries dependent work before an unchanged
+// document is skipped. The file row is written from the document row re-read
+// under the parse lock, so it never names a location a concurrent attempt
+// replaced and retired (rebase invariant L32).
+func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input service.DocumentUpsertInput, docID string) error {
+	unlock := lockDocumentParse(docID)
+	doc, err := s.documentDAO.GetByID(ctx, dao.DB, docID)
+	if err == nil {
+		err = s.updateSyncDocumentFile(ctx, input, doc)
 	}
-	if err := s.writeSyncMetadata(ctx, input, doc); err != nil {
+	if err == nil {
+		err = s.writeSyncMetadata(ctx, input, doc)
+	}
+	unlock()
+	if err != nil {
 		return err
 	}
 	if !input.AutoParse {

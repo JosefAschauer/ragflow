@@ -130,6 +130,37 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-09 (night) — plan-before-purge slice implemented and reviewed; fix round uncommitted.** All
+commits local and unpushed. A re-parse with delete of a fork-profile document purged its output before the sidecar
+plan could refuse it (labdata report §7.1, `review_labdata.md`), and the connector sync removed a staged source the
+row still named after any failed parse start (upstream defect). Plans `audits/go_query_seam_20261008/
+plan_before_purge_plan_v2.md`, `_v2_1.md`, `_v2_2.md` (reviews `review_plan_before_purge.md`, `_v2.md`, `_v2_1.md`);
+report `pbp_implementation_report.md`; invariant L32 (new) with amendments to L19, L20, L23, L24 and L30's `build.sh`
+list rule; `vision_sidecar/CANONICAL.md` (admit worker line, A10 digest deviation).
+- `b804096c6` step 2: `storage.ObjectSizer` on the five backends; `fork_sidecar.admit` config.
+- `369625fe7` steps 0-1: measurements M4/M5 (admit worker cold start 27 s, RSS 1.47 GiB; sizing 81 s / 10 s /
+  2,240 MiB); the `fork-admit.v1` worker (`canonical_admit.py`, `ADMIT.md`), `visioncanonical/admit.go`.
+- `5575cda07` steps 3-3a: the batch guard, then the admission (worker + Go pipeline, model and source checks), before
+  the purge on every re-parse path (E1 `Ingest`, E2 `ChunkService.Parse`, the clear for callers without a token) and
+  before a parser-changing document PATCH writes anything (operator decision); the runner purges a prior run only after
+  its plan admitted; the ingestor leases a fork document before moving its task to RUNNING.
+- `f966790c0` steps 3b-4: the sync publishes inside the parse start and commits its hash last; the admit pool in API
+  mode (`cmd/fork_admission.go`, on `build.sh`'s list).
+- Review `review_pbp_impl.md` (gpt-6.1-sol, SHIP WITH FIXES, one Medium): two interleaved `Upsert`s of one document
+  could pair one attempt's location with the other's hash and orphan a staged object. Fix round (uncommitted in the
+  working tree; `sync_document.go`, `sync_document_test.go`, `forkrun/purge.go`, `document_reparse_test.go` and the
+  records): the commit is fenced on the attempt's own staged key (a missed fence is `skipped`, not an error); every
+  location write of a synced document runs under the parse lock and the publish retires what it re-read there; the
+  skip path writes the file row from the re-read row; `GuardDocumentsByID` orders by document id (the review's
+  SQLite-order caveat). Pinned by interleaving tests and mutation-checked; the fix round is not re-reviewed.
+- Open: lab acceptance with a `fork_sidecar.admit` block (worker start-up inside the api next to the query pool,
+  `canonical-admit: ready`, a refused and an admitted re-parse) not run: the lab config has no such block and no
+  container was restarted. The running lab API (started 2026-10-08 02:21 UTC) predates the slice; the bind-mounted
+  binary was rebuilt 2026-10-09 21:22 UTC from steps 3b-4 without the fix round, so rebuild before any restart. Until
+  the API runs the slice, the labdata rule stands: do not re-parse copied TCM documents. Not exercised: MySQL, NATS
+  `MaxDeliver`, the real pool in a running API, `startServer`'s call of `startForkAdmission`. Recorded deviations: L32.
+- Deferred list gained the connector sync of a changed source into a fork-profile dataset (below).
+
 **Checkpoint 2026-10-09 — Gate Q1 slices d1 (fixed) and d2 part 1.** All commits local and unpushed.
 - Q1-d1 route shell `3a8b7d361` reviewed (`review_q1d1.md`, SHIP WITH FIXES: 1 High — vision configs the lab cannot
   serve were swallowed into text-only answers — and 10 Low); fixed in `fe228c526`; the fix review
@@ -177,6 +208,16 @@ cross-document neighbour, F-Q-13) and the delegation carries `VisualGraph`, whic
   from datasets. So no agent path continues after the refusal: the gate's "every refusal surfacing as an error"
   holds for agents; the amendment is that the surfacing is the run's terminal error event (agentbots: code 500 with
   the text), not a code-102 envelope.
+
+**Checkpoint 2026-10-09 (late) — Gate SV slice SV-b committed (`0c32b2550`, review `review_sv_b.md`: SHIP WITH
+FIXES, both findings in this entry).** P1 `d0cfeec38`
+(inv-171) re-vendored under the L1 exception: 11 files (9 code, 2 tests) from committed blobs by the vendor tool's
+update action; manifest `source_head` `d0cfeec38`; both goldens' headers regenerated (bodies byte-equal); the vendored
+inv-171 tests run in the lab runtime (`vision_sidecar/test_vendored_inv171.py`). Runtime no-op until SV-c sets the
+text sparse config. Provenance pins under `internal/ingestion/` left for their owner. Report:
+`audits/go_sparse_revendor_20261008/sv_b_report.md`. Open action: recreate the lab ingestor before the next
+fork-profile parse. It caches the manifest provenance once per process (`fork_document.go:43-50,62-74,114`) and
+`ValidateResult` refuses any other (`visioncanonical/validate.go:178`); the running container predates `0c32b2550`.
 
 **Operator decisions 2026-10-08 (evening).** "yes to all … but ssh you do not need to block":
 - Gate F: write v2.2 with the round-3 fixes and review once more.
@@ -228,6 +269,8 @@ temporary and is dealt with later).** Each entry is refused by name today and ne
   list. Production's cloud endpoints are https, so this blocks every dataset with a cloud embedding model. Restoration
   gate: TLS endpoints in the worker's allow list (or the L14 egress forwarder) and the QUERY.md `api_base` rule
   (review `audits/go_query_seam_20261008/review_q1d1.md`, question 4).
+- Connector sync of a changed source into a fork-profile dataset: refused in syncer mode (`ErrAdmissionNotConfigured`)
+  until a syncer service with the sidecar mounts and an admit pool exists (L32); the lab has no connectors.
 
 **Structure compile (2026-10-08): refused for now by operator decision.** Record:
 `audits/go_structure_compile_20261008/` (`structure_compile_map.md`, `gate_s_decision.md`). Production never

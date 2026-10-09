@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -26,15 +27,23 @@ import (
 // database write faults.
 
 // syncStore is the re-parse fixture's sized storage with injectable Put and
-// Remove errors and a size skew of staged objects (a source stat mismatch).
+// Remove errors, a size skew of staged objects (a source stat mismatch) and
+// one-shot hooks that run before the next Put or Remove (interleaving points
+// outside every database write and parse lock).
 type syncStore struct {
 	*sizedStorage
-	putErr     error
-	removeErr  map[string]error
-	skewStaged bool
+	putErr       error
+	removeErr    map[string]error
+	skewStaged   bool
+	beforePut    func()
+	beforeRemove func()
 }
 
 func (s *syncStore) Put(ctx context.Context, bucket, name string, data []byte, tenantID ...string) error {
+	if hook := s.beforePut; hook != nil {
+		s.beforePut = nil
+		hook()
+	}
 	if s.putErr != nil {
 		return s.putErr
 	}
@@ -42,6 +51,10 @@ func (s *syncStore) Put(ctx context.Context, bucket, name string, data []byte, t
 }
 
 func (s *syncStore) Remove(ctx context.Context, bucket, name string, tenantID ...string) error {
+	if hook := s.beforeRemove; hook != nil {
+		s.beforeRemove = nil
+		hook()
+	}
 	if err := s.removeErr[s.key(bucket, name)]; err != nil {
 		return err
 	}
@@ -754,6 +767,245 @@ func TestSyncUpsertKeepsAnObjectAnotherDatasetNames(t *testing.T) {
 			if data, ok := f.object("kb-1", k0); !ok || data != syncBlob0 {
 				t.Fatal("removed an object another dataset's row names")
 			}
+		})
+	}
+}
+
+// TestSyncUpsertInterleavedAttemptsCommitOnePair pins L32 under concurrent
+// batches of one sync task (review_pbp_impl.md finding 1): two Upserts A and B
+// of one document interleave, with or without auto_parse. The row ends naming
+// one attempt's object under that attempt's hash, its file row names the same
+// object, and no other staged object of the document is left.
+//   - "B in A's publish-commit window": B runs entirely when A retires what it
+//     replaced (after A's publish and parse start, before A's commit). A's
+//     fenced commit misses: A is Skipped, not failed.
+//   - "A in B's publish": A starts when B reads the file row (the read of what
+//     B's publish replaces) and gets up to a second to finish before B goes
+//     on. The parse lock holds A until B published, so whichever publishes
+//     second re-reads and retires the other's object; a read of what is
+//     replaced outside that lock leaves A's object behind.
+//   - "B in A's insert": B, an update of the row A inserted, starts at A's
+//     location write and is held until A linked its file row.
+//   - "A failed after its publish, in B's read-publish window": A runs when B
+//     stages its object (after B read the row) and fails at its file row
+//     write, so the row names A's object while the file row still names the
+//     old one. B's publish retires both: the row's location is re-read too,
+//     not taken from B's first read.
+func TestSyncUpsertInterleavedAttemptsCommitOnePair(t *testing.T) {
+	for _, autoParse := range []bool{true, false} {
+		t.Run(fmt.Sprintf("auto_parse=%v/A failed after its publish, in B's read-publish window", autoParse), func(t *testing.T) {
+			f, k0 := newInterleavedSync(t)
+			a := f.input("kb-1", "doc-1", syncBlob1, "", autoParse)
+			b := f.input("kb-1", "doc-1", syncBlob2, "", autoParse)
+			var aErr error
+			f.objects.beforePut = func() {
+				f.fault("update", "file", updates([]string{"location"}), "file row failed").once = true
+				_, aErr = f.upsert(a)
+			}
+			result, err := f.upsert(b)
+			if aErr == nil || !strings.Contains(aErr.Error(), "file row failed") || err != nil || result.Action != service.DocumentActionUpdated {
+				t.Fatalf("A = %v (want the file row error); B = %+v, %v (want updated)", aErr, result, err)
+			}
+			f.assertCommitted("kb-1", "doc-1", syncBlob2, contentHashHex([]byte(syncBlob2)))
+			if _, ok := f.object("kb-1", k0); ok {
+				t.Fatal("the object the file row named survived")
+			}
+		})
+		t.Run(fmt.Sprintf("auto_parse=%v/B in A's publish-commit window", autoParse), func(t *testing.T) {
+			f, k0 := newInterleavedSync(t)
+			a := f.input("kb-1", "doc-1", syncBlob1, "", autoParse)
+			b := f.input("kb-1", "doc-1", syncBlob2, "", autoParse)
+			var inner service.DocumentUpsertResult
+			var innerErr error
+			f.objects.beforeRemove = func() { inner, innerErr = f.upsert(b) }
+			result, err := f.upsert(a)
+			if err != nil || innerErr != nil || result.Action != service.DocumentActionSkipped || inner.Action != service.DocumentActionUpdated {
+				t.Fatalf("A = %+v, %v (want skipped); B = %+v, %v (want updated)", result, err, inner, innerErr)
+			}
+			// B published last: the row pairs B's object with B's hash.
+			f.assertCommitted("kb-1", "doc-1", syncBlob2, contentHashHex([]byte(syncBlob2)))
+			if _, ok := f.object("kb-1", k0); ok {
+				t.Fatal("the object both attempts replaced survived")
+			}
+		})
+		t.Run(fmt.Sprintf("auto_parse=%v/A in B's publish", autoParse), func(t *testing.T) {
+			f, k0 := newInterleavedSync(t)
+			a := f.input("kb-1", "doc-1", syncBlob1, "", autoParse)
+			b := f.input("kb-1", "doc-1", syncBlob2, "", autoParse)
+			var aResult service.DocumentUpsertResult
+			var aErr error
+			wait := f.concurrentlyAt(f.db.Callback().Query().After("gorm:query"), func(tx *gorm.DB) bool { return tx.Statement.Table == "file" },
+				func() { aResult, aErr = f.svc.Upsert(context.Background(), a) })
+			bResult, bErr := f.upsert(b)
+			if !wait() {
+				t.Fatal("B read no file row; A never ran")
+			}
+			if aErr != nil || bErr != nil {
+				t.Fatalf("A = %+v, %v; B = %+v, %v", aResult, aErr, bResult, bErr)
+			}
+			f.assertOneAttemptCommitted("kb-1", "doc-1", map[string]service.DocumentUpsertResult{syncBlob1: aResult, syncBlob2: bResult})
+			if _, ok := f.object("kb-1", k0); ok {
+				t.Fatal("the object both attempts replaced survived")
+			}
+		})
+		t.Run(fmt.Sprintf("auto_parse=%v/B in A's insert", autoParse), func(t *testing.T) {
+			f := newSyncFixture(t)
+			insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+			a := f.input("kb-1", "doc-1", syncBlob1, "", autoParse)
+			b := f.input("kb-1", "doc-1", syncBlob2, "", autoParse)
+			var bResult service.DocumentUpsertResult
+			var bErr error
+			wait := f.concurrentlyAt(f.db.Callback().Update().Before("gorm:begin_transaction"), func(tx *gorm.DB) bool {
+				m, ok := tx.Statement.Dest.(map[string]any)
+				_, location := m["location"]
+				return ok && location && tx.Statement.Table == "document"
+			}, func() { bResult, bErr = f.svc.Upsert(context.Background(), b) })
+			aResult, aErr := f.upsert(a)
+			if !wait() {
+				t.Fatal("A wrote no location; B never ran")
+			}
+			// With auto_parse, A's parse start can lose the parse lock to B's,
+			// whose task A's enqueue then finds: A fails without committing.
+			if (aErr != nil && (!autoParse || !strings.Contains(aErr.Error(), "already exists"))) || bErr != nil {
+				t.Fatalf("A = %+v, %v; B = %+v, %v", aResult, aErr, bResult, bErr)
+			}
+			if aErr != nil {
+				aResult.Action = service.DocumentActionSkipped
+			}
+			f.assertOneAttemptCommitted("kb-1", "doc-1", map[string]service.DocumentUpsertResult{syncBlob1: aResult, syncBlob2: bResult})
+			var links int64
+			if err := f.db.Model(&entity.File2Document{}).Where("document_id = ?", "doc-1").Count(&links).Error; err != nil || links != 1 {
+				t.Fatalf("%d file links, %v; want one", links, err)
+			}
+		})
+	}
+}
+
+// newInterleavedSync is the fixture of the interleaving pins: doc-1 of a
+// plain dataset synced at blob 0 under the staged key it returns.
+func newInterleavedSync(t *testing.T) (*syncFixture, string) {
+	f := newSyncFixture(t)
+	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+	k0 := stagedKey("doc-1", "t0")
+	f.syncedDocument("doc-1", "kb-1", k0, syncBlob0, contentHashHex([]byte(syncBlob0)))
+	return f, k0
+}
+
+// concurrentlyAt registers a callback at point that, at the first statement
+// match accepts, starts run on its own goroutine and gives it up to a second
+// to finish before the statement's attempt goes on: a parse lock held around
+// the statement holds run back until it is released. The returned wait
+// reports whether run started, and waits for its end. One connection keeps
+// the in-memory database shared between the goroutines.
+func (f *syncFixture) concurrentlyAt(point interface {
+	Register(string, func(*gorm.DB)) error
+}, match func(*gorm.DB) bool, run func()) (wait func() bool) {
+	f.t.Helper()
+	sqlDB, err := f.db.DB()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	done := make(chan struct{})
+	started := false
+	if err := point.Register("sync_hook:concurrently", func(tx *gorm.DB) {
+		if started || !match(tx) {
+			return
+		}
+		started = true
+		go func() {
+			defer close(done)
+			run()
+		}()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+		}
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	return func() bool {
+		if !started {
+			return false
+		}
+		<-done
+		return true
+	}
+}
+
+// assertOneAttemptCommitted asserts that the row pairs one attempt's object
+// with that attempt's hash, that its file row names the same object and that
+// no other staged object is left (assertCommitted), where results maps each
+// attempt's blob to its result: the committed attempt reports a change, the
+// other a change or, when its commit missed, Skipped.
+func (f *syncFixture) assertOneAttemptCommitted(kbID, docID string, results map[string]service.DocumentUpsertResult) {
+	f.t.Helper()
+	hash := stringValue(f.row(docID).ContentHash)
+	committed := false
+	for blob, result := range results {
+		changed := result.Action == service.DocumentActionUpdated || result.Action == service.DocumentActionAdded
+		if contentHashHex([]byte(blob)) == hash {
+			if !changed {
+				f.t.Fatalf("the committed attempt reported %+v", result)
+			}
+			f.assertCommitted(kbID, docID, blob, hash)
+			committed = true
+		} else if !changed && result.Action != service.DocumentActionSkipped {
+			f.t.Fatalf("the other attempt reported %+v", result)
+		}
+	}
+	if !committed {
+		f.t.Fatalf("hash %q is no attempt's", hash)
+	}
+}
+
+// TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow pins L32's skip path: a
+// sync of unchanged content that read the row before another attempt
+// published over it writes the file row from the row re-read under the parse
+// lock, so the file row never names the object that attempt retired.
+func TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow(t *testing.T) {
+	for _, autoParse := range []bool{true, false} {
+		t.Run(fmt.Sprintf("auto_parse=%v/change after the skip's read", autoParse), func(t *testing.T) {
+			f, _ := newInterleavedSync(t)
+			skip := f.input("kb-1", "doc-1", syncBlob0, "", autoParse)
+			change := f.input("kb-1", "doc-1", syncBlob1, "", autoParse)
+			var inner service.DocumentUpsertResult
+			var innerErr error
+			// The change runs entirely right after the skip read the row.
+			hook := func(tx *gorm.DB) {
+				if tx.Statement.Table == "document" && change.DocumentID != "" {
+					in := change
+					change.DocumentID = ""
+					inner, innerErr = f.upsert(in)
+				}
+			}
+			if err := f.db.Callback().Query().After("gorm:query").Register("sync_hook:query", hook); err != nil {
+				t.Fatal(err)
+			}
+			result, err := f.upsert(skip)
+			if err != nil || innerErr != nil || result.Action != service.DocumentActionSkipped || inner.Action != service.DocumentActionUpdated {
+				t.Fatalf("skip = %+v, %v; change = %+v, %v", result, err, inner, innerErr)
+			}
+			f.assertCommitted("kb-1", "doc-1", syncBlob1, contentHashHex([]byte(syncBlob1)))
+		})
+		// The change starts when the skip reads the file link, between its
+		// re-read and its file row write, and is held by the parse lock.
+		t.Run(fmt.Sprintf("auto_parse=%v/change in the skip's file row write", autoParse), func(t *testing.T) {
+			f, _ := newInterleavedSync(t)
+			skip := f.input("kb-1", "doc-1", syncBlob0, "", autoParse)
+			change := f.input("kb-1", "doc-1", syncBlob1, "", autoParse)
+			var changeResult service.DocumentUpsertResult
+			var changeErr error
+			wait := f.concurrentlyAt(f.db.Callback().Query().After("gorm:query"), func(tx *gorm.DB) bool { return tx.Statement.Table == "file2document" },
+				func() { changeResult, changeErr = f.svc.Upsert(context.Background(), change) })
+			result, err := f.upsert(skip)
+			if !wait() {
+				t.Fatal("the skip read no file link; the change never ran")
+			}
+			if err != nil || changeErr != nil || result.Action != service.DocumentActionSkipped || changeResult.Action != service.DocumentActionUpdated {
+				t.Fatalf("skip = %+v, %v; change = %+v, %v", result, err, changeResult, changeErr)
+			}
+			f.assertCommitted("kb-1", "doc-1", syncBlob1, contentHashHex([]byte(syncBlob1)))
 		})
 	}
 }

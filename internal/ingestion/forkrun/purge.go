@@ -347,7 +347,8 @@ func (g *Guard) covers(docIDs []string) bool {
 // GuardDocumentsByID holds the run leases of those docIDs that belong to
 // fork-profile datasets, resolving each document's dataset and tenant. It
 // guards upstream operations that remove a document's source before the
-// document itself (file delete).
+// document itself (file delete). Within each batch of ids the leases are taken
+// in document id order, on every database.
 func GuardDocumentsByID(ctx context.Context, docIDs []string) (*Guard, error) {
 	if dao.DB == nil || len(docIDs) == 0 {
 		return &Guard{}, nil
@@ -359,7 +360,8 @@ func GuardDocumentsByID(ctx context.Context, docIDs []string) (*Guard, error) {
 			FROM document d
 			JOIN knowledgebase kb ON kb.id = d.kb_id
 			JOIN fork_dataset_profile p ON p.kb_id = d.kb_id
-			WHERE d.id IN ?`, docIDs[start:min(start+1000, len(docIDs))]).Scan(&batch).Error
+			WHERE d.id IN ?
+			ORDER BY d.id`, docIDs[start:min(start+1000, len(docIDs))]).Scan(&batch).Error
 		if err != nil {
 			return nil, fmt.Errorf("fork documents: %w", err)
 		}

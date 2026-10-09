@@ -909,3 +909,157 @@ default hook (`runSyncer` comment). The `published` guard is redundant with the 
 - The OSS aliasing case (v2.2 #1) is pinned through row lookups only; no OSS backend was exercised.
 - `SetDocumentMetadata` failures (engine) were not injected; they sit in the file-row row of the table.
 - No code review of this diff yet (§7 step 5).
+
+## Fix round (review_pbp_impl.md) and records
+
+Scope: `review_pbp_impl.md` finding 1 (Medium) and §7 step 6 (records: v2 §5, v2.1 A12, v2.2, the step sections'
+"for step 6" notes, the review's gaps). Base `f966790c0`, not committed. Not touched: `internal/forksettings/`,
+`internal/forkquery/labdata/`, `vision_sidecar/` code (only `CANONICAL.md`, which had no uncommitted change when
+checked right before the edit). No container was started, restarted or written to; Go runs through the pinned offline
+builder (`builder-test.sh`), logs `pbp-fix-*.log` in the session scratchpad.
+
+### Files
+
+| File | Change |
+|---|---|
+| `internal/service/document/sync_document.go` | `commitSyncDocument(ctx, docID, key, hash, action)`: `UPDATE document SET content_hash = ? WHERE id = ? AND location = ?` (the attempt's staged key); 0 rows → `common.Warn`, result `skipped`, no error. Both callers (insert and update path) pass `staged.key`. `updateSyncDocument`: the outer read of `prev` is gone; `publish` re-reads the row's location and its file row's location right before its write (`replaced`), and the retirement takes `replaced`; without `auto_parse` the publish runs under `lockDocumentParse` (with `auto_parse` it already runs under it inside `StartParseDocuments`). `insertSyncDocument`: insert, location write, file link and metadata run as one publish under `lockDocumentParse` (released before `StartParseDocuments`). `ensureSyncDocumentPostWrite(ctx, input, docID)`: under `lockDocumentParse` it re-reads the row and writes the file row and metadata from it (it used the row read before the skip decision). |
+| `internal/service/document/sync_document_test.go` | `syncStore.beforePut`/`beforeRemove` one-shot hooks; `TestSyncUpsertInterleavedAttemptsCommitOnePair` (4 orders × `auto_parse`), `TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow` (2 orders × `auto_parse`); helpers `newInterleavedSync`, `concurrentlyAt`, `assertOneAttemptCommitted`. |
+| `internal/ingestion/forkrun/purge.go` | `GuardDocumentsByID`: `ORDER BY d.id` per batch (the review's SQLite-order caveat; leases in document id order on every database). |
+| `internal/service/document/document_reparse_test.go` | `TestForkReparseHoldsOneGuardAcrossAdmissionAndClears`: documents inserted and requested as doc-2, doc-1; the leases are expected in id order. |
+| `docs/develop/go_lab_rebase_prompt.md`, `vision_sidecar/CANONICAL.md`, `docs/develop/go_migration_execution.md`, `labdata_implementation_report.md` §7.1 | Records (below). |
+
+### Design
+
+1. **Fence.** The commit matches only while the row names the attempt's own staged key, which is unique per attempt
+   (`GenerateToken()`), so the row's (location, hash) pair is always one attempt's. A missed fence means another
+   attempt published over this one after its publish; that attempt read this one's key as replaced and retired it.
+   The result is `skipped` (no syncer code reads the action today; `Upsert` has one caller,
+   `SyncRunner.processDocument`); the sync is not failed. MySQL's `RowsAffected` counts
+   changed rows: the commit always moves NULL to a hash and `BeforeUpdate` sets the timestamps, so a matched row
+   always counts.
+2. **What a publish replaces is read under the parse lock.** The review's interleaving (B inside A's publish→commit
+   window) is closed by the fence alone; the stale-read interleavings are not: B reads the row, A publishes K_A (and
+   may finish), B publishes K_B over K_A, and B's first read never named K_A. The re-read inside the publish, under the
+   lock that serializes every location write of the document in the process, names exactly what the write replaces.
+   The row's location is re-read too, not only the file row's: after a file-row failure the two differ (pinned).
+3. **Insert path under the lock.** Without it, an update attempt can publish between the insert and its location
+   write and both attempts link a file row (two `file2document` rows; pinned).
+4. **Skip path.** A skip that read the row before another attempt published wrote the file row from that old read:
+   the file row then named an object the other attempt had retired. It is the same interleaving class and new to this
+   slice (per-attempt keys plus retirement; upstream wrote one fixed key), so it is fixed here.
+5. **No self-retirement on a missed fence.** In-process, the attempt that published second always retires the
+   replaced key from its re-read, so a fenced-out attempt retiring its own key would be an equivalent (unpinnable)
+   mutation. Kept keys (RUNNING task without `auto_parse`, removal error) stay logged orphans, as before.
+6. **One syncer process.** The parse lock is in-process (the `auto_parse` clear already relies on it). Across
+   processes the fence still keeps the pair, but retirement completeness and the file row's agreement do not hold;
+   recorded in L32.
+7. **Found while tracing, recorded not fixed (L32 open deviation).** Between attempt A's parse start (lock released)
+   and A's fenced commit, B's clear can supersede A's queued task and purge, then fail before B's publish write. A's
+   commit still matches K_A and stores H_A over the purged output. The skip path re-enqueues only when no task row
+   exists, so if B failed between the supersede and the task delete (`purgeTaskState`) the document stays unparsed
+   until its source changes or a user re-parses. Closing it needs the commit inside the parse start's lock (a new
+   `StartParseOptions` hook) or a task-identity fence; both are outside finding 1's fix as proposed.
+8. **Concurrency harness.** The fixture DB is `:memory:` per connection, so the two-goroutine orders set
+   `SetMaxOpenConns(1)` and start the other attempt from a GORM callback outside any transaction; the started attempt
+   gets up to one second before the first goes on. On correct code the parse lock holds it (so those subtests take
+   ~1 s); on a mutant it finishes inside the window. The assertions do not depend on which attempt wins. Timing
+   assumption: an unheld attempt finishes within the second (it takes about 20 ms); on a builder slow enough to
+   break that, a mutant could survive, but correct code still passes (both attempts then truly overlap, and the
+   update-path attempts clear each other's task instead of meeting `already exists`).
+9. **Auto_parse insert order.** When A's own parse start loses the lock to B's, A's enqueue finds B's task and fails
+   (`already exists`); A commits nothing and the row is B's. The pin accepts exactly that error for A.
+
+### Tests (exact output lines)
+
+New and changed pins, verbose (`pbp-fix-pins-v.log`, `builder-test.sh ./internal/service/document/ -count=1 -run
+'TestSyncUpsertInterleavedAttemptsCommitOnePair|TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow|TestForkReparseHoldsOneGuardAcrossAdmissionAndClears' -v`):
+
+```
+--- PASS: TestForkReparseHoldsOneGuardAcrossAdmissionAndClears (0.02s)
+--- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair (3.16s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=true/A_failed_after_its_publish,_in_B's_read-publish_window (0.02s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=true/B_in_A's_publish-commit_window (0.02s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=true/A_in_B's_publish (0.02s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=true/B_in_A's_insert (1.02s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=false/A_failed_after_its_publish,_in_B's_read-publish_window (0.02s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=false/B_in_A's_publish-commit_window (0.02s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=false/A_in_B's_publish (1.02s)
+    --- PASS: TestSyncUpsertInterleavedAttemptsCommitOnePair/auto_parse=false/B_in_A's_insert (1.02s)
+--- PASS: TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow (2.07s)
+    --- PASS: TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow/auto_parse=true/change_after_the_skip's_read (0.02s)
+    --- PASS: TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow/auto_parse=true/change_in_the_skip's_file_row_write (1.02s)
+    --- PASS: TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow/auto_parse=false/change_after_the_skip's_read (0.02s)
+    --- PASS: TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow/auto_parse=false/change_in_the_skip's_file_row_write (1.02s)
+ok  	ragflow/internal/service/document	5.293s
+```
+
+The `TestSync` set ran twice in a row before the mutations (`pbp-fix-doc-iter4-1.log`, `-2.log`): exit 0 both times,
+`ok ragflow/internal/service/document 4.818s` / `4.823s`. Every existing sync pin (end-state tables, retirement,
+refusal) passes with its body untouched.
+
+Final line (`pbp-fix-final.log`): `builder-test.sh ./internal/service/document/ ./internal/service/...
+./internal/syncer/... ./internal/ingestion/... -count=1`: exit 0, 35 `ok`, 0 `FAIL`. Relevant:
+
+```
+ok  	ragflow/internal/service/document	11.428s
+ok  	ragflow/internal/service/chunk	20.411s
+ok  	ragflow/internal/service/file	11.989s
+ok  	ragflow/internal/service	5.569s
+ok  	ragflow/internal/syncer	14.678s
+ok  	ragflow/internal/syncer/connector	6.155s
+ok  	ragflow/internal/ingestion/forkrun	1.404s
+ok  	ragflow/internal/ingestion/service	4.581s
+```
+
+`gofmt -l internal/service/document internal/ingestion/forkrun`: empty.
+
+### Mutation table
+
+`pbp_mutrun.sh` / `pbp_mutate.py` (scratchpad): each mutation applied to the live file with a backup and a restore
+trap (`cmp` after the last run: restored), `-run 'TestSync'` on `./internal/service/document/`; summary
+`pbp-fix-mut-summary.txt`, logs `pbp-fix-mut-<id>.log`. Every mutation of `sync_document.go` fails a pin.
+
+| Id | Mutation | Failing subtests, line |
+|---|---|---|
+| M0 | `sync_document.go` at `f966790c0` (before the fix) | all 8 interleaving subtests and all 4 skip subtests; e.g. `B in A's publish-commit window`: `A = {… Action:updated} (want skipped)`; `A failed after its publish…`: `staged objects [<2 keys>]; want only the one the row names`; `B in A's insert`: `hash "" is no attempt's` |
+| M1 | fence dropped (`WHERE id = ? AND ? <> ''`) | `B in A's publish-commit window` (both modes): `A = {DocID:doc-1 Action:updated}, <nil> (want skipped)` |
+| M2 | a missed fence still reports the attempt's action | same two subtests, same line |
+| M3 | the publish takes the row's location from the first read (`current := existing`) | `A failed after its publish, in B's read-publish window` (both modes): `staged objects [<2 keys>]` |
+| M4 | the replaced read hoisted out of the publish (before the parse lock) | `A in B's publish` and `B in A's insert` (both modes): `staged objects [<2 keys>]` |
+| M5 | no parse lock around the publish without `auto_parse` | `auto_parse=false` `A in B's publish`, `B in A's insert`: `row names "…", file row "…"; want one staged object named by both`; skip `auto_parse=false/change in the skip's file row write` |
+| M6 | no parse lock around the insert's publish | `B in A's insert` (both modes): `hash "" is no attempt's`, `row names …, file row …` |
+| M7 | no parse lock around the skip path's re-read and file row write | skip `change in the skip's file row write` (both modes): `row names "…", file row ".../t0/doc-1.pdf"` |
+| O1 | `GuardDocumentsByID` without `ORDER BY d.id` | **survives** `TestForkReparseHoldsOneGuardAcrossAdmissionAndClears` with doc-2 inserted and requested first: SQLite already returns the rows in id order (`pbp-fix-mut-O1.log`). The `ORDER BY` makes the order a contract on MySQL; the unit tier cannot observe it. |
+
+### Records written
+
+- `docs/develop/go_lab_rebase_prompt.md`: **L32** new at `:1275` (L30 was last; L31 stays reserved for Gate F,
+  `gate_q1_plan_v2_2.md:8`): v2 §5.1 bullets with A1.3's batch bullet and A12's `Upsert` bullet; configuration and
+  `PoolAdmitter.Timeout`; the fix round (`:1315`); open deviations (`:1330`) with A6.2, A7.1's orphans plus the
+  `convertFiles` race (v2.2 #1), A12 (d), v2.2 #3, A10.2, the ~27 s start-up window (`:1347`) and the
+  publish-to-commit hole (`:1356`); anchors (`:1368`); pins (`:1378`) with what is not pinned. **L19** `:500` (the
+  re-parse verdict and `refuseCustomPipeline`; anchors drop `fork_document.go`'s pipeline check; pin
+  `TestRunnerRefusesACustomPipelineFirst`). **L20** `:538` (purge after the plan admitted, visibility window, digest
+  input). **L23** `:640` (purge after admission; pin renamed to `TestRunnerPurgesAPriorRunOnlyAfterAdmission`), `:648`
+  (rerun paths after admission). **L24** `:668` (run side, A1.3, v2.2 #4 nack), `:695`/`:701` (admission under the
+  held lease; PATCH), `:713` (`Ingest`/`Parse` `WithGuard`, id order), `:743` (v2.2 #2 `MaxDeliver` widening), anchors
+  (`handleAndExecute`) and pins `:776`. **L30** `:1188` (`build.sh` list names `cmd/fork_admission.go`).
+- `vision_sidecar/CANONICAL.md`: `:185` (the admit worker serves plan mode's predicates and shared checks; step 1's
+  deferred line), `:245` (A10 digest deviation).
+- `docs/develop/go_migration_execution.md`: checkpoint `:133` (top of the 2026-10-09 group: commits, review, fix
+  round, open items), deferred list `:269` (connector sync into a fork-profile dataset).
+- `labdata_implementation_report.md` §7.1 `:298`: the G8 consequence (v2 §5.2), conditional on the lab API running
+  the slice.
+- `review_pbp_impl.md` finding 1: Status FIXED.
+
+### Not verified here
+
+- No MySQL: the fence's `RowsAffected` and the `ORDER BY` were exercised on SQLite only.
+- No second syncer process: the in-process lock's limit is recorded, not tested.
+- No re-review of this fix round by `codex-code-reviewer`.
+- The lab acceptance with a `fork_sidecar.admit` block stays open (no config change, no restart). The running lab
+  API started 2026-10-08 02:21 UTC, before the slice; the bind-mounted binary on disk (2026-10-09 21:22 UTC) has
+  steps 3b-4 without this fix round.
+- Process note: the first `syncStore` hook insertion went through a Python string replacement, not Edit; every
+  later source and record edit went through Edit. Mutations were applied to the live file by script with a restore
+  trap (not the read-only scratch-copy mount of the earlier steps); the file was verified byte-equal afterwards.

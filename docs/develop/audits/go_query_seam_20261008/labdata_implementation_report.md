@@ -295,6 +295,11 @@ Not covered by a unit test:
      stop the run, delete its task, events and run log, roll back, remove the objects the re-parse wrote, and
      re-import. Do not re-parse copied TCM documents. The plan-before-purge defect stands: a pre-purge refusal
      would be a lab code change outside this package.
+   - Update 2026-10-09 (plan-before-purge, rebase invariant L32, commits `5575cda07`/`f966790c0`): a re-parse with
+     delete of a fork-profile document is now admitted before any purge, and a `visual_graph` refusal changes
+     nothing (`TestForkReparseRefusalLeavesTheDocumentUntouched`); without a `fork_sidecar.admit` block every such
+     re-parse is refused by name. This holds once the lab API runs a binary built from those commits; the step-2
+     backup is then no longer the only recovery. It stays the recovery for a re-parse made by an older binary.
 2. **Cosine re-normalization risk for the digest.** Every dense vector and multivector is Cosine. Qdrant
    normalizes on upsert unless the squared length is within its tolerance of 1. If any stored production vector
    falls outside that tolerance, the lab stores slightly different float32 values. The full read-back digest

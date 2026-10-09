@@ -18,7 +18,7 @@ as possible. Diverge from upstream only by an operator decision recorded here.
 ## L1 — The vendored fork source stays byte-identical
 
 `vision_sidecar/vendor/` must match `vision_sidecar/manifest.json`, which records
-fork commit `2d3c63ea4` (invariant 170; first vendored at `3ce39fb67`). Never edit a vendored algorithm to make an integration
+fork commit `d0cfeec38` (invariant 171; first vendored at `3ce39fb67`, then `2d3c63ea4`). Never edit a vendored algorithm to make an integration
 pass. Adapt it in `canonical_bootstrap.py` or `canonical.py` instead. Never
 re-copy from `/home/jo/rf/ragflow_p1`. Never import or mount that tree at
 runtime.
@@ -31,6 +31,14 @@ runtime.
   vendor tool's verified update action, and the manifest records `2d3c63ea4`. Scope: that commit
   only; any later fork commit needs a new operator decision. Record:
   `audits/go_toc_20261007/revendor_inv170_map.md`, `gate_t_plan_v3.md` A1.
+- Operator exception (2026-10-08, Gate SV): P1 commit `d0cfeec38` (invariant 171, every
+  refactored-executor writer attaches the text sparse vector), the direct child of `2d3c63ea4`,
+  is re-vendored the same way (later P1 commits, e.g. inv-172 `26c8d8013`, are not): its 11 vendorable files (9 code, 2
+  tests) from committed blobs by the verified update action; the manifest records `d0cfeec38`. Its 3
+  fork docs and `scripts/verify_vision_rebase.sh` are not allowlisted. Runtime no-op until the text
+  sparse config is set (SV-c): `attach_sparse_vectors` returns at `model is None`. The two
+  vendored tests run in the lab runtime through `vision_sidecar/test_vendored_inv171.py`. Record:
+  `audits/go_sparse_revendor_20261008/sv_b_report.md`, `gate_sv_plan_v2.md` SV-b.
 - Pins: `vision_sidecar/test_vendor.py`
   (`test_real_manifest_bytes_and_origins`, `test_byte_drift_and_missing_and_unexpected`,
   `test_cached_foreign_module_fails`).
@@ -489,7 +497,10 @@ The sidecar's plan mode refuses every stage the Go lifecycle does not run yet, u
 predicates: RAPTOR, structure compile, artifact enrichment, visual graph, LLM extras, parent chunks,
 and any (parser, layout) pair other than the observed `naive`/`general` with DeepDOC/Docling on a
 PDF (vision runs under L25, TOC under L28). A refusal fails the task, and the message names the
-stages.
+stages. At a re-parse with delete the same verdict, plus the Go custom-pipeline, model and source
+checks, is taken before anything is purged and answered to the request (L32). The custom-pipeline
+refusal lives in `forkrun` (`refuseCustomPipeline`), called by `Runner.Run` (first, before the
+profile read) and by the request's admission.
 
 RAPTOR and structure compile are refused for now by operator decision (2026-10-08;
 `audits/go_raptor_20261008/gate_r_decision.md`, `audits/go_structure_compile_20261008/gate_s_decision.md`):
@@ -512,9 +523,10 @@ guard denied the lookup, and every DeepDOC document with figures failed with
 The pipeline-log row is closed by upstream's terminal write without a DSL (`{}`). There is no
 canvas. Progress counts two steps per range (canonical, index).
 
-- Anchors: the selector in `ingestion_service.go` `defaultRunDocumentTask`; `fork_document.go`.
+- Anchors: the selector in `ingestion_service.go` `defaultRunDocumentTask`; `fork_document.go`
+  (`runForkDocument`, no pipeline check of its own); `forkrun/admit.go` `refuseCustomPipeline`.
 - Pins: `TestDefaultRunDocumentTaskRoutesForkProfileDatasets` (removing the selector or the canvas
-  refusal is caught), `TestForkRunOutlineReachesDocumentMetadata`,
+  refusal is caught), `TestRunnerRefusesACustomPipelineFirst`, `TestForkRunOutlineReachesDocumentMetadata`,
   `TestRunnerFailsClosedOnRefusedStage` (ignoring a refusal is caught), and the sidecar's
   `test_canonical_plan.py` predicate tests (including `figure_description`; dropping the rule is
   caught) and `test_canonical.py::TenantLookupTests` (dropping the tenant answer is caught).
@@ -523,9 +535,13 @@ canvas. Progress counts two steps per range (canonical, index).
 
 The sidecar's plan mode (`fork-plan.v1`, `vision_sidecar/canonical_plan.py`) runs the vendored
 `queue_tasks` unchanged, with recording adapters, and returns its ranges and digests. Go never
-computes ranges. A fork run purges any prior fork output of the document before planning (L23), so
-`reuse_prev_task_chunks` is unreachable. Its adapter is denied, and digests are informational
-(their input key order and number spelling are Go's).
+computes ranges. A fork run purges any prior fork output after its plan admitted the document and
+its models resolved, and before writing its ledger (L23, L32). `reuse_prev_task_chunks` is
+unreachable because the recorder's `get_tasks` returns `None`. On a retry or redelivery the prior
+run's points stay searchable while the counts read 0 (L16), until the plan and model checks end (at
+most `PlanBudget`). Its adapter is denied, and digests are informational (their input key order and
+number spelling are Go's; for a connector-synced document the `content_hash` input depends on the
+sync's commit, L32).
 
 - Anchors: `internal/visioncanonical/plan.go` (strict result), `vision_sidecar/canonical_plan.py`.
 - Pins:
@@ -621,15 +637,18 @@ configured `fork_sidecar` interpreter, directory and environment, through
 4. the ledger and inventory rows, last, and only when every earlier step succeeded.
 
 Each step is idempotent. Vision points are not purged yet, because vision is refused. Every fork run
-starts with this purge when a prior run left ledger rows.
+whose plan admitted the document purges a prior run's ledger rows before writing its own (the
+visibility window is in L20).
 
 - Pins: `TestPurgeDocumentFollowsTheFork`, `TestPurgeDocumentKeepsLedgerWhenAStepFails` (deleting the
-  ledger first is caught), `TestRunnerPurgesAPriorRunFirst`.
+  ledger first is caught), `TestRunnerPurgesAPriorRunOnlyAfterAdmission`.
 
 Every upstream delete and rerun path purges a fork-profile document through a `forkrun.Guard`
 (L24) before it removes the document's own rows, and propagates a purge failure:
-- `clearDocumentParseResults` (rerun with delete);
-- `UpdateDatasetDocument`, before `resetDocumentForReparse` (parser change);
+- `StartParseDocuments`' clear (`clearParseResults`, rerun with delete), after the re-parse is
+  admitted (L32); `clearDocumentParseResults` (delete-only ingest), which never admits;
+- `UpdateDatasetDocument`, before `resetDocumentForReparse` (parser change), after the would-be
+  document is admitted, before any field is persisted (L32);
 - `deleteDocumentFull` and `RemoveDocumentKeepFile`, before the ingestion task is removed;
 - dataset delete, for all documents before any object is removed;
 - connector rebuild.
@@ -646,19 +665,23 @@ The Kvrocks lease `forkrun_<doc>` (`forkrun.HoldRunLease`, TTL 5 min, renewed ev
 held by a fork-profile document's run and by every purge of its output. It is the rerun barrier:
 no purge removes what a live run still writes, and no run starts while a purge is under way.
 
-Run side. A fork-profile delivery takes the lease in `handleAndExecute`'s RUNNING case, after
-`claimTask` and before `PrepareValidatedRun`, so a duplicate delivery never resets the document
-under a running owner. Each delivery uses a unique owner token.
-- `ErrLeaseUnavailable` (another run or a purge holds it): the delivery releases its claim and
-  renews its broker lease, like upstream's duplicate path.
-- Any other lease error (profile read, no Kvrocks, acquire error): the claim is released and the
-  message nacked, as upstream does for a failed `TransitionTaskToRunning`. This also applies to a
-  profile read error for a dataset without a profile.
+Run side. A fork-profile delivery reads its task and takes the lease before
+`TransitionTaskToRunning`, for every status, so no task of a fork-profile document moves to RUNNING
+(or is finalized from STOPPING) while a run, a purge or a re-parse request holds the document (L32).
+The claim (`claimTask`) and `PrepareValidatedRun` follow under the lease, so a duplicate delivery
+never resets the document under a running owner. Each delivery uses a unique owner token.
+- `ErrLeaseUnavailable` (another run, a purge or a request guard holds it): the delivery renews its
+  broker lease; it has written no status and taken no claim.
+- Any other lease error (task read, profile read, no Kvrocks, acquire error): the message is nacked
+  with nothing written. The profile read runs before the transition for every status, also for a
+  dataset without a profile: a read error now nacks a non-fork terminal or STOPPING delivery that
+  upstream acks or finalizes (plan v2.2 #4).
 - The run uses the lease's context. A lost lease cancels it with a lease-lost cause; `runTask`
   then leaves the task for redelivery (no terminal status, never recorded as a user stop).
 - After a lost lease, `ProcessSidecar.Index` stops the gateway but does not compensate: another
   owner may already write the same point ids. The ledger, written before the first range, makes
-  the next owner's pre-run purge (or the sweep) remove the attempt's points.
+  the next owner's purge, after its plan admitted the document (or the sweep), remove the
+  attempt's points.
 - Other datasets run unleased, as before.
 
 Purge side. Every upstream path that removes or resets a fork-profile document takes a
@@ -667,11 +690,16 @@ anything. The guard takes the run lease of every affected document, or none: one
 live run fails it with `ErrLeaseUnavailable`, and the leases already taken are released. It
 purges the documents under those leases, and the caller holds it (`defer Release`) until its own
 rows are gone, so no delivery starts between the purge and the row deletion.
-- `deleteDocumentFull`, `RemoveDocumentKeepFile` and `clearDocumentParseResults` take the guard
-  before they touch the ingestion task. `clearDocumentParseResults` refuses RUNNING and STOPPING
-  first, as upstream does.
+- `deleteDocumentFull`, `RemoveDocumentKeepFile` and the parse clear (`clearParseResults`, behind
+  `clearDocumentParseResults` and `StartParseDocuments`) take the guard before they touch the
+  ingestion task. The clear refuses RUNNING and STOPPING first, as upstream does. At a re-parse,
+  the admission runs under a held lease before `Purge` (L32): the batch guard of
+  `Ingest`/`ChunkService.Parse`, taken before the admission and passed down with `WithGuard`, or
+  the clear's own guard for a caller without a token (the connector sync). A refusal releases the
+  lease with nothing changed.
 - A dataset-document update that may re-parse (`parse_type`, or `chunk_method`) takes the guard
-  before it persists any field, and purges just before `resetDocumentForReparse`.
+  before it persists any field, admits the would-be document under it (L32), and only then writes,
+  purges and resets; a refusal releases the lease with nothing written.
 - Dataset delete takes the guard for all its documents before it removes any source object or
   the bucket. Connector rebuild takes it before deleting chunks and holds it through
   `RebuildConnector`'s row deletion.
@@ -681,7 +709,9 @@ rows are gone, so no delivery starts between the purge and the row deletion.
 - File and folder delete (`file/file_delete.go`) take the guard for every document made from the
   files (`GuardDocumentsByID`) before any source object goes. They pass it down with
   `forkrun.WithGuard`, so the nested `RemoveDocumentKeepFile` reuses the enclosing leases instead
-  of being refused by them. Only the enclosing guard releases.
+  of being refused by them. Only the enclosing guard releases. `Ingest` (with delete) and
+  `ChunkService.Parse` use the same pair for their re-parse batch (L32). `GuardDocumentsByID` takes
+  the leases in document id order within each batch of ids (`ORDER BY d.id`).
 - Delete-only ingestion clears the parse results before it resets progress, so a refused clear
   leaves the document as it was.
 - Guards purge with `forkrun.Purgers` (the configured engine and storage; tests replace it, like
@@ -703,13 +733,19 @@ rows are gone, so no delivery starts between the purge and the row deletion.
 
 Open deviations, recorded rather than fixed:
 - RUNNING-orphan reaping (plan N2/C3) is not implemented. A crashed run's message is redelivered
-  (the lease expires after its TTL) and the redelivered run's pre-run purge cleans up. If NATS
+  (the lease expires after its TTL) and the redelivered run's purge, after its plan admitted the
+  document, cleans up. If NATS
   exhausts MaxDeliver (16), the task stays RUNNING with a partial index, and the document is stuck:
   - a stop moves it to STOPPING, with no worker to finish it;
   - a rerun is refused for RUNNING and STOPPING;
   - a delete purges, then fails because RUNNING and STOPPING tasks cannot be removed.
   Recovery needs an operator (task row to FAILED, after which the sweep purges) until reaping is
-  ported.
+  ported. Since the lease precedes the transition for every status (plan v2.2 #2), the same
+  exhaustion reaches CREATED, SCHEDULED and STOPPING deliveries that meet a held lease: each
+  renew-and-return is free, but every later redelivery is counted (`MaxDeliver` 16, back-off
+  5/15/30/60 s), and a crashed owner holds the lease up to its 5-minute TTL (about 8 deliveries). A
+  task whose deliveries run out while its lease is held stays in that status: a re-parse
+  supersedes a queued one; a STOPPING one needs the operator recovery above.
 - A guard's lease loss cancels only its own purges: a caller deleting rows after renewal has
   failed for `TTL - renewEvery` does not see it. A delivery could then start once the keys expire
   (about a minute later), while the caller is still deleting. This is the same Owned()-fencing gap
@@ -724,8 +760,8 @@ Open deviations, recorded rather than fixed:
   close that.
 
 - Anchors:
-  - `ingestion_service.go` (the lease in the RUNNING case, the lease-loss check in `runTask`, the
-    sweep's start and join);
+  - `ingestion_service.go` (`handleAndExecute`: the task read and the lease before
+    `TransitionTaskToRunning`; the lease-loss check in `runTask`; the sweep's start and join);
   - `fork_document.go` (`leaseForkRun`, `sweepForkPurges`, `purgeForkDocument`);
   - `forkrun/lease.go` (`RunLocks`, `HoldRunLease`), `forkrun/purge.go` (`Guard`,
     `GuardForkDocuments`, `HoldGuard`), `forkrun/sidecar.go` (no compensation after a lost lease);
@@ -737,6 +773,12 @@ Open deviations, recorded rather than fixed:
   - `TestForkRunLeaseHeldForTheRunAndReleased` (dropping the deferred release is caught; the
     order before `PrepareValidatedRun` is not pinned);
   - `TestForkRunLeaseDispositions` (treating a lease error as contention is caught);
+  - `TestForkDeliveryLeasesBeforeTheTaskRuns` (the transition before the lease, or a lease for
+    CREATED/SCHEDULED only, is caught; its "profile read fails" case pins the nack) and
+    `TestForkBatchReparseKeepsAQueuedDeliveryWaiting` (a queued delivery during a batch admission
+    stays SCHEDULED);
+  - `TestGuardHoldsItsTargetsUnderAnEnclosingGuard` (`Holds` reading the enclosing leases is
+    caught);
   - `TestLostForkLeaseLeavesTheTaskForRedelivery` (removing the lease-loss check is caught);
   - `TestIndexSkipsCompensationAfterALostLease` and its counterpart
     `TestIndexCompensatesACancelledAttempt`;
@@ -1143,8 +1185,9 @@ gateway (`internal/forkquery/gateway.go`), which admits only the recorded reques
 delegation. Composition: `cmd/fork_retrieval.go` (`startForkRetrieval`), registered by
 `Router.SetForkRetrieval` for POST, GET, PUT, PATCH, DELETE and HEAD outside `AuthMiddleware`;
 without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`. `build.sh` compiles the
-server from an explicit file list: keep `cmd/fork_retrieval.go` on it (a `./cmd/` test run does not
-catch a missing entry; `bash build.sh --go` does).
+server from an explicit file list: keep `cmd/fork_retrieval.go` and `cmd/fork_admission.go` (L32)
+on it, and add every new `cmd/` file of the server (a `./cmd/` test run does not catch a missing
+entry; `bash build.sh --go` does).
 
 - Authentication is the fork's `login_required` with its default auth types (JWT, API token):
   `route.Authenticate`. The JWT is decoded as itsdangerous 2.2.0 `URLSafeTimedSerializer.loads`
@@ -1228,3 +1271,127 @@ catch a missing entry; `bash build.sh --go` does).
   (`TestAgentHybridSearchCarriesTheForkRefusal`), `internal/engine/qdrant`
   (`TestSearchRefusalsNameTheForkRoute`), sidecar `test_auth_goldens` (lab runtime). Mutation table:
   `audits/go_query_seam_20261008/q1d3_implementation_report.md`.
+
+## L32 — A re-parse is admitted before anything is purged; a connector sync publishes only after its parse start passed the clear (plan-before-purge, 2026-10-09)
+
+L31 is reserved for Gate F. Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
+`_v2_2.md`; report `pbp_implementation_report.md`; review `review_pbp_impl.md`.
+
+- Every upstream path that re-parses a fork-profile document with delete decides the admission first: the
+  `fork-admit.v1` worker (the fork's `admission()` and `toc_requested()`, the functions plan mode calls, on a
+  long-lived `forkquery/worker` pool in the API, `vision_sidecar/ADMIT.md`) plus the Go checks
+  `refuseCustomPipeline`, `admitModels` and the source stat (`storage.ObjectSizer`). It runs after upstream's
+  RUNNING/STOPPING refusal and before the guard purges or any task, counter or chunk changes. A refusal answers
+  `CodeDataError`, names each document and its reasons (`forkrun.RefusalError`), and changes nothing.
+- Batch routes (E1 `Ingest` with delete, E2 `ChunkService.Parse`) take one guard for all their fork documents
+  (`GuardDocumentsByID`) **before** admitting (`PrepareForkReparse`), admit every document under it within one
+  absolute deadline (`forkrun.AdmitBudget`, 60 s), and pass the guard to the loop with `WithGuard`; each clear reuses
+  its leases. Because the ingestor leases a fork document before it moves the task to RUNNING (L24), no queued task of
+  the request starts or changes status while the request holds the guard, so a batch is either refused whole or
+  started whole. Cost: documents queued early in the loop start one redelivery interval after the request returns.
+  The connector sync (E3) and any caller without a token admit per document in the clear (`clearParseResults`,
+  `Guard.Holds` on the guard's targets only), under the clear's own lease.
+- The runner refuses a custom pipeline first, and purges a prior run only after its own plan admitted the document and
+  its models resolved (and before the zero-range "Nothing to parse" end, as the fork does).
+- A document PATCH that resets the parser (E5) admits the would-be document (new parser, pipeline and name; the
+  configuration the run would use) under its guard before any field is written; a refusal changes nothing (operator
+  decision 2026-10-09).
+- Delete-only paths never admit. Non-fork datasets never reach the worker.
+- Configuration: `fork_sidecar.admit` (workers 1, queue 8, startup budget 81 s, call timeout 10 s, RSS bound
+  2,240 MiB; measurements.md M4). An absent block means no workers: `forkrun.Admitters` keeps its default and every
+  fork re-parse is refused with `ErrAdmissionNotConfigured`. The pool starts in API mode only
+  (`cmd/fork_admission.go` `startForkAdmission`, called by `startServer`; its stop restores the default hook, then
+  stops the pool). `PoolAdmitter.Timeout` (`admit.timeout`) bounds one frame's pool call, queue wait included;
+  `AdmitBudget` bounds the request. `build.sh` must list `cmd/fork_admission.go` (L30's list rule).
+- `Upsert` (connector sync, E3): the staged object is removed exactly when no row names it; the row's source fields
+  are published inside the parse start, after the clear and before the enqueue (`StartParseOptions.Publish`), and
+  without `auto_parse` directly. `content_hash` is NULL from the attempt's first row write until it is committed last:
+  the clear's pre-purge hook (`StartParseOptions.BeforePurge`) writes the NULL right before the purge, after every
+  refusal; the publish write and the insert's location write store NULL explicitly. A replaced staged object is
+  retired once the publish write succeeded (also when the attempt then fails), when its key has the staged shape and
+  no `document` or `file` row of any dataset names it (without `auto_parse`, not while the task is
+  RUNNING/STOPPING). A refused or failed sync changes nothing, or leaves a row whose source exists and whose hash is
+  NULL, so the next sync retries, also after the source reverts.
+- Concurrent attempts of one document (fix round, `review_pbp_impl.md` finding 1; the syncer runs the batches of one
+  task concurrently, so a document id emitted in two batches races):
+  - the commit is fenced on the attempt's own staged key (`UPDATE document SET content_hash = ? WHERE id = ? AND
+    location = ?`, `commitSyncDocument`), so the row never pairs one attempt's location with another's hash. Zero
+    rows means a later attempt published over this one: logged, not an error, and the result is `skipped`;
+  - every write of a synced document's location runs under the document's parse lock (`lockDocumentParse`): the
+    update path's publish (inside `StartParseDocuments`, or wrapped without `auto_parse`) and the insert path's row,
+    location write and file link. The publish re-reads, under that lock and right before its write, the locations the
+    row and its file row name: those are what it replaces and retires, so an object another attempt published
+    between this attempt's first read and its publish is retired too;
+  - the skip path (unchanged hash) writes the file row from the row re-read under the parse lock, never from its
+    first read, so the file row cannot name an object a concurrent attempt replaced and retired;
+  - the parse lock is in-process: one syncer process is assumed (the auto_parse clear relies on the same lock). A
+    second syncer process keeps the fenced commit's pair, but not the retirement's completeness or the file row's
+    agreement.
+- Open deviations (recorded, not fixed):
+  - the verdict-to-run window: profile, `fork_document_config`, parser and `pipeline_id` (PATCH), the document name
+    (rename, no guard), tenant model settings and model rows can change between request and run; Gate F fences are
+    not landed and cover vision keys only;
+  - run-only refusals after an admitted request: chat key file, LLM cache, vision range cap, lost lease, sidecar
+    failures, a source changed after the stat, `queue_tasks` failures on malformed `task_page_size`/`pages`;
+  - model checks at the request are stricter than the run's (zero ranges) and than the fork's order (it deletes, then
+    fails on the model); a transient model-lookup error is answered as a refusal (fail-closed);
+  - whole-batch refusal, where both fork routes delete the documents before the failing one (`/documents/ingest`
+    stops with `DATA_ERROR`, `/documents/parse` continues and reports); the fork has no stage refusals, so the lab's
+    refusals sit in the fork's precondition slot (`document_api.py:1594-1599`, `:1739-1746`);
+  - syncer mode refuses a changed-source re-parse in fork-profile datasets by design (no syncer service with the
+    sidecar mounts). A document inserted into a fork-profile dataset whose first enqueue failed has no committed hash,
+    so every later sync takes the update path with delete, is refused, and uploads and removes one staged object: in
+    syncer mode it is never parsed until such a service exists or a user re-parses it from the API;
+  - E4 visibility window: on a retry or redelivery, counts read 0 while the prior run's points stay searchable until
+    the plan and model checks end (L20);
+  - start-up window: `Pool.Start` does not block, and the admit worker needs about 27 s to start (M4 cold start;
+    startup budget 81 s). Until it is ready, a fork re-parse whose 10 s call timeout ends first answers an error
+    instead of a verdict (E1 `CodeExceptionError`, E2 `CodeServerError`, PATCH `CodeDataError`); nothing changes and a
+    retry after start-up is admitted or refused;
+  - sync orphans: a crash after `Put` before the publish write orphans the staged object; a crash after the publish
+    write before the retirement orphans the replaced objects; a key kept for a RUNNING task without `auto_parse`, or
+    kept after a removal error, is never revisited (each logged, one object per crash or skip, never data loss); a
+    `convertFiles` that read a key before the file-row update and links it after the retirement's reference check
+    names a removed object;
+  - between one attempt's parse start and its fenced commit, another attempt's clear can supersede the first
+    attempt's queued task and purge, then fail before its own publish write. The first attempt's commit still matches
+    its location and stores its hash over the purged output. The skip path re-enqueues only when no task row exists,
+    so a failure that left the superseded task row (between the supersede and the task delete) keeps the document
+    unparsed until its source changes or a user re-parses it;
+  - "retry" means the next time the connector emits the document: fingerprint-selecting connectors re-emit a
+    NULL-hash document, window-only selection follows its own checkpoint;
+  - with both an id-keyed and a legacy fingerprint row, `Resolve` falls back to the new id's value when the legacy
+    row is `""`; Go's own resolver never creates both;
+  - synced documents: the run's plan input `chunking_config.content_hash` is `""` or the new hash depending on whether
+    the ingestor plans before the sync's commit; the fork stores the hash before queueing. Ledger digests differ
+    between such runs; nothing reads them (L20; `vision_sidecar/CANONICAL.md`).
+- Anchors: `forkrun/admit.go` (`Admitters`, `AdmitDocuments`, `refuseCustomPipeline`, `PoolAdmitter`),
+  `forkrun/runner.go` `Run`, `forkrun/purge.go` (`Guard.Holds`, `GuardDocumentsByID`), `visioncanonical/admit.go`,
+  `canonical_admit.py`, `canonical_plan.py` shared checks (`check_doc`, `check_chunking`), `canonical.py`
+  `check_source_name`, `canonical_bootstrap.py` `LONG_LIVED_MODES`, `document_reparse.go` `PrepareForkReparse`,
+  `document_parse.go` `clearParseResults`/`StartParseDocuments`, `document_dataset_update.go`
+  `UpdateDatasetDocument`, `document_ingest.go` `Ingest`, `chunk.go` `Parse`, `sync_document.go` (`Upsert`,
+  `updateSyncDocument`, `insertSyncDocument`, `commitSyncDocument`, `ensureSyncDocumentPostWrite`,
+  `retireSyncObjects`), `ingestion_service.go` `handleAndExecute`, `storage` `ObjectSizer`,
+  `fork_sidecar_config.go` `admit`, `cmd/fork_admission.go`, `cmd/ragflow_server.go` `startServer`/`runSyncer`
+  (the syncer keeps the default hook).
+- Pins (each mutation-checked; tables in `pbp_implementation_report.md`): `internal/ingestion/forkrun`
+  (`TestRunnerPurgesAPriorRunOnlyAfterAdmission`, `TestRunnerRefusesACustomPipelineFirst`,
+  `TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger`, `TestAdmissionRequestMatchesThePlanRequest`,
+  `TestAdmitModelsIsSharedByRunAndRequest`, `TestAdmissionsDefaultIsNotConfigured`,
+  `TestAdmitDocumentsRefusesAnInvalidDocumentByName`, `TestPoolAdmitterSplitsADatasetAtTheFrameBound`,
+  `TestPoolAdmitterBoundsOneCallByItsTimeout`, `TestGuardHoldsItsTargetsUnderAnEnclosingGuard`),
+  `internal/ingestion/service` (`TestForkDeliveryLeasesBeforeTheTaskRuns`,
+  `TestForkBatchReparseKeepsAQueuedDeliveryWaiting`), `internal/service/document` (the `TestForkReparse*`,
+  `TestStartParse*`, `TestForkPatch*`, `TestUpstreamReparseNeverAdmits`, `TestDeleteOnlyIngestNeverAdmits`,
+  `TestAdmissionToken*` pins; the `TestSync*` pins, among them `TestSyncUpsertRefusedReparseChangesNothing`,
+  `TestSyncUpsertEndStates`, `TestSyncInsertEndStates`, `TestSyncUpsertKeepsAnObjectAnotherDatasetNames`,
+  `TestSyncUpsertInterleavedAttemptsCommitOnePair` and `TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow`),
+  `internal/service/chunk` (`TestForkReparseRefusesTheWholeBatchFirst`, `TestForkReparseAdmissionFailureFailsClosed`,
+  `TestForkReparseThroughParsePassesTheToken`, `TestParseRefusalKeepsAQueuedTask`), `internal/visioncanonical`
+  (`TestCheckAdmitResult`, `TestAdmitContract`, `TestCallAdmit`; integration `TestAdmitPoolThroughTheRealWorker`),
+  `internal/storage` (`TestObjectSize*`), `internal/server/config` (`TestParseForkAdmitConfig`), `cmd`
+  (`TestForkAdmissionWiring`), sidecar `test_canonical_admit.py`. Not pinned: `startServer` calling
+  `startForkAdmission` and the stop's restore of the default hook; retirement's `published` guard is redundant with
+  the reference check (its mutation survives as equivalent); `GuardDocumentsByID`'s `ORDER BY` (SQLite already
+  returns the rows in id order, so its mutation survives there).
