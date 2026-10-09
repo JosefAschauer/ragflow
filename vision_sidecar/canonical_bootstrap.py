@@ -155,6 +155,10 @@ BUDGETS = {"canonical": 60 * 80, "index": 60 * 60 * 3, "plan": 150}
 # start-up (until the ready frame) and every request with its own deadline, and
 # kills and replaces the worker on overrun (vision_sidecar/QUERY.md).
 QUERY_MODE = "query"
+# Validate mode (vision_sidecar/VALIDATE.md) is long-lived the same way; it reads
+# nothing beyond the shared allow list and admits no endpoint.
+VALIDATE_MODE = "validate"
+LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE)
 
 
 INPUT_DEADLINE = 60
@@ -170,7 +174,7 @@ def arm_input_deadline():
 
 def isolate(mode="canonical"):
     global _MODE_READS
-    if mode not in BUDGETS and mode != QUERY_MODE:
+    if mode not in BUDGETS and mode not in LONG_LIVED_MODES:
         raise BoundaryError("isolation_mode")
     if sys.version_info[:3] != (3, 13, 11) or Path(sys.prefix).resolve() != Path("/lab-python"):
         raise BoundaryError("isolated_python_required")
@@ -191,7 +195,7 @@ def isolate(mode="canonical"):
     # ingestor and the other jobs' sidecars, so this process is the first OOM victim.
     Path("/proc/self/oom_score_adj").write_text("1000")
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    if mode == QUERY_MODE:
+    if mode in LONG_LIVED_MODES:
         # Cancels the input deadline the start frame was read under; nothing replaces it.
         signal.alarm(0)
     else:
@@ -202,7 +206,7 @@ def isolate(mode="canonical"):
     # files may be several sources large, never beyond the /tmp tmpfs.
     fsize = 4 * MAX_SOURCE
     resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
-    if mode != QUERY_MODE:
+    if mode not in LONG_LIVED_MODES:
         def deadline(*args):
             raise SideEffectDenied("deadline")
         signal.signal(signal.SIGALRM, deadline)
