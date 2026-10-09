@@ -889,6 +889,10 @@ func runIngestor(ctx context.Context, cancel context.CancelFunc, serverName stri
 func runSyncer(ctx context.Context, cancel context.CancelFunc, serverName string, args *serverArgs) error {
 	globalConfig := server.GetConfig()
 	syncerConfig := globalConfig.GetSyncerConfig()
+	// forkrun.Admitters keeps its default here: a connector sync of a changed
+	// source into a fork-profile dataset is refused by design and changes
+	// nothing (rebase invariant L32) until a syncer service with the sidecar
+	// mounts exists.
 	fileSyncer := syncer.NewSyncer(syncerConfig.MaxConcurrentSyncs)
 
 	if err := fileSyncer.StartContext(ctx); err != nil {
@@ -1059,6 +1063,14 @@ func startServer(ctx context.Context, serverName string, arguments *serverArgs) 
 		return forkErr
 	}
 	defer stopForkRetrieval()
+	// The re-parse admission of fork-profile documents (plan-before-purge):
+	// its worker pool and forkrun.Admitters, when fork_sidecar.admit is
+	// enabled. The syncer mode keeps the default, which refuses them.
+	stopForkAdmission, forkErr := startForkAdmission(globalConfig)
+	if forkErr != nil {
+		return forkErr
+	}
+	defer stopForkAdmission()
 
 	// Initialize handler layer
 	authHandler := handler.NewAuthHandler()

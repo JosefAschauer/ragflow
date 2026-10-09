@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
@@ -322,5 +323,53 @@ func TestGuardHoldsItsTargetsUnderAnEnclosingGuard(t *testing.T) {
 	}
 	if (&Guard{}).Holds("doc-a") {
 		t.Fatal("the no-op guard holds nothing")
+	}
+}
+
+// deadlinePool is poolAnswers recording each call's deadline.
+type deadlinePool struct {
+	poolAnswers
+	deadlines []time.Time
+}
+
+func (p *deadlinePool) Call(ctx context.Context, request []byte) ([]byte, error) {
+	deadline, _ := ctx.Deadline()
+	p.deadlines = append(p.deadlines, deadline)
+	return p.poolAnswers.Call(ctx, request)
+}
+
+// TestPoolAdmitterBoundsOneCallByItsTimeout pins fork_sidecar.admit.timeout:
+// one frame's pool call ends at the earlier of the request's deadline and the
+// configured timeout; a zero timeout leaves the request's deadline alone.
+func TestPoolAdmitterBoundsOneCallByItsTimeout(t *testing.T) {
+	req := visioncanonical.AdmitRequest{RequestID: "admit-kb-0-x", Documents: []visioncanonical.AdmitDocument{{
+		Scope:          visioncanonical.AdmitScope{TenantID: "t1", KBID: "kb1", DocID: "doc-a"},
+		Doc:            json.RawMessage(`{"id":"doc-a","kb_id":"kb1","name":"a.pdf","type":"pdf","parser_id":"naive","parser_config":{},"location":"a.pdf","size":1}`),
+		KBParserConfig: json.RawMessage(`{}`), ChunkingConfig: json.RawMessage(`{}`)}}}
+	far, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	near, cancelNear := context.WithTimeout(context.Background(), time.Second)
+	defer cancelNear()
+	for _, c := range []struct {
+		name    string
+		ctx     context.Context
+		timeout time.Duration
+		within  time.Duration
+	}{
+		{"timeout earlier than the request", far, 5 * time.Second, 5 * time.Second},
+		{"request earlier than the timeout", near, time.Minute, time.Second},
+		{"no timeout", far, 0, time.Hour},
+	} {
+		pool := &deadlinePool{}
+		start := time.Now()
+		if _, err := (PoolAdmitter{Pool: pool, Timeout: c.timeout}).Admit(c.ctx, req); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if len(pool.deadlines) != 1 {
+			t.Fatalf("%s: %d calls", c.name, len(pool.deadlines))
+		}
+		if left := pool.deadlines[0].Sub(start); left > c.within+100*time.Millisecond || left < c.within-time.Second {
+			t.Fatalf("%s: the call's deadline is %v away; want about %v", c.name, left, c.within)
+		}
 	}
 }

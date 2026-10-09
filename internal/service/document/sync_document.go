@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"strings"
 
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/service"
@@ -75,128 +76,258 @@ func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpse
 		return service.DocumentUpsertResult{DocID: input.DocumentID, Action: service.DocumentActionSkipped}, nil
 	}
 
-	// store location
-	location := syncDocumentStagedLocation(input.SourceType, input.DocumentID, filename)
-	cleanupLocation := true
+	// Stage the new source at a fresh key. The staged object is removed when
+	// the attempt ends while no row names it (rebase invariant L32): the write
+	// that stores its key in the document row disarms the removal, and a
+	// rollback that deletes that row re-arms it.
+	staged := &syncStagedObject{key: syncDocumentStagedLocation(input.SourceType, input.DocumentID, filename), armed: true}
 	defer func() {
-		if cleanupLocation {
-			_ = storageImpl.Remove(context.WithoutCancel(ctx), kb.ID, location)
+		if staged.armed {
+			_ = storageImpl.Remove(context.WithoutCancel(ctx), kb.ID, staged.key)
 		}
 	}()
-	if err = storageImpl.Put(ctx, kb.ID, location, input.SourceDocument.Blob); err != nil {
-		cleanupLocation = false
+	if err = storageImpl.Put(ctx, kb.ID, staged.key, input.SourceDocument.Blob); err != nil {
+		staged.armed = false
 		return service.DocumentUpsertResult{}, err
 	}
 
-	// not existing, insert a new 'file'
 	if existing == nil {
-		result, insertErr := s.insertSyncDocument(ctx, input, filename, location, string(filetype), contentHash, tenantID)
-		if insertErr == nil {
-			cleanupLocation = false
-		}
-		return result, insertErr
+		return s.insertSyncDocument(ctx, input, filename, string(filetype), contentHash, tenantID, staged)
 	}
-	// just update the file
-	result, updateErr := s.updateSyncDocument(ctx, input, existing, filename, location, string(filetype), contentHash)
-	if updateErr == nil {
-		cleanupLocation = false
-	}
-	return result, updateErr
+	return s.updateSyncDocument(ctx, storageImpl, input, existing, filename, string(filetype), contentHash, staged)
 }
 
-// insertSyncDocument inserts a new synced document and file-manager link.
-func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.DocumentUpsertInput, filename, location, filetype, contentHash, tenantID string) (service.DocumentUpsertResult, error) {
-	// base info
+// syncStagedObject is one Upsert attempt's staged source object: removed when
+// the attempt ends while armed.
+type syncStagedObject struct {
+	key   string
+	armed bool
+}
+
+// insertSyncDocument inserts a new synced document and its file-manager link.
+// The row carries no content_hash until the commit, its last write (rebase
+// invariant L32): until then every skip layer of the syncer misses it, so a
+// failed attempt is retried by the next sync, through the update path.
+func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.DocumentUpsertInput, filename, filetype, contentHash, tenantID string, staged *syncStagedObject) (service.DocumentUpsertResult, error) {
 	kb := &input.TaskContext.Knowledgebase
 	kbFolder, err := s.ensureKBFolder(ctx, kb, tenantID)
 	if err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
 
-	// create the 'doc'
 	parserID, parserConfig := resolveDocumentParser(ctx, kb, filename, utility.FileType(filetype), copyJSONMap(kb.ParserConfig))
 	doc := s.newDatasetDocument(kb, tenantID, filename, "", filetype, parserID, parserConfig, input.SourceType, int64(len(input.SourceDocument.Blob)), input.SourceDocument.Blob)
 	doc.ID = input.DocumentID
-
-	// put 'file' in mysql `document`
+	// The insert stores the column default, never the blob's hash; the
+	// location write below stores NULL explicitly.
+	doc.ContentHash = nil
 	if err = s.InsertDocument(doc); err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
-	if err = s.publishSyncDocument(ctx, doc, location, contentHash); err != nil {
-		return service.DocumentUpsertResult{}, s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
+	if err = s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]any{"location": staged.key, "content_hash": nil}); err != nil {
+		return service.DocumentUpsertResult{}, s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
 	}
-	// link 'file' 2 'file_system'
+	doc.Location = &staged.key
+	staged.armed = false
 	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
-		return service.DocumentUpsertResult{}, s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
+		return service.DocumentUpsertResult{}, s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
 	}
-	// write metadata and do `auto_parse` (or not)
-	if err = s.afterSyncDocumentUpsert(ctx, input, doc, false); err != nil {
+	if err = s.writeSyncMetadata(ctx, input, doc); err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
-
+	// A new document has no prior output: it is queued without delete.
+	if input.AutoParse {
+		if err = s.StartParseDocuments(ctx, doc, kb, input.TaskContext.Connector.TenantID, StartParseOptions{}); err != nil {
+			return service.DocumentUpsertResult{}, err
+		}
+	}
+	if err = s.commitSyncDocument(ctx, doc.ID, contentHash); err != nil {
+		return service.DocumentUpsertResult{}, err
+	}
 	return service.DocumentUpsertResult{DocID: doc.ID, Action: service.DocumentActionAdded}, nil
 }
 
-// updateSyncDocument updates an existing synced document and file-manager row.
-func (s *DocumentService) updateSyncDocument(ctx context.Context, input service.DocumentUpsertInput, doc *entity.Document, filename, location, filetype, contentHash string) (service.DocumentUpsertResult, error) {
+// rollbackSyncInsert deletes the row of a failed insert. Once the row is gone
+// no row names the staged object, so its removal is re-armed; a failed
+// rollback keeps the object the row still names.
+func (s *DocumentService) rollbackSyncInsert(ctx context.Context, doc *entity.Document, kbID string, staged *syncStagedObject, err error) error {
+	if cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID); cleanupErr != nil {
+		return fmt.Errorf("%w; rollback cleanup failed: %w", err, cleanupErr)
+	}
+	staged.armed = true
+	return err
+}
+
+// updateSyncDocument re-syncs a changed source into an existing document
+// (rebase invariant L32). Nothing of the new source is written before the
+// parse start has passed every refusal: with auto_parse, the row's hash is
+// invalidated inside the clear right before the purge (BeforePurge) and the
+// new source is published after the clear and before the enqueue (Publish);
+// without auto_parse it is published directly. Once the publish write was
+// made, the objects the row named before are retired, whether or not the rest
+// of the attempt succeeds; the hash is committed last.
+func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl storage.Storage, input service.DocumentUpsertInput, existing *entity.Document, filename, filetype, contentHash string, staged *syncStagedObject) (service.DocumentUpsertResult, error) {
+	kb := &input.TaskContext.Knowledgebase
+	prevFileLocation, err := s.syncDocumentFileLocation(ctx, existing.ID)
+	if err != nil {
+		return service.DocumentUpsertResult{}, err
+	}
+	prev := []string{stringValue(existing.Location), prevFileLocation}
+
+	// next is the row as the publish writes it; nothing is written yet. The
+	// clear admits it (new name, type, source object and size).
 	suffix := strings.TrimPrefix(strings.ToLower(filepath.Ext(filename)), ".")
-	updates := map[string]any{
-		"name":        filename,
-		"size":        int64(len(input.SourceDocument.Blob)),
-		"type":        filetype,
-		"suffix":      suffix,
-		"source_type": input.SourceType,
-	}
-	if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, updates); err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
+	size := int64(len(input.SourceDocument.Blob))
+	next := *existing
+	next.Name = &filename
+	next.Size = size
+	next.Type = filetype
+	next.Suffix = suffix
+	next.SourceType = input.SourceType
+	next.Location = &staged.key
+	next.ContentHash = nil
 
-	doc.Name = &filename
-	doc.Size = int64(len(input.SourceDocument.Blob))
-	doc.Type = filetype
-	doc.Suffix = suffix
-	doc.SourceType = input.SourceType
-
-	if err := s.publishSyncDocument(ctx, doc, location, contentHash); err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
-	// update new updated file
-	if err := s.updateSyncDocumentFile(ctx, input, doc); err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
-	// write metadata and do `auto_parse`
-	if err := s.afterSyncDocumentUpsert(ctx, input, doc, true); err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
-	return service.DocumentUpsertResult{DocID: doc.ID, Action: service.DocumentActionUpdated}, nil
-}
-
-// publishSyncDocument publishes the staged object key after the document row exists.
-func (s *DocumentService) publishSyncDocument(ctx context.Context, doc *entity.Document, location, contentHash string) error {
-	if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{
-		"location":     location,
-		"content_hash": contentHash,
-	}); err != nil {
-		return err
-	}
-	doc.Location = &location
-	doc.ContentHash = &contentHash
-	return nil
-}
-
-// afterSyncDocumentUpsert writes metadata and optionally enqueues parsing.
-func (s *DocumentService) afterSyncDocumentUpsert(ctx context.Context, input service.DocumentUpsertInput, doc *entity.Document, rerun bool) error {
-	// write metadata
-	if len(input.SourceDocument.Metadata) > 0 && s.docEngine != nil {
-		if err := s.SetDocumentMetadata(ctx, doc.ID, input.SourceDocument.Metadata); err != nil {
+	published := false
+	publish := func(ctx context.Context) error {
+		if err := s.documentDAO.UpdateByID(ctx, dao.DB, next.ID, map[string]any{
+			"name":         filename,
+			"size":         size,
+			"type":         filetype,
+			"suffix":       suffix,
+			"source_type":  input.SourceType,
+			"location":     staged.key,
+			"content_hash": nil,
+		}); err != nil {
 			return err
 		}
+		published = true
+		staged.armed = false
+		if err := s.updateSyncDocumentFile(ctx, input, &next); err != nil {
+			return err
+		}
+		return s.writeSyncMetadata(ctx, input, &next)
 	}
-	// do auto_parse if enabled
-	if !input.AutoParse {
+	if input.AutoParse {
+		err = s.StartParseDocuments(ctx, &next, kb, input.TaskContext.Connector.TenantID, StartParseOptions{
+			RerunWithDelete: true,
+			BeforePurge: func(ctx context.Context) error {
+				return s.documentDAO.UpdateByID(ctx, dao.DB, next.ID, map[string]any{"content_hash": nil})
+			},
+			Publish: publish,
+		})
+	} else {
+		err = publish(ctx)
+	}
+	if published {
+		s.retireSyncObjects(ctx, storageImpl, kb.ID, next.ID, staged.key, prev, !input.AutoParse)
+	}
+	if err != nil {
+		return service.DocumentUpsertResult{}, err
+	}
+	if err = s.commitSyncDocument(ctx, next.ID, contentHash); err != nil {
+		return service.DocumentUpsertResult{}, err
+	}
+	return service.DocumentUpsertResult{DocID: next.ID, Action: service.DocumentActionUpdated}, nil
+}
+
+// commitSyncDocument stores the synced source's hash: the attempt's commit
+// marker, written last.
+func (s *DocumentService) commitSyncDocument(ctx context.Context, docID, contentHash string) error {
+	return s.documentDAO.UpdateByID(ctx, dao.DB, docID, map[string]any{"content_hash": contentHash})
+}
+
+// syncDocumentFileLocation returns the location of the file row linked to
+// docID, or "" when there is none.
+func (s *DocumentService) syncDocumentFileLocation(ctx context.Context, docID string) (string, error) {
+	mappings, err := s.file2DocumentDAO.GetByDocumentID(ctx, dao.DB, docID)
+	if err != nil || len(mappings) == 0 || mappings[0].FileID == nil {
+		return "", err
+	}
+	file, err := s.fileDAO.GetByID(ctx, dao.DB, *mappings[0].FileID)
+	if err != nil {
+		if errorsIsRecordNotFound(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return stringValue(file.Location), nil
+}
+
+// retireSyncObjects removes the objects a synced document named before its
+// publish write (prev: the row's and its file row's previous locations). A
+// key is removed only when it is not the new key, has the staged shape this
+// document's syncs write (other keys are never removed), and no document or
+// file row of any dataset names it (on OSS with a configured bucket another
+// dataset's row can address the same object); with checkRun (no auto_parse,
+// so no clear refused a running task) not while the document's ingestion task
+// is RUNNING or STOPPING. A key kept or a removal error is logged; the object
+// then stays.
+func (s *DocumentService) retireSyncObjects(ctx context.Context, storageImpl storage.Storage, kbID, docID, newKey string, prev []string, checkRun bool) {
+	ctx = context.WithoutCancel(ctx)
+	if checkRun {
+		task, err := s.ingestionTaskDAO.GetByDocumentID(ctx, dao.DB, docID)
+		if err != nil || (task != nil && common.IsRunningOrStopping(task.Status)) {
+			common.Warn(fmt.Sprintf("sync: keep the superseded objects of document %s: its ingestion task may still read them (%v)", docID, err))
+			return
+		}
+	}
+	seen := map[string]bool{}
+	for _, key := range prev {
+		if key == "" || key == newKey || seen[key] || !isSyncStagedKey(key, docID) {
+			continue
+		}
+		seen[key] = true
+		named, err := syncObjectNamed(ctx, key)
+		if err != nil || named {
+			common.Warn(fmt.Sprintf("sync: keep superseded object %s of document %s: still named by a row (%v)", key, docID, err))
+			continue
+		}
+		if err := removeObjectBestEffort(ctx, storageImpl, kbID, key); err != nil {
+			common.Warn(fmt.Sprintf("sync: remove superseded object %s of document %s: %v", key, docID, err))
+		}
+	}
+}
+
+// isSyncStagedKey reports whether key has the shape syncDocumentStagedLocation
+// writes for docID: sync/<source>/.staged/<token>/<doc_id><ext>.
+func isSyncStagedKey(key, docID string) bool {
+	parts := strings.Split(key, "/")
+	if len(parts) != 5 || parts[0] != "sync" || parts[1] == "" || parts[2] != ".staged" || parts[3] == "" {
+		return false
+	}
+	rest, ok := strings.CutPrefix(parts[4], docID)
+	return ok && docID != "" && (rest == "" || rest == filepath.Ext(parts[4]))
+}
+
+// stringValue returns *s, or "" for nil.
+func stringValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// syncObjectNamed reports whether any document or file row names key as its
+// location (both columns are indexed).
+func syncObjectNamed(ctx context.Context, key string) (bool, error) {
+	for _, model := range []any{&entity.Document{}, &entity.File{}} {
+		var n int64
+		if err := dao.DB.WithContext(ctx).Model(model).Where("location = ?", key).Count(&n).Error; err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// writeSyncMetadata stores the source's metadata, when it has any.
+func (s *DocumentService) writeSyncMetadata(ctx context.Context, input service.DocumentUpsertInput, doc *entity.Document) error {
+	if len(input.SourceDocument.Metadata) == 0 || s.docEngine == nil {
 		return nil
 	}
-	return s.StartParseDocuments(ctx, doc, &input.TaskContext.Knowledgebase, input.TaskContext.Connector.TenantID, StartParseOptions{RerunWithDelete: rerun})
+	return s.SetDocumentMetadata(ctx, doc.ID, input.SourceDocument.Metadata)
 }
 
 // ensureSyncDocumentPostWrite retries dependent work before an unchanged document is skipped.
@@ -204,10 +335,8 @@ func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input
 	if err := s.updateSyncDocumentFile(ctx, input, doc); err != nil {
 		return err
 	}
-	if len(input.SourceDocument.Metadata) > 0 && s.docEngine != nil {
-		if err := s.SetDocumentMetadata(ctx, doc.ID, input.SourceDocument.Metadata); err != nil {
-			return err
-		}
+	if err := s.writeSyncMetadata(ctx, input, doc); err != nil {
+		return err
 	}
 	if !input.AutoParse {
 		return nil

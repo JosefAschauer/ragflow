@@ -105,10 +105,9 @@ func newForkRunner() (*forkrun.Runner, error) {
 			},
 			LockTTL: 5 * time.Minute, LockRenewEvery: time.Minute, StopTimeout: 150 * time.Second,
 		},
-		Store:  forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
-		Purger: forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
-		Models: forkModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens},
-			chat: forkrun.ChatModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens}},
+		Store:              forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: documents.GetDocumentStorageAddress},
+		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
+		Models:             NewForkModels(catalog),
 		ChatMode:           sidecar.ChatModel,
 		ChatStubURL:        sidecar.ChatStubURL,
 		LLMCache:           kvrocksLLMCache{},
@@ -116,6 +115,14 @@ func newForkRunner() (*forkrun.Runner, error) {
 		EmbeddingBatchSize: 16,
 		DocBulkSize:        4,
 	}, nil
+}
+
+// NewForkModels returns the fork's model resolution over the vendored fork's
+// factory catalog: the one forkrun.Models of the run (the ingestor) and of the
+// re-parse admission (the API, rebase invariant L32).
+func NewForkModels(catalog *forkrun.FactoryCatalog) forkrun.Models {
+	return forkModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens},
+		chat: forkrun.ChatModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens}}
 }
 
 // forkModels maps upstream's resolved embedding model to the fork's

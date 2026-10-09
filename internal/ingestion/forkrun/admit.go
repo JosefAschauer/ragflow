@@ -41,13 +41,22 @@ type Admitter interface {
 }
 
 // PoolAdmitter is the production Admitter: the admission worker pool.
+// Timeout bounds one frame's call, queue wait included
+// (fork_sidecar.admit.timeout); the request's AdmitBudget deadline still
+// applies when it is earlier. Zero leaves only that deadline.
 type PoolAdmitter struct {
-	Pool visioncanonical.AdmitCaller
+	Pool    visioncanonical.AdmitCaller
+	Timeout time.Duration
 }
 
 func (a PoolAdmitter) Admit(ctx context.Context, req visioncanonical.AdmitRequest) (*visioncanonical.AdmitResult, error) {
 	if a.Pool == nil {
 		return nil, errors.New("fork profile: no admission worker pool")
+	}
+	if a.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, a.Timeout)
+		defer cancel()
 	}
 	return visioncanonical.CallAdmit(ctx, a.Pool, req)
 }

@@ -671,3 +671,241 @@ first used a perl delimiter that clashed with the code's braces); the reported r
 - No code review yet (§7 step 5: `codex-code-reviewer` on the diff).
 - The `handleAndExecute` change was exercised only with the in-memory task handle and fake locks; the NATS
   `MaxDeliver` exhaustion widening (v2.2 #2) is a record, not tested.
+
+## Implementation: steps 3b-4
+
+Scope: v2 §2.5, §2.6, §7 steps 3b and 4 with v2.1 A4, A6, A7 and v2.2 Q2, Q3, #1, #5, #6, #7. Base `5575cda07`, not
+committed. Not touched: records (step 6: L32, L19/L20/L23/L24, `CANONICAL.md`, ledger), the lab config,
+`internal/forkquery/labdata/`, `vision_sidecar/`. No container was started, restarted or written to except the pinned
+offline builder runs and four `docker run --rm --network none` `--help` probes of the built binary. Logs `pbp-s4-*.log`
+in the session scratchpad; mutations through `pbp-s4-mut.sh` (a copy of step 3's harness: scratch copy, read-only bind
+over `/src/<file>`, live tree never written; diffs in `pbp-s4-mut/<id>/mutation.diff`).
+
+### Files
+
+| File | Change |
+|---|---|
+| `internal/service/document/sync_document.go` | `Upsert` reordered (below). `syncStagedObject{key, armed}` replaces the `cleanupLocation` bool. `insertSyncDocument`: `doc.ContentHash = nil` before `InsertDocument`; the location write stores `{"location": key, "content_hash": nil}` (v2.2 #5), then disarms; `addFileFromKB`/location-write failures go through `rollbackSyncInsert` (re-arms only when the row delete succeeded); metadata; `StartParseDocuments{}` with `auto_parse`; `commitSyncDocument` last. `updateSyncDocument`: reads `prev` (row location + linked file row location) before any write; builds `next` (copy of the row with the new name, size, type, suffix, source_type, staged location, hash nil); `publish` = one `UpdateByID` of those six fields plus `content_hash: NULL` → disarm → `updateSyncDocumentFile(next)` → metadata; with `auto_parse` `StartParseDocuments(&next, {RerunWithDelete, BeforePurge: UpdateByID(content_hash: NULL), Publish: publish})`, without it `publish(ctx)`; if the publish write was made, `retireSyncObjects` (success or failure, v2.2 #6 step 4b); then the error; then the commit. New helpers `commitSyncDocument`, `syncDocumentFileLocation`, `retireSyncObjects`, `isSyncStagedKey`, `syncObjectNamed`, `writeSyncMetadata`, `stringValue`. Deleted: `publishSyncDocument`, `afterSyncDocumentUpsert` (no callers left). `ensureSyncDocumentPostWrite` uses `writeSyncMetadata` (same behaviour). |
+| `internal/service/document/sync_document_test.go` (new) | §4.3 / A4.4 / A6.3 / A7.3 / v2.2 #1 pins, the end-state tables (below), fixture `syncFixture` on `newReparseFixture`. |
+| `internal/ingestion/forkrun/admit.go` | `PoolAdmitter.Timeout`: one frame's call gets `context.WithTimeout(ctx, Timeout)` when > 0 (`fork_sidecar.admit.timeout` had no consumer). |
+| `internal/ingestion/forkrun/admit_test.go` | `TestPoolAdmitterBoundsOneCallByItsTimeout`, `deadlinePool`. |
+| `internal/ingestion/service/fork_document.go` | `NewForkModels(catalog *forkrun.FactoryCatalog) forkrun.Models` exported; `newForkRunner` uses it (one construction path). |
+| `cmd/fork_admission.go` (new) | `startForkAdmission(cfg)`: admit not enabled → no-op stop, `Admitters` untouched; else requires `python`/`dir`, `chat_model` stub/cloud (as `newForkRunner`), manifest + `LoadFactoryCatalog`, storage and `dao.DB`; `visioncanonical.NewAdmitPool(forkAdmitPoolConfig(sidecar))`, `pool.Start()`, `forkrun.Admitters` = `forkAdmissions(...)`; stop restores the default, then `pool.Stop()`. `forkAdmitPoolConfig`: `-B <dir>/canonical_admit.py`, env, dir, admit workers/queue/startup_budget/max_rss, the query pool's RSS interval, stop grace and backoffs. `forkAdmissions`: `PoolAdmitter{Pool, Timeout: admit.timeout}`, `SQLStore{DB: dao.DB}`, storage, `document.NewDocumentService().GetDocumentStorageAddress`, models, chat mode, stub URL (the 3a snippet). |
+| `cmd/fork_admission_test.go` (new) | `TestForkAdmissionWiring`. |
+| `cmd/ragflow_server.go` | `startServer` (API mode): `startForkAdmission` right after `startForkRetrieval`, `defer stopForkAdmission()` (runs before the retrieval's stop). `runSyncer`: comment only; the default hook stays (§2.6). |
+| `build.sh` | `cmd/fork_admission.go` added to the server's explicit file list (`:662`). |
+
+### Design notes
+
+1. **Order (update path, v2.2 Q2).** Nothing of the new source is written before the parse start passed the address
+   check, the RUNNING/STOPPING refusal, the lease, the admission (on `next`: new location, size, name) and the stat.
+   `BeforePurge` writes the NULL hash right before `forkGuard.Purge()`, so a refusal or a busy lease changes nothing,
+   hash included (the refusal pin asserts H0). The publish write always stores `content_hash = NULL`: required without
+   `auto_parse` (no clear), harmless with it (v2.1 review Q2); it also covers a publish after a clear whose
+   `BeforePurge` ran.
+2. **R1.** The staged object's removal is disarmed in the same step as the successful write that makes a row name it
+   (insert: location write; update: publish write), and re-armed only by a successful insert rollback. Upstream defect
+   fixed: any `StartParseDocuments` error before the publish write removes the staged object and leaves the row
+   unchanged; any error after it keeps the object the row names.
+3. **Insert (v2.2 #5).** The row is inserted without the blob's hash (GORM writes the column default `''`), then the
+   location write stores NULL explicitly; the pin asserts `content_hash IS NULL`. Nilling the hash before the insert
+   too keeps a crash between insert and location write from leaving a row whose hash equals the source (it would be
+   taken by the skip path and fail on an empty location at every sync).
+4. **Retirement (§2.5.3, A7, v2.2 #1, #6).** Runs once the publish write was made (also when the attempt then fails),
+   on `context.WithoutCancel`, through `removeObjectBestEffort`; errors and kept keys are logged, never returned. A
+   `prev` key is removed only when it is not the new key, has the staged shape `sync/<src>/.staged/<token>/<doc_id><ext>`
+   for this document, and no `document` or `file` row of any dataset has `location = K` (two indexed `COUNT` lookups);
+   without `auto_parse` nothing is retired while the document's task is RUNNING/STOPPING (or unreadable). The
+   reference check subsumes v2's "own row / own file row" condition.
+5. **`next.ContentHash = nil`**, so the admission's `chunking_config.content_hash` is `""`, what the run sends before
+   the commit (A10).
+6. **`PoolAdmitter.Timeout`** (step 4 gap): `fork_sidecar.admit.timeout` was parsed but consumed nowhere; it now bounds
+   one frame's pool call (queue wait included); `AdmitBudget` still bounds the request.
+7. **Admission pool lifecycle.** Started in API mode only, before the handlers and the HTTP server; `Pool.Start` does
+   not block, so for the first ~27 s (M4 cold start; budget 81 s) a fork-profile re-parse waits within its
+   `AdmitBudget`/timeout and fails closed with an error if the worker is not ready.
+
+### Deviations from the plan, with reasons
+
+1. **Retirement keeps the `published` guard although the reference check makes it redundant** (M16 below survives:
+   without a publish write the row and file row still name every `prev` key). Kept as the plan's stated point and to
+   avoid two lookups per failed attempt.
+2. **Post-publish failure injection.** `SetDocumentMetadata` is skipped with the tests' nil engine, so the plan's
+   "metadata write error" sub-cases use the file-row update (GORM callback on `file` updates with `location`) or the
+   broker publish error; both sit in the same end-state row. The "clear after the purge" case uses the injectable
+   `purgeTaskState` (A4.3 lists task state among those steps) instead of an engine `DeleteChunks` error.
+3. **`TestSyncUpsertBusyParseStartChangesNothing`'s second step asserts the new task SCHEDULED**, not CREATED: the
+   recording broker accepts the publish and `markScheduledAfterPublish` advances it. A fork sub-case (busy lease)
+   was added beside the RUNNING one.
+4. **`TestSyncUpsertRefusedReparseChangesNothing` asserts H0** (v2.2 Q2), and also that the admitted record is the
+   would-be row (staged location, new size); the latter was added after mutation M19 survived the first table.
+5. **Mutation pairings (v2.2 #7).** "Write the hash in the publish" and "disarm only at return" are paired with the
+   post-publish pins, not the refusal/busy pins; the refusal pin's replacement mutation is "write the NULL before the
+   parse start" (M02).
+6. **`cmd/fork_admission.go` is a new file** (needs the `build.sh` list entry; a `./cmd/` test run would not notice
+   its absence there). Step 6 should name it beside `fork_retrieval.go` in the rebase invariant that records the list.
+7. **`build.sh`'s one-word list edit was applied with `sed`**, not Edit (process note); every other source edit went
+   through Edit/Write; `gofmt -w` was run on the three test files.
+
+### Tests (exact output lines)
+
+New pins, verbose (`pbp-s4-pins2.log`, `builder-test.sh ./internal/service/document/ ./internal/ingestion/forkrun/
+./cmd/ -count=1 -run 'Sync|ForkAdmission|PoolAdmitter' -v`), all PASS:
+
+```
+--- PASS: TestSyncDocumentUpsertRemovesStagedBlobWhenInsertFails (0.02s)
+--- PASS: TestSyncDocumentUpsertRemovesStagedBlobWhenUpdateFails (0.02s)
+--- PASS: TestSyncUpsertRefusedReparseChangesNothing (0.02s)
+--- PASS: TestSyncerModeRefusesForkReparseByDesign (0.02s)
+--- PASS: TestSyncerModeRefusesAnUnparsedInsertedForkDocument (0.02s)
+--- PASS: TestSyncUpsertBusyParseStartChangesNothing (0.04s)
+--- PASS: TestSyncUpsertFailureAfterPublishKeepsTheSource (0.03s)
+--- PASS: TestSyncInsertFailureAfterPublishKeepsTheSource (0.02s)
+--- PASS: TestSyncInsertRollbackRemovesTheStagedObject (0.02s)
+--- PASS: TestSyncUpsertSourceReversionReparses (0.09s)
+--- PASS: TestSyncUpsertEnqueueErrorAfterBrokerPublish (0.02s)
+--- PASS: TestSyncUpsertRetiresTheSupersededStagedObject (0.71s)
+--- PASS: TestSyncUpsertKeepsAnObjectAnotherDatasetNames (0.03s)
+--- PASS: TestSyncUpsertEndStates (0.34s)
+--- PASS: TestSyncInsertEndStates (0.13s)
+--- PASS: TestPoolAdmitterSplitsADatasetAtTheFrameBound (0.01s)
+--- PASS: TestPoolAdmitterBoundsOneCallByItsTimeout (0.00s)
+--- PASS: TestForkAdmissionWiring (0.00s)
+```
+
+Subtests (all PASS): busy `fork=false`, `fork=true`; reversion `after the publish (file row)` and `after the purge
+(task state)` × `fingerprint=true/false`; retirement `retired on success`, `retired in the failing attempt, the next one
+retires its own`, `kept while the file row names it`, `kept for a running task without auto_parse`, `retired without
+auto_parse when no run reads it`, `a removal error does not fail the sync`; cross-dataset `document`, `file`; the 18 and
+6 end-state rows below. The two existing staged-object tests pass with their bodies untouched (the update one now fails
+at the `prev` file-row read, still before any row names the staged object).
+
+Final sweep (`builder-test.sh ./internal/ingestion/... ./internal/service/... ./internal/handler/... ./internal/syncer/...
+./internal/visioncanonical/ ./internal/storage/... ./internal/forkquery/... ./internal/router/ ./internal/server/...
+./cmd/ -count=1`, `pbp-s4-final.log`; run after the M19 record assertion was added, which the verbose log above
+predates; that pin re-run alone afterwards, `pbp-s4-refusal-v.log`: `--- PASS:
+TestSyncUpsertRefusedReparseChangesNothing (0.02s)`): exit 0, 47 `ok`, no FAIL. Relevant:
+
+```
+ok  	ragflow/internal/ingestion/forkrun	1.383s
+ok  	ragflow/internal/ingestion/service	4.430s
+ok  	ragflow/internal/service	5.684s
+ok  	ragflow/internal/service/chunk	0.687s
+ok  	ragflow/internal/service/document	6.388s
+ok  	ragflow/internal/service/file	0.243s
+ok  	ragflow/internal/handler	1.004s
+ok  	ragflow/internal/syncer	4.209s
+ok  	ragflow/internal/syncer/connector	1.192s
+ok  	ragflow/internal/visioncanonical	0.126s
+ok  	ragflow/internal/storage	0.176s
+ok  	ragflow/internal/forkquery	2.875s
+ok  	ragflow/internal/forkquery/labdata	1.102s
+ok  	ragflow/internal/forkquery/route	11.714s
+ok  	ragflow/internal/forkquery/worker	8.644s
+ok  	ragflow/internal/router	0.055s
+ok  	ragflow/internal/server	0.007s
+ok  	ragflow/internal/server/config	0.006s
+ok  	ragflow/cmd	0.051s
+```
+
+`gofmt -l internal/service/document internal/ingestion/forkrun internal/ingestion/service cmd`: empty.
+
+### End-state tables as tests (v2.2 #6)
+
+`TestSyncUpsertEndStates`: committed synced document (staged-shape key K0, H0, COMPLETED task, counters, ledger,
+inventory, file row naming K0), a changed sync failing at the row's point; asserted after the attempt: row, previous
+object, staged objects, purge, task; then the next identical sync must publish and commit H1 with only its own object
+left. Crash rows are records (not testable in-process); a metadata failure needs an engine and shares the file-row row.
+
+| Row (auto_parse unless noted) | Dataset | Row after | K0 | Purged | Task |
+|---|---|---|---|---|---|
+| staging (`Put`) | upstream | unchanged, H0 | kept | no | COMPLETED |
+| invalidation write (`BeforePurge`) | fork | unchanged, H0 | kept | no | COMPLETED |
+| RUNNING / STOPPING task | upstream | unchanged, H0 | kept | no | RUNNING / STOPPING |
+| busy lease, admission refusal, source stat | fork | unchanged, H0 | kept | no | COMPLETED |
+| clear after the purge (task state) | fork | unchanged, NULL | kept | yes | COMPLETED |
+| publish write | fork | unchanged, NULL | kept | yes | none |
+| file row | fork | new object, NULL | kept (file row names it) | yes | none |
+| enqueue: run identity | fork | new object, NULL | retired | yes | none |
+| enqueue: run identity, rollback failed | fork | new object, NULL | retired | yes | CREATED |
+| enqueue: broker publish | fork | new object, NULL | retired | yes | FAILED |
+| enqueue: scheduled mark after the broker | fork | new object, NULL | retired | yes | CREATED (1 message) |
+| commit | fork | new object, NULL | retired | yes | SCHEDULED |
+| no auto_parse: publish write | upstream | unchanged, H0 | kept | no | COMPLETED |
+| no auto_parse: file row | upstream | new object, NULL | kept | no | COMPLETED |
+| no auto_parse: commit | upstream | new object, NULL | retired | no | COMPLETED |
+
+`TestSyncInsertEndStates` (insert path, `auto_parse`): location write and file-manager link → row rolled back, staged
+object removed, next sync inserts (`added`); link with a failed rollback → row kept naming its object, NULL; run
+identity → row kept, NULL, no task; broker publish → row kept, NULL, task FAILED; commit → row kept, NULL, SCHEDULED;
+each next sync takes the update path (`updated`) and commits.
+
+### Mutation table
+
+Every mutation applied to a scratch copy only; `-run 'Sync|Syncer'` on `./internal/service/document/` for
+`sync_document.go` and F03, `PoolAdmitter` for F01/F02, `ForkAdmission` for `cmd`. Summary `pbp-s4-mut-summary.log`.
+
+| Id | File | Mutation | Failing pins, line |
+|---|---|---|---|
+| M01 | sync_document.go | v1 order: publish before the parse start | `…RefusedReparseChangesNothing`: `state changed`, `stored fingerprint ""`; `TestSyncerModeRefusesForkReparseByDesign`, `…UnparsedInsertedForkDocument`, `…BusyParseStartChangesNothing`: `state changed`; `…SourceReversionReparses` |
+| M02 | sync_document.go | write the NULL before the parse start (A4 2b, replaced by Q2) | `…RefusedReparseChangesNothing`: `stored fingerprint ""; want "6378…"`; both syncer-mode pins, busy pin: `state changed`; `TestSyncUpsertEndStates` |
+| M03 | sync_document.go | `BeforePurge` writes nothing | `…SourceReversionReparses`: `after the failure: fingerprint "fp-0" (present true), NULL false` (×2 variants); `TestSyncUpsertEndStates` `clear after the purge`: `row names … NULL false; want it unchanged with no hash` |
+| M04 | sync_document.go | publish writes the new hash | `…FailureAfterPublishKeepsTheSource`: `hash NULL false`; `…SourceReversionReparses`: `fingerprint "fp-1"`; `…EnqueueErrorAfterBrokerPublish`: task stays CREATED (second sync skipped); `…Retires…`: two staged objects; end-state new-object rows `NULL false` |
+| M05 | sync_document.go | publish writes the old hash back | `…FailureAfterPublishKeepsTheSource`; `…SourceReversionReparses` (a): `fingerprint "fp-0" … NULL false`; `…EnqueueErrorAfterBrokerPublish`; end-states (4 rows) |
+| M06 | sync_document.go | update: disarm only at return (today) | `…FailureAfterPublishKeepsTheSource`: `(present false)`; `…EnqueueErrorAfterBrokerPublish`; `…Retires…`: `after attempt 1: []`; end-states (5 rows `present false`) |
+| M06b | sync_document.go | insert: disarm only at return | `TestSyncInsertFailureAfterPublishKeepsTheSource`: `(present false)`; `TestSyncInsertEndStates` (4 rows `staged []`) |
+| M07 | sync_document.go | insert keeps the blob hash, no NULL in the location write (v2) | `…UnparsedInsertedForkDocument` (`after the insert`); `TestSyncInsertFailureAfterPublishKeepsTheSource`: `content_hash IS NULL false`; `TestSyncInsertEndStates` (4 rows) |
+| M08 | sync_document.go | insert: drop only the explicit NULL (column default `''`) | same three pins: `content_hash IS NULL false` |
+| M09 | sync_document.go | no re-arm after the rollback | `TestSyncInsertRollbackRemovesTheStagedObject`: `staged objects [...] left after the rollback`; `TestSyncInsertEndStates` |
+| M10 | sync_document.go | re-arm even when the rollback failed | `TestSyncInsertEndStates` `rollback failed`: `staged [], NULL true; want the row naming its object` |
+| M11 | sync_document.go | retire only after the commit (v2 point) | `…FailureAfterPublishKeepsTheSource`, `…EnqueueErrorAfterBrokerPublish`: two staged objects; `…Retires…`: `after attempt 1: [... t0 ...]`; end-states (5 rows `previous object present true (want false)`). (First expression did not compile, `published` unused; corrected with `_ = published`.) |
+| M12 | sync_document.go | no reference check | `…Retires…`: `the object the file row still names was removed`; `…KeepsAnObjectAnotherDatasetNames`: both sub-cases; end-state `file row` rows |
+| M13 | sync_document.go | reference check on `document` rows only | `…Retires…` (file row); `…KeepsAnObject…/file`; end-states |
+| M13b | sync_document.go | reference check on `file` rows only | `…KeepsAnObjectAnotherDatasetNames/document`: `removed an object another dataset's row names` |
+| M14 | sync_document.go | no RUNNING check without auto_parse | `…Retires…`: `removed the object a running task may read` |
+| M15 | sync_document.go | no staged-shape check | `…BusyParseStartChangesNothing` (both): `a previous key of another shape is never removed` |
+| M16 | sync_document.go | retire even without a publish write | **survives** (equivalent: without the publish write the row/file row still name every `prev` key; deviation 1). (First expression did not compile; corrected to `published \|\| true`.) |
+| M17 | sync_document.go | commit before the parse start | `…RefusedReparseChangesNothing`: `attempt 2: Upsert = <nil>` (skipped); syncer-mode and busy pins `state changed`; end-states `hash "f7c5…"; want it unchanged with H0` |
+| M19 | sync_document.go | admit the stored row instead of `next` | first table: **survived** (the stat skew hit K0 too, also a staged key); after adding the record assertion: `…RefusedReparseChangesNothing`: `admitted record location sync/github/.staged/t0/doc-1.pdf, size 14; want the staged object of 23 bytes` |
+| M20 | sync_document.go | `prev` without the file row's location | `…SourceReversionReparses` (a), `…Retires…`, end-states `file row`: `staged objects [... t0 ...]; want only the one the row names` |
+| F01 | forkrun/admit.go | `PoolAdmitter` ignores `Timeout` | `TestPoolAdmitterBoundsOneCallByItsTimeout`: `deadline is 59m59.99s away; want about 5s` |
+| F02 | forkrun/admit.go | `Timeout` on a fresh context (drops the request's deadline) | same: `request earlier than the timeout: … 1m0s away; want about 1s` |
+| F03 | forkrun/admit.go | not-configured admits (`&Admission{}, nil`) | `TestSyncerModeRefusesForkReparseByDesign`: `Upsert = <nil>`; `…UnparsedInsertedForkDocument`: `second Upsert = <nil>` |
+| C01 | cmd/fork_admission.go | `canonical_query.py` | `TestForkAdmissionWiring`: `pool config = {… Args:[-B /sidecar/canonical_query.py] …}` |
+| C02 | cmd/fork_admission.go | `PoolAdmitter.Timeout` 0 | same: `Admitter = {Pool:{} Timeout:0s}` |
+| C03 | cmd/fork_admission.go | `StartupBudget` from `Timeout` | same: `StartupBudget:10s` |
+| C04 | cmd/fork_admission.go | `SourceAddress` = the row's own location | same: `SourceAddress(doc-2) = "kb-1", "doc.pdf"; want "folder-1", "files/doc.pdf"` |
+| C05 | cmd/fork_admission.go | no not-enabled early return | same: `fork_sidecar.python and fork_sidecar.dir are required` |
+| C06 | cmd/fork_admission.go | chat mode always stub | same: `ChatMode:stub` |
+| C07 | cmd/fork_admission.go | workers from `query` | same: `Workers:0` |
+
+### Build and binary checks
+
+- `builder-build.sh --go` (`pbp-s4-build.log`): exit 0; the server link line is `go build -tags cgo,static,sonic -o
+  /src/bin/ragflow_server cmd/ragflow_server.go cmd/deepdoc_server_ee.go cmd/fork_retrieval.go cmd/fork_admission.go`;
+  `/mnt/backup/ragflow-go-lab/build/bin/ragflow_server` 311,353,344 bytes, 2026-10-09 21:22:19 UTC, sha256
+  `a8e0c269f855120f…`.
+- `readelf -p .comment … | grep -i lld`: `Linker: Ubuntu LLD 20.1.8`.
+- `docker run --rm --network none --entrypoint /bin/sh -v …/ragflow_server:/x/ragflow_server:ro ragflow-go-lab-app:local
+  -c '/x/ragflow_server <mode> --help'`: each prints its mode's usage (`printHelp` exits 1 by design):
+  `Usage: /x/ragflow_server --api [OPTIONS]` / `RAGFlow API Server`; `--ingestor` / `RAGFlow Ingestion Worker - Document
+  ingestion processing`; `--syncer` / `RAGFlow Sync Service - Sync files from source to RAGFlow`; `--admin` / `RAGFlow
+  Admin Server`.
+
+### For step 6 (records)
+
+L32: the `Upsert` order (Q2 hook, publish NULL, insert NULL), retirement after the publish with the cross-dataset
+reference check (and the remaining race: a `convertFiles` that read K before the file-row update and inserts after the
+check), the end-state tables' pins, `PoolAdmitter.Timeout`, `cmd/fork_admission.go` on `build.sh`'s list, the syncer's
+default hook (`runSyncer` comment). The `published` guard is redundant with the reference check (M16).
+
+### Not verified here
+
+- No real admission worker, MySQL, MinIO or NATS: SQLite, the fake admitter/broker/storage, GORM write faults. The
+  admit pool inside a running API process (start-up next to the query pool, `canonical-admit: ready` in the api log)
+  is lab acceptance (§4.7), not run: the lab config has no `fork_sidecar.admit` and no container was restarted.
+- `startServer`'s call of `startForkAdmission` is covered by the build and review only; the unit pin covers the
+  composition helpers and the not-enabled path, not `pool.Start` or the stop's restore of the default hook.
+- The OSS aliasing case (v2.2 #1) is pinned through row lookups only; no OSS backend was exercised.
+- `SetDocumentMetadata` failures (engine) were not injected; they sit in the file-row row of the table.
+- No code review of this diff yet (§7 step 5).

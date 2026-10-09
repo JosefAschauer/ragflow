@@ -1,0 +1,978 @@
+package document
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"ragflow/internal/common"
+	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/service"
+	"ragflow/internal/storage"
+	syncerconnector "ragflow/internal/syncer/connector"
+)
+
+// The fixture of the connector-sync pins (plan-before-purge step 3b, rebase
+// invariant L32): the re-parse fixture (exclusive leases, recording purger,
+// admission worker and task publisher) plus synced documents with a linked
+// file row, the object storage the sync writes, a switchable broker and
+// database write faults.
+
+// syncStore is the re-parse fixture's sized storage with injectable Put and
+// Remove errors and a size skew of staged objects (a source stat mismatch).
+type syncStore struct {
+	*sizedStorage
+	putErr     error
+	removeErr  map[string]error
+	skewStaged bool
+}
+
+func (s *syncStore) Put(ctx context.Context, bucket, name string, data []byte, tenantID ...string) error {
+	if s.putErr != nil {
+		return s.putErr
+	}
+	return s.sizedStorage.Put(ctx, bucket, name, data, tenantID...)
+}
+
+func (s *syncStore) Remove(ctx context.Context, bucket, name string, tenantID ...string) error {
+	if err := s.removeErr[s.key(bucket, name)]; err != nil {
+		return err
+	}
+	return s.sizedStorage.Remove(ctx, bucket, name, tenantID...)
+}
+
+func (s *syncStore) ObjectSize(ctx context.Context, bucket, name string) (int64, bool, error) {
+	size, ok, err := s.sizedStorage.ObjectSize(ctx, bucket, name)
+	if s.skewStaged && strings.Contains(name, "/.staged/") {
+		size++
+	}
+	return size, ok, err
+}
+
+// switchPublisher is the broker: it fails while err is set.
+type switchPublisher struct {
+	inner *recordingTaskPublisher
+	err   error
+}
+
+func (p *switchPublisher) PublishTaskMessage(subject string, msg common.TaskMessage) error {
+	if p.err != nil {
+		return p.err
+	}
+	return p.inner.PublishTaskMessage(subject, msg)
+}
+
+// syncFault fails the database writes (op on table, matching dest) while
+// armed; once disarms it at its first hit, then arms a follow-up fault.
+type syncFault struct {
+	op, table string
+	match     func(dest any) bool
+	err       error
+	armed     bool
+	once      bool
+	then      *syncFault
+	hits      int
+}
+
+type syncFixture struct {
+	*reparseFixture
+	objects *syncStore
+	broker  *switchPublisher
+	faults  []*syncFault
+}
+
+const syncBlob0, syncBlob1, syncBlob2 = "%PDF-1.7 first", "%PDF-1.7 second version", "%PDF-1.7 third version!"
+
+func newSyncFixture(t *testing.T) *syncFixture {
+	t.Helper()
+	f := &syncFixture{reparseFixture: newReparseFixture(t)}
+	f.objects = &syncStore{sizedStorage: f.store, removeErr: map[string]error{}}
+	f.adm.Objects = f.objects
+	f.broker = &switchPublisher{inner: f.publisher}
+	f.svc.ingestionTaskSvc.SetTaskPublisher(f.broker)
+	factory := storage.GetStorageFactory()
+	previous := factory.GetStorage()
+	factory.SetStorage(f.objects)
+	t.Cleanup(func() { factory.SetStorage(previous) })
+	check := func(op string) func(*gorm.DB) {
+		return func(tx *gorm.DB) {
+			for _, fault := range f.faults {
+				if fault.armed && fault.op == op && tx.Statement.Table == fault.table && (fault.match == nil || fault.match(tx.Statement.Dest)) {
+					fault.hits++
+					if fault.once {
+						fault.armed = false
+					}
+					if fault.then != nil {
+						fault.then.armed = true
+					}
+					_ = tx.AddError(fault.err)
+					return
+				}
+			}
+		}
+	}
+	callbacks := f.db.Callback()
+	for _, err := range []error{
+		callbacks.Create().Before("gorm:create").Register("sync_fault:create", check("create")),
+		callbacks.Update().Before("gorm:update").Register("sync_fault:update", check("update")),
+		callbacks.Delete().Before("gorm:delete").Register("sync_fault:delete", check("delete")),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+// fault adds an armed write fault.
+func (f *syncFixture) fault(op, table string, match func(any) bool, msg string) *syncFault {
+	fault := &syncFault{op: op, table: table, match: match, err: errors.New(msg), armed: true}
+	f.faults = append(f.faults, fault)
+	return fault
+}
+
+// updates matches an Updates map: has holds every key, lacks none.
+func updates(has []string, lacks ...string) func(any) bool {
+	return func(dest any) bool {
+		m, ok := dest.(map[string]any)
+		if !ok {
+			return false
+		}
+		for _, key := range has {
+			if _, ok := m[key]; !ok {
+				return false
+			}
+		}
+		for _, key := range lacks {
+			if _, ok := m[key]; ok {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// hashWrite matches the document write of content_hash without the source
+// fields (BeforeUpdate adds the timestamps): nil (the invalidation) or a value
+// (the commit).
+func hashWrite(null bool) func(any) bool {
+	return func(dest any) bool {
+		m, ok := dest.(map[string]any)
+		if !ok {
+			return false
+		}
+		_, published := m["location"]
+		value, ok := m["content_hash"]
+		return ok && !published && (value == nil) == null
+	}
+}
+
+func statusWrite(status string) func(any) bool {
+	return func(dest any) bool {
+		m, ok := dest.(map[string]any)
+		return ok && m["status"] == status
+	}
+}
+
+func stagedKey(docID, token string) string {
+	return "sync/github/.staged/" + token + "/" + docID + ".pdf"
+}
+
+// syncedDocument adds a synced document committed at hash: its row and its
+// file-manager row name key, whose object holds blob; counters, a COMPLETED
+// ingestion task, a ledger row and an inventory row.
+func (f *syncFixture) syncedDocument(docID, kbID, key, blob, hash string) {
+	f.t.Helper()
+	name, status, fileID := "source.pdf", "1", "file-"+docID
+	for _, row := range []any{
+		&entity.Document{ID: docID, KbID: kbID, ParserID: "naive", ParserConfig: entity.JSONMap{}, SourceType: "github", Type: "pdf",
+			Suffix: "pdf", Name: &name, Location: &key, Size: int64(len(blob)), Status: &status, ContentHash: &hash,
+			TokenNum: 30, ChunkNum: 10, Progress: 1},
+		&entity.Task{ID: "range-" + docID, DocID: docID},
+		&entity.ForkObjectInventory{DocID: docID, Bucket: kbID, Key: "obj-" + docID, KbID: kbID, TaskID: "range-" + docID},
+		&entity.File{ID: fileID, ParentID: "folder-" + kbID, TenantID: "tenant-1", CreatedBy: "tenant-1", Name: name, Type: "pdf",
+			Size: int64(len(blob)), Location: &key, SourceType: string(entity.FileSourceKnowledgebase)},
+		&entity.File2Document{ID: "f2d-" + docID, FileID: &fileID, DocumentID: &docID},
+	} {
+		if err := f.db.Create(row).Error; err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	if err := f.db.Model(&entity.Knowledgebase{}).Where("id = ?", kbID).Updates(map[string]any{
+		"doc_num": gorm.Expr("doc_num + 1"), "token_num": gorm.Expr("token_num + 30"), "chunk_num": gorm.Expr("chunk_num + 10")}).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	insertTestIngestionTaskWithStatus(f.t, "it-"+docID, "tenant-1", docID, kbID, common.COMPLETED)
+	if err := f.store.Put(context.Background(), kbID, key, []byte(blob)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// input is a connector document of kbID with blob, as the syncer passes it.
+func (f *syncFixture) input(kbID, docID, blob, fingerprint string, autoParse bool) service.DocumentUpsertInput {
+	f.t.Helper()
+	kb, err := f.svc.kbDAO.GetByID(context.Background(), f.db, kbID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return service.DocumentUpsertInput{
+		TaskContext: service.SyncTaskContext{Connector: entity.Connector{TenantID: "tenant-1"}, Knowledgebase: *kb},
+		SourceType:  "github", DocumentID: docID, AutoParse: autoParse,
+		SourceDocument: syncerconnector.SourceDocument{SourceID: "source-1", SemanticIdentifier: "source", Extension: ".pdf",
+			Blob: []byte(blob), Fingerprint: fingerprint},
+	}
+}
+
+func (f *syncFixture) upsert(in service.DocumentUpsertInput) (service.DocumentUpsertResult, error) {
+	return f.svc.Upsert(f.t.Context(), in)
+}
+
+func (f *syncFixture) row(docID string) *entity.Document {
+	f.t.Helper()
+	var doc entity.Document
+	if err := f.db.Where("id = ?", docID).First(&doc).Error; err != nil {
+		f.t.Fatalf("document %s: %v", docID, err)
+	}
+	return &doc
+}
+
+func (f *syncFixture) hashIsNull(docID string) bool {
+	f.t.Helper()
+	var n int64
+	if err := f.db.Model(&entity.Document{}).Where("id = ? AND content_hash IS NULL", docID).Count(&n).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	return n == 1
+}
+
+func (f *syncFixture) fileLocation(docID string) string {
+	f.t.Helper()
+	location, err := f.svc.syncDocumentFileLocation(context.Background(), docID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return location
+}
+
+func (f *syncFixture) object(kbID, key string) (string, bool) {
+	data, ok := f.store.objects[f.store.key(kbID, key)]
+	return string(data), ok
+}
+
+// stagedKeys lists the staged objects of docID in kbID.
+func (f *syncFixture) stagedKeys(kbID, docID string) []string {
+	var keys []string
+	for key := range f.store.objects {
+		if name, ok := strings.CutPrefix(key, kbID+"/"); ok && isSyncStagedKey(name, docID) {
+			keys = append(keys, name)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func (f *syncFixture) task(docID string) *entity.IngestionTask {
+	f.t.Helper()
+	task, err := f.svc.ingestionTaskDAO.GetByDocumentID(context.Background(), f.db, docID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return task
+}
+
+func (f *syncFixture) fingerprint(kbID, docID string) (string, bool) {
+	f.t.Helper()
+	got, err := service.NewGormDocumentStore().GetFingerprintsByIDs(context.Background(), kbID, "github", []string{docID})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	value, ok := got[docID]
+	return value, ok
+}
+
+// syncSnapshot is the re-parse snapshot plus the file-manager rows and every
+// stored object.
+func (f *syncFixture) syncSnapshot() string {
+	f.t.Helper()
+	var files []entity.File
+	if err := f.db.Order("id").Find(&files).Error; err != nil {
+		f.t.Fatal(err)
+	}
+	objects := map[string]string{}
+	for key, data := range f.store.objects {
+		objects[key] = string(data)
+	}
+	out, err := json.Marshal([]any{files, objects})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return f.snapshot() + string(out)
+}
+
+func (f *syncFixture) assertSyncUntouched(before string) {
+	f.t.Helper()
+	if after := f.syncSnapshot(); after != before {
+		f.t.Errorf("state changed:\nbefore %s\nafter  %s", before, after)
+	}
+	if len(f.purger.docs) != 0 || len(f.publisher.messages) != 0 || f.locks.heldCount() != 0 {
+		f.t.Errorf("purged %v, enqueued %d, leases left %v; want none", f.purger.docs, len(f.publisher.messages), f.locks.held)
+	}
+}
+
+// assertCommitted asserts a successful changed sync whose superseded objects
+// were all retired: assertPublished, and no other staged object of docID.
+func (f *syncFixture) assertCommitted(kbID, docID, blob, hash string) {
+	f.t.Helper()
+	f.assertPublished(kbID, docID, blob, hash)
+	f.assertOnlyObject(kbID, docID)
+}
+
+// assertPublished asserts a successful changed sync: the row and its file row
+// name one staged object of docID, which holds blob, under hash.
+func (f *syncFixture) assertPublished(kbID, docID, blob, hash string) {
+	f.t.Helper()
+	row := f.row(docID)
+	key := stringValue(row.Location)
+	if !isSyncStagedKey(key, docID) || f.fileLocation(docID) != key {
+		f.t.Fatalf("row names %q, file row %q; want one staged object named by both", key, f.fileLocation(docID))
+	}
+	if data, _ := f.object(kbID, key); data != blob || row.Size != int64(len(blob)) || stringValue(row.ContentHash) != hash {
+		f.t.Fatalf("object %q, size %d, hash %q; want %q, %d, %q", data, row.Size, stringValue(row.ContentHash), blob, len(blob), hash)
+	}
+}
+
+// assertOnlyObject asserts that the object the row names is the only staged
+// object of docID left: every superseded one was retired.
+func (f *syncFixture) assertOnlyObject(kbID, docID string) {
+	f.t.Helper()
+	if keys := f.stagedKeys(kbID, docID); len(keys) != 1 || keys[0] != stringValue(f.row(docID).Location) {
+		f.t.Fatalf("staged objects %v; want only the one the row names", keys)
+	}
+}
+
+// TestSyncUpsertRefusedReparseChangesNothing pins L32 at E3: a changed-source
+// sync of a fork-profile document whose admission refuses changes nothing,
+// its hash included (the invalidation runs only right before the purge);
+// the next identical sync is not skipped and asks again.
+func TestSyncUpsertRefusedReparseChangesNothing(t *testing.T) {
+	f := newSyncFixture(t)
+	f.forkDataset("kb-1")
+	h0 := contentHashHex([]byte(syncBlob0))
+	f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, h0)
+	f.admitter.refuse["doc-1"] = []string{"visual_graph"}
+	before := f.syncSnapshot()
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true))
+		if !errors.Is(err, forkrun.ErrNotAdmitted) || err.Error() != "document doc-1: fork profile: stage not admitted: visual_graph" {
+			t.Fatalf("attempt %d: Upsert = %v; want the refusal", attempt, err)
+		}
+		f.assertSyncUntouched(before)
+		if len(f.admitter.calls) != attempt {
+			t.Fatalf("attempt %d: %d admissions; the sync must not be skipped", attempt, len(f.admitter.calls))
+		}
+	}
+	if hash, _ := f.fingerprint("kb-1", "doc-1"); hash != h0 {
+		t.Fatalf("stored fingerprint %q; want %q", hash, h0)
+	}
+	// The admission judged the would-be row: the new object and its size.
+	record := f.admitter.calls[0].records[0]
+	if location, _ := record["location"].(string); location == stagedKey("doc-1", "t0") || !isSyncStagedKey(location, "doc-1") ||
+		record["size"] != float64(len(syncBlob1)) {
+		t.Fatalf("admitted record location %v, size %v; want the staged object of %d bytes", record["location"], record["size"], len(syncBlob1))
+	}
+}
+
+// TestSyncerModeRefusesForkReparseByDesign pins §2.6: in a process without
+// an admission (the syncer) a changed-source sync into a fork-profile dataset
+// is refused by name, and nothing changes.
+func TestSyncerModeRefusesForkReparseByDesign(t *testing.T) {
+	f := newSyncFixture(t)
+	f.forkDataset("kb-1")
+	f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, contentHashHex([]byte(syncBlob0)))
+	forkrun.Admitters = func() (*forkrun.Admissions, error) { return nil, forkrun.ErrAdmissionNotConfigured }
+	before := f.syncSnapshot()
+	_, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true))
+	if !errors.Is(err, forkrun.ErrNotAdmitted) || !errors.Is(err, forkrun.ErrAdmissionNotConfigured) || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("Upsert = %v; want ErrAdmissionNotConfigured", err)
+	}
+	f.assertSyncUntouched(before)
+}
+
+// TestSyncerModeRefusesAnUnparsedInsertedForkDocument pins A6.2: a document
+// inserted into a fork-profile dataset whose first enqueue failed has no
+// committed hash, so every later sync re-parses it with delete, which the
+// syncer refuses: nothing changes, no staged object is left behind.
+func TestSyncerModeRefusesAnUnparsedInsertedForkDocument(t *testing.T) {
+	f := newSyncFixture(t)
+	f.forkDataset("kb-1")
+	forkrun.Admitters = func() (*forkrun.Admissions, error) { return nil, forkrun.ErrAdmissionNotConfigured }
+	f.broker.err = errors.New("broker down")
+	if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", true)); err == nil || !strings.Contains(err.Error(), "broker down") {
+		t.Fatalf("insert = %v; want the publish error", err)
+	}
+	if task := f.task("doc-1"); task == nil || task.Status != common.FAILED || !f.hashIsNull("doc-1") {
+		t.Fatalf("after the insert: task %+v, hash NULL %v; want FAILED and NULL", task, f.hashIsNull("doc-1"))
+	}
+	f.broker.err = nil
+	before := f.syncSnapshot()
+	_, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", true))
+	if !errors.Is(err, forkrun.ErrNotAdmitted) || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("second Upsert = %v; want ErrAdmissionNotConfigured", err)
+	}
+	f.assertSyncUntouched(before)
+}
+
+// TestSyncUpsertBusyParseStartChangesNothing pins the upstream defect: a parse
+// start that fails before the publish (a RUNNING task; a busy fork lease)
+// leaves the row, its hash and its object as they were and removes the staged
+// object; once the obstacle is gone the same sync publishes and commits.
+func TestSyncUpsertBusyParseStartChangesNothing(t *testing.T) {
+	for _, fork := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fork=%v", fork), func(t *testing.T) {
+			f := newSyncFixture(t)
+			if fork {
+				f.forkDataset("kb-1")
+			} else {
+				insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+			}
+			legacy := "sync/github/doc-1.pdf"
+			h0, h1 := contentHashHex([]byte(syncBlob0)), contentHashHex([]byte(syncBlob1))
+			f.syncedDocument("doc-1", "kb-1", legacy, syncBlob0, h0)
+			if fork {
+				f.locks.held["doc-1"] = "another run"
+			} else if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").Update("status", common.RUNNING).Error; err != nil {
+				t.Fatal(err)
+			}
+			before := f.syncSnapshot()
+			if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err == nil {
+				t.Fatal("Upsert succeeded past a busy parse start")
+			}
+			if after := f.syncSnapshot(); after != before {
+				t.Fatalf("state changed:\nbefore %s\nafter  %s", before, after)
+			}
+			if fork {
+				delete(f.locks.held, "doc-1")
+			} else if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").Update("status", common.COMPLETED).Error; err != nil {
+				t.Fatal(err)
+			}
+			result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true))
+			if err != nil || result.Action != service.DocumentActionUpdated {
+				t.Fatalf("Upsert after the obstacle = %+v, %v", result, err)
+			}
+			f.assertCommitted("kb-1", "doc-1", syncBlob1, h1)
+			if task := f.task("doc-1"); task == nil || task.Status != common.SCHEDULED {
+				t.Fatalf("task %+v; want the new run SCHEDULED", task)
+			}
+			if data, ok := f.object("kb-1", legacy); !ok || data != syncBlob0 {
+				t.Fatal("a previous key of another shape is never removed")
+			}
+		})
+	}
+}
+
+// TestSyncUpsertFailureAfterPublishKeepsTheSource pins R1 and R2: an enqueue
+// failure after the publish write keeps the object the row now names, leaves
+// the hash NULL, and the next sync re-parses and commits.
+func TestSyncUpsertFailureAfterPublishKeepsTheSource(t *testing.T) {
+	f := newSyncFixture(t)
+	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+	h1 := contentHashHex([]byte(syncBlob1))
+	f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, contentHashHex([]byte(syncBlob0)))
+	f.broker.err = errors.New("broker down")
+	if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err == nil {
+		t.Fatal("Upsert succeeded past a failed enqueue")
+	}
+	row := f.row("doc-1")
+	if data, ok := f.object("kb-1", stringValue(row.Location)); !ok || data != syncBlob1 || !f.hashIsNull("doc-1") {
+		t.Fatalf("row names %q (present %v), hash NULL %v; want the new object kept and no hash", stringValue(row.Location), ok, f.hashIsNull("doc-1"))
+	}
+	f.broker.err = nil
+	if result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err != nil || result.Action != service.DocumentActionUpdated {
+		t.Fatalf("next sync = %+v, %v", result, err)
+	}
+	f.assertCommitted("kb-1", "doc-1", syncBlob1, h1)
+}
+
+// TestSyncInsertFailureAfterPublishKeepsTheSource pins A6 and v2.2 #5: an
+// inserted document whose enqueue failed names an existing object and has a
+// NULL hash, so the next sync with the same content takes the update path,
+// clears the FAILED task, enqueues and commits.
+func TestSyncInsertFailureAfterPublishKeepsTheSource(t *testing.T) {
+	f := newSyncFixture(t)
+	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+	f.broker.err = errors.New("broker down")
+	if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", true)); err == nil {
+		t.Fatal("insert succeeded past a failed enqueue")
+	}
+	row := f.row("doc-1")
+	if data, ok := f.object("kb-1", stringValue(row.Location)); !ok || data != syncBlob0 || !f.hashIsNull("doc-1") {
+		t.Fatalf("row names %q (present %v), content_hash IS NULL %v", stringValue(row.Location), ok, f.hashIsNull("doc-1"))
+	}
+	if task := f.task("doc-1"); task == nil || task.Status != common.FAILED {
+		t.Fatalf("task %+v; want FAILED", task)
+	}
+	f.broker.err = nil
+	result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", true))
+	if err != nil || result.Action != service.DocumentActionUpdated {
+		t.Fatalf("next sync = %+v, %v; want the update path", result, err)
+	}
+	if task := f.task("doc-1"); task == nil || task.Status != common.SCHEDULED || len(f.publisher.messages) != 1 {
+		t.Fatalf("task %+v, %d published; want a new run", task, len(f.publisher.messages))
+	}
+	f.assertCommitted("kb-1", "doc-1", syncBlob0, contentHashHex([]byte(syncBlob0)))
+}
+
+// TestSyncInsertRollbackRemovesTheStagedObject pins R1's re-arm: a failed
+// file-manager link deletes the inserted row, and then the staged object.
+func TestSyncInsertRollbackRemovesTheStagedObject(t *testing.T) {
+	f := newSyncFixture(t)
+	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+	f.fault("create", "file2document", nil, "link failed")
+	if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", true)); err == nil || !strings.Contains(err.Error(), "link failed") {
+		t.Fatalf("Upsert = %v; want the link error", err)
+	}
+	var n int64
+	if err := f.db.Model(&entity.Document{}).Where("id = ?", "doc-1").Count(&n).Error; err != nil || n != 0 {
+		t.Fatalf("rows %d, %v; want the insert rolled back", n, err)
+	}
+	if keys := f.stagedKeys("kb-1", "doc-1"); len(keys) != 0 {
+		t.Fatalf("staged objects %v left after the rollback", keys)
+	}
+	assertKBDocNum(t, "kb-1", 0)
+}
+
+// TestSyncUpsertSourceReversionReparses pins A4 and N1: an attempt that fails
+// after the purge or after the publish leaves the hash NULL, so a source that
+// then reverts to the committed content is synced again (not skipped):
+// re-parsed with delete, published and committed.
+func TestSyncUpsertSourceReversionReparses(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		inject func(f *syncFixture)
+		clear  func(f *syncFixture)
+	}{
+		{"after the publish (file row)", func(f *syncFixture) {
+			f.fault("update", "file", updates([]string{"location"}), "file row write failed")
+		},
+			func(f *syncFixture) { f.faults = nil }},
+		{"after the purge (task state)", func(f *syncFixture) {
+			f.svc.purgeTaskState = func(context.Context, string) error { return errors.New("task state purge failed") }
+		}, func(f *syncFixture) { f.svc.purgeTaskState = func(context.Context, string) error { return nil } }},
+	} {
+		for _, fingerprinted := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/fingerprint=%v", c.name, fingerprinted), func(t *testing.T) {
+				f := newSyncFixture(t)
+				f.forkDataset("kb-1")
+				fp0, fp1 := "", ""
+				h0 := contentHashHex([]byte(syncBlob0))
+				if fingerprinted {
+					fp0, fp1, h0 = "fp-0", "fp-1", "fp-0"
+				}
+				f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, h0)
+				c.inject(f)
+				if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, fp1, true)); err == nil {
+					t.Fatal("the failing attempt succeeded")
+				}
+				if stored, ok := f.fingerprint("kb-1", "doc-1"); !ok || stored != "" || !f.hashIsNull("doc-1") {
+					t.Fatalf("after the failure: fingerprint %q (present %v), NULL %v; want \"\" and NULL", stored, ok, f.hashIsNull("doc-1"))
+				}
+				if len(f.purger.docs) != 1 {
+					t.Fatalf("purges %v; the failing attempt passed the purge", f.purger.docs)
+				}
+				c.clear(f)
+				result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, fp0, true))
+				if err != nil || result.Action != service.DocumentActionUpdated {
+					t.Fatalf("reverted sync = %+v, %v; want it re-parsed, not skipped", result, err)
+				}
+				if len(f.purger.docs) != 2 || len(f.publisher.messages) != 1 {
+					t.Fatalf("purges %v, enqueued %d; want a re-parse with delete", f.purger.docs, len(f.publisher.messages))
+				}
+				f.assertCommitted("kb-1", "doc-1", syncBlob0, h0)
+			})
+		}
+	}
+}
+
+// TestSyncUpsertEnqueueErrorAfterBrokerPublish pins N2: the scheduled mark
+// fails after the broker took the message; the task stays CREATED, the row
+// names the new object with no hash, and the next sync supersedes the task,
+// enqueues again and commits.
+func TestSyncUpsertEnqueueErrorAfterBrokerPublish(t *testing.T) {
+	f := newSyncFixture(t)
+	insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+	h1 := contentHashHex([]byte(syncBlob1))
+	f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, contentHashHex([]byte(syncBlob0)))
+	scheduled := f.fault("update", "ingestion_task", statusWrite(common.SCHEDULED), "mark scheduled failed")
+	scheduled.once = true
+	if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err == nil {
+		t.Fatal("Upsert succeeded past a failed scheduled mark")
+	}
+	task := f.task("doc-1")
+	row := f.row("doc-1")
+	if data, ok := f.object("kb-1", stringValue(row.Location)); task == nil || task.Status != common.CREATED || len(f.publisher.messages) != 1 ||
+		!ok || data != syncBlob1 || !f.hashIsNull("doc-1") {
+		t.Fatalf("task %+v, %d published, object present %v, NULL %v", task, len(f.publisher.messages), ok, f.hashIsNull("doc-1"))
+	}
+	first := task.ID
+	if result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err != nil || result.Action != service.DocumentActionUpdated {
+		t.Fatalf("next sync = %+v, %v", result, err)
+	}
+	if task := f.task("doc-1"); task == nil || task.ID == first || len(f.publisher.messages) != 2 {
+		t.Fatalf("task %+v, %d published; want the CREATED task superseded and a new one enqueued", task, len(f.publisher.messages))
+	}
+	f.assertCommitted("kb-1", "doc-1", syncBlob1, h1)
+}
+
+// TestSyncUpsertRetiresTheSupersededStagedObject pins §2.5.3 with A7 and
+// v2.2 #6: once the publish write was made, the previous staged object is
+// removed in the same attempt, unless a row still names it, it has another
+// shape, or (without auto_parse) a run may still read it; a removal error
+// does not fail the sync.
+func TestSyncUpsertRetiresTheSupersededStagedObject(t *testing.T) {
+	k0 := stagedKey("doc-1", "t0")
+	h1, h2 := contentHashHex([]byte(syncBlob1)), contentHashHex([]byte(syncBlob2))
+	setup := func(t *testing.T) *syncFixture {
+		f := newSyncFixture(t)
+		insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+		f.syncedDocument("doc-1", "kb-1", k0, syncBlob0, contentHashHex([]byte(syncBlob0)))
+		return f
+	}
+	t.Run("retired on success", func(t *testing.T) {
+		f := setup(t)
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err != nil {
+			t.Fatal(err)
+		}
+		f.assertCommitted("kb-1", "doc-1", syncBlob1, h1)
+		if _, ok := f.object("kb-1", k0); ok {
+			t.Fatal("the superseded object survived")
+		}
+	})
+	t.Run("retired in the failing attempt, the next one retires its own", func(t *testing.T) {
+		f := setup(t)
+		f.broker.err = errors.New("broker down")
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err == nil {
+			t.Fatal("attempt 1 succeeded")
+		}
+		k1 := stringValue(f.row("doc-1").Location)
+		if _, ok := f.object("kb-1", k0); ok || len(f.stagedKeys("kb-1", "doc-1")) != 1 {
+			t.Fatalf("after attempt 1: %v; want only the published object", f.stagedKeys("kb-1", "doc-1"))
+		}
+		f.broker.err = nil
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob2, "", true)); err != nil {
+			t.Fatal(err)
+		}
+		f.assertCommitted("kb-1", "doc-1", syncBlob2, h2)
+		if _, ok := f.object("kb-1", k1); ok {
+			t.Fatal("attempt 1's object survived attempt 2")
+		}
+	})
+	t.Run("kept while the file row names it", func(t *testing.T) {
+		f := setup(t)
+		fileRow := f.fault("update", "file", updates([]string{"location"}), "file row write failed")
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err == nil {
+			t.Fatal("Upsert succeeded past a failed file row write")
+		}
+		if data, ok := f.object("kb-1", k0); !ok || data != syncBlob0 || f.fileLocation("doc-1") != k0 {
+			t.Fatal("the object the file row still names was removed")
+		}
+		fileRow.armed = false
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err != nil {
+			t.Fatal(err)
+		}
+		f.assertCommitted("kb-1", "doc-1", syncBlob1, h1)
+	})
+	t.Run("kept for a running task without auto_parse", func(t *testing.T) {
+		f := setup(t)
+		if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").Update("status", common.RUNNING).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", false)); err != nil {
+			t.Fatal(err)
+		}
+		f.assertPublished("kb-1", "doc-1", syncBlob1, h1)
+		if _, ok := f.object("kb-1", k0); !ok {
+			t.Fatal("removed the object a running task may read")
+		}
+	})
+	t.Run("retired without auto_parse when no run reads it", func(t *testing.T) {
+		f := setup(t)
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", false)); err != nil {
+			t.Fatal(err)
+		}
+		f.assertCommitted("kb-1", "doc-1", syncBlob1, h1)
+		if _, ok := f.object("kb-1", k0); ok {
+			t.Fatal("the superseded object survived")
+		}
+	})
+	t.Run("a removal error does not fail the sync", func(t *testing.T) {
+		f := setup(t)
+		f.objects.removeErr[f.store.key("kb-1", k0)] = errors.New("storage down")
+		if result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err != nil || result.Action != service.DocumentActionUpdated {
+			t.Fatalf("Upsert = %+v, %v", result, err)
+		}
+		if _, ok := f.object("kb-1", k0); !ok {
+			t.Fatal("object gone despite the removal error")
+		}
+		if row := f.row("doc-1"); stringValue(row.ContentHash) != h1 {
+			t.Fatalf("hash %q; want the commit", stringValue(row.ContentHash))
+		}
+	})
+}
+
+// TestSyncUpsertKeepsAnObjectAnotherDatasetNames pins v2.2 #1: a superseded
+// key is kept while a document or file row of any dataset names it (on OSS
+// with a configured bucket, a document linked into another dataset addresses
+// the same object).
+func TestSyncUpsertKeepsAnObjectAnotherDatasetNames(t *testing.T) {
+	k0 := stagedKey("doc-1", "t0")
+	for _, other := range []string{"document", "file"} {
+		t.Run(other, func(t *testing.T) {
+			f := newSyncFixture(t)
+			insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+			insertTestKB(t, "kb-x", "tenant-1", 0, 0, 0)
+			f.syncedDocument("doc-1", "kb-1", k0, syncBlob0, contentHashHex([]byte(syncBlob0)))
+			key := k0
+			if other == "document" {
+				insertTestDoc(t, "doc-x", "kb-x", 0, 0)
+				if err := f.db.Model(&entity.Document{}).Where("id = ?", "doc-x").Update("location", key).Error; err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				insertTestFile(t, "file-x", "folder-x", "linked.pdf", &key)
+			}
+			if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true)); err != nil {
+				t.Fatal(err)
+			}
+			f.assertPublished("kb-1", "doc-1", syncBlob1, contentHashHex([]byte(syncBlob1)))
+			if data, ok := f.object("kb-1", k0); !ok || data != syncBlob0 {
+				t.Fatal("removed an object another dataset's row names")
+			}
+		})
+	}
+}
+
+// syncEndState is one row of the end-state table (A4.3 with v2.2 Q2 and #6):
+// where a changed-source sync fails, and what it leaves.
+type syncEndState struct {
+	name      string
+	fork      bool
+	autoParse bool
+	// inject arms the failure; clear removes it before the next sync.
+	inject, clear func(f *syncFixture)
+	// row: "old" (fields, location and hash H0), "old-null" (fields and
+	// location, hash NULL), "new-null" (the attempt's object, hash NULL).
+	row      string
+	prevKept bool
+	purged   bool
+	// task is the ingestion task's status after the attempt; "" none.
+	task string
+}
+
+// TestSyncUpsertEndStates pins every reachable row of the update path's
+// end-state table: the row, the objects, the prior output and the task after
+// the failing attempt, and that the next sync publishes and commits. (Crash
+// rows are records; a metadata failure needs the engine and shares the file
+// row's row.)
+func TestSyncUpsertEndStates(t *testing.T) {
+	off := func(*syncFixture) {}
+	setStatus := func(status string) func(f *syncFixture) {
+		return func(f *syncFixture) {
+			if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").Update("status", status).Error; err != nil {
+				f.t.Fatal(err)
+			}
+		}
+	}
+	dropFaults := func(f *syncFixture) {
+		for _, fault := range f.faults {
+			fault.armed = false
+		}
+	}
+	for _, c := range []syncEndState{
+		{name: "staging", autoParse: true, inject: func(f *syncFixture) { f.objects.putErr = errors.New("put failed") },
+			clear: func(f *syncFixture) { f.objects.putErr = nil }, row: "old", prevKept: true, task: common.COMPLETED},
+		{name: "invalidation write", fork: true, autoParse: true,
+			inject: func(f *syncFixture) { f.fault("update", "document", hashWrite(true), "invalidation failed") }, clear: dropFaults,
+			row: "old", prevKept: true, task: common.COMPLETED},
+		{name: "RUNNING task", autoParse: true, inject: setStatus(common.RUNNING), clear: setStatus(common.COMPLETED),
+			row: "old", prevKept: true, task: common.RUNNING},
+		{name: "STOPPING task", autoParse: true, inject: setStatus(common.STOPPING), clear: setStatus(common.STOPPED),
+			row: "old", prevKept: true, task: common.STOPPING},
+		{name: "busy lease", fork: true, autoParse: true, inject: func(f *syncFixture) { f.locks.held["doc-1"] = "another run" },
+			clear: func(f *syncFixture) { delete(f.locks.held, "doc-1") }, row: "old", prevKept: true, task: common.COMPLETED},
+		{name: "admission refusal", fork: true, autoParse: true, inject: func(f *syncFixture) { f.admitter.refuse["doc-1"] = []string{"raptor"} },
+			clear: func(f *syncFixture) { delete(f.admitter.refuse, "doc-1") }, row: "old", prevKept: true, task: common.COMPLETED},
+		{name: "source stat", fork: true, autoParse: true, inject: func(f *syncFixture) { f.objects.skewStaged = true },
+			clear: func(f *syncFixture) { f.objects.skewStaged = false }, row: "old", prevKept: true, task: common.COMPLETED},
+		{name: "clear after the purge", fork: true, autoParse: true,
+			inject: func(f *syncFixture) {
+				f.svc.purgeTaskState = func(context.Context, string) error { return errors.New("task state purge failed") }
+			},
+			clear: func(f *syncFixture) { f.svc.purgeTaskState = func(context.Context, string) error { return nil } },
+			row:   "old-null", prevKept: true, purged: true, task: common.COMPLETED},
+		{name: "publish write", fork: true, autoParse: true,
+			inject: func(f *syncFixture) { f.fault("update", "document", updates([]string{"location"}), "publish failed") }, clear: dropFaults,
+			row: "old-null", prevKept: true, purged: true},
+		{name: "file row", fork: true, autoParse: true,
+			inject: func(f *syncFixture) { f.fault("update", "file", updates([]string{"location"}), "file row failed") }, clear: dropFaults,
+			row: "new-null", prevKept: true, purged: true},
+		{name: "enqueue: run identity", fork: true, autoParse: true,
+			inject: func(f *syncFixture) { f.fault("create", "pipeline_operation_log", nil, "run identity failed") }, clear: dropFaults,
+			row: "new-null", purged: true},
+		{name: "enqueue: run identity, rollback failed", fork: true, autoParse: true,
+			inject: func(f *syncFixture) {
+				rollback := &syncFault{op: "delete", table: "ingestion_task", err: errors.New("rollback failed")}
+				identity := f.fault("create", "pipeline_operation_log", nil, "run identity failed")
+				identity.then = rollback
+				f.faults = append(f.faults, rollback)
+			}, clear: dropFaults, row: "new-null", purged: true, task: common.CREATED},
+		{name: "enqueue: broker publish", fork: true, autoParse: true,
+			inject: func(f *syncFixture) { f.broker.err = errors.New("broker down") }, clear: func(f *syncFixture) { f.broker.err = nil },
+			row: "new-null", purged: true, task: common.FAILED},
+		{name: "enqueue: scheduled mark after the broker", fork: true, autoParse: true,
+			inject: func(f *syncFixture) {
+				f.fault("update", "ingestion_task", statusWrite(common.SCHEDULED), "mark failed")
+			},
+			clear: dropFaults, row: "new-null", purged: true, task: common.CREATED},
+		{name: "commit", fork: true, autoParse: true,
+			inject: func(f *syncFixture) { f.fault("update", "document", hashWrite(false), "commit failed") }, clear: dropFaults,
+			row: "new-null", purged: true, task: common.SCHEDULED},
+		{name: "no auto_parse: publish write", inject: func(f *syncFixture) {
+			f.fault("update", "document", updates([]string{"location"}), "publish failed")
+		}, clear: dropFaults, row: "old", prevKept: true, task: common.COMPLETED},
+		{name: "no auto_parse: file row", inject: func(f *syncFixture) {
+			f.fault("update", "file", updates([]string{"location"}), "file row failed")
+		}, clear: dropFaults, row: "new-null", prevKept: true, task: common.COMPLETED},
+		{name: "no auto_parse: commit", inject: func(f *syncFixture) {
+			f.fault("update", "document", hashWrite(false), "commit failed")
+		}, clear: dropFaults, row: "new-null", task: common.COMPLETED},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSyncFixture(t)
+			if c.fork {
+				f.forkDataset("kb-1")
+			} else {
+				insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+			}
+			k0, h0, h1 := stagedKey("doc-1", "t0"), contentHashHex([]byte(syncBlob0)), contentHashHex([]byte(syncBlob1))
+			f.syncedDocument("doc-1", "kb-1", k0, syncBlob0, h0)
+			if c.clear == nil {
+				c.clear = off
+			}
+			c.inject(f)
+			if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", c.autoParse)); err == nil {
+				t.Fatal("the failing attempt succeeded")
+			}
+			row := f.row("doc-1")
+			location := stringValue(row.Location)
+			switch c.row {
+			case "old":
+				if location != k0 || row.Size != int64(len(syncBlob0)) || stringValue(row.ContentHash) != h0 || f.hashIsNull("doc-1") {
+					t.Fatalf("row names %q, size %d, hash %q; want it unchanged with H0", location, row.Size, stringValue(row.ContentHash))
+				}
+			case "old-null":
+				if location != k0 || row.Size != int64(len(syncBlob0)) || !f.hashIsNull("doc-1") {
+					t.Fatalf("row names %q, size %d, NULL %v; want it unchanged with no hash", location, row.Size, f.hashIsNull("doc-1"))
+				}
+			case "new-null":
+				if data, ok := f.object("kb-1", location); location == k0 || !ok || data != syncBlob1 || row.Size != int64(len(syncBlob1)) || !f.hashIsNull("doc-1") {
+					t.Fatalf("row names %q (present %v), size %d, NULL %v; want the new object, no hash", location, ok, row.Size, f.hashIsNull("doc-1"))
+				}
+			}
+			staged := f.stagedKeys("kb-1", "doc-1")
+			wantStaged := map[bool]int{false: 0, true: 1}[c.row == "new-null"] + map[bool]int{false: 0, true: 1}[c.prevKept]
+			if _, ok := f.object("kb-1", k0); ok != c.prevKept || len(staged) != wantStaged {
+				t.Fatalf("previous object present %v (want %v); staged objects %v", ok, c.prevKept, staged)
+			}
+			if purged := len(f.purger.docs) > 0; purged != c.purged {
+				t.Fatalf("purged %v; want %v", f.purger.docs, c.purged)
+			}
+			status := ""
+			if task := f.task("doc-1"); task != nil {
+				status = task.Status
+			}
+			if status != c.task {
+				t.Fatalf("task %q; want %q", status, c.task)
+			}
+			c.clear(f)
+			result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", c.autoParse))
+			if err != nil || result.Action != service.DocumentActionUpdated {
+				t.Fatalf("next sync = %+v, %v; want it published and committed", result, err)
+			}
+			f.assertCommitted("kb-1", "doc-1", syncBlob1, h1)
+		})
+	}
+}
+
+// TestSyncInsertEndStates pins the insert path's rows: a failed location write
+// or file-manager link rolls the row back and removes the staged object (a
+// failed rollback keeps the object its row names); a failure after the link
+// keeps the row with a NULL hash and its object, and the next sync takes the
+// update path.
+func TestSyncInsertEndStates(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		inject func(f *syncFixture)
+		// kept: the row survives the attempt (naming its object, hash NULL).
+		kept bool
+		task string
+	}{
+		{"location write", func(f *syncFixture) {
+			f.fault("update", "document", updates([]string{"location"}), "location write failed")
+		}, false, ""},
+		{"file-manager link", func(f *syncFixture) { f.fault("create", "file2document", nil, "link failed") }, false, ""},
+		{"file-manager link, rollback failed", func(f *syncFixture) {
+			f.fault("create", "file2document", nil, "link failed")
+			f.fault("delete", "document", nil, "rollback failed")
+		}, true, ""},
+		{"enqueue: run identity", func(f *syncFixture) { f.fault("create", "pipeline_operation_log", nil, "run identity failed") }, true, ""},
+		{"enqueue: broker publish", func(f *syncFixture) { f.broker.err = errors.New("broker down") }, true, common.FAILED},
+		{"commit", func(f *syncFixture) { f.fault("update", "document", hashWrite(false), "commit failed") }, true, common.SCHEDULED},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSyncFixture(t)
+			insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+			c.inject(f)
+			if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", true)); err == nil {
+				t.Fatal("the failing insert succeeded")
+			}
+			var n int64
+			if err := f.db.Model(&entity.Document{}).Where("id = ?", "doc-1").Count(&n).Error; err != nil {
+				t.Fatal(err)
+			}
+			staged := f.stagedKeys("kb-1", "doc-1")
+			if !c.kept {
+				if n != 0 || len(staged) != 0 {
+					t.Fatalf("rows %d, staged objects %v; want the insert rolled back and its object removed", n, staged)
+				}
+			} else {
+				row := f.row("doc-1")
+				if len(staged) != 1 || stringValue(row.Location) != staged[0] || !f.hashIsNull("doc-1") {
+					t.Fatalf("row names %q, staged %v, NULL %v; want the row naming its object, no hash", stringValue(row.Location), staged, f.hashIsNull("doc-1"))
+				}
+			}
+			if task := f.task("doc-1"); (task == nil) != (c.task == "") || (task != nil && task.Status != c.task) {
+				t.Fatalf("task %+v; want %q", task, c.task)
+			}
+			for _, fault := range f.faults {
+				fault.armed = false
+			}
+			f.broker.err = nil
+			want := service.DocumentActionUpdated
+			if !c.kept {
+				want = service.DocumentActionAdded
+			}
+			result, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", true))
+			if err != nil || result.Action != want {
+				t.Fatalf("next sync = %+v, %v; want %s", result, err, want)
+			}
+			f.assertCommitted("kb-1", "doc-1", syncBlob0, contentHashHex([]byte(syncBlob0)))
+		})
+	}
+}
