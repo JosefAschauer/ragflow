@@ -204,12 +204,7 @@ func (e *Exporter) run(ctx context.Context) error {
 
 // selectScope reads the datasets and their parsed documents.
 func (e *Exporter) selectScope(ctx context.Context) error {
-	names := make([]string, len(e.cfg.DatasetNames))
-	for i, n := range e.cfg.DatasetNames {
-		names[i] = sqlString(n)
-	}
-	kbs, err := e.mysql.Select(ctx, fmt.Sprintf("SELECT * FROM knowledgebase WHERE tenant_id = %s AND name IN (%s) ORDER BY name",
-		sqlString(e.cfg.TenantID), strings.Join(names, ",")))
+	kbs, err := e.mysql.Select(ctx, selectDatasetsByName, e.cfg.TenantID, e.cfg.DatasetNames)
 	if err != nil {
 		return err
 	}
@@ -223,7 +218,7 @@ func (e *Exporter) selectScope(ctx context.Context) error {
 	}
 	sel := Selection{TenantID: e.cfg.TenantID}
 	for _, kb := range kbs {
-		docs, err := e.mysql.Select(ctx, fmt.Sprintf("SELECT * FROM document WHERE kb_id = %s AND run = '3' ORDER BY id", sqlString(kb.Val("id"))))
+		docs, err := e.mysql.Select(ctx, selectParsedDocuments, kb.Val("id"))
 		if err != nil {
 			return err
 		}
@@ -249,22 +244,14 @@ func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
 	for i, d := range sel.Datasets {
 		kbIDs[i] = d.ID
 	}
-	kbList, err := sqlIDList(kbIDs)
-	if err != nil {
-		return nil, err
-	}
-	docList, err := sqlIDList(sel.AllDocIDs())
-	if err != nil {
-		return nil, err
-	}
-	docs, err := e.mysql.Select(ctx, "SELECT id, run, progress, chunk_num, update_time FROM document WHERE id IN "+docList)
+	docs, err := e.mysql.Select(ctx, selectDocumentStates, sel.AllDocIDs())
 	if err != nil {
 		return nil, err
 	}
 	for _, d := range docs {
 		s.Documents[d.Val("id")] = DocState{Run: d.Val("run"), Progress: d.Val("progress"), ChunkNum: d.Val("chunk_num"), UpdateTime: d.Val("update_time")}
 	}
-	kbs, err := e.mysql.Select(ctx, "SELECT id, update_time FROM knowledgebase WHERE id IN "+kbList)
+	kbs, err := e.mysql.Select(ctx, selectDatasetStates, kbIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +259,7 @@ func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
 		s.Datasets[kb.Val("id")] = kb.Val("update_time")
 	}
 	recent := time.Now().Add(-time.Hour).UnixMilli()
-	active, err := e.mysql.Select(ctx, fmt.Sprintf("SELECT COUNT(*) AS n FROM task t JOIN document d ON d.id = t.doc_id WHERE d.kb_id IN %s AND t.progress >= 0 AND t.progress < 1 AND t.update_time > %d", kbList, recent))
+	active, err := e.mysql.Select(ctx, selectActiveTasks, kbIDs, recent)
 	if err != nil {
 		return nil, err
 	}
@@ -357,15 +344,11 @@ func checkCachedRows(tables map[string][]Row, before *Snapshot) error {
 // exportTables reads every SQL table of the scope.
 func (e *Exporter) exportTables(ctx context.Context) error {
 	sel := e.manifest.Selection
-	docList, err := sqlIDList(sel.AllDocIDs())
-	if err != nil {
-		return err
-	}
 	docs := map[string]Row{}
 	for _, row := range e.tables["document"] {
 		docs[row.Val("id")] = row
 	}
-	f2d, err := e.mysql.Select(ctx, "SELECT * FROM file2document WHERE document_id IN "+docList+" ORDER BY id")
+	f2d, err := e.mysql.Select(ctx, selectFile2Documents, sel.AllDocIDs())
 	if err != nil {
 		return err
 	}
@@ -379,11 +362,7 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 		fileIDs = append(fileIDs, row.Val("file_id"))
 		fileDoc[row.Val("file_id")] = row.Val("document_id")
 	}
-	fileList, err := sqlIDList(fileIDs)
-	if err != nil {
-		return err
-	}
-	files, err := e.mysql.Select(ctx, "SELECT * FROM file WHERE id IN "+fileList+" ORDER BY id")
+	files, err := e.mysql.Select(ctx, selectFiles, fileIDs)
 	if err != nil {
 		return err
 	}
@@ -406,11 +385,7 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 	seen := map[string]bool{}
 	for len(parents) > 0 {
 		ids := sortedKeys(parents)
-		list, err := sqlIDList(ids)
-		if err != nil {
-			return err
-		}
-		rows, err := e.mysql.Select(ctx, "SELECT * FROM file WHERE id IN "+list+" ORDER BY id")
+		rows, err := e.mysql.Select(ctx, selectFiles, ids)
 		if err != nil {
 			return err
 		}
@@ -432,8 +407,8 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 	e.tables["file"] = append(folders, files...)
 	e.cfg.log("files: %d, folders: %d", len(files), len(folders))
 
-	one := func(table, stmt string) (Row, error) {
-		rows, err := e.mysql.Select(ctx, stmt)
+	one := func(table string, t *selectTemplate, args ...any) (Row, error) {
+		rows, err := e.mysql.Select(ctx, t, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -443,21 +418,21 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 		e.tables[table] = rows
 		return rows[0], nil
 	}
-	tenant := sqlString(e.cfg.TenantID)
-	if _, err := one("tenant", "SELECT * FROM tenant WHERE id = "+tenant); err != nil {
+	tenant := e.cfg.TenantID
+	if _, err := one("tenant", selectTenant, tenant); err != nil {
 		return err
 	}
-	if _, err := one("user", "SELECT id, nickname, create_time, create_date, update_time, update_date FROM user WHERE id = "+tenant); err != nil {
+	if _, err := one("user", selectUser, tenant); err != nil {
 		return err
 	}
-	if _, err := one("user_tenant", "SELECT * FROM user_tenant WHERE user_id = "+tenant+" AND tenant_id = "+tenant+" AND role = 'owner'"); err != nil {
+	if _, err := one("user_tenant", selectUserTenant, tenant, tenant); err != nil {
 		return err
 	}
-	provider, err := one("tenant_model_provider", "SELECT * FROM tenant_model_provider WHERE tenant_id = "+tenant+" AND provider_name = 'HuggingFace'")
+	provider, err := one("tenant_model_provider", selectProvider, tenant)
 	if err != nil {
 		return err
 	}
-	instance, err := one("tenant_model_instance", "SELECT id, instance_name, provider_id, status, extra, create_time, create_date, update_time, update_date FROM tenant_model_instance WHERE provider_id = "+sqlString(provider.Val("id"))+" AND instance_name = 'default'")
+	instance, err := one("tenant_model_instance", selectInstance, provider.Val("id"))
 	if err != nil {
 		return err
 	}
@@ -481,19 +456,13 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 			modelNames[name] = true
 		}
 	}
-	idList, err := sqlIDList(sortedKeys(modelIDs))
-	if err != nil {
-		return fmt.Errorf("export: the datasets' tenant_embd_id: %w", err)
+	if len(modelIDs) == 0 {
+		return errors.New("export: no dataset names a tenant_embd_id")
 	}
 	if len(modelNames) == 0 {
 		return errors.New("export: no dataset names a vision_retrieval_id")
 	}
-	names := make([]string, 0, len(modelNames))
-	for _, n := range sortedKeys(modelNames) {
-		names = append(names, sqlString(n))
-	}
-	models, err := e.mysql.Select(ctx, fmt.Sprintf("SELECT * FROM tenant_model WHERE instance_id = %s AND (id IN %s OR model_name IN (%s)) ORDER BY id",
-		sqlString(instance.Val("id")), idList, strings.Join(names, ",")))
+	models, err := e.mysql.Select(ctx, selectTenantModels, instance.Val("id"), sortedKeys(modelIDs), sortedKeys(modelNames))
 	if err != nil {
 		return err
 	}
@@ -507,7 +476,7 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 		}
 	}
 	e.tables["tenant_model"] = models
-	if _, err := one("system_settings", "SELECT * FROM system_settings WHERE name = "+sqlString("qdrant.text_lexical_migration."+textCollection(e.cfg.TenantID))); err != nil {
+	if _, err := one("system_settings", selectLexicalMigration, tenant); err != nil {
 		return err
 	}
 	for table, rows := range e.tables {

@@ -413,7 +413,7 @@ func buildExport(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)) expo
 		m.Objects = append(m.Objects, ObjectRecord{ObjectRef: obj.ref, Size: int64(len(obj.data)), SHA256: hex.EncodeToString(sum[:]), File: file})
 	}
 	ledgerEntries := map[string][]Entry{
-		"mysql":  {{Client: "mysql", Op: "session", Target: readOnlySession}, {Client: "mysql", Op: "select", Target: "SELECT * FROM tenant WHERE id = 'x'"}},
+		"mysql":  {{Client: "mysql", Op: "session", Target: readOnlySession}, {Client: "mysql", Op: "select", Target: mustRender(t, selectTenant, fixtureTenant)}},
 		"qdrant": {{Client: "qdrant", Op: "POST", Target: "/collections/ragflow_x/points/scroll"}},
 		"minio":  {{Client: "minio", Op: "GET", Target: "/ragflow/kb/img1"}},
 	}

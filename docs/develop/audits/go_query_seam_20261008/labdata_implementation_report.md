@@ -213,8 +213,12 @@ docker run --rm --network ragflow-go-lab_qdrant-go-private --read-only --user 10
 - `import`: proves the lab, asserts every target absent, then writes in this order: objects, collections,
   points, phase-1 SQL, verify, phase-2 SQL.
 - `resume` continues the journal in `$S`.
-- `rollback` deletes what the journal began, behind the same proof. A later `import` keeps the rolled-back
-  journal under a new name.
+- `rollback` deletes what the journal began, behind the same proof. It refuses, before any delete, while the lab
+  holds work of its own on the imported tenant (a task or run log of an imported document that is not the
+  import's, a document in an imported dataset or a dataset of the tenant that the import did not create). A later
+  `import` keeps the rolled-back journal under a new name.
+- One importer per state directory: `openJournal` holds an exclusive `flock` on `$S/import.lock`, and a second
+  run on the same `$S` refuses.
 - Drop `--device-write-bps` from the import run. The journal syncs once per object group and per batch file
   (about 5,000 syncs), and on the throttled disk a sync took about 1 s in the unit tests.
 - Results: `$S/import_report.json` (digests, notes) and `$S/import_journal.jsonl`.
@@ -286,8 +290,11 @@ Not covered by a unit test:
      graph rows stale.
    - The runner's own purge keys on `task` ledger rows, which the copy does not have, so the runner itself does
      not purge first.
-   - The importer's report states this. Recovery is rollback and re-import. A pre-purge refusal would be a lab
-     code change outside this package.
+   - The importer's report states this. Rollback does not recover it: since fix round 2 rollback refuses while
+     the re-parse's task and run log exist (see "Fix round 2"). Recovery is the step-2 lab backup, or by hand:
+     stop the run, delete its task, events and run log, roll back, remove the objects the re-parse wrote, and
+     re-import. Do not re-parse copied TCM documents. The plan-before-purge defect stands: a pre-purge refusal
+     would be a lab code change outside this package.
 2. **Cosine re-normalization risk for the digest.** Every dense vector and multivector is Cosine. Qdrant
    normalizes on upsert unless the squared length is within its tolerance of 1. If any stored production vector
    falls outside that tolerance, the lab stores slightly different float32 values. The full read-back digest
@@ -310,8 +317,9 @@ Not covered by a unit test:
    - `assertAbsent`, the phase-1 check in `verify` and the resume presence checks issue one `COUNT` per
      planned row. With TCM's image inventory that is tens of thousands of small queries, a few minutes of log
      silence that is not a hang.
-   - The phase-2 journal `begin` line lists every inventory row. `readJournal` accepts lines up to 64 MB,
-     roughly 400k inventory rows; a larger export would need that bound raised.
+   - The phase-2 journal `begin` line lists every inventory row. Since the first fix round `readJournal` reads
+     the whole file without a line bound, so memory scales with the journal (tens of MB for about 1e5 inventory
+     rows); the earlier 64 MB line limit no longer exists.
 8. **Re-export drift.** G2 aborts on any change during the export. If production is in use, the export may
    need a quiet window. Round 2 measured the four TCM documents reset on 2026-10-08, and they are excluded by
    `run = '3'`.
@@ -431,7 +439,151 @@ returns nothing) before the final green runs.
 - `gofmt -l internal/forkquery/labdata/` in the builder: no output.
 - Standalone `go vet` in the builder fails before reaching the package, because it lacks the CGO include flags
   that `build.sh` sets (`office_oxide.h` not found). The `-vet=all` test run above covers the package instead.
-- Unrelated and not fixed: `TestCheckLedgerFileAdmitsOnlyProductionReads` uses `t.TempDir()` instead of
-  `fastTempDir`. Its ledger syncs every entry, so on the builder's throttled disk it took 16.6 s in one run.
+- Unrelated and not fixed in this round: `TestCheckLedgerFileAdmitsOnlyProductionReads` used `t.TempDir()` instead
+  of `fastTempDir` and took 16.6 s in one run on the builder's throttled disk. Correction (`review_labdata_fix.md`
+  finding 4): `Ledger.Record` flushed with `write(2)` but did not `fsync` at the time, so "its ledger syncs every
+  entry" was wrong and the cause of the 16.6 s was not measured. Fix round 2 adds the `fsync` and moves the test
+  to `fastTempDir`.
 - Not exercised: the runtime utf8mb4 session check has not run against a real MySQL 8.4. It fails closed, refusing
   the connection, if the handshake collation does not set all three `character_set_*` variables.
+
+## Fix round 2 (review_labdata_fix.md)
+
+All four findings of `review_labdata_fix.md` were re-checked against the code first; each held at the cited lines.
+Only `internal/forkquery/labdata/` changed, plus this report and the Status column of the review. Nothing was
+exported or imported, no `manual` test ran, and no production or lab service was contacted; only unit tests ran,
+in the pinned builder (`--network none`) against a scratch copy of the committed tree with this package
+replaced (the working tree carries concurrent edits by other sessions).
+
+### Changes per finding
+
+1. **High: deny-list guard replaced by a template allow-list** (`statements.go` new; `guard.go` `SelectGuard`;
+   `prodmysql.go` `Select`; `export.go` call sites). The review's token rule (only `COUNT`/`IN`/`AND`/`OR` before
+   `(`) was not used: it is a third deny-style patch over free text. Instead every statement the export sends is
+   declared once, in `statements.go`, as a template with typed placeholders, and `SelectGuard` admits a
+   statement only when it matches one template's shape exactly.
+   - **Shapes** (15 registered; the reviewer's "15 + 1" counted the file query twice, for files and for
+     folders, which share one template):
+     | Template | Text (placeholders in braces) |
+     |---|---|
+     | `selectSessionCheck` | `SELECT @@session.transaction_read_only AS ro, @@session.character_set_client AS cs_client, @@session.character_set_connection AS cs_connection, @@session.character_set_results AS cs_results` |
+     | `selectDatasetsByName` | `SELECT * FROM knowledgebase WHERE tenant_id = {id} AND name IN ({names}) ORDER BY name` |
+     | `selectParsedDocuments` | `SELECT * FROM document WHERE kb_id = {id} AND run = '3' ORDER BY id` |
+     | `selectDocumentStates` | `SELECT id, run, progress, chunk_num, update_time FROM document WHERE id IN {ids}` |
+     | `selectDatasetStates` | `SELECT id, update_time FROM knowledgebase WHERE id IN {ids}` |
+     | `selectActiveTasks` | `SELECT COUNT(*) AS n FROM task t JOIN document d ON d.id = t.doc_id WHERE d.kb_id IN {ids} AND t.progress >= 0 AND t.progress < 1 AND t.update_time > {int}` |
+     | `selectFile2Documents` | `SELECT * FROM file2document WHERE document_id IN {ids} ORDER BY id` |
+     | `selectFiles` | `SELECT * FROM file WHERE id IN {ids} ORDER BY id` (files and folder chain) |
+     | `selectTenant` | `SELECT * FROM tenant WHERE id = {id}` |
+     | `selectUser` | `SELECT id, nickname, create_time, create_date, update_time, update_date FROM user WHERE id = {id}` |
+     | `selectUserTenant` | `SELECT * FROM user_tenant WHERE user_id = {id} AND tenant_id = {id} AND role = 'owner'` |
+     | `selectProvider` | `SELECT * FROM tenant_model_provider WHERE tenant_id = {id} AND provider_name = 'HuggingFace'` |
+     | `selectInstance` | `SELECT id, instance_name, provider_id, status, extra, create_time, create_date, update_time, update_date FROM tenant_model_instance WHERE provider_id = {id} AND instance_name = 'default'` |
+     | `selectTenantModels` | `SELECT * FROM tenant_model WHERE instance_id = {id} AND (id IN {ids} OR model_name IN ({names})) ORDER BY id` |
+     | `selectLexicalMigration` | `SELECT * FROM system_settings WHERE name = 'qdrant.text_lexical_migration.ragflow_{hex}'` |
+   - **Value classes.** `{id}` = `'[0-9a-f]{32}'`; `{ids}` = `('hex32'(,'hex32')*)`; `{hex}` = bare
+     `[0-9a-f]{32}` inside the template's own literal; `{int}` = `[0-9]{1,19}`; `{names}` = comma-separated
+     `'[A-Za-z0-9 _./-]{1,128}'`. No class admits a quote, backslash, parenthesis, operator, `@`, `:`, `=`,
+     backtick or non-ASCII byte, so each value is one closed literal or a number and an admitted statement holds
+     no free-form text. The tenant id, dataset ids, provider and instance ids are 32-hex in production (the tenant
+     `18ae692a…` and the fixture rows); the names are `Psychology`, `TCM`, `music` and the model names
+     `jinaai/jina-embeddings-v4` and `vidore/colqwen2.5-v0.2`, all inside the name class. A value outside its
+     class (a dataset named `Notes (2024)` or `O'Brien`, a non-hex id) fails the export closed at render time,
+     before a statement exists; the attempt is ledgered as refused, so the ledger check fails too. `sqlString` and
+     `sqlIDList` are deleted: rendering validates and quotes.
+   - **Single source.** Each pattern is compiled from the template text (`\A` + quoted literal segments +
+     class patterns + `\z`), and `newSelectTemplate` registers it. `ProdMySQL.Select(ctx, template, values...)`
+     takes a template, not a string, so no call site can send other text; it renders, then runs `SelectGuard`
+     on the rendered text, then ledgers and sends. `AdmitProduction` (the ledger re-check at export finish and in
+     `loadExport`) calls the same `SelectGuard`, so the ledger check uses the same allow-list. `matchTemplate`
+     also refuses a statement that matches two shapes.
+   - **Secondary defence.** The old checks (one statement, no comment, `refusedFragments`, locking reads) still
+     run after the allow-list; they were not extended.
+   - Pins: `TestSelectGuardAdmitsEveryRenderedTemplate` renders every registered template with realistic values
+     and requires each to be admitted and matched by exactly itself; a registered template without sample
+     values fails it. `TestSelectTemplatesAreTheOnlyStatements` parses the package's non-test files and fails if
+     a `newSelectTemplate` call is not a package-level declaration, if a `selectTemplate` is built any other way,
+     or if the number of declarations differs from the registry. `TestSelectGuardAdmitsOnlyExportTemplates`
+     refuses the reviewer's cases (`asynchronous_connection_failover_add_source(…)`,
+     `innodb_set_open_files_limit(…)`, `innodb_redo_log_archive_start(…)`, `WAIT_FOR_EXECUTED_GTID_SET(…)`,
+     `SOURCE_POS_WAIT(…)`, `@x:=1`, `LAST_INSERT_ID(1)`, `sys.format_bytes(…)` with and without a space before `(`, `` `sys`.`ps_thread_id` ``), a
+     function spliced into each value class (`{id}`, `{ids}`, `{names}` by call and by quote break, `{int}`,
+     `{hex}`), and extra text around a rendered template (trailing clause, trailing `UNION`, leading text,
+     leading or trailing space, lower case, a tab, upper-case hex), plus the earlier deny-list cases.
+     `TestSelectTemplateRenderRefusesValuesOutsideTheirClass` covers 18 values outside their class.
+     `TestCheckLedgerFileAdmitsOnlyProductionReads` and `TestProdMySQLRefusesBeforeSending` were rewritten on
+     templates. The fixture ledger in `fakes_test.go` now holds a rendered template instead of `id = 'x'`.
+2. **Medium: rollback refuses when the lab changed since the import** (`importer.go` `assertNoLabWork`, called
+   first in `rollback`). Before any delete, four read-only queries look for (a) `ingestion_task` rows of imported
+   documents whose id is not `runID("ingestion_task", doc)`, (b) the same for `pipeline_operation_log` with
+   `runID("pipeline_operation_log", doc)`, (c) `document` rows in imported datasets that are not imported
+   documents, (d) `knowledgebase` rows of the imported tenant that are not imported datasets. Any row refuses
+   with "rollback refused, nothing was deleted", the table and ids found (up to 10 per kind), the collections
+   that would go, and the manual recovery: stop the run, delete that lab work, rerun rollback, or restore the
+   step-2 backup. Nothing is journaled on a refusal. Pins: `TestImportRollbackRefusesOverANewerRun` (replaces
+   `TestImportRollbackLeavesANewerRunAlone`: after a simulated re-parse, rollback refuses, names the newer task
+   and run log, and changes no planned row, collection, object or journal line; after the newer run's rows are
+   deleted by hand, rollback finishes and the lab is empty) and `TestImportRollbackRefusesOverLabWork`, one
+   subtest per kind (a)–(d), each asserting the refusal names its row, nothing changed, and rollback succeeds
+   once the row is gone. The G8 note in `import_report.json` (`writeReport`) and §7.1 now say that rollback does
+   not recover a re-parse of a copied TCM document; the plan-before-purge lab defect stands.
+3. **Low: exclusive journal lock** (`importer.go` `lockStateDir`, `openJournal`, `journal.close`). `openJournal`
+   first takes `flock(LOCK_EX|LOCK_NB)` on `StateDir/import.lock` and holds it until `close`; every error path
+   releases it. The lock is a sibling file, not the journal, because import renames a rolled-back journal and a
+   lock on the old inode would not exclude a process opening the new one. A second importer refuses with
+   "another importer uses this state directory" before reading or truncating the journal. Pin:
+   `TestJournalLockExcludesASecondImporter` (import, resume and rollback all refuse while held, the journal is
+   unchanged, resume opens after close).
+4. **Low: ledger durability** (`ledger.go` `Record`). `Record` now calls `l.file.Sync()` after the flush, and the
+   comment says so. Cost: one `fsync` per production request; the export makes on the order of 2 × 120k object
+   requests (HEAD and GET) plus the scroll pages, so expect minutes of added run time on an unthrottled disk.
+   No unit pin: an `fsync` is not observable from a test. The two ledger tests that used `t.TempDir()` now use
+   `fastTempDir`. The "Final results" bullet of the first fix round is corrected above.
+
+### Mutation checks (break → pin fails → restore)
+
+One mutation per builder run, applied to the scratch tree copy only (script `labfix2-mut.py`, logs
+`labfix2-mut-<id>.log` in the session scratchpad); the copy was re-synced from the package after each run and
+`grep MUTATION` finds nothing in the package or the copy.
+
+| # | Mutation | Failing pin(s) |
+|---|---|---|
+| M1a | `{id}` class widened to `.*` | `TestSelectGuardAdmitsOnlyExportTemplates` (`{id}` splice, trailing clause, `UNION`, trailing space, upper-case hex); `TestCheckLedgerFileAdmitsOnlyProductionReads` (`id = 'a'`, spliced and trailing forms) |
+| M1b | `{ids}` widened to `.*` | `TestSelectGuardAdmitsOnlyExportTemplates` (`{ids}` splice) |
+| M1c | `{names}` pattern widened to `.*` | `TestSelectGuardAdmitsOnlyExportTemplates` (`{names}` call and quote break) |
+| M1d | `{int}` widened to `.*` | `TestSelectGuardAdmitsOnlyExportTemplates` (`LAST_INSERT_ID(1)` as the integer) |
+| M1e | `{hex}` widened to `.*` | `TestSelectGuardAdmitsOnlyExportTemplates` (literal break in the setting name) |
+| M1f | `\z` anchor dropped | `TestSelectGuardAdmitsOnlyExportTemplates` (trailing clause, `UNION`, space); `TestCheckLedgerFileAdmitsOnlyProductionReads` |
+| M1g | `\A` anchor dropped | `TestSelectGuardAdmitsOnlyExportTemplates` (leading `SELECT @x:=1 UNION`, leading space) |
+| M1h | `SelectGuard` without the allow-list (deny checks only) | `TestSelectGuardAdmitsOnlyExportTemplates` (the reviewer's functions); `TestCheckLedgerFileAdmitsOnlyProductionReads` |
+| M1i | the `system_settings` template not registered | `TestSelectGuardAdmitsEveryRenderedTemplate`; `TestSelectTemplatesAreTheOnlyStatements` (15 declarations, 14 registered) |
+| M1j | render's name check accepts anything | `TestSelectTemplateRenderRefusesValuesOutsideTheirClass` |
+| M1k | render's hex check removed | `TestSelectTemplateRenderRefusesValuesOutsideTheirClass` |
+| M1l | a `selectTemplate{…}` literal added in `export.go` | `TestSelectTemplatesAreTheOnlyStatements` |
+| M1m | a `newSelectTemplate` call inside `exportTables` | `TestSelectTemplatesAreTheOnlyStatements` |
+| M1n | a package-level `selectTemplate{…}` right after `newSelectTemplate` in `statements.go` | `TestSelectTemplatesAreTheOnlyStatements` (`statements.go:107:48: selectTemplate built outside newSelectTemplate`) |
+| M2a | `assertNoLabWork` returns nil | `TestImportRollbackRefusesOverANewerRun`; all four `TestImportRollbackRefusesOverLabWork` subtests |
+| M2b | check (a) `ingestion_task` removed | `TestImportRollbackRefusesOverANewerRun` (refusal does not name the task); `…OverLabWork/task` |
+| M2c | check (b) `pipeline_operation_log` removed | `TestImportRollbackRefusesOverANewerRun`; `…OverLabWork/run_log` |
+| M2d | check (c) `document` removed | `…OverLabWork/document` |
+| M2e | check (d) `knowledgebase` removed | `…OverLabWork/dataset` |
+| M2f | the check runs after the deletes (deferred) | `TestImportRollbackRefusesOverANewerRun`; all four `…OverLabWork` subtests |
+| M3a | no `flock` | `TestJournalLockExcludesASecondImporter` |
+| M3b | `close` keeps the lock | full run: `TestImportWritesTheLabAndRollsBack` (lock held), then `TestImportResumesAfterAFailedWrite` panics and ends the run; with `-run TestJournalLockExcludesASecondImporter`: that pin fails ("resume after the first importer closed: … is held") |
+
+Finding 4 (`fsync`) has no pin.
+
+### Final results
+
+- `builder-test.sh` equivalent on the scratch tree (committed `b6a5cb904` + this package),
+  `./internal/forkquery/labdata/ -count=1`: `ok  	ragflow/internal/forkquery/labdata	0.678s` (`labfix2-final.log`).
+  With `-vet=all`: `ok  	ragflow/internal/forkquery/labdata	0.678s` (`labfix2-final-vetall.log`).
+- `builder-test.sh ./internal/forkquery/labdata/ -count=1` on the live working tree, concurrent edits included,
+  compiled and passed at the time of the run: `ok  	ragflow/internal/forkquery/labdata	0.637s` (`labfix2-worktree.log`).
+- No package outside `internal/forkquery/labdata/` imports it (`grep` for the import path), so the changed
+  `ProdMySQL.Select` signature and the deleted `sqlString`/`sqlIDList` have no other callers.
+- `gofmt -l internal/forkquery/labdata/` in the builder: no output (`gofmt-exit=0`). Standalone `go vet` still stops
+  at the missing CGO include flags (`office_oxide.h`), as in the first fix round; the `-vet=all` run covers it.
+- Not exercised: the templates against a real MySQL 8.4 (the export has not run). If a production id or name falls
+  outside its class, the export refuses before sending that statement. The rollback checks ran on SQLite only;
+  they use plain `IN`/`NOT IN` through GORM, the same as `countRows` on MySQL.

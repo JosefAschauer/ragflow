@@ -304,11 +304,47 @@ func TestImportRecoversFromATornJournalLine(t *testing.T) {
 	}
 }
 
-// After a lab re-parse of an imported document (the ingestor deletes the
-// document's terminal task and opens a new task, run log and events), rollback
-// deletes only the rows the import created; the newer run's rows stay, and a
-// re-import is refused while they exist.
-func TestImportRollbackLeavesANewerRunAlone(t *testing.T) {
+// labState is what rollback could delete: the planned rows present, the
+// collections, the objects and the journal length.
+type labState struct{ rows, collections, objects, journal int }
+
+func (l *labFixture) snapshot(t *testing.T) labState {
+	t.Helper()
+	im := l.importer(t, ModeImport)
+	if err := im.plan(); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := l.rowsPresent(t, im)
+	entries, _, err := readJournal(filepath.Join(l.state, journalName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return labState{rows: rows, collections: len(l.qdrant.collections), objects: l.objects.count(), journal: len(entries)}
+}
+
+// assertRollbackRefused runs rollback, expects a refusal naming want, and
+// that nothing was deleted or journaled.
+func (l *labFixture) assertRollbackRefused(t *testing.T, want ...string) {
+	t.Helper()
+	before := l.snapshot(t)
+	err := l.run(t, ModeRollback)
+	if err == nil || !strings.Contains(err.Error(), "rollback refused, nothing was deleted") {
+		t.Fatalf("rollback over lab work: %v", err)
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("refusal does not name %q: %v", w, err)
+		}
+	}
+	if after := l.snapshot(t); after != before {
+		t.Fatalf("refused rollback changed the lab: %+v -> %+v", before, after)
+	}
+}
+
+// Rollback refuses after a lab re-parse of an imported document: the newer
+// run's task, log and events would be orphaned under deleted documents,
+// datasets and collections. Deleting that run by hand lets rollback finish.
+func TestImportRollbackRefusesOverANewerRun(t *testing.T) {
 	lab := newLabFixture(t)
 	if err := lab.run(t, ModeImport); err != nil {
 		t.Fatal(err)
@@ -317,7 +353,6 @@ func TestImportRollbackLeavesANewerRunAlone(t *testing.T) {
 	if err := lab.db.First(&imported, "document_id = ?", fixtureDoc).Error; err != nil {
 		t.Fatal(err)
 	}
-	importedLog := *imported.PipelineLogID
 	// The re-parse.
 	if err := lab.db.Delete(&entity.IngestionTask{}, "id = ?", imported.ID).Error; err != nil {
 		t.Fatal(err)
@@ -334,9 +369,7 @@ func TestImportRollbackLeavesANewerRunAlone(t *testing.T) {
 	if err := lab.db.Create(&entity.IngestionTaskLog{TaskID: newerTask, PipelineLogID: &newerLog, Checkpoint: entity.JSONMap{}, Message: "Task is running..."}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := lab.run(t, ModeRollback); err != nil {
-		t.Fatal(err)
-	}
+	lab.assertRollbackRefused(t, "ingestion_task "+newerTask, "pipeline_operation_log "+newerLog)
 	count := func(model any, where string, args ...any) int64 {
 		var n int64
 		if err := lab.db.Model(model).Where(where, args...).Count(&n).Error; err != nil {
@@ -344,25 +377,105 @@ func TestImportRollbackLeavesANewerRunAlone(t *testing.T) {
 		}
 		return n
 	}
-	if n := count(&entity.IngestionTask{}, "id = ?", newerTask); n != 1 {
-		t.Fatalf("rollback deleted the newer task (%d rows)", n)
+	if n := count(&entity.IngestionTask{}, "id = ?", newerTask) + count(&entity.PipelineOperationLog{}, "id = ?", newerLog) +
+		count(&entity.IngestionTaskLog{}, "task_id = ?", newerTask); n != 3 {
+		t.Fatalf("the newer run lost rows (%d of 3 left)", n)
 	}
-	if n := count(&entity.PipelineOperationLog{}, "id = ?", newerLog); n != 1 {
-		t.Fatalf("rollback deleted the newer run log (%d rows)", n)
+	// The manual recovery: delete the newer run, then roll back.
+	for _, del := range []struct {
+		model any
+		where string
+		arg   string
+	}{{&entity.IngestionTaskLog{}, "task_id = ?", newerTask}, {&entity.IngestionTask{}, "id = ?", newerTask}, {&entity.PipelineOperationLog{}, "id = ?", newerLog}} {
+		if err := lab.db.Where(del.where, del.arg).Delete(del.model).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
-	if n := count(&entity.IngestionTaskLog{}, "task_id = ?", newerTask); n != 1 {
-		t.Fatalf("rollback deleted the newer task's events (%d rows)", n)
+	if err := lab.run(t, ModeRollback); err != nil {
+		t.Fatalf("rollback after the newer run was removed: %v", err)
 	}
-	if n := count(&entity.PipelineOperationLog{}, "id = ?", importedLog); n != 0 {
-		t.Fatalf("the imported run log survived the rollback (%d rows)", n)
+	lab.assertEmpty(t)
+	if n := count(&entity.IngestionTaskLog{}, "1 = 1"); n != 0 {
+		t.Fatalf("%d task events survived the rollback", n)
 	}
-	if n := count(&entity.IngestionTaskLog{}, "task_id = ?", imported.ID); n != 0 {
-		t.Fatalf("the imported task's events survived the rollback (%d rows)", n)
+}
+
+// Rollback refuses while the lab holds any one kind of work on the imported
+// tenant: a task or run log of an imported document that is not the
+// import's, a document added to an imported dataset, a dataset added to the
+// imported tenant.
+func TestImportRollbackRefusesOverLabWork(t *testing.T) {
+	foreign, runCount := "cccccccccccccccccccccccccccccccc", 2
+	for _, c := range []struct {
+		name  string
+		model any
+		want  string
+	}{
+		{"task", &entity.IngestionTask{ID: foreign, UserID: fixtureTenant, DocumentID: fixtureDoc, DatasetID: fixtureKB, Status: common.RUNNING}, "ingestion_task " + foreign},
+		{"run log", &entity.PipelineOperationLog{ID: foreign, DocumentID: fixtureDoc, RunCount: &runCount, TenantID: fixtureTenant, KbID: fixtureKB, ParserID: "naive",
+			DSL: entity.JSONMap{}, TaskType: string(entity.PipelineTaskTypeParse), OperationStatus: string(entity.TaskStatusRunning)}, "pipeline_operation_log " + foreign},
+		{"document", &entity.Document{ID: foreign, KbID: fixtureKB, ParserID: "naive", ParserConfig: entity.JSONMap{}, Type: "pdf", CreatedBy: fixtureTenant, Suffix: "pdf"}, "document " + foreign},
+		{"dataset", &entity.Knowledgebase{ID: foreign, TenantID: fixtureTenant, Name: "lab dataset", EmbdID: "e", CreatedBy: fixtureTenant, ParserConfig: entity.JSONMap{}}, "knowledgebase " + foreign},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lab := newLabFixture(t)
+			if err := lab.run(t, ModeImport); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := c.model.(*entity.IngestionTask); ok {
+				// One task per document: the foreign task replaces the import's.
+				if err := lab.db.Where("document_id = ?", fixtureDoc).Delete(&entity.IngestionTask{}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := lab.db.Create(c.model).Error; err != nil {
+				t.Fatal(err)
+			}
+			lab.assertRollbackRefused(t, c.want)
+			if err := lab.db.Delete(c.model).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := lab.run(t, ModeRollback); err != nil {
+				t.Fatalf("rollback after the lab work was removed: %v", err)
+			}
+			lab.assertEmpty(t)
+		})
 	}
-	// The newer run's rows block a re-import.
-	if err := lab.run(t, ModeImport); err == nil || !strings.Contains(err.Error(), "ingestion_task[document_id="+fixtureDoc+"]") {
-		t.Fatalf("re-import over a newer run: %v", err)
+}
+
+// A second importer on the same state directory refuses while the first
+// holds the journal; the lock is released on close.
+func TestJournalLockExcludesASecondImporter(t *testing.T) {
+	dir := fastTempDir(t)
+	path := filepath.Join(dir, journalName)
+	first, err := openJournal(path, ModeImport, "a")
+	if err != nil {
+		t.Fatal(err)
 	}
+	size := func() int64 {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Size()
+	}
+	held := size()
+	for _, mode := range []ImportMode{ModeImport, ModeResume, ModeRollback} {
+		if _, err := openJournal(path, mode, "a"); err == nil || !strings.Contains(err.Error(), "another importer") {
+			t.Fatalf("%s while the journal is held: %v", mode, err)
+		}
+	}
+	if size() != held {
+		t.Fatal("a refused importer changed the journal")
+	}
+	if err := first.close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := openJournal(path, ModeResume, "a")
+	if err != nil {
+		t.Fatalf("resume after the first importer closed: %v", err)
+	}
+	second.close()
 }
 
 // On resume, an object group the journal never began is uploaded only when

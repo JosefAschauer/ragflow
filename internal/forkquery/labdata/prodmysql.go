@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
@@ -54,7 +53,7 @@ func OpenProdMySQL(ctx context.Context, addr, user, passwordFile, database strin
 		p.Close()
 		return nil, fmt.Errorf("production mysql: read-only session: %w", err)
 	}
-	rows, err := p.Select(ctx, sessionCheck)
+	rows, err := p.Select(ctx, selectSessionCheck)
 	if err != nil {
 		p.Close()
 		return nil, err
@@ -71,11 +70,6 @@ func OpenProdMySQL(ctx context.Context, addr, user, passwordFile, database strin
 	}
 	return p, nil
 }
-
-// sessionCheck reads the session state the export relies on: read-only, and
-// utf8mb4 on the wire as negotiated in the handshake.
-const sessionCheck = "SELECT @@session.transaction_read_only AS ro, @@session.character_set_client AS cs_client, " +
-	"@@session.character_set_connection AS cs_connection, @@session.character_set_results AS cs_results"
 
 // prodMySQLConfig is the driver configuration. go-sql-driver v1.7.0 sends no
 // statement of its own on connect with it: the collation (utf8mb4_general_ci,
@@ -97,8 +91,15 @@ func (p *ProdMySQL) Close() error {
 	return p.db.Close()
 }
 
-// Select runs one guarded SELECT and returns its rows.
-func (p *ProdMySQL) Select(ctx context.Context, stmt string) ([]Row, error) {
+// Select renders one export template with its values, admits the result
+// through SelectGuard and returns its rows. A value outside its placeholder's
+// class or a refused statement is ledgered as refused and never sent.
+func (p *ProdMySQL) Select(ctx context.Context, t *selectTemplate, args ...any) ([]Row, error) {
+	stmt, err := t.render(args...)
+	if err != nil {
+		_ = p.ledger.Record(Entry{Client: "mysql", Op: "select", Target: t.text, Refused: err.Error()})
+		return nil, fmt.Errorf("labdata: production guard: %w", err)
+	}
 	if err := SelectGuard(stmt); err != nil {
 		_ = p.ledger.Record(Entry{Client: "mysql", Op: "select", Target: stmt, Refused: err.Error()})
 		return nil, fmt.Errorf("labdata: production guard: %w", err)
@@ -141,29 +142,6 @@ func scanRows(rows *sql.Rows) ([]Row, error) {
 		out = append(out, row)
 	}
 	return out, rows.Err()
-}
-
-var hexID = regexp.MustCompile(`^[0-9a-f]{32}$`)
-
-// sqlIDList renders ids as a quoted IN-list; every id must be a 32-hex id,
-// so no quoting beyond the literal quotes is needed.
-func sqlIDList(ids []string) (string, error) {
-	if len(ids) == 0 {
-		return "", fmt.Errorf("empty id list")
-	}
-	quoted := make([]string, len(ids))
-	for i, id := range ids {
-		if !hexID.MatchString(id) {
-			return "", fmt.Errorf("id %q is not a 32-hex id", id)
-		}
-		quoted[i] = "'" + id + "'"
-	}
-	return "(" + strings.Join(quoted, ",") + ")", nil
-}
-
-// sqlString quotes a literal; backslashes and quotes are doubled.
-func sqlString(s string) string {
-	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `''`).Replace(s) + "'"
 }
 
 func readSecretFile(path string) (string, error) {

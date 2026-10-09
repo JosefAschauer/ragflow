@@ -13,11 +13,18 @@ import (
 // (prodMySQLConfig).
 const readOnlySession = "SET SESSION TRANSACTION READ ONLY"
 
-// SelectGuard admits one plain SELECT statement: a single statement (no
-// semicolon), no SQL comment, none of refusedFragments (INTO OUTFILE and
-// DUMPFILE write files on the server, which a read-only transaction does not
-// stop), no locking read in any spacing.
+// SelectGuard admits a statement only when it is one of the export's
+// statements (selectTemplates): it must match a template's shape exactly,
+// every value inside its placeholder's class. A read-only session does not
+// make an arbitrary SELECT safe, because loadable functions such as
+// asynchronous_connection_failover_add_source write server state from one,
+// so the gate is this allow-list. The deny checks after it are a secondary
+// defence: a single statement (no semicolon), no SQL comment, none of
+// refusedFragments, no locking read in any spacing.
 func SelectGuard(stmt string) error {
+	if _, err := matchTemplate(stmt); err != nil {
+		return err
+	}
 	trimmed := strings.TrimSpace(stmt)
 	if trimmed == "" {
 		return errors.New("empty statement")
@@ -49,7 +56,8 @@ func SelectGuard(stmt string) error {
 // keyword. INTO, OUTFILE and DUMPFILE write a variable or a server file; the
 // lock functions hold named locks on the one connection, SLEEP and BENCHMARK
 // stall it, LOAD_FILE reads a server file. No export template contains any of
-// them; a literal that does fails the export closed.
+// them; a literal that does fails the export closed. The list is not the
+// barrier (SelectGuard's allow-list is) and is not extended.
 var refusedFragments = []string{"INTO", "OUTFILE", "DUMPFILE", "GET_LOCK", "RELEASE_LOCK", "RELEASE_ALL_LOCKS",
 	"IS_FREE_LOCK", "IS_USED_LOCK", "SLEEP", "BENCHMARK", "LOAD_FILE"}
 

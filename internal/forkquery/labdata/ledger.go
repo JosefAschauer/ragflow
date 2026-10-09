@@ -39,8 +39,10 @@ func OpenLedger(path string) (*Ledger, error) {
 	return &Ledger{file: f, w: bufio.NewWriter(f)}, nil
 }
 
-// Record appends the entry and flushes it to disk before returning, so the
-// ledger holds every request that was attempted even when the run dies.
+// Record appends the entry, writes it to the file and syncs the file before
+// returning, so the ledger holds every request that was attempted even when
+// the process or the host dies: it is the evidence of what was sent to
+// production.
 func (l *Ledger) Record(e Entry) error {
 	if l == nil {
 		return errors.New("labdata: no ledger")
@@ -57,7 +59,10 @@ func (l *Ledger) Record(e Entry) error {
 	if _, err := l.w.Write(append(data, '\n')); err != nil {
 		return err
 	}
-	return l.w.Flush()
+	if err := l.w.Flush(); err != nil {
+		return err
+	}
+	return l.file.Sync()
 }
 
 // Close flushes and closes the file.

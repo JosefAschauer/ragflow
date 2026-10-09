@@ -5,7 +5,9 @@
 // The export reads production through exactly three clients, each behind a
 // guard that admits only reads and a request ledger written to the export
 // directory: MySQL over one TCP connection whose session is READ ONLY and
-// whose statements must pass SelectGuard; Qdrant with GET /collections/<c>,
+// whose statements are rendered from the export's statement templates and
+// admitted by SelectGuard only when they match one template's shape exactly
+// (statements.go); Qdrant with GET /collections/<c>,
 // POST .../points/scroll and POST .../points/count; MinIO with GET and HEAD
 // object requests. The run fails when a ledger holds anything else.
 //

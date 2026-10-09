@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"ragflow/internal/dao"
@@ -82,8 +83,10 @@ type journalEntry struct {
 }
 
 type journal struct {
-	path  string
-	file  *os.File
+	path string
+	file *os.File
+	// lock holds journalLockName exclusively until close.
+	lock  *os.File
 	begun map[string]bool
 	done  map[string]bool
 	all   []journalEntry
@@ -91,13 +94,47 @@ type journal struct {
 	torn int64
 }
 
-const journalName = "import_journal.jsonl"
+const (
+	journalName     = "import_journal.jsonl"
+	journalLockName = "import.lock"
+)
 
-// openJournal opens the journal for a mode. import starts a new journal: an
-// existing one is refused unless it ends in a completed rollback, which is
-// kept under a new name. resume and rollback need the journal of this export.
-func openJournal(path string, mode ImportMode, manifestSum string) (*journal, error) {
-	j := &journal{path: path, begun: map[string]bool{}, done: map[string]bool{}}
+// lockStateDir takes an exclusive, non-blocking flock on the state
+// directory's lock file, so a second importer on the same state directory
+// refuses instead of truncating or interleaving the journal. The lock is a
+// sibling file, not the journal: import renames a rolled-back journal, and a
+// lock on its inode would not exclude a process that opens the new one.
+func lockStateDir(dir string) (*os.File, error) {
+	path := filepath.Join(dir, journalLockName)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("journal lock %s is held: another importer uses this state directory", path)
+		}
+		return nil, fmt.Errorf("journal lock %s: %w", path, err)
+	}
+	return f, nil
+}
+
+// openJournal locks the state directory and opens the journal for a mode.
+// import starts a new journal: an existing one is refused unless it ends in a
+// completed rollback, which is kept under a new name. resume and rollback need
+// the journal of this export. The lock is held until close.
+func openJournal(path string, mode ImportMode, manifestSum string) (_ *journal, err error) {
+	lock, err := lockStateDir(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			lock.Close()
+		}
+	}()
+	j := &journal{path: path, lock: lock, begun: map[string]bool{}, done: map[string]bool{}}
 	entries, complete, err := readJournal(path)
 	switch {
 	case err == nil:
@@ -210,11 +247,21 @@ func (j *journal) write(e journalEntry) error {
 func (j *journal) isDone(kind, key string) bool { return j.done[kind+":"+key] }
 func (j *journal) began(kind, key string) bool  { return j.begun[kind+":"+key] }
 
+// close closes the journal and releases the state directory lock.
 func (j *journal) close() error {
-	if j == nil || j.file == nil {
+	if j == nil {
 		return nil
 	}
-	return j.file.Close()
+	var err error
+	if j.file != nil {
+		err = j.file.Close()
+	}
+	if j.lock != nil {
+		if lockErr := j.lock.Close(); err == nil {
+			err = lockErr
+		}
+	}
+	return err
 }
 
 // sqlRow is one planned lab row: how to create it and how to find it. A row
@@ -1133,8 +1180,13 @@ func (im *Importer) verify(ctx context.Context, infos map[string]map[string]any)
 }
 
 // rollback deletes exactly what the journal recorded as begun, last write
-// first: SQL rows, collections (their points with them) and objects.
+// first: SQL rows, collections (their points with them) and objects. It
+// refuses, before any delete, when the lab has work of its own on the
+// imported tenant (assertNoLabWork).
 func (im *Importer) rollback(ctx context.Context) error {
+	if err := im.assertNoLabWork(); err != nil {
+		return err
+	}
 	entries := im.journal.all
 	var failures []string
 	undone := 0
@@ -1176,13 +1228,66 @@ func (im *Importer) rollback(ctx context.Context) error {
 	return nil
 }
 
+// assertNoLabWork refuses rollback when the lab has changed the imported data
+// since the import: a task or run log of an imported document that is not the
+// import's own (a re-parse), a document in an imported dataset or a dataset of
+// the imported tenant that the import did not create. Rollback deletes the
+// documents, datasets, objects and the tenant-wide collections ragflow_<tenant>
+// and ragflow_doc_meta_<tenant>, so it would orphan that work, delete its
+// points under a running worker, and leave rows that block a re-import.
+func (im *Importer) assertNoLabWork() error {
+	sel := im.manifest.Selection
+	docs := sel.AllDocIDs()
+	kbs := make([]string, len(sel.Datasets))
+	for i, d := range sel.Datasets {
+		kbs[i] = d.ID
+	}
+	ownTasks := make([]string, len(docs))
+	ownLogs := make([]string, len(docs))
+	for i, doc := range docs {
+		ownTasks[i] = im.runID("ingestion_task", doc)
+		ownLogs[i] = im.runID("pipeline_operation_log", doc)
+	}
+	checks := []struct {
+		what, table, where string
+		args               []any
+	}{
+		{"tasks of imported documents the import did not write (a lab re-parse)", "ingestion_task", "document_id IN ? AND id NOT IN ?", []any{docs, ownTasks}},
+		{"run logs of imported documents the import did not write (a lab re-parse)", "pipeline_operation_log", "document_id IN ? AND id NOT IN ?", []any{docs, ownLogs}},
+		{"documents in imported datasets the import did not create", "document", "kb_id IN ? AND id NOT IN ?", []any{kbs, docs}},
+		{"datasets of the imported tenant the import did not create", "knowledgebase", "tenant_id = ? AND id NOT IN ?", []any{sel.TenantID, kbs}},
+	}
+	var found []string
+	for _, c := range checks {
+		var ids []string
+		if err := im.db.Table(c.table).Where(c.where, c.args...).Order("id").Pluck("id", &ids).Error; err != nil {
+			return fmt.Errorf("rollback: check %s: %w", c.table, err)
+		}
+		if len(ids) > 0 {
+			if len(ids) > 10 {
+				ids = append(ids[:10], fmt.Sprintf("... %d more", len(ids)-10))
+			}
+			found = append(found, fmt.Sprintf("%s: %s %s", c.what, c.table, strings.Join(ids, ", ")))
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return fmt.Errorf("rollback refused, nothing was deleted: the lab changed since the import: %s. "+
+		"Rollback would delete the documents, datasets, objects and the collections %s and %s this work depends on. "+
+		"Recover by hand: stop any running task, delete that lab work (the datasets and documents through the lab UI or API; "+
+		"the listed tasks, their ingestion_task_log events and the listed run logs in MySQL), then run rollback again; "+
+		"or restore the lab from the step-2 backup",
+		strings.Join(found, "; "), textCollection(sel.TenantID), docMetaCollection(sel.TenantID))
+}
+
 func (im *Importer) writeReport() error {
 	im.report["manifest_sha256"] = im.sum
 	im.report["marker"] = im.marker
 	im.report["mode"] = im.cfg.Mode
 	im.report["at"] = time.Now().UTC()
 	im.report["notes"] = []string{
-		"G8: copied visual-graph rows carry source_id but no doc_id; nothing in the lab rebuilds or purges them. A re-parse with delete of a copied TCM document purges its points and inventoried images (forkGuard.Purge, document_parse.go) before the sidecar plan refuses visual_graph (canonical_plan.py), so the document is left without points and its graph rows stale: recover by rollback and re-import",
+		"G8: copied visual-graph rows carry source_id but no doc_id; nothing in the lab rebuilds or purges them. A re-parse with delete of a copied TCM document purges its points and inventoried images (forkGuard.Purge, document_parse.go) before the sidecar plan refuses visual_graph (canonical_plan.py), so the document is left without points and its graph rows stale. Rollback does not recover this: it refuses while the re-parse's task and run log exist. Recover by restoring the lab from the step-2 backup, or by hand (stop the run; delete its task, events and run log; rollback; remove the objects the re-parse wrote, which rollback does not know and which block a re-import; re-import). Do not re-parse copied TCM documents",
 		"identity: user.password and access_token are NULL; set the password through the lab admin API (PUT /api/v1/admin/users/<email>/password, RSA-encrypted), log in, create a token",
 	}
 	return writeJSON(filepath.Join(im.cfg.StateDir, "import_report.json"), im.report)
