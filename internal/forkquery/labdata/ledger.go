@@ -24,11 +24,38 @@ type Entry struct {
 
 // Ledger appends every production request to a JSON-lines file as it is
 // made; CheckLedgerFile reads the file back and admits every line or fails.
+//
+// Record writes each entry to the file (write(2), past every user-space
+// buffer) before it returns, and the request is sent only after that, so a
+// process that dies at any point leaves every attempted request in the file.
+// Durability against a host or kernel crash is batched: the file is synced
+// once syncEvery entries are unsynced, at most syncAfter after an unsynced
+// entry was written, on Sync (the exporter calls it at every phase end) and on
+// Close. A host crash can therefore lose at most the last syncEvery entries
+// or syncAfter of them. Syncing every entry cost one fsync (~55 ms on the
+// backup HDD, 2026-10-09) per production request, which was most of the
+// export's object phase.
 type Ledger struct {
-	mu   sync.Mutex
-	file *os.File
-	w    *bufio.Writer
+	mu       sync.Mutex
+	file     *os.File
+	w        *bufio.Writer
+	unsynced int
+	timer    *time.Timer
+	// err is the first failed sync; every later Record, Sync and Close
+	// returns it, so no request is sent after durability failed.
+	err       error
+	closed    bool
+	syncEvery int
+	syncAfter time.Duration
+	// syncFile syncs the file (a test counts the calls).
+	syncFile func() error
 }
+
+// Ledger durability batching (see Ledger).
+const (
+	ledgerSyncEvery = 256
+	ledgerSyncAfter = time.Second
+)
 
 // OpenLedger creates (truncates) the ledger file.
 func OpenLedger(path string) (*Ledger, error) {
@@ -36,13 +63,11 @@ func OpenLedger(path string) (*Ledger, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Ledger{file: f, w: bufio.NewWriter(f)}, nil
+	return &Ledger{file: f, w: bufio.NewWriter(f), syncEvery: ledgerSyncEvery, syncAfter: ledgerSyncAfter, syncFile: f.Sync}, nil
 }
 
-// Record appends the entry, writes it to the file and syncs the file before
-// returning, so the ledger holds every request that was attempted even when
-// the process or the host dies: it is the evidence of what was sent to
-// production.
+// Record appends the entry and writes it to the file before returning; the
+// file is synced as the Ledger comment describes.
 func (l *Ledger) Record(e Entry) error {
 	if l == nil {
 		return errors.New("labdata: no ledger")
@@ -56,23 +81,89 @@ func (l *Ledger) Record(e Entry) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.err != nil {
+		return l.err
+	}
+	if l.closed {
+		return errors.New("labdata: ledger closed")
+	}
 	if _, err := l.w.Write(append(data, '\n')); err != nil {
 		return err
 	}
 	if err := l.w.Flush(); err != nil {
 		return err
 	}
-	return l.file.Sync()
+	l.unsynced++
+	if l.unsynced >= l.syncEvery {
+		return l.syncLocked()
+	}
+	if l.timer == nil {
+		l.timer = time.AfterFunc(l.syncAfter, l.deferredSync)
+	}
+	return nil
 }
 
-// Close flushes and closes the file.
+// deferredSync is the syncAfter timer: it syncs entries no later Record
+// synced.
+func (l *Ledger) deferredSync() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.timer = nil
+	if l.err == nil && !l.closed {
+		_ = l.syncLocked()
+	}
+}
+
+// syncLocked syncs the unsynced entries; l.mu is held.
+func (l *Ledger) syncLocked() error {
+	if l.timer != nil {
+		l.timer.Stop()
+		l.timer = nil
+	}
+	if l.unsynced == 0 {
+		return nil
+	}
+	if err := l.syncFile(); err != nil {
+		l.err = fmt.Errorf("labdata: ledger sync: %w", err)
+		return l.err
+	}
+	l.unsynced = 0
+	return nil
+}
+
+// Sync makes every recorded entry durable.
+func (l *Ledger) Sync() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil {
+		return l.err
+	}
+	return l.syncLocked()
+}
+
+// Close flushes, syncs and closes the file; closing twice is a no-op.
 func (l *Ledger) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return l.err
+	}
+	l.closed = true
 	if err := l.w.Flush(); err != nil {
+		l.file.Close()
 		return err
 	}
-	return l.file.Close()
+	if l.err == nil {
+		_ = l.syncLocked()
+	}
+	if l.timer != nil {
+		l.timer.Stop()
+		l.timer = nil
+	}
+	if err := l.file.Close(); err != nil && l.err == nil {
+		return err
+	}
+	return l.err
 }
 
 // ReadLedger parses a ledger file.

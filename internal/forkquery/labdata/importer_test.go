@@ -638,6 +638,12 @@ func TestLoadExportRefusesWithoutProof(t *testing.T) {
 	if _, err := newImporter(cfg(written)); err == nil || !strings.Contains(err.Error(), "ledger") {
 		t.Fatalf("an export whose ledger holds a production write was accepted: %v", err)
 	}
+	// A manifest of the previous layout (no dataset tasks, no source_id
+	// digests) is refused by its format name.
+	previous := buildExport(t, nil, func(m *Manifest) { m.Format = "labdata-export-2" })
+	if _, err := newImporter(cfg(previous)); err == nil || !strings.Contains(err.Error(), "manifest format") {
+		t.Fatalf("a labdata-export-2 manifest was accepted: %v", err)
+	}
 	truncated := buildExport(t, nil, func(m *Manifest) { m.Ledgers["minio"] = 5 })
 	if _, err := newImporter(cfg(truncated)); err == nil {
 		t.Fatal("a ledger shorter than the manifest's count was accepted")
@@ -667,6 +673,25 @@ func TestLoadExportRefusesWithoutProof(t *testing.T) {
 	for name, change := range kbIncludedChanges {
 		if _, err := newImporter(cfg(withSnapshotOf(change))); err == nil || !strings.Contains(err.Error(), "snapshot_before") {
 			t.Errorf("dataset %s changed after the selection read was accepted: %v", name, err)
+		}
+	}
+	// The import re-applies the export's own before/after and copy checks.
+	for name, mutate := range map[string]func(m *Manifest){
+		"dataset task moved": func(m *Manifest) {
+			m.After.Tasks[fixtureVGTask] = TaskState{Progress: "0.5", UpdateTime: "1791587115396"}
+		},
+		"source_id digest moved": func(m *Manifest) { m.After.Sources["visual_graph/"+fixtureKB] = "x" },
+		"copied source_id digest differs": func(m *Manifest) {
+			for i := range m.Stores {
+				if m.Stores[i].Store.Name == "visual_graph" {
+					m.Stores[i].Sources = "x"
+				}
+			}
+		},
+		"document moved": func(m *Manifest) { m.After.Documents[fixtureDoc] = DocState{Run: "1"} },
+	} {
+		if _, err := newImporter(cfg(buildExport(t, nil, mutate))); err == nil || !strings.Contains(err.Error(), "snapshot_") {
+			t.Errorf("%s: accepted (%v)", name, err)
 		}
 	}
 }

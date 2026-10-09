@@ -137,8 +137,18 @@ type ScrollPage struct {
 // Scroll reads one page: limit points after offset, with payload and, when
 // withVector, every named vector.
 func (q *Qdrant) Scroll(ctx context.Context, collection string, filter map[string]any, limit int, offset any, withVector bool) (*ScrollPage, error) {
+	return q.scroll(ctx, collection, filter, limit, offset, true, withVector)
+}
+
+// ScrollFields reads one page with only the named payload fields and no
+// vectors.
+func (q *Qdrant) ScrollFields(ctx context.Context, collection string, filter map[string]any, limit int, offset any, fields []string) (*ScrollPage, error) {
+	return q.scroll(ctx, collection, filter, limit, offset, map[string]any{"include": fields}, false)
+}
+
+func (q *Qdrant) scroll(ctx context.Context, collection string, filter map[string]any, limit int, offset any, withPayload any, withVector bool) (*ScrollPage, error) {
 	path := "/collections/" + collection + "/points/scroll"
-	body := map[string]any{"limit": limit, "with_payload": true, "with_vector": withVector}
+	body := map[string]any{"limit": limit, "with_payload": withPayload, "with_vector": withVector}
 	if filter != nil {
 		body["filter"] = filter
 	}

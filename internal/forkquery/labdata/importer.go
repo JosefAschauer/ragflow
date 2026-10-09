@@ -476,6 +476,12 @@ func (im *Importer) loadExport() error {
 	if err := checkCachedRows(im.tables, &im.manifest.Before); err != nil {
 		return fmt.Errorf("import: the exported rows differ from snapshot_before: %w", err)
 	}
+	if err := compareSnapshots(&im.manifest.Before, &im.manifest.After); err != nil {
+		return fmt.Errorf("import: snapshot_before and snapshot_after differ: %w", err)
+	}
+	if err := checkCopiedSources(&im.manifest.Before, im.manifest.Stores); err != nil {
+		return fmt.Errorf("import: the copied visual-graph stores differ from snapshot_before: %w", err)
+	}
 	im.marker = "import_" + im.sum[:25]
 	im.cfg.log("export %s verified: manifest %s, %d files", im.cfg.Dir, im.sum, len(im.manifest.Files))
 	return nil

@@ -11,7 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,8 +30,12 @@ type ExportConfig struct {
 	MySQLDatabase       string
 	QdrantURL           string
 	Objects             ObjectConfig
-	// Pause is the wait between scroll pages and between object reads.
+	// Pause is the wait between scroll pages; each object worker waits
+	// Pause/25 after each of its object requests.
 	Pause time.Duration
+	// ObjectWorkers is how many object requests run at once (default
+	// defaultObjectWorkers, at most maxObjectWorkers).
+	ObjectWorkers int
 	// QdrantImage is production's Qdrant image id as the main session read it
 	// with docker inspect; recorded verbatim for the import to compare.
 	QdrantImage string
@@ -49,12 +56,14 @@ type DocState struct {
 type DatasetState map[string]string
 
 // datasetVolatileColumns are the knowledgebase columns a parse of any
-// document of the dataset changes and the import does not take from the row:
-// it recomputes doc_num, chunk_num and token_num from the copied documents,
-// and update_time/update_date move with them. Every other column is compared,
-// including parser_config (the vision settings, parent_child and the fork
-// profile come from it) and the *_task_id columns (a dataset-level task, such
-// as a visual-graph build, rewrites the stores the export copies).
+// document of the dataset changes. The import recomputes doc_num, chunk_num
+// and token_num from the copied documents. update_time/update_date are
+// volatile informational stamps that move with them: the lab row keeps the
+// shipped (selection-time) value. Every other column is compared, including
+// parser_config (the vision settings, parent_child and the fork profile come
+// from it) and the *_task_id columns (queuing a dataset-level task, such as a
+// visual-graph build, writes its id there; the task rows themselves are
+// compared through Snapshot.Tasks).
 var datasetVolatileColumns = map[string]bool{"doc_num": true, "chunk_num": true, "token_num": true, "update_time": true, "update_date": true}
 
 // datasetState digests a knowledgebase row (selectDatasetsByName and
@@ -92,21 +101,38 @@ func diffDatasetState(a, b DatasetState) []string {
 	return columns
 }
 
+// TaskState is one dataset-level task row's state as the server prints it;
+// Absent marks an id a knowledgebase row names without a task row.
+type TaskState struct {
+	Progress   string `json:"progress,omitempty"`
+	UpdateTime string `json:"update_time,omitempty"`
+	Absent     bool   `json:"absent,omitempty"`
+}
+
 // Snapshot is the consistency snapshot taken before and after the export.
+// Tasks holds every task a selected knowledgebase row names in a *_task_id
+// column, by id. Sources holds, per visual-graph store (name/dataset), the
+// digest of every selected point's (id, source_id): a purge of a document
+// that is not selected rewrites source_id on shared rows in place, leaving
+// ids, filter membership and counts unchanged.
 type Snapshot struct {
 	At          time.Time               `json:"at"`
 	Documents   map[string]DocState     `json:"documents"`
 	Datasets    map[string]DatasetState `json:"datasets"`
 	Counts      map[string]int64        `json:"counts"`
 	ActiveTasks int64                   `json:"active_tasks"`
+	Tasks       map[string]TaskState    `json:"dataset_tasks"`
+	Sources     map[string]string       `json:"visual_graph_sources"`
 }
 
-// StoreResult is one exported store.
+// StoreResult is one exported store. Sources is, for a visual-graph store,
+// the (id, source_id) digest of the copied points (Snapshot.Sources).
 type StoreResult struct {
 	Store    Store    `json:"store"`
 	Count    int64    `json:"count"`
 	Files    []string `json:"files"`
 	Digest   string   `json:"digest"`
+	Sources  string   `json:"sources,omitempty"`
 	Vectors  string   `json:"vectors"`
 	Pages    int      `json:"pages"`
 	WithDoc  int64    `json:"points_with_doc_id"`
@@ -145,7 +171,7 @@ type Manifest struct {
 }
 
 // ManifestFormat names the export layout this package writes and reads.
-const ManifestFormat = "labdata-export-2"
+const ManifestFormat = "labdata-export-3"
 
 // Exporter runs the production read.
 type Exporter struct {
@@ -153,7 +179,7 @@ type Exporter struct {
 	ledgers  map[string]*Ledger
 	mysql    *ProdMySQL
 	qdrant   *Qdrant
-	objects  *ObjectStore
+	objects  objectSource
 	manifest Manifest
 	tables   map[string][]Row
 	digests  map[string]*Digester
@@ -166,10 +192,31 @@ func (c ExportConfig) log(format string, args ...any) {
 	}
 }
 
+// objectSource is production's object store as the export reads it
+// (*ObjectStore).
+type objectSource interface {
+	Stat(ctx context.Context, bucket, key string) (int64, bool, error)
+	CopyTo(ctx context.Context, bucket, key string, w io.Writer) (int64, error)
+}
+
+// Object worker bounds. Each worker waits Pause/25 after each request, so
+// production's MinIO sees at most ObjectWorkers / (request time + Pause/25)
+// requests per second: about 4 / (8 ms + 10 ms) ≈ 220/s at the defaults.
+const (
+	defaultObjectWorkers = 4
+	maxObjectWorkers     = 8
+)
+
 // Export runs the whole export and returns the manifest's sha256.
 func Export(ctx context.Context, cfg ExportConfig) (string, error) {
 	if cfg.Pause == 0 {
 		cfg.Pause = 250 * time.Millisecond
+	}
+	if cfg.ObjectWorkers == 0 {
+		cfg.ObjectWorkers = defaultObjectWorkers
+	}
+	if cfg.ObjectWorkers < 1 || cfg.ObjectWorkers > maxObjectWorkers {
+		return "", fmt.Errorf("export: %d object workers, admitted 1 to %d", cfg.ObjectWorkers, maxObjectWorkers)
 	}
 	if cfg.Dir == "" || cfg.TenantID == "" || len(cfg.DatasetNames) == 0 {
 		return "", errors.New("export: dir, tenant and dataset names are required")
@@ -177,18 +224,10 @@ func Export(ctx context.Context, cfg ExportConfig) (string, error) {
 	if entries, err := os.ReadDir(cfg.Dir); err == nil && len(entries) > 0 {
 		return "", fmt.Errorf("export: %s is not empty", cfg.Dir)
 	}
-	for _, sub := range []string{"ledger", "sql", "qdrant", "objects"} {
-		if err := os.MkdirAll(filepath.Join(cfg.Dir, sub), 0o755); err != nil {
-			return "", err
-		}
-	}
 	e := newExporter(cfg)
-	for _, client := range []string{"mysql", "qdrant", "minio"} {
-		l, err := OpenLedger(filepath.Join(cfg.Dir, "ledger", client+".jsonl"))
-		if err != nil {
-			return "", err
-		}
-		e.ledgers[client] = l
+	defer e.closeLedgers()
+	if err := e.openLedgers(); err != nil {
+		return "", err
 	}
 	var err error
 	if e.mysql, err = OpenProdMySQL(ctx, cfg.MySQLAddr, cfg.MySQLUser, cfg.MySQLPasswordFile, cfg.MySQLDatabase, e.ledgers["mysql"]); err != nil {
@@ -196,13 +235,51 @@ func Export(ctx context.Context, cfg ExportConfig) (string, error) {
 	}
 	defer e.mysql.Close()
 	e.qdrant = NewProdQdrant(cfg.QdrantURL, e.ledgers["qdrant"])
-	if e.objects, err = NewProdObjectStore(cfg.Objects, e.ledgers["minio"]); err != nil {
+	store, err := NewProdObjectStore(cfg.Objects, e.ledgers["minio"])
+	if err != nil {
 		return "", err
 	}
+	e.objects = store
 	if err := e.run(ctx); err != nil {
 		return "", err
 	}
 	return e.finish()
+}
+
+// openLedgers creates the export layout and the three request ledgers.
+func (e *Exporter) openLedgers() error {
+	for _, sub := range []string{"ledger", "sql", "qdrant", "objects"} {
+		if err := os.MkdirAll(filepath.Join(e.cfg.Dir, sub), 0o755); err != nil {
+			return err
+		}
+	}
+	for _, client := range []string{"mysql", "qdrant", "minio"} {
+		l, err := OpenLedger(filepath.Join(e.cfg.Dir, "ledger", client+".jsonl"))
+		if err != nil {
+			return err
+		}
+		e.ledgers[client] = l
+	}
+	return nil
+}
+
+// closeLedgers syncs and closes every ledger on any exit; after finish closed
+// them it does nothing.
+func (e *Exporter) closeLedgers() {
+	for _, l := range e.ledgers {
+		_ = l.Close()
+	}
+}
+
+// syncLedgers makes every recorded request durable; run calls it at each
+// phase end.
+func (e *Exporter) syncLedgers() error {
+	for client, l := range e.ledgers {
+		if err := l.Sync(); err != nil {
+			return fmt.Errorf("export: %s ledger: %w", client, err)
+		}
+	}
+	return nil
 }
 
 func newExporter(cfg ExportConfig) *Exporter {
@@ -213,6 +290,8 @@ func newExporter(cfg ExportConfig) *Exporter {
 			ChunkCounts: map[string]int64{}, Ledgers: map[string]int{}, ColumnMaps: ColumnMaps, Files: map[string]string{}}}
 }
 
+// run reads production phase by phase; the request ledgers are synced at the
+// end of each phase (and on every exit by Export's closeLedgers).
 func (e *Exporter) run(ctx context.Context) error {
 	if err := e.selectScope(ctx); err != nil {
 		return err
@@ -225,13 +304,28 @@ func (e *Exporter) run(ctx context.Context) error {
 	if err := checkCachedRows(e.tables, before); err != nil {
 		return fmt.Errorf("export: production changed between the selection and the snapshot: %w", err)
 	}
+	if err := e.syncLedgers(); err != nil {
+		return err
+	}
 	if err := e.exportTables(ctx); err != nil {
+		return err
+	}
+	if err := e.syncLedgers(); err != nil {
 		return err
 	}
 	if err := e.exportStores(ctx); err != nil {
 		return err
 	}
+	if err := checkCopiedSources(before, e.manifest.Stores); err != nil {
+		return fmt.Errorf("export: visual-graph source_id changed between the snapshot and the copy: %w", err)
+	}
+	if err := e.syncLedgers(); err != nil {
+		return err
+	}
 	if err := e.exportObjects(ctx); err != nil {
+		return err
+	}
+	if err := e.syncLedgers(); err != nil {
 		return err
 	}
 	after, err := e.snapshot(ctx)
@@ -242,7 +336,7 @@ func (e *Exporter) run(ctx context.Context) error {
 	if err := compareSnapshots(before, after); err != nil {
 		return fmt.Errorf("export: production changed during the export: %w", err)
 	}
-	return nil
+	return e.syncLedgers()
 }
 
 // selectScope reads the datasets and their parsed documents.
@@ -280,15 +374,26 @@ func (e *Exporter) selectScope(ctx context.Context) error {
 	return nil
 }
 
+// inFlightWindow is how recently a task row with 0 <= progress < 1 must have
+// been updated to count as running. An older row is abandoned, such as a
+// visual-graph task left at 0.392398 since 2026-08-01.
+const inFlightWindow = time.Hour
+
 // snapshot reads the consistency state and refuses while a task of a selected
-// document is in flight; the export takes it before and after the copy, so
-// both refuse. Tasks of the datasets' other documents (production parsing
-// them meanwhile) are not counted: their parses change only the columns
-// datasetVolatileColumns leaves out, while a visual-graph build queued at the
-// end of their batch changes visual_graph_task_id and the counts and fails
-// the export.
+// document, or a dataset-level task a selected knowledgebase row names, is in
+// flight; the export takes it before and after the copy, so both refuse, and
+// compareSnapshots refuses any difference between the two. Tasks of the
+// datasets' other documents (production parsing them meanwhile) are not
+// counted: their parses change only the columns datasetVolatileColumns
+// leaves out. A dataset-level build (a visual-graph build runs under doc_id
+// graph_raptor_x) is seen through its task row: its progress and update_time
+// move while it rewrites the stores, even when visual_graph_task_id and the
+// counts end where they began. Queuing a new one writes its *_task_id. A purge
+// of a non-selected document that rewrites source_id on copied visual-graph
+// rows is seen through the (id, source_id) digest.
 func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
-	s := &Snapshot{At: time.Now().UTC(), Documents: map[string]DocState{}, Datasets: map[string]DatasetState{}, Counts: map[string]int64{}}
+	s := &Snapshot{At: time.Now().UTC(), Documents: map[string]DocState{}, Datasets: map[string]DatasetState{}, Counts: map[string]int64{},
+		Tasks: map[string]TaskState{}, Sources: map[string]string{}}
 	sel := e.manifest.Selection
 	kbIDs := make([]string, len(sel.Datasets))
 	for i, d := range sel.Datasets {
@@ -308,19 +413,19 @@ func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
 	for _, kb := range kbs {
 		s.Datasets[kb.Val("id")] = datasetState(kb)
 	}
-	recent := time.Now().Add(-time.Hour).UnixMilli()
+	recent := time.Now().Add(-inFlightWindow).UnixMilli()
 	active, err := e.mysql.Select(ctx, selectActiveTasks, sel.AllDocIDs(), recent)
 	if err != nil {
 		return nil, err
 	}
-	if len(active) != 1 {
-		return nil, fmt.Errorf("active task count: %d rows", len(active))
-	}
-	if _, err := fmt.Sscan(active[0].Val("n"), &s.ActiveTasks); err != nil {
-		return nil, fmt.Errorf("active task count %q: %w", active[0].Val("n"), err)
+	if s.ActiveTasks, err = activeTaskCount(active); err != nil {
+		return nil, err
 	}
 	if s.ActiveTasks > 0 {
 		return nil, fmt.Errorf("%d task rows of the selected documents are in flight (0 <= progress < 1, updated in the last hour)", s.ActiveTasks)
+	}
+	if err := e.snapshotTasks(ctx, s, kbs, recent); err != nil {
+		return nil, err
 	}
 	for _, store := range sel.Stores() {
 		count, err := e.qdrant.Count(ctx, store.Collection, store.Filter)
@@ -329,8 +434,157 @@ func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
 		}
 		s.Counts[store.Name+"/"+store.DatasetID] = count
 		time.Sleep(e.cfg.Pause)
+		if store.Name == "visual_graph" {
+			if s.Sources[store.Name+"/"+store.DatasetID], err = e.sourceDigest(ctx, store); err != nil {
+				return nil, fmt.Errorf("source_id digest %s/%s: %w", store.Name, store.DatasetID, err)
+			}
+		}
 	}
 	return s, nil
+}
+
+// activeTaskCount reads the one row of selectActiveTasks; a missing, extra or
+// unparsable row refuses instead of reading as 0.
+func activeTaskCount(rows []Row) (int64, error) {
+	if len(rows) != 1 {
+		return 0, fmt.Errorf("active task count: %d rows", len(rows))
+	}
+	n, err := strconv.ParseInt(rows[0].Val("n"), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("active task count %q: %w", rows[0].Val("n"), err)
+	}
+	return n, nil
+}
+
+// datasetTaskIDs lists every non-empty *_task_id value of the knowledgebase
+// rows, sorted and unique.
+func datasetTaskIDs(kbs []Row) []string {
+	ids := map[string]bool{}
+	for _, kb := range kbs {
+		for column, value := range kb {
+			if strings.HasSuffix(column, "_task_id") && value != nil && *value != "" {
+				ids[*value] = true
+			}
+		}
+	}
+	return sortedKeys(ids)
+}
+
+// snapshotTasks records the task rows the knowledgebase rows name and refuses
+// while one is in flight: 0 <= progress < 1 and updated after recent (ms). A
+// running row whose update_time is NULL or unparsable, or whose progress is
+// unparsable, refuses too. No named id sends no statement.
+func (e *Exporter) snapshotTasks(ctx context.Context, s *Snapshot, kbs []Row, recent int64) error {
+	ids := datasetTaskIDs(kbs)
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := e.mysql.Select(ctx, selectTaskStates, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		s.Tasks[id] = TaskState{Absent: true}
+	}
+	var running []string
+	for _, row := range rows {
+		id := row.Val("id")
+		if state, ok := s.Tasks[id]; !ok || !state.Absent {
+			return fmt.Errorf("task %s: unexpected or repeated row", id)
+		}
+		s.Tasks[id] = TaskState{Progress: row.Val("progress"), UpdateTime: row.Val("update_time")}
+		progress, err := strconv.ParseFloat(row.Val("progress"), 64)
+		if err != nil {
+			return fmt.Errorf("task %s progress %q: %w", id, row.Val("progress"), err)
+		}
+		if progress < 0 || progress >= 1 {
+			continue
+		}
+		updated, err := strconv.ParseInt(row.Val("update_time"), 10, 64)
+		if err != nil {
+			return fmt.Errorf("task %s at progress %s has update_time %q: %w", id, row.Val("progress"), row.Val("update_time"), err)
+		}
+		if updated > recent {
+			running = append(running, id)
+		}
+	}
+	if len(running) > 0 {
+		return fmt.Errorf("dataset tasks %s are in flight (0 <= progress < 1, updated in the last hour)", strings.Join(running, ", "))
+	}
+	return nil
+}
+
+// sourcePoint reduces a visual-graph point to its id and source_id, the
+// field a purge of another document rewrites in place
+// (detach_document_qdrant_ownership); a point without source_id reads null.
+func sourcePoint(p Point) (Point, error) {
+	payload, err := p.payloadMap()
+	if err != nil {
+		return Point{}, err
+	}
+	return Point{ID: p.ID, Payload: canonicalJSON(map[string]any{"source_id": payload["source_id"]})}, nil
+}
+
+// sourceDigestPage is the page size of the source_id scroll: only one payload
+// field and no vectors travel, so a page is small.
+const sourceDigestPage = 1024
+
+// sourceDigest scrolls a visual-graph store with only source_id and no
+// vectors and digests every point's (id, source_id).
+func (e *Exporter) sourceDigest(ctx context.Context, store Store) (string, error) {
+	digest := NewDigester()
+	var offset any
+	for {
+		page, err := e.qdrant.ScrollFields(ctx, store.Collection, store.Filter, sourceDigestPage, offset, []string{"source_id"})
+		if err != nil {
+			return "", err
+		}
+		if len(page.Points) == 0 && page.Next != nil {
+			return "", errors.New("empty page with a next offset")
+		}
+		for _, p := range page.Points {
+			reduced, err := sourcePoint(p)
+			if err != nil {
+				return "", err
+			}
+			if err := digest.Add(reduced); err != nil {
+				return "", err
+			}
+		}
+		if page.Next == nil {
+			return digest.Sum(), nil
+		}
+		offset = page.Next
+		time.Sleep(e.cfg.Pause)
+	}
+}
+
+// checkCopiedSources compares each copied visual-graph store's (id,
+// source_id) digest with the before snapshot's: with compareSnapshots
+// (before against after) the copy equals one production state.
+func checkCopiedSources(before *Snapshot, stores []StoreResult) error {
+	var diffs []string
+	seen := map[string]bool{}
+	for _, r := range stores {
+		if r.Store.Name != "visual_graph" {
+			continue
+		}
+		key := r.Store.Name + "/" + r.Store.DatasetID
+		seen[key] = true
+		if b, ok := before.Sources[key]; !ok || b != r.Sources {
+			diffs = append(diffs, fmt.Sprintf("store %s: copied source_id digest %s, before %s", key, r.Sources, before.Sources[key]))
+		}
+	}
+	for key := range before.Sources {
+		if !seen[key] {
+			diffs = append(diffs, fmt.Sprintf("store %s: in the snapshot, not copied", key))
+		}
+	}
+	if len(diffs) > 0 {
+		sort.Strings(diffs)
+		return errors.New(strings.Join(diffs, "; "))
+	}
+	return nil
 }
 
 func compareSnapshots(before, after *Snapshot) error {
@@ -351,6 +605,26 @@ func compareSnapshots(before, after *Snapshot) error {
 	for key, b := range before.Counts {
 		if a := after.Counts[key]; a != b {
 			diffs = append(diffs, fmt.Sprintf("count %s %d -> %d", key, b, a))
+		}
+	}
+	for id, b := range before.Tasks {
+		if a, ok := after.Tasks[id]; !ok || a != b {
+			diffs = append(diffs, fmt.Sprintf("dataset task %s: %+v -> %+v", id, b, after.Tasks[id]))
+		}
+	}
+	for id, a := range after.Tasks {
+		if _, ok := before.Tasks[id]; !ok {
+			diffs = append(diffs, fmt.Sprintf("dataset task %s: only after, %+v", id, a))
+		}
+	}
+	for key, b := range before.Sources {
+		if a, ok := after.Sources[key]; !ok || a != b {
+			diffs = append(diffs, fmt.Sprintf("visual-graph source_id digest %s: %s -> %s", key, b, after.Sources[key]))
+		}
+	}
+	for key := range after.Sources {
+		if _, ok := before.Sources[key]; !ok {
+			diffs = append(diffs, fmt.Sprintf("visual-graph source_id digest %s: only after", key))
 		}
 	}
 	if len(diffs) > 0 {
@@ -615,6 +889,10 @@ func (e *Exporter) exportStore(ctx context.Context, store Store) (*StoreResult, 
 	}
 	result := &StoreResult{Store: store}
 	digest := NewDigester()
+	var sources *Digester
+	if store.Name == "visual_graph" {
+		sources = NewDigester()
+	}
 	collectionDigest := e.digests[store.Collection]
 	if collectionDigest == nil {
 		collectionDigest = NewDigester()
@@ -643,6 +921,15 @@ func (e *Exporter) exportStore(ctx context.Context, store Store) (*StoreResult, 
 				}
 				if err := collectionDigest.Add(p); err != nil {
 					return nil, fmt.Errorf("export %s/%s: %w (selected by two stores)", store.Name, store.DatasetID, err)
+				}
+				if sources != nil {
+					reduced, err := sourcePoint(p)
+					if err != nil {
+						return nil, err
+					}
+					if err := sources.Add(reduced); err != nil {
+						return nil, err
+					}
 				}
 				if store.Name == "text" || store.Name == "vision" {
 					images, err := ImageRefs(p, store.DatasetID)
@@ -682,6 +969,9 @@ func (e *Exporter) exportStore(ctx context.Context, store Store) (*StoreResult, 
 		return nil, fmt.Errorf("export %s/%s: scrolled %d points, production counts %d", store.Name, store.DatasetID, total, count)
 	}
 	result.Count, result.Digest, result.Vectors = total, digest.Sum(), strings.Join(sortedKeys(kinds), "; ")
+	if sources != nil {
+		result.Sources = sources.Sum()
+	}
 	result.Duration = time.Since(start).String()
 	e.manifest.Digests[store.Collection] = collectionDigest.Sum()
 	e.cfg.log("store %s/%s: %d points, %d pages, digest %s (%s)", store.Name, store.DatasetID, total, result.Pages, result.Digest, result.Duration)
@@ -699,8 +989,10 @@ func (e *Exporter) addRef(ref ObjectRef) {
 }
 
 // exportObjects adds the documents' sources and thumbnails to the image
-// references collected while scrolling, asserts every object is present, then
-// copies each one.
+// references collected while scrolling, asserts every object is present
+// (HEAD each), then copies each one (GET). Both passes run ObjectWorkers
+// requests at once; each request is ledgered on its own, results land in the
+// sorted key order, so the manifest does not depend on completion order.
 func (e *Exporter) exportObjects(ctx context.Context) error {
 	for _, row := range e.tables["document"] {
 		e.addRef(SourceRef(row.Val("kb_id"), row.Val("id"), row.Val("location")))
@@ -716,42 +1008,109 @@ func (e *Exporter) exportObjects(ctx context.Context) error {
 	sort.Slice(keys, func(i, j int) bool {
 		return keys[i][0] < keys[j][0] || (keys[i][0] == keys[j][0] && keys[i][1] < keys[j][1])
 	})
+	workers := e.cfg.ObjectWorkers
+	if workers < 1 {
+		workers = 1
+	}
+	pause := e.cfg.Pause / 25
+	sizes := make([]int64, len(keys))
+	present := make([]bool, len(keys))
+	err := forEachIndex(ctx, workers, len(keys), func(ctx context.Context, i int) error {
+		var err error
+		sizes[i], present[i], err = e.objects.Stat(ctx, keys[i][0], keys[i][1])
+		time.Sleep(pause)
+		return err
+	})
+	if err != nil {
+		return err
+	}
 	var missing []string
-	sizes := map[[2]string]int64{}
-	for _, key := range keys {
-		size, exists, err := e.objects.Stat(ctx, key[0], key[1])
-		if err != nil {
-			return err
-		}
-		if !exists {
+	for i, key := range keys {
+		if !present[i] {
 			missing = append(missing, key[0]+"/"+key[1])
 		}
-		sizes[key] = size
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("export: %d referenced objects are missing in production: %s", len(missing), strings.Join(missing, ", "))
 	}
-	e.cfg.log("objects: %d referenced, all present", len(keys))
-	for i, key := range keys {
-		data, err := e.objects.Get(ctx, key[0], key[1])
-		if err != nil {
-			return err
+	e.cfg.log("objects: %d referenced, all present (%d workers)", len(keys), workers)
+	records := make([]ObjectRecord, len(keys))
+	var copied atomic.Int64
+	err = forEachIndex(ctx, workers, len(keys), func(ctx context.Context, i int) error {
+		var err error
+		records[i], err = e.copyObject(ctx, keys[i], refs[keys[i]], sizes[i])
+		if n := copied.Add(1); n%1000 == 0 {
+			e.cfg.log("objects: %d/%d copied", n, len(keys))
 		}
-		if int64(len(data)) != sizes[key] {
-			return fmt.Errorf("export: object %s/%s read %d bytes, stat said %d", key[0], key[1], len(data), sizes[key])
-		}
-		sum := sha256.Sum256(data)
-		file := filepath.Join("objects", objectFileName(key[0], key[1]))
-		if err := os.WriteFile(filepath.Join(e.cfg.Dir, file), data, 0o644); err != nil {
-			return err
-		}
-		e.manifest.Objects = append(e.manifest.Objects, ObjectRecord{ObjectRef: refs[key], Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), File: file})
-		if i%1000 == 999 {
-			e.cfg.log("objects: %d/%d copied", i+1, len(keys))
-		}
-		time.Sleep(e.cfg.Pause / 25)
+		time.Sleep(pause)
+		return err
+	})
+	if err != nil {
+		return err
 	}
+	e.manifest.Objects = append(e.manifest.Objects, records...)
 	return nil
+}
+
+// copyObject streams one object into its export file, hashing it on the way,
+// and checks the byte count against the HEAD size.
+func (e *Exporter) copyObject(ctx context.Context, key [2]string, ref ObjectRef, size int64) (ObjectRecord, error) {
+	file := filepath.Join("objects", objectFileName(key[0], key[1]))
+	f, err := os.OpenFile(filepath.Join(e.cfg.Dir, file), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return ObjectRecord{}, err
+	}
+	h := sha256.New()
+	n, err := e.objects.CopyTo(ctx, key[0], key[1], io.MultiWriter(f, h))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return ObjectRecord{}, err
+	}
+	if n != size {
+		return ObjectRecord{}, fmt.Errorf("export: object %s/%s read %d bytes, stat said %d", key[0], key[1], n, size)
+	}
+	return ObjectRecord{ObjectRef: ref, Size: n, SHA256: hex.EncodeToString(h.Sum(nil)), File: file}, nil
+}
+
+// forEachIndex calls fn for 0..n-1 on workers goroutines. The first error
+// cancels the context the remaining calls get, no index is handed out after
+// it, and it is returned once every running call has ended.
+func forEachIndex(ctx context.Context, workers, n int, fn func(ctx context.Context, i int) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	indexes := make(chan int)
+	var (
+		wg    sync.WaitGroup
+		once  sync.Once
+		first error
+	)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range indexes {
+				if err := fn(ctx, i); err != nil {
+					once.Do(func() { first = err; cancel() })
+				}
+			}
+		}()
+	}
+feed:
+	for i := range n {
+		select {
+		case indexes <- i:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(indexes)
+	wg.Wait()
+	if first != nil {
+		return first
+	}
+	return ctx.Err()
 }
 
 // objectFileName is the export file of a logical object: keys may hold path

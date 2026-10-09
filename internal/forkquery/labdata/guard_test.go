@@ -20,6 +20,7 @@ var (
 	sampleDocs   = []string{"591a391cb32c11f181271de208d4ec14", "591a391cb32c11f181271de208d4ec15", "a0b1c2d3e4f5061728394a5b6c7d8e9f"}
 	sampleFiles  = []string{"18bd999025c011f0b40b0242ac140007", "3f2e1d0cb32c11f181271de208d4ec14"}
 	sampleRecent = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC).UnixMilli()
+	sampleTasks  = []string{"586a97c6879611f194af5bff0bba9abf", "fefd8e2c8d9511f1a2b67dc5da5b98f6"}
 )
 
 func selectTemplateSamples() map[*selectTemplate][]any {
@@ -30,6 +31,7 @@ func selectTemplateSamples() map[*selectTemplate][]any {
 		selectDocumentStates:   {sampleDocs},
 		selectDatasetStates:    {sampleKBs},
 		selectActiveTasks:      {sampleDocs, sampleRecent},
+		selectTaskStates:       {sampleTasks},
 		selectFile2Documents:   {sampleDocs},
 		selectFiles:            {sampleFiles},
 		selectTenant:           {fixtureTenant},
@@ -179,6 +181,8 @@ func TestSelectGuardAdmitsOnlyExportTemplates(t *testing.T) {
 		"SELECT * FROM knowledgebase WHERE tenant_id = '" + fixtureTenant + "' AND name IN ('TCM') OR WAIT_FOR_EXECUTED_GTID_SET('x',1) OR name IN ('music') ORDER BY name": "{names} quote break",
 		"SELECT COUNT(*) AS n FROM task WHERE doc_id IN ('" + fixtureDoc + "') AND progress >= 0 AND progress < 1 AND update_time > LAST_INSERT_ID(1)":                      "{int}",
 		"SELECT * FROM system_settings WHERE name = 'qdrant.text_lexical_migration.ragflow_' OR sys.format_bytes(1) = ''":                                                   "{hex}",
+		"SELECT id, progress, update_time FROM task WHERE id IN ('" + sampleTasks[0] + "') OR innodb_set_open_files_limit(1)":                                               "task {ids} trailing call",
+		"SELECT id, progress, update_time FROM task WHERE id IN ('" + sampleTasks[0] + "',SLEEP(5))":                                                                        "task {ids} splice",
 		// Extra text around a rendered template.
 		tenant + " AND innodb_set_open_files_limit(10) = 0": "trailing clause",
 		tenant + " UNION SELECT @x:=1":                      "trailing UNION",

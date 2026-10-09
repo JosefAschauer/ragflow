@@ -146,8 +146,9 @@ sha256sum "$X/manifest.json"     # = LAB_IMPORT_CONFIRM (also printed by the tes
   only): `MYSQL_ROOT_PASSWORD` in `rf-mysql-1`; `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` in `rf-minio-1`.
   `root@'%'` exists on production MySQL 8.4.5, so the published `127.0.0.1:3306` accepts root (probe).
 - Defaults: tenant `18ae692a…`, datasets `Psychology,TCM,music`, visual graph `TCM`, `127.0.0.1:3306`,
-  `rag_flow`, `http://localhost:6333`, `127.0.0.1:9000`, bucket `ragflow`, no prefix, pause 250 ms (all
-  overridable: `LABDATA_*` in `export_manual_test.go`).
+  `rag_flow`, `http://localhost:6333`, `127.0.0.1:9000`, bucket `ragflow`, no prefix, pause 250 ms, 4 object
+  workers (`LABDATA_OBJECT_WORKERS`, 1 to 8; see the speed-up section at the end) (all overridable: `LABDATA_*` in
+  `export_manual_test.go`).
 - Keep the log outside `$X`: the export refuses a non-empty directory.
 - Delete `$P` after the export.
 - Expected load: the text and visual-graph filters scan the unindexed collection, at 2-4 s per request (F11).
@@ -633,22 +634,28 @@ Compared knowledgebase columns: 42 of the 47 in the production schema (the fixtu
 
 | Group | Columns | Why compared |
 |---|---|---|
-| Copied by `mapKnowledgebase` | `id`, `tenant_id`, `name`, `avatar`, `language`, `description`, `embd_id`, `tenant_embd_id`, `permission`, `created_by`, `similarity_threshold`, `vector_similarity_weight`, `parser_id`, `pagerank`, `status`, `create_time`, `create_date` | The lab row takes them as shipped. `tenant_embd_id` also selects the `tenant_model` rows. |
+| Copied by `mapKnowledgebase` | `id`, `tenant_id`, `name`, `avatar`, `language`, `description`, `embd_id`, `tenant_embd_id`, `permission`, `created_by`, `similarity_threshold`, `vector_similarity_weight`, `parser_id`, `pagerank`, `status`, `create_time`, `create_date` (also copied but not compared: `update_time`, `update_date`) | The lab row takes them as shipped. `tenant_embd_id` also selects the `tenant_model` rows. |
 | Read by the export/import | `parser_config` | The vision settings (`vision_quantization`, `vision_sparse_mode`, `vision_sparse_model_id`, `vision_retrieval_id`, `enable_vision_rag`), `parent_child`, the `fork_dataset_profile` flat config and the `vision_retrieval_id` model lookup all come from it. |
 | Asserted empty | `pipeline_id` | `mapKnowledgebase` refuses a non-empty value. |
 | Dropped by the import (written NULL) | `graphrag_task_id`, `graphrag_task_finish_at`, `raptor_task_id`, `raptor_task_finish_at`, `mindmap_task_id`, `mindmap_task_finish_at`, `wiki_task_id`, `wiki_task_finish_at`, `skill_task_id`, `skill_task_finish_at`, `structure_graph_task_id`, `structure_graph_task_finish_at`, `structure_mindmap_task_id`, `structure_mindmap_task_finish_at`, `timeline_task_id`, `timeline_task_finish_at`, `session_graph_task_id`, `session_graph_task_finish_at`, `session_essence_task_id`, `session_essence_task_finish_at`, `visual_graph_task_id`, `structure_task_id`, `structure_task_finish_at` | The operator excluded only the recomputed counters and the update stamps. A per-document parse does not write these columns. A dataset-level task does, and it rewrites stores the export copies, so a change here fails closed. |
 
 Excluded: `doc_num`, `chunk_num`, `token_num` (recomputed by the import), `update_time`, `update_date`.
+Correction (fix round below, finding 3): the import does copy `update_time`/`update_date` into the lab
+row (`colReader.base()`, `columns.go:157-159`, called by `mapKnowledgebase`). They are volatile
+informational stamps, and the lab row keeps the shipped (selection-time) value. They belong in the
+"Copied by `mapKnowledgebase`" group, but they are not compared.
 
-Residuals (fail closed, accepted):
+Residuals as first written here, corrected by the fix round below (findings 1 and 4):
 
-- **A visual-graph rebuild during the export fails it.** The VG count changes, and so does the TCM row's
-  `visual_graph_task_id`. The fork queues a VG rebuild automatically when the last running document of a
-  dataset with `parser_config.visual_graph_enabled` finishes (`DocumentService._maybe_queue_visual_graph`,
-  `document_service.py:1751`). So when TCM's two `run = '1'` documents finish during the export, the export
-  fails, if TCM has that flag. The flag's value on production was not read here. The VG build task's `doc_id`
-  is the fake graph document, so the active-task check does not count it, now or before this change. A VG
-  rebuild that leaves the point count equal is outside the count check. That residual is unchanged.
+- ~~A visual-graph rebuild during the export fails it.~~ This was false. A VG build runs under
+  `doc_id = graph_raptor_x`, rewrites the marker rows under deterministic ids and does not write
+  `visual_graph_task_id` again (`task_handler.py:601`), so it could finish between the two counts with
+  the same count and the same knowledgebase row. The export now reads the task rows that every
+  `*_task_id` names and compares them (fix round, finding 1). Finding 4 also corrected this text: when
+  TCM's two `run = '1'` documents finish, the export does not fail on it. TCM's
+  `visual_graph_enabled` is `true` (measured 2026-10-09). But `_maybe_queue_visual_graph` returns without
+  queuing while the recorded task `fefd8e2c…` stands at 0.392398 (`document_service.py:1738-1741`), and
+  nothing consumes `te.*.visual_graph`. Queuing would change `visual_graph_task_id`. It changes no count.
 - A RAPTOR or GraphRAG dataset task that writes `parser_config` (`task_executor.py:2952`, `:3009`) also fails
   the export.
 
@@ -686,3 +693,239 @@ Mutation checks (break, the pin fails, restore; logs `exportscope-mut-*.log`):
 Results: `builder-test.sh ./internal/forkquery/labdata/ -count=1` passes (`exportscope-final.log`), and
 `gofmt -l` is clean. The new statements ran on SQLite only. The export has not run against MySQL 8.4 with
 them.
+
+## Fix round (review_export_scope.md) and speed-up
+
+Scope: `internal/forkquery/labdata/` only, plus this report and the Status column of
+`review_export_scope.md`. Nothing was exported or imported. No `manual` test ran. The tool was not
+connected to production or the lab. Production was read only through `docker exec rf-mysql-1 … mysql`:
+the knowledgebase `*_task_id` columns, the `task` column types, and the new statement's rendered text.
+Only unit tests ran, in the pinned builder (`--network none`).
+
+### Part 1: the five findings
+
+1. **High: dataset-level tasks.** New template
+   `selectTaskStates = SELECT id, progress, update_time FROM task WHERE id IN {ids}` (`statements.go`).
+   `snapshot` → `snapshotTasks` collects every non-empty `*_task_id` of the knowledgebase rows read in the
+   same snapshot (`datasetTaskIDs`). It records `Snapshot.Tasks` (`dataset_tasks`: id → progress and
+   update_time as the server prints them). A named id without a row is recorded as `{absent: true}`.
+   The snapshot refuses while a row has `0 <= progress < 1` and `update_time` falls inside
+   `inFlightWindow` (1 h, the same bound as `selectActiveTasks`). A running row with a NULL or
+   unparsable `update_time` refuses, and so does an unparsable `progress`. `compareSnapshots` refuses any
+   before/after difference, including a row that appears or disappears. When no id is named, no
+   statement is sent: `{ids}` refuses an empty list, and that refusal would fail the ledger check. On
+   production (2026-10-09 23:05, read-only) TCM names `graphrag_task_id 586a97c6…` (progress -1,
+   update_time 1785192377852) and `visual_graph_task_id fefd8e2c…` (0.392398, 1785607798002 =
+   2026-08-01). Both pass the in-flight rule. Psychology and music name no task. The rendered statement
+   ran through the mysql CLI (text protocol, the same text the Go driver gets). It did not run through
+   the Go driver. Consequence: settling, deleting or re-running TCM's stale VG task during an export,
+   or starting a `-t visual_graph` executor, is now refused by the export instead of passing silently.
+2. **Medium: source_id rewrites. Digest option chosen.** For every visual-graph store, `snapshot`
+   scrolls with only `source_id` and no vectors (`Qdrant.ScrollFields`, page 1024,
+   `with_payload: {"include": ["source_id"]}`, `with_vector: false`). It digests each point's
+   `(id, source_id)` (`sourcePoint` + the existing `Digester`; a missing `source_id` digests as
+   `null`). `exportStore` computes the same digest from the copied points (`StoreResult.sources`).
+   `run` requires before = copy (`checkCopiedSources`, right after the stores) and before = after
+   (`compareSnapshots`). The digest catches the rewrite whatever its cause. The run-state option would
+   have depended on listing every fork path that calls `detach_document_qdrant_ownership`.
+3. **Low: comment.** The `datasetVolatileColumns` comment now says `update_time`/`update_date` are
+   volatile informational stamps and that the lab row keeps the shipped value. The report's column table
+   is corrected above.
+4. **Low: texts.** The `snapshot` comment is rewritten. The "Residuals" text above is corrected and
+   records the measured flag and task state. `ManifestFormat` is now `labdata-export-3`: the snapshot
+   gained `dataset_tasks` and `visual_graph_sources`, so a `-2` manifest (exported without these checks)
+   is refused. `loadExport` now also re-applies `compareSnapshots(before, after)` and
+   `checkCopiedSources`.
+5. **Low: count row.** `activeTaskCount` (strict `strconv.ParseInt`) is pinned through `snapshot` by a
+   canned `database/sql` connector. It returns no row, two rows, `zero` and NULL, answers a real
+   `COUNT(*)` never gives.
+
+Fixture change: the fixture knowledgebase row named `deadbeef`/`cafe`/`beef`, which the `{ids}` class
+refuses. It now names three 32-hex ids. Production's two are used, plus one finished task, with matching
+`task` rows in `prodSQLite` (`fixtureTaskStates`).
+
+### Part 2: where the time went (measurements)
+
+prod3b: 16,905.6 s in total. From the three ledgers' timestamps (`2026-10-09-prod3b/ledger/*.jsonl`;
+the log has no times):
+
+| Phase | Requests | Wall time | Per request |
+|---|---|---|---|
+| Selection, snapshot, Qdrant stores | 2,390 qdrant + 24 mysql | 17:32:47 → 18:38:36 (65.8 min) | scroll 1.0–2.5 s/page |
+| Object HEAD pass | 65,074 | 6,308 s (1 h 45 min) | p50 61 ms, p90 148, p99 446, mean 97 |
+| Object GET pass | 65,074 | 6,645 s (1 h 51 min) | p50 74 ms, p90 182, p99 378, mean 102 |
+| Snapshot after | 1 mysql | refused at 22:14:32 | |
+
+Per 1,000 objects: HEAD 55–179 s, GET 68–215 s. The windows vary 3× with disk load.
+
+Benchmark (`Record`'s body copied verbatim from `ledger.go` into a standalone program, temp dir
+`/mnt/backup/ragflow-go-lab/build/tmp/expfix-ledgerbench-7640e619`, removed afterwards; XFS on the
+rotational `/dev/sda2`; host load average 4.5, 2026-10-09 ~23:00; 500 entries each):
+
+| Case | Record p50 | mean | p99 |
+|---|---|---|---|
+| fsync per entry | 53.0 ms | 65.4 ms | 237 ms |
+| fsync per entry, plus a 134 KiB object file write per entry (prod3b mean object size) | 56.2 ms | 56.6 ms | 180 ms |
+| no fsync | 1.3 µs | 1.5 µs | 4.3 µs |
+| no fsync, with the object writes | 2.6 µs (object write ~40 µs) | | |
+
+Attribution at p50: HEAD 61 ms ≈ 53 ms fsync + ~8 ms request and bookkeeping. GET 74 ms ≈ 56 ms fsync +
+10 ms `Pause/25` + ~8 ms GET, sha256 and file write. The per-entry fsync was therefore about 75–87% of
+every object request, about 2 h of the 3.6 h object phase at p50. The tail above p50 matches fsync
+under disk contention (bench p99 180–237 ms). The pause was 65,074 × 10 ms ≈ 11 min. The ~8 ms request
+time is inferred (gap minus bench fsync). It was not measured against production MinIO. The Qdrant
+phase is bound by the filter scan per page, not by the ledger (2,390 × ~55 ms ≈ 2 min of 66), and Part
+2 does not change it.
+
+### Part 2: design
+
+- **Ledger** (`ledger.go`). `Record` still writes each entry through to the file (`Flush`, i.e.
+  write(2)) before it returns, and `guardedTransport`/`ProdMySQL.Select` send only after that. A process
+  that dies at any point therefore leaves every attempted request in the file, as before. Durability
+  against a host or kernel crash is now batched. The file is synced once 256 entries are unsynced
+  (`ledgerSyncEvery`), at most 1 s after an unsynced entry was written (`ledgerSyncAfter`, a timer), on
+  `Sync` (the exporter calls it at the end of every phase of `run`), and on `Close`. `Export` closes
+  (and so syncs) every ledger on every exit, the error path included (`closeLedgers`; before, a failed
+  run returned without closing them, which was harmless only while every entry was synced). Trade-off: a host crash can lose at most the last 256 entries or the last second of them. A
+  failed sync is sticky: every later `Record`, `Sync` and `Close` returns it, so no request leaves after
+  durability failed.
+- **Objects** (`export.go` `exportObjects`, `copyObject`, `forEachIndex`; `objects.go` `CopyTo`). Both
+  passes (HEAD all, then GET all) run `ExportConfig.ObjectWorkers` requests at once: default 4, refused
+  outside 1–8, `LABDATA_OBJECT_WORKERS` in the manual test. Every request is still ledgered on its own.
+  Results land in slices indexed by the sorted key order, so `manifest.Objects` and the missing-object
+  message do not depend on completion order (pinned: workers 1 and 4 give equal records). The first
+  error cancels the context of the remaining requests, no further index is handed out, and that error
+  is returned. An object is streamed into its file through sha256 (`io.MultiWriter`). It is no longer
+  held whole in memory, so memory does not grow with workers × object size. The byte count is still
+  checked against the HEAD size. The production MinIO transport keeps 8 idle connections per host
+  (`http.DefaultTransport` keeps 2), so the workers reuse connections.
+- **Request rate on production MinIO (the trade-off to own).** Each worker waits `Pause/25` (10 ms at
+  the default 250 ms) after each request. The HEAD pass now pauses too; it did not before. In prod3b the
+  per-entry fsync throttled production by accident to about 10–16 requests/s on both passes. The new
+  upper bound is `workers / (request time + Pause/25)` ≈ 4 / (8 ms + 10 ms) ≈ 220 requests/s at the
+  defaults. That is about 15–20× prod3b's rate and about 4× what the original `Pause/25` intent gives
+  sequentially (≈ 55/s). It is an estimate (the 8 ms is inferred). The dials:
+  `LABDATA_OBJECT_WORKERS=1` gives ≈ 55/s (the original intent), and `LABDATA_PAUSE` scales the
+  per-request wait (`Pause/25`). The default of 4 is the conservative end of the requested 4–8 range. It
+  was chosen without a measurement of production MinIO's headroom.
+- **(d) Reuse from a previous export: skipped.** A HEAD gives only size and ETag. The ETag is the MD5 of
+  the content only for single-part, unencrypted uploads. The contract "the copy equals one production
+  state" needs the bytes read inside the snapshot window, and a file from an earlier directory cannot
+  vouch for that without a GET, which is the cost reuse would save. key + size + sha256 cannot be proven
+  without reading the object.
+
+### Expected runtime (estimates, not measured against production)
+
+| Phase | prod3b | Expected |
+|---|---|---|
+| Selection, snapshot before, stores | 65.8 min | ≈ 64 min, plus the source_id scroll |
+| source_id scroll (before and after) | none | 312 pages of 1,024 each (TCM VG 318,884 points); the full VG scroll took ~1.04 s/page at 256. Per-page filter-scan time without vectors is unknown: +10 to +45 min for both |
+| Objects (HEAD + GET) | 3 h 36 min | 65,074 × (~8 + 10 ms) / 4 ≈ 5 min per pass, ≈ 510 ledger syncs × ~55 ms ≈ 0.5 min, 8.7 GB written to the HDD: ≈ 10–15 min |
+| `finish` (sha256 of every file, ~26 GB) | not reached | unmeasured; a few minutes at HDD read speed |
+
+Total ≈ 1 h 20 min – 2 h 5 min instead of 4 h 42 min. prod3b's failure was the selected-document check
+working as intended ("20 task rows of the selected documents are in flight" at the after snapshot,
+because production re-parsed a selected document). It was not a defect. A window 2–4× shorter shrinks
+that exposure but does not remove it.
+
+Operator notes: the review's pre-import gate is moot, because prod3b wrote no manifest. The next export
+must come from this code (format `-3`) into a new, empty directory. `export_manual_test.go`'s
+`LABDATA_EXPORT_DIR` default still names `2026-10-09-prod3`, so pass `LABDATA_EXPORT_DIR` as in §4.2.
+
+### Pins
+
+- `export_snapshot_test.go`: `TestSnapshotRecordsAndRefusesDatasetTasks`. The real rendered statements
+  run on SQLite. Abandoned, failed and finished tasks pass. The cases: an abandoned task's progress or
+  stamp moving, its row vanishing, and finishing or failing just now all fail `compareSnapshots`. A
+  running build (0.5 or 0, recent) refuses. NULL `update_time` while running refuses. Unparsable
+  progress refuses. Another tenant's running task passes. With no task ids, the ledger holds no task
+  statement and no refusal. `TestSnapshotDigestsVisualGraphSources` checks the digest value, a single
+  source-only scroll without vectors, copy = before, a `source_id` rewrite with an unchanged count
+  failing `compareSnapshots`, the same rewrite before the copy failing `checkCopiedSources`, and no
+  source scroll for a dataset without a VG. `TestSnapshotRefusesAnUnreadableTaskCount` covers finding 5.
+- `export_test.go`: `TestCompareSnapshots` gains the task and source cases.
+- `importer_test.go`: `TestLoadExportRefusesWithoutProof` adds a `labdata-export-2` manifest, After
+  task/source/document moves, and a copied VG digest that differs.
+- `export_speed_test.go`:
+  - `TestLedgerBatchesSyncs`: 600 entries give 2 syncs, then `Sync` and `Close` each sync once, and
+    every entry is in the file when `Record` returns.
+  - `TestLedgerSyncsWithinTheInterval`: an interval sync happens, and a failed interval sync makes the
+    next `Record` fail unwritten.
+  - `TestGuardedTransportLedgersBeforeSending`: the entry is in the file when the request leaves, and
+    nothing leaves after a failed sync.
+  - `TestExportObjectsReadsConcurrentlyAndDeterministically`: at most 4 in flight and more than 1,
+    records equal for 1 and 4 workers, sorted, bytes and sha256 correct.
+  - `TestExportObjectsRefusesMissingShortAndFailedObjects`.
+  - `TestExportRefusesObjectWorkersOutOfRange`.
+  - `TestExportRunOnFakes`: the whole `run` + `finish` on SQLite, the fake Qdrant and the fake objects.
+    Only explicit syncs are allowed, and it checks exactly 3/3/0 phase syncs, nothing unsynced when
+    `run` returns, the tasks and source digests in the manifest, and that the import's `loadExport`
+    admits the export.
+- Allow-list: `selectTaskStates` has a sample in `selectTemplateSamples`
+  (`TestSelectGuardAdmitsEveryRenderedTemplate`). `TestSelectTemplatesAreTheOnlyStatements` counts it,
+  16 declarations. Two splice/trailing-call refusals were added to `TestSelectGuardAdmitsOnlyExportTemplates`.
+
+### Mutation checks (break → pin fails → restore)
+
+One mutation per builder run, on a scratch copy of the committed tree with this package
+(`expfix-tree`, script `expfix-mut.py`, logs `expfix-mut-<id>.log` in the session scratchpad). The copy
+equals the package afterwards (`diff -r`), and `grep MUTATION` finds nothing.
+
+| # | Break | Failing pins |
+|---|---|---|
+| T1 | dataset task rows not read | `TestSnapshotRecordsAndRefusesDatasetTasks`, `TestExportRunOnFakes` |
+| T2 | running dataset task not refused | `…DatasetTasks/build_running`, `/build_starting_at_0` |
+| T3 | recency ignored (the abandoned task refuses) | `…DatasetTasks`, `TestSnapshotDigestsVisualGraphSources`, `TestSnapshotRefusesOnlyTasksOfTheSelectedDocuments`, `TestExportRunOnFakes` |
+| T4 | progress 0 not running | `…DatasetTasks/build_starting_at_0` |
+| T5 | progress 1 running | `…DatasetTasks/finished_just_now` |
+| T6 | `compareSnapshots` ignores task changes | `TestCompareSnapshots`, `TestLoadExportRefusesWithoutProof`, five `…DatasetTasks` subtests |
+| T7 | NULL `update_time` of a running task tolerated | `…DatasetTasks/running,_update_time_NULL` |
+| T8 | task statement sent with no ids | `…DatasetTasks` (refused render in the ledger) |
+| T9 | unparsable progress tolerated | `…DatasetTasks/progress_unparsable` |
+| S1 | `compareSnapshots` ignores the source digest | `TestCompareSnapshots`, `TestLoadExportRefusesWithoutProof`, `TestSnapshotDigestsVisualGraphSources` |
+| S2 | the digest ignores `source_id` | `TestSnapshotDigestsVisualGraphSources` |
+| S3 | snapshot records no source digest | `TestSnapshotDigestsVisualGraphSources`, `TestExportRunOnFakes` |
+| S4 | copy not compared with before | `TestSnapshotDigestsVisualGraphSources`, `TestLoadExportRefusesWithoutProof` |
+| S5 | the source scroll carries vectors and full payload | `TestSnapshotDigestsVisualGraphSources` |
+| C1 | a missing or extra count row reads 0 | `TestSnapshotRefusesAnUnreadableTaskCount` |
+| C2 | an unparsable count reads 0 | `TestSnapshotRefusesAnUnreadableTaskCount` |
+| I1 | import skips before/after | `TestLoadExportRefusesWithoutProof` |
+| I2 | import skips copy/before sources | `TestLoadExportRefusesWithoutProof` |
+| F1 | import accepts any manifest format | `TestLoadExportRefusesWithoutProof` |
+| L1 | sync per entry | `TestLedgerBatchesSyncs`, `TestLedgerSyncsWithinTheInterval`, `TestExportRunOnFakes` |
+| L2 | no count-triggered sync | `TestLedgerBatchesSyncs`, `TestGuardedTransportLedgersBeforeSending` |
+| L3 | no interval sync | `TestLedgerSyncsWithinTheInterval` |
+| L4 | `Close` does not sync | `TestLedgerBatchesSyncs` |
+| L5 | `Record` leaves the entry in the user-space buffer | `TestGuardedTransportLedgersBeforeSending`, `TestLedgerBatchesSyncs`, `TestLedgerSyncsWithinTheInterval` |
+| L6 | a failed sync is not sticky | `TestLedgerSyncsWithinTheInterval` |
+| R1 | no sync at the end of `run` | `TestExportRunOnFakes` |
+| W1 | workers ignored (serial) | `TestExportObjectsReadsConcurrentlyAndDeterministically` |
+| W2 | unbounded concurrency | `…ConcurrentlyAndDeterministically`, `TestExportObjectsRefusesMissingShortAndFailedObjects` |
+| W3 | object keys not sorted | `…ConcurrentlyAndDeterministically` |
+| W4 | missing objects ignored | `…MissingShortAndFailedObjects` |
+| W5 | short read ignored | `…MissingShortAndFailedObjects` |
+| W6 | the first error does not cancel | `…MissingShortAndFailedObjects` |
+| W7 | the first error is swallowed | `…MissingShortAndFailedObjects` |
+| W8 | worker bound not enforced | `TestExportRefusesObjectWorkersOutOfRange` |
+| W9 | object not hashed | `…ConcurrentlyAndDeterministically` |
+
+S2 and W7 first failed to compile (an unused variable). They were rewritten to compile and re-run;
+the table shows the re-runs.
+
+### Results and what is not verified
+
+- `builder-test.sh ./internal/forkquery/labdata/ -count=1` on the live tree: `ok … 9.929s`
+  (`expfix-final.log`). On the scratch tree (committed `0f9a7ab20` + this package): `ok … 1.712s`
+  (`expfix-final-tree.log`). With `-race`: `ok`, no `DATA RACE` (`expfix-final-race.log`; the new
+  tests ran verbosely with `-race` in `expfix-race.log`). Baseline before any change:
+  `expfix-baseline.log`. `gofmt -l internal/forkquery/labdata/`: no output.
+- Not verified:
+  - `ScrollFields` against a real Qdrant (fake only), and its cost.
+  - `selectTaskStates` through the Go driver against MySQL 8.4 (the CLI ran the same text).
+  - Production MinIO's request time and headroom at 4 workers.
+  - `finish`'s hashing time.
+  - The runtime projection as a whole.
+  - The intermediate phase-end syncs: only the final one is mutation-tested; the exact count 3/3/0 is
+    asserted.
+  - The idle-connection setting, the per-request pause and parent-context cancellation in
+    `forEachIndex`: design, not pinned.

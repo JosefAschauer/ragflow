@@ -4,6 +4,7 @@ package labdata
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,13 @@ func TestManualExportProduction(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg.Pause = d
+	}
+	if workers := os.Getenv("LABDATA_OBJECT_WORKERS"); workers != "" {
+		n, err := strconv.Atoi(workers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.ObjectWorkers = n
 	}
 	if cfg.MySQLPasswordFile == "" || cfg.Objects.UserFile == "" || cfg.Objects.PasswordFile == "" || cfg.QdrantImage == "" {
 		t.Fatal("LABDATA_PROD_MYSQL_PASSWORD_FILE, LABDATA_PROD_MINIO_USER_FILE, LABDATA_PROD_MINIO_PASSWORD_FILE and LABDATA_PROD_QDRANT_IMAGE are required")

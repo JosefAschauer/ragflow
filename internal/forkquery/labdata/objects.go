@@ -36,9 +36,13 @@ type ObjectConfig struct {
 	PrefixPath   string
 }
 
-// NewProdObjectStore opens production's store behind the GET/HEAD guard.
+// NewProdObjectStore opens production's store behind the GET/HEAD guard. Its
+// connection pool keeps one idle connection per object worker, so concurrent
+// reads reuse connections instead of opening one per request.
 func NewProdObjectStore(cfg ObjectConfig, ledger *Ledger) (*ObjectStore, error) {
-	transport := &guardedTransport{inner: http.DefaultTransport, ledger: ledger, client: "minio", admit: MinioRouteGuard}
+	inner := http.DefaultTransport.(*http.Transport).Clone()
+	inner.MaxIdleConnsPerHost = maxObjectWorkers
+	transport := &guardedTransport{inner: inner, ledger: ledger, client: "minio", admit: MinioRouteGuard}
 	return newObjectStore(cfg, transport)
 }
 
@@ -115,6 +119,22 @@ func (o *ObjectStore) Get(ctx context.Context, bucket, key string) ([]byte, erro
 		return nil, fmt.Errorf("read %s/%s: %w", bucket, key, err)
 	}
 	return data, nil
+}
+
+// CopyTo streams the whole object into w (GetObject, GET) and answers the
+// byte count, so an object is never held in memory whole.
+func (o *ObjectStore) CopyTo(ctx context.Context, bucket, key string, w io.Writer) (int64, error) {
+	pb, pk := o.Physical(bucket, key)
+	obj, err := o.client.GetObject(ctx, pb, pk, minio.GetObjectOptions{})
+	if err != nil {
+		return 0, fmt.Errorf("get %s/%s: %w", bucket, key, err)
+	}
+	defer obj.Close()
+	n, err := io.Copy(w, obj)
+	if err != nil {
+		return n, fmt.Errorf("read %s/%s: %w", bucket, key, err)
+	}
+	return n, nil
 }
 
 // Put writes the object (the lab).

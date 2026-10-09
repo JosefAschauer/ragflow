@@ -32,6 +32,10 @@ var (
 	selectDatasetStates   = newSelectTemplate("SELECT * FROM knowledgebase WHERE id IN {ids}")
 	selectActiveTasks     = newSelectTemplate("SELECT COUNT(*) AS n FROM task WHERE doc_id IN {ids} " +
 		"AND progress >= 0 AND progress < 1 AND update_time > {int}")
+	// selectTaskStates reads the dataset-level tasks the selected
+	// knowledgebase rows name in their *_task_id columns (a visual-graph build
+	// runs under doc_id graph_raptor_x, so selectActiveTasks never sees it).
+	selectTaskStates     = newSelectTemplate("SELECT id, progress, update_time FROM task WHERE id IN {ids}")
 	selectFile2Documents = newSelectTemplate("SELECT * FROM file2document WHERE document_id IN {ids} ORDER BY id")
 	selectFiles          = newSelectTemplate("SELECT * FROM file WHERE id IN {ids} ORDER BY id")
 	selectTenant         = newSelectTemplate("SELECT * FROM tenant WHERE id = {id}")

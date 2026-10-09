@@ -31,8 +31,9 @@ func writeTemp(t *testing.T, data []byte) string {
 	return path
 }
 
-// fastTempDir is a temp dir on tmpfs when one is available: the journal and
-// ledgers sync every entry, which is slow on the builder's throttled disk.
+// fastTempDir is a temp dir on tmpfs when one is available: the journal syncs
+// every entry and the ledgers sync in batches, which is slow on the builder's
+// throttled disk.
 func fastTempDir(t *testing.T) string {
 	t.Helper()
 	if dir, err := os.MkdirTemp("/dev/shm", "labdata-"); err == nil {
@@ -85,13 +86,30 @@ const (
 	fixtureFlatKB = `{"layout_recognize":"DeepDOC","chunk_token_num":512,"delimiter":"\n","enable_vision_rag":true,"vision_retrieval_id":"jinaai/jina-embeddings-v4@default@HuggingFace","tenant_vision_retrieval_id":null,"vision_sparse_mode":"sentence_transformers","vision_sparse_model_id":"naver/splade-v3-distilbert","vision_quantization":"none","parent_child":{"use_parent_child":false,"children_delimiter":"\n"},"raptor":{"use_raptor":true},"graphrag":{"use_graphrag":false},"metadata":[],"visual_graph_enabled":false,"vision_rrf_weights":"0.25,0.10,0.65","llm_id":"xiaomi/mimo-v2.6-pro@openrouter@OpenRouter"}`
 )
 
+// The dataset-level tasks the fixture knowledgebase row names, as production's
+// TCM row named them on 2026-10-09: a visual-graph task abandoned at 0.392398
+// since 2026-08-01, a failed task, and a finished one.
+const (
+	fixtureVGTask        = "fefd8e2c8d9511f1a2b67dc5da5b98f6"
+	fixtureRaptorTask    = "586a97c6879611f194af5bff0bba9abf"
+	fixtureStructureTask = "7c2d9e40b2a511f181271de208d4ec14"
+)
+
+func fixtureTaskStates() map[string]TaskState {
+	return map[string]TaskState{
+		fixtureVGTask:        {Progress: "0.392398", UpdateTime: "1785607798002"},
+		fixtureRaptorTask:    {Progress: "-1", UpdateTime: "1785192377852"},
+		fixtureStructureTask: {Progress: "1", UpdateTime: "1789000000000"},
+	}
+}
+
 func fixtureKnowledgebaseRow() Row {
 	return row(map[string]string{
 		"id": fixtureKB, "create_time": "1789000000000", "create_date": "2026-09-10 10:00:00", "update_time": "1789000000001", "update_date": "2026-09-10 10:00:01",
 		"tenant_id": fixtureTenant, "name": "Psychology", "language": "English", "embd_id": "2c388462a7a111f19b903bcfa63b3c9b", "permission": "me",
 		"created_by": fixtureTenant, "doc_num": "54", "token_num": "4950642", "chunk_num": "15956", "similarity_threshold": "0.2", "vector_similarity_weight": "0.3",
 		"parser_id": "naive", "parser_config": fixtureFlatKB, "pagerank": "0", "status": "1", "tenant_embd_id": "2c388462a7a111f19b903bcfa63b3c9b",
-		"raptor_task_id": "deadbeef", "visual_graph_task_id": "cafe", "structure_task_id": "beef",
+		"raptor_task_id": fixtureRaptorTask, "visual_graph_task_id": fixtureVGTask, "structure_task_id": fixtureStructureTask,
 	}, "avatar", "description", "pipeline_id", "graphrag_task_id", "graphrag_task_finish_at", "raptor_task_finish_at", "mindmap_task_id", "mindmap_task_finish_at",
 		"wiki_task_id", "wiki_task_finish_at", "skill_task_id", "skill_task_finish_at", "structure_graph_task_id", "structure_graph_task_finish_at",
 		"structure_mindmap_task_id", "structure_mindmap_task_finish_at", "timeline_task_id", "timeline_task_finish_at", "session_graph_task_id",

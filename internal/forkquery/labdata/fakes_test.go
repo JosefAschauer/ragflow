@@ -25,6 +25,8 @@ type fakeQdrant struct {
 	mu          sync.Mutex
 	collections map[string]*fakeCollection
 	requests    []string
+	// scrolls holds every scroll request body.
+	scrolls []map[string]any
 	// failUpsertAt fails the n-th upsert request (1-based) once.
 	failUpsertAt int
 	upserts      int
@@ -137,6 +139,7 @@ func (f *fakeQdrant) serve(w http.ResponseWriter, r *http.Request) {
 	case "POST points/count":
 		reply(w, http.StatusOK, map[string]any{"count": len(f.selected(c, body))})
 	case "POST points/scroll":
+		f.scrolls = append(f.scrolls, body)
 		ids := f.selected(c, body)
 		limit, _ := body["limit"].(json.Number).Int64()
 		start := 0
@@ -241,6 +244,15 @@ func (o *fakeObjects) Get(_ context.Context, bucket, key string) ([]byte, error)
 	return data, nil
 }
 
+func (o *fakeObjects) CopyTo(ctx context.Context, bucket, key string, w io.Writer) (int64, error) {
+	data, err := o.Get(ctx, bucket, key)
+	if err != nil {
+		return 0, err
+	}
+	n, err := w.Write(data)
+	return int64(n), err
+}
+
 func (o *fakeObjects) Put(_ context.Context, bucket, key string, data []byte) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -337,10 +349,23 @@ func buildExport(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)) expo
 		"file": fixtureFileRows(), "file2document": {fixtureFile2DocumentRow()},
 	}
 	doc, kb := fixtureDocumentRow(), fixtureKnowledgebaseRow()
-	m.Before = Snapshot{
-		Documents: map[string]DocState{fixtureDoc: {Run: doc.Val("run"), Progress: doc.Val("progress"), ChunkNum: doc.Val("chunk_num"), UpdateTime: doc.Val("update_time")}},
-		Datasets:  map[string]DatasetState{fixtureKB: datasetState(kb)},
+	sourceDigest := NewDigester()
+	for _, p := range fixtureStorePoints(t)["visual_graph"] {
+		reduced, err := sourcePoint(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = sourceDigest.Add(reduced)
 	}
+	snapshot := func() Snapshot {
+		return Snapshot{
+			Documents: map[string]DocState{fixtureDoc: {Run: doc.Val("run"), Progress: doc.Val("progress"), ChunkNum: doc.Val("chunk_num"), UpdateTime: doc.Val("update_time")}},
+			Datasets:  map[string]DatasetState{fixtureKB: datasetState(kb)},
+			Tasks:     fixtureTaskStates(),
+			Sources:   map[string]string{"visual_graph/" + fixtureKB: sourceDigest.Sum()},
+		}
+	}
+	m.Before, m.After = snapshot(), snapshot()
 	for table, rows := range tables {
 		if err := writeJSON(filepath.Join(dir, "sql", table+".json"), rows); err != nil {
 			t.Fatal(err)
@@ -390,7 +415,11 @@ func buildExport(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)) expo
 				t.Fatal(err)
 			}
 		}
-		m.Stores = append(m.Stores, StoreResult{Store: store, Count: int64(len(stored)), Files: []string{file}, Digest: d.Sum()})
+		result := StoreResult{Store: store, Count: int64(len(stored)), Files: []string{file}, Digest: d.Sum()}
+		if store.Name == "visual_graph" {
+			result.Sources = m.Before.Sources["visual_graph/"+fixtureKB]
+		}
+		m.Stores = append(m.Stores, result)
 	}
 	for collection, d := range digests {
 		m.Digests[collection] = d.Sum()

@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// newVGTask is a visual-graph task id production would queue next.
+const newVGTask = "f00df00d8d9511f1a2b67dc5da5b98f6"
+
 // kbRowChanges are knowledgebase row edits production makes while it parses
 // other documents of the dataset (volatile: the export passes) and edits of
 // columns the import uses or that mark a dataset-level task (included: the
@@ -32,7 +35,7 @@ var (
 		"embd_id":                func(r Row) { r["embd_id"] = strPtr("ffffffffffffffffffffffffffffffff") },
 		"tenant_embd_id to NULL": func(r Row) { r["tenant_embd_id"] = nil },
 		"NULL description set":   func(r Row) { r["description"] = strPtr("") },
-		"visual_graph_task_id":   func(r Row) { r["visual_graph_task_id"] = strPtr("f00d") },
+		"visual_graph_task_id":   func(r Row) { r["visual_graph_task_id"] = strPtr(newVGTask) },
 		"new column":             func(r Row) { r["new_column"] = strPtr("x") },
 		"column gone":            func(r Row) { delete(r, "permission") },
 	}
@@ -48,6 +51,8 @@ func TestCompareSnapshots(t *testing.T) {
 			Documents: map[string]DocState{"d1": {Run: "3", Progress: "1", ChunkNum: "52", UpdateTime: "1789723180000"}},
 			Datasets:  map[string]DatasetState{fixtureKB: datasetState(kb)},
 			Counts:    map[string]int64{"text/kb": 52, "visual_graph/kb": 7, "vision/kb": 9},
+			Tasks:     fixtureTaskStates(),
+			Sources:   map[string]string{"visual_graph/kb": "0"},
 		}
 	}
 	if err := compareSnapshots(snapshot(nil), snapshot(nil)); err != nil {
@@ -72,6 +77,18 @@ func TestCompareSnapshots(t *testing.T) {
 		"dataset gone":          func(s *Snapshot) { delete(s.Datasets, fixtureKB) },
 		"visual graph count":    func(s *Snapshot) { s.Counts["visual_graph/kb"] = 6 },
 		"vision count vanished": func(s *Snapshot) { delete(s.Counts, "vision/kb") },
+		"dataset task progress": func(s *Snapshot) { s.Tasks[fixtureVGTask] = TaskState{Progress: "0.4", UpdateTime: "1785607798002"} },
+		"dataset task update_time": func(s *Snapshot) {
+			s.Tasks[fixtureVGTask] = TaskState{Progress: "0.392398", UpdateTime: "1785607798003"}
+		},
+		"dataset task row gone":     func(s *Snapshot) { s.Tasks[fixtureVGTask] = TaskState{Absent: true} },
+		"dataset task only after":   func(s *Snapshot) { s.Tasks[newVGTask] = TaskState{Absent: true} },
+		"dataset task not recorded": func(s *Snapshot) { delete(s.Tasks, fixtureRaptorTask) },
+		"source_id digest":          func(s *Snapshot) { s.Sources["visual_graph/kb"] = "1" },
+		"source_id digest gone":     func(s *Snapshot) { delete(s.Sources, "visual_graph/kb") },
+		"source_id digest only after": func(s *Snapshot) {
+			s.Sources["visual_graph/other"] = "2"
+		},
 	} {
 		after := snapshot(nil)
 		mutate(after)
@@ -162,6 +179,9 @@ func prodSQLite(t *testing.T, tables map[string][]Row) (*ProdMySQL, func(stmt st
 		}
 	}
 	exec(`CREATE TABLE task (id TEXT, doc_id TEXT, progress REAL, update_time INTEGER)`)
+	for id, state := range fixtureTaskStates() {
+		exec(`INSERT INTO task VALUES (?, 'graph_raptor_x', ?, ?)`, id, state.Progress, state.UpdateTime)
+	}
 	for table, rows := range tables {
 		columns := map[string]bool{}
 		for _, r := range rows {
@@ -251,7 +271,7 @@ func TestSnapshotRefusesOnlyTasksOfTheSelectedDocuments(t *testing.T) {
 		t.Fatalf("a counter change refused the export: %v", err)
 	}
 	// An included column changes: the after snapshot differs.
-	exec(`UPDATE knowledgebase SET visual_graph_task_id = 'f00d'`)
+	exec(`UPDATE knowledgebase SET visual_graph_task_id = ?`, newVGTask)
 	changed, err := e.snapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
