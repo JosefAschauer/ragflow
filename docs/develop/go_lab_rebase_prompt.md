@@ -1142,7 +1142,9 @@ The worker runs the fork's own retrieval code; every read it makes goes through 
 gateway (`internal/forkquery/gateway.go`), which admits only the recorded request shapes inside the
 delegation. Composition: `cmd/fork_retrieval.go` (`startForkRetrieval`), registered by
 `Router.SetForkRetrieval` for POST, GET, PUT, PATCH, DELETE and HEAD outside `AuthMiddleware`;
-without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`.
+without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`. `build.sh` compiles the
+server from an explicit file list: keep `cmd/fork_retrieval.go` on it (a `./cmd/` test run does not
+catch a missing entry; `bash build.sh --go` does).
 
 - Authentication is the fork's `login_required` with its default auth types (JWT, API token):
   `route.Authenticate`. The JWT is decoded as itsdangerous 2.2.0 `URLSafeTimedSerializer.loads`
