@@ -80,6 +80,17 @@ func (h *Handler) readBody(r *http.Request) (body []byte, over bool, err error) 
 	return body, false, nil
 }
 
+// methodNotAllowed is the fork's answer to a request its Werkzeug map routes
+// to a rule without the request's method: the app's exception handler renders
+// the MethodNotAllowed (HTTP 200, code 100, data null, jsonify's newline).
+func methodNotAllowed() Response {
+	return serverErrorResponse(werkzeugExc("MethodNotAllowed", 405, "Method Not Allowed"))
+}
+
+// WriteMethodNotAllowed writes the fork's MethodNotAllowed answer with the
+// fork's headers.
+func WriteMethodNotAllowed(w http.ResponseWriter) { write(w, methodNotAllowed()) }
+
 func write(w http.ResponseWriter, resp Response) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.Status)

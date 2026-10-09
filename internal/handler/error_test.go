@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,43 +11,31 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// The parity rows answer the fork's MethodNotAllowed byte for byte, with its
+// Content-Type (production probed 2026-10-09: HTTP 200, these 82 bytes).
 func TestHandleNoRouteMatchesPythonMethodNotAllowed(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	recorder := httptest.NewRecorder()
-	context, _ := gin.CreateTestContext(recorder)
-	context.Request = httptest.NewRequest(http.MethodPost, "/api/v1/chats//sessions", nil)
+	const want = `{"code":100,"data":null,"message":"<MethodNotAllowed '405: Method Not Allowed'>"}` + "\n"
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/auth/login/"},
+		{http.MethodPost, "/api/v1/chats//sessions"},
+		{http.MethodPatch, "/api/v1/chats/chat-1/sessions/"},
+		{http.MethodGet, "/api/v1/datasets/abc/retrieval"},
+		{http.MethodTrace, "/api/v1/datasets/abc//retrieval"},
+		{http.MethodGet, "/api/v1/datasets/abc/retrieval/"},
+		{http.MethodPut, "//api//v1/datasets/abc/retrieval//"},
+	} {
+		recorder := httptest.NewRecorder()
+		context, _ := gin.CreateTestContext(recorder)
+		context.Request = httptest.NewRequest(tc.method, tc.path, nil)
 
-	HandleNoRoute(context)
+		HandleNoRoute(context)
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status=%d, want %d", recorder.Code, http.StatusOK)
-	}
-	var body map[string]interface{}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if body["code"] != float64(common.CodeExceptionError) || body["message"] != "<MethodNotAllowed '405: Method Not Allowed'>" {
-		t.Fatalf("body=%v", body)
-	}
-}
-
-func TestHandleNoRouteMatchesPythonEmptySessionUpdate(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	recorder := httptest.NewRecorder()
-	context, _ := gin.CreateTestContext(recorder)
-	context.Request = httptest.NewRequest(http.MethodPatch, "/api/v1/chats/chat-1/sessions/", nil)
-
-	HandleNoRoute(context)
-
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status=%d, want %d", recorder.Code, http.StatusOK)
-	}
-	var body map[string]interface{}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if body["code"] != float64(common.CodeExceptionError) || body["message"] != "<MethodNotAllowed '405: Method Not Allowed'>" {
-		t.Fatalf("body=%v", body)
+		if recorder.Code != http.StatusOK || recorder.Body.String() != want ||
+			recorder.Header().Get("Content-Type") != "application/json" {
+			t.Errorf("%s %s: %d %q %q, want 200 %q application/json", tc.method, tc.path,
+				recorder.Code, recorder.Header().Get("Content-Type"), recorder.Body.String(), want)
+		}
 	}
 }
 

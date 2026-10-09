@@ -94,7 +94,7 @@ func errorAnswer(err error) Response {
 func (s *Shell) Serve(ctx context.Context, req Request) Response {
 	if req.Method != http.MethodPost {
 		// Routing fails before any hook: the app's handler answers the 405.
-		return serverErrorResponse(werkzeugExc("MethodNotAllowed", 405, "Method Not Allowed"))
+		return methodNotAllowed()
 	}
 	if req.UserID == "" {
 		return unauthenticated()

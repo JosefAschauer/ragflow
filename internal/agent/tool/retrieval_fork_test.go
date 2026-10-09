@@ -128,9 +128,10 @@ func (unreachableNavService) SummariesByDocIDs(context.Context, string, string, 
 }
 
 // dataset_navigation_by_tree refuses a fork-profile dataset, by id or by name,
-// before its nav search (which embeds the topic) and before the content
-// recall: no nav read, no model resolution, and the named refusal is the
-// tool's error, never upstream's "not found" or the cluster walk.
+// padded or not (the content recall trims its entries), before its nav search
+// (which embeds the topic) and before the content recall: no nav read, no
+// model resolution, and the named refusal is the tool's error, never
+// upstream's "not found" or the cluster walk.
 func TestDatasetNavigationIsRefusedBeforeTheNavSearch(t *testing.T) {
 	_, adapter := forkWorld(t)
 	previous := GetRetrievalService()
@@ -145,12 +146,35 @@ func TestDatasetNavigationIsRefusedBeforeTheNavSearch(t *testing.T) {
 		for _, args := range []string{
 			`{"topic":"hello","dataset_ids":["kb-fork"]}`,
 			`{"topic":"hello","dataset_ids":["FORK"]}`,
+			`{"topic":"hello","dataset_ids":[" kb-fork"]}`,
+			`{"topic":"hello","dataset_ids":["kb-fork "]}`,
+			`{"topic":"hello","dataset_ids":[" FORK"]}`,
 		} {
 			out, err := NewDatasetNavigationByTree().InvokableRun(forkCanvasContext(t), args)
 			if !errors.Is(err, dao.ErrForkRetrieval) || out != "" {
 				t.Errorf("%T %s: navigation answered %q, %v; want the named refusal", ns, args, out, err)
 			}
 		}
+	}
+}
+
+// An entry resolves by name only when no valid dataset has it as its id, as
+// the content recall's retrieval resolves it: navigating a plain dataset whose
+// id is a fork dataset's name is not refused.
+func TestDatasetNavigationResolvesIDsBeforeNames(t *testing.T) {
+	db, _ := forkWorld(t)
+	valid := string(entity.StatusValid)
+	if err := db.Create(&entity.Knowledgebase{ID: "fork", TenantID: "tenant-1", Name: "plain", EmbdID: "embed@x",
+		Permission: string(entity.TenantPermissionMe), CreatedBy: "tenant-1", ParserID: string(entity.ParserTypeNaive),
+		ParserConfig: entity.JSONMap{}, Status: &valid}).Error; err != nil {
+		t.Fatal(err)
+	}
+	previousNav := nav.GetNavService()
+	t.Cleanup(func() { nav.SetNavService(previousNav) })
+	nav.SetNavService(&navRoutingFake{hits: []nav.NavHit{{Type: "nav_doc", DocID: "d1"}}})
+	out, err := NewDatasetNavigationByTree().InvokableRun(forkCanvasContext(t), `{"topic":"hello","dataset_ids":["fork"]}`)
+	if err != nil || !strings.Contains(out, `"d1"`) {
+		t.Fatalf("navigation answered %q, %v; want the plain dataset's routed doc", out, err)
 	}
 }
 

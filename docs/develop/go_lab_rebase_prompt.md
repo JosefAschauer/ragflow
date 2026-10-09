@@ -1168,8 +1168,11 @@ without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`.
   /api/v1/retrieval (Gate Q1)") from one predicate `ForkProfileDAO.AnyForkProfile` held as a
   `dao.ForkGuard` field by `DatasetService` (search entries), `ChunkService.RetrievalTest`
   (`/searchbots/retrieval_test`, both mindmaps, Ask), the dify handler, `NLPRetrievalAdapter.Search`
-  (every agent tool and the runtime adapter) and `nlp.RetrievalService.Search` (backstop). A nil
-  guard is a configuration error, never a skip. Chats over fork-profile datasets are refused by
+  (every agent tool and the runtime adapter), `DatasetNavigationByTree.InvokableRun` (before its nav
+  search, which embeds the topic, over the trimmed entries plus the ids they resolve to through
+  `resolveDatasetEntries`, the adapter's own resolution: id first, name in the tenant only for an
+  unresolved entry) and `nlp.RetrievalService.Search` (backstop). A nil guard is a configuration
+  error, never a skip. Chats over fork-profile datasets are refused by
   `ChatPipelineService.AsyncChat` (`dao.ErrForkChat`, code 102 "fork-profile chats are served from
   Gate Q2 (lab refusal fork_profile_chat)") with a per-route envelope: `/chat/completions` JSON
   code 102 or one SSE frame with code 102 and the text as the answer (no `**ERROR**`); the OpenAI
@@ -1179,13 +1182,21 @@ without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`.
   event that carries the text; `dataset_navigation_by_tree` answers the refusal as its error. The
   Qdrant engine's `Search` refusals also name the route (backstop, L17).
 - Recorded deviations (`internal/forkquery/route/testdata/q1_deviations.json`): golden rows, and
-  route rows for OPTIONS (no automatic OPTIONS/CORS in Go), CORS headers on the fork route, and
-  `DELETE /api/v1/datasets/<id>/retrieval`; POST/GET/PUT/PATCH/HEAD on that path answer the fork's
-  MethodNotAllowed through `HandleNoRoute`'s parity list. Methods without a route on
-  `/api/v1/retrieval` other than OPTIONS (TRACE, CONNECT, extension methods) reach the fork handler
-  through the router's NoRoute (`Router.noRoute`), as Werkzeug answers them.
+  route rows for OPTIONS (no automatic OPTIONS/CORS in Go), CORS headers on the fork route,
+  `DELETE /api/v1/datasets/<id>/retrieval`, and POST on a merged-slash path (the fork's 308 to the
+  merged path; the lab's `RemoveExtraSlash` serves it directly); every other method on that path
+  answers the fork's MethodNotAllowed through `HandleNoRoute`'s parity list. Methods without a route
+  on `/api/v1/retrieval` other than OPTIONS (TRACE, CONNECT, extension methods) reach the fork
+  handler through the router's NoRoute (`Router.noRoute`), as Werkzeug answers them. Both match the
+  path as the fork's map does (`handler.IsForkRetrievalPath` / `forkRulePath`: repeated slashes
+  merged, trailing slashes dropped, `strict_slashes = False`), and the fork handler is also
+  registered on `/retrieval/` so gin does not redirect it. Every parity answer is the fork's exact
+  bytes and Content-Type through one writer, `route.WriteMethodNotAllowed`
+  (`{"code":100,"data":null,"message":"<MethodNotAllowed '405: Method Not Allowed'>"}` + newline,
+  HTTP 200, `application/json`), the auth/sessions rows included.
 - On a rebase: keep the route registration outside `AuthMiddleware`, the guards at their positions
-  (after access checks, before model resolution), the guard fields set by the constructors, the
+  (after access checks, before model resolution; the navigation tool's before its nav search), the
+  guard fields set by the constructors (`NewDatasetNavigationByTreeWithDefaults` included), the
   chat refusal mapping in `ChatSessionService.ChatCompletions` (`sendSSECodedError`) and
   `BotService.ChatbotCompletion` (coded errors keep their code), Ask's named text and the
   `/searchbots/ask` no-success-after-error rule. An upstream change that adds a retrieval entry
@@ -1197,13 +1208,15 @@ without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`.
   `TestNeighbourFetchIsCheckedAfterTheRead`), `internal/forkquery/worker`
   (`TestStartupWithinTheRequestDeadline`), `internal/router` (`TestRouter*`), `internal/handler`
   (`TestDifyRetrievalRefusesForkProfileDatasets`, `TestSearchBotAskNamesTheForkRefusal`,
-  `TestSearchCompletionNamesTheForkRefusal`, `TestRetrievalRoutesAnswerTheForkRefusal`),
+  `TestSearchCompletionNamesTheForkRefusal`, `TestRetrievalRoutesAnswerTheForkRefusal`,
+  `TestHandleNoRouteMatchesPythonMethodNotAllowed`),
   `internal/service` (`TestAsyncChatRefusesForkProfileChats`, `TestReasoningChatIsRefusedBeforeTheHarness`,
   `TestChatCompletions*RefusesForkChatByName`, `TestChatbotCompletionRefusesForkChatByName`,
   `TestOpenAIChatCompletionsRefusesForkChatByName`, `TestAskServiceNamesTheForkRefusal`), the
   service subpackages' `*RefusesForkProfileDatasets`, `internal/agent/tool`
   (`TestNLPRetrievalAdapterRefusesForkProfileDatasets`, `TestAgentToolsCarryTheForkRefusal`,
-  `TestDatasetNavigationIsRefusedBeforeTheNavSearch`), `internal/agent/retrievalbridge`
+  `TestDatasetNavigationIsRefusedBeforeTheNavSearch`, `TestDatasetNavigationResolvesIDsBeforeNames`),
+  `internal/agent/retrievalbridge`
   (`TestRuntimeAdapterCarriesTheForkRefusal`), `internal/agent/canvas`
   (`TestCanvasRunCarriesTheForkRefusal`), `internal/agent/component`
   (`TestAgentHybridSearchCarriesTheForkRefusal`), `internal/engine/qdrant`

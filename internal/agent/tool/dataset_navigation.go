@@ -27,7 +27,6 @@ import (
 	einotool "github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -151,7 +150,7 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 	}
 
 	tenantID := canvasTenantID(ctx)
-	datasetIDs := canvasDatasetIDs(ctx, args.DatasetIDs)
+	datasetIDs := compactStrings(canvasDatasetIDs(ctx, args.DatasetIDs))
 	if tenantID == "" || len(datasetIDs) == 0 {
 		return datasetNavigationJSON(datasetNavigationResult{
 			NotFound: true,
@@ -159,12 +158,12 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 		}), nil
 	}
 	// The named refusal comes before the nav search: NavService.Search embeds
-	// the topic with the tenant's model. The guard sees each dataset as the
-	// content recall's retrieval resolves it: by id, or by name in the tenant.
+	// the topic with the tenant's model. The guard sees each entry and the
+	// dataset the content recall's retrieval resolves it to.
 	if d.forkGuard == nil {
 		return "", fmt.Errorf("dataset_navigation_by_tree: fork guard is not configured")
 	}
-	guarded, err := datasetIDsAndNamedIDs(ctx, tenantID, datasetIDs)
+	guarded, err := datasetEntriesAndResolvedIDs(ctx, tenantID, datasetIDs)
 	if err != nil {
 		return "", fmt.Errorf("dataset_navigation_by_tree: %w", err)
 	}
@@ -322,21 +321,21 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 	return datasetNavigationJSON(datasetNavigationResult{Docs: docs}), nil
 }
 
-// datasetIDsAndNamedIDs is datasetIDs plus the id of each entry that names a
-// valid dataset of tenantID, as NLPRetrievalAdapter.resolveDatasets accepts.
-func datasetIDsAndNamedIDs(ctx context.Context, tenantID string, datasetIDs []string) ([]string, error) {
-	ids := append([]string(nil), datasetIDs...)
+// datasetEntriesAndResolvedIDs is the trimmed entries plus the id of the
+// dataset each resolves to (resolveDatasetEntries, as the retrieval adapter
+// resolves them).
+func datasetEntriesAndResolvedIDs(ctx context.Context, tenantID string, datasetIDs []string) ([]string, error) {
 	if dao.DB == nil {
-		return ids, nil
+		return compactStrings(datasetIDs), nil
 	}
-	kbDAO := dao.NewKnowledgebaseDAO()
-	for _, name := range datasetIDs {
-		kb, err := kbDAO.GetByName(ctx, dao.DB, name, tenantID)
-		switch {
-		case err == nil:
+	entries, found, err := resolveDatasetEntries(ctx, dao.DB, dao.NewKnowledgebaseDAO(), tenantID, datasetIDs)
+	if err != nil {
+		return nil, err
+	}
+	ids := append([]string(nil), entries...)
+	for _, kb := range found {
+		if kb != nil {
 			ids = append(ids, kb.ID)
-		case !errors.Is(err, gorm.ErrRecordNotFound):
-			return nil, fmt.Errorf("resolve dataset %q by name: %w", name, err)
 		}
 	}
 	return ids, nil

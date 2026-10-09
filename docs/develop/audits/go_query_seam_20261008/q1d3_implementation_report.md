@@ -299,3 +299,46 @@ Found while fixing, not changed (outside these four findings): production answer
 `HandleNoRoute`'s parity rule answers `"data":false` through `common.ResponseWithCodeData` (and no trailing newline);
 `TestRouterDatasetRetrievalParity` checks only code and message. The same `false` is used by the older
 `/auth/login/`, `/chats//sessions` and `/sessions/` parity rows, whose production bodies were not re-probed here.
+
+## Fix round 2 (review_q1d3_fix.md)
+
+All five findings fixed in the working tree (no commit, push or stash; no container restarted). Production was only
+probed read-only (`docker exec ragflow_test curl` to `127.0.0.1:9380`, GET/HEAD/TRACE/OPTIONS, 2026-10-09; no POST,
+PUT, PATCH or DELETE sent) and its Werkzeug matcher read (`werkzeug/routing/matcher.py`, Werkzeug 3.1.7).
+
+| finding | change | pin |
+|---|---|---|
+| 1 + 2 — guard resolved entries untrimmed and by name unconditionally | `internal/agent/tool/retrieval_nlp.go`: new `resolveDatasetEntries` (trim, `GetByIDs` among valid datasets, `GetByName` in the tenant only for an unresolved entry; per-entry result), used by `NLPRetrievalAdapter.resolveDatasets` (its errors and messages unchanged) and by the navigation guard. `dataset_navigation.go`: `datasetIDs := compactStrings(canvasDatasetIDs(...))` once, so guard, nav loop and content recall see the same entries; the guard checks the trimmed entries plus the resolved ids (`datasetEntriesAndResolvedIDs`; the raw entries keep a fork id whose dataset is not `status = '1'` refused); `datasetIDsAndNamedIDs` removed. | `retrieval_fork_test.go`: `TestDatasetNavigationIsRefusedBeforeTheNavSearch` gains `" kb-fork"`, `"kb-fork "`, `" FORK"` (nav fake and real `nlp.NavService`/failing embedder, both fatal on reach); new `TestDatasetNavigationResolvesIDsBeforeNames`: plain dataset with id `fork` (= the fork dataset's name), nav fake returning `d1`, answer contains `d1`, no error. |
+| 3 — slash variants and the trailing-slash redirect | `internal/handler/error.go`: `forkRulePath` (repeated slashes merged, trailing slashes dropped, as the fork's map with `merge_slashes` and `strict_slashes = False`, `api/apps/__init__.py:68`) and `IsForkRetrievalPath`; the dataset-retrieval rule matches `forkRulePath(URL.Path)`; `Router.noRoute` uses `handler.IsForkRetrievalPath`. The suspected case was real: gin answered `GET /api/v1/retrieval/` 301 and POST/PUT/PATCH/DELETE/HEAD 307 (mutation M4 output) before NoRoute runs; `router.go` also registers the fork handler on `/retrieval/` (production: POST there is the rule, the other methods its MethodNotAllowed). New `routes` row "POST on a merged-slash retrieval path" (`lab: fork_handler`): the fork 308-redirects `//api/v1//retrieval` and `/api/v1/retrieval//` (inferred from the matcher plus the OPTIONS probes, which answer exactly that 308; POST not sent), the lab's `RemoveExtraSlash` serves them directly. The OPTIONS row's fork text now names the slash variants (probed). `forkRouter` sets `RemoveExtraSlash` as `cmd/ragflow_server.go` does. | `fork_retrieval_test.go`: `TestRouterAnswersUnregisteredMethodsOnTheForkRoute` (TRACE `//api/v1//retrieval`, FOO `/api/v1//retrieval`, TRACE `/api/v1/retrieval/` and `//`, GET `/api/v1/retrieval/`, `//`, `//api/v1//retrieval`: exact bytes + `application/json`; OPTIONS on both paths and TRACE `/api/v1/retrieval/x`, `/retrievalx`, `/retrievalx/` 404); `TestRouterServesForkRetrievalForEveryMethodOutsideAuth` (every registered method on `/api/v1/retrieval/` reaches the fork handler); `TestRouterDatasetRetrievalParity` over `…/abc//retrieval`, `…/abc/retrieval/`, `//api/v1/datasets/abc/retrieval//`; `TestRouterDeviationRows` knows `fork_handler`. |
+| 4 — parity bytes | `internal/forkquery/route/handler.go`: `methodNotAllowed()` (the one constructor, also used by `Shell.Serve`'s non-POST branch) and exported `WriteMethodNotAllowed(w)` via the route's `write` (Content-Type `application/json`, status 200). `HandleNoRoute` writes it for all four parity rows (no import cycle: `route` depends on none of handler/service/router). The Content-Type gap is closed too: the parity rows now send `application/json`, as production and the `/api/v1/retrieval` route do (re-probed: `GET /api/v1/auth/login/` and `TRACE /api/v1/retrieval` answer `content-type: application/json`, 82 bytes). | `internal/handler/error_test.go` `TestHandleNoRouteMatchesPythonMethodNotAllowed`: table over `GET /api/v1/auth/login/`, `POST /api/v1/chats//sessions`, `PATCH /api/v1/chats/chat-1/sessions/` and four dataset-retrieval variants; exact bytes, status 200, `application/json` (replaces the two code/message-only tests). `TestRouterDatasetRetrievalParity`: exact bytes and Content-Type. |
+| 5 — L30 holder list | `docs/develop/go_lab_rebase_prompt.md` L30: `DatasetNavigationByTree.InvokableRun` named as a guard holder (before its nav search, over trimmed entries plus `resolveDatasetEntries` ids); the rebase rule names the tool's position and `NewDatasetNavigationByTreeWithDefaults`; the recorded-deviations bullet names the merged-slash POST row, `IsForkRetrievalPath`/`forkRulePath`, the `/retrieval/` registration and the one writer with exact bytes and Content-Type; pins list gains `TestDatasetNavigationResolvesIDsBeforeNames` and `TestHandleNoRouteMatchesPythonMethodNotAllowed`. | doc |
+
+### Mutation table (fix round 2)
+
+Each mutation applied to the working tree, the package tests run through the offline builder, the file restored
+(logs `scratchpad/d3fix2-mut-*.log`).
+
+| # | mutation | result |
+|---|---|---|
+| M1 | `resolveDatasetEntries` without its trim (the `InvokableRun` trim kept) | passes: the caller's trim alone covers the guard (expected; the helper's trim serves direct callers) |
+| M1b | both trims removed (guard sees `" kb-fork"`) | `TestDatasetNavigationIsRefusedBeforeTheNavSearch` FAIL "a refused navigation searched the nav tree" |
+| M2 | name lookup for every entry (old behaviour) | `TestDatasetNavigationResolvesIDsBeforeNames` FAIL with the fork refusal |
+| M3 | `noRoute` compares the exact path | `TestRouterAnswersUnregisteredMethodsOnTheForkRoute` FAIL (TRACE `//api/v1//retrieval`, FOO `/api/v1//retrieval`, TRACE `/retrieval/`, `/retrieval//`: 404) |
+| M4 | no `/retrieval/` registration | `TestRouterServesForkRetrievalForEveryMethodOutsideAuth` FAIL (POST/PUT/PATCH/DELETE/HEAD 307, GET 301), `TestRouterAnswersUnregisteredMethodsOnTheForkRoute` FAIL (GET `/retrieval/`, `/retrieval//` 301) |
+| M5 | `forkRulePath` without slash merge | router (both retrieval tests) and `TestHandleNoRouteMatchesPythonMethodNotAllowed` FAIL |
+| M6 | `forkRulePath` without trailing-slash trim | router (both retrieval tests) and `TestHandleNoRouteMatchesPythonMethodNotAllowed` FAIL |
+| M7 | `HandleNoRoute` back on `common.ResponseWithCodeData(…, false, …)` | `TestRouterDatasetRetrievalParity` and `TestHandleNoRouteMatchesPythonMethodNotAllowed` FAIL (`data:false`, no newline, `charset=utf-8`) |
+| M8 | `WriteMethodNotAllowed` with gin's `application/json; charset=utf-8` | `TestRouterDatasetRetrievalParity` and `TestHandleNoRouteMatchesPythonMethodNotAllowed` FAIL |
+
+### Verification
+
+Offline builder (`build.sh --test … -count=1`, log `scratchpad/d3fix2-final.log`): `./internal/agent/...
+./internal/router/ ./internal/handler/... ./internal/forkquery/route/ ./internal/service/... ./cmd/` all `ok` (agent
+audio/canvas/chat/component/component io/dsl/retrievalbridge/runtime/sandbox/tool/workflowx, router, handler,
+handler components_testpkg, forkquery/route, service, service chunk/dataset/document/file/graph/nav/nlp/wikisearch,
+cmd). gofmt clean on the touched packages.
+
+Not verified: no lab-side live check (the running API container predates these changes); POST on the slash variants
+was not sent to production (the 308 is inferred from the matcher and the OPTIONS probes). Out of scope and unchanged:
+DELETE on `/api/v1/datasets/<id>/retrieval/` (production routes it to `delete_index` with `strict_slashes = False`,
+per the matcher; the lab's answer was not checked); not probed (state-changing).

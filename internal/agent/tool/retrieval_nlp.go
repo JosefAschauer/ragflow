@@ -63,6 +63,7 @@ package tool
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -430,26 +431,14 @@ func (a *NLPRetrievalAdapter) resolveDatasets(
 		return nil, fmt.Errorf("retrieval: knowledge base lookup is not configured")
 	}
 
-	foundKBs, err := a.kbDAO.GetByIDs(ctx, db, datasetIDs)
+	datasetIDs, found, err := resolveDatasetEntries(ctx, db, a.kbDAO, req.TenantID, datasetIDs)
 	if err != nil {
-		return nil, fmt.Errorf("retrieval: resolve dataset tenants: %w", err)
-	}
-	kbsByID := make(map[string]*entity.Knowledgebase, len(foundKBs))
-	for _, kb := range foundKBs {
-		if kb != nil {
-			kbsByID[kb.ID] = kb
-		}
+		return nil, fmt.Errorf("retrieval: %w", err)
 	}
 	kbs := make([]*entity.Knowledgebase, 0, len(datasetIDs))
 	resolvedKBIDs := make([]string, 0, len(datasetIDs))
-	for _, datasetID := range datasetIDs {
-		kb := kbsByID[datasetID]
-		if kb == nil && strings.TrimSpace(req.TenantID) != "" {
-			kb, err = a.kbDAO.GetByName(ctx, db, datasetID, req.TenantID)
-			if err != nil && err != gorm.ErrRecordNotFound {
-				return nil, fmt.Errorf("retrieval: resolve dataset %q by name: %w", datasetID, err)
-			}
-		}
+	for i, datasetID := range datasetIDs {
+		kb := found[i]
 		if kb == nil {
 			return nil, fmt.Errorf("retrieval: dataset %q was not found", datasetID)
 		}
@@ -466,6 +455,45 @@ func (a *NLPRetrievalAdapter) resolveDatasets(
 		return nil, fmt.Errorf("retrieval: no valid knowledge bases found for dataset_ids %v", datasetIDs)
 	}
 	return &resolvedDatasets{kbs: kbs, kbIDs: resolvedKBIDs, tenantIDs: tenantIDs}, nil
+}
+
+// resolveDatasetEntries resolves dataset entries as the retrieval does: each
+// entry trimmed (blank ones dropped), by id among the valid datasets, and by
+// name in tenantID only when no valid dataset has that id. found[i] is the
+// dataset of entries[i], nil when neither resolves it.
+func resolveDatasetEntries(
+	ctx context.Context,
+	db *gorm.DB,
+	lookup knowledgebaseLookup,
+	tenantID string,
+	raw []string,
+) (entries []string, found []*entity.Knowledgebase, err error) {
+	entries = compactStrings(raw)
+	if len(entries) == 0 {
+		return entries, nil, nil
+	}
+	byID, err := lookup.GetByIDs(ctx, db, entries)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve dataset tenants: %w", err)
+	}
+	kbsByID := make(map[string]*entity.Knowledgebase, len(byID))
+	for _, kb := range byID {
+		if kb != nil {
+			kbsByID[kb.ID] = kb
+		}
+	}
+	found = make([]*entity.Knowledgebase, len(entries))
+	for i, entry := range entries {
+		kb := kbsByID[entry]
+		if kb == nil && strings.TrimSpace(tenantID) != "" {
+			kb, err = lookup.GetByName(ctx, db, entry, tenantID)
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, nil, fmt.Errorf("resolve dataset %q by name: %w", entry, err)
+			}
+		}
+		found[i] = kb
+	}
+	return entries, found, nil
 }
 
 func validateEmbeddingModels(ctx context.Context, db *gorm.DB, kbs []*entity.Knowledgebase) error {

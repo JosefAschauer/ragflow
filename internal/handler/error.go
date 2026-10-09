@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"ragflow/internal/common"
+	"ragflow/internal/forkquery/route"
 	"ragflow/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -46,6 +47,21 @@ func jsonInternalError(c *gin.Context, err error) {
 // table, slice Q1-d3); DELETE and OPTIONS keep the NoRoute answer below.
 var datasetRetrievalPath = regexp.MustCompile(`^/api/v1/datasets/[^/]+/retrieval$`)
 
+var repeatedSlashes = regexp.MustCompile(`/{2,}`)
+
+// forkRulePath is path as the fork's Werkzeug map matches it against a rule:
+// repeated slashes merged (merge_slashes) and trailing slashes dropped
+// (app.url_map.strict_slashes = False, api/apps/__init__.py).
+func forkRulePath(path string) string {
+	return strings.TrimRight(repeatedSlashes.ReplaceAllString(path, "/"), "/")
+}
+
+// IsForkRetrievalPath reports whether the fork routes path to its
+// /api/v1/retrieval rule.
+func IsForkRetrievalPath(path string) bool {
+	return forkRulePath(path) == "/api/v1/retrieval"
+}
+
 // HandleNoRoute handles requests to undefined routes
 func HandleNoRoute(c *gin.Context) {
 	// Python parity: GET /api/v1/auth/login/ (an empty OAuth channel) resolves
@@ -58,8 +74,8 @@ func HandleNoRoute(c *gin.Context) {
 		(c.Request.Method == http.MethodPost && c.Request.URL.Path == "/api/v1/chats//sessions") ||
 		(c.Request.Method == http.MethodPatch && strings.HasSuffix(c.Request.URL.Path, "/sessions/")) ||
 		(c.Request.Method != http.MethodDelete && c.Request.Method != http.MethodOptions &&
-			datasetRetrievalPath.MatchString(c.Request.URL.Path)) {
-		common.ResponseWithCodeData(c, common.CodeExceptionError, false, "<MethodNotAllowed '405: Method Not Allowed'>")
+			datasetRetrievalPath.MatchString(forkRulePath(c.Request.URL.Path))) {
+		route.WriteMethodNotAllowed(c.Writer)
 		return
 	}
 

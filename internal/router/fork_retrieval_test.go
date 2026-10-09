@@ -24,6 +24,7 @@ func forkRouter(t *testing.T, fork gin.HandlerFunc) *gin.Engine {
 	t.Cleanup(func() { common.Logger = previous })
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
+	engine.RemoveExtraSlash = true // as cmd/ragflow_server.go builds the API engine
 	r := &Router{
 		authHandler:     handler.NewAuthHandler(),
 		datasetsHandler: handler.NewDatasetsHandler(nil, nil),
@@ -51,8 +52,11 @@ func TestRouterServesForkRetrievalForEveryMethodOutsideAuth(t *testing.T) {
 		c.String(http.StatusTeapot, "fork")
 	})
 	for _, method := range allMethods {
-		if resp := serve(engine, method, "/api/v1/retrieval"); resp.Code != http.StatusTeapot {
-			t.Errorf("%s: status %d body %s; want the fork handler without authentication", method, resp.Code, resp.Body.String())
+		// The fork's map is not strict about the trailing slash: no redirect.
+		for _, path := range []string{"/api/v1/retrieval", "/api/v1/retrieval/"} {
+			if resp := serve(engine, method, path); resp.Code != http.StatusTeapot {
+				t.Errorf("%s %s: status %d body %s; want the fork handler without authentication", method, path, resp.Code, resp.Body.String())
+			}
 		}
 	}
 	if len(calls) != len(allMethods) {
@@ -63,26 +67,45 @@ func TestRouterServesForkRetrievalForEveryMethodOutsideAuth(t *testing.T) {
 	}
 }
 
+// methodNotAllowed is the fork's MethodNotAllowed answer: jsonify's body with
+// its trailing newline (production, probed 2026-10-09).
+const methodNotAllowed = `{"code":100,"data":null,"message":"<MethodNotAllowed '405: Method Not Allowed'>"}` + "\n"
+
 // Methods the router registers no route for (TRACE, CONNECT, extension
 // methods) reach the fork handler through NoRoute and answer Werkzeug's
 // MethodNotAllowed as production does (TRACE and FOO probed 2026-10-09: HTTP
-// 200 with this body); OPTIONS keeps the NoRoute 404 (deviation row). Without
-// the fork handler they are upstream's 404.
+// 200 with this body), also on the slash variants production routes to the
+// rule (merged slashes, trailing slashes; probed); a registered method with a
+// trailing slash is the same rule, not gin's redirect. OPTIONS keeps the
+// NoRoute 404 (deviation row). Without the fork handler they are upstream's 404.
 func TestRouterAnswersUnregisteredMethodsOnTheForkRoute(t *testing.T) {
 	engine := forkRouter(t, gin.WrapH(&route.Handler{Shell: &route.Shell{}}))
-	// jsonify's body, with its trailing newline.
-	const want = `{"code":100,"data":null,"message":"<MethodNotAllowed '405: Method Not Allowed'>"}` + "\n"
-	for _, method := range []string{http.MethodTrace, http.MethodConnect, "FOO"} {
-		resp := serve(engine, method, "/api/v1/retrieval")
-		if resp.Code != http.StatusOK || resp.Body.String() != want {
-			t.Errorf("%s: %d %q, want 200 %q", method, resp.Code, resp.Body.String(), want)
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodTrace, "/api/v1/retrieval"},
+		{http.MethodConnect, "/api/v1/retrieval"},
+		{"FOO", "/api/v1/retrieval"},
+		{http.MethodTrace, "//api/v1//retrieval"},
+		{"FOO", "/api/v1//retrieval"},
+		{http.MethodTrace, "/api/v1/retrieval/"},
+		{http.MethodTrace, "/api/v1/retrieval//"},
+		{http.MethodGet, "/api/v1/retrieval/"},
+		{http.MethodGet, "/api/v1/retrieval//"},
+		{http.MethodGet, "//api/v1//retrieval"},
+	} {
+		resp := serve(engine, tc.method, tc.path)
+		if resp.Code != http.StatusOK || resp.Body.String() != methodNotAllowed || resp.Header().Get("Content-Type") != "application/json" {
+			t.Errorf("%s %s: %d %q %q, want 200 %q application/json", tc.method, tc.path, resp.Code, resp.Header().Get("Content-Type"), resp.Body.String(), methodNotAllowed)
 		}
 	}
-	if resp := serve(engine, http.MethodOptions, "/api/v1/retrieval"); resp.Code != http.StatusNotFound {
-		t.Errorf("OPTIONS: status %d, want the NoRoute 404", resp.Code)
+	for _, path := range []string{"/api/v1/retrieval", "/api/v1/retrieval/"} {
+		if resp := serve(engine, http.MethodOptions, path); resp.Code != http.StatusNotFound {
+			t.Errorf("OPTIONS %s: status %d, want the NoRoute 404", path, resp.Code)
+		}
 	}
-	if resp := serve(engine, http.MethodTrace, "/api/v1/retrieval/x"); resp.Code != http.StatusNotFound {
-		t.Errorf("TRACE on another path: status %d, want the NoRoute 404", resp.Code)
+	for _, path := range []string{"/api/v1/retrieval/x", "/api/v1/retrievalx", "/api/v1/retrievalx/"} {
+		if resp := serve(engine, http.MethodTrace, path); resp.Code != http.StatusNotFound {
+			t.Errorf("TRACE %s: status %d, want the NoRoute 404", path, resp.Code)
+		}
 	}
 	upstream := forkRouter(t, nil)
 	for _, method := range []string{http.MethodTrace, "FOO"} {
@@ -155,7 +178,7 @@ func TestRouterDeviationRows(t *testing.T) {
 			if resp.Code != http.StatusNotFound || !strings.Contains(resp.Body.String(), `"Not Found: `+row.Path+`"`) {
 				t.Errorf("%s: %s %s answered %d %s, want the NoRoute body", row.Case, row.Method, row.Path, resp.Code, resp.Body.String())
 			}
-		case "no_cors":
+		case "no_cors", "fork_handler":
 			if resp.Code != http.StatusTeapot {
 				t.Errorf("%s: %s %s answered %d, want the fork handler", row.Case, row.Method, row.Path, resp.Code)
 			}
@@ -168,7 +191,8 @@ func TestRouterDeviationRows(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"OPTIONS /api/v1/retrieval", "CORS on the fork route", "DELETE /api/v1/datasets/<id>/retrieval"} {
+	for _, want := range []string{"OPTIONS /api/v1/retrieval", "CORS on the fork route", "DELETE /api/v1/datasets/<id>/retrieval",
+		"POST on a merged-slash retrieval path"} {
 		if !seen[want] {
 			t.Errorf("deviation table has no route row %q", want)
 		}
@@ -176,23 +200,25 @@ func TestRouterDeviationRows(t *testing.T) {
 }
 
 // The fork answers every method but DELETE and OPTIONS on
-// /api/v1/datasets/<id>/retrieval with Werkzeug's MethodNotAllowed through
-// its exception handler (HTTP 200 code 100); the lab's NoRoute parity list
-// answers the same (v3 B4).
+// /api/v1/datasets/<id>/retrieval, and its slash variants, with Werkzeug's
+// MethodNotAllowed through its exception handler (HTTP 200 code 100, probed
+// 2026-10-09); the lab's NoRoute parity list answers the same bytes (v3 B4).
 func TestRouterDatasetRetrievalParity(t *testing.T) {
 	engine := forkRouter(t, func(c *gin.Context) { c.String(http.StatusTeapot, "fork") })
-	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodHead} {
-		resp := serve(engine, method, "/api/v1/datasets/c0ffee01c0ffee01c0ffee01c0ffee01/retrieval")
-		if resp.Code != http.StatusOK {
-			t.Errorf("%s: status %d", method, resp.Code)
-		}
-		if method == http.MethodHead {
-			continue
-		}
-		var body map[string]any
-		if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || body["code"] != float64(100) ||
-			body["message"] != "<MethodNotAllowed '405: Method Not Allowed'>" {
-			t.Errorf("%s: body %s", method, resp.Body.String())
+	for _, path := range []string{
+		"/api/v1/datasets/c0ffee01c0ffee01c0ffee01c0ffee01/retrieval",
+		"/api/v1/datasets/abc//retrieval",
+		"/api/v1/datasets/abc/retrieval/",
+		"//api/v1/datasets/abc/retrieval//",
+	} {
+		for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodHead, http.MethodTrace} {
+			resp := serve(engine, method, path)
+			if resp.Code != http.StatusOK || resp.Header().Get("Content-Type") != "application/json" {
+				t.Errorf("%s %s: status %d %q", method, path, resp.Code, resp.Header().Get("Content-Type"))
+			}
+			if method != http.MethodHead && resp.Body.String() != methodNotAllowed {
+				t.Errorf("%s %s: body %q, want %q", method, path, resp.Body.String(), methodNotAllowed)
+			}
 		}
 	}
 	for _, method := range []string{http.MethodDelete, http.MethodOptions} {

@@ -207,9 +207,12 @@ func (r *Router) Setup(engine *gin.Engine) {
 
 		// The fork's POST /api/v1/retrieval (Gate Q1): registered for every
 		// method as the fork's @manager.route is, outside AuthMiddleware; the
-		// handler answers the method, authentication and body itself.
+		// handler answers the method, authentication and body itself. The
+		// fork's map is not strict about the trailing slash, so /retrieval/ is
+		// the same rule (gin would redirect it).
 		if r.forkRetrieval != nil {
 			registerAnyMethod(apiNoAuth, "/retrieval", r.forkRetrieval)
+			registerAnyMethod(apiNoAuth, "/retrieval/", r.forkRetrieval)
 		}
 
 		RegisterEENoAuthRouter(apiNoAuth, r)
@@ -767,10 +770,11 @@ func (r *Router) Setup(engine *gin.Engine) {
 // noRoute answers a request no route matches. With the fork's retrieval
 // served, every method on /api/v1/retrieval but OPTIONS reaches the fork
 // handler, as Werkzeug routes TRACE, CONNECT and extension methods there too
-// (its MethodNotAllowed answer); OPTIONS keeps the NoRoute answer (deviation
-// row "OPTIONS /api/v1/retrieval").
+// (its MethodNotAllowed answer), also on the path's slash variants
+// (handler.IsForkRetrievalPath; gin leaves URL.Path unmerged); OPTIONS keeps
+// the NoRoute answer (deviation row "OPTIONS /api/v1/retrieval").
 func (r *Router) noRoute(c *gin.Context) {
-	if r.forkRetrieval != nil && c.Request.URL.Path == "/api/v1/retrieval" && c.Request.Method != http.MethodOptions {
+	if r.forkRetrieval != nil && handler.IsForkRetrievalPath(c.Request.URL.Path) && c.Request.Method != http.MethodOptions {
 		r.forkRetrieval(c)
 		return
 	}
