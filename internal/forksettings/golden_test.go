@@ -1,0 +1,707 @@
+package forksettings
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"ragflow/internal/engine/qdrant"
+)
+
+// The F-a golden (vision_sidecar/testdata/fork_settings_golden.json): the
+// fork's own functions run by harness/gen_fork_settings_golden.py over the
+// corpus, each case also under the lab rules (lab_output / lab_exception).
+const goldenPath = "../../vision_sidecar/testdata/fork_settings_golden.json"
+
+// portedPieces is header.extracted as these ports were written against it:
+// each vendored piece's sha256 and the Go code that ports it. A regenerated
+// golden whose piece hash moved names the ports to re-check.
+var portedPieces = map[string]struct{ sha, ports string }{
+	"Base (validation, F-b)":                                                                     {"b72a223a6bf3f43e62b80a084bf27088322e319689be8d33c145fe7f662ae2ed", "validator worker (F-b): decides which inputs reach the ports (`validated`)"},
+	"CreateDatasetReq (validation, F-b)":                                                         {"2a5f4464eb2238c2bdf50893bd3d7411fe4843118a581bb65484b0e85cf8d64b", "validator worker (F-b)"},
+	"ParserConfig (validation, F-b)":                                                             {"59ff48416627ed8963fa822153244307dc85768494e91ca34e1c573f97185cca", "validator worker (F-b)"},
+	"UpdateDatasetReq (validation, F-b)":                                                         {"78b05adbbd0ec08bb9aa989f2e614b0e410e198cb6632af71ef0803774e5cad0", "validator worker (F-b)"},
+	"UpdateDocumentReq (validation, F-b)":                                                        {"8200ddb36b8792f9e3834e1e5d5359ada8df2cd259b72e3a0c883fda47d4493e", "validator worker (F-b); PlanDocumentPatch's model of update_doc_req"},
+	"DocumentService._ENRICHMENT_CONFIG_KEYS":                                                    {"9b9b4dd630416ea7a4596ae73cabc7b1cb1d0fb2bd5fe72f53a3d4d688051929", "enrichmentConfigKeys"},
+	"DocumentService.apply_enrichment_override_reset":                                            {"7074cc8cff4e3b7bc95cf566f3facd94a110c51cf294354c6e46a66e4c85361b", "ApplyEnrichmentOverrideReset"},
+	"DocumentService.trigger_enrichment_backfill_on_config_change":                               {"d1fa5e8548757290c74cc88f48ba354ccdd5f09912c1eb0a964d7d7cdc7c8ba3", "EnrichmentBackfill"},
+	"DocumentService.update_parser_config (lab F-SET-13: the merge without the raptor deletion)": {"ac243b585cd611f0f4be417df14c386c3f9b5d11db2679a65e133a89356e725f", "ApplyConfigWrite"},
+	"DocumentService.update_parser_config (pure part)":                                           {"531e8a4e15533529723eddd009545f4333b73e1dc73fc9f5f2dfe5d6b9b2ae1c", "ApplyConfigWrite (lab F-SET-13 drops :1427-1428)"},
+	"FILE_NAME_LEN_LIMIT":                                                                        {"f9412cd5db3b0d62379c9e63bb07cce405dc5abe529bd69fe10060d5c9b0c87f", "FileNameLenLimit"},
+	"FileType":                                                                                   {"bbf5f620ede876dc0c5e872c8a43638b6aac3870d06eefda0e74c9aeda10661d", "FileTypeVisual, FileTypeAural"},
+	"RetCode":                                                                                    {"c577b2b9caec63f284ddfb0eb57bf03d5c3b9bcae749fd424f0edd90c7093fa1", "CodeExceptionError, CodeArgumentError, CodeDataError"},
+	"TaskStatus":                                                                                 {"a504360867f2387b9f7a79b1c5334593d17e28cb8d562d282f3cf42e10e687e5", "TaskUnstart..TaskSchedule"},
+	"VISION_COLLECTION_SUFFIX":                                                                   {"8f24a4c6779361bad507d780a5e59ea5bc84128c777cdf4a6aaf84231f47a6a0", "qdrant.VisionCollectionNames (internal/engine/qdrant)"},
+	"VISION_PARSER_CONFIG_KEYS":                                                                  {"71dd936005adee6090a9e31c8a0ae6373dead9da7697c9810a48a68e3e62d3f5", "visionParserConfigKeys"},
+	"_compilation_template_group_id_changed":                                                     {"cf8fdb1eb285741daffbf6bfbc24a0718028e2503087bc8c9919a9a94bcaa05b", "TemplateGroupIDsChanged"},
+	"_deployment_limit":                                                                          {"d78041472498d7cdaa51b4669bd9faa513c8360b783c7fb05965c02a4bb5b556", "deploymentLimit"},
+	"_flatten_parser_config_ext":                                                                 {"9d0eb9774d66b0a7dd52a1a8e74a87f1aac19a83c96559a6815a38b198bc0a3c", "FlattenParserConfigExt"},
+	"_graphrag_effective_limits":                                                                 {"358136fa588e25033b0e45c9624cd36bf85c182079f5a96eac902e35d1f0e3cc", "GraphragEffectiveLimits, registeredContext"},
+	"_is_json_schema":                                                                            {"15e356b9c355c0bacf3386a19bdd013c0e44a0d8dc0b43922f4b6f714c0bda25", "isJSONSchema"},
+	"_is_metadata_list":                                                                          {"f402bdaaba24b5610a69a4fd63e829157766e6626078ec66a6c9dc0410fc08d6", "isMetadataList"},
+	"_merge_parser_config":                                                                       {"bcd647d3ae5b53a2f1decf274aa1b876eedc93fe570936f18ed09aa59bf2a495", "MergeParserConfig"},
+	"_normalize_legacy_raptor_config":                                                            {"c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f", "NormalizeLegacyRaptorConfig"},
+	"_normalize_parser_config_compilation_template_group_ids":                                    {"b3aeaa432afc36ccbb690ac21068d89264b985246256ed820b8f37f64695b929", "NormalizeTemplateGroupIDs"},
+	"_parser_config_compilation_template_group_ids":                                              {"58b4eedfbef7dbd2dc029173a273b98f15677f9d5116af73c19906ed0aa74a22", "TemplateGroupIDs, normalizeTemplateGroupIDs"},
+	"_propagate_vision_settings_to_unparsed_documents":                                           {"b3daa8fb7c9246bec7a8efc8ae2c549a15ce0f80a874072c625d6c2d24170125", "VisionSettingsWanted, PropagateVisionSettings"},
+	"_run_sync apply_kb block":                                                                   {"3a95b9f5ca1945410dae3d8b5f8bad00570e4d28caca9f8dc33a186d239dde1f", "ApplyKB"},
+	"deep_merge":                                                                                 {"48d1401f74d3c006fb27dd3e33289caa93f6907532427565df42535e1bfb5be8", "DeepMerge"},
+	"document_ocr_override_changed":                                                              {"6d2cd79d34c2e8eee87ae5c579b04d1bc9d8287479aa4123967deee8e2f90fa1", "DocumentOCROverrideChanged"},
+	"get_parser_config":                                                                          {"aefe087ebd0c369e14022a86ac57db32f37a8975e7b95a89f7ea5ee4b1603555", "GetParserConfig, baseParserDefaults, methodDefaults"},
+	"merge_document_parser_config":                                                               {"7c69ff3c0b0ff8e509492094634be13fdb635c113f9e9869161988c304e690c7", "MergeDocumentParserConfig"},
+	"metadata_schema":                                                                            {"c3371545726a9015c1fdbaf82a88162668e2f1ac406ba1d927703c32d59e9d62", "metadataSchema"},
+	"normalize_ocr_config":                                                                       {"619aca35fd042379c4a19da714d3db3355e8b3832b3cbc160fd3ca759488b064", "NormalizeOCRConfig"},
+	"rag/graphrag/config.py (module)":                                                            {"7621c799cecd81f4798c7890eb56b68c5bd314d35cdea7101e190d71f5ff0791", "resolveGraphragLimits and its constants"},
+	"remap_dictionary_keys":                                                                      {"b597a37c8af3d40843b68fd183879d78584d59a862190b9746a65bc6c296595d", "RemapDictionaryKeys"},
+	"turn2jsonschema":                                                                            {"e02d38bd4df3337298949cb530b251ec8e5d47d0959b31ec9292dcd470898436", "Turn2JSONSchema"},
+	"update_chunk_method":                                                                        {"4535c353be467b73ff3e4e43d6e5f55a76c2e2874892d79f791410da973f2f5b", "PlanChunkMethodUpdate, chunkMethodSteps"},
+	"update_dataset chunk-method block":                                                          {"3ee21c98e653f9530c32ace32c7540077533682e8d66c9675b1b092d653ec915", "DatasetChunkMethodBlock"},
+	"update_dataset ext + auto_metadata_config block":                                            {"7d49e925c9d39e8b3f9ada9933457e9da3498589e396f59576d1318248562b17", "ApplyDatasetExt"},
+	"update_dataset parent_child + merge block":                                                  {"403a62b518bb0b488249df029fb9c4204bd971bb1d0d11925be5b0f52b1b673e", "DatasetParserConfigBlock"},
+	"update_dataset vision guard block":                                                          {"5b4344ecc95479b09b2ed77274cf3a4ac20841f2bca37718dba46070cafac16d", "PlanVisionGuard"},
+	"update_document parser_config block":                                                        {"a68610700c026666af8d80a27b63d74f300af1bc3c450a2c20a3467ab2de3f48", "PlanDocumentPatch (parser_config block)"},
+	"update_document reparse block":                                                              {"1e8093cee2933a7659205e1ecb474bdf6f4e6fb1f019db081466f1886f8f9bf8", "PlanDocumentPatch (reparse block), DocumentPlan.Execute"},
+	"update_metadata_config write":                                                               {"f2037442d4bf0cc5ab72e77e147311ad5f26906405475833f8962f4af066df0b", "MetadataConfigWrite"},
+	"validate_chunk_method":                                                                      {"361eb3d74242ec4281fb998cdf383e379e667994fb334c119c325678eabf8ee3", "validateChunkMethod"},
+	"validate_document_name":                                                                     {"27752a911967fe8100c1014762d200204103f052f796311f829886dbd6fe2e75", "validateDocumentName, pathSuffix"},
+	"validate_document_update_fields":                                                            {"fa1ba6dc137d52662fa128676f7449fd31c99fa0d5ecb0c5037331580a45f767", "ValidateDocumentUpdateFields"},
+	"validate_immutable_fields":                                                                  {"f37466b60623d85faa81a1de609c78d961d5c9136efaf2c25683ef19f3984556", "validateImmutableFields, isClose"},
+	"vision_index_name":                                                                          {"efff5acc38e8a3b820795c970ae5ceacf8b892e0c9c811c9f8babb690e2abb56", "qdrant.VisionCollectionNames (internal/engine/qdrant)"},
+	"vision_quantization":                                                                        {"680dba78bda2ce127cd550c1758453763b982bdcaef203a73de59f2c6a39550d", "visionQuantization"},
+	"vision_token_pool":                                                                          {"d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb", "none: the fork only logs a token-pool change (no store step, no decision)"},
+}
+
+type goldenCase struct {
+	Name         string                 `json:"name"`
+	Input        map[string]any         `json:"input"`
+	Output       json.RawMessage        `json:"output"`
+	Exception    *struct{ Type string } `json:"exception"`
+	LabOutput    json.RawMessage        `json:"lab_output"`
+	LabException map[string]any         `json:"lab_exception"`
+	Deviation    string                 `json:"deviation"`
+}
+
+type golden struct {
+	Header struct {
+		Extracted map[string]struct {
+			SHA256 string `json:"sha256"`
+		} `json:"extracted"`
+		Env struct {
+			Values map[string]string `json:"values"`
+		} `json:"env"`
+		DocumentFixtureDefaults map[string]any `json:"document_fixture_defaults"`
+		ResetRefusalFixture     struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"reset_refusal_fixture"`
+	} `json:"header"`
+	Helpers map[string]struct {
+		Cases []goldenCase `json:"cases"`
+	} `json:"helpers"`
+}
+
+func loadGolden(t *testing.T) *golden {
+	t.Helper()
+	raw, err := os.ReadFile(goldenPath)
+	if err != nil {
+		t.Fatalf("read golden: %v", err)
+	}
+	var g golden
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&g); err != nil {
+		t.Fatalf("decode golden: %v", err)
+	}
+	return &g
+}
+
+func decodeNumbers(t *testing.T, raw []byte) any {
+	t.Helper()
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	return v
+}
+
+// canonical round-trips a Go value through JSON so it compares with the
+// golden's decoded values (numbers as tokens).
+func canonical(t *testing.T, v any) any {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return decodeNumbers(t, raw)
+}
+
+func TestGoldenPiecesMatchThePorts(t *testing.T) {
+	g := loadGolden(t)
+	for piece, entry := range g.Header.Extracted {
+		port, ok := portedPieces[piece]
+		switch {
+		case !ok:
+			t.Errorf("golden piece %q has no port entry: port it and record its hash", piece)
+		case port.sha != entry.SHA256:
+			t.Errorf("golden piece %q moved (golden %s, ported against %s): re-check %s", piece, entry.SHA256, port.sha, port.ports)
+		}
+	}
+	for piece := range portedPieces {
+		if _, ok := g.Header.Extracted[piece]; !ok {
+			t.Errorf("port entry %q is not in the golden", piece)
+		}
+	}
+}
+
+func TestGoldenEnvIsProductionEnv(t *testing.T) {
+	g := loadGolden(t)
+	if !reflect.DeepEqual(map[string]string(ProductionEnv()), g.Header.Env.Values) {
+		t.Fatalf("ProductionEnv() = %v, golden header.env = %v", ProductionEnv(), g.Header.Env.Values)
+	}
+}
+
+// result is a runner's answer: the output the golden records, or an error.
+type result struct {
+	out any
+	err error
+}
+
+type runner func(t *testing.T, g *golden, in map[string]any) result
+
+var exceptionClass = map[string]error{
+	"KeyError":       ErrUnknownChunkMethod,
+	"AttributeError": ErrNotObject,
+	"LookupError":    ErrDatasetNotFound,
+}
+
+func TestGoldenCases(t *testing.T) {
+	g := loadGolden(t)
+	runners := goldenRunners()
+	for name := range g.Helpers {
+		if _, ok := runners[name]; !ok {
+			t.Errorf("golden helper %q has no runner", name)
+		}
+	}
+	for name := range runners {
+		if _, ok := g.Helpers[name]; !ok {
+			t.Errorf("runner %q has no golden helper", name)
+		}
+	}
+	for name, helper := range g.Helpers {
+		run := runners[name]
+		if run == nil {
+			continue
+		}
+		for _, c := range helper.Cases {
+			t.Run(name+"/"+c.Name, func(t *testing.T) { checkCase(t, g, run, c) })
+		}
+	}
+}
+
+func checkCase(t *testing.T, g *golden, run runner, c goldenCase) {
+	in := canonical(t, c.Input).(map[string]any)
+	res := run(t, g, in)
+	switch {
+	case c.LabException != nil:
+		if c.LabException["lab_error"] != "F-SET-11" {
+			t.Fatalf("unknown lab_exception %v", c.LabException)
+		}
+		if !errors.Is(res.err, ErrAudioDefaults) {
+			t.Fatalf("want ErrAudioDefaults (F-SET-11), got out=%v err=%v", res.out, res.err)
+		}
+		want := map[string]any{}
+		for k, v := range c.LabException {
+			if k != "lab_error" {
+				want[k] = v
+			}
+		}
+		if len(want) > 0 {
+			got := canonical(t, res.out)
+			if !reflect.DeepEqual(got, canonical(t, want)) {
+				t.Fatalf("F-SET-11 record mismatch\n got: %s\nwant: %s", js(got), js(want))
+			}
+		}
+	case c.LabOutput != nil:
+		compare(t, res, decodeNumbers(t, c.LabOutput))
+	case c.Exception != nil:
+		class, ok := exceptionClass[c.Exception.Type]
+		if !ok {
+			t.Fatalf("no Go error for the fork's %s", c.Exception.Type)
+		}
+		if !errors.Is(res.err, class) {
+			t.Fatalf("want %s (%v), got out=%s err=%v", c.Exception.Type, class, js(res.out), res.err)
+		}
+	default:
+		compare(t, res, decodeNumbers(t, c.Output))
+	}
+}
+
+func compare(t *testing.T, res result, want any) {
+	t.Helper()
+	if res.err != nil {
+		t.Fatalf("unexpected error: %v", res.err)
+	}
+	got := canonical(t, res.out)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("mismatch\n got: %s\nwant: %s", js(got), js(want))
+	}
+}
+
+func js(v any) string {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprintf("%#v", v)
+	}
+	return string(raw)
+}
+
+// ----- input helpers ---------------------------------------------------------
+
+func obj(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func envOf(g *golden, in map[string]any) Env {
+	if raw, ok := in["env"]; ok {
+		env := Env{}
+		for k, v := range obj(raw) {
+			env[k] = str(v)
+		}
+		return env
+	}
+	return Env(g.Header.Env.Values)
+}
+
+var taskStatusByName = map[string]string{
+	"UNSTART": TaskUnstart, "RUNNING": TaskRunning, "CANCEL": TaskCancel,
+	"DONE": TaskDone, "FAIL": TaskFail, "SCHEDULE": TaskSchedule,
+}
+
+// documentFixture is header.document_fixture_defaults with the case's doc
+// over it, as the generator's Row builds it.
+func documentFixture(t *testing.T, g *golden, doc map[string]any) (DocumentRow, []string) {
+	t.Helper()
+	fields := canonical(t, g.Header.DocumentFixtureDefaults).(map[string]any)
+	for k, v := range doc {
+		fields[k] = v
+	}
+	run, ok := taskStatusByName[str(fields["run"])]
+	if !ok {
+		t.Fatalf("doc fixture run %v is not a TaskStatus member", fields["run"])
+	}
+	chunkNum, _ := pyInt(fields["chunk_num"])
+	tokenNum, _ := pyInt(fields["token_num"])
+	progress, _ := pyFloat(fields["progress"])
+	var names []string
+	for _, n := range fields["docs_from_name"].([]any) {
+		names = append(names, str(n))
+	}
+	return DocumentRow{
+		ParserID: str(fields["parser_id"]), PipelineID: str(fields["pipeline_id"]), Run: run,
+		Type: str(fields["type"]), Name: str(fields["name"]),
+		ChunkNum: chunkNum, TokenNum: tokenNum, Progress: progress,
+	}, names
+}
+
+// ----- the document row store the fork's services stand for -----------------
+
+// docRecorder is the generator's Row + DocumentService + reset stubs: it
+// records the calls in the generator's vocabulary and holds the stored
+// parser_config.
+type docRecorder struct {
+	calls   []any
+	stored  any
+	row     DocumentRow
+	refuses bool
+	refusal Refusal
+}
+
+func (r *docRecorder) resetCall(rs Reset, refused bool) map[string]any {
+	call := map[string]any{"call": "reset_document_for_reparse"}
+	if rs.ParserID != nil {
+		call["parser_id"] = *rs.ParserID
+	}
+	if rs.PipelineID != nil {
+		call["pipeline_id"] = *rs.PipelineID
+	}
+	if refused {
+		call["refused"] = true
+	}
+	return call
+}
+
+func (r *docRecorder) CheckReset(rs Reset) (*Refusal, error) {
+	if !r.refuses {
+		return nil, nil
+	}
+	r.calls = append(r.calls, r.resetCall(rs, true))
+	refusal := r.refusal
+	return &refusal, nil
+}
+
+func (r *docRecorder) Reset(rs Reset) (*Refusal, error) {
+	r.calls = append(r.calls, r.resetCall(rs, r.refuses))
+	if r.refuses {
+		refusal := r.refusal
+		return &refusal, nil
+	}
+	return nil, nil
+}
+
+func (r *docRecorder) WriteParserConfig(w ConfigWrite) error {
+	if w.DefaultsFor != "" {
+		r.calls = append(r.calls, map[string]any{"call": "get_parser_config", "chunk_method": w.DefaultsFor})
+	}
+	r.calls = append(r.calls, map[string]any{"call": "DocumentService.update_parser_config"})
+	after, written, err := ApplyConfigWrite(r.stored, w)
+	if err != nil {
+		return err
+	}
+	if written {
+		r.stored = after
+	}
+	return nil
+}
+
+func (r *docRecorder) TriggerEnrichmentBackfill(old, new map[string]any) {
+	r.calls = append(r.calls, map[string]any{"call": "DocumentService.trigger_enrichment_backfill_on_config_change"})
+	q := EnrichmentBackfill(old, new, func() (DocumentState, bool) {
+		r.calls = append(r.calls, map[string]any{"call": "DocumentService.get_by_id"})
+		return DocumentState{ID: "<doc>", Run: r.row.Run, Priority: int64(0), ParserConfig: deepCopy(r.stored)}, true
+	})
+	r.recordQueue(q)
+}
+
+func (r *docRecorder) recordQueue(q *EnrichmentQueue) {
+	if q == nil {
+		return
+	}
+	r.calls = append(r.calls, map[string]any{
+		"call":              "DocumentService._maybe_queue_artifact_enrichment",
+		"doc_row":           map[string]any{"id": q.DocumentID, "priority": q.Priority},
+		"enrichment_config": EnrichmentKeysOf(q.Row.ParserConfig),
+	})
+}
+
+func (r *docRecorder) docsNamed(name string) []string {
+	r.calls = append(r.calls, map[string]any{"call": "DocumentService.query", "name": name, "kb_id": "<kb>"})
+	return nil
+}
+
+func newDocRecorder(t *testing.T, g *golden, in map[string]any) (*docRecorder, []string) {
+	row, names := documentFixture(t, g, obj(in["doc"]))
+	return &docRecorder{
+		calls: []any{}, stored: deepCopy(in["stored"]), row: row, refuses: truthy(in["reset_refuses"]),
+		refusal: Refusal{Code: g.Header.ResetRefusalFixture.Code, Message: g.Header.ResetRefusalFixture.Message},
+	}, names
+}
+
+func refusalOut(r *Refusal) any {
+	if r == nil {
+		return nil
+	}
+	return map[string]any{"code": r.Code, "message": r.Message}
+}
+
+// ----- runners, one per golden helper ----------------------------------------
+
+func goldenRunners() map[string]runner {
+	return map[string]runner{
+		"deep_merge": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: DeepMerge(obj(in["default"]), obj(in["custom"]))}
+		},
+		"get_parser_config": func(t *testing.T, g *golden, in map[string]any) result {
+			out, err := GetParserConfig(str(in["chunk_method"]), obj(in["parser_config"]), envOf(g, in))
+			return result{out: out, err: err}
+		},
+		"remap_dictionary_keys": func(t *testing.T, g *golden, in map[string]any) result {
+			var aliases map[string]string
+			if raw, ok := in["key_aliases"].(map[string]any); ok {
+				aliases = map[string]string{}
+				for k, v := range raw {
+					aliases[k] = str(v)
+				}
+			}
+			return result{out: RemapDictionaryKeys(obj(in["source_data"]), aliases)}
+		},
+		"_flatten_parser_config_ext": func(t *testing.T, g *golden, in map[string]any) result {
+			config, ok := in["parser_config"].(map[string]any)
+			if !ok {
+				// A Go caller holds an object; the fork returns anything else as it is.
+				return result{out: in["parser_config"]}
+			}
+			FlattenParserConfigExt(config)
+			return result{out: config}
+		},
+		"_merge_parser_config": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: MergeParserConfig(obj(in["stored"]), obj(in["incoming"]))}
+		},
+		"update_dataset ext + auto_metadata_config block": func(t *testing.T, g *golden, in map[string]any) result {
+			req := obj(in["req"])
+			ext := obj(get(req, "ext", map[string]any{}))
+			delete(req, "ext")
+			err := ApplyDatasetExt(req, ext)
+			return result{out: req, err: err}
+		},
+		"update_dataset parser_config block": func(t *testing.T, g *golden, in map[string]any) result {
+			req := obj(in["req"])
+			err := DatasetParserConfigBlock(req, obj(obj(in["kb"])["parser_config"]))
+			return result{out: req, err: err}
+		},
+		"update_dataset vision guard block": runVisionGuard,
+		"update_dataset chunk-method block": func(t *testing.T, g *golden, in map[string]any) result {
+			req, kb := obj(in["req"]), obj(in["kb"])
+			err := DatasetChunkMethodBlock(req, str(kb["parser_id"]), obj(kb["parser_config"]), envOf(g, in))
+			return result{out: req, err: err}
+		},
+		"VISION_PARSER_CONFIG_KEYS": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: VisionParserConfigKeys()}
+		},
+		"_propagate_vision_settings_to_unparsed_documents": runPropagation,
+		"merge_document_parser_config": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: MergeDocumentParserConfig(obj(in["existing"]), obj(in["submitted"]), obj(in["validated_ext"]))}
+		},
+		"DocumentService.update_parser_config (pure part)": func(t *testing.T, g *golden, in map[string]any) result {
+			after, written, err := ApplyConfigWrite(in["stored"], ConfigWrite{Config: obj(in["config"])})
+			var config any = after
+			if !written {
+				config = in["stored"]
+			}
+			return result{out: map[string]any{"written": written, "parser_config": config}, err: err}
+		},
+		"update_metadata_config write": func(t *testing.T, g *golden, in map[string]any) result {
+			r, _ := newDocRecorder(t, g, in)
+			write, refusal := MetadataConfigWrite(obj(in["req"]))
+			if write != nil {
+				if err := r.WriteParserConfig(*write); err != nil {
+					return result{err: err}
+				}
+			}
+			return result{out: map[string]any{"return": refusalOut(refusal), "calls": r.calls, "stored_after": r.stored}}
+		},
+		"_run_sync apply_kb block": runApplyKB,
+		"_normalize_legacy_raptor_config": func(t *testing.T, g *golden, in map[string]any) result {
+			req := obj(in["req"])
+			NormalizeLegacyRaptorConfig(req)
+			return result{out: req}
+		},
+		"_parser_config_compilation_template_group_ids": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: TemplateGroupIDs(obj(in["parser_config"]))}
+		},
+		"_normalize_parser_config_compilation_template_group_ids": func(t *testing.T, g *golden, in map[string]any) result {
+			config := in["parser_config"]
+			touched := NormalizeTemplateGroupIDs(obj(config))
+			return result{out: map[string]any{"return": touched, "parser_config": config}}
+		},
+		"_compilation_template_group_id_changed": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: TemplateGroupIDsChanged(obj(in["old_config"]), obj(in["new_config"]))}
+		},
+		"normalize_ocr_config": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: NormalizeOCRConfig(in["config"])}
+		},
+		"document_ocr_override_changed": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: DocumentOCROverrideChanged(in["old_parser_config"], in["submitted_parser_config"])}
+		},
+		"turn2jsonschema": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: Turn2JSONSchema(in["obj"])}
+		},
+		"graphrag_effective_limits":                                    runGraphrag,
+		"validate_document_update_fields":                              runValidateFields,
+		"DocumentService.trigger_enrichment_backfill_on_config_change": runTrigger,
+		"update_chunk_method":                                          runUpdateChunkMethod,
+		"document PATCH config path":                                   runDocumentPatch,
+	}
+}
+
+func runVisionGuard(t *testing.T, g *golden, in map[string]any) result {
+	kb := obj(in["kb"])
+	chunkNum, _ := pyInt(kb["chunk_num"])
+	plan, err := PlanVisionGuard(obj(in["req"]), obj(kb["parser_config"]), chunkNum)
+	if err != nil {
+		return result{err: err}
+	}
+	if plan.Refusal != "" {
+		return result{out: map[string]any{"return": []any{false, plan.Refusal}, "calls": []any{}}}
+	}
+	// The generator's tenant and dataset ids are placeholders the engine's
+	// name check refuses; the names are built from valid stand-ins.
+	perDataset, legacy, err := qdrant.VisionCollectionNames("TENANTID", "DATASETID")
+	if err != nil {
+		t.Fatal(err)
+	}
+	placeholders := strings.NewReplacer("TENANTID", "<tenant>", "DATASETID", "<kb>")
+	perDataset, legacy = placeholders.Replace(perDataset), placeholders.Replace(legacy)
+	// `quantization` false is a store without set_vision_quantization (the
+	// fork's hasattr); the lab's Qdrant store has it.
+	quantization := true
+	if v, ok := obj(in["docstore"])["quantization"]; ok {
+		quantization = truthy(v)
+	}
+	calls := []any{}
+	if plan.WipeSparse {
+		for _, collection := range []string{perDataset, legacy} {
+			calls = append(calls, map[string]any{"call": "docStoreConn.delete_sparse_vectors_by_kb", "collection": collection, "dataset_id": "<kb>"})
+		}
+	}
+	if plan.Quantization != "" && quantization {
+		calls = append(calls, map[string]any{"call": "docStoreConn.set_vision_quantization", "collection": perDataset, "mode": plan.Quantization})
+	}
+	return result{out: map[string]any{"return": nil, "calls": calls}}
+}
+
+func runPropagation(t *testing.T, g *golden, in map[string]any) result {
+	calls := []any{}
+	rows := map[string]any{}
+	var documents []ListedDocument
+	for _, raw := range in["documents"].([]any) {
+		d := obj(raw)
+		id := str(d["id"])
+		rows[id] = deepCopy(d["parser_config"])
+		documents = append(documents, ListedDocument{ID: id, ChunkNum: d["chunk_num"], Progress: d["progress"], ParserConfig: deepCopy(d["parser_config"])})
+	}
+	listFails, writeFailed := truthy(in["listing_fails"]), false
+	previous, hasPrevious := in["previous_parser_config"].(map[string]any)
+	err := PropagateVisionSettings(obj(in["parser_config"]), previous, hasPrevious,
+		func() ([]ListedDocument, error) {
+			calls = append(calls, map[string]any{"call": "DocumentService.get_by_kb_id"})
+			if listFails {
+				return nil, errors.New("document listing failed (fixture)")
+			}
+			return documents, nil
+		},
+		func(id string, changed map[string]any) error {
+			calls = append(calls, map[string]any{"call": "DocumentService.update_parser_config", "id": id, "config": deepCopy(changed)})
+			after, written, err := ApplyConfigWrite(rows[id], ConfigWrite{Config: changed})
+			if err != nil {
+				writeFailed = true
+				return err
+			}
+			if written {
+				rows[id] = after
+			}
+			return nil
+		})
+	if (err != nil) != (listFails || writeFailed) {
+		t.Fatalf("PropagateVisionSettings error %v; listing failed %v, a write failed %v", err, listFails, writeFailed)
+	}
+	return result{out: map[string]any{"calls": calls, "stored_after": rows}}
+}
+
+func runApplyKB(t *testing.T, g *golden, in map[string]any) result {
+	r, _ := newDocRecorder(t, g, in)
+	kb := obj(in["kb"])
+	docConfig := obj(deepCopy(in["stored"]))
+	write, err := ApplyKB(obj(in["req"]), docConfig, func() (any, bool) {
+		r.calls = append(r.calls, map[string]any{"call": "KnowledgebaseService.get_by_id"})
+		return deepCopy(kb["parser_config"]), truthy(kb["found"])
+	})
+	if err != nil {
+		return result{err: err}
+	}
+	if write != nil {
+		if err := r.WriteParserConfig(*write); err != nil {
+			return result{err: err}
+		}
+	}
+	return result{out: map[string]any{"doc_parser_config": docConfig, "calls": r.calls, "stored_after": r.stored}}
+}
+
+func runGraphrag(t *testing.T, g *golden, in map[string]any) result {
+	calls := []any{}
+	tenant, model := obj(in["tenant"]), obj(in["model"])
+	out, err := GraphragEffectiveLimits(in["parser_config"], GraphragLookups{
+		TenantLLMID: func() (string, bool) {
+			calls = append(calls, map[string]any{"call": "TenantService.get_by_id"})
+			return str(tenant["llm_id"]), truthy(tenant["found"])
+		},
+		ModelConfig: func(llmID string) (map[string]any, error) {
+			calls = append(calls, map[string]any{"call": "get_model_config_from_provider_instance", "model_type": "chat", "llm_id": llmID})
+			if msg, ok := model["raise"]; ok {
+				return nil, errors.New(str(msg))
+			}
+			return obj(deepCopy(model)), nil
+		},
+	}, envOf(g, in))
+	return result{out: map[string]any{"result": out, "calls": calls}, err: err}
+}
+
+func runValidateFields(t *testing.T, g *golden, in map[string]any) result {
+	row, names := documentFixture(t, g, obj(in["doc"]))
+	calls := []any{}
+	refusal, err := ValidateDocumentUpdateFields(obj(in["req"]), row, func(name string) []string {
+		calls = append(calls, map[string]any{"call": "DocumentService.query", "name": name, "kb_id": "<kb>"})
+		return names
+	})
+	if err != nil {
+		return result{err: err}
+	}
+	out := map[string]any{"message": nil, "code": nil, "calls": calls}
+	if refusal != nil {
+		out["message"], out["code"] = refusal.Message, refusal.Code
+	}
+	return result{out: out}
+}
+
+func runTrigger(t *testing.T, g *golden, in map[string]any) result {
+	r := &docRecorder{calls: []any{}}
+	refetched := obj(in["refetched"])
+	q := EnrichmentBackfill(in["old_parser_config"], in["new_parser_config"], func() (DocumentState, bool) {
+		r.calls = append(r.calls, map[string]any{"call": "DocumentService.get_by_id"})
+		if !truthy(refetched["found"]) {
+			return DocumentState{}, false
+		}
+		return DocumentState{ID: "<doc>", Run: refetched["run"], Priority: get(refetched, "priority", int64(0)),
+			ParserConfig: deepCopy(refetched["parser_config"])}, true
+	})
+	r.recordQueue(q)
+	return result{out: map[string]any{"calls": r.calls}}
+}
+
+func runUpdateChunkMethod(t *testing.T, g *golden, in map[string]any) result {
+	r, _ := newDocRecorder(t, g, in)
+	stored := deepCopy(r.stored)
+	plan, err := PlanChunkMethodUpdate(obj(in["req"]), r.row, Env(g.Header.Env.Values))
+	if err != nil {
+		return result{out: map[string]any{"calls": r.calls, "stored_after": stored}, err: err}
+	}
+	refusal, err := plan.Execute(r)
+	if err != nil {
+		return result{err: err}
+	}
+	return result{out: map[string]any{"return": refusalOut(refusal), "calls": r.calls, "stored_after": r.stored}}
+}
+
+func runDocumentPatch(t *testing.T, g *golden, in map[string]any) result {
+	r, names := newDocRecorder(t, g, in)
+	stored := deepCopy(r.stored)
+	body := obj(in["req"])
+	lookup := func(name string) []string {
+		r.docsNamed(name)
+		return names
+	}
+	plan, err := PlanDocumentPatch(body, r.row, obj(deepCopy(in["stored"])), Env(g.Header.Env.Values), lookup)
+	if err != nil {
+		return result{out: map[string]any{"calls": r.calls, "stored_after": stored}, err: err}
+	}
+	refusal, err := plan.Execute(r)
+	if err != nil {
+		return result{err: err}
+	}
+	return result{out: map[string]any{
+		"return": refusalOut(refusal), "ocr_override_changed": plan.OCROverrideChanged,
+		"template_group_changed": plan.TemplateGroupChanged, "calls": r.calls, "stored_after": r.stored,
+	}}
+}

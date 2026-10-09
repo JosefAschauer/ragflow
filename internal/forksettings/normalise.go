@@ -1,0 +1,173 @@
+package forksettings
+
+import (
+	"strings"
+)
+
+// NormalizeLegacyRaptorConfig ports _normalize_legacy_raptor_config
+// (document_api.py) on a document PATCH body, in place: in
+// parser_config.raptor the aliases in raptor.ext move to raptor when raptor
+// lacks them and are removed from ext either way; `threshold` becomes
+// clustering_threshold unless that is set. It is idempotent.
+func NormalizeLegacyRaptorConfig(body map[string]any) {
+	parserConfig, ok := body["parser_config"].(map[string]any)
+	if !ok {
+		return
+	}
+	raptor, ok := parserConfig["raptor"].(map[string]any)
+	if !ok {
+		return
+	}
+	if legacyExt, ok := raptor["ext"].(map[string]any); ok {
+		for _, field := range raptorExtAliases {
+			v, inExt := legacyExt[field]
+			if _, inRaptor := raptor[field]; inExt && !inRaptor {
+				raptor[field] = v
+			}
+			delete(legacyExt, field)
+		}
+	}
+	if threshold, ok := raptor["threshold"]; ok {
+		if _, set := raptor["clustering_threshold"]; !set {
+			raptor["clustering_threshold"] = threshold
+		}
+		delete(raptor, "threshold")
+	}
+}
+
+const templateGroupKey = "compilation_template_group_id"
+
+// normalizeTemplateGroupIDs is the inner _normalize: a string is a one-item
+// list; strings are stripped, blanks and repeats dropped, order kept.
+func normalizeTemplateGroupIDs(raw any) []any {
+	if s, ok := raw.(string); ok {
+		raw = []any{s}
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return []any{}
+	}
+	ids := []any{}
+	seen := map[string]bool{}
+	for _, item := range list {
+		gid, ok := item.(string)
+		if !ok {
+			continue
+		}
+		gid = pyStrip(gid)
+		if gid != "" && !seen[gid] {
+			seen[gid] = true
+			ids = append(ids, gid)
+		}
+	}
+	return ids
+}
+
+// TemplateGroupIDs ports _parser_config_compilation_template_group_ids
+// (chunk_post_processor.py): the config's knowledge-compilation template
+// group ids, read from the top level, else from the legacy `ext` form.
+func TemplateGroupIDs(parserConfig map[string]any) []any {
+	if parserConfig == nil {
+		return []any{}
+	}
+	if raw, ok := parserConfig[templateGroupKey]; ok {
+		return normalizeTemplateGroupIDs(raw)
+	}
+	if ext, ok := parserConfig["ext"].(map[string]any); ok {
+		return normalizeTemplateGroupIDs(ext[templateGroupKey])
+	}
+	return []any{}
+}
+
+// NormalizeTemplateGroupIDs ports
+// _normalize_parser_config_compilation_template_group_ids (document_api.py)
+// in place: when the config (or its ext) carries the key, both are set to the
+// normalised list. It reports whether the key was present.
+func NormalizeTemplateGroupIDs(parserConfig map[string]any) bool {
+	if parserConfig == nil {
+		return false
+	}
+	ext, extIsObj := parserConfig["ext"].(map[string]any)
+	_, top := parserConfig[templateGroupKey]
+	_, inExt := ext[templateGroupKey]
+	if !top && !(extIsObj && inExt) {
+		return false
+	}
+	ids := TemplateGroupIDs(parserConfig)
+	parserConfig[templateGroupKey] = ids
+	if extIsObj && inExt {
+		ext[templateGroupKey] = deepCopy(ids)
+	}
+	return true
+}
+
+// TemplateGroupIDsChanged ports _compilation_template_group_id_changed
+// (document_api.py): the normalised id lists differ (order matters).
+func TemplateGroupIDsChanged(oldConfig, newConfig map[string]any) bool {
+	return !pyEqual(TemplateGroupIDs(oldConfig), TemplateGroupIDs(newConfig))
+}
+
+// NormalizeOCRConfig ports normalize_ocr_config (ocr_config.py): the
+// engine-neutral {mode, languages, scan_policy} shape; unknown values fall
+// back to auto.
+func NormalizeOCRConfig(config any) map[string]any {
+	raw, _ := config.(map[string]any)
+	mode := ocrWord(raw["mode"])
+	if mode != "auto" && mode != "explicit" && mode != "inherit" {
+		mode = "auto"
+	}
+	languages := []any{}
+	seen := map[string]bool{}
+	if list, ok := raw["languages"].([]any); ok {
+		for _, item := range list {
+			language, ok := item.(string)
+			if !ok {
+				continue
+			}
+			language = pyStrip(language)
+			if language != "" && !seen[language] {
+				seen[language] = true
+				languages = append(languages, language)
+			}
+		}
+	}
+	scanPolicy := ocrWord(raw["scan_policy"])
+	if scanPolicy != "auto" && scanPolicy != "force" && scanPolicy != "never" {
+		scanPolicy = "auto"
+	}
+	return map[string]any{"mode": mode, "languages": languages, "scan_policy": scanPolicy}
+}
+
+// ocrWord is str(value or "auto").strip().lower() for a value compared with
+// lower-case words: a non-string's str() never equals one, so it reads as
+// "auto".
+func ocrWord(v any) string {
+	if !truthy(v) {
+		return "auto"
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "auto"
+	}
+	return strings.ToLower(pyStrip(s))
+}
+
+// DocumentOCROverrideChanged ports document_ocr_override_changed
+// (ocr_config.py): whether a submitted (merged) document config changes the
+// normalised ocr_override; an absent or non-object override is `inherit`.
+// Only a submitted config that carries ocr_override can change it.
+func DocumentOCROverrideChanged(oldConfig, submitted any) bool {
+	newConfig, _ := submitted.(map[string]any)
+	if _, ok := newConfig["ocr_override"]; !ok {
+		return false
+	}
+	old, _ := oldConfig.(map[string]any)
+	return !pyEqual(NormalizeOCRConfig(ocrOverride(old)), NormalizeOCRConfig(ocrOverride(newConfig)))
+}
+
+func ocrOverride(config map[string]any) map[string]any {
+	if override, ok := config["ocr_override"].(map[string]any); ok {
+		return override
+	}
+	return map[string]any{"mode": "inherit", "languages": []any{}, "scan_policy": "auto"}
+}
