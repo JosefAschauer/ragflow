@@ -56,9 +56,13 @@ services:
   api:
     <<: *app
     command: ["--api", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
+    # model-egress: the fork's query workers are the API's children (Gate Q1,
+    # L14 amendment 2026-10-09) and encode queries on the shared Jina runtime
+    # through the forwarder; the admin service shares this namespace.
     networks:
       lab:
         aliases: [ragflow-api]
+      model-egress: {}
   ingestor:
     <<: *app
     command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]

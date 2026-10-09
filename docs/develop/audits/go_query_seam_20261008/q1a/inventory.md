@@ -186,6 +186,7 @@ collection of the last KB in the request loop (`all_tags_in_portion`, `tag.py:13
 | S12 | `PUT /collections/ragflow_doc_meta_<t>` create (enrichment when the collection is absent) | write: refuse; the fork then logs and answers without metadata (code 0) |
 | S3–S6, S8 | refused-branch shapes: TOC scroll; KG scrolls/dense queries; tag scrolls of tag KBs outside `dataset_ids` | out of Q1 (refuse the request parameters) |
 | unreached | `retrieve_vision_vectors` (grounding) | not reachable on stored data (see (e) 5); do not admit |
+| S24 / S25 | visual-graph neighbour expansion (`_expand_visual_neighbors`): relation scrolls on the first tenant's text collection, by-id fetch on the vision collections | section (f) (Q1-vg, 2026-10-09) |
 
 ## (c) Branches that need a chat model
 
@@ -290,6 +291,42 @@ AssertionError on non-JSON model output (`generator.py:1450`, ERROR "Loading jso
     row is dropped with a WARNING, `search.py:1302`); multimodal rerank reads one object per candidate with an
     `img_id` (V2: 4 reads, bucket = KB id); doc-meta points are read for `metadata_condition`, `meta_data_filter`
     and enrichment. An export without document rows, image objects and doc-meta points changes the answer.
+
+## (f) Visual-graph neighbour expansion (Q1-vg, recorded 2026-10-09)
+
+The branch matrix above ran with the TCM fixture's `visual_graph_enabled: false`. Production TCM has
+`visual_graph_enabled: true`, `visual_graph_neighbor_k: 2` (review of the import plan, F1), so
+`Dealer._expand_visual_neighbors` (`search.py:620-710`) runs after the vision searches whenever they produced
+candidates. Recorded with the Q1-b worker harness (`test_canonical_query.py` `WorkerProcess` + `harness/q1_fake_gateway.py`,
+image `ragflow-go-lab-app:local` `sha256:ebdc7a26ff2c`, `--network none`) on the golden world with the flag
+`visual_graph` (`harness/gen_retrieval_goldens.py`, cases VG0/VG1/VG2); bodies in
+`internal/forkquery/testdata/recorded_requests.json` (cases `VG`, `VGdoc`). Plan and scope rules: `../q1vg_plan.md`.
+
+| id | kind | collection | shape (filter keys, query, using, limits) | vectors / ids | scope | caller | runs |
+|---|---|---|---|---|---|---|---|
+| S24 | scroll | text (`ragflow_<tenant_ids[0]>`) | `{"filter": ["from_entity_kwd", "important_kwd", "kb_id", "knowledge_graph_kwd", "visual_graph_kwd"], "limit": 256, "query": "none"}`, then the same with `to_entity_kwd`; **no `must_not`** (the request carries no `available_int`; the rows are stored `available_int: 0`), no `is_empty` | | kb_id | rag/utils/qdrant_conn.py:780 ← rag/nlp/search.py:664 | VG, VGdoc |
+| S25 | retrieve | vision (per-dataset first, legacy last, while ids remain) | `` | ids (uuid5 of the neighbours' point ids), `with_vector: false` | NO FILTER | rag/utils/qdrant_conn.py:1310 ← rag/nlp/search.py:684 | VG, VGdoc |
+
+Each S24 scroll is preceded by `GET …/exists` on the text collection and follows the continuation rule of
+`continuation.md` (its own chain; measured with 300 relation rows: first request, then first request + `offset`).
+Each S25 fetch is preceded by `GET …/exists` on that vision collection; a collection is skipped once every id was
+found in an earlier one. No `PUT …/index` and no collection info read on this path.
+
+Recorded bodies (VG; ids as the golden world names them):
+
+```json
+{"filter": {"must": [{"key": "knowledge_graph_kwd", "match": {"any": ["relation"]}}, {"key": "from_entity_kwd", "match": {"any": ["fig:<DV>:1:vp1pk", "fig:<DV>:1:vr1pk", "fig:<DV>:1:vr1lg", "fig:<DV>:2:vp2pk"]}}, {"key": "important_kwd", "match": {"any": ["visually_similar"]}}, {"key": "visual_graph_kwd", "match": {"any": ["vg1"]}}, {"key": "kb_id", "match": {"any": ["<KBV>"]}}]}, "limit": 256, "with_payload": true, "with_vector": false}
+{"ids": ["a2f34fd9-35cf-5b4f-b001-d1dbf021d623", "bb50cad3-542c-5af3-a01e-45e458751a24", "5c30ea92-b8ea-5c49-a4d2-45b99dc5c512", "f0920462-7842-58bc-b10f-d70c02e9fc50"], "with_payload": true, "with_vector": false}
+```
+
+Gateway rules (implemented in `internal/forkquery/shapes.go`): S24 admitted for `Vision` delegations only, marker
+values pinned (`relation`, `vg1`, `visually_similar`), exactly one endpoint key, names `fig:<doc>:<page>:<point>` with
+`<doc>` among the delegation's documents when it names any, `kb_id` ⊆ delegated; pages checked by `kb_id` only (no
+`doc_id` on relation rows). S25: payload-only ids, no filter; every returned point checked for `kb_id` and, under a
+document restriction, `doc_id` — a point outside the delegated datasets refuses the request (`neighbour_scope`); under
+a document restriction a point of another document is dropped from the answer (F-Q-13 fixed in the lab: the fork appends
+cross-document neighbours under `document_ids`, `../q1vg_plan.md`). The refused GraphRAG scrolls S4/S6 keep their
+refusal (value pins).
 
 ## Appendix — generated (`python3 inventory_probe.py render <final run dir>`)
 

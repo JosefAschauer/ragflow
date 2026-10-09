@@ -1,6 +1,15 @@
 package config
 
-import "github.com/spf13/viper"
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/viper"
+)
 
 // ForkSidecarConfig locates the fork's Python sidecar, which the ingestor runs
 // as a local child process per call (rebase invariant L24). All paths are
@@ -16,7 +25,55 @@ type ForkSidecarConfig struct {
 	ChatModel string `mapstructure:"chat_model"`
 	// ChatStubURL is the stub chat server's http base URL (stub mode).
 	ChatStubURL string `mapstructure:"chat_stub_url"`
+	// Query serves the fork's POST /api/v1/retrieval (Gate Q1) when Workers > 0.
+	Query ForkQueryConfig
 }
+
+// ForkQueryConfig is fork_sidecar.query: the fork's retrieval route and its
+// query workers (vision_sidecar/QUERY.md). Absent keys take the defaults below;
+// a present key with an invalid value fails start-up.
+type ForkQueryConfig struct {
+	// Workers is the number of query workers; 0 serves upstream's route.
+	Workers int
+	// Queue is how many requests may wait beyond the busy workers.
+	Queue         int
+	StartupBudget time.Duration
+	// Timeout is one request's budget: queue wait plus computation.
+	Timeout     time.Duration
+	MaxRSSBytes int64
+	// Endpoints are the model endpoints the workers may reach (their start
+	// frame's allow list besides the gateway): lowercase host, port.
+	Endpoints []ForkEndpoint
+	// MaxContentLength is the route's request body limit (the fork's
+	// MAX_CONTENT_LENGTH).
+	MaxContentLength int64
+}
+
+// ForkEndpoint is one model endpoint of the query workers' allow list.
+type ForkEndpoint struct {
+	Host string
+	Port int
+}
+
+// Enabled reports whether the fork's retrieval route is served.
+func (q ForkQueryConfig) Enabled() bool { return q.Workers > 0 }
+
+// Defaults of fork_sidecar.query: the fork's 600 s budget (plan v2.1 R14),
+// production's MAX_CONTENT_LENGTH, the measured worker start-up (~22 s) and
+// resident size (1.5-1.8 GiB).
+const (
+	defaultForkQueryQueue            = 4
+	defaultForkQueryStartupBudget    = 120 * time.Second
+	defaultForkQueryTimeout          = 600 * time.Second
+	defaultForkQueryMaxRSSMiB        = 3072
+	defaultForkQueryMaxContentLength = 1_000_000_000
+	// maxForkQueryEndpoints leaves the gateway its place among the worker's 16.
+	maxForkQueryEndpoints = 15
+)
+
+// forkEndpointHost is the worker's host pattern, lowercase: the worker
+// compares its allow list with the lowercased hostname of a model's api_base.
+var forkEndpointHost = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
 
 // Chat endpoint modes of ForkSidecarConfig.ChatModel.
 const (
@@ -27,14 +84,14 @@ const (
 // Enabled reports whether the sidecar is configured.
 func (f ForkSidecarConfig) Enabled() bool { return f.Python != "" && f.Dir != "" }
 
-func (c *Config) parseForkSidecarConfig(v *viper.Viper) {
+func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub}
 	if !v.IsSet("fork_sidecar") {
-		return
+		return nil
 	}
 	sub := v.Sub("fork_sidecar")
 	if sub == nil {
-		return
+		return nil
 	}
 	c.forkSidecar.Python = sub.GetString("python")
 	c.forkSidecar.Dir = sub.GetString("dir")
@@ -44,6 +101,123 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) {
 		c.forkSidecar.ChatModel = sub.GetString("chat_model")
 	}
 	c.forkSidecar.ChatStubURL = sub.GetString("chat_stub_url")
+	query, err := parseForkQuery(sub.Get("query"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.query: %w", err)
+	}
+	if query.Enabled() && !c.forkSidecar.Enabled() {
+		return fmt.Errorf("fork_sidecar.query: workers %d needs fork_sidecar.python and fork_sidecar.dir", query.Workers)
+	}
+	c.forkSidecar.Query = query
+	return nil
+}
+
+// parseForkQuery reads fork_sidecar.query strictly: unknown keys, wrong types
+// and out-of-range values are errors, never zero.
+func parseForkQuery(raw any) (ForkQueryConfig, error) {
+	q := ForkQueryConfig{Queue: defaultForkQueryQueue, StartupBudget: defaultForkQueryStartupBudget,
+		Timeout: defaultForkQueryTimeout, MaxRSSBytes: defaultForkQueryMaxRSSMiB << 20,
+		MaxContentLength: defaultForkQueryMaxContentLength}
+	if raw == nil {
+		return q, nil
+	}
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return q, fmt.Errorf("must be a mapping")
+	}
+	keys := make([]string, 0, len(block))
+	for key := range block {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := block[key]
+		var err error
+		switch key {
+		case "workers":
+			q.Workers, err = configInt(value, 0)
+		case "queue":
+			q.Queue, err = configInt(value, 0)
+		case "startup_budget":
+			q.StartupBudget, err = configDuration(value)
+		case "timeout":
+			q.Timeout, err = configDuration(value)
+		case "max_rss_mib":
+			var mib int
+			if mib, err = configInt(value, 1); err == nil {
+				q.MaxRSSBytes = int64(mib) << 20
+			}
+		case "max_content_length":
+			var n int
+			if n, err = configInt(value, 1); err == nil {
+				q.MaxContentLength = int64(n)
+			}
+		case "endpoints":
+			q.Endpoints, err = configEndpoints(value)
+		default:
+			err = fmt.Errorf("unknown key")
+		}
+		if err != nil {
+			return q, fmt.Errorf("%s: %w", key, err)
+		}
+	}
+	if q.Enabled() && len(q.Endpoints) == 0 {
+		return q, fmt.Errorf("endpoints: at least one model endpoint is needed when workers > 0")
+	}
+	return q, nil
+}
+
+func configInt(value any, low int) (int, error) {
+	var n int64
+	switch v := value.(type) {
+	case int:
+		n = int64(v)
+	case int64:
+		n = v
+	default:
+		return 0, fmt.Errorf("%v is not an integer", value)
+	}
+	if n < int64(low) || n > 1<<40 {
+		return 0, fmt.Errorf("%d out of range", n)
+	}
+	return int(n), nil
+}
+
+func configDuration(value any) (time.Duration, error) {
+	text, ok := value.(string)
+	if !ok {
+		return 0, fmt.Errorf("%v is not a duration string such as \"600s\"", value)
+	}
+	d, err := time.ParseDuration(text)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("%q is not a positive duration", text)
+	}
+	return d, nil
+}
+
+func configEndpoints(value any) ([]ForkEndpoint, error) {
+	list, ok := value.([]any)
+	if !ok || len(list) > maxForkQueryEndpoints {
+		return nil, fmt.Errorf("must be a list of at most %d \"host:port\" strings", maxForkQueryEndpoints)
+	}
+	var out []ForkEndpoint
+	seen := map[ForkEndpoint]bool{}
+	for _, item := range list {
+		text, ok := item.(string)
+		host, portText, cut := strings.Cut(text, ":")
+		port, err := strconv.Atoi(portText)
+		if !ok || !cut || !forkEndpointHost.MatchString(host) || err != nil || port < 1 || port > 65535 ||
+			strconv.Itoa(port) != portText {
+			return nil, fmt.Errorf("%v is not \"host:port\" with a lowercase host", item)
+		}
+		e := ForkEndpoint{Host: host, Port: port}
+		if seen[e] {
+			return nil, fmt.Errorf("%s is listed twice", text)
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 // GetForkSidecarConfig returns the fork sidecar configuration.

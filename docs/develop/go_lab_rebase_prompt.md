@@ -324,6 +324,19 @@ under a compose profile and not started. The sidecar's endpoint allowlist gains 
 only for a request that carries a `chat_model_config`; repeat the probes with the stub destination
 in place and with the forwarder stopped before an acceptance run.
 
+L30 amendment (Gate Q1, operator 2026-10-09): query-time encodes (one query vector per request, one
+visual query encode for a vision request) reach production's shared `jina-hf-runtime` through the
+same forwarder, outside the vision lease. The forwarder therefore runs while the fork's
+`POST /api/v1/retrieval` is served (`fork_sidecar.query.workers > 0`), not only during ingestion
+runs. The query workers are children of the API process, so the `api` service joins
+`ragflow-go-lab_model-egress` (`docker/compose.go-app.yml`); the `admin` service shares the API's
+network namespace (`network_mode: service:api`) and gains the same reach (separating them needs a
+change to admin's networking, not made). The workers' own allow list is the start frame's: the
+gateway's loopback port plus `fork_sidecar.query.endpoints`. Repeat the probes from the API
+container: `model-egress:18080` reachable, production hosts and the internet blocked. With the
+forwarder stopped, a retrieval answers a named failure (the worker's model error as the fork's code
+100 answer), never a silent empty result.
+
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 
 `internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go
@@ -1117,3 +1130,82 @@ tenant's private (`me`) datasets to its members.
   `TestUserTenantDAO_IsJoinedTenant`, `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`,
   `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`, `TestConnectorServiceCanAccessConnectorFollowsJoinRule`;
   mutations removing the role check, the tenant-status check or the lookups' `Accessible` call each fail.
+
+## L30 — The fork's `POST /api/v1/retrieval` runs in the lab; every upstream retrieval path refuses fork datasets by name (Gate Q1, 2026-10-09)
+
+When `fork_sidecar.query.workers > 0`, the API mode serves the fork's retrieval route: the Go route
+shell (`internal/forkquery/route`) decodes and validates the request as the fork's route does,
+reads the datasets, documents and models from MySQL, registers a scoped delegation
+(`internal/forkquery` registry), and sends one frame to a query worker
+(`internal/forkquery/worker`, `vision_sidecar/canonical_query.py`, contract `vision_sidecar/QUERY.md`).
+The worker runs the fork's own retrieval code; every read it makes goes through the loopback read
+gateway (`internal/forkquery/gateway.go`), which admits only the recorded request shapes inside the
+delegation. Composition: `cmd/fork_retrieval.go` (`startForkRetrieval`), registered by
+`Router.SetForkRetrieval` for POST, GET, PUT, PATCH, DELETE and HEAD outside `AuthMiddleware`;
+without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`.
+
+- Authentication is the fork's `login_required` with its default auth types (JWT, API token):
+  `route.Authenticate`. The JWT is decoded as itsdangerous 2.2.0 `URLSafeTimedSerializer.loads`
+  without `max_age` (`loadsAccessToken`: no age check, the header latin-1 decoded, CPython 3.13's
+  non-strict `a2b_base64`, timestamps of at most 8 bytes inside `datetime`'s range, the payload
+  through Python `json.loads` rendered with `str()`), then the fork's ≥ 32-character and `status`
+  rules; any exception falls through to the API-token lookup. The session-cookie fallback is not
+  served (the lab issues no Quart session; a request carrying one is logged and answered 401).
+  Upstream's 24 h JWT expiry, superuser 403 and license 503 do not apply on this route.
+- Order (`route.Handler`): method, authentication, bounded body (`max_content_length`, the fork's
+  200/code 100 `RequestEntityTooLarge` answer), shell. One deadline: computed after the body read,
+  carried in `route.Request.Deadline`, used for the delegation, the worker call and the request
+  context; the handler extends its connection's read deadline (600 s, the fork's `BODY_TIMEOUT`)
+  and write deadline (provisional at entry, then deadline + 30 s).
+- Shutdown: API server, then the workers, then the gateway (its 5 s context created when it runs).
+- Visual graph: the delegation's `VisualGraph` flag (set by the route when a delegated dataset has
+  `visual_graph_enabled` truthy) gates the relation scroll (S24) and the neighbour fetch (S25).
+  Under a `document_ids` restriction the gateway drops neighbours of other documents from the S25
+  answer (fork defect F-Q-13, fixed in the lab); the route goldens record VG2 as a `lab_fix`
+  deviation against `vision_sidecar/testdata/q1_lab_answers.json`.
+- Every upstream retrieval entry refuses fork-profile datasets by name before any model call, after
+  its own access check: `dao.ErrForkRetrieval` ("fork datasets are retrieved through POST
+  /api/v1/retrieval (Gate Q1)") from one predicate `ForkProfileDAO.AnyForkProfile` held as a
+  `dao.ForkGuard` field by `DatasetService` (search entries), `ChunkService.RetrievalTest`
+  (`/searchbots/retrieval_test`, both mindmaps, Ask), the dify handler, `NLPRetrievalAdapter.Search`
+  (every agent tool and the runtime adapter) and `nlp.RetrievalService.Search` (backstop). A nil
+  guard is a configuration error, never a skip. Chats over fork-profile datasets are refused by
+  `ChatPipelineService.AsyncChat` (`dao.ErrForkChat`, code 102 "fork-profile chats are served from
+  Gate Q2 (lab refusal fork_profile_chat)") with a per-route envelope: `/chat/completions` JSON
+  code 102 or one SSE frame with code 102 and the text as the answer (no `**ERROR**`); the OpenAI
+  route JSON code 102 in both modes; `/chatbots/:dialog_id/completions` JSON code 102 before any
+  frame. Ask carries the refusal's text and `/searchbots/ask` sends no code-0 frame after an error.
+  The canvas Retrieval component and an Agent's retrieval tools end the run with a terminal error
+  event that carries the text; `dataset_navigation_by_tree` answers the refusal as its error. The
+  Qdrant engine's `Search` refusals also name the route (backstop, L17).
+- Recorded deviations (`internal/forkquery/route/testdata/q1_deviations.json`): golden rows, and
+  route rows for OPTIONS (no automatic OPTIONS/CORS in Go), CORS headers on the fork route, and
+  `DELETE /api/v1/datasets/<id>/retrieval`; POST/GET/PUT/PATCH/HEAD on that path answer the fork's
+  MethodNotAllowed through `HandleNoRoute`'s parity list. Methods without a route on
+  `/api/v1/retrieval` other than OPTIONS (TRACE, CONNECT, extension methods) reach the fork handler
+  through the router's NoRoute (`Router.noRoute`), as Werkzeug answers them.
+- On a rebase: keep the route registration outside `AuthMiddleware`, the guards at their positions
+  (after access checks, before model resolution), the guard fields set by the constructors, the
+  chat refusal mapping in `ChatSessionService.ChatCompletions` (`sendSSECodedError`) and
+  `BotService.ChatbotCompletion` (coded errors keep their code), Ask's named text and the
+  `/searchbots/ask` no-success-after-error rule. An upstream change that adds a retrieval entry
+  must add the guard.
+- Pins: `internal/forkquery/route` (`TestGoldens`, `TestGoldenClassification`, `TestAuthGoldens`,
+  `TestAuthGoldensNeedTheSecret`, `TestA2bBase64`, `TestAuthenticate*`, `TestHandler*`,
+  `TestServeDeadline`, `TestDelegationVisualGraphFollowsTheMasterGate`; MySQL tier
+  `store_mysql_integration_test.go`), `internal/forkquery` (`TestVisualGraphNeedsTheDelegationFlag`,
+  `TestNeighbourFetchIsCheckedAfterTheRead`), `internal/forkquery/worker`
+  (`TestStartupWithinTheRequestDeadline`), `internal/router` (`TestRouter*`), `internal/handler`
+  (`TestDifyRetrievalRefusesForkProfileDatasets`, `TestSearchBotAskNamesTheForkRefusal`,
+  `TestSearchCompletionNamesTheForkRefusal`, `TestRetrievalRoutesAnswerTheForkRefusal`),
+  `internal/service` (`TestAsyncChatRefusesForkProfileChats`, `TestReasoningChatIsRefusedBeforeTheHarness`,
+  `TestChatCompletions*RefusesForkChatByName`, `TestChatbotCompletionRefusesForkChatByName`,
+  `TestOpenAIChatCompletionsRefusesForkChatByName`, `TestAskServiceNamesTheForkRefusal`), the
+  service subpackages' `*RefusesForkProfileDatasets`, `internal/agent/tool`
+  (`TestNLPRetrievalAdapterRefusesForkProfileDatasets`, `TestAgentToolsCarryTheForkRefusal`,
+  `TestDatasetNavigationIsRefusedBeforeTheNavSearch`), `internal/agent/retrievalbridge`
+  (`TestRuntimeAdapterCarriesTheForkRefusal`), `internal/agent/canvas`
+  (`TestCanvasRunCarriesTheForkRefusal`), `internal/agent/component`
+  (`TestAgentHybridSearchCarriesTheForkRefusal`), `internal/engine/qdrant`
+  (`TestSearchRefusalsNameTheForkRoute`), sidecar `test_auth_goldens` (lab runtime). Mutation table:
+  `audits/go_query_seam_20261008/q1d3_implementation_report.md`.

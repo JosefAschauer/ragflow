@@ -46,13 +46,16 @@ const (
 	RefusalRetrieve     = "retrieve_scope"
 	RefusalScroll       = "scroll_scope"
 	RefusalObject       = "object_scope"
+	// RefusalNeighbour: a visual-graph neighbour fetched by id (S25) lies
+	// outside the delegation's datasets or documents (q1vg_plan.md).
+	RefusalNeighbour = "neighbour_scope"
 )
 
 // RefusalCodes lists every refusal code the gateway answers.
 var RefusalCodes = []string{RefusalTokenMissing, RefusalTokenUnknown, RefusalTokenExpired, RefusalRoute,
 	RefusalCollection, RefusalQueryString, RefusalBodySize, RefusalBody, RefusalFilter, RefusalKBScope,
 	RefusalDocScope, RefusalWithVector, RefusalLimit, RefusalContinuation, RefusalIndexSchema, RefusalRetrieve,
-	RefusalScroll, RefusalObject}
+	RefusalScroll, RefusalObject, RefusalNeighbour}
 
 const (
 	maxRequestBytes  = 64 << 20
@@ -190,15 +193,26 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 	case "POST /points/scroll":
 		g.serveScroll(w, r, e, kind, collection, path, body, parsed)
 	case "POST /points":
-		if kind != textCollection {
-			refuseHTTP(w, e, RefusalRoute)
+		// S17 (parents of child chunks, text) and S25 (visual-graph neighbours,
+		// vision): by-id reads, scoped on their answers.
+		if kind == visionCollection {
+			// Only the visual-graph expansion fetches vision points by id.
+			if !e.VisualGraph {
+				refuseHTTP(w, e, RefusalRoute)
+				return
+			}
+			if err := checkNeighbourFetch(parsed); err != nil {
+				refuseHTTP(w, e, refusalCode(err))
+				return
+			}
+			g.serveNeighbours(w, r, e, path, body)
 			return
 		}
 		if err := checkRetrieve(parsed); err != nil {
 			refuseHTTP(w, e, refusalCode(err))
 			return
 		}
-		g.serveChecked(w, r, e, path, body, RefusalRetrieve, func(result any) ([]any, bool) {
+		g.serveChecked(w, r, e, path, body, RefusalRetrieve, true, func(result any) ([]any, bool) {
 			points, ok := result.([]any)
 			return points, ok
 		}, nil)
@@ -270,11 +284,13 @@ func qdrantResult(response []byte) (any, bool) {
 
 // serveChecked forwards an admitted read whose answer the filter does not
 // scope by itself and checks every returned point before the worker sees it:
-// a foreign point refuses the whole request (never filtered). after runs on
-// an admitted 200 answer's result; a non-empty code it returns refuses the
+// a foreign point refuses the whole request (never filtered). documents
+// applies the delegation's document restriction to the points (false for the
+// visual-graph relation rows, which carry no doc_id). after runs on an
+// admitted 200 answer's result; a non-empty code it returns refuses the
 // request instead.
 func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte, code string,
-	points func(result any) ([]any, bool), after func(result any) string) {
+	documents bool, points func(result any) ([]any, bool), after func(result any) string) {
 	status, header, response, err := g.forward(r.Context(), e, r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
 	if err != nil {
 		backendFailure(w)
@@ -290,7 +306,7 @@ func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delega
 			backendFailure(w)
 			return
 		}
-		if err := e.checkPoints(list, code); err != nil {
+		if err := e.checkPoints(list, code, documents); err != nil {
 			refuseHTTP(w, e, code)
 			return
 		}
@@ -302,6 +318,63 @@ func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delega
 		}
 	}
 	writeResponse(w, status, header, response)
+}
+
+// serveNeighbours serves S25: a point outside the delegation's datasets
+// refuses the request; under a document restriction, a point of another
+// document of a delegated dataset is removed from the answer, so the fork's
+// expansion skips it as a neighbour it could not fetch. The fork itself fetches
+// by id without a filter and appends such neighbours across the request's
+// document_ids (fork defect F-Q-13, fixed in the lab: q1vg_plan.md).
+func (g *Gateway) serveNeighbours(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte) {
+	status, header, response, err := g.forward(r.Context(), e, r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
+	if err != nil {
+		backendFailure(w)
+		return
+	}
+	if status != http.StatusOK {
+		writeResponse(w, status, header, response)
+		return
+	}
+	d := json.NewDecoder(bytes.NewReader(response))
+	d.UseNumber()
+	var envelope map[string]any
+	if d.Decode(&envelope) != nil {
+		backendFailure(w)
+		return
+	}
+	points, ok := envelope["result"].([]any)
+	if !ok {
+		backendFailure(w)
+		return
+	}
+	if err := e.checkPoints(points, RefusalNeighbour, false); err != nil {
+		refuseHTTP(w, e, RefusalNeighbour)
+		return
+	}
+	if e.docs == nil {
+		writeResponse(w, status, header, response)
+		return
+	}
+	kept := make([]any, 0, len(points))
+	for _, item := range points {
+		payload, _ := item.(map[string]any)["payload"].(map[string]any)
+		doc, ok := payload["doc_id"].(string)
+		if !ok {
+			refuseHTTP(w, e, RefusalNeighbour)
+			return
+		}
+		if _, ok := e.docs[doc]; ok {
+			kept = append(kept, item)
+		}
+	}
+	envelope["result"] = kept
+	out, err := json.Marshal(envelope)
+	if err != nil {
+		backendFailure(w)
+		return
+	}
+	writeResponse(w, status, header, out)
 }
 
 // serveScroll admits a first page in a recorded shape, or a continuation that
@@ -326,7 +399,7 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 			}
 		}
 	}
-	_, err := e.checkScroll(kind, first)
+	shape, err := e.checkScroll(kind, first)
 	if err != nil {
 		refuseHTTP(w, e, refusalCode(err))
 		return
@@ -372,8 +445,9 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 		return ""
 	}
 	// Every page is checked: S21 carries no doc_id, so its answer is the only
-	// place the delegation's documents can be enforced.
-	g.serveChecked(w, r, e, path, body, RefusalScroll, scrollPoints, remember)
+	// place the delegation's documents can be enforced. S24's relation rows
+	// have none (their documents are enforced on the names and on S25).
+	g.serveChecked(w, r, e, path, body, RefusalScroll, shape != shapeVisualGraph, scrollPoints, remember)
 	if !settled {
 		// A failed or refused page ends its run without a continuation.
 		e.settleChain(chain, gen, "")

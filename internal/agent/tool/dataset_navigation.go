@@ -19,6 +19,7 @@ package tool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	einotool "github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -78,6 +80,9 @@ const datasetNavigationDefaultMaxDocs = 8
 // (max MaxDocs). LLM-guided multi-level selection is deferred.
 type DatasetNavigationByTree struct {
 	defaults datasetNavigationArgs
+	// forkGuard refuses fork-profile datasets by name before the nav search,
+	// which embeds the topic with the tenant's model (Gate Q1).
+	forkGuard dao.ForkGuard
 }
 
 // NewDatasetNavigationByTree returns a DatasetNavigationByTree implementing
@@ -92,7 +97,7 @@ func NewDatasetNavigationByTreeWithDefaults(defaults datasetNavigationArgs) *Dat
 	if defaults.MaxDocs <= 0 {
 		defaults.MaxDocs = datasetNavigationDefaultMaxDocs
 	}
-	return &DatasetNavigationByTree{defaults: defaults}
+	return &DatasetNavigationByTree{defaults: defaults, forkGuard: dao.NewForkGuard(dao.ErrForkRetrieval)}
 }
 
 // Info returns the tool's metadata for the chat model.
@@ -152,6 +157,19 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 			NotFound: true,
 			Error:    "dataset navigation requires a tenant and dataset context",
 		}), nil
+	}
+	// The named refusal comes before the nav search: NavService.Search embeds
+	// the topic with the tenant's model. The guard sees each dataset as the
+	// content recall's retrieval resolves it: by id, or by name in the tenant.
+	if d.forkGuard == nil {
+		return "", fmt.Errorf("dataset_navigation_by_tree: fork guard is not configured")
+	}
+	guarded, err := datasetIDsAndNamedIDs(ctx, tenantID, datasetIDs)
+	if err != nil {
+		return "", fmt.Errorf("dataset_navigation_by_tree: %w", err)
+	}
+	if err := d.forkGuard(ctx, nil, guarded); err != nil {
+		return "", fmt.Errorf("dataset_navigation_by_tree: %w", err)
 	}
 
 	// Route RELEVANT docs by querying the nav tree with the topic (semantic KNN).
@@ -234,6 +252,11 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 			DocScope:                 docScope,
 			RetrievalFrom:            "dataset",
 		})
+		if errors.Is(err, dao.ErrForkRetrieval) {
+			// The lab's named refusal (Gate Q1) is the tool's answer, never a
+			// silent "not found" or the coarse cluster walk below.
+			return "", fmt.Errorf("dataset_navigation_by_tree: %w", err)
+		}
 		if err != nil {
 			common.Warn("dataset navigation: content-recall retrieval failed", zap.Error(err))
 		} else {
@@ -297,6 +320,26 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 		return datasetNavigationJSON(datasetNavigationResult{NotFound: true}), nil
 	}
 	return datasetNavigationJSON(datasetNavigationResult{Docs: docs}), nil
+}
+
+// datasetIDsAndNamedIDs is datasetIDs plus the id of each entry that names a
+// valid dataset of tenantID, as NLPRetrievalAdapter.resolveDatasets accepts.
+func datasetIDsAndNamedIDs(ctx context.Context, tenantID string, datasetIDs []string) ([]string, error) {
+	ids := append([]string(nil), datasetIDs...)
+	if dao.DB == nil {
+		return ids, nil
+	}
+	kbDAO := dao.NewKnowledgebaseDAO()
+	for _, name := range datasetIDs {
+		kb, err := kbDAO.GetByName(ctx, dao.DB, name, tenantID)
+		switch {
+		case err == nil:
+			ids = append(ids, kb.ID)
+		case !errors.Is(err, gorm.ErrRecordNotFound):
+			return nil, fmt.Errorf("resolve dataset %q by name: %w", name, err)
+		}
+	}
+	return ids, nil
 }
 
 func (d *DatasetNavigationByTree) mergeDefaults(args datasetNavigationArgs) datasetNavigationArgs {

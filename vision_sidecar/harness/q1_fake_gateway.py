@@ -38,7 +38,8 @@ KBV3 = "c0ffee0e" * 4  # vision, tenant A, KBV's vision model and sparse setting
 D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
 D3 = "d0c00003" * 4  # KB2
 DV, DV2, DT = "d0c0000a" * 4, "d0c0000b" * 4, "d0c0000c" * 4
-DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT}
+DVB = "d0c0000d" * 4  # KBV's second document: holds a visual-graph neighbour of DV's figures (Q1-vg)
+DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT, DVB: KBV}
 EMBD_REF = "jina-embeddings-v4@default@HuggingFace"
 EMBD_TM_ID = "e0" * 16
 RERANK_REF = "jina-reranker-m0@default@Jina"
@@ -82,6 +83,8 @@ def parser_config(kb_id, cfg):
             pc.update(vision_topk=1, vision_sparse_topk=3)
         if kb_id == KBV and cfg.get("vision_id_list"):
             pc["vision_retrieval_id"] = [pc["vision_retrieval_id"]]
+        if kb_id == KBV and cfg.get("visual_graph"):
+            pc.update(visual_graph_enabled=cfg.get("visual_graph_enabled", True), visual_graph_neighbor_k=2)
     if cfg.get("groups") and kb_id == KB1:
         pc["artifact_enrichment_enabled"] = True
     if cfg.get("tags") and kb_id == KB1:
@@ -125,6 +128,23 @@ class World:
         return {"id": qid(pid), "payload": payload, "searchable": searchable,
                 "vector": {"vision_late": [vec(pid + str(i), 128) for i in range(16)],
                            "vision_dense": [vec(pid + "d" + str(i), 128) for i in range(4)]}}
+
+    @staticmethod
+    def figure_name(doc, page, pid):
+        return "fig:%s:%d:%s" % (doc, page, pid)  # rag/visual_graph.py figure_node_name
+
+    @staticmethod
+    def graph_point(rid, kb, kind, sources, **fields):
+        """A visual-graph row as production stores it: marker vg1, no doc_id, source_id list, available_int 0."""
+        payload = {"id": rid, "kb_id": kb, "knowledge_graph_kwd": kind, "visual_graph_kwd": "vg1", "source_id": sources,
+                   "available_int": 0, "content_with_weight": json.dumps({"description": fields.get("important_kwd")}),
+                   "content_ltks": "visual graph row"}
+        payload.update(fields)
+        return {"id": qid(rid), "payload": payload, "searchable": False, "vector": {"dense": vec(rid, 2048)}}
+
+    def relation_point(self, rid, frm, to, weight, sources, rel="visually_similar"):
+        return self.graph_point(rid, KBV, "relation", sources, from_entity_kwd=frm, to_entity_kwd=to, weight_int=weight,
+                                important_kwd=[rel])
 
     def build(self):
         cfg, tp, vp = self.cfg, self.text_point, self.vision_point
@@ -177,6 +197,28 @@ class World:
                    artifact_group_kind="figure_group", display_img_id="%s-group-vg1.png" % KBV,
                    display_members_json=json.dumps({"width": 800, "height": 600, "members": [
                        {"id": "vc2", "top": 0, "width": 800, "height": 300}]})))
+        if cfg.get("vision") and cfg.get("visual_graph"):
+            # Q1-vg: KBV's visual graph, as the golden generator builds it (unretrieved neighbours vn1/vn2 on DV's
+            # pages 4/5, vnb in DVB, vctxpk context-only; one `adjacent` row and one entity row do not match).
+            fn, rel = self.figure_name, self.relation_point
+            a += [tp("vc4", KBV, DV, "Page four text on cold herb preparation.", page_num_int=[4]),
+                  tp("vc5", KBV, DV, "Page five text on herb storage.", page_num_int=[5]),
+                  tp("vcb1", KBV, DVB, "Companion volume text on cold herb decoction.", page_num_int=[7])]
+            store["ragflow_%s_%s_vision" % (TA, KBV)] += [
+                vp("vn1", KBV, DV, "page", 4, "%s-page-4-pk.png" % KBV, ["vc4"], searchable=False),
+                vp("vn2", KBV, DV, "page", 5, "%s-page-5-pk.png" % KBV, ["vc5"], searchable=False),
+                vp("vnb", KBV, DVB, "page", 7, "%s-page-7-pk.png" % KBV, ["vcb1"], searchable=False)]
+            vp1, vr1, vp2 = fn(DV, 1, "vp1pk"), fn(DV, 1, "vr1pk"), fn(DV, 2, "vp2pk")
+            a += [rel("rel1", vp1, fn(DV, 3, "vctxpk"), 6, [DV]),
+                  rel("rel2", vp1, fn(DVB, 7, "vnb"), 5, [DV, DVB]),
+                  rel("rel3", vr1, fn(DV, 4, "vn1"), 4, [DV]),
+                  rel("rel4", fn(DV, 5, "vn2"), vp2, 3, [DV]),
+                  rel("rel5", vp1, vp2, 9, [DV]),
+                  rel("rel6", vp1, fn(DV, 8, "vadj"), 9, [DV], rel="adjacent"),
+                  self.graph_point("ent1", KBV, "entity", [DV], entity_kwd=vp1, entity_type_kwd="figure", important_kwd=[vp1])]
+            # continuation.md: a relation scroll of more than one page (ghost neighbours, never fetched: weight 1
+            # loses the neighbor_k slots).
+            a += [rel("relmany%03d" % i, vp1, fn(DV, 9, "ghost%03d" % i), 1, [DV]) for i in range(cfg.get("vg_many", 0))]
         store["ragflow_doc_meta_" + TA] = [
             {"id": qid(D1), "searchable": True, "vector": {"dense": [0.0] * 8},
              "payload": {"id": D1, "kb_id": KB1, "meta_fields": {"author": "alice", "year": "2020"}}},
@@ -479,6 +521,12 @@ class FakeGateway:
                     if vectors is not None:
                         row["vector"] = vectors
                     result.append(row)
+            # Go's S25 answer rule (q1vg_plan.md, F-Q-13 fixed in the lab): under a document restriction, a by-id
+            # vision fetch drops the points of other documents from the answer (the fork's expansion then skips
+            # them as neighbours it could not fetch). `scope_documents` is the request's document restriction.
+            documents = cfg.get("scope_documents")
+            if documents and collection_kind(coll).endswith("vision"):
+                result = [row for row in result if row["payload"].get("doc_id") in documents]
         else:
             return 404, {"status": {"error": "fake: unmapped request %s %s" % (method, path)}}, {}
         return 200, {"result": result, "status": "ok", "time": 0}, {}

@@ -57,8 +57,13 @@ func fakeWorker() int {
 		_ = writeFrame(out, []byte(`{"type":"ready","protocol":"fork-query.v0"}`), MaxResultFrame)
 		time.Sleep(time.Hour)
 	}
-	_ = writeFrame(out, []byte(`{"type":"ready","protocol":"fork-query.v1","import_seconds":0.1,"rss_bytes":1}`), MaxResultFrame)
-	fmt.Fprintln(os.Stderr, "canonical-query: ready import_seconds=0.10 rss_mib=1 max_rss_mib=1")
+	// FAKE_PROTOCOL and FAKE_NAME make it another worker kind on the same frames.
+	protocol, name := os.Getenv("FAKE_PROTOCOL"), os.Getenv("FAKE_NAME")
+	if protocol == "" {
+		protocol, name = QueryProtocol, "canonical-query"
+	}
+	_ = writeFrame(out, []byte(`{"type":"ready","protocol":"`+protocol+`","import_seconds":0.1,"rss_bytes":1}`), MaxResultFrame)
+	fmt.Fprintln(os.Stderr, name+": ready import_seconds=0.10 rss_mib=1 max_rss_mib=1")
 	var hold [][]byte
 	for {
 		body, err := readFrame(in, MaxRequestFrame)
@@ -78,7 +83,8 @@ func fakeWorker() int {
 		case "sleep":
 			time.Sleep(time.Hour)
 		case "crash":
-			fmt.Fprintln(os.Stderr, "canonical-query: worker_crash")
+			fmt.Fprintln(os.Stderr, name+": worker_crash")
+			time.Sleep(200 * time.Millisecond) // the stderr line is read before stdout ends
 			return 1
 		case "bad frame":
 			_, _ = out.Write([]byte{0, 0, 0, 0})
@@ -289,12 +295,23 @@ func TestStartupWithinTheRequestDeadline(t *testing.T) {
 		cfg := testConfig(t, "FAKE_READY="+mode)
 		cfg.StartupBudget = 200 * time.Millisecond
 		pool := startPool(t, cfg)
-		if _, err := call(t, pool, "echo", 700*time.Millisecond); !errors.Is(err, ErrDeadline) {
-			t.Errorf("%s: error %v, want ErrDeadline", mode, err)
+		// While no worker has ever been ready, a request fails by name after the
+		// start-up budget, within its own (longer) deadline (plan q1d3 v2 A10).
+		began := time.Now()
+		if _, err := call(t, pool, "echo", 5*time.Second); !errors.Is(err, ErrNotStarted) {
+			t.Errorf("%s: error %v, want ErrNotStarted", mode, err)
+		}
+		if waited := time.Since(began); waited > 2*time.Second {
+			t.Errorf("%s: waited %v for ErrNotStarted, want about the start-up budget", mode, waited)
 		}
 		// The start-up budget kills a worker that is not ready and starts another.
-		data, _ := os.ReadFile(filepath.Join(cfg.Dir, "starts"))
-		pids := strings.Fields(string(data))
+		var pids []string
+		for end := time.Now().Add(5 * time.Second); len(pids) < 2 && time.Now().Before(end); {
+			data, _ := os.ReadFile(filepath.Join(cfg.Dir, "starts"))
+			if pids = strings.Fields(string(data)); len(pids) < 2 {
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
 		if len(pids) < 2 {
 			t.Fatalf("%s: %d starts, want a replacement", mode, len(pids))
 		}
@@ -312,12 +329,23 @@ func TestQueueBound(t *testing.T) {
 	cfg.Queue = 1
 	pool := startPool(t, cfg)
 	mustCall(t, pool, "echo")
+	// Wait for admission, not for wall time: under load a fixed sleep lets the
+	// queued request's deadline pass before the third arrives.
+	admitted := func(n int) {
+		t.Helper()
+		for i := 0; len(pool.admit) < n; i++ {
+			if i == 1000 {
+				t.Fatalf("%d requests admitted, want %d", len(pool.admit), n)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
 	busy := make(chan error, 1)
-	go func() { _, err := call(t, pool, "sleep", time.Second); busy <- err }()
-	time.Sleep(100 * time.Millisecond)
+	go func() { _, err := call(t, pool, "sleep", 3*time.Second); busy <- err }()
+	admitted(1)
 	queued := make(chan error, 1)
-	go func() { _, err := call(t, pool, "echo", 300*time.Millisecond); queued <- err }()
-	time.Sleep(100 * time.Millisecond)
+	go func() { _, err := call(t, pool, "echo", 2*time.Second); queued <- err }()
+	admitted(2)
 	if _, err := call(t, pool, "echo", time.Second); !errors.Is(err, ErrBusy) {
 		t.Errorf("third request: %v, want ErrBusy", err)
 	}
@@ -509,5 +537,42 @@ func TestCheckAnswerEndsTheWorker(t *testing.T) {
 	}
 	if next := mustCall(t, pool, "echo"); next.Ranks.PID == first.Ranks.PID {
 		t.Errorf("worker with a malformed answer reused")
+	}
+}
+
+// otherKind is another worker contract on the same frames.
+type otherKind struct{ protocol, name string }
+
+func (otherKind) Frame() ([]byte, error) { return []byte(`{"type":"start","kind":"other"}`), nil }
+func (k otherKind) Protocol() string     { return k.protocol }
+func (k otherKind) Name() string         { return k.name }
+
+// The contract decides the start frame, the ready protocol and the stderr
+// grammar; the query worker's contract is Start.
+func TestContractSelectsTheWorkerKind(t *testing.T) {
+	cfg := testConfig(t, "FAKE_PROTOCOL=fork-other.v1", "FAKE_NAME=canonical-other")
+	cfg.Start = otherKind{"fork-other.v1", "canonical-other"}
+	pool := startPool(t, cfg)
+	a := mustCall(t, pool, "echo")
+	if got, _ := json.Marshal(a.Ranks.Start); string(got) != `{"kind":"other","type":"start"}` {
+		t.Errorf("start frame %s", got)
+	}
+	// The worker's own stderr line is read in its grammar.
+	if _, err := call(t, pool, "crash", 10*time.Second); !errors.Is(err, ErrCrashed) ||
+		!strings.Contains(err.Error(), "canonical-other: worker_crash") {
+		t.Errorf("crash: %v", err)
+	}
+	// A worker announcing another protocol never becomes ready.
+	cfg = testConfig(t)
+	cfg.Start, cfg.StartupBudget = otherKind{"fork-other.v1", "canonical-other"}, 300*time.Millisecond
+	if _, err := call(t, startPool(t, cfg), "echo", 5*time.Second); !errors.Is(err, ErrNotStarted) {
+		t.Errorf("protocol mismatch: %v, want ErrNotStarted", err)
+	}
+	for _, bad := range []Contract{nil, otherKind{"", "canonical-other"}, otherKind{"p", "Canonical other"}} {
+		cfg := testConfig(t)
+		cfg.Start = bad
+		if _, err := NewPool(cfg); err == nil {
+			t.Errorf("contract %#v admitted", bad)
+		}
 	}
 }

@@ -1991,7 +1991,7 @@ func TestDecorateHarnessAnswerRewritesSlotCitations(t *testing.T) {
 func TestAsyncChatHarnessQuote(t *testing.T) {
 	db := setupChatPipelineVisionTestDB(t)
 	seedChatPipelineVisionTenant(t, db, "glm-4-flash@ZHIPU-AI")
-	if err := db.AutoMigrate(&entity.Knowledgebase{}); err != nil {
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&entity.Knowledgebase{ID: "kb-1", TenantID: "tenant-1", Name: "Knowledge"}).Error; err != nil {
@@ -2069,7 +2069,7 @@ func TestAsyncChatHarnessQuote(t *testing.T) {
 func TestAsyncChatEmptyResponseQuoteDisabled(t *testing.T) {
 	db := setupChatPipelineVisionTestDB(t)
 	seedChatPipelineVisionTenant(t, db, "glm-4-flash@ZHIPU-AI")
-	if err := db.AutoMigrate(&entity.Knowledgebase{}); err != nil {
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&entity.Knowledgebase{ID: "kb-1", TenantID: "tenant-1", Name: "Knowledge"}).Error; err != nil {

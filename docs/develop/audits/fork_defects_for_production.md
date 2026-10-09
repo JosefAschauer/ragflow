@@ -409,3 +409,24 @@ conversation and are not repeated here.
 - **Fix in the fork:** map the model's actual fields (`metadata`, `built_in_metadata`).
 - **Lab boundary:** `ext.auto_metadata_config` is refused in Gate F; the body's `auto_metadata_config` path belongs to the
   metadata gate (decided there).
+
+## F-Q-13 — Visual-graph neighbour expansion ignores `document_ids` (2026-10-09)
+
+- **Where:** `rag/nlp/search.py` `Dealer._expand_visual_neighbors` (the relation search carries no `doc_id`, and
+  `dataStore.get_points_payloads(neighbor_ids, …)` fetches by id without a filter; the function never receives the
+  request's `doc_ids`).
+- **Effect:** with `visual_graph_enabled` and `visual_graph_neighbor_k > 0`, a retrieval restricted to `document_ids`
+  appends `visually_similar` neighbours from other documents of the same dataset, and their source chunks are hydrated
+  into the answer: the answer carries chunks of documents the request excluded.
+- **Evidence:** production TCM: 11,178 of 41,237 `visually_similar` relations join figures of two documents
+  (read-only probe, 2026-10-09; 195 of them list only one document in `source_id`, a second small gap); lab golden "VG2 visual-graph neighbours with document_ids [DV]" records the fork appending the
+  cross-document neighbour (`vision_sidecar/testdata/q1_retrieval_goldens.json`).
+- **Fix in the fork:** pass `doc_ids` into `_expand_visual_neighbors` and drop neighbours outside them before choosing
+  (`neighbor_point_ids`) and before fetching.
+- **Lab vs this fix:** the lab drops cross-document neighbours after they were chosen (their slot stays empty);
+  the fix above filters before choosing and refills the slot, so the two answers diverge until the lab takes
+  production's fix by a re-vendor.
+- **Lab:** fixed at the read gateway (S25 answers drop points of other documents under a document restriction;
+  `internal/forkquery/gateway.go` `serveNeighbours`, `q1vg_plan.md`); pinned by `TestNeighbourFetchIsCheckedAfterTheRead`
+  and the sidecar worker test `test_vg2_cross_document_neighbour_under_document_ids_is_dropped`.
+

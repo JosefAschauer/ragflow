@@ -17,6 +17,11 @@ const (
 
 func tooLarge() *pyExc { return werkzeugExc("RequestEntityTooLarge", 413, "Request Entity Too Large") }
 
+// BodyTooLarge is the fork's answer to a body over MAX_CONTENT_LENGTH:
+// request.get_data() raises RequestEntityTooLarge, which the app's exception
+// handler answers as HTTP 200, code 100 with the exception's repr.
+func BodyTooLarge() Response { return serverErrorResponse(tooLarge()) }
+
 // mimetype is werkzeug's Request.mimetype: the media type before any
 // parameter, stripped and lowercased.
 func mimetype(contentType string) string {

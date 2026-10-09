@@ -25,6 +25,7 @@ import canonical_query as cq
 from harness import q1_fake_gateway as fg
 
 HERE = Path(__file__).resolve().parent
+VG2_NAME = "VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)"
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
 GOLDEN = HERE / "testdata" / "q1_retrieval_goldens.json"
 KEY_MAPPING = {"chunk_id": "id", "content_with_weight": "content", "doc_id": "document_id",
@@ -62,8 +63,17 @@ SHAPES = {
     "S19": ("query", "vision", {"limit": 20, "query": "nearest:multivector", "using": "vision_late", "prefetch": [
         {"filter": FILTER_VISION, "limit": 128, "query": "multivector", "using": "vision_dense"}]}),
     "S20": ("query", "vision", {"filter": FILTER_VISION, "limit": 24, "query": "nearest:sparse", "using": "sparse"}),
+    "S19/doc": ("query", "vision", {"limit": 20, "query": "nearest:multivector", "using": "vision_late", "prefetch": [
+        {"filter": sorted(FILTER_VISION + ["doc_id"]), "limit": 128, "query": "multivector", "using": "vision_dense"}]}),
+    "S20/doc": ("query", "vision", {"filter": sorted(FILTER_VISION + ["doc_id"]), "limit": 24, "query": "nearest:sparse",
+                                    "using": "sparse"}),
     "S21": ("scroll", "text", {"filter": ["available_int", "id", "kb_id"], "limit": 256, "query": "none"}),
     "S22": ("scroll", "vision", {"filter": ["doc_id", "id", "kb_id"], "limit": 256, "query": "none"}),
+    # Q1-vg (q1vg_plan.md): the visual-graph relation scrolls (no availability exclusion) and the by-id fetch.
+    "S24/from": ("scroll", "text", {"filter": ["from_entity_kwd", "important_kwd", "kb_id", "knowledge_graph_kwd",
+                                               "visual_graph_kwd"], "limit": 256, "query": "none"}),
+    "S24/to": ("scroll", "text", {"filter": ["important_kwd", "kb_id", "knowledge_graph_kwd", "to_entity_kwd",
+                                             "visual_graph_kwd"], "limit": 256, "query": "none"}),
 }
 
 
@@ -85,8 +95,11 @@ def shape_of(record):
         return "S1"
     if kind == "retrieve":
         body = record["body"]
-        if "filter" not in body and body.get("with_vector", body.get("with_vectors")) == ["dense"]:
+        with_vector = body.get("with_vector", body.get("with_vectors"))
+        if "filter" not in body and coll_kind == "text" and with_vector == ["dense"] and len(body.get("ids", [])) == 1:
             return "S17"
+        if "filter" not in body and coll_kind == "vision" and with_vector is False and body.get("ids"):
+            return "S25"
         return "unrecorded retrieve %r" % body
     if kind in ("documents-exists", "object-get"):
         return kind
@@ -785,6 +798,75 @@ class QueryWorkerTests(unittest.TestCase):
         self.assertTrue(all("bucket=%s" % fg.KBV in path for path in objects), objects)
         self.assert_scoped()
 
+    VG = {"vision": True, "visual_graph": True}
+
+    def test_vg1_visual_graph_neighbours_equal_the_golden(self):
+        answer = self.ask([fg.KBV], vision=True, cfg=self.VG)
+        self.assert_golden("VG1 visual-graph neighbours (visual_graph_enabled, neighbor_k 2)", answer)
+        shapes = self.shapes()
+        self.assertEqual((shapes.count("S24/from"), shapes.count("S24/to"), shapes.count("S25")), (1, 1, 1), shapes)
+        # The relation scrolls carry the request's datasets and the retrieved figures' names, no availability
+        # exclusion (the rows are stored available_int 0); the fetch names the per-dataset collection, payload only.
+        scrolls = [r["body"] for r in self.gateway.recorded() if shape_of(r) in ("S24/from", "S24/to")]
+        # The candidates' figure names: the region point of the legacy collection keeps its own candidate key
+        # (img_id), the page points collapse on (doc, page).
+        names = [fg.World.figure_name(fg.DV, 1, "vp1pk"), fg.World.figure_name(fg.DV, 1, "vr1pk"),
+                 fg.World.figure_name(fg.DV, 1, "vr1lg"), fg.World.figure_name(fg.DV, 2, "vp2pk")]
+        for body, field in zip(scrolls, ("from_entity_kwd", "to_entity_kwd")):
+            must = {m["key"]: m["match"]["any"] for m in body["filter"]["must"]}
+            self.assertEqual(must, {"knowledge_graph_kwd": ["relation"], field: names, "important_kwd": ["visually_similar"],
+                                    "visual_graph_kwd": ["vg1"], "kb_id": [fg.KBV]})
+            self.assertNotIn("must_not", body["filter"])
+            self.assertEqual({k: v for k, v in body.items() if k != "filter"}, {"limit": 256, "with_payload": True, "with_vector": False})
+        fetch = [r for r in self.gateway.recorded() if shape_of(r) == "S25"][0]
+        self.assertEqual(fetch["collection"], "ragflow_%s_%s_vision" % (fg.TA, fg.KBV))
+        self.assertEqual(fetch["body"], {"ids": [fg.qid(p) for p in ("vctxpk", "vnb", "vn1", "vn2")],
+                                         "with_payload": True, "with_vector": False})
+        # The neighbours' source chunks are answered (vnb: the cross-document neighbour, admitted unrestricted).
+        self.assertLessEqual({"vc4", "vc5", "vcb1"}, {ch["chunk_id"] for ch in answer["ranks"]["chunks"]})
+        self.assert_scoped()
+
+    def test_vg2_cross_document_neighbour_under_document_ids_is_dropped(self):
+        # q1vg_plan.md, F-Q-13: the fork fetches neighbours by id without document_ids (the golden answers a DVB
+        # chunk); the lab's gateway drops the by-id answer's points of other documents, so the expansion skips them
+        # and the answer is the golden's without the cross-document neighbour.
+        golden = self.goldens[VG2_NAME]["response"]["json"]["data"]
+        self.assertIn("<DVB>", {ch["document_id"] for ch in golden["chunks"]})
+        answer = self.ask([fg.KBV], vision=True, documents=[fg.DV], cfg=dict(self.VG, scope_documents=[fg.DV]))
+        self.assertTrue(answer["ok"], answer)
+        # The lab's whole answer is pinned (testdata/q1_lab_answers.json): dropping the neighbour also moves the
+        # in-scope neighbours up in the fusion, so similarities, total and doc_aggs differ from the fork's golden.
+        if os.environ.get("LAB_ANSWERS_PRINT"):
+            sys.stderr.write("LAB_ANSWER " + json.dumps(answer["ranks"], sort_keys=True) + "\n")
+        else:
+            lab = json.loads((HERE / "testdata" / "q1_lab_answers.json").read_text())
+            self.assertEqual(answer["ranks"], lab["answers"][VG2_NAME])
+        chunks = answer["ranks"]["chunks"]
+        self.assertEqual({ch["doc_id"] for ch in chunks}, {fg.DV}, chunks)
+        self.assertEqual(len(chunks), len([ch for ch in golden["chunks"] if ch["document_id"] != "<DVB>"]))
+        # The dropped neighbour is asked for again in the next vision collection (get_points_payloads looks up
+        # ids not found in an earlier collection), and dropped there too.
+        fetches = [r for r in self.gateway.recorded() if shape_of(r) == "S25"]
+        self.assertGreaterEqual(len(fetches), 1)
+        self.assertTrue(all(fg.qid("vnb") in f["body"]["ids"] for f in fetches), fetches)
+        self.assert_scoped()
+
+    def test_vg0_master_gate_sends_no_relation_scroll(self):
+        answer = self.ask([fg.KBV], vision=True, cfg=dict(self.VG, visual_graph_enabled=False))
+        self.assert_golden("VG0 visual_graph_neighbor_k 2, visual_graph_enabled false (master gate)", answer)
+        self.assertFalse([s for s in self.shapes() if s.startswith("S24") or s == "S25"], self.shapes())
+
+    def test_vg_relation_scroll_continues_by_the_chain_rule(self):
+        answer = self.ask([fg.KBV], vision=True, cfg=dict(self.VG, vg_many=300, paginate=True))
+        self.assertTrue(answer["ok"], answer)
+        scrolls = [r["body"] for r in self.gateway.recorded() if shape_of(r) == "S24/from"]
+        self.assertEqual(len(scrolls), 2)
+        self.assertEqual(scrolls[1], dict(scrolls[0], offset=scrolls[1]["offset"]))
+        self.assertIsInstance(scrolls[1]["offset"], str)
+        # The 300 weight-1 edges never win a neighbor_k slot: the fetch is VG1's.
+        fetch = [r for r in self.gateway.recorded() if shape_of(r) == "S25"][0]
+        self.assertEqual(fetch["body"]["ids"], [fg.qid(p) for p in ("vctxpk", "vnb", "vn1", "vn2")])
+
     def test_f_q_4_inconsistent_vision_settings_answer_text_only(self):
         answer = self.ask([fg.KBV, fg.KBV2], cfg={"vision": True})
         self.assert_golden("two vision datasets with different vision settings (F-Q-4)", answer)
@@ -867,6 +949,10 @@ class QueryWorkerTests(unittest.TestCase):
         ("vision group lookup S22", [fg.KBV], {"vision": True}, {"kind": "scroll", "collection_kind": "vision"},
          {"vision": True}),
         ("rerank image read", [fg.KBV], {"vision": True}, {"kind": "object-get"}, {"vision": True, "rerank": True}),
+        # Q1-vg: _expand_visual_neighbors swallows failures (search.py:708); in the VG world the first text scroll
+        # is the S24 relation scroll and the vision retrieve is S25.
+        ("visual-graph relation scroll S24", [fg.KBV], dict(VG), {"kind": "scroll", "collection_kind": "text"}, {"vision": True}),
+        ("visual-graph neighbour fetch S25", [fg.KBV], dict(VG), {"kind": "retrieve", "collection_kind": "vision"}, {"vision": True}),
         # Sites that fail the request anyway (code 100 in the fork): a refusal is still named as one.
         ("document existence", [fg.KB1], {"extra_doc": None}, {"kind": "documents-exists"}, {}),
         ("children retrieve S17", [fg.KB1], {"children": True}, {"kind": "retrieve"}, {}),
@@ -891,6 +977,13 @@ class QueryWorkerTests(unittest.TestCase):
         answer = self.ask([fg.KB1], injections=[{"kind": "exists", "collection_kind": "text", "status": 500, "times": 99}])
         self.assertTrue(answer["ok"], answer)
         self.assertEqual((answer["ranks"]["total"], answer["ranks"]["chunks"]), (0, []))
+        # Q1-vg: a persistent 500 on the relation scroll (S24) is swallowed into "genuine vision hits only"
+        # (search.py:708-710): the answer is VG0's world minus nothing but the neighbours.
+        answer = self.ask([fg.KBV], vision=True, cfg=self.VG,
+                          injections=[{"kind": "scroll", "collection_kind": "text", "status": 500, "times": 2}])
+        self.assertTrue(answer["ok"], answer)
+        self.assertFalse([ch["chunk_id"] for ch in answer["ranks"]["chunks"] if ch.get("vision_hit") and ch["chunk_id"] in ("vc4", "vc5", "vcb1")])
+        self.assertNotIn("S25", self.shapes())
 
     def test_two_users_share_nothing_but_existence(self):
         a = self.ask([fg.KB1], token=TOKEN_A)

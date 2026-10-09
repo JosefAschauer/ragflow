@@ -169,6 +169,7 @@ func setupDifyTest(userID string) (*DifyRetrievalHandler, *gin.Engine) {
 		retrievalSvc: &mockRetrievalService{},
 		docDAO:       &mockDocDAO{},
 		docEngine:    &mockDocEngine{},
+		forkGuard:    noForkProfiles,
 	}
 
 	gin.SetMode(gin.TestMode)
@@ -190,12 +191,16 @@ func setupDifyTestNoAuth() (*DifyRetrievalHandler, *gin.Engine) {
 		retrievalSvc: &mockRetrievalService{},
 		docDAO:       &mockDocDAO{},
 		docEngine:    &mockDocEngine{},
+		forkGuard:    noForkProfiles,
 	}
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.POST("/api/v1/dify/retrieval", h.Retrieval)
 	return h, r
 }
+
+// noForkProfiles is the fork guard of a world without fork-profile datasets.
+func noForkProfiles(context.Context, *gorm.DB, []string) error { return nil }
 
 // --- Tests ---
 

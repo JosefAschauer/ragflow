@@ -91,6 +91,10 @@ type NLPRetrievalAdapter struct {
 	kbDAO               knowledgebaseLookup
 	modelConfigResolver modelConfigResolver
 	enhancer            retrievalEnhancer
+	// forkGuard refuses fork-profile datasets by name before any model is
+	// resolved or called (Gate Q1); it covers every agent tool and the
+	// agentic runtime, which all search through this adapter.
+	forkGuard dao.ForkGuard
 }
 
 type modelConfigResolver func(
@@ -141,21 +145,6 @@ type retrievalEnhancer interface {
 	) []map[string]any
 }
 
-// NewNLPRetrievalAdapter wraps an already-constructed
-// *nlp.RetrievalService.
-func NewNLPRetrievalAdapter(
-	svc *nlp.RetrievalService,
-	resolver modelConfigResolver,
-	enhancer retrievalEnhancer,
-) *NLPRetrievalAdapter {
-	return &NLPRetrievalAdapter{
-		svc:                 svc,
-		kbDAO:               dao.NewKnowledgebaseDAO(),
-		modelConfigResolver: resolver,
-		enhancer:            enhancer,
-	}
-}
-
 // NewNLPRetrievalAdapterFromDeps is the convenience constructor
 // for the common boot path:
 //
@@ -172,6 +161,14 @@ func NewNLPRetrievalAdapterFromDeps(
 		kbDAO:               dao.NewKnowledgebaseDAO(),
 		modelConfigResolver: resolver,
 		enhancer:            enhancer,
+		forkGuard:           dao.NewForkGuard(dao.ErrForkRetrieval),
+	}
+}
+
+// SetForkGuard replaces the fork-profile guard (tests).
+func (a *NLPRetrievalAdapter) SetForkGuard(guard dao.ForkGuard) {
+	if a != nil {
+		a.forkGuard = guard
 	}
 }
 
@@ -212,6 +209,11 @@ func (a *NLPRetrievalAdapter) Search(ctx context.Context, db *gorm.DB, req Retri
 	if topN <= 0 {
 		topN = 8
 	}
+	if db == nil {
+		// The agentic search tools pass no connection; the datasets and the
+		// fork guard read the process-wide one (as RuntimeAdapter substitutes).
+		db = dao.DB
+	}
 
 	datasets, err := a.resolveDatasets(ctx, db, req)
 	if err != nil {
@@ -219,6 +221,12 @@ func (a *NLPRetrievalAdapter) Search(ctx context.Context, db *gorm.DB, req Retri
 	}
 	if len(datasets.tenantIDs) != 1 {
 		return nil, fmt.Errorf("retrieval: datasets span multiple tenants")
+	}
+	if a.forkGuard == nil {
+		return nil, fmt.Errorf("retrieval: fork guard is not configured")
+	}
+	if err := a.forkGuard(ctx, db, datasets.kbIDs); err != nil {
+		return nil, err
 	}
 	if err := validateEmbeddingModels(ctx, db, datasets.kbs); err != nil {
 		return nil, err

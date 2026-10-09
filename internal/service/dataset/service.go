@@ -22,6 +22,9 @@ type DatasetService struct {
 	searchService  *service.SearchService
 	docEngine      engine.DocEngine
 	embeddingCache *utility.EmbeddingLRU
+	// forkGuard refuses fork-profile datasets by name on the search entries
+	// (Gate Q1): they are retrieved through the fork's own route.
+	forkGuard dao.ForkGuard
 	// tagVocabularyLoader resolves the selectable-tag vocabulary for a tag
 	// source file (parser_config.tags.tag_file_id). It is a field so tests can
 	// inject a fake; in production it defaults to
@@ -43,6 +46,7 @@ func NewDatasetService() *DatasetService {
 		userTenantDAO:  dao.NewUserTenantDAO(),
 		taskDAO:        dao.NewTaskDAO(),
 		searchService:  service.NewSearchService(),
+		forkGuard:      dao.NewForkGuard(dao.ErrForkRetrieval),
 		docEngine:      engine.Get(),
 		embeddingCache: utility.NewEmbeddingLRU(1000),
 	}

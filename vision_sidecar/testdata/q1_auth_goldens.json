@@ -1,0 +1,489 @@
+{
+ "description": "itsdangerous decoding goldens for the Go route shell's login_required (Gate Q1, plan q1d3 v4 C9).",
+ "python": "3.13.11",
+ "itsdangerous": "2.2.0",
+ "secret": "q1d3-auth-golden-secret-0f3a9c",
+ "access_token": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+ "cases": [
+  {
+   "name": "fresh",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "48 h old",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asZJUQ.ltq4QwskbGVGxZhTid6-gVQO31k",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "1 h ahead",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asj6YQ.EWVlOMQBJinThp8l4E5aYspDL3k",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "nested Bearer",
+   "token": "Bearer ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "tampered payload",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIA.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "wrong secret",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.7K_VgoAkxO64e3gdimnSGLS25cs",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "compressed payload",
+   "token": ".eJxTqhgmQAkASYteBQ.asjsUQ.i5Pg5CE2Y92uUKpw5RXcE1LUCmA",
+   "want": {
+    "ok": true,
+    "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "name": "signature =AAAA",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo=AAAA",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "signature ==AAAA",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo==AAAA",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "signature =",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo=",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "signature ==",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo==",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "== after 4 signature characters",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx==1hlDqHaMtFRwMOPQL_9jtdo",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "== after 5 signature characters",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1==hlDqHaMtFRwMOPQL_9jtdo",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "= after 1 signature character",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D=3Xx1hlDqHaMtFRwMOPQL_9jtdo",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "standard alphabet signature",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL/9jtdo",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "non-ascii suffix",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo\u00c3\u00a9",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "space inside the signature",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqH aMtFRwMOPQL_9jtdo",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "signature truncated by one",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtd",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "empty signature",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "no signature separator",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ",
+   "want": {
+    "ok": false,
+    "error": "BadSignature"
+   }
+  },
+  {
+   "name": "non-canonical last character 1",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdp",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "non-canonical last character 2",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdq",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "non-canonical last character 3",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdr",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "trailing spaces 1",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo ",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "trailing spaces 2",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo  ",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "trailing spaces 3",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo   ",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "trailing spaces 4",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo    ",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "trailing spaces 5",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo     ",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "trailing spaces 6",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo      ",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "trailing Unicode whitespace 1",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo\u00a0\u00a0",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "trailing Unicode whitespace 2",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo \u00a0\u00a0",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "trailing Unicode whitespace 3",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo\u0085",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "trailing Unicode whitespace 4",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ.D3Xx1hlDqHaMtFRwMOPQL_9jtdo\u0085 \u00a0",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "empty timestamp",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg..27EqCy5TJHkONgBrOV3PCdAx_so",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "9-byte timestamp",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.AQEBAQEBAQEB.eNdRvMrFnaR4e09dvQ8j_x18DA4",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "timestamp 253402300799",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.Ov_0QX8.C2evOGDmSfx-ns91Apyk5TYnOMA",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "timestamp 253402300800",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.Ov_0QYA.z0PDpac6gOdAsGHuaTJf2mOxmDo",
+   "want": {
+    "ok": false,
+    "error": "ValueError"
+   }
+  },
+  {
+   "name": "timestamp 2**63",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.gAAAAAAAAAA.YtgKy_Q13-k6zyskHFJu8cud830",
+   "want": {
+    "ok": false,
+    "error": "OverflowError"
+   }
+  },
+  {
+   "name": "timestamp 2**64-1",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.__________8.UqZ82qrmg_0PF29id_6IRx6yi94",
+   "want": {
+    "ok": false,
+    "error": "OverflowError"
+   }
+  },
+  {
+   "name": "junk-suffixed timestamp",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg.asjsUQ!!.MwPTW35wHb9lg3d_9GYJ8J1ex9Y",
+   "want": {
+    "ok": false,
+    "error": "BadTimeSignature"
+   }
+  },
+  {
+   "name": "junk-suffixed payload",
+   "token": "ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIg!!.asjsUQ.u5k6cmUmH7ivnJHORI8oY68LkVU",
+   "want": {
+    "ok": false,
+    "error": "BadPayload"
+   }
+  },
+  {
+   "name": "payload NaN",
+   "token": "TmFO.asjsUQ.PB4zINSp_15s6Er6cA8m7j6brj4",
+   "want": {
+    "ok": true,
+    "value": "nan"
+   }
+  },
+  {
+   "name": "payload inf",
+   "token": "SW5maW5pdHk.asjsUQ.tXuTW-E4mx_JagFKPw0O9YQMKY8",
+   "want": {
+    "ok": true,
+    "value": "inf"
+   }
+  },
+  {
+   "name": "payload 35-digit int",
+   "token": ".eJwzNDI2MTUzt7A0MMTFAgCAxQcn.asjsUQ.8FhGMdr_KrDQqbL1Z9NLbjrWbcQ",
+   "want": {
+    "ok": true,
+    "value": "12345678901234567890123456789012345"
+   }
+  },
+  {
+   "name": "payload true",
+   "token": "dHJ1ZQ.asjsUQ.G6Nvwl-FPTUhsMTTXuAXvdfNjNs",
+   "want": {
+    "ok": true,
+    "value": "True"
+   }
+  },
+  {
+   "name": "payload null",
+   "token": "bnVsbA.asjsUQ.h4ce7tYfAfuiFrRHqAdRO1YLCu0",
+   "want": {
+    "ok": true,
+    "value": "None"
+   }
+  },
+  {
+   "name": "payload list",
+   "token": "WzEsMl0.asjsUQ.6mGflzyxkRZEcg63ltdUzeM8TWE",
+   "want": {
+    "ok": true,
+    "value": "[1, 2]"
+   }
+  },
+  {
+   "name": "payload dict with non-ascii",
+   "token": "eyJhIjoiw6kifQ.asjsUQ.gvgp5JSDRv683Io5f-av-8S8XWo",
+   "want": {
+    "ok": true,
+    "value": "{'a': '\u00e9'}"
+   }
+  },
+  {
+   "name": "payload 1E5",
+   "token": "MUU1.asjsUQ.7nGXAlebIkhquqK0pR2ukrt71u8",
+   "want": {
+    "ok": true,
+    "value": "100000.0"
+   }
+  },
+  {
+   "name": "payload -0",
+   "token": "LTA.asjsUQ.r7VH-QQ2SK5h31DVGpwY0KhvzgI",
+   "want": {
+    "ok": true,
+    "value": "0"
+   }
+  },
+  {
+   "name": "payload duplicate keys",
+   "token": "eyJhIjoxLCJhIjoyfQ.asjsUQ.l7r7GhL3k7QINa-3OOUWGuJU788",
+   "want": {
+    "ok": true,
+    "value": "{'a': 2}"
+   }
+  },
+  {
+   "name": "payload 32-char dict",
+   "token": "eyJ6IjoxLjAsImEiOnRydWUsImIiOm51bGx9.asjsUQ._1JaDzLSR1dEKWsDOv6kecPVfLQ",
+   "want": {
+    "ok": true,
+    "value": "{'z': 1.0, 'a': True, 'b': None}"
+   }
+  },
+  {
+   "name": "payload with BOM",
+   "token": "77u_Ingi.asjsUQ.UJgQEPuYKL7edufbcFx-fkL4gLE",
+   "want": {
+    "ok": false,
+    "error": "BadPayload"
+   }
+  },
+  {
+   "name": "payload invalid utf-8",
+   "token": "Iv8i.asjsUQ.8fSaLjmd3n4fA9oCJnCcAjAqiWE",
+   "want": {
+    "ok": false,
+    "error": "BadPayload"
+   }
+  },
+  {
+   "name": "payload not json",
+   "token": "ew.asjsUQ.CYj05SXKp14v-ci4KW37c7BnD_4",
+   "want": {
+    "ok": false,
+    "error": "BadPayload"
+   }
+  },
+  {
+   "name": "payload empty",
+   "token": ".asjsUQ.cU_uOerho3SKlDMblG20cTdY4RQ",
+   "want": {
+    "ok": false,
+    "error": "BadPayload"
+   }
+  },
+  {
+   "name": "payload whitespace around",
+   "token": "ICJhMWIyYzNkNGU1ZjYwNzE4MjkzYTRiNWM2ZDdlOGY5MCIg.asjsUQ._5r8QxoW2gmCtj4gUXewEmyombk",
+   "want": {
+    "ok": true,
+    "value": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+   }
+  },
+  {
+   "name": "payload short string",
+   "token": "InNob3J0Ig.asjsUQ.qwSQGFdZxJ4PzKfxNYLkt8DKv1Q",
+   "want": {
+    "ok": true,
+    "value": "short"
+   }
+  },
+  {
+   "name": "payload blank string",
+   "token": "IiAgICI.asjsUQ.wQ99-wm5ZFNbliTAEdKi7xehLsk",
+   "want": {
+    "ok": true,
+    "value": "   "
+   }
+  },
+  {
+   "name": "payload compressed marker without data",
+   "token": "..asjsUQ.HGfuGW_SJ45uWlnHuOg8de78Nik",
+   "want": {
+    "ok": false,
+    "error": "BadPayload"
+   }
+  }
+ ]
+}

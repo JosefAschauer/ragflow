@@ -74,6 +74,7 @@ func TestDatasetNavigation_UsesTopicRouting(t *testing.T) {
 	state.Sys["tenant_id"] = "tenant-1"
 	ctx := runtime.WithState(t.Context(), state)
 
+	datasetDB(t) // the tool's fork guard reads it; no dataset carries a profile
 	tool := NewDatasetNavigationByTree()
 	out, err := tool.InvokableRun(ctx, `{"topic":"rocket propulsion","keywords":"engine","dataset_ids":["kb1"]}`)
 	if err != nil {
@@ -114,6 +115,7 @@ func TestDatasetNavigation_MultiKB(t *testing.T) {
 	state.Sys["tenant_id"] = "tenant-1"
 	ctx := runtime.WithState(t.Context(), state)
 
+	datasetDB(t) // the tool's fork guard reads it; no dataset carries a profile
 	tool := NewDatasetNavigationByTree()
 	_, err := tool.InvokableRun(ctx, `{"topic":"X","dataset_ids":["kb1","kb2","kb3"]}`)
 	if err != nil {
@@ -165,6 +167,7 @@ func TestDatasetNavigation_HonorsDocScope(t *testing.T) {
 	nav.SetNavService(fake)
 	defer func() { nav.SetNavService(prev) }()
 
+	datasetDB(t) // the tool's fork guard reads it; no dataset carries a profile
 	tool := NewDatasetNavigationByTree()
 	out, err := tool.InvokableRun(navTestContext(t), `{"topic":"X","dataset_ids":["kb1"],"doc_scope":["d1"]}`)
 	if err != nil {
@@ -194,6 +197,7 @@ func TestDatasetNavigation_DocScopeFiltersClusterFallback(t *testing.T) {
 	nav.SetNavService(fake)
 	defer func() { nav.SetNavService(prev) }()
 
+	datasetDB(t) // the tool's fork guard reads it; no dataset carries a profile
 	tool := NewDatasetNavigationByTree()
 	out, err := tool.InvokableRun(navTestContext(t), `{"topic":"X","dataset_ids":["kb1"],"doc_scope":["d1"]}`)
 	if err != nil {
@@ -218,6 +222,7 @@ func TestDatasetNavigation_BlankRequestScopeFallsBackToDefaults(t *testing.T) {
 	nav.SetNavService(fake)
 	defer func() { nav.SetNavService(prev) }()
 
+	datasetDB(t) // the tool's fork guard reads it; no dataset carries a profile
 	tool := NewDatasetNavigationByTreeWithDefaults(datasetNavigationArgs{DocScope: []string{"d1"}})
 	out, err := tool.InvokableRun(navTestContext(t), `{"topic":"X","dataset_ids":["kb1"],"doc_scope":[" "]}`)
 	if err != nil {

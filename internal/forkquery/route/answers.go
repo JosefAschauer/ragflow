@@ -218,6 +218,7 @@ const (
 	FailStore      = "store"
 	FailDelegation = "delegation"
 	FailWorker     = "worker"
+	FailStart      = "worker_start"
 	FailBusy       = "worker_busy"
 	FailDeadline   = "worker_deadline"
 	FailMemory     = "worker_memory"
@@ -232,6 +233,7 @@ var failureReasons = map[string]string{
 	FailStore:      "a database read failed",
 	FailDelegation: "the read delegation could not be registered",
 	FailWorker:     "the query worker did not answer",
+	FailStart:      "the query worker has not started",
 	FailBusy:       "every query worker is busy and the queue is full",
 	FailDeadline:   "the request's time budget ran out",
 	FailMemory:     "the query worker exceeded its memory bound",

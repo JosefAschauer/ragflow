@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"ragflow/internal/common"
 	"ragflow/internal/entity"
 
 	"gorm.io/gorm"
@@ -105,4 +106,51 @@ func (ForkProfileDAO) DeleteDocumentConfigs(ctx context.Context, db *gorm.DB, do
 		return nil
 	}
 	return db.WithContext(ctx).Where("doc_id IN ?", docIDs).Delete(&entity.ForkDocumentConfig{}).Error
+}
+
+// AnyForkProfile reports whether any of the datasets carries a fork profile.
+func (ForkProfileDAO) AnyForkProfile(ctx context.Context, db *gorm.DB, kbIDs []string) (bool, error) {
+	if len(kbIDs) == 0 {
+		return false, nil
+	}
+	var n int64
+	err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Where("kb_id IN ?", kbIDs).Count(&n).Error
+	return n > 0, err
+}
+
+// The lab's named refusals of upstream paths over fork-profile datasets
+// (Gate Q1, plan q1d3 v4 C3 and C12). Neither text contains "not_found", "401"
+// or "unauthorized", which upstream's error mappings react to.
+var (
+	// ErrForkRetrieval refuses an upstream retrieval entry: the fork's own
+	// route serves these datasets.
+	ErrForkRetrieval = errors.New("fork datasets are retrieved through POST /api/v1/retrieval (Gate Q1)")
+	// ErrForkChat refuses a chat over fork-profile datasets until Gate Q2
+	// serves it; a coded error so every chat route answers it in its envelope.
+	ErrForkChat = common.NewCodedError(common.CodeDataError, "fork-profile chats are served from Gate Q2 (lab refusal fork_profile_chat)")
+)
+
+// ForkGuard is the predicate a retrieval entry holds: nil when none of kbIDs
+// carries a fork profile, the entry's refusal when one does, the database
+// error otherwise. A nil db means the process-wide DB.
+type ForkGuard func(ctx context.Context, db *gorm.DB, kbIDs []string) error
+
+// NewForkGuard builds the ForkGuard that answers refusal.
+func NewForkGuard(refusal error) ForkGuard {
+	return func(ctx context.Context, db *gorm.DB, kbIDs []string) error {
+		if db == nil {
+			db = DB
+		}
+		if db == nil {
+			return errors.New("fork guard: no database")
+		}
+		fork, err := NewForkProfileDAO().AnyForkProfile(ctx, db, kbIDs)
+		if err != nil {
+			return fmt.Errorf("fork guard: %w", err)
+		}
+		if fork {
+			return refusal
+		}
+		return nil
+	}
 }

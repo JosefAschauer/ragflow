@@ -19,6 +19,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"ragflow/internal/common"
@@ -39,6 +40,12 @@ func jsonInternalError(c *gin.Context, err error) {
 	common.ResponseWithCodeData(c, common.CodeServerError, nil, common.CodeServerError.Message())
 }
 
+// datasetRetrievalPath is the fork's /api/v1/datasets/<dataset_id>/retrieval,
+// which only its DELETE /datasets/<dataset_id>/<index_type> route matches:
+// every other method is a Werkzeug MethodNotAllowed there (Gate Q1 deviation
+// table, slice Q1-d3); DELETE and OPTIONS keep the NoRoute answer below.
+var datasetRetrievalPath = regexp.MustCompile(`^/api/v1/datasets/[^/]+/retrieval$`)
+
 // HandleNoRoute handles requests to undefined routes
 func HandleNoRoute(c *gin.Context) {
 	// Python parity: GET /api/v1/auth/login/ (an empty OAuth channel) resolves
@@ -49,7 +56,9 @@ func HandleNoRoute(c *gin.Context) {
 	// byte-for-byte aligned.
 	if (c.Request.Method == http.MethodGet && c.Request.URL.Path == "/api/v1/auth/login/") ||
 		(c.Request.Method == http.MethodPost && c.Request.URL.Path == "/api/v1/chats//sessions") ||
-		(c.Request.Method == http.MethodPatch && strings.HasSuffix(c.Request.URL.Path, "/sessions/")) {
+		(c.Request.Method == http.MethodPatch && strings.HasSuffix(c.Request.URL.Path, "/sessions/")) ||
+		(c.Request.Method != http.MethodDelete && c.Request.Method != http.MethodOptions &&
+			datasetRetrievalPath.MatchString(c.Request.URL.Path)) {
 		common.ResponseWithCodeData(c, common.CodeExceptionError, false, "<MethodNotAllowed '405: Method Not Allowed'>")
 		return
 	}

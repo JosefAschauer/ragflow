@@ -56,6 +56,10 @@ type Request struct {
 	Body        []byte
 	// UserID is the authenticated user; "" when login_required finds none.
 	UserID string
+	// Deadline is the request's one deadline: the delegation's expiry and the
+	// worker call's bound (plan q1d3 v4 C7). The handler sets it after the body
+	// read; Serve fills a zero value with now + Timeout.
+	Deadline time.Time
 }
 
 // tryExc is an exception raised inside the route's try (chunk_api.py:531-601).
@@ -95,11 +99,32 @@ func (s *Shell) Serve(ctx context.Context, req Request) Response {
 	if req.UserID == "" {
 		return unauthenticated()
 	}
+	if req.Deadline.IsZero() {
+		req.Deadline = s.Deadline(s.now()())
+	}
+	ctx, cancel := context.WithDeadline(ctx, req.Deadline)
+	defer cancel()
 	resp, err := s.serve(ctx, req)
 	if err != nil {
 		return errorAnswer(err)
 	}
 	return resp
+}
+
+// Deadline is the deadline the shell gives a request that begins at now.
+func (s *Shell) Deadline(now time.Time) time.Time {
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	return now.Add(timeout)
+}
+
+func (s *Shell) now() func() time.Time {
+	if s.Now != nil {
+		return s.Now
+	}
+	return time.Now
 }
 
 // The fork's numeric defaults (chunk_api.py, pagination_utils.py).
@@ -555,12 +580,12 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	if !s.reachable(models) {
 		return Response{}, refused(RefuseModelEndpoint)
 	}
-	return s.retrieve(ctx, req.UserID, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models, params,
-		truthy(tocEnhance), truthy(useKG), enrich && !noFields)
+	return s.retrieve(ctx, req.UserID, req.Deadline, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models,
+		params, truthy(tocEnhance), truthy(useKG), enrich && !noFields)
 }
 
 // retrieve delegates the reads, runs the worker and releases its answer.
-func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, rows []Knowledgebase,
+func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time, kbIDs []string, rows []Knowledgebase,
 	configs map[string]*object, tenantIDs, docIDs []string, vision bool, models FrameModels, params FrameParams,
 	tocEnhance, useKG, enrich bool) (Response, error) {
 	byID := map[string]*Knowledgebase{}
@@ -569,12 +594,19 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 	}
 	var datasets []forkquery.Dataset
 	var kbs []FrameKB
+	// visualGraph admits the visual-graph expansion's reads (S24, S25) only
+	// when a delegated dataset has the fork's master gate on; the fork reads
+	// it from one of them (search.py _expand_visual_neighbors).
+	visualGraph := false
 	seen := map[string]bool{}
 	for _, id := range kbIDs {
 		if seen[id] {
 			continue // a repeated id filters nothing more (kb_id match-any)
 		}
 		seen[id] = true
+		if vision && configs[id] != nil && truthy(getOr(configs[id], "visual_graph_enabled", nil)) {
+			visualGraph = true
+		}
 		row := byID[id]
 		if row == nil {
 			// The database matched id under its collation (case and accents;
@@ -597,17 +629,8 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 			TenantEmbdID: row.TenantEmbdID, Permission: row.Permission, ParserConfig: json.RawMessage(pc.String()),
 			Name: row.Name, Language: row.Language, Pagerank: row.Pagerank})
 	}
-	timeout := s.Timeout
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
-	now := time.Now
-	if s.Now != nil {
-		now = s.Now
-	}
-	deadline := now().Add(timeout)
 	token, err := s.Delegations.Register(forkquery.Delegation{UserID: userID, TenantIDs: tenantIDs,
-		Datasets: datasets, Vision: vision, Documents: docIDs, Deadline: deadline})
+		Datasets: datasets, Vision: vision, VisualGraph: visualGraph, Documents: docIDs, Deadline: deadline})
 	if err != nil {
 		return Response{}, failed(FailDelegation)
 	}
@@ -628,6 +651,8 @@ func (s *Shell) retrieve(ctx context.Context, userID string, kbIDs []string, row
 	switch {
 	case errors.Is(err, worker.ErrBusy):
 		return Response{}, failed(FailBusy)
+	case errors.Is(err, worker.ErrNotStarted):
+		return Response{}, failed(FailStart)
 	case errors.Is(err, worker.ErrDeadline):
 		return Response{}, failed(FailDeadline)
 	case errors.Is(err, worker.ErrMemory):

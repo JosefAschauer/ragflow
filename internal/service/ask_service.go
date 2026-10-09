@@ -18,9 +18,11 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	modelModule "ragflow/internal/entity/models"
 
 	"go.uber.org/zap"
@@ -192,7 +194,11 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, userID, question
 	result, err := s.retriever.RetrievalTest(ctx, req, userID)
 	if err != nil {
 		common.Warn("AskService retrieval failed", zap.Error(err))
-		s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: "retrieval failed"}, ctx)
+		text := "retrieval failed"
+		if errors.Is(err, dao.ErrForkRetrieval) {
+			text = err.Error()
+		}
+		s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: text}, ctx)
 		return
 	}
 	if result == nil || len(result.Chunks) == 0 {

@@ -18,9 +18,6 @@ import (
 	"time"
 )
 
-// Protocol is the wire version the worker announces in its ready frame.
-const Protocol = "fork-query.v1"
-
 // Failures of one worker process. Each ends the process; the pool replaces it.
 var (
 	ErrDeadline = errors.New("worker: request deadline passed")
@@ -30,10 +27,12 @@ var (
 	ErrStartup  = errors.New("worker: start-up failed")
 )
 
-// stderrCode is the worker's own stderr grammar (QUERY.md "Process"): the
-// ready line and "canonical-query: <code>" on exit 1. Nothing else is logged,
-// so no input, credential or fork output reaches the logs.
-var stderrCode = regexp.MustCompile(`^canonical-query: ([a-z_]{1,64}|missing_dependency:[A-Za-z0-9_.]{1,128}|runtime_failure:[A-Za-z_][A-Za-z0-9_]{0,63}:[A-Za-z0-9_.]{1,128}|ready import_seconds=[0-9.]+ rss_mib=[0-9]+ max_rss_mib=[0-9]+)$`)
+// stderrGrammar is a worker's own stderr grammar (QUERY.md "Process"): the
+// ready line and "<name>: <code>" on exit 1. Nothing else is logged, so no
+// input, credential or fork output reaches the logs.
+func stderrGrammar(name string) *regexp.Regexp {
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(name) + `: ([a-z_]{1,64}|missing_dependency:[A-Za-z0-9_.]{1,128}|runtime_failure:[A-Za-z_][A-Za-z0-9_]{0,63}:[A-Za-z0-9_.]{1,128}|ready import_seconds=[0-9.]+ rss_mib=[0-9]+ max_rss_mib=[0-9]+)$`)
+}
 
 // Ready is the worker's ready frame.
 type Ready struct {
@@ -52,10 +51,12 @@ type process struct {
 	stdin  io.WriteCloser
 	stdout *bufio.Reader
 	ready  Ready
+	// grammar is the worker's stderr grammar.
+	grammar *regexp.Regexp
 	// exited is closed once the process has exited, its group has been
 	// killed and it has been reaped.
 	exited chan struct{}
-	// lastLine is the last stderr line matching stderrCode.
+	// lastLine is the last stderr line matching grammar.
 	lastLine atomic.Value
 	dead     atomic.Bool
 	// mu guards reaped: the group is signalled only while the leader is not
@@ -86,7 +87,8 @@ func spawn(ctx context.Context, cfg *Config, start []byte) (*process, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrStartup, err)
 	}
-	p := &process{cmd: cmd, stdin: stdin, stdout: bufio.NewReaderSize(stdout, 1<<16), exited: make(chan struct{})}
+	p := &process{cmd: cmd, stdin: stdin, stdout: bufio.NewReaderSize(stdout, 1<<16), grammar: stderrGrammar(cfg.Start.Name()),
+		exited: make(chan struct{})}
 	p.lastLine.Store("")
 	stderrDone := make(chan struct{})
 	go func() {
@@ -107,7 +109,7 @@ func spawn(ctx context.Context, cfg *Config, start []byte) (*process, error) {
 		return nil, fmt.Errorf("%w: %v (%s)", ErrStartup, err, p.code())
 	}
 	var ready Ready
-	if json.Unmarshal(body, &ready) != nil || ready.Type != "ready" || ready.Protocol != Protocol {
+	if json.Unmarshal(body, &ready) != nil || ready.Type != "ready" || ready.Protocol != cfg.Start.Protocol() {
 		p.kill()
 		return nil, fmt.Errorf("%w: unexpected first frame (%s)", ErrStartup, p.code())
 	}
@@ -157,7 +159,7 @@ func (p *process) readStderr(r io.Reader) {
 			return
 		}
 		if !skipping {
-			if text := strings.TrimSpace(string(line)); stderrCode.MatchString(text) {
+			if text := strings.TrimSpace(string(line)); p.grammar.MatchString(text) {
 				p.lastLine.Store(text)
 			}
 		}

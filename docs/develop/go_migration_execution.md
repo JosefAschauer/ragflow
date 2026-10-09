@@ -159,6 +159,25 @@ one).
   production ids kept, production read-only), review pending.
 - Deferred list gained https model endpoints at query time.
 
+**Checkpoint 2026-10-09 (later) — Gate Q1 slice Q1-d3 implemented (uncommitted, review pending).** Plans
+`q1d3_plan.md` → `_v4.md`; report `audits/go_query_seam_20261008/q1d3_implementation_report.md`; invariant L30 and
+the L14 amendment in the rebase prompt. The API mode serves the fork's `POST /api/v1/retrieval` when
+`fork_sidecar.query.workers > 0` (`cmd/fork_retrieval.go`: registry, loopback gateway, worker pool, route shell, the
+fork's `login_required` with itsdangerous-exact JWT decoding pinned by lab-runtime goldens); every upstream retrieval
+entry refuses fork-profile datasets by name before any model call; fork-profile chats are refused by name per route.
+The Q1-vg slice is in the route goldens (VG1/VG0 through the worker; VG2 a `lab_fix` deviation: the lab drops the
+cross-document neighbour, F-Q-13) and the delegation carries `VisualGraph`, which gates S24/S25.
+- **Gate amendment (plan v2 scope, "agent tool" under "refused by name").** Measured in code and tests: the canvas
+  Retrieval component returns the refusal as its error, so the run ends with a terminal `error` event that carries
+  the text (`TestCanvasRunCarriesTheForkRefusal`); an Agent component whose `Retrieval`/`hybrid_search`/
+  `vector_search`/`bm25_search` tool is refused fails with a ReAct node error, which the component does not turn into
+  `_ERROR`, so its run ends the same way (`TestAgentHybridSearchCarriesTheForkRefusal`); `dataset_navigation_by_tree`
+  answers the refusal as its error instead of "not found" (lab change). The review round 3 premise that the run
+  continues after an `_ERROR` holds only for tool-backed components (`tool_component.go`), none of which retrieve
+  from datasets. So no agent path continues after the refusal: the gate's "every refusal surfacing as an error"
+  holds for agents; the amendment is that the surfacing is the run's terminal error event (agentbots: code 500 with
+  the text), not a code-102 envelope.
+
 **Operator decisions 2026-10-08 (evening).** "yes to all … but ssh you do not need to block":
 - Gate F: write v2.2 with the round-3 fixes and review once more.
 - Q3: lab egress to production's `jina-reranker-m0` (shared GPU) approved; the grounding VLM and the chat model may be
@@ -200,6 +219,10 @@ temporary and is dealt with later).** Each entry is refused by name today and ne
 - Vision: non-PDF (`vision:non_pdf`), adaptive scope, legacy or reference-only models, other sparse modes
   and models; vision settings changes on existing collections; chunk edits on vision documents.
 - Dataset-scope structures and the fork's dataset-level task types (`run_index` graph/raptor/mindmap).
+- Upstream agents (canvases) over fork-profile datasets: a canvas run whose Retrieval component or Agent retrieval
+  tool reads a fork-profile dataset ends with the named refusal (Gate Q1, L30) instead of running; the fork's agents
+  are their own gate (production 2026-10-09: 6 canvases, 3 with retrieval; lab: none). Search apps (Ask, search
+  completions, mindmaps) over fork datasets answer the refusal by name likewise (production: none).
 - Model endpoints over https at query time: the Q1 shell refuses a non-`http` `api_base` (`model_config` for embedding
   and rerank, `vision_model` for the vision model) because the query worker reaches only `http` endpoints of its allow
   list. Production's cloud endpoints are https, so this blocks every dataset with a cloud embedding model. Restoration

@@ -444,6 +444,10 @@ func (s *BotService) ChatbotCompletion(
 	}
 	results, err := s.pipeline.AsyncChat(ctx, tenantID, dialog, messages, true, kwargs)
 	if err != nil {
+		var coded *common.CodedError
+		if errors.As(err, &coded) {
+			return nil, coded.Code, err
+		}
 		return nil, common.CodeServerError, err
 	}
 

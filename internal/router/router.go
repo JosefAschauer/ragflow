@@ -17,6 +17,8 @@
 package router
 
 import (
+	"net/http"
+
 	"ragflow/internal/common"
 	"ragflow/internal/handler"
 
@@ -59,7 +61,16 @@ type Router struct {
 	compilationTemplateHandler      *handler.CompilationTemplateHandler
 	compilationTemplateGroupHandler *handler.CompilationTemplateGroupHandler
 	datasetArtifactHandler          *handler.DatasetArtifactHandler
+
+	// forkRetrieval, when set, serves /api/v1/retrieval for every method
+	// outside AuthMiddleware (the fork's route shell authenticates itself,
+	// Gate Q1); nil keeps upstream's SearchDatasets on POST.
+	forkRetrieval gin.HandlerFunc
 }
+
+// SetForkRetrieval installs the fork's retrieval handler (API mode with
+// fork_sidecar.query.workers > 0).
+func (r *Router) SetForkRetrieval(h gin.HandlerFunc) { r.forkRetrieval = h }
 
 // NewRouter create router
 func NewRouter(
@@ -193,6 +204,13 @@ func (r *Router) Setup(engine *gin.Engine) {
 		apiNoAuth.POST("/auth/password/reset", r.userHandler.ForgotResetPassword)
 
 		apiNoAuth.GET("/dify/retrieval/health", r.difyRetrievalHandler.HealthCheck)
+
+		// The fork's POST /api/v1/retrieval (Gate Q1): registered for every
+		// method as the fork's @manager.route is, outside AuthMiddleware; the
+		// handler answers the method, authentication and body itself.
+		if r.forkRetrieval != nil {
+			registerAnyMethod(apiNoAuth, "/retrieval", r.forkRetrieval)
+		}
 
 		RegisterEENoAuthRouter(apiNoAuth, r)
 	}
@@ -331,7 +349,9 @@ func (r *Router) Setup(engine *gin.Engine) {
 				chat.POST("/audio/transcription", r.chatHandler.ChatAudioTranscription)
 			}
 			v1.POST("/openai/:chat_id/chat/completions", r.openaiChatHandler.OpenAIChatCompletions)
-			v1.POST("/retrieval", r.datasetsHandler.SearchDatasets)
+			if r.forkRetrieval == nil {
+				v1.POST("/retrieval", r.datasetsHandler.SearchDatasets)
+			}
 
 			// Dataset routes
 			datasets := v1.Group("/datasets")
@@ -741,5 +761,18 @@ func (r *Router) Setup(engine *gin.Engine) {
 	}
 
 	// Handle undefined routes
-	engine.NoRoute(handler.HandleNoRoute)
+	engine.NoRoute(r.noRoute)
+}
+
+// noRoute answers a request no route matches. With the fork's retrieval
+// served, every method on /api/v1/retrieval but OPTIONS reaches the fork
+// handler, as Werkzeug routes TRACE, CONNECT and extension methods there too
+// (its MethodNotAllowed answer); OPTIONS keeps the NoRoute answer (deviation
+// row "OPTIONS /api/v1/retrieval").
+func (r *Router) noRoute(c *gin.Context) {
+	if r.forkRetrieval != nil && c.Request.URL.Path == "/api/v1/retrieval" && c.Request.Method != http.MethodOptions {
+		r.forkRetrieval(c)
+		return
+	}
+	handler.HandleNoRoute(c)
 }

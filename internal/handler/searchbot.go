@@ -295,6 +295,7 @@ func (h *SearchBotHandler) Ask(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	adapter := &service.TenantStreamAdapter{LLM: h.streamLLM, TenantID: user.ID, ModelID: modelID}
+	hadError := false
 	for delta := range h.askSvc.StreamWithOptions(ctx, adapter, user.ID, req.Question, filtered, options) {
 		switch delta.Kind {
 		case service.AskDeltaAnswer:
@@ -302,10 +303,16 @@ func (h *SearchBotHandler) Ask(c *gin.Context) {
 		case service.AskDeltaMarker:
 			h.sseWriter.Write(c, sseMarker(delta.Value))
 		case service.AskDeltaError:
+			hadError = true
 			h.sseWriter.Write(c, sseError(delta.Value))
 		case service.AskDeltaFinal:
 			h.sseWriter.Write(c, sseAnswer(delta.Value, delta.Refs, true))
 		}
+	}
+	if hadError {
+		// An error delta is the stream's last word: no code-0 success frame
+		// after it (as /searches/:id/completion answers).
+		return
 	}
 	c.Stream(func(w io.Writer) bool {
 		fmt.Fprintf(w, "data: {\"code\": 0, \"message\": \"\", \"data\": true}\n\n")

@@ -1359,7 +1359,11 @@ func (s *ChatSessionService) ChatCompletions(
 	receivedAt := float64(time.Now().UnixNano()) / 1e9
 	fail := func(err error) (map[string]interface{}, error) {
 		if stream && streamChan != nil {
-			s.sendSSEError(streamChan, err.Error())
+			if errors.Is(err, dao.ErrForkChat) {
+				s.sendSSECodedError(streamChan, dao.ErrForkChat)
+			} else {
+				s.sendSSEError(streamChan, err.Error())
+			}
 		}
 		return nil, err
 	}
@@ -1947,6 +1951,21 @@ func (s *ChatSessionService) getSessionMessagesAsSlice(session *entity.ChatSessi
 		return nil
 	}
 	return parseMessages(session.Message)
+}
+
+// sendSSECodedError sends a named refusal in SSE format: the error's own code
+// and text, as the answer, without the **ERROR** prefix of an unexpected
+// failure (Gate Q1: fork-profile chats).
+func (s *ChatSessionService) sendSSECodedError(streamChan chan<- string, err *common.CodedError) {
+	wrapper := sseWrapper{
+		Code:    int(err.Code),
+		Message: err.Message,
+		Data: map[string]interface{}{
+			"answer":    err.Message,
+			"reference": []interface{}{},
+		},
+	}
+	streamChan <- fmt.Sprintf("data:%s\n\n", marshalJSONWithSpaces(wrapper))
 }
 
 // sendSSEError sends an error in SSE format through the stream channel.

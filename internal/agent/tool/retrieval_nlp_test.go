@@ -221,11 +221,10 @@ func TestTranslateChunk_MissingAllScores(t *testing.T) {
 	}
 }
 
-// TestNewNLPRetrievalAdapter_NilService: nil constructor inputs
-// must produce an adapter whose Search returns the missing-service
-// error, not a panic.
-func TestNewNLPRetrievalAdapter_NilService(t *testing.T) {
-	a := NewNLPRetrievalAdapter(nil, nil, nil)
+// TestNLPRetrievalAdapter_NilService: an adapter without a retrieval
+// service returns the missing-service error from Search, not a panic.
+func TestNLPRetrievalAdapter_NilService(t *testing.T) {
+	a := &NLPRetrievalAdapter{}
 	_, err := a.Search(context.TODO(), nil, RetrievalRequest{Query: "hi"})
 	if err == nil {
 		t.Fatal("expected error from nil-service adapter")

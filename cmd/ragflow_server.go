@@ -1051,6 +1051,15 @@ func startServer(ctx context.Context, serverName string, arguments *serverArgs) 
 	service.SetHarnessRetriever(retrievalbridge.NewHarnessRetriever(modelProviderService, metadataService, docEngine))
 	common.Info("agent: runtime chat retriever wired (runtime retrieval + agentic loop)")
 
+	// The fork's POST /api/v1/retrieval (Gate Q1): registry, read gateway,
+	// query workers and route shell, when fork_sidecar.query is enabled. The
+	// stop runs after the API server's shutdown below: workers, then gateway.
+	forkRetrieval, stopForkRetrieval, forkErr := startForkRetrieval(globalConfig)
+	if forkErr != nil {
+		return forkErr
+	}
+	defer stopForkRetrieval()
+
 	// Initialize handler layer
 	authHandler := handler.NewAuthHandler()
 	userHandler := handler.NewUserHandler(userService)
@@ -1200,6 +1209,7 @@ func startServer(ctx context.Context, serverName string, arguments *serverArgs) 
 		compilationTemplateHandler,
 		compilationTemplateGroupHandler,
 		datasetArtifactHandler)
+	r.SetForkRetrieval(forkRetrieval)
 
 	// Create Gin engine
 	ginEngine := gin.New()

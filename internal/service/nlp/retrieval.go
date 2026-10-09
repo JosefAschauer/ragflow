@@ -18,6 +18,7 @@ package nlp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -40,11 +41,24 @@ import (
 type RetrievalService struct {
 	docEngine   engine.DocEngine
 	documentDAO *dao.DocumentDAO
+	// forkGuard refuses fork-profile datasets by name before any model call
+	// (Gate Q1): the backstop behind the entries' own guards.
+	forkGuard dao.ForkGuard
 }
 
 // NewRetrievalService creates a new RetrievalService with the given doc engine
 func NewRetrievalService(docEngine engine.DocEngine, documentDAO *dao.DocumentDAO) *RetrievalService {
-	return &RetrievalService{docEngine: docEngine, documentDAO: documentDAO}
+	return &RetrievalService{docEngine: docEngine, documentDAO: documentDAO, forkGuard: dao.NewForkGuard(dao.ErrForkRetrieval)}
+}
+
+// SetForkGuard replaces the fork-profile guard (tests).
+func (s *RetrievalService) SetForkGuard(guard dao.ForkGuard) { s.forkGuard = guard }
+
+func (s *RetrievalService) guardFork(ctx context.Context, kbIDs []string) error {
+	if s.forkGuard == nil {
+		return errors.New("retrieval: fork guard is not configured")
+	}
+	return s.forkGuard(ctx, nil, kbIDs)
 }
 
 // RetrievalRequest request for retrieval search
@@ -669,6 +683,9 @@ type RetrievalSearchResult struct {
 //
 // Hybrid search path retries with lower thresholds if no results found.
 func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchRequest) (*RetrievalSearchResult, error) {
+	if err := s.guardFork(ctx, req.KbIDs); err != nil {
+		return nil, err
+	}
 	if req.Highlight == nil {
 		req.Highlight = func() *bool { v := false; return &v }()
 	}

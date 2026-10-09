@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"ragflow/internal/common"
@@ -58,6 +59,9 @@ type ChatPipelineService struct {
 	ModelProviderSvc *ModelProviderService
 	MetadataSvc      *MetadataService
 	kbDAO            *dao.KnowledgebaseDAO
+	// forkGuard refuses a chat over fork-profile datasets by name before any
+	// model is called (Gate Q1 until Gate Q2 serves them).
+	forkGuard dao.ForkGuard
 }
 
 // NewChatPipelineService creates a new ChatPipelineService with all required dependencies.
@@ -66,8 +70,12 @@ func NewChatPipelineService() *ChatPipelineService {
 		ModelProviderSvc: NewModelProviderService(),
 		MetadataSvc:      NewMetadataService(),
 		kbDAO:            dao.NewKnowledgebaseDAO(),
+		forkGuard:        dao.NewForkGuard(dao.ErrForkChat),
 	}
 }
+
+// SetForkGuard replaces the fork-profile guard (tests).
+func (s *ChatPipelineService) SetForkGuard(guard dao.ForkGuard) { s.forkGuard = guard }
 
 // ---------------------------------------------------------------------------
 // AsyncChatResult mirrors the dicts yielded by Python's async_chat /
@@ -244,6 +252,20 @@ func (s *ChatPipelineService) AsyncChat(
 	// No KBs & no web search → fast-path to LLM-only chat.
 	if !hasKBs && !useWebSearch {
 		return s.AsyncChatSolo(ctx, userID, chat, messages, stream, kwargs)
+	}
+	if hasKBs {
+		if s.forkGuard == nil {
+			return nil, errors.New("chat: fork guard is not configured")
+		}
+		kbIDs := make([]string, 0, len(chat.KBIDs))
+		for _, raw := range chat.KBIDs {
+			if id, ok := raw.(string); ok && id != "" {
+				kbIDs = append(kbIDs, id)
+			}
+		}
+		if err := s.forkGuard(ctx, nil, kbIDs); err != nil {
+			return nil, err
+		}
 	}
 	if kwargs == nil {
 		kwargs = make(map[string]interface{})

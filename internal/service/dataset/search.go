@@ -129,6 +129,13 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 		kbRecords = append(kbRecords, kb)
 	}
 
+	if d.forkGuard == nil {
+		return nil, fmt.Errorf("fork guard is not configured")
+	}
+	if err := d.forkGuard(ctx, dao.DB, datasetIDs); err != nil {
+		return nil, err
+	}
+
 	// Check if all kbs have the same embedding model
 	if err := service.ValidateDatasetEmbeddingModels(ctx, dao.DB, kbRecords); err != nil {
 		return nil, err

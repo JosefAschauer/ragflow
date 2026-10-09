@@ -7,7 +7,7 @@ import (
 	"io"
 )
 
-// Frame bounds of fork-query.v1 (vision_sidecar/QUERY.md "Frames").
+// Frame bounds of every worker protocol (vision_sidecar/QUERY.md "Frames").
 const (
 	MaxRequestFrame = 16 << 20
 	MaxResultFrame  = 64 << 20

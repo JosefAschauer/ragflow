@@ -105,6 +105,18 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertEqual(forward, reverse)
         self.assertEqual(forward, self.by_name["V1 vision"]["response"])
 
+    def test_visual_graph_goldens_pin_the_expansion_and_its_document_ids_defect(self):
+        # Q1-vg (q1vg_plan.md): the neighbours' source chunks are answered; with document_ids the fork still appends
+        # the cross-document neighbour (a DVB chunk in a DV-restricted answer); the master gate sends nothing.
+        chunks = lambda name: self.by_name[name]["response"]["json"]["data"]["chunks"]  # noqa: E731
+        vg1 = chunks("VG1 visual-graph neighbours (visual_graph_enabled, neighbor_k 2)")
+        self.assertLessEqual({"vc4", "vc5", "vcb1"}, {ch["id"] for ch in vg1})
+        vg2 = chunks("VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)")
+        self.assertEqual({ch["document_id"] for ch in vg2}, {"<DV>", "<DVB>"})
+        self.assertIn("vcb1", {ch["id"] for ch in vg2})
+        vg0 = chunks("VG0 visual_graph_neighbor_k 2, visual_graph_enabled false (master gate)")
+        self.assertFalse({"vc4", "vc5", "vcb1"} & {ch["id"] for ch in vg0 if ch.get("vision_hit")})
+
     def test_unhashable_vision_retrieval_id_answers_code_100_with_the_repr(self):
         self.assertEqual(self.answer("in-try vision_retrieval_id unhashable"),
                          (200, 100, "TypeError(\"unhashable type: 'list'\")"))

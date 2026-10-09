@@ -137,6 +137,9 @@ type DifyRetrievalHandler struct {
 	retrievalSvc RetrievalServiceIface
 	docDAO       DocumentDAOIface
 	docEngine    engine.DocEngine
+	// forkGuard refuses fork-profile datasets by name before the embedding
+	// model is resolved (Gate Q1).
+	forkGuard dao.ForkGuard
 }
 
 // NewDifyRetrievalHandler creates a new DifyRetrievalHandler.
@@ -157,6 +160,7 @@ func NewDifyRetrievalHandler(
 		retrievalSvc: retrievalSvc,
 		docDAO:       docDAO,
 		docEngine:    docEngine,
+		forkGuard:    dao.NewForkGuard(dao.ErrForkRetrieval),
 	}
 }
 
@@ -217,6 +221,14 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 
 	if !h.kbSvc.Accessible(ctx, req.KnowledgeID, user.ID) {
 		common.ResponseWithHttpCodeData(c, http.StatusUnauthorized, common.CodeAuthenticationError, nil, "No authorization")
+		return
+	}
+	if h.forkGuard == nil {
+		common.ResponseWithHttpCodeData(c, http.StatusInternalServerError, common.CodeServerError, nil, "fork guard is not configured")
+		return
+	}
+	if err := h.forkGuard(ctx, dao.DB, []string{req.KnowledgeID}); err != nil {
+		common.ResponseWithHttpCodeData(c, http.StatusInternalServerError, common.CodeServerError, nil, err.Error())
 		return
 	}
 

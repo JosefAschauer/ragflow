@@ -83,6 +83,10 @@ type ChunkService struct {
 	ingestionTaskDAO *dao.IngestionTaskDAO
 	searchService    *service.SearchService
 
+	// forkGuard refuses fork-profile datasets by name before any model call
+	// (Gate Q1): they are retrieved through the fork's own route.
+	forkGuard dao.ForkGuard
+
 	accessibleFunc           func(string, string) bool
 	getKnowledgebaseByIDFunc func(string) (*entity.Knowledgebase, error)
 	getDocumentsByIDsFunc    func([]string) ([]*entity.Document, error)
@@ -116,6 +120,7 @@ func NewChunkService() *ChunkService {
 		taskDAO:          dao.NewTaskDAO(),
 		ingestionTaskDAO: dao.NewIngestionTaskDAO(),
 		searchService:    service.NewSearchService(),
+		forkGuard:        dao.NewForkGuard(dao.ErrForkRetrieval),
 	}
 }
 
@@ -199,6 +204,12 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 		if !found {
 			return nil, fmt.Errorf("only owner of dataset is authorized for this operation")
 		}
+	}
+	if s.forkGuard == nil {
+		return nil, fmt.Errorf("fork guard is not configured")
+	}
+	if err := s.forkGuard(ctx, dao.DB, []string(req.Datasets)); err != nil {
+		return nil, err
 	}
 
 	// Check if all kbs resolve to the same base embedding model

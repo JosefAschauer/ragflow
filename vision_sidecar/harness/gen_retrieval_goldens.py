@@ -109,8 +109,9 @@ KB_UNKNOWN = "c0ffeeff" * 4
 D1, D2, DX = "d0c00001" * 4, "d0c00002" * 4, "d0c000ff" * 4  # KB1; DX has points but no row
 D3 = "d0c00003" * 4  # KB2
 DV, DV2, DT = "d0c0000a" * 4, "d0c0000b" * 4, "d0c0000c" * 4
+DVB = "d0c0000d" * 4  # KBV's second document: holds a visual-graph neighbour of DV's figures (Q1-vg)
 D_UNKNOWN = "d0c0fffe" * 4
-DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT}
+DOCS = {D1: KB1, D2: KB1, D3: KB2, DV: KBV, DV2: KBV2, DT: KBT, DVB: KBV}
 EMBD_REF = "jina-embeddings-v4@default@HuggingFace"
 EMBD_REF_E = "bge-m3@default@BAAI"
 RERANK_REF = "jina-reranker-m0@default@Jina"
@@ -176,7 +177,7 @@ KB_TABLE = {  # id: (tenant, permission, status, embd_id, tenant_embd_id, kind)
 ID_NAMES = {TA: "TA", TB: "TB", TC: "TC", TI: "TI", TD: "TD", TS: "TS"}
 ID_NAMES.update({v: k for k, v in dict(KB1=KB1, KB2=KB2, KBP=KBP, KBN=KBN, KBI=KBI, KBD=KBD, KBS=KBS, KB0=KB0,
                                        KBE=KBE, KBNE=KBNE, KBV=KBV, KBV2=KBV2, KBV3=KBV3, KBT=KBT, KB_UNKNOWN=KB_UNKNOWN, D1=D1,
-                                       D2=D2, DX=DX, D3=D3, DV=DV, DV2=DV2, DT=DT, D_UNKNOWN=D_UNKNOWN,
+                                       D2=D2, DX=DX, D3=D3, DV=DV, DV2=DV2, DT=DT, DVB=DVB, D_UNKNOWN=D_UNKNOWN,
                                        PA_HF=PA_HF, PA_BAAI=PA_BAAI, PA_JINA=PA_JINA, PA_OAI=PA_OAI, PB_HF=PB_HF,
                                        PC_HF=PC_HF, IA_HF=IA_HF, IA_BAAI=IA_BAAI, IA_JINA=IA_JINA, IA_OAI=IA_OAI,
                                        IB_HF=IB_HF, IC_HF=IC_HF, EMBD_TM_ID=EMBD_TM_ID, EMBD_TM_ID_E=EMBD_TM_ID_E,
@@ -237,6 +238,25 @@ def vision_point(pid, kb, doc, scope, page, img, sources, searchable=True, **ext
                        "vision_dense": [vec(pid + "d" + str(i), 128) for i in range(4)]}}
 
 
+def figure_name(doc, page, pid):
+    return "fig:%s:%d:%s" % (doc, page, pid)  # rag/visual_graph.py figure_node_name
+
+
+def graph_point(rid, kb, kind, sources, **fields):
+    """A visual-graph row as production stores it (probed 2026-10-09): marker `visual_graph_kwd: vg1`, no doc_id,
+    `source_id` list, `available_int: 0` (never retrieved by the availability-filtered searches)."""
+    payload = {"id": rid, "kb_id": kb, "knowledge_graph_kwd": kind, "visual_graph_kwd": "vg1", "source_id": sources,
+               "available_int": 0, "content_with_weight": json.dumps({"description": fields.get("important_kwd")}),
+               "content_ltks": "visual graph row"}
+    payload.update(fields)
+    return {"id": qid(rid), "payload": payload, "searchable": False, "vector": {"dense": vec(rid, 2048)}}
+
+
+def relation_point(rid, frm, to, weight, sources, rel="visually_similar"):
+    return graph_point(rid, KBV, "relation", sources, from_entity_kwd=frm, to_entity_kwd=to, weight_int=weight,
+                       important_kwd=[rel])
+
+
 def build_store():
     PAGE_SEQ[0] = 0
     text_a, text_b = "ragflow_" + TA, "ragflow_" + TB
@@ -291,6 +311,27 @@ def build_store():
                              artifact_group_kind="figure_group", display_img_id="%s-group-vg1.png" % KBV,
                              display_members_json=json.dumps({"width": 800, "height": 600, "members": [
                                  {"id": "vc2", "top": 0, "width": 800, "height": 300}]})))
+        if CFG.get("visual_graph") and "pk" in present:
+            # Q1-vg: the visual graph of KBV (rag/visual_graph.py). The vision search retrieves vp1pk (page 1),
+            # vr1pk (region, page 1) and vp2pk (page 2); the neighbours are unretrieved points (searchable False):
+            # vn1/vn2 on DV's pages 4/5, vnb in KBV's second document DVB, vctxpk context-only (skipped by the fork).
+            # Edges from vp1pk: vctxpk (6), vnb (5) fill neighbor_k 2; vp2pk (9) is already retrieved; `adjacent`
+            # rows and entity rows do not match the relation search.
+            a += [text_point("vc4", KBV, DV, "Page four text on cold herb preparation.", page_num_int=[4]),
+                  text_point("vc5", KBV, DV, "Page five text on herb storage.", page_num_int=[5]),
+                  text_point("vcb1", KBV, DVB, "Companion volume text on cold herb decoction.", page_num_int=[7])]
+            store["ragflow_%s_%s_vision" % (TA, KBV)] += [
+                vision_point("vn1", KBV, DV, "page", 4, "%s-page-4-pk.png" % KBV, ["vc4"], searchable=False),
+                vision_point("vn2", KBV, DV, "page", 5, "%s-page-5-pk.png" % KBV, ["vc5"], searchable=False),
+                vision_point("vnb", KBV, DVB, "page", 7, "%s-page-7-pk.png" % KBV, ["vcb1"], searchable=False)]
+            vp1, vr1, vp2 = figure_name(DV, 1, "vp1pk"), figure_name(DV, 1, "vr1pk"), figure_name(DV, 2, "vp2pk")
+            a += [relation_point("rel1", vp1, figure_name(DV, 3, "vctxpk"), 6, [DV]),
+                  relation_point("rel2", vp1, figure_name(DVB, 7, "vnb"), 5, [DV, DVB]),
+                  relation_point("rel3", vr1, figure_name(DV, 4, "vn1"), 4, [DV]),
+                  relation_point("rel4", figure_name(DV, 5, "vn2"), vp2, 3, [DV]),
+                  relation_point("rel5", vp1, vp2, 9, [DV]),
+                  relation_point("rel6", vp1, figure_name(DV, 8, "vadj"), 9, [DV], rel="adjacent"),
+                  graph_point("ent1", KBV, "entity", [DV], entity_kwd=vp1, entity_type_kwd="figure", important_kwd=[vp1])]
     store["ragflow_doc_meta_" + TA] = [
         {"id": qid(D1), "searchable": True, "vector": {"dense": [0.0] * 8},
          "payload": {"id": D1, "kb_id": KB1, "meta_fields": {"author": "alice", "year": "2020"}}},
@@ -765,6 +806,9 @@ def parser_config(kb_id):
             pc.update(vision_topk=1, vision_sparse_topk=3)
         if kb_id == KBV and CFG.get("stages"):
             pc["vision_search_stages"] = CFG["stages"]
+        if kb_id == KBV and CFG.get("visual_graph"):
+            # Production TCM (2026-10-09): visual_graph_enabled true, visual_graph_neighbor_k 2 (Q1-vg).
+            pc.update(visual_graph_enabled=CFG.get("visual_graph_enabled", True), visual_graph_neighbor_k=2)
         if kb_id == KBV and CFG.get("vision_id_list"):
             # Valid JSON, unhashable: the vision_ids set (search.py:436) raises TypeError inside the route's try.
             pc["vision_retrieval_id"] = [pc["vision_retrieval_id"]]
@@ -1431,6 +1475,14 @@ CASES = [
     case("V3 vision_search_stages 3", "success", Q(dataset_ids=[KBV]), vision=True, stages=3),
     case("V4 vision points with image_width/height (grounding gate, F-Q-8)", "success", Q(dataset_ids=[KBV]), vision=True,
          image_size=True),
+    # --- visual-graph neighbour expansion (Q1-vg; search.py _expand_visual_neighbors)
+    case("VG1 visual-graph neighbours (visual_graph_enabled, neighbor_k 2)", "success", Q(dataset_ids=[KBV]), vision=True,
+         visual_graph=True),
+    case("VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)", "success",
+         Q(dataset_ids=[KBV], document_ids=[DV]), vision=True, visual_graph=True,
+         note="fork defect (q1vg_plan.md): the neighbour expansion ignores document_ids, so a chunk of DVB is answered"),
+    case("VG0 visual_graph_neighbor_k 2, visual_graph_enabled false (master gate)", "success", Q(dataset_ids=[KBV]),
+         vision=True, visual_graph=True, visual_graph_enabled=False),
 ]
 
 

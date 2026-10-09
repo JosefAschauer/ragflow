@@ -1,8 +1,10 @@
-// Package worker runs the fork's query workers (vision_sidecar/QUERY.md,
-// fork-query.v1): long-lived children of the API process, started at API start
-// and replaced after any failure. The parent owns every budget: the start-up
-// budget, each request's deadline (queue wait included) and the resident size
-// bound; a request never shares a worker with another.
+// Package worker runs the fork's long-lived sidecar workers on one frame
+// protocol: the query worker (vision_sidecar/QUERY.md, fork-query.v1) and the
+// settings validator (vision_sidecar/VALIDATE.md, fork-validate.v1). Workers are
+// children of the API process, started at API start and replaced after any
+// failure. The parent owns every budget: the start-up budget, each request's
+// deadline (queue wait included) and the resident size bound; a request never
+// shares a worker with another. A Contract names what differs per worker kind.
 package worker
 
 import (
@@ -11,7 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ragflow/internal/common"
@@ -20,10 +24,15 @@ import (
 )
 
 // ErrBusy reports that every worker is busy and the queue is full.
-var ErrBusy = errors.New("worker: all query workers busy and the queue is full")
+var ErrBusy = errors.New("worker: all workers busy and the queue is full")
 
 // ErrStopped reports a pool that was stopped.
 var ErrStopped = errors.New("worker: pool stopped")
+
+// ErrNotStarted reports that no worker has ever reached ready within the
+// start-up budget of the request's wait (plan q1d3 v2 A10): the pool is
+// still starting, or cannot start.
+var ErrNotStarted = errors.New("worker: no worker has started")
 
 // Endpoint is one [host, port] of the start frame's allow list.
 type Endpoint struct {
@@ -44,17 +53,36 @@ type QdrantSettings struct {
 // ProductionQdrant is production's triple (service_conf.yaml:51-53).
 var ProductionQdrant = QdrantSettings{SparseModel: "token", SparseVocabSize: 1 << 32, TextIndexTokenizer: "multilingual"}
 
-// Start is the start frame.
+// Contract is what differs between worker kinds on the shared frames: the
+// start frame, the protocol the ready frame announces, and the worker's stderr
+// name (its lines read "<name>: <code>").
+type Contract interface {
+	Frame() ([]byte, error)
+	Protocol() string
+	Name() string
+}
+
+// workerName is the stderr name grammar.
+var workerName = regexp.MustCompile(`^[a-z][a-z-]{0,62}$`)
+
+// QueryProtocol is the query worker's wire version (QUERY.md).
+const QueryProtocol = "fork-query.v1"
+
+// Start is the query worker's start frame (QUERY.md "start").
 type Start struct {
 	GatewayURL string
 	Allow      []Endpoint
 	Qdrant     QdrantSettings
 }
 
-func (s Start) frame() ([]byte, error) {
+func (s Start) Frame() ([]byte, error) {
 	return json.Marshal(map[string]any{"type": "start", "gateway_url": s.GatewayURL, "allow": s.Allow,
 		"settings": map[string]any{"qdrant": s.Qdrant}})
 }
+
+func (Start) Protocol() string { return QueryProtocol }
+
+func (Start) Name() string { return "canonical-query" }
 
 // Config is trusted configuration. Env is the child's whole environment.
 type Config struct {
@@ -62,7 +90,7 @@ type Config struct {
 	Args       []string
 	Env        []string
 	Dir        string
-	Start      Start
+	Start      Contract
 	// Workers is the number of processes (fork_sidecar.query_workers, >= 1).
 	Workers int
 	// Queue is how many requests may wait beyond the busy workers.
@@ -87,6 +115,8 @@ func (c *Config) validate() error {
 	switch {
 	case !filepath.IsAbs(c.Executable), c.Dir != "" && !filepath.IsAbs(c.Dir):
 		return errors.New("worker: executable and dir must be absolute")
+	case c.Start == nil || c.Start.Protocol() == "" || !workerName.MatchString(c.Start.Name()):
+		return errors.New("worker: invalid contract")
 	case c.Workers < 1, c.Queue < 0, c.StartupBudget <= 0, c.MaxRSSBytes <= 0, c.RSSInterval <= 0,
 		c.StopGrace <= 0, c.RestartBackoff <= 0, c.MaxRestartBackoff < c.RestartBackoff:
 		return errors.New("worker: invalid bounds")
@@ -98,6 +128,7 @@ func (c *Config) validate() error {
 type Pool struct {
 	cfg    Config
 	start  []byte
+	name   string
 	ctx    context.Context
 	cancel context.CancelFunc
 	// idle passes a ready worker from its slot to one request.
@@ -107,6 +138,9 @@ type Pool struct {
 	wg    sync.WaitGroup
 	mu    sync.Mutex
 	live  map[*process]bool
+	// everReady is set once any slot has reached ready; until then a request
+	// waits at most StartupBudget for a worker.
+	everReady atomic.Bool
 }
 
 // lease is one worker lent to one request; back returns it to its slot.
@@ -120,12 +154,12 @@ func NewPool(cfg Config) (*Pool, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	start, err := cfg.Start.frame()
+	start, err := cfg.Start.Frame()
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Pool{cfg: cfg, start: start, ctx: ctx, cancel: cancel, idle: make(chan *lease),
+	return &Pool{cfg: cfg, start: start, name: cfg.Start.Name(), ctx: ctx, cancel: cancel, idle: make(chan *lease),
 		admit: make(chan struct{}, cfg.Workers+cfg.Queue), live: map[*process]bool{}}, nil
 }
 
@@ -156,7 +190,7 @@ func (p *Pool) slot(index int) {
 	for p.ctx.Err() == nil {
 		w, err := spawn(p.ctx, &p.cfg, p.start)
 		if err != nil {
-			common.Warn("fork query worker start failed", zap.Int("slot", index), zap.Error(err))
+			common.Warn("fork worker start failed", zap.String("worker", p.name), zap.Int("slot", index), zap.Error(err))
 			select {
 			case <-time.After(backoff):
 			case <-p.ctx.Done():
@@ -166,14 +200,15 @@ func (p *Pool) slot(index int) {
 			continue
 		}
 		backoff = p.cfg.RestartBackoff
-		common.Info("fork query worker ready", zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
+		p.everReady.Store(true)
+		common.Info("fork worker ready", zap.String("worker", p.name), zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
 			zap.Int64("rss_bytes", w.ready.RSSBytes))
 		p.track(w, true)
 		p.serve(w)
 		p.track(w, false)
 		w.stop(p.cfg.StopGrace)
 		if code := w.code(); code != "" {
-			common.Warn("fork query worker ended", zap.Int("slot", index), zap.String("stderr", code))
+			common.Warn("fork worker ended", zap.String("worker", p.name), zap.Int("slot", index), zap.String("stderr", code))
 		}
 	}
 }
@@ -208,8 +243,10 @@ func (p *Pool) track(w *process, on bool) {
 
 // Call sends one request frame to an idle worker and returns its answer
 // frame. ctx bounds the wait for a worker and the computation; when it ends
-// the worker is killed and replaced. Every error is the lab's (busy, deadline,
-// crash, protocol, memory), never a fork answer.
+// the worker is killed and replaced. While no worker has ever reached ready,
+// the wait is also bounded by StartupBudget (ErrNotStarted). Every error is
+// the lab's (busy, deadline, not started, crash, protocol, memory), never a
+// fork answer.
 func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 	if len(request) == 0 || len(request) > MaxRequestFrame {
 		return nil, fmt.Errorf("%w: request of %d bytes", errFrameSize, len(request))
@@ -224,12 +261,24 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 	if json.Unmarshal(request, &head) != nil || head.RequestID == "" {
 		return nil, fmt.Errorf("%w: request frame without request_id", ErrProtocol)
 	}
+	var startup <-chan time.Time
+	if !p.everReady.Load() {
+		timer := time.NewTimer(p.cfg.StartupBudget)
+		defer timer.Stop()
+		startup = timer.C
+	}
 	for {
 		var l *lease
 		select {
 		case l = <-p.idle:
 		case <-ctx.Done():
 			return nil, fmt.Errorf("%w: %v", ErrDeadline, ctx.Err())
+		case <-startup:
+			if p.everReady.Load() {
+				startup = nil // a worker became ready meanwhile: the request's own deadline applies
+				continue
+			}
+			return nil, ErrNotStarted
 		case <-p.ctx.Done():
 			return nil, ErrStopped
 		}

@@ -47,6 +47,11 @@ type Delegation struct {
 	// per-dataset ragflow_<tenant>_<kb>_vision for each (tenant, dataset) pair
 	// (search.py _vision_collection_names) and the legacy ragflow_<tenant>_vision.
 	Vision bool
+	// VisualGraph is true when the vision branch may expand visual-graph
+	// neighbours: a delegated dataset has visual_graph_enabled truthy (the
+	// fork's master gate, search.py _expand_visual_neighbors). It admits the
+	// relation scroll (S24) and the neighbour fetch (S25); it needs Vision.
+	VisualGraph bool
 	// Documents are the allowed document ids, or nil when the request is not
 	// restricted to documents. A non-nil list is non-empty.
 	Documents []string
@@ -159,6 +164,9 @@ func (r *Registry) build(d Delegation) (*delegation, error) {
 	}
 	if len(d.Datasets) == 0 || len(d.TenantIDs) == 0 {
 		return nil, errors.New("forkquery: delegation without datasets")
+	}
+	if d.VisualGraph && !d.Vision {
+		return nil, errors.New("forkquery: visual graph without the vision branch")
 	}
 	tenants := map[string]struct{}{}
 	for i, tenant := range d.TenantIDs {

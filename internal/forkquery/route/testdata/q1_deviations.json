@@ -1,12 +1,12 @@
 {
- "description": "Q1-d1 deviation table: golden cases where the lab's answer differs from the fork's by design. Each row: the golden case, the fork's answer as the golden records it, the lab's answer (a named refusal code of internal/forkquery/route, or router), whether the lab calls the worker before refusing, and the reason. golden_test.go asserts each row against the goldens and the shell.",
+ "description": "Gate Q1 deviation table. rows: golden cases where the lab's answer differs from the fork's by design. Each row: the golden case, the fork's answer as the golden records it, the lab's answer (a named refusal code of internal/forkquery/route; router; or lab_fix, a fork defect the lab fixes: the lab worker's ranks from vision_sidecar/testdata/q1_lab_answers.json, the golden's documents the lab drops, the frame's expectation), whether the lab calls the worker, and the reason. golden_test.go asserts each row against the goldens and the shell. routes: requests the shell does not see (slice Q1-d3), the fork's answer as recorded from production and the lab's (no_route: the router's NoRoute body; no_cors: the fork handler answers without CORS headers); internal/router/fork_retrieval_test.go asserts each.",
  "rows": [
   {
    "case": "route /datasets/<id>/retrieval does not exist",
    "fork": "HTTP 200 code 100: <MethodNotAllowed '405: Method Not Allowed'>",
    "lab": "router",
    "worker": false,
-   "reason": "the path is not this route: which handler answers /api/v1/datasets/<id>/retrieval is the router's (slice Q1-d3); the shell serves only POST /api/v1/retrieval"
+   "reason": "the path is not this route: the router answers it (slice Q1-d3). POST, GET, PUT, PATCH and HEAD on /api/v1/datasets/<id>/retrieval are on HandleNoRoute's MethodNotAllowed parity list (internal/handler/error.go) and answer the fork's HTTP 200 code 100 body; DELETE and OPTIONS are route rows below"
   },
   {
    "case": "search_id unknown",
@@ -238,6 +238,47 @@
    "lab": "keyword",
    "worker": false,
    "reason": "keyword extraction needs a chat model (Gate Q3); refused at the fork's position inside the try"
+  },
+  {
+   "case": "VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)",
+   "fork": "HTTP 200 code 0",
+   "lab": "lab_fix",
+   "worker": true,
+   "dropped": [
+    "<DVB>"
+   ],
+   "frame": {
+    "doc_ids": [
+     "<DV>"
+    ]
+   },
+   "reason": "fork defect F-Q-13, fixed in the lab: _expand_visual_neighbors fetches neighbours by id without the request's document_ids and appends a neighbour of another document (vcb1 of DVB). The lab's gateway drops that point from the S25 answer (internal/forkquery/gateway.go serveNeighbours), so the expansion skips it: no DVB chunk, total 6, doc_aggs without DVB, and the DV neighbours vc4 and vc5 one RRF rank higher (other similarities). The lab's answer is the worker's ranks recorded from the lab runtime in vision_sidecar/testdata/q1_lab_answers.json (pinned on the worker side by test_canonical_query); the fork's own answer fails the shell's scope check (worker_scope)"
+  }
+ ],
+ "routes": [
+  {
+   "case": "OPTIONS /api/v1/retrieval",
+   "method": "OPTIONS",
+   "path": "/api/v1/retrieval",
+   "fork": "HTTP 200, empty body, Allow: OPTIONS, POST (Quart's automatic OPTIONS); with Origin and Access-Control-Request-Method also access-control-allow-origin: * and access-control-allow-methods (quart_cors); probed on production 2026-10-08",
+   "lab": "no_route",
+   "reason": "Go serves no CORS and no automatic OPTIONS on the API; the fork handler is registered for POST, GET, PUT, PATCH, DELETE and HEAD and reached through the router's NoRoute for every other method but OPTIONS (TRACE, CONNECT, extension methods: the fork's MethodNotAllowed answer, review_q1d3_impl.md finding 3), so OPTIONS answers the router's NoRoute 404 body (review_q1d3_plan_v3.md finding 12, plan v4 C10)"
+  },
+  {
+   "case": "CORS on the fork route",
+   "method": "POST",
+   "path": "/api/v1/retrieval",
+   "fork": "every answer to a request carrying Origin has access-control-allow-origin: * (and access-control-expose-headers), the 401 included (quart_cors; probed on production 2026-10-08)",
+   "lab": "no_cors",
+   "reason": "the lab's API sends no CORS headers on any route; a browser client on another origin works against the fork and fails against the lab (review_q1d3_plan_v3.md finding 12)"
+  },
+  {
+   "case": "DELETE /api/v1/datasets/<id>/retrieval",
+   "method": "DELETE",
+   "path": "/api/v1/datasets/c0ffee01c0ffee01c0ffee01c0ffee01/retrieval",
+   "fork": "the fork's DELETE /datasets/<dataset_id>/<index_type> (delete_index, dataset_api.py:1403-1409): HTTP 401 <Unauthorized '401: Unauthorized'> unauthenticated, code 101 Invalid index type authenticated",
+   "lab": "no_route",
+   "reason": "the lab has no delete_index route at that path; the router answers its NoRoute 404 body (plan v3 B4)"
   }
  ]
 }

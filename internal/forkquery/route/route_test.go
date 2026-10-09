@@ -25,12 +25,21 @@ type t1 struct {
 	deleg  *spyDelegations
 }
 
-// spyDelegations wraps the registry: refusals and recheck errors can be forced.
+// spyDelegations wraps the registry: refusals and recheck errors can be forced,
+// registrations observed.
 type spyDelegations struct {
 	*forkquery.Registry
 	refusals   []string
 	recheckErr error
 	released   int
+	register   func(forkquery.Delegation)
+}
+
+func (s *spyDelegations) Register(d forkquery.Delegation) (string, error) {
+	if s.register != nil {
+		s.register(d)
+	}
+	return s.Registry.Register(d)
 }
 
 func (s *spyDelegations) Refused(token string) []string {
@@ -952,6 +961,7 @@ func TestPoolWorker(t *testing.T) {
 		{"result", func(golden []byte) ([]byte, error) { return golden, nil }, "0", ""},
 		{"busy", func([]byte) ([]byte, error) { return nil, worker.ErrBusy }, "100", labMessage(failed(FailBusy))},
 		{"deadline", func([]byte) ([]byte, error) { return nil, worker.ErrDeadline }, "100", labMessage(failed(FailDeadline))},
+		{"not started", func([]byte) ([]byte, error) { return nil, worker.ErrNotStarted }, "100", labMessage(failed(FailStart))},
 		{"memory", func([]byte) ([]byte, error) { return nil, worker.ErrMemory }, "100", labMessage(failed(FailMemory))},
 		{"crash", func([]byte) ([]byte, error) { return nil, worker.ErrCrashed }, "100", labMessage(failed(FailWorker))},
 		{"trailing brace", func(golden []byte) ([]byte, error) { return append(golden, '}'), nil }, "100", labMessage(failed(FailResult))},

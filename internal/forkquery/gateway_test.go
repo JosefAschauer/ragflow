@@ -191,6 +191,8 @@ type env struct {
 	now     time.Time
 	// slowObjects makes object reads wait for their context.
 	slowObjects bool
+	// noVisualGraph registers vision delegations without the visual graph.
+	noVisualGraph bool
 }
 
 func newEnv(t *testing.T) *env {
@@ -293,11 +295,12 @@ func tenantsOf(ds []Dataset) []string {
 	return out
 }
 
-// register delegates the datasets to user (default tenant A's owner).
+// register delegates the datasets to user (default tenant A's owner); a
+// vision delegation has the visual graph on unless noVisualGraph is set.
 func (v *env) register(user string, ds []Dataset, docs []string, vision bool) string {
 	v.t.Helper()
 	token, err := v.reg.Register(Delegation{UserID: user, TenantIDs: tenantsOf(ds), Datasets: ds, Vision: vision,
-		Documents: docs, Deadline: v.now.Add(10 * time.Minute)})
+		VisualGraph: vision && !v.noVisualGraph, Documents: docs, Deadline: v.now.Add(10 * time.Minute)})
 	if err != nil {
 		v.t.Fatal(err)
 	}
@@ -372,6 +375,21 @@ func recorded(t *testing.T, name, part string, nth int) recordedRequest {
 	return recordedRequest{}
 }
 
+// recordedSuffix returns case name's i-th request whose path ends in suffix.
+func recordedSuffix(t *testing.T, name, suffix string, nth int) recordedRequest {
+	t.Helper()
+	for _, r := range recordedCases(t)[name] {
+		if strings.HasSuffix(r.Path, suffix) {
+			if nth == 0 {
+				return r
+			}
+			nth--
+		}
+	}
+	t.Fatalf("no request ending in %q #%d in %s", suffix, nth, name)
+	return recordedRequest{}
+}
+
 // caseScopes are the delegations the recorded cases ran with.
 var caseScopes = map[string]struct {
 	ds     []string
@@ -400,10 +418,20 @@ var caseScopes = map[string]struct {
 	"VT":    {[]string{KB1, KBV}, nil, true, visionShapes(shapeVision)},
 	"Vcomp": {[]string{KBV}, nil, true, visionShapes(shapeVision)},
 	"TB":    {[]string{KB1, KB2}, nil, false, []string{"S1", shapeHybrid, "S1", shapeHybrid, shapeRetrieve, shapeRetrieve}},
+	// Q1-vg: the visual-graph neighbour expansion after the vision searches (two
+	// relation scrolls, one by-id fetch); VGdoc ends at the fetch, which the
+	// recording's fake refused (a cross-document neighbour, q1vg_plan.md).
+	"VG":    {[]string{KBV}, nil, true, append(visualGraphShapes(), shapeHydration, shapeGroupText, shapeGroupVision)},
+	"VGdoc": {[]string{KBV}, []string{DV}, true, visualGraphShapes()},
 }
 
 func visionShapes(maxSim string) []string {
 	return []string{"S1", shapeHybrid, maxSim, maxSim, shapeVisionSparse, shapeVisionSparse, shapeHydration, shapeGroupText, shapeGroupVision}
+}
+
+func visualGraphShapes() []string {
+	return []string{"S1", shapeHybrid, shapeVision, shapeVision, shapeVisionSparse, shapeVisionSparse,
+		shapeVisualGraph, shapeVisualGraph, shapeNeighbourFetch}
 }
 
 // shapeOf classifies an admitted request with the gateway's own checks.
@@ -438,6 +466,9 @@ func shapeOf(t *testing.T, e *delegation, r recordedRequest) string {
 		}
 		return shape
 	case "/points":
+		if kind == visionCollection {
+			return shapeNeighbourFetch
+		}
 		return shapeRetrieve
 	}
 	return ""
@@ -572,8 +603,13 @@ func TestRefusals(t *testing.T) {
 	group := recorded(t, "T9", "/points/scroll", 0)
 	retrieve := recorded(t, "T8", "/points", 1)
 	dense := recorded(t, "T13", "/points/query", 0)
+	relation := recordedSuffix(t, "VG", "/points/scroll", 0)
+	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
 	text := "/qdrant/collections/ragflow_" + TA
 	visionColl := "/qdrant/collections/ragflow_" + TA + "_" + KBV + "_vision"
+	relationFilter := func(change func(f map[string]any)) []byte {
+		return mutate(t, relation, func(b map[string]any) { change(b["filter"].(map[string]any)) })
+	}
 
 	type tc struct {
 		name, method, path string
@@ -594,7 +630,6 @@ func TestRefusals(t *testing.T) {
 		{"unknown endpoint", "GET", "/state/x", nil, nil, RefusalRoute},
 		{"llm cache", "POST", "/llm_cache", []byte(`{}`), nil, RefusalRoute},
 		{"exists by GET", "GET", "/documents/exists", nil, nil, RefusalRoute},
-		{"retrieve on a vision collection", "POST", visionColl + "/points", retrieve.bytes(), nil, RefusalRoute},
 		// collections outside the delegation
 		{"other tenant's collection", "POST", "/qdrant/collections/ragflow_" + TC + "/points/query", hybrid.bytes(), nil, RefusalCollection},
 		{"doc meta collection", "GET", "/qdrant/collections/ragflow_doc_meta_" + TA + "/exists", nil, nil, RefusalCollection},
@@ -710,6 +745,49 @@ func TestRefusals(t *testing.T) {
 		{"retrieve two ids", "POST", text + "/points", mutate(t, retrieve, func(b map[string]any) { b["ids"] = []any{"a", "b"} }), nil, RefusalBody},
 		{"retrieve with all vectors", "POST", text + "/points", mutate(t, retrieve, func(b map[string]any) { b["with_vector"] = true }), nil, RefusalWithVector},
 		{"retrieve with a filter", "POST", text + "/points", mutate(t, retrieve, func(b map[string]any) { b["filter"] = map[string]any{} }), nil, RefusalBody},
+		// visual-graph relation scroll (S24, q1vg_plan.md)
+		{"relation scroll without vision", "POST", text + "/points/scroll", relation.bytes(), nil, RefusalFilter},
+		{"relation scroll foreign kb", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) { setAny(f, "kb_id", KBV, KBX) }), nil, RefusalKBScope},
+		{"relation scroll with the availability exclusion", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) {
+			f["must_not"] = []any{map[string]any{"key": "available_int", "range": map[string]any{"lt": json.Number("1.0")}}}
+		}), nil, RefusalFilter},
+		{"relation scroll other marker", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) { setAny(f, "visual_graph_kwd", "vg2") }), nil, RefusalFilter},
+		{"relation scroll other relation kind", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) { setAny(f, "important_kwd", "adjacent") }), nil, RefusalFilter},
+		{"relation scroll two relation kinds", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) {
+			setAny(f, "important_kwd", "visually_similar", "adjacent")
+		}), nil, RefusalFilter},
+		{"relation scroll entity rows", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) { setAny(f, "knowledge_graph_kwd", "entity") }), nil, RefusalFilter},
+		{"relation scroll both endpoints", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) { setAny(f, "to_entity_kwd", "fig:"+DV+":1:vp1pk") }), nil, RefusalFilter},
+		{"relation scroll without an endpoint", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) {
+			dropMust(f, func(c map[string]any) bool { return clauseKey(c) != "from_entity_kwd" })
+		}), nil, RefusalFilter},
+		{"relation scroll name not a figure", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) { setAny(f, "from_entity_kwd", "txt:"+DV+":1:c1") }), nil, RefusalFilter},
+		{"relation scroll empty names", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) { setAny(f, "from_entity_kwd") }), nil, RefusalFilter},
+		{"relation scroll figure of another document", "POST", text + "/points/scroll", relation.bytes(), []string{D1}, RefusalDocScope},
+		{"relation scroll with an exclusion", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) {
+			f["must"] = append(f["must"].([]any), map[string]any{"is_empty": map[string]any{"key": "navigation_kind_kwd"}})
+		}), nil, RefusalFilter},
+		{"relation scroll with a vector", "POST", text + "/points/scroll", mutate(t, relation, func(b map[string]any) { b["with_vector"] = []any{"dense"} }), nil, RefusalWithVector},
+		{"GraphRAG subgraph scroll (S4)", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) {
+			f["must"] = []any{map[string]any{"key": "kb_id", "match": map[string]any{"any": []any{KBV}}},
+				map[string]any{"key": "knowledge_graph_kwd", "match": map[string]any{"any": []any{"subgraph"}}}}
+		}), nil, RefusalFilter},
+		{"GraphRAG entity scroll (S6)", "POST", text + "/points/scroll", relationFilter(func(f map[string]any) {
+			f["must"] = []any{map[string]any{"key": "entities_kwd", "match": map[string]any{"any": []any{"x"}}},
+				map[string]any{"key": "kb_id", "match": map[string]any{"any": []any{KBV}}},
+				map[string]any{"key": "knowledge_graph_kwd", "match": map[string]any{"any": []any{"entity"}}},
+				map[string]any{"key": "visual_graph_kwd", "match": map[string]any{"any": []any{"vg1"}}}}
+		}), nil, RefusalFilter},
+		// visual-graph neighbour fetch (S25)
+		{"neighbour fetch without vision", "POST", visionColl + "/points", fetch.bytes(), nil, RefusalCollection},
+		{"neighbour fetch with the dense vector (S17 body)", "POST", visionColl + "/points", retrieve.bytes(), nil, RefusalWithVector},
+		{"neighbour fetch with all vectors", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["with_vector"] = true }), nil, RefusalWithVector},
+		{"neighbour fetch without payload", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["with_payload"] = false }), nil, RefusalBody},
+		{"neighbour fetch empty ids", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["ids"] = []any{} }), nil, RefusalBody},
+		{"neighbour fetch empty id", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["ids"] = []any{""} }), nil, RefusalBody},
+		{"neighbour fetch negative id", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["ids"] = []any{json.Number("-1")} }), nil, RefusalBody},
+		{"neighbour fetch with a filter", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["filter"] = map[string]any{} }), nil, RefusalBody},
+		{"neighbour fetch on the text collection", "POST", text + "/points", fetch.bytes(), nil, RefusalBody},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1125,6 +1203,111 @@ func TestRetrieveIsCheckedAfterTheRead(t *testing.T) {
 	}
 }
 
+// S25 fetches neighbours by id without a filter: a point outside the
+// delegation's datasets refuses the request; under a document restriction a
+// point of another document is removed from the answer (the fork appends such
+// neighbours across document_ids: F-Q-13, fixed in the lab, q1vg_plan.md).
+func TestNeighbourFetchIsCheckedAfterTheRead(t *testing.T) {
+	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
+	point := func(kb, doc string) any {
+		return map[string]any{"id": "p", "payload": map[string]any{"id": "vn1", "kb_id": kb, "doc_id": doc, "page_num_int": []any{json.Number("4")}}}
+	}
+	// numbers is a kept point whose payload numbers must reach the worker as
+	// Qdrant wrote them: the filtered answer is re-encoded.
+	numbers := map[string]any{"id": "p", "payload": map[string]any{"id": "vn2", "kb_id": KBV, "doc_id": DV,
+		"page_num_int": []any{json.Number("12345678901234567890")}, "weight": json.Number("0.1000000000000000055511151231257827")}}
+	for name, c := range map[string]struct {
+		docs   []string
+		points []any
+		want   string
+		// exact are texts the answer carries byte for byte.
+		exact []string
+	}{
+		"in scope":                           {nil, []any{point(KBV, DV)}, "", nil},
+		"numbers survive the re-encoding":    {[]string{DV}, []any{numbers, point(KBV, D1)}, "", []string{"12345678901234567890", "0.1000000000000000055511151231257827"}},
+		"another document, unrestricted":     {nil, []any{point(KBV, D1)}, "", nil},
+		"empty":                              {nil, []any{}, "", nil},
+		"foreign dataset":                    {nil, []any{point(KBX, DXC)}, RefusalNeighbour, nil},
+		"same dataset, document excluded":    {[]string{DV}, []any{point(KBV, DV), point(KBV, D1)}, "", nil},
+		"payload without doc_id, restricted": {[]string{DV}, []any{map[string]any{"id": "p", "payload": map[string]any{"kb_id": KBV}}}, RefusalNeighbour, nil},
+		"payload without kb_id":              {nil, []any{map[string]any{"id": "p", "payload": map[string]any{"doc_id": DV}}}, RefusalNeighbour, nil},
+		"no payload":                         {nil, []any{map[string]any{"id": "p"}}, RefusalNeighbour, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newEnv(t)
+			token := v.register(TA, datasets(KBV), c.docs, true)
+			v.qdrant.retrievePoints = c.points
+			got := v.send(token, "POST", fetch.Path, fetch.bytes())
+			if got.refusal != c.want || (c.want == "" && got.status != 200) || (c.want != "" && bytes.Contains(got.body, []byte("payload"))) {
+				t.Fatalf("got %+v %s, want %q", got, got.body, c.want)
+			}
+			if c.want == "" {
+				forwarded := v.qdrant.forwarded()
+				if len(forwarded) != 1 || !bytes.Equal(forwarded[0].Body, fetch.bytes()) {
+					t.Fatalf("not forwarded verbatim: %+v", forwarded)
+				}
+				// Only points of the delegation's documents reach the worker.
+				var answered struct {
+					Result []struct {
+						Payload map[string]any `json:"payload"`
+					} `json:"result"`
+				}
+				if err := json.Unmarshal(got.body, &answered); err != nil {
+					t.Fatal(err)
+				}
+				want := 0
+				for _, p := range c.points {
+					doc := p.(map[string]any)["payload"].(map[string]any)["doc_id"]
+					if c.docs == nil || doc == c.docs[0] {
+						want++
+					}
+				}
+				if len(answered.Result) != want {
+					t.Fatalf("answer holds %d points, want %d: %s", len(answered.Result), want, got.body)
+				}
+				for _, p := range answered.Result {
+					if c.docs != nil && p.Payload["doc_id"] != c.docs[0] {
+						t.Fatalf("a neighbour of another document reached the worker: %s", got.body)
+					}
+				}
+				for _, text := range c.exact {
+					if !bytes.Contains(got.body, []byte(text)) {
+						t.Fatalf("answer lost %s: %s", text, got.body)
+					}
+				}
+			} else if refused := v.reg.Refused(token); !reflect.DeepEqual(refused, []string{c.want}) {
+				t.Fatalf("ledger %v", refused)
+			}
+		})
+	}
+}
+
+// S24's relation rows carry no doc_id: their pages are checked by dataset only,
+// under a document restriction too, and continue by the chain rule.
+func TestRelationPagesAreScopedByDataset(t *testing.T) {
+	first := recordedSuffix(t, "VG", "/points/scroll", 0)
+	row := func(kb string) any {
+		return map[string]any{"id": "r", "payload": map[string]any{"id": "rel1", "kb_id": kb, "knowledge_graph_kwd": "relation",
+			"visual_graph_kwd": "vg1", "important_kwd": []any{"visually_similar"}, "from_entity_kwd": "fig:" + DV + ":1:vp1pk",
+			"to_entity_kwd": "fig:" + DV + ":4:vn1", "weight_int": json.Number("4"), "available_int": json.Number("0")}}
+	}
+	v := newEnv(t)
+	v.qdrant.paginate = true
+	token := v.register(TA, datasets(KBV), []string{DV}, true)
+	v.qdrant.scrollPoints = []any{row(KBV)}
+	if got := v.send(token, "POST", first.Path, first.bytes()); got.status != 200 || got.refusal != "" {
+		t.Fatalf("relation page under a document restriction: %+v %s", got, got.body)
+	}
+	next := mutate(t, first, func(b map[string]any) { b["offset"] = continuationOffset })
+	if got := v.send(token, "POST", first.Path, next); got.status != 200 || got.refusal != "" {
+		t.Fatalf("continuation: %+v %s", got, got.body)
+	}
+	v.qdrant.scrollPoints = []any{row(KBV), row(KBX)}
+	if got := v.send(token, "POST", first.Path, first.bytes()); got.status != 403 || got.refusal != RefusalScroll || bytes.Contains(got.body, []byte(KBX)) {
+		t.Fatalf("row of another dataset: %+v %s", got, got.body)
+	}
+}
+
 func TestDocumentsExistAnswersPlainExistence(t *testing.T) {
 	v := newEnv(t)
 	token := v.register(TA, datasets(KB1), []string{D1}, false)
@@ -1299,5 +1482,40 @@ func TestRecheckReturnsDatabaseErrors(t *testing.T) {
 	err = v.reg.Recheck(context.Background(), token)
 	if err == nil || errors.Is(err, ErrAccessRevoked) || !strings.Contains(err.Error(), "access recheck") {
 		t.Fatalf("closed database: %v", err)
+	}
+}
+
+// S24 and S25 serve only a delegation whose datasets have the visual graph on
+// (Delegation.VisualGraph, set by the route from visual_graph_enabled): a
+// vision delegation without it is refused both, before Qdrant is reached, and
+// the flag needs the vision branch.
+func TestVisualGraphNeedsTheDelegationFlag(t *testing.T) {
+	var scroll recordedRequest
+	for _, r := range recordedCases(t)["VG"] {
+		if strings.HasSuffix(r.Path, "/points/scroll") && bytes.Contains(r.bytes(), []byte("visual_graph_kwd")) {
+			scroll = r
+			break
+		}
+	}
+	if scroll.Path == "" {
+		t.Fatal("no recorded relation scroll")
+	}
+	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
+	// With the flag both are admitted (TestRecordedRequestsAreAdmitted); without it neither.
+	v := newEnv(t)
+	v.noVisualGraph = true
+	token := v.register(TA, datasets(KBV), nil, true)
+	if got := v.send(token, "POST", scroll.Path, scroll.bytes()); got.status != 403 || got.refusal != RefusalFilter {
+		t.Errorf("relation scroll without the visual graph: %+v", got)
+	}
+	if got := v.send(token, "POST", fetch.Path, fetch.bytes()); got.status != 403 || got.refusal != RefusalRoute {
+		t.Errorf("neighbour fetch without the visual graph: %+v", got)
+	}
+	if forwarded := v.qdrant.forwarded(); len(forwarded) != 0 {
+		t.Errorf("%d refused requests reached Qdrant", len(forwarded))
+	}
+	if _, err := v.reg.Register(Delegation{UserID: TA, TenantIDs: []string{TA}, Datasets: datasets(KBV), VisualGraph: true,
+		Deadline: v.now.Add(time.Minute)}); err == nil {
+		t.Error("a visual-graph delegation without the vision branch was registered")
 	}
 }

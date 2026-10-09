@@ -233,6 +233,48 @@ func (s DBStore) JoinedTenant(ctx context.Context, userID, tenantID string) (boo
 	return dao.NewUserTenantDAO().IsJoinedTenant(ctx, s.DB, userID, tenantID)
 }
 
+var _ AuthStore = DBStore{}
+
+// authScan is the user row _load_user reads; the queries carry the fork's
+// status condition (upstream's user DAO filters no status) and no ORDER BY,
+// as peewee's query() does.
+type authScan struct {
+	ID          string
+	AccessToken *string
+}
+
+func (s DBStore) authUsers(ctx context.Context, where string, arg string) (*AuthUser, error) {
+	var rows []authScan
+	err := s.DB.WithContext(ctx).Model(&entity.User{}).Select("id, access_token").
+		Where(where+" AND status = ?", arg, string(entity.StatusValid)).Limit(1).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	user := &AuthUser{ID: rows[0].ID}
+	if rows[0].AccessToken != nil {
+		user.AccessToken = *rows[0].AccessToken
+	}
+	return user, nil
+}
+
+func (s DBStore) UserByAccessToken(ctx context.Context, accessToken string) (*AuthUser, error) {
+	return s.authUsers(ctx, "access_token = ?", accessToken)
+}
+
+func (s DBStore) UserByID(ctx context.Context, id string) (*AuthUser, error) {
+	return s.authUsers(ctx, "id = ?", id)
+}
+
+func (s DBStore) APITokenTenant(ctx context.Context, token string) (string, bool, error) {
+	var tenants []string
+	err := s.DB.WithContext(ctx).Model(&entity.APIToken{}).Where("token = ?", token).Limit(1).
+		Pluck("tenant_id", &tenants).Error
+	if err != nil || len(tenants) == 0 {
+		return "", false, err
+	}
+	return tenants[0], true, nil
+}
+
 // distinctSorted returns the distinct values in ascending order.
 func distinctSorted(values []string) []string {
 	seen := map[string]bool{}

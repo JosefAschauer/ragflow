@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"regexp"
 	"strconv"
 
 	"ragflow/internal/ingestion/forkindex"
@@ -32,7 +33,8 @@ const (
 
 // Shape ids, as in q1a/inventory.md. S19 includes its optional top-level
 // score_threshold and quantization rescore params, which slice Q1-c recorded
-// (the inventory's fixture had neither).
+// (the inventory's fixture had neither). S24/S25 are the visual-graph
+// neighbour expansion's reads (inventory section (f), q1vg_plan.md).
 const (
 	shapeHybrid         = "S2/S10/S13/S15"
 	shapeDense          = "S14"
@@ -44,7 +46,25 @@ const (
 	shapeGroupText      = "S18"
 	shapeGroupVision    = "S22"
 	shapeRetrieve       = "S17"
+	shapeVisualGraph    = "S24"
+	shapeNeighbourFetch = "S25"
 )
+
+// The visual-graph relation rows the fork reads at query time
+// (rag/visual_graph.py: VISUAL_GRAPH_MARKER_FIELD/VISUAL_GRAPH_MARKER,
+// VISUALLY_SIMILAR_REL; search.py _expand_visual_neighbors). Pinning the values
+// keeps the refused GraphRAG shapes S4/S6 (kb_id + knowledge_graph_kwd, with or
+// without visual_graph_kwd and entities_kwd) refused.
+var visualGraphMarkers = map[string]string{
+	"knowledge_graph_kwd": "relation",
+	"visual_graph_kwd":    "vg1",
+	"important_kwd":       "visually_similar",
+}
+
+// figureName is a visual-graph figure node name, fig:<doc_id>:<page>:<point id>
+// (visual_graph.py figure_node_name): the names the fork sends are those of the
+// request's own vision candidates.
+var figureName = regexp.MustCompile(`^fig:([A-Za-z0-9-]{1,64}):[0-9]{1,9}:[A-Za-z0-9-]{1,64}$`)
 
 // refusal is a request the gateway does not admit; code is its X-Lab-Refusal.
 type refusal struct{ code string }
@@ -216,34 +236,44 @@ var (
 	groupLeaf = leafSpec{anyRequired: []string{"id", "doc_id", "kb_id"}}
 )
 
-// checkFilter admits value as spec scoped to e.
-func (e *delegation) checkFilter(value any, spec leafSpec) error {
-	filter, err := forkindex.StrictObject(value, "must", "must_not")
+// parseFilter reads a filter of match-any and is_empty must clauses (each key
+// once) and an optional must_not list.
+func parseFilter(value any) (filter map[string]any, matches map[string][]any, empties map[string]struct{}, err error) {
+	filter, err = forkindex.StrictObject(value, "must", "must_not")
 	if err != nil {
-		return refuse(RefusalFilter)
+		return nil, nil, nil, refuse(RefusalFilter)
 	}
 	must, ok := filter["must"].([]any)
 	if !ok || len(must) == 0 {
-		return refuse(RefusalFilter)
+		return nil, nil, nil, refuse(RefusalFilter)
 	}
-	matches := map[string][]any{}
-	empties := map[string]struct{}{}
+	matches = map[string][]any{}
+	empties = map[string]struct{}{}
 	for _, clause := range must {
 		if key, list, ok := matchAnyClause(clause); ok {
 			if _, dup := matches[key]; dup {
-				return refuse(RefusalFilter)
+				return nil, nil, nil, refuse(RefusalFilter)
 			}
 			matches[key] = list
 			continue
 		}
 		key, ok := isEmptyClause(clause)
 		if !ok {
-			return refuse(RefusalFilter)
+			return nil, nil, nil, refuse(RefusalFilter)
 		}
 		if _, dup := empties[key]; dup {
-			return refuse(RefusalFilter)
+			return nil, nil, nil, refuse(RefusalFilter)
 		}
 		empties[key] = struct{}{}
+	}
+	return filter, matches, empties, nil
+}
+
+// checkFilter admits value as spec scoped to e.
+func (e *delegation) checkFilter(value any, spec leafSpec) error {
+	filter, matches, empties, err := parseFilter(value)
+	if err != nil {
+		return err
 	}
 	if err := sameKeys(matches, spec.anyRequired, spec.anyOptional); err != nil {
 		return err
@@ -274,6 +304,53 @@ func (e *delegation) checkFilter(value any, spec leafSpec) error {
 		}
 	}
 	return nil
+}
+
+// checkVisualGraphFilter admits the relation scroll of _expand_visual_neighbors
+// (S24): the three pinned marker values, exactly one of from_entity_kwd and
+// to_entity_kwd holding figure names, kb_id within the delegation, no
+// exclusion (the rows are stored available_int 0, so the fork sends none).
+// When the delegation names documents, every name's document is one of them:
+// the names are the figure names of the request's own vision candidates, which
+// the vision search restricted to those documents.
+func (e *delegation) checkVisualGraphFilter(value any) error {
+	filter, matches, empties, err := parseFilter(value)
+	if err != nil {
+		return err
+	}
+	if _, ok := filter["must_not"]; ok || len(empties) != 0 {
+		return refuse(RefusalFilter)
+	}
+	if err := sameKeys(matches, []string{"kb_id", "knowledge_graph_kwd", "visual_graph_kwd", "important_kwd"},
+		[]string{"from_entity_kwd", "to_entity_kwd"}); err != nil {
+		return err
+	}
+	for key, want := range visualGraphMarkers {
+		if !reflect.DeepEqual(matches[key], []any{want}) {
+			return refuse(RefusalFilter)
+		}
+	}
+	names, from := matches["from_entity_kwd"]
+	if to, ok := matches["to_entity_kwd"]; ok == from {
+		return refuse(RefusalFilter)
+	} else if ok {
+		names = to
+	}
+	if err := stringList(names); err != nil {
+		return err
+	}
+	for _, item := range names {
+		m := figureName.FindStringSubmatch(item.(string))
+		if m == nil {
+			return refuse(RefusalFilter)
+		}
+		if e.docs != nil {
+			if _, ok := e.docs[m[1]]; !ok {
+				return refuse(RefusalDocScope)
+			}
+		}
+	}
+	return e.checkScopeValues(matches["kb_id"], e.kbs, RefusalKBScope)
 }
 
 func sameKeys(matches map[string][]any, required, optional []string) error {
@@ -649,6 +726,14 @@ func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (stri
 	switch {
 	case kind == visionCollection:
 		return shapeGroupVision, e.checkFilter(filter, groupLeaf)
+	case keys["visual_graph_kwd"]:
+		// S24 runs only after the vision branch produced candidates and only
+		// for a dataset with the visual graph on: any other delegation never
+		// sends it.
+		if !e.Vision || !e.VisualGraph {
+			return "", refuse(RefusalFilter)
+		}
+		return shapeVisualGraph, e.checkVisualGraphFilter(filter)
 	case keys["id"] && keys["doc_id"]:
 		return shapeGroupText, e.checkFilter(filter, groupLeaf)
 	case keys["id"]:
@@ -684,17 +769,8 @@ func checkRetrieve(body any) error {
 	if !ok || len(ids) != 1 {
 		return refuse(RefusalBody)
 	}
-	switch id := ids[0].(type) {
-	case string:
-		if id == "" {
-			return refuse(RefusalBody)
-		}
-	case json.Number:
-		if _, ok := limitValue(id); !ok {
-			return refuse(RefusalBody)
-		}
-	default:
-		return refuse(RefusalBody)
+	if err := checkPointID(ids[0]); err != nil {
+		return err
 	}
 	if !isTrue(top["with_payload"]) {
 		return refuse(RefusalBody)
@@ -705,9 +781,56 @@ func checkRetrieve(body any) error {
 	return nil
 }
 
+// checkNeighbourFetch admits get_points_payloads as _expand_visual_neighbors
+// calls it on a vision collection (S25): the neighbours' point ids, payload
+// only, no filter. The ids are the relation rows' other endpoints, so the
+// answer is checked against the delegation's datasets and documents instead.
+func checkNeighbourFetch(body any) error {
+	top, err := requireKeys(body, []string{"ids", "with_payload", "with_vector"})
+	if err != nil {
+		return err
+	}
+	ids, ok := top["ids"].([]any)
+	if !ok || len(ids) == 0 {
+		return refuse(RefusalBody)
+	}
+	for _, id := range ids {
+		if err := checkPointID(id); err != nil {
+			return err
+		}
+	}
+	if !isTrue(top["with_payload"]) {
+		return refuse(RefusalBody)
+	}
+	if !isFalse(top["with_vector"]) {
+		return refuse(RefusalWithVector)
+	}
+	return nil
+}
+
+// checkPointID admits a Qdrant point id: a non-empty string (uuid) or an
+// unsigned integer.
+func checkPointID(id any) error {
+	switch v := id.(type) {
+	case string:
+		if v == "" {
+			return refuse(RefusalBody)
+		}
+	case json.Number:
+		if _, ok := limitValue(v); !ok {
+			return refuse(RefusalBody)
+		}
+	default:
+		return refuse(RefusalBody)
+	}
+	return nil
+}
+
 // checkPoints checks every returned point's payload against the delegation:
-// kb_id always, doc_id when the delegation names documents.
-func (e *delegation) checkPoints(points []any, code string) error {
+// kb_id always; doc_id when documents is set and the delegation names
+// documents (S24's relation rows carry no doc_id: their scope is the names
+// the request sent and the S25 answer).
+func (e *delegation) checkPoints(points []any, code string, documents bool) error {
 	for _, item := range points {
 		point, ok := item.(map[string]any)
 		if !ok {
@@ -724,7 +847,7 @@ func (e *delegation) checkPoints(points []any, code string) error {
 		if _, ok := e.kbs[kb]; !ok {
 			return refuse(code)
 		}
-		if e.docs != nil {
+		if documents && e.docs != nil {
 			doc, ok := payload["doc_id"].(string)
 			if !ok {
 				return refuse(code)

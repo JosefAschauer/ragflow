@@ -32,7 +32,7 @@ func TestRetrievalUsesRerankCandidatesCountAsCandidateSet(t *testing.T) {
 		}
 	}
 	engine := &retrievalCountEngine{rows: rows}
-	service := NewRetrievalService(engine, &dao.DocumentDAO{})
+	service := newTestRetrievalService(engine, &dao.DocumentDAO{})
 	top := 100
 	threshold := 0.5
 	vectorWeight := 1.0
@@ -87,7 +87,7 @@ func TestRetrievalReturnsRegexHighlightWithoutFallbackOrCleanup(t *testing.T) {
 		rows:       rows,
 		highlights: map[string]string{"highlighted": "<em>alpha</em> élève"},
 	}
-	service := NewRetrievalService(docEngine, &dao.DocumentDAO{})
+	service := newTestRetrievalService(docEngine, &dao.DocumentDAO{})
 	top := 10
 	threshold := 0.5
 	vectorWeight := 1.0
@@ -448,7 +448,7 @@ func TestSearchDenseFallbackContract(t *testing.T) {
 		} {
 			t.Run(engineType+"/"+test.name, func(t *testing.T) {
 				docEngine := &retryCaptureEngine{engineType: engineType, totals: slices.Clone(test.totals), mutate: true}
-				service := NewRetrievalService(docEngine, nil)
+				service := newTestRetrievalService(docEngine, nil)
 				_, err := service.Search(t.Context(), &RetrievalSearchRequest{
 					Question: "ปัญหาแจ้งระบบภาษี", TenantIDs: []string{"tenant-1"}, KbIDs: []string{"kb-1"}, Page: 1, PageSize: 10,
 					KNNTopK: 7, KNNNumCandidates: 19, Filter: map[string]interface{}{"category_kwd": "allowed"},
@@ -487,7 +487,7 @@ func TestSearchWithoutLexicalExpressionRetries(t *testing.T) {
 	}
 
 	docEngine := &retryCaptureEngine{engineType: string(engine.EngineElasticsearch), totals: []int64{0, 1}, mutate: true}
-	service := NewRetrievalService(docEngine, nil)
+	service := newTestRetrievalService(docEngine, nil)
 	_, err := service.Search(t.Context(), &RetrievalSearchRequest{
 		Question: "!!!", TenantIDs: []string{"tenant-1"}, KbIDs: []string{"kb-1"},
 		EmbeddingModel: &modelModule.EmbeddingModel{ModelDriver: &captureEmbeddingDriver{}},
@@ -515,7 +515,7 @@ func TestRetrievalDisablesDenseFallback(t *testing.T) {
 				wantCalls = 1
 			}
 			docEngine := &retryCaptureEngine{engineType: string(engine.EngineElasticsearch), totals: []int64{0, 0, 0}}
-			service := NewRetrievalService(docEngine, &dao.DocumentDAO{})
+			service := newTestRetrievalService(docEngine, &dao.DocumentDAO{})
 			_, err := service.Retrieval(t.Context(), &RetrievalRequest{
 				Question: query, TenantIDs: []string{"tenant-1"}, KbIDs: []string{"kb-1"},
 				EmbeddingModel: &modelModule.EmbeddingModel{ModelDriver: &captureEmbeddingDriver{}}, AllowDenseFallback: new(false),
@@ -536,7 +536,7 @@ func TestSearchPassesVectorSimilarityWeightToFusionExpr(t *testing.T) {
 	}
 	vectorWeight := 0.8
 	docEngine := &captureSearchDocEngine{engineType: string(engine.EngineInfinity)}
-	service := NewRetrievalService(docEngine, nil)
+	service := newTestRetrievalService(docEngine, nil)
 	_, err := service.Search(t.Context(), &RetrievalSearchRequest{
 		Question: "test question", TenantIDs: []string{"tenant-1"}, KbIDs: []string{"kb-1"}, Page: 1, PageSize: 10, KNNTopK: 10,
 		RankFeature: map[string]float64{}, EmbeddingModel: &modelModule.EmbeddingModel{ModelDriver: &captureEmbeddingDriver{}}, VectorSimilarityWeight: &vectorWeight,
@@ -557,7 +557,7 @@ func TestRetrievalPassesVectorSimilarityWeightToSearch(t *testing.T) {
 		engineType: string(engine.EngineInfinity),
 		result:     &types.SearchResult{Chunks: []map[string]interface{}{}, Total: 1},
 	}
-	service := NewRetrievalService(docEngine, &dao.DocumentDAO{})
+	service := newTestRetrievalService(docEngine, &dao.DocumentDAO{})
 	_, err := service.Retrieval(t.Context(), &RetrievalRequest{
 		Question: "test question", TenantIDs: []string{"tenant-1"}, KbIDs: []string{"kb-1"}, Page: 1, PageSize: 10, KNNTopK: &top,
 		RankFeature: &map[string]float64{}, EmbeddingModel: &modelModule.EmbeddingModel{ModelDriver: &captureEmbeddingDriver{}}, VectorSimilarityWeight: &vectorWeight,
@@ -607,7 +607,7 @@ func TestSearchKeepsPythonFusionWeightForElasticsearch(t *testing.T) {
 
 	vectorWeight := 0.8
 	docEngine := &captureSearchDocEngine{engineType: string(engine.EngineElasticsearch)}
-	service := NewRetrievalService(docEngine, nil)
+	service := newTestRetrievalService(docEngine, nil)
 
 	_, err := service.Search(t.Context(), &RetrievalSearchRequest{
 		Question:               "test question",

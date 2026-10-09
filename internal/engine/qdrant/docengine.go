@@ -307,6 +307,10 @@ func (e *DocEngine) DeleteChunks(ctx context.Context, condition map[string]inter
 	return int64(n), nil
 }
 
+// forkRetrievalRoute names, in every Search refusal, the route that retrieves
+// the fork's datasets (Gate Q1): the backstop behind the entries' own guards.
+const forkRetrievalRoute = " (fork datasets are retrieved through POST /api/v1/retrieval)"
+
 // Search serves only the filter-only lifecycle reads: one text collection,
 // one dataset, a doc_id condition and a payload projection. It mirrors the
 // scroll branch of qdrant_conn.py search (:1487-1504): no default availability
@@ -317,17 +321,17 @@ func (e *DocEngine) Search(ctx context.Context, req *types.SearchRequest) (*type
 		return nil, fmt.Errorf("nil search request")
 	}
 	if len(req.MatchExprs) > 0 || len(req.RankFeature) > 0 || (req.OrderBy != nil && len(req.OrderBy.Fields) > 0) {
-		return nil, unsupported("ranked, matched or ordered search")
+		return nil, unsupported("retrieval search" + forkRetrievalRoute)
 	}
 	if len(req.IndexNames) != 1 || len(req.KbIDs) != 1 {
-		return nil, unsupported("search across several collections or datasets")
+		return nil, unsupported("search across several collections or datasets" + forkRetrievalRoute)
 	}
 	collection := req.IndexNames[0]
 	if err := chunkCollection(collection); err != nil {
 		return nil, err
 	}
 	if _, ok := req.Filter["doc_id"]; !ok || len(req.Filter) != 1 {
-		return nil, unsupported(fmt.Sprintf("search filter %v", req.Filter))
+		return nil, unsupported(fmt.Sprintf("search filter %v", req.Filter) + forkRetrievalRoute)
 	}
 	sel, err := parseChunkCondition(req.Filter, req.KbIDs[0], shapeSearch)
 	if err != nil {
