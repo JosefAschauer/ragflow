@@ -180,6 +180,15 @@ class FrameTests(unittest.TestCase):
             cq.encode_frame({"x": float("nan")})
         with self.assertRaisesRegex(c.BoundaryError, "^output_type$"):
             cq.encode_frame({"x": object()})
+        # A lone surrogate (json.loads admits "\ud800") has no UTF-8 form.
+        for value in ({"x": "\ud800"}, {"\udfff": 1}, {"x": ["a", {"y": "b\ud800"}]}):
+            with self.subTest(value=ascii(value)), self.assertRaisesRegex(c.BoundaryError, "^output_encoding$"):
+                cq.encode_frame(value)
+        # Query mode answers it by name (an error repr echoing a surrogate from a stored chunk, say).
+        base = {"type": "result", "request_id": "r-1"}
+        answer = dict(base, ok=False, error={"type": "builtins.KeyError", "repr": "KeyError('\ud800')", "str": "",
+                                             "code": None})
+        self.assertEqual(self.roundtrip(cq.Worker.encode(base, answer)), dict(base, ok=False, boundary="output_encoding"))
 
 
 class StartFrameTests(unittest.TestCase):

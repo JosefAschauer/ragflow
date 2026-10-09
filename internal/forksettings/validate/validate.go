@@ -28,14 +28,15 @@ const Protocol = "fork-validate.v1"
 // bodies up to its MAX_CONTENT_LENGTH). The worker refuses larger fields with
 // the same numbers; a request over them is ErrRequest before the pool.
 const (
-	// MaxContentType bounds the Content-Type header in bytes (the worker counts
-	// characters, never more than the bytes).
+	// MaxContentType bounds the Content-Type header's raw bytes (the worker
+	// counts the characters of their Latin-1 decoding: the same number).
 	MaxContentType = 1024
 	// MaxDatasetID bounds the path's dataset id in bytes.
 	MaxDatasetID = 512
 	// frameReserve covers every request-frame byte beside the body's base64:
 	// the fixed keys and request id (under 200 bytes) plus ContentType and
-	// DatasetID at their bounds under JSON's widest escape (6 bytes per byte).
+	// DatasetID at their bounds under JSON's widest escape (6 bytes per raw
+	// byte; a Latin-1 rune is at most 2 UTF-8 bytes, a control 6 escaped).
 	frameReserve = 16 << 10
 	// MaxBody bounds the raw body so that its base64 form and the envelope fit
 	// worker.MaxRequestFrame (12 570 624 bytes, a multiple of 3).
@@ -86,7 +87,10 @@ func NewPool(cfg worker.Config) (*worker.Pool, error) {
 // Request is one route's input as the route received it.
 type Request struct {
 	Kind Kind
-	// ContentType is the Content-Type header, nil when the request had none.
+	// ContentType is the Content-Type header's raw bytes as net/http holds
+	// them (not necessarily UTF-8), nil when the request had none. Validate
+	// sends their Latin-1 decoding, one rune per byte, as the fork's Quart
+	// decodes header bytes and echoes them in its message.
 	ContentType *string
 	// Body is the raw request body, decoded by the worker as the fork does.
 	Body []byte
@@ -154,8 +158,9 @@ type ForkError struct {
 }
 
 // BoundaryError is the worker's refusal of a request it cannot answer as the
-// fork (a non-finite number in the result, a malformed request frame). Never
-// a fork answer: the caller fails the request by name.
+// fork (a non-finite number or a lone surrogate in the result:
+// output_nonfinite, output_encoding; a malformed request frame). Never a fork
+// answer: the caller fails the request by name.
 type BoundaryError struct{ Code string }
 
 func (e *BoundaryError) Error() string { return "fork validator: boundary " + e.Code }
@@ -210,8 +215,13 @@ func (c *Client) Validate(ctx context.Context, req Request) (*Answer, error) {
 	if len(req.DatasetID) > MaxDatasetID {
 		return nil, fmt.Errorf("%w: dataset id of %d bytes over %d", ErrRequest, len(req.DatasetID), MaxDatasetID)
 	}
+	var contentType *string
+	if req.ContentType != nil {
+		decoded := latin1(*req.ContentType)
+		contentType = &decoded
+	}
 	frame, err := json.Marshal(requestFrame{Type: "validate", RequestID: "v-" + strconv.FormatUint(c.seq.Add(1), 10),
-		Kind: req.Kind, ContentType: req.ContentType, Body: base64.StdEncoding.EncodeToString(req.Body), Path: path})
+		Kind: req.Kind, ContentType: contentType, Body: base64.StdEncoding.EncodeToString(req.Body), Path: path})
 	if err != nil {
 		return nil, err
 	}
@@ -248,6 +258,15 @@ func (c *Client) Validate(ctx context.Context, req Request) (*Answer, error) {
 		answer.RefusedKey, answer.Reason = *a.RefusedKey, *a.Reason
 	}
 	return answer, nil
+}
+
+// latin1 is the Latin-1 decoding of raw: one rune (U+0000-U+00FF) per byte.
+func latin1(raw string) string {
+	runes := make([]rune, len(raw))
+	for i := 0; i < len(raw); i++ {
+		runes[i] = rune(raw[i])
+	}
+	return string(runes)
 }
 
 // resultFrame is a result frame as CheckAnswer admits it.

@@ -80,6 +80,8 @@ func fakeWorker() int {
 			answer = head + `"ok":false,"error":{"type":"builtins.UnicodeDecodeError","repr":"r","str":"s","code":null}}`
 		case "boundary":
 			answer = `{"type":"result","request_id":"` + req.RequestID + `","kind":null,"ok":false,"boundary":"output_nonfinite"}`
+		case "encoding":
+			answer = head + `"ok":false,"boundary":"output_encoding"}`
 		case "document":
 			answer = head + `"ok":true,"body":{"enabled":1,"progress":1.0},"model":{"name":null,"chunk_method":"naive",` +
 				`"pipeline_id":null,"enabled":1,"chunk_count":100000000000000000000000,"token_count":null,"progress":1.0,` +
@@ -141,6 +143,13 @@ func TestRequestFrame(t *testing.T) {
 		{Request{Kind: DatasetCreate, ContentType: ptr("application/json"), Body: []byte(`{"name":"x","n":8.0}`)}, `{}`, `"application/json"`},
 		{Request{Kind: DatasetUpdate, Body: []byte("\xff{"), DatasetID: "abc"}, `{"dataset_id":"abc"}`, `null`},
 		{Request{Kind: DatasetUpdate, ContentType: ptr(""), Body: nil}, `{"dataset_id":""}`, `""`},
+		// The header crosses as the Latin-1 decoding of its raw bytes (quart/asgi.py), one rune per byte.
+		{Request{Kind: DatasetCreate, ContentType: ptr("text/pl\xe9")}, `{}`, `"text/plé"`},
+		{Request{Kind: DatasetCreate, ContentType: ptr("text/pl\xc3\xa9")}, `{}`, `"text/plÃ©"`},
+		// The bound is on the raw bytes: 1024 of them cross as 1024 runes (2048 UTF-8 bytes).
+		{Request{Kind: DatasetCreate, ContentType: ptr(strings.Repeat("\xff", MaxContentType))}, `{}`,
+			`"` + strings.Repeat("ÿ", MaxContentType) + `"`},
+		{Request{Kind: DatasetCreate, ContentType: ptr("a\x00<\x7f\x80\xff")}, `{}`, `"a\u0000\u003c` + "\x7f\u0080ÿ" + `"`},
 	} {
 		a, err := validate(t, c, tc.req)
 		if err != nil {
@@ -239,6 +248,10 @@ func TestOutcomes(t *testing.T) {
 	var boundary *BoundaryError
 	if !errors.As(err, &boundary) || boundary.Code != "output_nonfinite" {
 		t.Errorf("boundary: %v", err)
+	}
+	_, err = validate(t, c, Request{Kind: DocumentUpdate, Body: body("encoding")})
+	if !errors.As(err, &boundary) || boundary.Code != "output_encoding" {
+		t.Errorf("encoding boundary: %v", err)
 	}
 	a, err = validate(t, c, Request{Kind: DocumentUpdate, Body: body("document")})
 	if err != nil || !a.OK || string(a.DocumentBody) != `{"enabled":1,"progress":1.0}` || a.Model == nil {

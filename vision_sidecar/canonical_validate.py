@@ -72,6 +72,19 @@ ROUTE_FUNCTIONS = {
     ("api/apps/restful_apis/document_api.py", "update_document"):
         "b633bcb7457d8b65a79e3d05cc4f98f25c3c2ad61fd7e8b6db4ef2985af8b022",
 }
+# The module-scope names the pinned routes and helpers resolve at call time and the worker hard-wires (its
+# `self.vu.<model>`, the exec'd helpers, the helpers' `request`): each must have exactly one binding in its module,
+# a top-level `from <module> import <name>` (None: the module's own top-level `def`). A re-vendor that re-points or
+# rebinds one keeps every digest, so it is checked here (`route_drift`).
+ROUTE_BINDINGS = {
+    "api/apps/restful_apis/dataset_api.py": {"CreateDatasetReq": "api.utils.validation_utils",
+                                             "UpdateDatasetReq": "api.utils.validation_utils",
+                                             "validate_and_parse_json_request": "api.utils.validation_utils"},
+    "api/apps/restful_apis/document_api.py": {"get_request_json": "api.utils.api_utils",
+                                              "UpdateDocumentReq": "api.utils.validation_utils",
+                                              "_normalize_legacy_raptor_config": None},
+    "api/utils/api_utils.py": {"request": "quart", "get_request_json": None, "_coerce_request_data": None},
+}
 NAME_NULL_MESSAGE = "Field: <name> - Message: <Input should be a valid string> - Value: <None>"
 # The route's method and path per kind (the Request object's own fields; no route reads them).
 ROUTES = {"dataset_create": ("POST", "/api/v1/datasets"), "dataset_update": ("PUT", "/api/v1/datasets/<dataset_id>"),
@@ -91,8 +104,10 @@ def read_request(frame):
     kind = frame["kind"]
     if kind not in KINDS:
         raise BoundaryError("kind")
+    # The Latin-1 decoding of the raw header bytes (one character per byte, as quart/asgi.py decodes headers).
     content_type = frame["content_type"]
-    if content_type is not None and (not isinstance(content_type, str) or len(content_type) > MAX_HEADER):
+    if content_type is not None and (not isinstance(content_type, str) or len(content_type) > MAX_HEADER
+                                     or any(ord(char) > 0xFF for char in content_type)):
         raise BoundaryError("content_type")
     body = frame["body"]
     if not isinstance(body, str) or len(body) > (MAX_BODY + 2) // 3 * 4:
@@ -158,13 +173,51 @@ def extract(vendor, name, rel, digest):
 
 
 def check_routes(vendor):
-    """Every route function this worker stands for is the pinned one; the mirrored null-name text is its own."""
+    """Every route function this worker stands for is the pinned one; the mirrored null-name text is its own; the
+    names the routes and helpers resolve are bound as ROUTE_BINDINGS states."""
     for (rel, name), digest in ROUTE_FUNCTIONS.items():
         code, found = definition(vendor, rel, name)
         if found != digest:
             raise BoundaryError("route_drift")
         if name == "update_document" and 'get_error_data_result(message="%s")' % NAME_NULL_MESSAGE not in code:
             raise BoundaryError("route_drift")
+    for rel, names in ROUTE_BINDINGS.items():
+        tree = ast.parse((vendor / rel).read_text(encoding="utf-8"), filename=rel)
+        for name, module in names.items():
+            found = bindings(tree, name)
+            if len(found) != 1 or found[0] not in tree.body:
+                raise BoundaryError("route_drift")
+            node = found[0]
+            if module is None:
+                ok = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            else:
+                ok = (isinstance(node, ast.ImportFrom) and node.module == module and node.level == 0
+                      and any(alias.name == name and alias.asname is None for alias in node.names))
+            if not ok:
+                raise BoundaryError("route_drift")
+
+
+def bindings(tree, name):
+    """Every node of a module that binds `name`, at any depth (a nested or local binding counts: fail closed), and
+    every star import."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            hit = any(alias.name == "*" or (alias.asname or alias.name.split(".")[0]) == name for alias in node.names)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs,
+                               ast.MatchStar)):
+            hit = node.name == name
+        elif isinstance(node, ast.Name):
+            hit = node.id == name and not isinstance(node.ctx, ast.Load)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            hit = name in node.names
+        elif isinstance(node, ast.MatchMapping):
+            hit = node.rest == name
+        else:
+            hit = False
+        if hit:
+            found.append(node)
+    return found
 
 
 def versions():
@@ -286,7 +339,8 @@ class Worker:
         try:
             return encode_frame(dict(base, **answer))
         except BoundaryError as error:
-            # A NaN or Infinity the fork's decoder admitted cannot cross a JSON frame: refused by name.
+            # A NaN or Infinity (output_nonfinite) or a lone surrogate (output_encoding) the fork's decoder admitted
+            # cannot cross a UTF-8 JSON frame: refused by name.
             return encode_frame(dict(base, ok=False, boundary=boundary_code(error)))
 
 

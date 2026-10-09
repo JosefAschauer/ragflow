@@ -76,6 +76,10 @@ class FrameTests(unittest.TestCase):
         cases["path_update"] = frame("dataset_update", {}, path={})
         cases["path_type"] = frame("dataset_update", {}, path={"dataset_id": 1})
         cases["content_type_long"] = frame("dataset_create", {}, content_type="a" * (cv.MAX_HEADER + 1))
+        # The content type is the Latin-1 decoding of the header bytes: no character above U+00FF.
+        cases["content_type_not_latin1"] = frame("dataset_create", {}, content_type="text/plĀ")
+        self.assertEqual(cv.read_request(frame("dataset_create", {}, content_type="\xff" * cv.MAX_HEADER))
+                         ["content_type"], "\xff" * cv.MAX_HEADER)
         cases["body_long"] = dict(frame("dataset_create", {}), body="A" * ((cv.MAX_BODY + 2) // 3 * 4 + 4))
         for name, bad in cases.items():
             with self.subTest(name):
@@ -132,7 +136,7 @@ class ExtractionTests(unittest.TestCase):
         )
         for rel, old, new in edits:
             with self.subTest(new=new), tempfile.TemporaryDirectory() as scratch:
-                vendor = self.scratch_vendor(scratch, {rel for rel, _ in cv.ROUTE_FUNCTIONS})
+                vendor = self.scratch_vendor(scratch, {rel for rel, _ in cv.ROUTE_FUNCTIONS} | set(cv.ROUTE_BINDINGS))
                 cv.check_routes(vendor)
                 text = (vendor / rel).read_text()
                 self.assertEqual(text.count(old), 1)
@@ -149,10 +153,47 @@ class ExtractionTests(unittest.TestCase):
             (vendor / rel).write_text(text.replace(cv.NAME_NULL_MESSAGE, cv.NAME_NULL_MESSAGE.replace("<None>", "<null>")))
             repinned = {key: cv.definition(vendor, *key)[1] if key[0] == rel else digest
                         for key, digest in cv.ROUTE_FUNCTIONS.items()}
-            vendor = self.scratch_vendor(scratch, ["api/apps/restful_apis/dataset_api.py"])
+            vendor = self.scratch_vendor(scratch, ["api/apps/restful_apis/dataset_api.py", "api/utils/api_utils.py"])
             with mock.patch.dict(cv.ROUTE_FUNCTIONS, repinned), self.assertRaises(BoundaryError) as caught:
                 cv.check_routes(vendor)
             self.assertEqual(str(caught.exception), "route_drift")
+
+    def test_route_bindings_are_pinned(self):
+        """review_f_b_fix.md finding 3: a re-vendor that re-points or rebinds a name the routes resolve and the worker
+        hard-wires keeps every digest, and is drift."""
+        dataset, document, utils = ("api/apps/restful_apis/dataset_api.py", "api/apps/restful_apis/document_api.py",
+                                    "api/utils/api_utils.py")
+        edits = (
+            ("aliased", dataset, "    UpdateDatasetReq,\n", "    CreateDatasetReq as UpdateDatasetReq,\n"),
+            ("rebound", dataset, "\nfrom common.constants import RetCode\n",
+             "\nfrom common.constants import RetCode\nUpdateDatasetReq = CreateDatasetReq\n"),
+            # The only binding, nested (the parenthesised names ignore indentation).
+            ("only binding nested", dataset, "\nfrom api.utils.validation_utils import (\n",
+             "\nif True:\n    from api.utils.validation_utils import (\n"),
+            ("star import", dataset,"\nfrom common.constants import RetCode\n",
+             "\nfrom common.constants import RetCode\nfrom os.path import *\n"),
+            ("re-pointed", document, "from api.utils.validation_utils import (\n    UpdateDocumentReq,\n",
+             "from api.lab_models import UpdateDocumentReq\nfrom api.utils.validation_utils import (\n"),
+            ("removed", document, "    get_request_json,\n", ""),
+            ("nested rebinding", document, "\nfrom common import settings\n",
+             "\nfrom common import settings\nif settings:\n    from api.lab import UpdateDocumentReq\n"),
+            ("helper rebound", document, "\nfrom common import settings\n",
+             "\nfrom common import settings\n_normalize_legacy_raptor_config = dict\n"),
+            ("helper imported", document, "\ndef _normalize_legacy_raptor_config(",
+             "\nfrom api.lab import _normalize_legacy_raptor_config\ndef _vendored_normalize_legacy_raptor_config("),
+            ("global in a function", utils, "\nasync def get_request_json():\n",
+             "\ndef _swap():\n    global _coerce_request_data\n\nasync def get_request_json():\n"),
+            ("request re-pointed", utils, "    request,\n    has_app_context,\n", "    has_app_context,\n"),
+        )
+        for label, rel, old, new in edits:
+            with self.subTest(label), tempfile.TemporaryDirectory() as scratch:
+                vendor = self.scratch_vendor(scratch, set(cv.ROUTE_BINDINGS))
+                text = (vendor / rel).read_text()
+                self.assertEqual(text.count(old), 1, label)
+                (vendor / rel).write_text(text.replace(old, new))
+                with self.assertRaises(BoundaryError) as caught:
+                    cv.check_routes(vendor)
+                self.assertEqual(str(caught.exception), "route_drift")
 
     def test_a_decorated_helper_is_drift(self):
         """The digest starts at the first decorator: a re-vendor that decorates a pinned helper is drift (the worker
@@ -312,6 +353,12 @@ class ValidateWorkerTests(unittest.TestCase):
                      "Unsupported content type: Expected application/json, got text/plain", content_type="text/plain")
         self.message("dataset_create", {"name": "x"}, "request",
                      "Unsupported content type: Expected application/json, got None", content_type=None)
+        # The frame's content type is the Latin-1 decoding of the raw header bytes, as quart's ASGI layer decodes
+        # them (review_f_b_fix.md finding 2): the fork's message echoes that text.
+        for raw, seen in ((b"text/pl\xc3\xa9", "text/plÃ©"), (b"text/pl\xe9", "text/plé")):
+            self.assertEqual(raw.decode("latin-1"), seen)
+            self.message("dataset_create", {"name": "x"}, "request",
+                         "Unsupported content type: Expected application/json, got " + seen, content_type=seen)
         self.assertTrue(self.ask("dataset_create", {"name": "x"}, content_type="Application/JSON; charset=utf-8")["ok"])
         self.message("dataset_create", b"{bad", "request",
                      "Malformed JSON syntax: Missing commas/brackets or invalid encoding")
@@ -340,6 +387,22 @@ class ValidateWorkerTests(unittest.TestCase):
         # recorded lab limit, VALIDATE.md).
         self.assertEqual(self.ask("document_update", b'{"x": NaN, "name": "a.pdf"}'),
                          {"kind": "document_update", "ok": False, "boundary": "output_nonfinite"})
+
+    def test_lone_surrogate_is_a_boundary(self):
+        """json.loads admits a lone surrogate ("\\ud800"); UTF-8 cannot carry it, so an answer holding it is refused
+        as output_encoding (review_f_b_fix.md finding 1). The frame() helper's json.dumps escapes it in the body."""
+        surrogate = "\ud800"
+        for kind, body in (("document_update", {"x": surrogate, "name": "a.pdf"}),  # a key the fork ignores
+                           ("dataset_create", {"name": surrogate}),
+                           ("dataset_create", {"name": "x", "description": surrogate}),
+                           # the fork's message echoes the over-long value
+                           ("dataset_create", {"name": "x", "language": surrogate + "a" * 40})):
+            with self.subTest(kind=kind, body=sorted(body)):
+                self.assertEqual(self.ask(kind, body), {"kind": kind, "ok": False, "boundary": "output_encoding"})
+        # The same message with an encodable character is the fork's message.
+        answer = self.ask("dataset_create", {"name": "x", "language": "é" + "a" * 40})
+        self.assertEqual((answer["ok"], answer["stage"]), (False, "request"), answer)
+        self.assertIn("é" + "a" * 40, answer["message"])
 
     def test_request_frame_failure_is_a_boundary(self):
         self.assertEqual(self.ask("dataset_update", {}, path={}),

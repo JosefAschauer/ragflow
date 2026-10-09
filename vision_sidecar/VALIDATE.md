@@ -24,8 +24,17 @@ nothing.
   The route functions the worker stands for are pinned whole (`ROUTE_FUNCTIONS`: `create` and `update` in
   `dataset_api.py`, `update_document` in `document_api.py`), so a statement inserted anywhere in them, including
   between the statements the worker runs, is drift; the mirrored null-name refusal text must occur in the pinned
-  PATCH route. A drifted helper or route stops the worker at start-up (`extract_drift`, `route_drift`); a re-vendor
-  that changes one is a reviewed event that re-pins it.
+  PATCH route. The names the routes and helpers resolve at call time and the worker hard-wires (`ROUTE_BINDINGS`:
+  `CreateDatasetReq`, `UpdateDatasetReq`, `validate_and_parse_json_request` in `dataset_api.py`; `UpdateDocumentReq`,
+  `get_request_json`, `_normalize_legacy_raptor_config` in `document_api.py`; `request`, `get_request_json`,
+  `_coerce_request_data` in `api_utils.py`) must each have exactly one binding anywhere in their module: a top-level
+  `from api.utils.validation_utils | api.utils.api_utils | quart import <name>` without alias, or the module's own
+  top-level `def`; any other binding (an alias, an assignment, a nested import, a `global`, a star import) is
+  `route_drift`. A drifted helper, route or binding stops the worker at start-up (`extract_drift`, `route_drift`); a
+  re-vendor that changes one is a reviewed event that re-pins it. Not pinned: the route decorators' implementations
+  (`login_required`, `add_tenant_id_to_kwargs`, `manager.route`), whose work (authentication, tenant) is Go's route
+  shell, and dynamic rebinding (`globals()`, `setattr` on the module), which the manifest check of the vendored files
+  leaves to the re-vendor review.
 - Digest rule (helpers and routes): SHA-256 of the dedented source of the top-level definition from its first
   decorator (the `def` line when it has none) to its last line, as `ast` locates it. Decorators are inside the
   digest, so a re-vendor that decorates a pinned helper is drift instead of the worker running the undecorated
@@ -49,7 +58,8 @@ QUERY.md's frames: a 4-byte big-endian length and UTF-8 JSON (one object); reque
 frames at most 64 MiB. The worker refuses a frame it reads (start, validate) with duplicate keys, `NaN`/`Infinity`
 or depth over 64. Result frames are bounded by size only: neither the worker's `encode_frame` nor the Go pool
 checks their depth, because a fork body may legitimately nest (`connectors`, `parser_config.ext`, keys the PATCH
-model ignores) and the answer echoes it. A result frame never carries `NaN`/`Infinity` (`output_nonfinite`, below).
+model ignores) and the answer echoes it. A result frame never carries `NaN`/`Infinity` (`output_nonfinite`, below)
+or a lone surrogate, which has no UTF-8 form (`output_encoding`, below).
 
 ### start (parent → worker, once)
 
@@ -65,15 +75,19 @@ model ignores) and the answer echoes it. A result frame never carries `NaN`/`Inf
 
 ```json
 {"type": "validate", "request_id": "v-1", "kind": "dataset_create | dataset_update | document_update",
- "content_type": "<the Content-Type header as received> | null", "body": "<base64 of the raw body bytes>",
+ "content_type": "<the Latin-1 decoding of the raw Content-Type header bytes> | null", "body": "<base64 of the raw body bytes>",
  "path": {"dataset_id": "<path segment>"} | {}}
 ```
 
 - `body`: the request body exactly as received (at most 12 570 624 bytes decoded, a lab deviation below). It is
   decoded in Python as the fork's route does, so strict typing sees `8.0` as a float (plan F9), duplicate keys keep
   the last value and `NaN` is admitted by the decoder.
-- `content_type`: the header (null when absent; at most 1024 characters, Go: bytes); the worker builds a real
-  `quart` Request from it and the body with the fork app's request limits: `MAX_CONTENT_LENGTH` 1 000 000 000
+- `content_type`: the header (null when absent) as the Latin-1 decoding of its raw bytes, one character
+  (U+0000–U+00FF) per byte, as the fork's Quart decodes header bytes (`quart/asgi.py:78`, `value.decode("latin1")`)
+  and as the fork's message echoes it (`… got {request.content_type}`). At most 1024 characters, which are the
+  1024 raw bytes Go bounds before it converts them byte by byte (`validate.Validate`); a character above U+00FF is
+  refused (`content_type`). The worker builds a real `quart` Request from it and the body with the fork app's
+  request limits: `MAX_CONTENT_LENGTH` 1 000 000 000
   (`api/apps/__init__.py:88` reads it from the environment, default 1 GiB; production's API process runs with
   `MAX_CONTENT_LENGTH=1000000000`) and Quart's defaults `MAX_FORM_PARTS` 1000 and `MAX_FORM_MEMORY_SIZE` 500 000
   (the fork sets neither). A PATCH form body over them gets the fork's `RequestEntityTooLarge` (413) as an
@@ -116,7 +130,7 @@ answer to a frame whose fields failed validation) and `ok`, plus exactly one of:
 | fork message | `ok: false`, `stage`, `message` (the fork's text) | `request` (dataset kinds): code 101 before any store read; `name` (document): 102 before the ownership checks; `model` (document): 102 after them; `ext`: the lab rule's validation message |
 | ext refusal | `ok: false`, `stage: "ext"`, `refused_key`, `reason` (`unknown_field` \| `reserved_field`) | a named lab refusal |
 | exception | `ok: false`, `error: {type, repr, str, code}` (QUERY.md's shape) | an exception the route does not catch: the fork's app handler maps it (`server_error_response`: code 100 with `repr`, the 401 and `not_found` rules). Examples: an undecodable body (`UnicodeDecodeError`), a body nested past the decoder's limit (`RecursionError`), a malformed or non-object PATCH body (`BadRequest`, `AttributeError`, `TypeError`), a PATCH form body over the form limits (`RequestEntityTooLarge`, code 413) |
-| lab boundary | `ok: false`, `boundary: "<code>"` | never a fork answer: the request fails by name. `output_nonfinite` (a `NaN`/`Infinity` the decoder admitted reached the answer: "Lab deviations"), or a request-frame code (`envelope_fields`, `kind`, `content_type`, `body`, `path`) |
+| lab boundary | `ok: false`, `boundary: "<code>"` | never a fork answer: the request fails by name. `output_nonfinite` (a `NaN`/`Infinity` the decoder admitted reached the answer: "Lab deviations"), `output_encoding` (a lone surrogate the decoder admitted reached the answer or an echoed message: "Lab deviations"), or a request-frame code (`envelope_fields`, `kind`, `content_type`, `body`, `path`) |
 
 Numbers keep Python's JSON spelling (`8.0` stays a float, large integers stay exact): decode with
 `json.Decoder.UseNumber`. A frame that is not a `validate` with a valid `request_id`, a malformed frame or a
@@ -151,11 +165,18 @@ passes the request to the check (`internal/forkquery/worker`, outside this slice
   ignores, such as `{"x": NaN, "name": "a.pdf"}`, which the fork accepts) and anywhere in a dataset dump or `ext`.
   A value the model refuses is answered with the fork's message instead (`… Value: <nan>`). Keys the model ignores
   are not dropped to narrow this: the PATCH route reads some of them from the raw body (`"parser_id" in req`).
+- Lone surrogates: the fork's decoder admits a `\ud800`-style escape that pairs with nothing; UTF-8 has no form for
+  it, so a result frame cannot carry it (and `ensure_ascii` would not help: Go's decoder turns the escape into
+  U+FFFD). The worker answers `boundary: output_encoding` whenever one reaches the answer: anywhere in a document
+  PATCH body (including keys the fork ignores, such as `{"x": "\ud800", "name": "a.pdf"}`, which the fork accepts),
+  anywhere in a dataset dump or `ext` (a `name` or `description` the model admits), and in a fork message that
+  echoes the value (`{"name": "x", "language": "\ud800…"}` over 32 characters, where the fork answers its
+  `request` message). Query mode answers the same code (QUERY.md).
 
 ## Tests
 
-`test_canonical_validate.py`: frames and bounds, the extraction digests, decorated-helper and route-function drift
-anywhere; in the lab runtime a worker process: the fork's literal messages (strict types, partial update, path id,
+`test_canonical_validate.py`: frames and bounds, the extraction digests, decorated-helper, route-function and
+route-binding drift anywhere; in the lab runtime a worker process: the fork's literal messages (strict types, partial update, path id,
 decoding, form limits), the lab `ext` rule, the document body and model, the F-a golden's `validated` flags (every
 validated case `ok` except the three the `ext` rule refuses) and normaliser cases, versions, protocol errors and
 the isolation of validate mode. Go: `internal/forksettings/validate` (a fake worker from the

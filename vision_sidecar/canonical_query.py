@@ -104,6 +104,9 @@ def read_frame(fd, limit=MAX_FRAME):
 def encode_frame(value):
     try:
         blob = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    except UnicodeEncodeError as error:
+        # A lone surrogate (json.loads admits "\ud800") has no UTF-8 form; before ValueError, its base class.
+        raise BoundaryError("output_encoding") from error
     except ValueError as error:
         raise BoundaryError("output_nonfinite") from error
     except TypeError as error:

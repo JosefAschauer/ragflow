@@ -245,3 +245,74 @@ Findings 9 and 10 are text only.
 - F-e: copy the "Lab deviations" text (body bound, non-finite numbers) into its deviation entry; read at most `MaxBody + 1` bytes.
 - Finding 9 stays open until a pool API passes the request to the answer check.
 - Not reviewed again by gpt-6.1-sol after this round.
+
+## Fix round 2 (review_f_b_fix.md), 2026-10-09
+
+All three findings are fixed. Files changed: `vision_sidecar/{canonical_query.py, canonical_validate.py, QUERY.md,
+VALIDATE.md, test_canonical_query.py, test_canonical_validate.py}` and
+`internal/forksettings/validate/{validate.go, validate_test.go}`. No Go code outside `forksettings` was changed: Go
+consumes boundary codes generically. `validate.Validate` returns `&BoundaryError{Code}` for any code that matches
+`^[a-z_]{1,64}$` (`CheckAnswer`), and the query route maps every non-empty `boundary` to `FailBoundary`
+(`internal/forkquery/route/route.go:668`). No list of codes exists to extend. Before the sidecar files were edited,
+the lab had no running ingestion: `ragflow_go.ingestion_task` held COMPLETED 15, FAILED 8 and STOPPED 2, and
+`ragflow_go.task` had 0 rows with 0 < progress < 1. Both were read-only queries; the database is `ragflow_go`, not
+`rag_flow`.
+
+| # | Fix |
+|---|---|
+| 1 | `encode_frame` (`canonical_query.py`) now catches `UnicodeEncodeError` before `ValueError` (its base class) and raises `output_encoding`. Validate mode and query mode both use the shared encoder, and both fall back to a boundary frame that carries only `base` (the validated `request_id`, plus `kind` for validate). `ensure_ascii` is unchanged. VALIDATE.md "Frames", the lab-boundary row and a new "Lab deviations" bullet now cover a lone surrogate anywhere in a PATCH body (keys the fork ignores included), in a dataset dump or `ext`, or in an echoed fork message. The QUERY.md lab-boundary row names the encoder's codes (`output_nonfinite`, `output_encoding`, `output_type`, `output_limit`), and the `BoundaryError` doc in Go names the class. Pins: the reviewer's probes, `document_update {"x":"\ud800","name":"a.pdf"}`, `dataset_create {"name":"\ud800"}`, `{"name":"x","description":"\ud800"}` and `{"name":"x","language":"\ud800"+40×"a"}`, each answer `boundary: output_encoding` through the real worker. The same `language` body with `é` gets the fork's `request` message. In query mode, `encode_frame` refuses three surrogate shapes, and `Worker.encode` answers an error repr that echoes a surrogate with `boundary: output_encoding`. On the Go side, the fake worker returns `output_encoding`, which arrives as `BoundaryError{"output_encoding"}`. |
+| 2 | The frame's `content_type` is now the Latin-1 decoding of the raw header bytes (one rune U+0000–U+00FF per byte), which is how Quart decodes header bytes (`quart/asgi.py:78`). `Validate` bounds the raw bytes (1024) and then converts them (`latin1`). The worker refuses a character above U+00FF (`content_type`), so 1024 bytes are 1024 characters on both sides, and VALIDATE.md no longer describes a bytes-versus-characters split for the content type. The 16 KiB reserve still holds, because each raw byte becomes at most 2 UTF-8 bytes or a 6-byte escape. Pins: Go `TestRequestFrame` checks that raw `text/pl\xe9` crosses as `"text/plé"`, `text/pl\xc3\xa9` as `"text/plÃ©"`, `a\x00<\x7f\x80\xff` as `"a\u0000\u003c\x7f\u0080ÿ"`, and 1024 bytes of `\xff` as 1024 `ÿ` (admitted, not `ErrRequest`). In the worker, `test_body_decoding` returns the fork's message `… got text/plÃ©` and `… got text/plé`, and `test_request_frame` refuses `text/plĀ` and admits 1024 `ÿ`. |
+| 3 | Implemented. `ROUTE_BINDINGS` and `check_routes` now require each name the routes and helpers resolve at call time, and the worker hard-wires, to have exactly one binding anywhere in its module. That binding must be a top-level `from <module> import <name>` without alias, or the module's own top-level `def`. The names are `CreateDatasetReq`, `UpdateDatasetReq` and `validate_and_parse_json_request` in `dataset_api.py`; `UpdateDocumentReq`, `get_request_json` and `_normalize_legacy_raptor_config` in `document_api.py`; `request`, `get_request_json` and `_coerce_request_data` in `api_utils.py`. Every other binding is `route_drift`: an import, def, class, store or delete target, `global`/`nonlocal`, except/match name, or star import, at any depth. The check fails closed: a local of the same name also counts. The current vendor tree has exactly one binding for each of the nine names. VALIDATE.md "Imports" records what the check does not cover: the decorators' implementations (Go's route shell) and dynamic rebinding (`globals()`, `setattr`). Pin: `test_route_bindings_are_pinned` (11 edits). |
+
+### Test results (fix round 2)
+
+```
+Go (builder-test.sh ./internal/forksettings/... ./internal/forkquery/ ./internal/forkquery/worker/ -count=1; fbfix2-go.log):
+ok  	ragflow/internal/forksettings/validate	0.254s
+ok  	ragflow/internal/forkquery	2.221s
+ok  	ragflow/internal/forkquery/worker	8.505s
+gofmt -l internal/forksettings internal/forkquery/worker: clean
+Sidecar (prescribed docker run … -m unittest test_canonical_validate test_fork_settings_golden; fbfix2-sidecar-validate-final.log):
+Ran 58 tests in 30.830s  OK
+Sidecar (… test_canonical_validate test_fork_settings_golden test_canonical_query; fbfix2-sidecar-all.log):
+Ran 115 tests in 321.288s  OK
+(this run started before the `only binding nested` and `helper imported` edits were added to
+test_route_bindings_are_pinned; the final validate run above includes them; test_canonical_query was unchanged since)
+```
+
+### Mutation table (fix round 2)
+
+Sidecar mutations ran on scratch copies bound read-only over `/sidecar/<file>`. Each run printed the SHA-256 of the
+mounted file to confirm the copy was the one executed; S1's copy hashes to the pre-round `canonical_query.py`
+`a1dfcf85…`, as expected. The live digests are `canonical_query.py` `94cfbd2e…` and `canonical_validate.py`
+`7a58f9ac…`, the same before and after the runs. The Go mutations were made in place, and `validate.go` was restored
+from a backup (`1ea1aeb4…`, checked).
+
+| # | Finding | Mutation | Targeted test | Result |
+|---|---|---|---|---|
+| S1 | 1 | `except UnicodeEncodeError` removed from `encode_frame` | `test_lone_surrogate_is_a_boundary`, `test_canonical_query…test_output_is_finite_json` | FAILED (failures=8: all four worker probes `output_nonfinite`, three encoder shapes, `Worker.encode`) |
+| S2 | 2 | worker's U+00FF check removed | `FrameTests.test_request_frame` | FAILED (`content_type_not_latin1`) |
+| S9 | 2 | worker re-reads the content type as UTF-8 (`encode("latin-1").decode("utf-8", "replace")`) | `test_body_decoding` | FAILED (`got text/plé` instead of `got text/plÃ©`) |
+| G1 | 2 | `Validate` sends the raw header string (no `latin1`) | `TestRequestFrame` | FAIL (4 rows: `text/pl�`, `text/plé` for `\xc3\xa9`, `\xff` → `�`) |
+| G2 | 2 | bound applied to the converted string's UTF-8 length | `TestRequestFrame` | FAIL (`content type of 1024 bytes over 1024` for 1024 × `\xff`) |
+| S3 | 3 | binding loop skipped | `test_route_bindings_are_pinned` | FAILED (failures=11, every edit) |
+| S4 | 3 | top-level requirement dropped | same | FAILED (`only binding nested`) |
+| S5 | 3 | source-module check dropped | same | FAILED (`re-pointed`) |
+| S6 | 3 | `global`/`nonlocal` not counted | same | FAILED (`global in a function`) |
+| S7 | 3 | star import not counted | same | FAILED (`star import`) |
+| S8 | 3 | store targets not counted | same | FAILED (`rebound`, `helper rebound`) |
+| S10 | 3 | a `def`-bound name accepts any single binding | same | FAILED (`helper imported`) |
+
+Not mutation-checked separately: the alias `asname is None` condition (an `X as X` self-alias is harmless), and the
+except/match-name branches of `bindings` (no current or test edit uses them). The Go fake worker's `output_encoding`
+case is a test double only: Go's handling of boundary codes is generic and is already pinned by `TestOutcomes`.
+
+### Remaining
+
+- The query and validate pools running in the lab keep the old `canonical_query.py`/`canonical_validate.py` until
+  their next restart. No container was restarted.
+- Not probed: whether production stores a surrogate in `name`, `description` or `parser_config` (that needs a write),
+  and whether production's Hypercorn/h11 admits header bytes ≥ 0x80 end to end. Both stay SUSPECTED, as the review
+  states.
+- F-e: copy the new "Lab deviations" bullet (lone surrogates) along with the non-finite one.
+- Not reviewed again by gpt-6.1-sol after this round.
