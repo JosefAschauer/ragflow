@@ -108,3 +108,20 @@ type Storage interface {
 	// Close closes the storage connection
 	Close() error
 }
+
+// ObjectSizer reports an object's size with the backend's native stat,
+// without reading the object. A missing object (or bucket) is (0, false,
+// nil); any other failure, including a stat that does not report a size, is
+// an error and never a size. Callers type-assert it on a Storage and fail
+// closed when it is absent.
+type ObjectSizer interface {
+	ObjectSize(ctx context.Context, bucket, name string) (size int64, exists bool, err error)
+}
+
+var (
+	_ ObjectSizer = (*MinioStorage)(nil)
+	_ ObjectSizer = (*S3Storage)(nil)
+	_ ObjectSizer = (*OSSStorage)(nil)
+	_ ObjectSizer = (*GCSStorage)(nil)
+	_ ObjectSizer = (*MemoryStorage)(nil)
+)

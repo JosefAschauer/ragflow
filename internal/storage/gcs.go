@@ -144,6 +144,21 @@ func (m *GCSStorage) ObjectExists(ctx context.Context, bucketName, objectName st
 	return false, err
 }
 
+// ObjectSize stats the object with Attrs, as ObjectExists does.
+func (m *GCSStorage) ObjectSize(ctx context.Context, bucketName, objectName string) (int64, bool, error) {
+	attrs, err := m.client.Bucket(bucketName).Object(objectName).Attrs(ctx)
+	if err != nil {
+		if errors.Is(err, storage.ErrObjectNotExist) || errors.Is(err, storage.ErrBucketNotExist) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	if attrs.Size < 0 {
+		return 0, false, fmt.Errorf("gcs: stat of %s/%s reported size %d", bucketName, objectName, attrs.Size)
+	}
+	return attrs.Size, true, nil
+}
+
 func (m *GCSStorage) ListObjects(ctx context.Context, bucket string, tenantID ...string) ([]string, error) {
 
 	bucketObject := m.client.Bucket(bucket)

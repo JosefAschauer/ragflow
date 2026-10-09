@@ -280,6 +280,24 @@ func (m *MinioStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bo
 	return false, err
 }
 
+// ObjectSize stats the object as ObjectExists does. minio-go reports -1 when
+// the response carries no Content-Length; that is an error, not a size.
+func (m *MinioStorage) ObjectSize(ctx context.Context, bucket, fnm string) (int64, bool, error) {
+	bucket, fnm = m.resolveBucketAndPath(bucket, fnm)
+	info, err := m.client.StatObject(ctx, bucket, fnm, minio.StatObjectOptions{})
+	if err != nil {
+		code := minio.ToErrorResponse(err).Code
+		if code == "NoSuchKey" || code == "NoSuchBucket" {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	if info.Size < 0 {
+		return 0, false, fmt.Errorf("minio: stat of %s/%s reported no size", bucket, fnm)
+	}
+	return info.Size, true, nil
+}
+
 // GetPresignedURL generates a presigned URL for accessing an object
 func (m *MinioStorage) GetPresignedURL(ctx context.Context, bucket, fnm string, expires time.Duration, tenantID ...string) (string, error) {
 	bucket, fnm = m.resolveBucketAndPath(bucket, fnm)

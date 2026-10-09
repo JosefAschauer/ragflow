@@ -147,6 +147,19 @@ func (m *MemoryStorage) ObjectExists(ctx context.Context, bucket, fnm string) (b
 	return exists, nil
 }
 
+func (m *MemoryStorage) ObjectSize(ctx context.Context, bucket, fnm string) (int64, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, false, err
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	data, exists := m.objects[bucket][fnm]
+	if !exists {
+		return 0, false, nil
+	}
+	return int64(len(data)), true, nil
+}
+
 func (m *MemoryStorage) ListObjects(ctx context.Context, bucket string, tenantID ...string) ([]string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

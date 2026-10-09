@@ -27,6 +27,9 @@ type ForkSidecarConfig struct {
 	ChatStubURL string `mapstructure:"chat_stub_url"`
 	// Query serves the fork's POST /api/v1/retrieval (Gate Q1) when Workers > 0.
 	Query ForkQueryConfig
+	// Admit runs the fork's admission verdict (fork-admit.v1) for a
+	// fork-profile re-parse before anything is purged, when Workers > 0.
+	Admit ForkAdmitConfig
 }
 
 // ForkQueryConfig is fork_sidecar.query: the fork's retrieval route and its
@@ -71,6 +74,39 @@ const (
 	maxForkQueryEndpoints = 15
 )
 
+// ForkAdmitConfig is fork_sidecar.admit: the admission workers of a
+// fork-profile re-parse (vision_sidecar/ADMIT.md). An absent block admits
+// nothing: every fork-profile re-parse is refused by name. In a present block,
+// absent keys take the defaults below; a present key with an invalid value
+// fails start-up. Admission reads no network, so the block has no endpoints.
+type ForkAdmitConfig struct {
+	// Workers is the number of admission workers; 0 refuses every
+	// fork-profile re-parse.
+	Workers int
+	// Queue is how many requests may wait beyond the busy workers.
+	Queue         int
+	StartupBudget time.Duration
+	// Timeout is one call's budget: queue wait plus computation.
+	Timeout     time.Duration
+	MaxRSSBytes int64
+}
+
+// Enabled reports whether fork-profile re-parses are admitted at all.
+func (a ForkAdmitConfig) Enabled() bool { return a.Workers > 0 }
+
+// Defaults of fork_sidecar.admit (plan-before-purge v2 §2.2.3). Workers and
+// queue are the plan's. Start-up budget and timeout are the floors of the §7
+// step 0 sizing rule (max(30 s, 3 × cold start); max(10 s, 20 × max
+// per-document wall × documents per frame)) and the RSS bound is a
+// placeholder: all three await step 0's measurement (M4).
+const (
+	defaultForkAdmitWorkers       = 1
+	defaultForkAdmitQueue         = 8
+	defaultForkAdmitStartupBudget = 30 * time.Second
+	defaultForkAdmitTimeout       = 10 * time.Second
+	defaultForkAdmitMaxRSSMiB     = 2048
+)
+
 // forkEndpointHost is the worker's host pattern, lowercase: the worker
 // compares its allow list with the lowercased hostname of a model's api_base.
 var forkEndpointHost = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
@@ -109,7 +145,60 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		return fmt.Errorf("fork_sidecar.query: workers %d needs fork_sidecar.python and fork_sidecar.dir", query.Workers)
 	}
 	c.forkSidecar.Query = query
+	admit, err := parseForkAdmit(sub.Get("admit"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.admit: %w", err)
+	}
+	if admit.Enabled() && !c.forkSidecar.Enabled() {
+		return fmt.Errorf("fork_sidecar.admit: workers %d needs fork_sidecar.python and fork_sidecar.dir", admit.Workers)
+	}
+	c.forkSidecar.Admit = admit
 	return nil
+}
+
+// parseForkAdmit reads fork_sidecar.admit strictly, as parseForkQuery reads
+// query. An absent block is the zero value (no workers).
+func parseForkAdmit(raw any) (ForkAdmitConfig, error) {
+	if raw == nil {
+		return ForkAdmitConfig{}, nil
+	}
+	a := ForkAdmitConfig{Workers: defaultForkAdmitWorkers, Queue: defaultForkAdmitQueue,
+		StartupBudget: defaultForkAdmitStartupBudget, Timeout: defaultForkAdmitTimeout,
+		MaxRSSBytes: defaultForkAdmitMaxRSSMiB << 20}
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return a, fmt.Errorf("must be a mapping")
+	}
+	keys := make([]string, 0, len(block))
+	for key := range block {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := block[key]
+		var err error
+		switch key {
+		case "workers":
+			a.Workers, err = configInt(value, 0)
+		case "queue":
+			a.Queue, err = configInt(value, 0)
+		case "startup_budget":
+			a.StartupBudget, err = configDuration(value)
+		case "timeout":
+			a.Timeout, err = configDuration(value)
+		case "max_rss_mib":
+			var mib int
+			if mib, err = configInt(value, 1); err == nil {
+				a.MaxRSSBytes = int64(mib) << 20
+			}
+		default:
+			err = fmt.Errorf("unknown key")
+		}
+		if err != nil {
+			return a, fmt.Errorf("%s: %w", key, err)
+		}
+	}
+	return a, nil
 }
 
 // parseForkQuery reads fork_sidecar.query strictly: unknown keys, wrong types

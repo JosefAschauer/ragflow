@@ -293,6 +293,13 @@ func (o *OSSStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool
 	return false, err
 }
 
+// ObjectSize stats the object with HeadObject after resolveBucketAndPath, as
+// ObjectExists does.
+func (o *OSSStorage) ObjectSize(ctx context.Context, bucket, fnm string) (int64, bool, error) {
+	bucket, fnm = o.resolveBucketAndPath(bucket, fnm)
+	return headObjectSize(ctx, o.client, bucket, fnm)
+}
+
 func (o *OSSStorage) ListObjects(ctx context.Context, bucket string, tenantID ...string) ([]string, error) {
 
 	listInput := &s3.ListObjectsV2Input{

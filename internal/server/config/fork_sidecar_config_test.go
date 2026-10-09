@@ -106,3 +106,74 @@ func TestForkQueryConfig(t *testing.T) {
 		t.Errorf("disabled block: %v", err)
 	}
 }
+
+func parseForkAdmitBlock(admit any, withPaths bool) (ForkAdmitConfig, error) {
+	section := map[string]any{"admit": admit}
+	if withPaths {
+		section["python"], section["dir"] = "/p", "/d"
+	}
+	v := viper.New()
+	v.Set("fork_sidecar", section)
+	c := &Config{}
+	err := c.parseForkSidecarConfig(v)
+	return c.GetForkSidecarConfig().Admit, err
+}
+
+// fork_sidecar.admit (plan-before-purge v2 §2.2.3, §4.5): an absent block or
+// workers 0 admits nothing; a present block defaults absent keys; an invalid
+// value fails start-up, as query.
+func TestParseForkAdmitConfig(t *testing.T) {
+	if got := parseForkSidecar(t, map[string]any{}).Admit; got != (ForkAdmitConfig{}) || got.Enabled() {
+		t.Fatalf("no fork_sidecar: %+v", got)
+	}
+	if a, err := parseForkAdmitBlock(nil, true); err != nil || a != (ForkAdmitConfig{}) || a.Enabled() {
+		t.Fatalf("absent block: %+v %v", a, err)
+	}
+	a, err := parseForkAdmitBlock(map[string]any{}, true)
+	if err != nil || !a.Enabled() || a != (ForkAdmitConfig{Workers: defaultForkAdmitWorkers,
+		Queue: defaultForkAdmitQueue, StartupBudget: defaultForkAdmitStartupBudget,
+		Timeout: defaultForkAdmitTimeout, MaxRSSBytes: defaultForkAdmitMaxRSSMiB << 20}) {
+		t.Fatalf("defaults: %+v %v", a, err)
+	}
+	// The plan's workers and queue defaults.
+	if a.Workers != 1 || a.Queue != 8 {
+		t.Fatalf("plan defaults: %+v", a)
+	}
+	a, err = parseForkAdmitBlock(map[string]any{"workers": 2, "queue": 0, "startup_budget": "45s",
+		"timeout": "15s", "max_rss_mib": 1024}, true)
+	if err != nil || a != (ForkAdmitConfig{Workers: 2, Queue: 0, StartupBudget: 45 * time.Second,
+		Timeout: 15 * time.Second, MaxRSSBytes: 1024 << 20}) {
+		t.Fatalf("explicit: %+v %v", a, err)
+	}
+	if a, err = parseForkAdmitBlock(map[string]any{"workers": 0}, true); err != nil || a.Enabled() {
+		t.Fatalf("workers 0: %+v %v", a, err)
+	}
+	for name, block := range map[string]any{
+		"not a mapping":           "x",
+		"unknown key":             map[string]any{"wokers": 1},
+		"endpoints":               map[string]any{"endpoints": []any{"a:1"}},
+		"max_content_length":      map[string]any{"max_content_length": 1024},
+		"max_rss_bytes":           map[string]any{"max_rss_bytes": 1 << 30},
+		"workers a string":        map[string]any{"workers": "1"},
+		"workers negative":        map[string]any{"workers": -1},
+		"queue negative":          map[string]any{"queue": -1},
+		"timeout an integer":      map[string]any{"timeout": 10},
+		"timeout zero":            map[string]any{"timeout": "0s"},
+		"timeout garbage":         map[string]any{"timeout": "ten seconds"},
+		"startup budget negative": map[string]any{"startup_budget": "-1s"},
+		"max_rss_mib zero":        map[string]any{"max_rss_mib": 0},
+	} {
+		if _, err := parseForkAdmitBlock(block, true); err == nil {
+			t.Errorf("%s: admitted", name)
+		}
+	}
+	// Workers without the sidecar paths fail start-up, by default or explicitly.
+	for name, block := range map[string]any{"default": map[string]any{}, "explicit": map[string]any{"workers": 1}} {
+		if _, err := parseForkAdmitBlock(block, false); err == nil {
+			t.Errorf("%s workers without python/dir admitted", name)
+		}
+	}
+	if _, err := parseForkAdmitBlock(map[string]any{"workers": 0}, false); err != nil {
+		t.Errorf("disabled block: %v", err)
+	}
+}

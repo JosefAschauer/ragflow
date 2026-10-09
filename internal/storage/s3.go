@@ -302,6 +302,41 @@ func (s *S3Storage) ObjectExists(ctx context.Context, bucket, fnm string) (bool,
 	return false, err
 }
 
+// ObjectSize stats the object with HeadObject, as ObjectExists does.
+func (s *S3Storage) ObjectSize(ctx context.Context, bucket, fnm string) (int64, bool, error) {
+	bucket, fnm = s.resolveBucketAndPath(bucket, fnm)
+	return headObjectSize(ctx, s.client, bucket, fnm)
+}
+
+// headObjectSize is the S3 and OSS stat: a not-found answer is (0, false,
+// nil); any other error is returned.
+func headObjectSize(ctx context.Context, client *s3.Client, bucket, key string) (int64, bool, error) {
+	out, err := client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+	if err != nil {
+		if isS3NotFound(err) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	size, err := headObjectContentLength(out)
+	if err != nil {
+		return 0, false, fmt.Errorf("stat of %s/%s: %w", bucket, key, err)
+	}
+	return size, true, nil
+}
+
+// headObjectContentLength reads a HeadObject answer's size. A missing or
+// negative Content-Length is an error, never size 0.
+func headObjectContentLength(out *s3.HeadObjectOutput) (int64, error) {
+	if out == nil || out.ContentLength == nil {
+		return 0, errors.New("HeadObject reported no Content-Length")
+	}
+	if *out.ContentLength < 0 {
+		return 0, fmt.Errorf("HeadObject reported Content-Length %d", *out.ContentLength)
+	}
+	return *out.ContentLength, nil
+}
+
 func (s *S3Storage) ListObjects(ctx context.Context, bucket string, tenantID ...string) ([]string, error) {
 
 	listInput := &s3.ListObjectsV2Input{
