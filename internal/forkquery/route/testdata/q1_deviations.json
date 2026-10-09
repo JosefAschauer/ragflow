@@ -312,10 +312,11 @@
    "fork": "HTTP 308 redirect to the merged path (/api/v1/retrieval; /api/v1/retrieval// to /api/v1/retrieval/): Werkzeug 3.1.8 merge_slashes matches the merged path for POST and raises RequestPath (routing/matcher.py); inferred from the matcher and the OPTIONS probes of both paths, which answer that redirect (2026-10-09); no POST was sent to production",
    "variants": [
     "/api/v1/./retrieval",
-    "/api/v1/x/../retrieval"
+    "/api/v1/x/../retrieval",
+    "/api/v1/datasets/../retrieval"
    ],
    "lab": "fork_handler",
-   "reason": "gin's RemoveExtraSlash (cmd/ragflow_server.go) cleans the path before routing (gin's cleanPath: merges the slashes and also resolves . and .. segments), so the fork handler answers the request directly; a client following the fork's 308 reaches the same route (review_q1d3_fix.md finding 3). A raw request target with dot segments (/api/v1/./retrieval, /api/v1/x/../retrieval) also reaches the fork handler for a registered method (POST runs the retrieval) where production answers 404 (probed TRACE on both 2026-10-09); browsers and URL libraries normalise dot segments before sending, so only raw clients see it (review_round2_fixes.md A4)"
+   "reason": "gin's RemoveExtraSlash (cmd/ragflow_server.go) cleans the path before routing (gin's cleanPath: merges the slashes and also resolves . and .. segments), so the fork handler answers the request directly; a client following the fork's 308 reaches the same route (review_q1d3_fix.md finding 3). A raw request target with dot segments (/api/v1/./retrieval, /api/v1/x/../retrieval) also reaches the fork handler for a registered method (POST runs the retrieval) where production answers 404 (probed TRACE on both 2026-10-09); /api/v1/datasets/../retrieval differs further: production matches the fork's delete_index rule with dataset_id \"..\" (TRACE 200 code 100 MethodNotAllowed, OPTIONS 200 Allow: OPTIONS, DELETE; probed 2026-10-09), so POST there answers MethodNotAllowed in production and runs the retrieval in the lab; browsers and URL libraries normalise dot segments before sending, so only raw clients see it (review_round2_fixes.md A4, review_round3_fixes.md R3-1)"
   }
  ]
 }
