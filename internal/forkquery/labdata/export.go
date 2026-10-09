@@ -43,13 +43,62 @@ type DocState struct {
 	UpdateTime string `json:"update_time"`
 }
 
+// DatasetState is one knowledgebase row's consistency state: the sha256 of
+// each column's text ("NULL" for SQL NULL), every column except
+// datasetVolatileColumns.
+type DatasetState map[string]string
+
+// datasetVolatileColumns are the knowledgebase columns a parse of any
+// document of the dataset changes and the import does not take from the row:
+// it recomputes doc_num, chunk_num and token_num from the copied documents,
+// and update_time/update_date move with them. Every other column is compared,
+// including parser_config (the vision settings, parent_child and the fork
+// profile come from it) and the *_task_id columns (a dataset-level task, such
+// as a visual-graph build, rewrites the stores the export copies).
+var datasetVolatileColumns = map[string]bool{"doc_num": true, "chunk_num": true, "token_num": true, "update_time": true, "update_date": true}
+
+// datasetState digests a knowledgebase row (selectDatasetsByName and
+// selectDatasetStates both read SELECT *, so both yield the same columns).
+func datasetState(row Row) DatasetState {
+	state := DatasetState{}
+	for column, value := range row {
+		if datasetVolatileColumns[column] {
+			continue
+		}
+		if value == nil {
+			state[column] = "NULL"
+			continue
+		}
+		sum := sha256.Sum256([]byte(*value))
+		state[column] = hex.EncodeToString(sum[:])
+	}
+	return state
+}
+
+// diffDatasetState names the columns whose digests differ, in order.
+func diffDatasetState(a, b DatasetState) []string {
+	var columns []string
+	for column, v := range a {
+		if w, ok := b[column]; !ok || w != v {
+			columns = append(columns, column)
+		}
+	}
+	for column := range b {
+		if _, ok := a[column]; !ok {
+			columns = append(columns, column)
+		}
+	}
+	sort.Strings(columns)
+	return columns
+}
+
 // Snapshot is the consistency snapshot taken before and after the export.
 type Snapshot struct {
-	At          time.Time           `json:"at"`
-	Documents   map[string]DocState `json:"documents"`
-	Datasets    map[string]string   `json:"datasets_update_time"`
-	Counts      map[string]int64    `json:"counts"`
-	ActiveTasks int64               `json:"active_tasks"`
+	At          time.Time               `json:"at"`
+	Documents   map[string]DocState     `json:"documents"`
+	Datasets    map[string]DatasetState `json:"datasets"`
+	Counts      map[string]int64        `json:"counts"`
+	ActiveTasks int64                   `json:"active_tasks"`
 }
 
 // StoreResult is one exported store.
@@ -96,7 +145,7 @@ type Manifest struct {
 }
 
 // ManifestFormat names the export layout this package writes and reads.
-const ManifestFormat = "labdata-export-1"
+const ManifestFormat = "labdata-export-2"
 
 // Exporter runs the production read.
 type Exporter struct {
@@ -170,10 +219,7 @@ func (e *Exporter) run(ctx context.Context) error {
 	}
 	before, err := e.snapshot(ctx)
 	if err != nil {
-		return fmt.Errorf("snapshot before: %w", err)
-	}
-	if before.ActiveTasks > 0 {
-		return fmt.Errorf("export: %d task rows of the selected datasets are in flight (0 <= progress < 1, updated in the last hour)", before.ActiveTasks)
+		return fmt.Errorf("export: snapshot before: %w", err)
 	}
 	e.manifest.Before = *before
 	if err := checkCachedRows(e.tables, before); err != nil {
@@ -190,12 +236,9 @@ func (e *Exporter) run(ctx context.Context) error {
 	}
 	after, err := e.snapshot(ctx)
 	if err != nil {
-		return fmt.Errorf("snapshot after: %w", err)
+		return fmt.Errorf("export: snapshot after: %w", err)
 	}
 	e.manifest.After = *after
-	if after.ActiveTasks > 0 {
-		return fmt.Errorf("export: %d task rows of the selected datasets became active during the export", after.ActiveTasks)
-	}
 	if err := compareSnapshots(before, after); err != nil {
 		return fmt.Errorf("export: production changed during the export: %w", err)
 	}
@@ -237,8 +280,15 @@ func (e *Exporter) selectScope(ctx context.Context) error {
 	return nil
 }
 
+// snapshot reads the consistency state and refuses while a task of a selected
+// document is in flight; the export takes it before and after the copy, so
+// both refuse. Tasks of the datasets' other documents (production parsing
+// them meanwhile) are not counted: their parses change only the columns
+// datasetVolatileColumns leaves out, while a visual-graph build queued at the
+// end of their batch changes visual_graph_task_id and the counts and fails
+// the export.
 func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
-	s := &Snapshot{At: time.Now().UTC(), Documents: map[string]DocState{}, Datasets: map[string]string{}, Counts: map[string]int64{}}
+	s := &Snapshot{At: time.Now().UTC(), Documents: map[string]DocState{}, Datasets: map[string]DatasetState{}, Counts: map[string]int64{}}
 	sel := e.manifest.Selection
 	kbIDs := make([]string, len(sel.Datasets))
 	for i, d := range sel.Datasets {
@@ -256,15 +306,21 @@ func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
 		return nil, err
 	}
 	for _, kb := range kbs {
-		s.Datasets[kb.Val("id")] = kb.Val("update_time")
+		s.Datasets[kb.Val("id")] = datasetState(kb)
 	}
 	recent := time.Now().Add(-time.Hour).UnixMilli()
-	active, err := e.mysql.Select(ctx, selectActiveTasks, kbIDs, recent)
+	active, err := e.mysql.Select(ctx, selectActiveTasks, sel.AllDocIDs(), recent)
 	if err != nil {
 		return nil, err
 	}
-	if len(active) == 1 {
-		fmt.Sscan(active[0].Val("n"), &s.ActiveTasks)
+	if len(active) != 1 {
+		return nil, fmt.Errorf("active task count: %d rows", len(active))
+	}
+	if _, err := fmt.Sscan(active[0].Val("n"), &s.ActiveTasks); err != nil {
+		return nil, fmt.Errorf("active task count %q: %w", active[0].Val("n"), err)
+	}
+	if s.ActiveTasks > 0 {
+		return nil, fmt.Errorf("%d task rows of the selected documents are in flight (0 <= progress < 1, updated in the last hour)", s.ActiveTasks)
 	}
 	for _, store := range sel.Stores() {
 		count, err := e.qdrant.Count(ctx, store.Collection, store.Filter)
@@ -285,8 +341,11 @@ func compareSnapshots(before, after *Snapshot) error {
 		}
 	}
 	for id, b := range before.Datasets {
-		if a := after.Datasets[id]; a != b {
-			diffs = append(diffs, fmt.Sprintf("dataset %s update_time %s -> %s", id, b, a))
+		a, ok := after.Datasets[id]
+		if !ok {
+			diffs = append(diffs, fmt.Sprintf("dataset %s: no row after", id))
+		} else if columns := diffDatasetState(b, a); len(columns) > 0 {
+			diffs = append(diffs, fmt.Sprintf("dataset %s columns changed: %s", id, strings.Join(columns, ", ")))
 		}
 	}
 	for key, b := range before.Counts {
@@ -324,8 +383,16 @@ func checkCachedRows(tables map[string][]Row, before *Snapshot) error {
 	seen = map[string]bool{}
 	for _, row := range tables["knowledgebase"] {
 		id := row.Val("id")
-		if b, ok := before.Datasets[id]; seen[id] || !ok || b != row.Val("update_time") {
-			diffs = append(diffs, fmt.Sprintf("dataset %s: row update_time %s, snapshot %s", id, row.Val("update_time"), before.Datasets[id]))
+		b, ok := before.Datasets[id]
+		switch {
+		case seen[id]:
+			diffs = append(diffs, fmt.Sprintf("dataset %s: two rows", id))
+		case !ok:
+			diffs = append(diffs, fmt.Sprintf("dataset %s: a row, not in the snapshot", id))
+		default:
+			if columns := diffDatasetState(datasetState(row), b); len(columns) > 0 {
+				diffs = append(diffs, fmt.Sprintf("dataset %s: row and snapshot differ in %s", id, strings.Join(columns, ", ")))
+			}
 		}
 		seen[id] = true
 	}

@@ -117,7 +117,7 @@ BUILD_ENV=(
 ### 4.2 Export (production, read-only)
 
 ```bash
-X=/mnt/backup/ragflow-go-lab/exports/2026-10-09-prod3      # must be empty
+X=/mnt/backup/ragflow-go-lab/exports/2026-10-09-prod3b     # must be empty
 P=/mnt/backup/ragflow-go-lab/exports/prod-secrets           # 0700, uid 1000
 ( umask 077; mkdir -p "$X" "$P"
   docker exec rf-mysql-1 printenv MYSQL_ROOT_PASSWORD > "$P/mysql-password"
@@ -587,3 +587,97 @@ Finding 4 (`fsync`) has no pin.
 - Not exercised: the templates against a real MySQL 8.4 (the export has not run). If a production id or name falls
   outside its class, the export refuses before sending that statement. The rollback checks ran on SQLite only;
   they use plain `IN`/`NOT IN` through GORM, the same as `countRows` on MySQL.
+
+## Operator change 2026-10-09: export while production parses
+
+The first production export (`2026-10-09-prod3.log`) stopped at the before snapshot: "209 task rows of the
+selected datasets are in flight". Those tasks belonged to documents the export does not select. Two TCM
+documents are at `run = '1'`, and the export selects only `run = '3'` documents. The operator decided the
+export copies the three datasets while production keeps parsing those other documents. Its output goes to the
+new directory `2026-10-09-prod3b` (§4.2). The prod3 directory holds only the refused run's three ledger files.
+
+What changed (`internal/forkquery/labdata/`):
+
+- **Active tasks are scoped to the selected documents.** `selectActiveTasks` (`statements.go:33`) is now
+  `SELECT COUNT(*) AS n FROM task WHERE doc_id IN {ids} AND progress >= 0 AND progress < 1 AND update_time > {int}`,
+  and `{ids}` is the selection's document ids (`export.go:312`). `snapshot` itself refuses when the count is
+  above 0, with the message "N task rows of the selected documents are in flight …" (`export.go:323`). Both the
+  before and after snapshots go through `snapshot`, and `run` labels the error with its phase ("export: snapshot
+  before: …" or "… snapshot after: …", `export.go:222`, `:239`). A missing or unparsable count row now fails the
+  export. Before this change it was silently read as 0.
+- **Dataset consistency compares columns, not `update_time`.** Every parse in a dataset moves `doc_num`,
+  `chunk_num`, `token_num` and `update_time`/`update_date` on the knowledgebase row
+  (`document_service.increment_chunk_num`, `atomic_increase_doc_num_by_id` in the fork). The importer
+  recomputes the three counters from the copy (`ColumnMaps["knowledgebase"]`, `mapKnowledgebase`). Those five
+  columns are `datasetVolatileColumns` (`export.go:58`), and every other column is compared.
+  `selectDatasetStates` is now `SELECT * FROM knowledgebase WHERE id IN {ids}` (`statements.go:32`).
+  `selectDatasetsByName` is also `SELECT *`, so the snapshot row and the shipped row hold the same columns.
+  `datasetState` (`export.go:62`) maps each compared column to the sha256 of its text, or to `NULL`. It sees an
+  added column and a missing column. `diffDatasetState` (`export.go:79`) names the columns that differ.
+  `compareSnapshots` (before against after, `export.go:347`) and `checkCachedRows` (shipped rows against before,
+  `export.go:393`) both use it. The importer's `loadExport` calls `checkCachedRows` against
+  `snapshot_before`, so the import applies the same rule.
+- **Manifest.** `Snapshot.Datasets` is now `map[kb_id]DatasetState` (JSON `datasets`, column to digest), in place
+  of `datasets_update_time`. `ManifestFormat` is now `labdata-export-2`, so the import refuses a manifest in the
+  old shape by its format name.
+- Unchanged: the document state comparison (run, progress, chunk_num, update_time of each selected document),
+  the Qdrant count comparison, and the statement allow-list design (each statement is still one declared
+  template with typed placeholders).
+
+Compared knowledgebase columns: 42 of the 47 in the production schema (the fixture row, measured 2026-10-09):
+
+| Group | Columns | Why compared |
+|---|---|---|
+| Copied by `mapKnowledgebase` | `id`, `tenant_id`, `name`, `avatar`, `language`, `description`, `embd_id`, `tenant_embd_id`, `permission`, `created_by`, `similarity_threshold`, `vector_similarity_weight`, `parser_id`, `pagerank`, `status`, `create_time`, `create_date` | The lab row takes them as shipped. `tenant_embd_id` also selects the `tenant_model` rows. |
+| Read by the export/import | `parser_config` | The vision settings (`vision_quantization`, `vision_sparse_mode`, `vision_sparse_model_id`, `vision_retrieval_id`, `enable_vision_rag`), `parent_child`, the `fork_dataset_profile` flat config and the `vision_retrieval_id` model lookup all come from it. |
+| Asserted empty | `pipeline_id` | `mapKnowledgebase` refuses a non-empty value. |
+| Dropped by the import (written NULL) | `graphrag_task_id`, `graphrag_task_finish_at`, `raptor_task_id`, `raptor_task_finish_at`, `mindmap_task_id`, `mindmap_task_finish_at`, `wiki_task_id`, `wiki_task_finish_at`, `skill_task_id`, `skill_task_finish_at`, `structure_graph_task_id`, `structure_graph_task_finish_at`, `structure_mindmap_task_id`, `structure_mindmap_task_finish_at`, `timeline_task_id`, `timeline_task_finish_at`, `session_graph_task_id`, `session_graph_task_finish_at`, `session_essence_task_id`, `session_essence_task_finish_at`, `visual_graph_task_id`, `structure_task_id`, `structure_task_finish_at` | The operator excluded only the recomputed counters and the update stamps. A per-document parse does not write these columns. A dataset-level task does, and it rewrites stores the export copies, so a change here fails closed. |
+
+Excluded: `doc_num`, `chunk_num`, `token_num` (recomputed by the import), `update_time`, `update_date`.
+
+Residuals (fail closed, accepted):
+
+- **A visual-graph rebuild during the export fails it.** The VG count changes, and so does the TCM row's
+  `visual_graph_task_id`. The fork queues a VG rebuild automatically when the last running document of a
+  dataset with `parser_config.visual_graph_enabled` finishes (`DocumentService._maybe_queue_visual_graph`,
+  `document_service.py:1751`). So when TCM's two `run = '1'` documents finish during the export, the export
+  fails, if TCM has that flag. The flag's value on production was not read here. The VG build task's `doc_id`
+  is the fake graph document, so the active-task check does not count it, now or before this change. A VG
+  rebuild that leaves the point count equal is outside the count check. That residual is unchanged.
+- A RAPTOR or GraphRAG dataset task that writes `parser_config` (`task_executor.py:2952`, `:3009`) also fails
+  the export.
+
+Pins (`export_test.go`, `importer_test.go`):
+
+- `TestSnapshotRefusesOnlyTasksOfTheSelectedDocuments` runs the real rendered statements on an in-memory
+  SQLite through `ProdMySQL` (`prodSQLite`). The selected dataset also holds a `run = '1'` document with an
+  in-flight task. That task passes `selectScope`, the before snapshot and `checkCachedRows`. Finished (1),
+  failed (-1) and stale (2 h old) tasks of the selected document are not counted. A counter/update stamp
+  `UPDATE` passes `compareSnapshots`, and a `visual_graph_task_id` change fails it. An in-flight task of the
+  selected document fails the after snapshot, and `run` fails at "snapshot before".
+- `kbVolatileChanges` covers the 5 excluded columns, and each change must pass. `kbIncludedChanges` must
+  fail: `parser_config`, a vision setting inside it, `embd_id`, `tenant_embd_id` set to NULL, a NULL
+  `description` set to `''`, `visual_graph_task_id`, an added column and a missing column. Both sets run
+  through `TestCompareSnapshots`, `TestCheckCachedRows` and `TestLoadExportRefusesWithoutProof` (the
+  import's `loadExport`).
+- Allow-list tests: the samples, the refused splice strings and the render cases use the new templates.
+
+Mutation checks (break, the pin fails, restore; logs `exportscope-mut-*.log`):
+
+| # | Break | Failing pins |
+|---|---|---|
+| M1 | active tasks joined on `kb_id IN {kb ids}` (the old statement) | `TestSnapshotRefusesOnlyTasksOfTheSelectedDocuments` (the other document's task refuses the before snapshot) |
+| M2 | no refusal on an active count | `TestSnapshotRefuses…` (after: the selected document's task passes) |
+| M3 | `progress >= 0` removed | `TestSnapshotRefuses…` (the failed task counts) |
+| M3b | `update_time` bound set to 0 | `TestSnapshotRefuses…` (the stale task counts) |
+| M4 | the included test columns made volatile | `TestCompareSnapshots`, `TestCheckCachedRows`, `TestSnapshotRefuses…`, `TestLoadExportRefusesWithoutProof` |
+| M5 | `update_time`/`update_date` compared | `TestCompareSnapshots`, `TestCheckCachedRows`, `TestSnapshotRefuses…`, `TestLoadExportRefusesWithoutProof` |
+| M5b | counters compared | `TestCompareSnapshots`, `TestCheckCachedRows`, `TestSnapshotRefuses…`, `TestLoadExportRefusesWithoutProof` |
+| M6 | NULL digested as `''` | `TestCompareSnapshots`, `TestCheckCachedRows`, `TestLoadExportRefusesWithoutProof` |
+| M7 | `compareSnapshots` ignores column differences | `TestCompareSnapshots`, `TestSnapshotRefuses…` |
+| M8 | `checkCachedRows` ignores column differences | `TestCheckCachedRows`, `TestLoadExportRefusesWithoutProof` |
+| M9 | `diffDatasetState` one-way (misses a column only on one side) | `TestCompareSnapshots`, `TestCheckCachedRows`, `TestLoadExportRefusesWithoutProof` |
+
+Results: `builder-test.sh ./internal/forkquery/labdata/ -count=1` passes (`exportscope-final.log`), and
+`gofmt -l` is clean. The new statements ran on SQLite only. The export has not run against MySQL 8.4 with
+them.

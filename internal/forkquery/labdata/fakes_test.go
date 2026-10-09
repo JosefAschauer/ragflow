@@ -339,7 +339,7 @@ func buildExport(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)) expo
 	doc, kb := fixtureDocumentRow(), fixtureKnowledgebaseRow()
 	m.Before = Snapshot{
 		Documents: map[string]DocState{fixtureDoc: {Run: doc.Val("run"), Progress: doc.Val("progress"), ChunkNum: doc.Val("chunk_num"), UpdateTime: doc.Val("update_time")}},
-		Datasets:  map[string]string{fixtureKB: kb.Val("update_time")},
+		Datasets:  map[string]DatasetState{fixtureKB: datasetState(kb)},
 	}
 	for table, rows := range tables {
 		if err := writeJSON(filepath.Join(dir, "sql", table+".json"), rows); err != nil {

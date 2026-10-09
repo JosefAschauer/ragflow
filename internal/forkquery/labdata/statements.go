@@ -29,9 +29,9 @@ var (
 	selectDatasetsByName  = newSelectTemplate("SELECT * FROM knowledgebase WHERE tenant_id = {id} AND name IN ({names}) ORDER BY name")
 	selectParsedDocuments = newSelectTemplate("SELECT * FROM document WHERE kb_id = {id} AND run = '3' ORDER BY id")
 	selectDocumentStates  = newSelectTemplate("SELECT id, run, progress, chunk_num, update_time FROM document WHERE id IN {ids}")
-	selectDatasetStates   = newSelectTemplate("SELECT id, update_time FROM knowledgebase WHERE id IN {ids}")
-	selectActiveTasks     = newSelectTemplate("SELECT COUNT(*) AS n FROM task t JOIN document d ON d.id = t.doc_id WHERE d.kb_id IN {ids} " +
-		"AND t.progress >= 0 AND t.progress < 1 AND t.update_time > {int}")
+	selectDatasetStates   = newSelectTemplate("SELECT * FROM knowledgebase WHERE id IN {ids}")
+	selectActiveTasks     = newSelectTemplate("SELECT COUNT(*) AS n FROM task WHERE doc_id IN {ids} " +
+		"AND progress >= 0 AND progress < 1 AND update_time > {int}")
 	selectFile2Documents = newSelectTemplate("SELECT * FROM file2document WHERE document_id IN {ids} ORDER BY id")
 	selectFiles          = newSelectTemplate("SELECT * FROM file WHERE id IN {ids} ORDER BY id")
 	selectTenant         = newSelectTemplate("SELECT * FROM tenant WHERE id = {id}")

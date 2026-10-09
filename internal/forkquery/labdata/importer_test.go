@@ -649,6 +649,26 @@ func TestLoadExportRefusesWithoutProof(t *testing.T) {
 	if _, err := newImporter(cfg(stale)); err == nil || !strings.Contains(err.Error(), "snapshot_before") {
 		t.Fatalf("an export with stale document rows was accepted: %v", err)
 	}
+	// The exported dataset row against a before snapshot taken after
+	// production moved the counters (accepted) or changed an included column
+	// (refused).
+	withSnapshotOf := func(change func(Row)) exportFixture {
+		return buildExport(t, nil, func(m *Manifest) {
+			kb := fixtureKnowledgebaseRow()
+			change(kb)
+			m.Before.Datasets[fixtureKB] = datasetState(kb)
+		})
+	}
+	for name, change := range kbVolatileChanges {
+		if _, err := newImporter(cfg(withSnapshotOf(change))); err != nil {
+			t.Errorf("dataset %s moved by a parse elsewhere refused the import: %v", name, err)
+		}
+	}
+	for name, change := range kbIncludedChanges {
+		if _, err := newImporter(cfg(withSnapshotOf(change))); err == nil || !strings.Contains(err.Error(), "snapshot_before") {
+			t.Errorf("dataset %s changed after the selection read was accepted: %v", name, err)
+		}
+	}
 }
 
 func TestImporterRefusesABadExport(t *testing.T) {
