@@ -318,6 +318,19 @@ func WithGuard(ctx context.Context, g *Guard) context.Context {
 	return context.WithValue(ctx, guardKey{}, g)
 }
 
+// Holds reports whether docID is one of the guard's targets: a fork-profile
+// document whose lease the guard holds, itself or through the enclosing guard
+// it was nested in (WithGuard). The no-op guard of a dataset without a fork
+// profile holds nothing.
+func (g *Guard) Holds(docID string) bool {
+	for _, target := range g.targets {
+		if target.DocID == docID {
+			return true
+		}
+	}
+	return false
+}
+
 func (g *Guard) covers(docIDs []string) bool {
 	held := make(map[string]bool, len(g.targets))
 	for _, target := range g.targets {

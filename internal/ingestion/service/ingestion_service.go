@@ -500,6 +500,35 @@ func (e *Ingestor) handleAndExecute(handle common.TaskHandle) {
 		return
 	}
 
+	// A fork-profile document is leased across processes (rebase invariant L24)
+	// before its task's status changes, for every status: while a run, a purge
+	// or a re-parse request holds the document, no delivery moves its task to
+	// RUNNING (or finalizes a STOPPING one). A delivery that cannot take the
+	// lease only renews its broker lease, writing nothing; one that cannot check
+	// it (task read, profile read, lock) is nacked. Other datasets run unleased.
+	current, err := e.ingestionTaskSvc.GetTask(e.ctx, taskMessage.TaskID)
+	if err != nil {
+		if errors.Is(err, common.ErrTaskNotFound) {
+			common.Warn(fmt.Sprintf("task %s not found, skipping", taskMessage.TaskID))
+			e.ackHandle(hb, handle, taskMessage.TaskID)
+			return
+		}
+		common.Error(fmt.Sprintf("error reading task %s", taskMessage.TaskID), err)
+		e.nackHandle(hb, handle, taskMessage.TaskID)
+		return
+	}
+	runCtx, releaseRun, leaseErr := e.leaseForkRun(current)
+	if errors.Is(leaseErr, forkrun.ErrLeaseUnavailable) {
+		e.renewDuplicateHandle(hb, handle, taskMessage.TaskID)
+		return
+	}
+	if leaseErr != nil {
+		common.Error(fmt.Sprintf("fork run lease for task %s", current.ID), leaseErr)
+		e.nackHandle(hb, handle, taskMessage.TaskID)
+		return
+	}
+	defer releaseRun()
+
 	task, err := e.ingestionTaskSvc.TransitionTaskToRunning(e.ctx, taskMessage.TaskID)
 	if err != nil {
 		if errors.Is(err, common.ErrTaskNotFound) {
@@ -541,32 +570,16 @@ func (e *Ingestor) handleAndExecute(handle common.TaskHandle) {
 			return
 		}
 		task = validatedTask
+		// Claim the task before applying document/log side effects. A duplicate
+		// delivery must only renew its broker lease; resetting the document here
+		// would race the owning worker and erase its in-flight progress. A fork
+		// document's lease is already held (above) and released by the defer.
 		if !e.claimTask(task.ID) {
 			common.Warn(fmt.Sprintf("task %s redelivered while worker still processing, renew lease (task_id=%s doc_id=%s kb_id=%s)",
 				taskMessage.TaskID, task.ID, task.DocumentID, task.DatasetID))
 			e.renewDuplicateHandle(hb, handle, taskMessage.TaskID)
 			return
 		}
-		// A fork-profile document is also leased across processes (rebase
-		// invariant L24) before its document state is reset; a delivery that
-		// cannot take the lease only renews its broker lease, like a duplicate;
-		// one that cannot check it is nacked.
-		runCtx, releaseRun, leaseErr := e.leaseForkRun(task)
-		if errors.Is(leaseErr, forkrun.ErrLeaseUnavailable) {
-			e.releaseTask(task.ID)
-			e.renewDuplicateHandle(hb, handle, taskMessage.TaskID)
-			return
-		}
-		if leaseErr != nil {
-			common.Error(fmt.Sprintf("fork run lease for task %s", task.ID), leaseErr)
-			e.releaseTask(task.ID)
-			e.nackHandle(hb, handle, taskMessage.TaskID)
-			return
-		}
-		defer releaseRun()
-		// Claim the task before applying document/log side effects. A duplicate
-		// delivery must only renew its broker lease; resetting the document here
-		// would race the owning worker and erase its in-flight progress.
 		e.ingestionTaskSvc.PrepareValidatedRun(e.ctx, task)
 		taskCtx := taskpkg.NewTaskContextForScheduling(runCtx, task)
 		taskCtx.Handle = handle

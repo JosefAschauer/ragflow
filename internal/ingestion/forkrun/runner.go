@@ -183,12 +183,17 @@ type Output struct {
 	Metadata map[string]any
 }
 
-// Run parses, embeds and indexes the document with the fork's code.
+// Run parses, embeds and indexes the document with the fork's code. A prior
+// run's output is purged only once this run's plan admitted the document and
+// its models resolved (rebase invariant L32).
 func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output, error) {
 	if in.Task == nil || in.Task.PipelineLogID == nil || *in.Task.PipelineLogID == "" {
 		return nil, errors.New("fork profile: task has no run identity")
 	}
 	doc, kb := in.Doc, in.KB
+	if err := refuseCustomPipeline(doc); err != nil {
+		return nil, err
+	}
 	profile, err := r.Store.Profile(ctx, kb.ID)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: %w", err)
@@ -197,19 +202,6 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		return nil, errors.New("fork profile: dataset has no fork profile")
 	}
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: *in.Task.PipelineLogID}
-
-	// A prior fork run of this document (a rerun, a redelivery) leaves points,
-	// objects, metadata and ledger rows; start from nothing, as the fork's
-	// rerun does.
-	prior, err := r.Store.Ledger(ctx, doc.ID)
-	if err != nil {
-		return nil, fmt.Errorf("fork profile: read ledger: %w", err)
-	}
-	if len(prior) > 0 {
-		if err := r.Purger.PurgeDocument(ctx, scope.TenantID, scope.KBID, scope.DocID); err != nil {
-			return nil, fmt.Errorf("fork profile: purge prior run: %w", err)
-		}
-	}
 
 	source, err := r.Store.SourceBytes(ctx, doc)
 	if err != nil {
@@ -226,17 +218,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: document config: %w", err)
 	}
-	parserConfig := map[string]any(profile.ParserConfig)
-	if docConfig != nil {
-		parserConfig = map[string]any(docConfig.ParserConfig)
-	}
-	kbParserConfig := map[string]any(profile.ParserConfig)
-	if parserConfig == nil {
-		parserConfig = map[string]any{}
-	}
-	if kbParserConfig == nil {
-		kbParserConfig = map[string]any{}
-	}
+	parserConfig, kbParserConfig := planConfigs(profile, docConfig)
 
 	plan, err := r.Sidecar.Plan(ctx, planRequest(in, scope, src, parserConfig, kbParserConfig))
 	if err != nil {
@@ -245,28 +227,43 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	if len(plan.Refused) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNotAdmitted, strings.Join(plan.Refused, ", "))
 	}
+	// The run-only checks (this process's environment and the plan's ranges) and
+	// the model checks the request shares (admitModels) come before anything is
+	// purged or written. A plan with no range resolves no model, as the fork
+	// fails such a document before any model is used.
+	var models admittedModels
+	if len(plan.Ranges) > 0 {
+		if err := r.runOnlyChecks(plan); err != nil {
+			return nil, err
+		}
+		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Tenant.LLMID,
+			modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC}); err != nil {
+			return nil, err
+		}
+	}
+
+	// A prior fork run of this document (a rerun, a redelivery) leaves points,
+	// objects, metadata and ledger rows; this run starts from nothing, as the
+	// fork's rerun does, once its own plan admitted the document.
+	prior, err := r.Store.Ledger(ctx, doc.ID)
+	if err != nil {
+		return nil, fmt.Errorf("fork profile: read ledger: %w", err)
+	}
+	if len(prior) > 0 {
+		if err := r.Purger.PurgeDocument(ctx, scope.TenantID, scope.KBID, scope.DocID); err != nil {
+			return nil, fmt.Errorf("fork profile: purge prior run: %w", err)
+		}
+	}
 	if len(plan.Ranges) == 0 {
 		// The fork's queue_tasks resets the document's counts to zero and fails the
 		// document with this message when it queues no task (0 pages, an unreadable
 		// PDF, an empty range, an empty table), writing no task row and seeding no
 		// counter. Go ends the run the same way: no ledger, and the failed task
-		// carries this text as its terminal message. The document's counts are
+		// carries this text as its terminal message. The fork deletes the prior
+		// output first, so a prior run is purged above. The document's counts are
 		// already zero, with the knowledge base moved by the same delta: the run
 		// start took them out (L16, resetDocumentForRun).
 		return nil, ErrNothingToParse
-	}
-	var vision *visionRun
-	if plan.Vision {
-		if vision, err = r.visionRun(ctx, scope, plan); err != nil {
-			return nil, err
-		}
-	}
-
-	var chat *visioncanonical.ChatModelConfig
-	if plan.TOC {
-		if chat, err = r.chatRun(ctx, scope.TenantID, in.Tenant.LLMID); err != nil {
-			return nil, err
-		}
 	}
 
 	ledger := make([]*entity.Task, len(plan.Ranges))
@@ -278,10 +275,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	if err := r.Store.CreateLedger(ctx, ledger); err != nil {
 		return nil, fmt.Errorf("fork profile: write ledger: %w", err)
 	}
-	modelConfig, err := r.Models.EmbeddingConfig(ctx, scope.TenantID, embeddingID(kb))
-	if err != nil {
-		return nil, fmt.Errorf("fork profile: embedding model: %w", err)
-	}
+	vision, chat, modelConfig := models.vision, models.chat, models.embedding
 	if progress != nil {
 		progress.Total(ctx, 2*len(plan.Ranges))
 	}
@@ -371,51 +365,89 @@ type visionRun struct {
 	model    visioncanonical.VisionModelConfig
 }
 
-// visionRun resolves the vision model of a document the plan marked as vision.
-// It runs before the ledger is written, so a refused model leaves nothing.
-func (r *Runner) visionRun(ctx context.Context, scope visioncanonical.Scope, plan *visioncanonical.PlanResult) (*visionRun, error) {
-	if plan.VisionSettings == nil {
-		return nil, errors.New("fork profile: the plan marks the document as vision without settings")
-	}
-	for _, rng := range plan.Ranges {
-		if rng.ToPage-rng.FromPage > forkindex.MaxVisionRangePages {
-			return nil, fmt.Errorf("fork profile: range %d-%d exceeds the vision gateway's %d pages", rng.FromPage, rng.ToPage, forkindex.MaxVisionRangePages)
+// runOnlyChecks are the checks only the run can make: the plan's ranges (the
+// vision gateway's range cap) and this process's environment (the LLM cache
+// and, in cloud mode, the chat key file, which the API never mounts). They
+// run before anything is purged or written.
+func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult) error {
+	if plan.Vision {
+		for _, rng := range plan.Ranges {
+			if rng.ToPage-rng.FromPage > forkindex.MaxVisionRangePages {
+				return fmt.Errorf("fork profile: range %d-%d exceeds the vision gateway's %d pages", rng.FromPage, rng.ToPage, forkindex.MaxVisionRangePages)
+			}
 		}
 	}
-	ref := plan.VisionSettings.RetrievalID
-	model, err := r.Models.VisionConfig(ctx, scope.TenantID, ref)
-	if err != nil {
-		return nil, fmt.Errorf("fork profile: vision model: %w", err)
+	if plan.TOC {
+		if r.LLMCache == nil {
+			return errors.New("fork profile: a TOC document needs the LLM cache")
+		}
+		if r.ChatMode == visioncanonical.ChatModeCloud {
+			if err := r.requireChatKey(); err != nil {
+				return err
+			}
+		}
 	}
-	if model.Ref != ref || model.ModelType != visioncanonical.VisionModelType {
-		return nil, fmt.Errorf("fork profile: vision model resolved to %q (%s), not %q", model.Ref, model.ModelType, ref)
-	}
-	return &visionRun{settings: plan.VisionSettings.Map(), model: model}, nil
+	return nil
 }
 
-// chatRun resolves the tenant's chat model for a document the plan marked as
-// TOC, before the ledger is written. The endpoint follows the lab's chat mode:
-// the configured stub, or the resolved cloud base_url.
-func (r *Runner) chatRun(ctx context.Context, tenantID, ref string) (*visioncanonical.ChatModelConfig, error) {
-	if r.LLMCache == nil {
-		return nil, errors.New("fork profile: a TOC document needs the LLM cache")
-	}
-	if r.ChatMode == visioncanonical.ChatModeCloud {
-		if err := r.requireChatKey(); err != nil {
-			return nil, err
+// modelNeeds is what a verdict (the plan's, or the admission worker's) asks of
+// the models: the vision model named by the vision settings, the tenant's chat
+// model for a TOC.
+type modelNeeds struct {
+	vision   bool
+	settings *visioncanonical.VisionSettings
+	toc      bool
+}
+
+// admittedModels are the resolved model configs a run uses.
+type admittedModels struct {
+	vision    *visionRun
+	chat      *visioncanonical.ChatModelConfig
+	embedding visioncanonical.IndexModelConfig
+}
+
+// admitModels resolves the models a document needs, the same way for the run
+// (after its plan, when it has ranges) and for a re-parse request (after the
+// admission worker's verdict, AdmitDocuments): the vision model of the vision
+// settings, the tenant's chat model (llm_id) with the lab's chat endpoint for a
+// TOC, and the dataset's embedding model. A failure is the document's: nothing
+// is purged or written before it.
+func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tenantID string, kb *entity.Knowledgebase, llmID string,
+	needs modelNeeds) (admittedModels, error) {
+	var out admittedModels
+	if needs.vision {
+		if needs.settings == nil {
+			return out, errors.New("fork profile: the plan marks the document as vision without settings")
 		}
+		ref := needs.settings.RetrievalID
+		model, err := models.VisionConfig(ctx, tenantID, ref)
+		if err != nil {
+			return out, fmt.Errorf("fork profile: vision model: %w", err)
+		}
+		if model.Ref != ref || model.ModelType != visioncanonical.VisionModelType {
+			return out, fmt.Errorf("fork profile: vision model resolved to %q (%s), not %q", model.Ref, model.ModelType, ref)
+		}
+		out.vision = &visionRun{settings: needs.settings.Map(), model: model}
 	}
-	model, err := r.Models.ChatConfig(ctx, tenantID, ref)
+	if needs.toc {
+		model, err := models.ChatConfig(ctx, tenantID, llmID)
+		if err != nil {
+			return out, fmt.Errorf("fork profile: chat model: %w", err)
+		}
+		if model.Ref != llmID || model.ModelType != visioncanonical.ChatModelType {
+			return out, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, llmID)
+		}
+		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+			return out, err
+		}
+		out.chat = &model
+	}
+	embedding, err := models.EmbeddingConfig(ctx, tenantID, embeddingID(kb))
 	if err != nil {
-		return nil, fmt.Errorf("fork profile: chat model: %w", err)
+		return out, fmt.Errorf("fork profile: embedding model: %w", err)
 	}
-	if model.Ref != ref || model.ModelType != visioncanonical.ChatModelType {
-		return nil, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, ref)
-	}
-	if model, err = ChatEndpoint(model, r.ChatMode, r.ChatStubURL); err != nil {
-		return nil, err
-	}
-	return &model, nil
+	out.embedding = embedding
+	return out, nil
 }
 
 // requireChatKey refuses cloud mode without a non-empty chat key before any work:
@@ -552,17 +584,44 @@ func forkParserID(in Input) string {
 	return entity.LegacyParserID(in.Doc.ParserID)
 }
 
-// planRequest builds the fork's queue_tasks inputs from Go's records.
-func planRequest(in Input, scope visioncanonical.Scope, src visioncanonical.Source, parserConfig, kbParserConfig map[string]any) visioncanonical.PlanRequest {
-	doc := map[string]any{"id": in.Doc.ID, "kb_id": in.KB.ID, "name": src.Name, "type": in.Doc.Type,
+// planConfigs is the configuration a fork run plans with: the document's
+// fork_document_config when it has one, else the profile's, and the profile's
+// as the dataset's (never the upstream document row's parser_config).
+func planConfigs(profile *entity.ForkDatasetProfile, docConfig *entity.ForkDocumentConfig) (parserConfig, kbParserConfig map[string]any) {
+	parserConfig = map[string]any(profile.ParserConfig)
+	if docConfig != nil {
+		parserConfig = map[string]any(docConfig.ParserConfig)
+	}
+	kbParserConfig = map[string]any(profile.ParserConfig)
+	if parserConfig == nil {
+		parserConfig = map[string]any{}
+	}
+	if kbParserConfig == nil {
+		kbParserConfig = map[string]any{}
+	}
+	return parserConfig, kbParserConfig
+}
+
+// planRecords are the fork's queue_tasks records of a document, shared by plan
+// mode (planRequest) and the admission worker (admitDocument): doc,
+// kb_parser_config and chunking_config. The name is the document row's, which
+// the run's source carries too.
+func planRecords(in Input, parserConfig, kbParserConfig map[string]any) (docJSON, kbJSON, chunkingJSON json.RawMessage) {
+	doc := map[string]any{"id": in.Doc.ID, "kb_id": in.KB.ID, "name": docName(in.Doc), "type": in.Doc.Type,
 		"parser_id": forkParserID(in), "parser_config": parserConfig, "size": in.Doc.Size, "location": stringValue(in.Doc.Location)}
 	chunking := map[string]any{"id": in.Doc.ID, "kb_id": in.KB.ID, "parser_id": forkParserID(in), "parser_config": parserConfig,
 		"size": in.Doc.Size, "content_hash": stringValue(in.Doc.ContentHash), "language": stringValue(in.KB.Language),
 		"embd_id": in.KB.EmbdID, "tenant_id": in.Tenant.ID, "img2txt_id": in.Tenant.Img2TxtID,
 		"asr_id": in.Tenant.ASRID, "llm_id": in.Tenant.LLMID}
-	docJSON, _ := json.Marshal(doc)
-	kbJSON, _ := json.Marshal(kbParserConfig)
-	chunkingJSON, _ := json.Marshal(chunking)
+	docJSON, _ = json.Marshal(doc)
+	kbJSON, _ = json.Marshal(kbParserConfig)
+	chunkingJSON, _ = json.Marshal(chunking)
+	return docJSON, kbJSON, chunkingJSON
+}
+
+// planRequest builds the fork's queue_tasks inputs from Go's records.
+func planRequest(in Input, scope visioncanonical.Scope, src visioncanonical.Source, parserConfig, kbParserConfig map[string]any) visioncanonical.PlanRequest {
+	docJSON, kbJSON, chunkingJSON := planRecords(in, parserConfig, kbParserConfig)
 	return visioncanonical.PlanRequest{Schema: visioncanonical.PlanSchema, RequestID: "plan-" + in.Task.ID + "-" + scope.Generation,
 		Profile: visioncanonical.Profile, Scope: scope, Source: src, Doc: docJSON, KBParserConfig: kbJSON,
 		ChunkingConfig: chunkingJSON, CompositeModels: map[string]string{}}

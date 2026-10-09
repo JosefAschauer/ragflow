@@ -220,18 +220,6 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 		defer forkGuard.Release()
 	}
 
-	if present["meta_fields"] {
-		if err = s.replaceDocumentMetadata(ctx, documentID, req.MetaFields); err != nil {
-			return nil, common.CodeDataError, err
-		}
-	}
-
-	if present["name"] && req.Name != nil && (doc.Name == nil || *req.Name != *doc.Name) {
-		if err = s.updateDocumentNameOnly(ctx, doc, kb.TenantID, *req.Name); err != nil {
-			return nil, common.CodeDataError, err
-		}
-	}
-
 	// Resolve the effective parse mode once: parse_type is authoritative when
 	// present, otherwise inherit the dataset's current mode. Both the
 	// parser_config cleaning and the reparse targeting derive from this single
@@ -239,38 +227,6 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 	isPipeline, effParserID, effPipelineID := service.ResolveParseMode(
 		req.ParseType, req.ParserID, req.PipelineID,
 		service.ParseModeState{ParserID: kb.ParserID, PipelineID: kb.PipelineID})
-
-	if present["parser_config"] && req.ParserConfig != nil {
-		// Normalize "pages" ranges before persistence. Invalid ranges are
-		// rejected (fail-fast) — the request is aborted with a clear error.
-		if err = pipelinepkg.NormalizeParserConfigPages(req.ParserConfig); err != nil {
-			return nil, common.CodeDataError, err
-		}
-		var dslJSON []byte
-		dslJSON, err = service.LoadPipelineDSL(ctx, isPipeline, effParserID, effPipelineID)
-		if err != nil {
-			common.Warn("cleanAndUpdateDocumentParserConfig: failed to load DSL, falling back to merge",
-				zap.Error(err))
-			if err = s.updateDocumentParserConfig(ctx, doc.ID, req.ParserConfig); err != nil {
-				return nil, common.CodeDataError, err
-			}
-		} else {
-			cleaned := pipelinepkg.BuildParserConfig(dslJSON, req.ParserConfig)
-			pipelinepkg.ApplyParentChildChunkerConfig(cleaned, req.ParserConfig)
-			tenant, tenantErr := dao.NewTenantDAO().GetByID(ctx, dao.DB, kb.TenantID)
-			if tenantErr == nil && tenant != nil {
-				cleaned = service.ApplyComponentScopedParserConfig(
-					cleaned,
-					tenant.LLMID,
-				)
-			}
-			if err = s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{
-				"parser_config": cleaned,
-			}); err != nil {
-				return nil, common.CodeDataError, err
-			}
-		}
-	}
 
 	// Apply parser_id / pipeline_id changes. parse_type is validated earlier
 	// (in validateDatasetDocumentUpdate); reparse only fires when parse_type
@@ -305,6 +261,73 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 			reparsePipelineID = &empty
 		}
 	}
+
+	// A fork-profile document whose parser is reset is admitted as it will be
+	// re-parsed (the new parser, pipeline and name) under its lease before any
+	// field is written (rebase invariant L32): a refusal writes, purges and
+	// resets nothing.
+	if forkGuard.Holds(doc.ID) && (reparseParserID != nil || reparsePipelineID != nil) {
+		wouldBe := *doc
+		if reparseParserID != nil {
+			wouldBe.ParserID = *reparseParserID
+		}
+		if reparsePipelineID != nil {
+			pipelineID := *reparsePipelineID
+			wouldBe.PipelineID = &pipelineID
+		}
+		if present["name"] && req.Name != nil {
+			name := *req.Name
+			wouldBe.Name = &name
+		}
+		if err = s.admitForkReparse(ctx, &wouldBe); err != nil {
+			return nil, common.CodeDataError, err
+		}
+	}
+
+	if present["meta_fields"] {
+		if err = s.replaceDocumentMetadata(ctx, documentID, req.MetaFields); err != nil {
+			return nil, common.CodeDataError, err
+		}
+	}
+
+	if present["name"] && req.Name != nil && (doc.Name == nil || *req.Name != *doc.Name) {
+		if err = s.updateDocumentNameOnly(ctx, doc, kb.TenantID, *req.Name); err != nil {
+			return nil, common.CodeDataError, err
+		}
+	}
+
+	if present["parser_config"] && req.ParserConfig != nil {
+		// Normalize "pages" ranges before persistence. Invalid ranges are
+		// rejected (fail-fast) — the request is aborted with a clear error.
+		if err = pipelinepkg.NormalizeParserConfigPages(req.ParserConfig); err != nil {
+			return nil, common.CodeDataError, err
+		}
+		var dslJSON []byte
+		dslJSON, err = service.LoadPipelineDSL(ctx, isPipeline, effParserID, effPipelineID)
+		if err != nil {
+			common.Warn("cleanAndUpdateDocumentParserConfig: failed to load DSL, falling back to merge",
+				zap.Error(err))
+			if err = s.updateDocumentParserConfig(ctx, doc.ID, req.ParserConfig); err != nil {
+				return nil, common.CodeDataError, err
+			}
+		} else {
+			cleaned := pipelinepkg.BuildParserConfig(dslJSON, req.ParserConfig)
+			pipelinepkg.ApplyParentChildChunkerConfig(cleaned, req.ParserConfig)
+			tenant, tenantErr := dao.NewTenantDAO().GetByID(ctx, dao.DB, kb.TenantID)
+			if tenantErr == nil && tenant != nil {
+				cleaned = service.ApplyComponentScopedParserConfig(
+					cleaned,
+					tenant.LLMID,
+				)
+			}
+			if err = s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{
+				"parser_config": cleaned,
+			}); err != nil {
+				return nil, common.CodeDataError, err
+			}
+		}
+	}
+
 	if reparseParserID != nil || reparsePipelineID != nil {
 		if err = forkGuard.Purge(); err != nil {
 			return nil, common.CodeDataError, err

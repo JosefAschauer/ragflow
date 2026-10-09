@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,17 +120,21 @@ type fakeStore struct {
 	objects   map[string][]byte
 	settings  map[string]string // recorded vision settings by dataset
 	recorded  []map[string]string
+	docConfig *entity.ForkDocumentConfig
+	// order records the ledger write and (through orderedPurger) the purge.
+	order []string
 }
 
 func (s *fakeStore) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
 	return s.profile, nil
 }
 func (s *fakeStore) DocumentConfig(context.Context, string) (*entity.ForkDocumentConfig, error) {
-	return nil, nil
+	return s.docConfig, nil
 }
 func (s *fakeStore) Ledger(context.Context, string) ([]*entity.Task, error) { return s.prior, nil }
 func (s *fakeStore) CreateLedger(_ context.Context, rows []*entity.Task) error {
 	s.ledger = append(s.ledger, rows...)
+	s.order = append(s.order, "ledger")
 	return nil
 }
 func (s *fakeStore) CompleteRange(_ context.Context, id string) error {
@@ -187,12 +192,14 @@ func (p *fakePurger) PurgeDocument(context.Context, string, string, string) erro
 }
 
 type fakeModels struct {
-	visionErr error
-	vision    *visioncanonical.VisionModelConfig
-	asked     []string
-	chatErr   error
-	chat      *visioncanonical.ChatModelConfig
-	chatAsked []string
+	visionErr    error
+	vision       *visioncanonical.VisionModelConfig
+	asked        []string
+	chatErr      error
+	chat         *visioncanonical.ChatModelConfig
+	chatAsked    []string
+	embeddingErr error
+	embedAsked   int
 }
 
 func (m *fakeModels) ChatConfig(_ context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
@@ -221,7 +228,11 @@ func (m *fakeModels) VisionConfig(_ context.Context, tenantID, ref string) (visi
 		APIBase: "http://egress:1", MaxTokens: 8192, Profile: &profile}, nil
 }
 
-func (*fakeModels) EmbeddingConfig(context.Context, string, string) (visioncanonical.IndexModelConfig, error) {
+func (m *fakeModels) EmbeddingConfig(context.Context, string, string) (visioncanonical.IndexModelConfig, error) {
+	m.embedAsked++
+	if m.embeddingErr != nil {
+		return visioncanonical.IndexModelConfig{}, m.embeddingErr
+	}
 	return visioncanonical.IndexModelConfig{LLMFactory: "HuggingFace", LLMName: "m", ModelType: "embedding", APIBase: "http://egress:1", MaxTokens: 1}, nil
 }
 
@@ -306,8 +317,10 @@ func TestRunnerFailsClosedOnRefusedStage(t *testing.T) {
 
 // A source the fork plans no task for ends as the fork ends it (invariant 170):
 // the run fails with the fork's "Nothing to parse" message, writes no ledger
-// row, calls neither canonical nor index, and a prior run is purged first so the
-// document's counts are already zero (the fork resets them to 0 and 0).
+// row, calls neither canonical nor index, and a prior run is purged after the
+// plan and before that end, as the fork deletes and then fails in queue_tasks
+// (L20, L32); the document's counts are already zero (the fork resets them to
+// 0 and 0).
 func TestRunnerFailsWithTheForksMessageWhenItPlansNoTask(t *testing.T) {
 	const forkMessage = "Nothing to parse: the document has no readable pages or rows in the configured range."
 	for name, prior := range map[string][]*entity.Task{"first run": nil, "rerun": {{ID: "old-range"}}} {
@@ -325,7 +338,7 @@ func TestRunnerFailsWithTheForksMessageWhenItPlansNoTask(t *testing.T) {
 				t.Fatalf("a document with no task must write no ledger and run no range: %v %v %v", store.ledger, sidecar.canonCall, sidecar.indexed)
 			}
 			if want := len(prior); purger.calls != want {
-				t.Fatalf("purges = %d, want %d (a prior run is purged before the plan)", purger.calls, want)
+				t.Fatalf("purges = %d, want %d (a prior run is purged before the zero-range end)", purger.calls, want)
 			}
 		})
 	}
@@ -392,16 +405,59 @@ func TestFoldEqualsApplyingEachRangeInTurn(t *testing.T) {
 	}
 }
 
-func TestRunnerPurgesAPriorRunFirst(t *testing.T) {
-	purger := &fakePurger{}
-	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1},
+// orderedPurger records each purge into the store's order, beside its ledger
+// write.
+type orderedPurger struct{ store *fakeStore }
+
+func (p orderedPurger) PurgeDocument(context.Context, string, string, string) error {
+	p.store.order = append(p.store.order, "purge")
+	return nil
+}
+
+func priorStore() *fakeStore {
+	return &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1},
 		prior: []*entity.Task{{ID: "old", DocID: "docling_outline"}}}
-	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
-	if _, err := testRunner(sidecar, store, purger).Run(context.Background(), testInput(), nil); err != nil {
+}
+
+// TestRunnerPurgesAPriorRunOnlyAfterAdmission pins L20/L23/L32: a run purges a
+// prior run's output only once its own plan admitted the document and the
+// models resolved, and before it writes its own ledger; a refused plan or an
+// unresolvable model leaves the prior output in place.
+func TestRunnerPurgesAPriorRunOnlyAfterAdmission(t *testing.T) {
+	refused := twoRanges()
+	refused.Refused = []string{"visual_graph"}
+	vision := twoRanges()
+	vision.Vision = true
+	vision.VisionSettings = &visioncanonical.VisionSettings{Quantization: "none", SparseMode: "off", RetrievalID: "jina@local@HuggingFace"}
+	for name, tc := range map[string]struct {
+		plan   *visioncanonical.PlanResult
+		models *fakeModels
+		want   error
+	}{
+		"refused plan": {refused, &fakeModels{}, ErrNotAdmitted},
+		"vision model": {vision, &fakeModels{visionErr: errors.New("no such model")}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := priorStore()
+			runner := testRunner(&fakeSidecar{plan: tc.plan}, store, nil)
+			runner.Purger, runner.Models = orderedPurger{store}, tc.models
+			_, err := runner.Run(context.Background(), testInput(), nil)
+			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
+				t.Fatalf("err = %v, want a refusal", err)
+			}
+			if len(store.order) != 0 {
+				t.Fatalf("order = %v; a refused run must neither purge the prior run nor write a ledger", store.order)
+			}
+		})
+	}
+	store := priorStore()
+	runner := testRunner(&fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}, store, nil)
+	runner.Purger = orderedPurger{store}
+	if _, err := runner.Run(context.Background(), testInput(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if purger.calls != 1 {
-		t.Fatalf("purges = %d, want 1 before the run", purger.calls)
+	if fmt.Sprint(store.order) != "[purge ledger]" {
+		t.Fatalf("order = %v, want the prior run purged once, before the new ledger", store.order)
 	}
 	fresh := &fakePurger{}
 	store.prior = nil
@@ -410,6 +466,48 @@ func TestRunnerPurgesAPriorRunFirst(t *testing.T) {
 	}
 	if fresh.calls != 0 {
 		t.Fatal("a fresh document must not be purged")
+	}
+}
+
+// TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger pins that the embedding
+// model resolves with the other models, before the prior run is purged and
+// before the ledger is written.
+func TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger(t *testing.T) {
+	store := priorStore()
+	runner := testRunner(&fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}, store, nil)
+	runner.Purger = orderedPurger{store}
+	runner.Models = &fakeModels{embeddingErr: errors.New("embedding model embd has an API key; the fork sidecar takes none yet")}
+	_, err := runner.Run(context.Background(), testInput(), nil)
+	if err == nil || err.Error() != "fork profile: embedding model: embedding model embd has an API key; the fork sidecar takes none yet" {
+		t.Fatalf("err = %v", err)
+	}
+	if len(store.order) != 0 || len(store.ledger) != 0 {
+		t.Fatalf("order = %v, ledger = %v; want nothing purged or written", store.order, store.ledger)
+	}
+}
+
+// TestRunnerRefusesACustomPipelineFirst pins L19's custom-pipeline refusal in
+// the runner: before the profile, the plan and any purge, with the pipeline id
+// trimmed as the task context resolves it.
+func TestRunnerRefusesACustomPipelineFirst(t *testing.T) {
+	store := priorStore()
+	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	runner := testRunner(sidecar, store, nil)
+	runner.Purger = orderedPurger{store}
+	in := testInput()
+	pipeline := " canvas-1 "
+	in.Doc.PipelineID = &pipeline
+	_, err := runner.Run(context.Background(), in, nil)
+	if !errors.Is(err, ErrNotAdmitted) || !strings.Contains(err.Error(), "custom pipelines are refused") {
+		t.Fatalf("err = %v", err)
+	}
+	if sidecar.planned != 0 || len(store.order) != 0 {
+		t.Fatalf("plans = %d, order = %v; want the refusal before the plan and any purge", sidecar.planned, store.order)
+	}
+	blank := "  "
+	in.Doc.PipelineID = &blank
+	if _, err := runner.Run(context.Background(), in, nil); err != nil {
+		t.Fatalf("a blank pipeline id is no pipeline: %v", err)
 	}
 }
 

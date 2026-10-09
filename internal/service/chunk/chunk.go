@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -43,6 +44,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/service/document"
 	"ragflow/internal/service/nlp"
@@ -94,6 +96,11 @@ type ChunkService struct {
 	// uses service.DocumentService.StartParseDocuments; tests inject a fake
 	// to avoid the MQ publisher.
 	startParseDocumentsFunc func(ctx context.Context, doc *entity.Document, kb *entity.Knowledgebase, userID string, opts document.StartParseOptions) error
+	// prepareForkReparseFunc overrides the batch guard and admission of a
+	// re-parse (rebase invariant L32). Production uses
+	// document.DocumentService.PrepareForkReparse; tests whose database has no
+	// fork tables inject a no-op.
+	prepareForkReparseFunc func(ctx context.Context, docs []*entity.Document, kbs map[string]*entity.Knowledgebase) (*forkrun.Guard, *forkrun.Admission, error)
 	// cancelIngestionTaskFunc overrides the document-parsing cancellation.
 	// Production uses service.DocumentService.CancelDocParse; tests inject
 	// a fake to avoid the MQ publisher.
@@ -778,6 +785,27 @@ func (s *ChunkService) Parse(ctx context.Context, userID, datasetID string, req 
 		return nil, common.CodeDataError, err
 	}
 
+	// One guard over the request's fork-profile documents, then their admission,
+	// before the first clear (rebase invariant L32): a refusal changes no
+	// document of the request.
+	prepare := s.prepareForkReparseFunc
+	if prepare == nil {
+		prepare = document.NewDocumentService().PrepareForkReparse
+	}
+	batch := make([]*entity.Document, 0, len(docIDs))
+	for _, docID := range docIDs {
+		batch = append(batch, docByID[docID])
+	}
+	guard, admission, err := prepare(ctx, batch, map[string]*entity.Knowledgebase{kb.ID: kb})
+	if err != nil {
+		if errors.Is(err, forkrun.ErrNotAdmitted) {
+			return nil, common.CodeDataError, err
+		}
+		return nil, common.CodeServerError, err
+	}
+	defer guard.Release()
+	ctx = forkrun.WithGuard(ctx, guard)
+
 	startParse := s.startParseDocumentsFunc
 	if startParse == nil {
 		docSvc := document.NewDocumentService()
@@ -788,7 +816,7 @@ func (s *ChunkService) Parse(ctx context.Context, userID, datasetID string, req 
 
 	for _, docID := range docIDs {
 		doc := docByID[docID]
-		if err = startParse(ctx, doc, kb, userID, document.StartParseOptions{RerunWithDelete: true}); err != nil {
+		if err = startParse(ctx, doc, kb, userID, document.StartParseOptions{RerunWithDelete: true, Admission: admission}); err != nil {
 			return nil, common.CodeServerError, err
 		}
 		successCount++

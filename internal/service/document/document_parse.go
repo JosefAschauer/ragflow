@@ -89,7 +89,15 @@ func (s *DocumentService) StartParseDocuments(ctx context.Context, doc *entity.D
 	defer unlock()
 
 	if opts.RerunWithDelete {
-		if err := s.clearDocumentParseResults(ctx, doc, kb.TenantID); err != nil {
+		if err := s.clearParseResults(ctx, doc, kb.TenantID, &reparseClear{admission: opts.Admission, beforePurge: opts.BeforePurge}); err != nil {
+			return err
+		}
+	}
+	// The caller's publish (the connector sync's new source fields) runs after
+	// the clear passed and before the enqueue, so a refused or failed clear
+	// leaves the row as it was.
+	if opts.Publish != nil {
+		if err := opts.Publish(ctx); err != nil {
 			return err
 		}
 	}
@@ -127,7 +135,42 @@ func (s *DocumentService) AssertIngestionTasksTerminal(ctx context.Context, docI
 	return nil
 }
 
+// reparseClear marks a clear that precedes a re-parse (StartParseDocuments
+// with RerunWithDelete). admission is the request's token (nil when the caller
+// admitted nothing, e.g. the connector sync); beforePurge is the caller's
+// pre-purge hook, nil for every caller but the connector sync.
+type reparseClear struct {
+	admission   *forkrun.Admission
+	beforePurge func(context.Context) error
+}
+
+// clearDocumentParseResults clears a document's parse results without a
+// re-parse (delete-only ingest): nothing is admitted.
 func (s *DocumentService) clearDocumentParseResults(ctx context.Context, doc *entity.Document, tenantID string) error {
+	return s.clearParseResults(ctx, doc, tenantID, nil)
+}
+
+// admitForkReparse admits one fork-profile document for a re-parse under the
+// lease its clear holds, with its own admission deadline: the slot of a caller
+// whose token does not admit it (the connector sync, a token gap).
+func (s *DocumentService) admitForkReparse(ctx context.Context, doc *entity.Document) error {
+	actx, cancel := context.WithTimeout(ctx, forkrun.AdmitBudget)
+	defer cancel()
+	kb, err := s.kbDAO.GetByID(actx, dao.DB, doc.KbID)
+	if err != nil || kb == nil {
+		return fmt.Errorf("dataset of document %s: %v", doc.ID, err)
+	}
+	tenant, err := dao.NewTenantDAO().GetByID(actx, dao.DB, kb.TenantID)
+	if err != nil || tenant == nil {
+		return fmt.Errorf("tenant of document %s: %v", doc.ID, err)
+	}
+	if _, err := forkrun.AdmitDocuments(actx, kb, tenant, []*entity.Document{doc}); err != nil {
+		return err
+	}
+	return actx.Err()
+}
+
+func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Document, tenantID string, reparse *reparseClear) error {
 	if doc == nil {
 		return fmt.Errorf("document is nil")
 	}
@@ -153,6 +196,24 @@ func (s *DocumentService) clearDocumentParseResults(ctx context.Context, doc *en
 		return err
 	}
 	defer forkGuard.Release()
+	if reparse != nil {
+		// A re-parse of a fork-profile document is admitted under its lease
+		// before anything is purged or superseded (rebase invariant L32): by the
+		// request's token, or here for this one document. A refusal changes
+		// nothing.
+		if forkGuard.Holds(doc.ID) && !reparse.admission.Admits(doc.ID) {
+			if err := s.admitForkReparse(ctx, doc); err != nil {
+				return err
+			}
+		}
+		// The caller's pre-purge hook runs after every refusal and before the
+		// first destructive step; its error also changes nothing.
+		if reparse.beforePurge != nil {
+			if err := reparse.beforePurge(ctx); err != nil {
+				return err
+			}
+		}
+	}
 	if err := forkGuard.Purge(); err != nil {
 		return err
 	}

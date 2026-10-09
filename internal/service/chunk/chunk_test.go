@@ -14,6 +14,7 @@ import (
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/entity/models"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/service"
 	"ragflow/internal/service/document"
 	"ragflow/internal/storage"
@@ -1654,6 +1655,11 @@ func newParseTestService(t *testing.T) *ChunkService {
 		docEngine:   nil,
 		kbDAO:       dao.NewKnowledgebaseDAO(),
 		documentDAO: dao.NewDocumentDAO(),
+		// The parse tests' database has no fork tables: no document is a
+		// fork-profile document, so the batch guard holds nothing.
+		prepareForkReparseFunc: func(context.Context, []*entity.Document, map[string]*entity.Knowledgebase) (*forkrun.Guard, *forkrun.Admission, error) {
+			return &forkrun.Guard{}, nil, nil
+		},
 	}
 }
 

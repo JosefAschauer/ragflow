@@ -358,3 +358,316 @@ covers the plan's "fifth key" mutation.
   `/tmp/probe` paths in `admit_probe.py`; the launcher's `sys.path` line in `test_canonical_admit.py`; the `manyIDs`
   helper and two added cases in `admit_test.go`); the `measurements.md` and report sections were appended with a
   heredoc. Every file was read back through the test runs above; all other edits went through Edit/Write.
+
+## Implementation: steps 3-3a
+
+Scope: v2 §7 step 3 + v2.1 A13 step 3 (`forkrun` admission, runner reorder, `Guard.Holds` (A3), `AdmitDocuments`
+mapping `invalid` (A5), the `handleAndExecute` reorder (A1, v2.2 Q1, #4 pin sub-case)) and step 3a (`service/document`,
+`service/chunk`, with the v2.2 Q2 pre-purge hook point). Base `369625fe7`, not committed. Not touched: `cmd/`
+(step 4), `sync_document.go` (step 3b), records (step 6: `go_lab_rebase_prompt.md`, ledger, `CANONICAL.md`),
+`internal/forkquery/labdata/`, `vision_sidecar/`. No container was started, restarted or written to; every Go run went
+through the pinned offline builder (`builder-test.sh`, mutations through `builder-test-mut.sh` with read-only scratch
+copies, harness `pbp-s3-mut.sh`; logs `pbp-s3-*.log` in the session scratchpad). All source edits went through
+Edit/Write.
+
+### Files
+
+| File | Change |
+|---|---|
+| `internal/ingestion/forkrun/admit.go` (new) | `AdmitBudget` (var, 60 s); `ErrAdmissionNotConfigured` (wraps `ErrNotAdmitted`); `Admitter`; `PoolAdmitter{Pool visioncanonical.AdmitCaller}` → `visioncanonical.CallAdmit`; `AdmissionStore` (Profile, DocumentConfig; `SQLStore` satisfies it); `Admissions` {`Admitter`, `Store`, `Objects`, `SourceAddress`, `Models`, `ChatMode`, `ChatStubURL`}; `Admitters` hook (default refuses not-configured); `Admission` token (`Admits`, nil-safe; `Merge`); `RefusalError` (one error naming every refused document, unwraps to `ErrNotAdmitted`) and `JoinRefusals`; `refuseCustomPipeline`; `AdmitDocuments`; `admitDocument` (frame entry from the plan's builders); `admitResources` (`admitModels` + `checkSource`). |
+| `internal/ingestion/forkrun/runner.go` | `Run` reordered: identity → `refuseCustomPipeline` → profile → source + size → `planConfigs` → `Plan` → refusal → if ranges > 0: `runOnlyChecks` (vision range cap, LLM cache, cloud chat key) then `admitModels` → ledger read + purge of a prior run → zero ranges → `ErrNothingToParse` → `CreateLedger` → ranges. `visionRun`/`chatRun` replaced by `runOnlyChecks` + `admitModels` (vision, chat with `ChatEndpoint`, embedding; returns the resolved configs the ranges use). `planConfigs` and `planRecords` factored out of `Run`/`planRequest`; `planRequest` uses them. |
+| `internal/ingestion/forkrun/purge.go` | `Guard.Holds(docID)`: `docID` is one of the guard's targets (A3; never reads `release`). |
+| `internal/ingestion/forkrun/runner_test.go` | `fakeStore.docConfig`/`order`, `fakeModels.embeddingErr`/`embedAsked`; `TestRunnerPurgesAPriorRunFirst` replaced by `TestRunnerPurgesAPriorRunOnlyAfterAdmission`; `TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger`, `TestRunnerRefusesACustomPipelineFirst` added; `TestRunnerFailsWithTheForksMessageWhenItPlansNoTask` comment and message reworded (assertions unchanged). |
+| `internal/ingestion/forkrun/admit_test.go` (new) | §4.4 / A3 / A5 pins (below). |
+| `internal/ingestion/service/fork_document.go` | `runForkDocument`'s pipeline check deleted (the runner's is the one). |
+| `internal/ingestion/service/ingestion_service.go` | `handleAndExecute` (A1): `GetTask` (not found → ack; other → nack) → `leaseForkRun` for every status (busy → renew only; other error → nack; nothing written either way) → `defer releaseRun()` → `TransitionTaskToRunning` and the switch unchanged; the RUNNING case's second lease point is gone (a failed claim renews; the defer releases). |
+| `internal/ingestion/service/fork_admission_test.go` (new) | A1.4 pins. |
+| `internal/service/document/document.go` | `StartParseOptions.Admission`, `.BeforePurge`, `.Publish` (contracts in the doc comments and below). |
+| `internal/service/document/document_parse.go` | `StartParseDocuments`: the clear gets `&reparseClear{Admission, BeforePurge}`; `Publish` runs after the clear and before `IngestDocuments`. `clearDocumentParseResults(ctx, doc, tenantID)` keeps its signature (delete-only; the existing tests call it) and delegates to `clearParseResults(…, reparse *reparseClear)`. The re-parse slot sits after the RUNNING/STOPPING refusal and `GuardForkDocuments`: if the guard `Holds` the document and the token does not admit it, `admitForkReparse` (kb + tenant reads, `AdmitDocuments` for this one document under the lease, own `AdmitBudget` deadline); then `BeforePurge`; then `Purge()`, supersede and the rest unchanged. |
+| `internal/service/document/document_reparse.go` (new) | `PrepareForkReparse(ctx, docs, kbs)`: `GuardDocumentsByID` on the request context → one `AdmitBudget` deadline → per dataset (first-seen order, duplicates dropped) tenant read + `AdmitDocuments` → refusals of all datasets joined → `actx.Err()` check → guard + merged token; any error releases the guard. |
+| `internal/service/document/document_ingest.go` | `run == 1 && delete`: `PrepareForkReparse` over `toStart` before the loop (`ErrNotAdmitted` → `CodeDataError`, else `CodeExceptionError`), `defer Release`, `WithGuard`, token in the loop's options. |
+| `internal/service/document/document_dataset_update.go` | §2.9: `ResolveParseMode` and the `reparseParserID`/`reparsePipelineID` computation hoisted above the first write (unchanged code); when the guard `Holds` the document and a reset will happen, the would-be document (new `ParserID`, `PipelineID`, `Name` when present) is admitted through `admitForkReparse` before `meta_fields`/`name`/`parser_config`/purge/reset/`enabled`; refusal or error → `CodeDataError`, nothing written. |
+| `internal/service/document/document_reparse_test.go` (new) | §4.2 / §4.4a / A3 / A5 pins and the hook pin (below). |
+| `internal/service/chunk/chunk.go` | `prepareForkReparseFunc` (nil → `document.NewDocumentService().PrepareForkReparse`); `Parse` calls it after `AssertIngestionTasksTerminal` (`ErrNotAdmitted` → `CodeDataError`, else `CodeServerError`), `defer Release`, `WithGuard`, token in the start options. |
+| `internal/service/chunk/chunk_test.go` | `newParseTestService` sets a no-op `prepareForkReparseFunc` (the one fixture change §3 allows; no test body changed). |
+| `internal/service/chunk/chunk_reparse_test.go` (new) | E2 pins with the real `PrepareForkReparse` (fork tables migrated in that file only). |
+
+### Contracts for step 3b and step 4
+
+- **`StartParseOptions.BeforePurge func(ctx) error`** (v2.2 Q2's hook point): called only with `RerunWithDelete`, inside
+  the clear, under the clear's fork guard (its own lease, or the request's through `WithGuard`), after the
+  RUNNING/STOPPING refusal, `GuardForkDocuments` and the admission (token or per-document), immediately before
+  `forkGuard.Purge()` and `SupersedeUnstartedTask`; also for non-fork documents (guard no-op, no admission), so it runs
+  before the task supersede/delete and counter reset of every synced document. Its error returns with nothing purged
+  or superseded. It is not called on a refusal, a busy lease, a RUNNING/STOPPING task, or a missing storage address.
+  Without `RerunWithDelete` there is no clear and it is never called: step 3b's no-`auto_parse` path and insert path
+  must write the NULL hash in their own publish/location write (v2.2 Q2, #5).
+- **`StartParseOptions.Publish func(ctx) error`**: called after the clear (when `RerunWithDelete`) and before
+  `IngestDocuments`, under `lockDocumentParse` but after the clear's fork guard was released; its error returns before
+  the enqueue. Without `RerunWithDelete` it runs right after the storage-address check.
+- **Interim hazard until 3b lands**: with today's `Upsert` order (publish of location + hash before
+  `StartParseDocuments`), a connector sync of a changed source into a fork-profile dataset now meets a deterministic
+  refusal in the clear (`ErrAdmissionNotConfigured` in the syncer, or a stage refusal in API mode), and `Upsert`'s
+  armed cleanup then removes the staged object the row already names — the upstream defect of v2 §2.5.1, now reached
+  on every such sync instead of only on a busy lease or RUNNING task. The lab has 0 connectors; 3b must land before any
+  connector targets a fork-profile dataset.
+- The clear admits the `doc` it is given (step 3b passes the in-memory `next`): `AdmitDocuments` sends `next`'s name,
+  type and parser, and stats `SourceAddress(next)` with `next.Size`. With the production `SourceAddress`
+  (`GetDocumentStorageAddress`), a document linked to a file row of `source_type` `""`/`local` resolves the file row's
+  location, not `next.Location`; synced file rows are `knowledgebase`, so `next.Location` is used — 3b should keep it so.
+- **Step 4** sets `forkrun.Admitters` in `runAPI` to `&forkrun.Admissions{Admitter: forkrun.PoolAdmitter{Pool:
+  <admit pool>}, Store: forkrun.SQLStore{DB: dao.DB}, Objects: <storage>, SourceAddress:
+  documentpkg.NewDocumentService().GetDocumentStorageAddress, Models: <NewForkModels>, ChatMode, ChatStubURL}` (a
+  `SQLStore` without `Objects` is enough for `Store`). Until then **every fork-profile re-parse with delete and every
+  parser-resetting PATCH of a fork-profile document is refused** with `ErrAdmissionNotConfigured` (`CodeDataError`),
+  in API mode too — fail-closed, nothing changes. `runSyncer` keeps the default (§2.6).
+
+### Tests (exact output lines)
+
+Final sweep (`builder-test.sh ./internal/ingestion/... ./internal/service/... ./internal/handler/...
+./internal/visioncanonical/ ./internal/storage/... ./cmd/ -count=1`, `pbp-s3-final.log`): exit 0, 38 `ok`, no FAIL.
+Relevant lines:
+
+```
+ok  	ragflow/internal/ingestion/forkrun	23.859s
+ok  	ragflow/internal/ingestion/service	4.346s
+ok  	ragflow/internal/ingestion/task	5.669s
+ok  	ragflow/internal/service	5.796s
+ok  	ragflow/internal/service/chunk	0.680s
+ok  	ragflow/internal/service/document	4.602s
+ok  	ragflow/internal/service/file	0.233s
+ok  	ragflow/internal/handler	1.016s
+ok  	ragflow/internal/visioncanonical	0.125s
+ok  	ragflow/internal/storage	0.035s
+ok  	ragflow/cmd	0.049s
+```
+
+New and changed pins, verbose (`pbp-s3-pins-v.log`), all `--- PASS`:
+
+```
+--- PASS: TestAdmissionRequestMatchesThePlanRequest (0.00s)
+--- PASS: TestAdmitModelsIsSharedByRunAndRequest (0.00s)
+--- PASS: TestAdmissionsDefaultIsNotConfigured (0.00s)
+--- PASS: TestAdmitDocumentsRefusesAnInvalidDocumentByName (0.00s)
+--- PASS: TestPoolAdmitterSplitsADatasetAtTheFrameBound (0.01s)
+--- PASS: TestGuardHoldsItsTargetsUnderAnEnclosingGuard (0.02s)
+--- PASS: TestRunnerFailsWithTheForksMessageWhenItPlansNoTask (0.00s)
+--- PASS: TestRunnerPurgesAPriorRunOnlyAfterAdmission (0.00s)
+--- PASS: TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger (0.00s)
+--- PASS: TestRunnerRefusesACustomPipelineFirst (0.00s)
+ok  	ragflow/internal/ingestion/forkrun	0.088s
+--- PASS: TestForkDeliveryLeasesBeforeTheTaskRuns (0.14s)
+--- PASS: TestForkBatchReparseKeepsAQueuedDeliveryWaiting (0.02s)
+--- PASS: TestDefaultRunDocumentTaskRoutesForkProfileDatasets (0.01s)
+ok  	ragflow/internal/ingestion/service	0.204s
+--- PASS: TestForkReparseRefusalLeavesTheDocumentUntouched (0.02s)
+--- PASS: TestStartParseRefusalUnderTheGuardPurgesNothing (0.02s)
+--- PASS: TestForkReparseAdmittedPurgesThenEnqueues (0.02s)
+--- PASS: TestForkReparseRefusesTheWholeBatchFirst (0.02s)
+--- PASS: TestForkReparseHoldsOneGuardAcrossAdmissionAndClears (0.02s)
+--- PASS: TestForkReparseAdmissionDeadlineCoversEveryDataset (0.22s)
+--- PASS: TestForkReparseGuardOutlivesTheAdmissionDeadline (0.02s)
+--- PASS: TestForkReparseAdmissionFailureFailsClosed (0.02s)
+--- PASS: TestForkReparseQueuedTaskSupersededOnlyAfterAdmission (0.02s)
+--- PASS: TestForkReparseRefusesACustomPipelineBeforeThePurge (0.02s)
+--- PASS: TestForkReparseRefusesAMissingOrResizedSource (0.10s)
+--- PASS: TestUpstreamReparseNeverAdmits (0.02s)
+--- PASS: TestDeleteOnlyIngestNeverAdmits (0.02s)
+--- PASS: TestAdmissionTokenCoversOnlyItsDocuments (0.02s)
+--- PASS: TestAdmissionTokenGapUnderTheBatchGuardAdmitsOrRefuses (0.02s)
+--- PASS: TestForkReparseRenamedDocumentIsRefusedByName (0.02s)
+--- PASS: TestStartParseHooksRunInTheirSlots (0.09s)
+--- PASS: TestForkPatchRefusedParserChangeChangesNothing (0.02s)
+--- PASS: TestForkPatchAdmitsTheWouldBeDocument (0.02s)
+--- PASS: TestForkPatchRefusesACustomPipelineBeforeAnyWrite (0.02s)
+--- PASS: TestForkPatchAdmittedPurgesThenResets (0.02s)
+--- PASS: TestForkPatchWithoutResetNeverAdmits (0.03s)
+ok  	ragflow/internal/service/document	0.822s
+--- PASS: TestForkReparseRefusesTheWholeBatchFirst (0.02s)
+--- PASS: TestForkReparseAdmissionFailureFailsClosed (0.01s)
+--- PASS: TestForkReparseThroughParsePassesTheToken (0.01s)
+--- PASS: TestParseRefusalKeepsAQueuedTask (0.01s)
+ok  	ragflow/internal/service/chunk	0.087s
+```
+
+(The second `TestForkReparseRefusesTheWholeBatchFirst`/`…AdmissionFailureFailsClosed` block is `service/chunk`, the E2
+halves of those pins.) `TestForkDeliveryLeasesBeforeTheTaskRuns` subtests: CREATED busy/free, SCHEDULED busy/free,
+COMPLETED busy/free, not a fork dataset, profile read fails — all PASS. Existing suites unchanged (§3): every
+`TestStartParseDocuments_*`, `TestClearDocumentParseResults*`, the two staged-object tests, `TestChunkServiceParse_*`
+and the `handleAndExecute`/fork lease tests pass with their bodies untouched. `gofmt -l` over every changed file: empty.
+
+### Pins
+
+| Pin | Package | Asserts |
+|---|---|---|
+| `TestRunnerPurgesAPriorRunOnlyAfterAdmission` | forkrun | Prior ledger + refused plan, and + vision-model error: no purge, no ledger. Admitted: order `[purge ledger]`. Fresh document: no purge. |
+| `TestRunnerFailsWithTheForksMessageWhenItPlansNoTask` (kept) | forkrun | Zero ranges: the fork's message, no ledger, the prior run purged (before the zero-range end). |
+| `TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger` | forkrun | Embedding error (exact text): no purge, no ledger. |
+| `TestRunnerRefusesACustomPipelineFirst` | forkrun | `" canvas-1 "` → `ErrNotAdmitted` + "custom pipelines are refused", no plan, no purge; `"  "` runs. |
+| `TestDefaultRunDocumentTaskRoutesForkProfileDatasets` (existing, unchanged) | ingestion/service | The pipeline refusal still holds with `runForkDocument`'s copy gone (`planned` stays 1). |
+| `TestAdmissionRequestMatchesThePlanRequest` | forkrun | Through `Run` and `AdmitDocuments` on one input (location, hash, language, tenant models set), with and without `fork_document_config`: `doc`, `kb_parser_config`, `chunking_config` JSON byte-equal; scope equal. |
+| `TestAdmitModelsIsSharedByRunAndRequest` | forkrun | Vision, chat, embedding failures: the request refuses with exactly `"document <id>: " + <run's error>`; the run purged nothing. Zero ranges: the run purges and ends "Nothing to parse" without a model lookup; the request refuses. |
+| `TestAdmissionsDefaultIsNotConfigured` | forkrun | Default hook → `ErrAdmissionNotConfigured` wrapping `ErrNotAdmitted`; `AdmitDocuments` returns it. |
+| `TestAdmitDocumentsRefusesAnInvalidDocumentByName` | forkrun | `invalid: source_name` for B → `RefusalError` exactly `document doc-b: fork profile: request not admissible: source_name`; one frame with both. |
+| `TestPoolAdmitterSplitsADatasetAtTheFrameBound` | forkrun | 257 documents through `PoolAdmitter` + `CallAdmit` (a fake pool answering the wire shape): frames `[256 1]`, all admitted; the token admits nothing else; a nil token admits nothing. |
+| `TestGuardHoldsItsTargetsUnderAnEnclosingGuard` | forkrun | `GuardDocumentsByID(a, b)`; nested `GuardForkDocuments(b)` under `WithGuard` holds b, not a or c; `&Guard{}` holds nothing. |
+| `TestForkDeliveryLeasesBeforeTheTaskRuns` | ingestion/service | CREATED/SCHEDULED busy: status unchanged, 1 renewal, no ack/nack, claim free, no run. Free: status at the lease = queued, at the run = RUNNING, lease released once, ack. COMPLETED busy: renewed, not acked; free: acked, released once. Non-fork: no lock call, runs. Profile read failure (table dropped): nack, status unchanged. |
+| `TestForkBatchReparseKeepsAQueuedDeliveryWaiting` | ingestion/service | E2 through `chunk.NewChunkService().Parse`, real `PrepareForkReparse` and `StartParseDocuments`, exclusive leases, a publishing MQ fake: B's delivery during the admission leaves B SCHEDULED (1 renewal, no ack/nack, no run); `Parse` succeeds; both purged, two publishes; B's old task gone, its run's terminal event "Task superseded by a new parse request.", a new task for B; no lease left. |
+| `TestForkReparseRefusalLeavesTheDocumentUntouched` | document | E1 refusal → `CodeDataError`, exact text, `ErrNotAdmitted`; document, KB, ingestion task, ledger and inventory rows byte-equal (JSON snapshot); nothing purged or enqueued; no lease left. |
+| `TestStartParseRefusalUnderTheGuardPurgesNothing` | document | No token: one admission call with the document's lease held; refusal; untouched. Default `Admitters`: `ErrAdmissionNotConfigured`; untouched. |
+| `TestForkReparseAdmittedPurgesThenEnqueues` | document | Order `lease doc-1, admit doc-1, purge doc-1, enqueue, release doc-1`; old ingestion task gone; one enqueue. |
+| `TestForkReparseRefusesTheWholeBatchFirst` | document + chunk | E1 and E2: second document refused → neither changed, nothing started; one admission call with both. |
+| `TestForkReparseHoldsOneGuardAcrossAdmissionAndClears` | document | Order `lease doc-1, lease doc-2, admit doc-1+doc-2, purge doc-1, purge doc-2, release doc-1, release doc-2`, 2 acquisitions, both held at the admission. |
+| `TestForkReparseAdmissionDeadlineCoversEveryDataset` | document | `AdmitBudget` 600 ms, two fork datasets, each call blocks 350 ms: two calls with the same deadline; the second expires → `CodeExceptionError` wrapping `DeadlineExceeded`; untouched. (First written with 200/120 ms, the plan's figures; widened after review so a loaded builder cannot expire the first call. Re-run after the change: `--- PASS: TestForkReparseAdmissionDeadlineCoversEveryDataset (0.62s)`; D09 re-run: `Ingest = 0, <nil>; want the request's deadline`; whole package `ok ragflow/internal/service/document 4.389s`.) |
+| `TestForkReparseGuardOutlivesTheAdmissionDeadline` | document | After the request: the admission context is done; the purge ran under a live (guard) context. |
+| `TestForkReparseAdmissionFailureFailsClosed` | document + chunk | Worker error → `CodeExceptionError` (E1) / `CodeServerError` (E2), not a refusal; untouched / nothing started. |
+| `TestForkReparseQueuedTaskSupersededOnlyAfterAdmission` | document | CREATED task + refusal through the clear's own admission: task CREATED, same id; untouched. |
+| `TestParseRefusalKeepsAQueuedTask` | chunk | E2 refusal leaves another document's CREATED task CREATED. |
+| `TestForkReparseThroughParsePassesTheToken` | chunk | Each start gets `RerunWithDelete` and a token admitting its document, with both leases held; none left after. |
+| `TestForkReparseRefusesACustomPipelineBeforeThePurge` | document | `pipeline_id = canvas-1` → `CodeDataError` with the text; zero worker calls; untouched. |
+| `TestForkReparseRefusesAMissingOrResizedSource` | document | Missing, resized (7 ≠ 20), empty (0), over 128 MiB, a backend without `ObjectSizer`: each `CodeDataError` with its exact reason; untouched. |
+| `TestUpstreamReparseNeverAdmits` | document | Non-fork dataset: zero admissions, purges, leases; one enqueue. |
+| `TestDeleteOnlyIngestNeverAdmits` | document | `Ingest{run: 0, delete}` on a refused-configuration fork document: zero admissions, purge happens. |
+| `TestAdmissionTokenCoversOnlyItsDocuments` | document | A's token; B gets its own admission under its own lease and is refused; untouched. |
+| `TestAdmissionTokenGapUnderTheBatchGuardAdmitsOrRefuses` | document | Batch guard over A, B under `WithGuard`, token for A: B admitted under the enclosing lease and refused; B not purged. |
+| `TestForkReparseRenamedDocumentIsRefusedByName` | document | Rename through `UpdateDocument` to `a/b.pdf`; worker answers `invalid`; `CodeDataError` exact text; untouched. |
+| `TestStartParseHooksRunInTheirSlots` | document | Admitted: `lease, admit, before-purge(task CREATED), purge, release, publish, enqueue`. BeforePurge error: untouched, no publish. Publish error: no enqueue. Refused: neither hook. RUNNING task (non-fork): no hook. |
+| `TestForkPatchRefusedParserChangeChangesNothing` | document | PATCH chunk_method/name/meta_fields/parser_config, refusal `parser:book/DeepDOC` → `CodeDataError` exact text; untouched (incl. name, parser_config, counters; no purge; lease released). |
+| `TestForkPatchAdmitsTheWouldBeDocument` | document | Stored `pipeline_id = canvas-1`: the admitted record has `parser_id: book`, the new name and the profile's `parser_config` (not the PATCH's); one call under the lease; the PATCH succeeds. |
+| `TestForkPatchRefusesACustomPipelineBeforeAnyWrite` | document | `parse_type: 2, pipeline_id: canvas-1, name` → `CodeDataError`; zero worker calls; untouched. |
+| `TestForkPatchAdmittedPurgesThenResets` | document | Order `lease, admit, purge, release`; parser `book`, counters and progress zero. |
+| `TestForkPatchWithoutResetNeverAdmits` | document | Name-only, metadata-only, same-parser PATCHes on a fork document and a parser PATCH on a non-fork dataset: zero admissions, no purge. |
+
+### Mutation table
+
+Each mutation was applied by `pbp-s3-mut.sh` to a scratch copy (refused if the copy did not change; diff kept in
+`pbp-s3-mut/<id>/mutation.diff`), mounted read-only over `/src/<file>` in the builder, with `-run` limited to the named
+pins (logs `pbp-s3-mut-<id>.log`). The live tree was never written; `git diff --stat` after the last run shows only the
+intended changes. Every mutation fails its pins.
+
+| Id | File | Mutation | Failing pin, line |
+|---|---|---|---|
+| F01 | runner.go | purge a prior run right after the scope (before `Plan`) | `TestRunnerPurgesAPriorRunOnlyAfterAdmission`: `order = [purge]; a refused run must neither purge…` ×2, `order = [purge purge ledger]` |
+| F02 | runner.go | zero-range return before the purge | `TestRunnerFailsWithTheForksMessageWhenItPlansNoTask`: `purges = 0, want 1` |
+| F03 | runner.go | embedding resolved after `CreateLedger` (out of `admitModels`) | `TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger`: `order = [purge ledger], ledger = [… …]` |
+| F04 | runner.go | drop `refuseCustomPipeline` from `Run` | `TestRunnerRefusesACustomPipelineFirst`: `err = <nil>`; `TestDefaultRunDocumentTaskRoutesForkProfileDatasets`: `err = fork profile: stage not admitted: vision, plans = 2` |
+| F05 | admit.go | no trim in `refuseCustomPipeline` | `TestRunnerRefusesACustomPipelineFirst`: `a blank pipeline id is no pipeline: … custom pipelines are refused…` |
+| F06 | admit.go | admission ignores `fork_document_config` | `TestAdmissionRequestMatchesThePlanRequest`: `doc differs`, `chunking_config differs`, `the document's fork_document_config was not sent` |
+| F07 | admit.go | a model failure admits (request side skips `admitModels`' verdict) | `TestAdmitModelsIsSharedByRunAndRequest`: `request: <nil>` ×3, `request: <nil>; want the model refusal the run would not make` |
+| F08 | runner.go | `admitModels` regardless of ranges (`if true`) | `TestAdmitModelsIsSharedByRunAndRequest`: `run: err = fork profile: embedding model: …, order = [], embedding lookups = 1` |
+| F09 | admit.go | default `Admitters` returns `nil, nil` | `TestAdmissionsDefaultIsNotConfigured`: `default Admitters = <nil>, <nil>` |
+| F10 | admit.go | `invalid` treated as admitted | `TestAdmitDocumentsRefusesAnInvalidDocumentByName`: `err = <nil>` |
+| F11 | admit.go | `invalid` returned as a non-refusal error | same pin: `err = invalid source_name` |
+| F12 | admit.go | no split at `MaxAdmitDocuments` | `TestPoolAdmitterSplitsADatasetAtTheFrameBound`: `… invalid request: 257 documents in one admit frame (1-256)` |
+| F13 | purge.go | `Holds` = `covers` | `TestGuardHoldsItsTargetsUnderAnEnclosingGuard`: `inner holds b: false` |
+| I01 | ingestion_service.go | `TransitionTaskToRunning` before the lease | `TestForkDeliveryLeasesBeforeTheTaskRuns`: `status RUNNING … want CREATED`/`SCHEDULED`, `status at the lease "RUNNING"` ×2; `TestForkBatchReparseKeepsAQueuedDeliveryWaiting`: `Parse = 500, document doc-b ingestion task is RUNNING…` |
+| I02 | ingestion_service.go | lease only for CREATED/SCHEDULED (the narrow variant) | `TestForkDeliveryLeasesBeforeTheTaskRuns`: `inProgress 0, acks 1; want … renewed`, `released 0`, `nacks 0, acks 1; want a nack` |
+| C04 | chunk.go | `Parse` drops `WithGuard` | `TestForkBatchReparseKeepsAQueuedDeliveryWaiting`: `Parse = 500, document doc-a is busy …` |
+| D01 | document_ingest.go + document_parse.go | no batch pre-check and no in-clear check | `TestForkReparseRefusalLeavesTheDocumentUntouched`, `…RefusesTheWholeBatchFirst`: `Ingest = 0, <nil>` |
+| D02 | admit.go | a stage refusal treated as admitted | the two above + `TestForkPatchRefusedParserChangeChangesNothing`: `PATCH = 0, <nil>` |
+| D03 | document_parse.go | in-clear check after `Purge()` | `TestStartParseRefusalUnderTheGuardPurgesNothing`: `purged [doc-1] …`, `purged [doc-1 doc-1]` |
+| D04 | document_parse.go | in-clear check before `GuardForkDocuments` | same pin: `admission calls [{… held:[false] …}]; want one, under the document's lease` |
+| D05 | document_parse.go | skip the purge on a re-parse | `TestForkReparseAdmittedPurgesThenEnqueues`: `order = lease doc-1, admit doc-1, enqueue, release doc-1` |
+| D06 | document_parse.go | the clear moved after the enqueue | same pin: `Ingest = 100, failed to enqueue document doc-1: … status: COMPLETED…` (a first attempt that discarded the enqueue response did not reorder anything and survived; replaced by this true reorder) |
+| D07 | document_reparse.go | admit with the guard released, re-take after | `TestForkReparseHoldsOneGuardAcrossAdmissionAndClears`: `order = lease doc-1, lease doc-2, release doc-1, release doc-2, admit … (4 acquisitions)` |
+| D08 | document_ingest.go | the loop without `WithGuard` | same pin: `Ingest = 100, document doc-1 is busy…` |
+| D09 | document_reparse.go | a fresh deadline per dataset | `TestForkReparseAdmissionDeadlineCoversEveryDataset`: `Ingest = 0, <nil>; want the request's deadline` |
+| D10 | document_reparse.go | guard taken on the admission's deadline context | `TestForkReparseGuardOutlivesTheAdmissionDeadline`: `purge contexts [context canceled]` |
+| D11 / C02 | admit.go | a worker error admits the batch | `TestForkReparseAdmissionFailureFailsClosed` (document): `Ingest = 0, <nil>`; (chunk): `Parse = 0, <nil>` |
+| D12 | document_parse.go | supersede a queued task before the admission | `TestForkReparseQueuedTaskSupersededOnlyAfterAdmission`: `rows changed`, `Status:STOPPED … want it CREATED` |
+| D13 | admit.go | drop `refuseCustomPipeline` from `AdmitDocuments` | `TestForkReparseRefusesACustomPipelineBeforeThePurge`: `Ingest = 0, <nil>`; `TestForkPatchRefusesACustomPipelineBeforeAnyWrite`: `PATCH = 0, <nil>` |
+| D14 | admit.go | skip the source stat | `TestForkReparseRefusesAMissingOrResizedSource`: all five sub-cases `Ingest = 0, <nil>` |
+| D15 | admit.go | existence only (size and bounds cases removed) | same pin: resized, empty and over-bound sub-cases `Ingest = 0, <nil>` |
+| D16 | document_reparse.go | admit every dataset (no `Holds` filter) | `TestUpstreamReparseNeverAdmits`: `Ingest = 100, fork profile: dataset kb-plain has no fork profile` |
+| D17 | document_parse.go | delete-only clear passes a re-parse marker | `TestDeleteOnlyIngestNeverAdmits`: `Ingest = 100, document doc-1: fork profile: stage not admitted: visual_graph` |
+| D18 | admit.go | `Admits` true for any id | `TestAdmissionTokenCoversOnlyItsDocuments`: `doc-b under doc-a's token = <nil>`; `TestAdmissionTokenGapUnderTheBatchGuardAdmitsOrRefuses`: `StartParseDocuments(doc-b) = <nil>` |
+| D19 | purge.go | `Holds` = `covers` | `TestAdmissionTokenGapUnderTheBatchGuardAdmitsOrRefuses`: `StartParseDocuments(doc-b) = <nil>` |
+| D20 | admit.go | `invalid` treated as admitted | `TestForkReparseRenamedDocumentIsRefusedByName`: `Ingest = 0, <nil>` |
+| D21 | document_parse.go | `BeforePurge` before the admission | `TestStartParseHooksRunInTheirSlots`: `order = lease doc-1, before-purge(…), admit doc-1, …`; `a hook ran for a refused document` |
+| D22 | document_parse.go | `BeforePurge` after `Purge()` | same: `order = … purge doc-1, before-purge(…) …`; before-purge error: `purged [doc-1]` |
+| D23 | document_parse.go | `Publish` before the clear | same: `order = publish, lease doc-1, …`; `published after a failed clear`; hooks on refused / RUNNING |
+| D24 | document_parse.go | `Publish` error ignored | same: `err = <nil>` |
+| D25 | document_parse.go | `BeforePurge` before the RUNNING/STOPPING refusal | same: `a hook ran past the RUNNING refusal: before-purge(task RUNNING, <nil>)` (+ order, refused) |
+| D26 | document_dataset_update.go | PATCH admission after `Purge()` | `TestForkPatchRefusedParserChangeChangesNothing`: `rows changed`, `purged [doc-1]` |
+| D27 | document_dataset_update.go | PATCH admission after the meta/name/parser_config writes | same pin: `rows changed` |
+| D28 | document_dataset_update.go | admit the stored document | `TestForkPatchAdmitsTheWouldBeDocument`: `PATCH = 102, document doc-1: … custom pipelines are refused…` |
+| D29 | document_dataset_update.go | admit with the PATCH guard released | same pin: `admission calls [{… held:[false] …}]` |
+| D30 | document_dataset_update.go | skip the PATCH purge | `TestForkPatchAdmittedPurgesThenResets`: `order = lease doc-1, admit doc-1, release doc-1` |
+| D31 | document_dataset_update.go | admit every PATCH (`if true`) | `TestForkPatchWithoutResetNeverAdmits`: `admissions 3, purges []` |
+| C01 | chunk.go | `Parse` without `PrepareForkReparse` | `TestForkReparseRefusesTheWholeBatchFirst`: `Parse = 0, <nil>`; `…AdmissionFailureFailsClosed`: `Parse = 0, <nil>`; `…ThroughParsePassesTheToken`: `Admission:<nil> … (leases held 0)` |
+| C03 | chunk.go | the loop gets no token | `TestForkReparseThroughParsePassesTheToken`: `Admission:<nil> … (leases held 2)` |
+| C05 | chunk.go | guard released before the loop | same pin: `(leases held 0)` |
+
+Two mutation expressions had to be corrected before they compiled or applied (D15 first left `size` unused; F08/F09
+first used a perl delimiter that clashed with the code's braces); the reported rows are the corrected runs.
+
+### Design notes and deviations
+
+1. **`admitModels` returns the resolved configs** (`admittedModels{vision, chat, embedding}`); the run uses them for
+   its ranges and the request discards them. Its input is `modelNeeds{vision, settings, toc}` built from the plan or
+   from the worker's verdict (the plan named it `v Verdict`). Run-only checks are `runOnlyChecks` (range cap, LLM
+   cache, chat key), kept in `Run` before `admitModels` — the same relative order as today's `visionRun`/`chatRun`.
+   Error texts of every check are unchanged.
+2. **A model failure at the request is a refusal**, except a context deadline/cancel, which is returned as itself. The
+   resolvers do not distinguish "unresolvable" from a transient database error, so a transient model-lookup error is
+   answered `CodeDataError` naming the document (fail-closed; nothing changes). The plan's "model lookup error that is
+   not a refusal" has no separable signal today.
+3. **Source stat errors**: missing object, size ≠ row, size outside 1–128 MiB and a backend without `ObjectSizer` (or
+   no `SourceAddress`) are refusals naming the document; a storage error or an address-resolution error is returned as
+   itself (`CodeExceptionError`/`CodeServerError`).
+4. **Admissions shape**: the plan's `Store` is the narrow `AdmissionStore` (profile + `fork_document_config`;
+   `SQLStore` satisfies it); `Objects` and `SourceAddress` are separate fields, as §2.3 lists them; `PoolAdmitter.Pool`
+   is the `visioncanonical.AdmitCaller` interface (`*worker.Pool` satisfies it), so `PoolAdmitter` reuses `CallAdmit`
+   (request checks, result check) instead of a second marshaller. The admit frame's request id is
+   `admit-<kb id>-<offset>-<base36 nanos>`.
+5. **Refusal error**: `RefusalError` (exported, with `JoinRefusals`) joins the reasons with `"; "` and unwraps to
+   `ErrNotAdmitted`; each reason is `document <id>: <reason>`, where a stage refusal reads `fork profile: stage not
+   admitted: <labels>`, a not-judged document `fork profile: request not admissible: <code>`, the pipeline refusal
+   `fork profile: stage not admitted: custom pipelines are refused in fork-profile datasets`. `PrepareForkReparse`
+   collects the refusals of every dataset of a request before answering (non-refusal errors return at once).
+6. **`ErrAdmissionNotConfigured` text**: "fork profile: re-parse admission is not configured in this process
+   (fork_sidecar.admit); a re-parse of a fork-profile document is refused" — process-neutral, since the API returns it
+   too until step 4 wires the pool (the plan's text named only the connector sync).
+7. **`clearDocumentParseResults` keeps its 3-argument signature** as the delete-only entry (existing tests call it);
+   the re-parse slot lives in `clearParseResults(…, *reparseClear)`. Same behaviour as the plan's
+   `(…, reparse *Admission, isReparse bool)`.
+8. **Hook names**: v2.2 Q2's pre-purge hook is `StartParseOptions.BeforePurge`; `Publish` as planned. Neither is used
+   by a caller yet (step 3b).
+9. **The per-document admission runs on the request context** with its own `AdmitBudget` deadline (not on the guard's
+   lease context, which is unexported); a lost lease cancels the purge that follows, as before.
+10. **`Ingest`'s loop error mapping is unchanged**: a refusal raised by a clear inside the loop (only possible through a
+    token gap) still answers `CodeExceptionError`; the batch refusal before the loop answers `CodeDataError`.
+11. **The PATCH admits through `admitForkReparse`**, the clear's own helper (one extra dataset read), so both share one
+    code path (kb + tenant reads, `AdmitDocuments`, deadline). Refusal and error both answer `CodeDataError` (§2.9.4).
+12. **Fixture (§4.2)**: `fakeUploadStorage` itself was not given `ObjectSize`; the pins use `sizedStorage`, which embeds
+    it and adds `ObjectSize` with per-key size overrides (needed for the empty and over-128-MiB cases without
+    allocating 128 MiB), and the bare `fakeUploadStorage` is the "backend without `ObjectSizer`" case.
+13. **Engine assertions**: the document pins run with `docEngine = nil` (as `testDocumentService`), so "no engine
+    `DeleteChunks`" is covered by the purger, row snapshot and enqueue assertions rather than an engine recorder.
+14. **`TestForkReparseQueuedTaskSupersededOnlyAfterAdmission`** is driven through `StartParseDocuments` (the clear's
+    own admission): through `ChunkService.Parse` the batch refusal precedes every clear, so the plan's mutation (supersede
+    before the admission, inside the clear) is unreachable there. The E2 variant is `TestParseRefusalKeepsAQueuedTask`.
+15. **`TestSyncerModeRefusesForkReparseByDesign`** (v2 §4.2) is left to step 3b: it asserts through `Upsert`, whose order
+    is 3b's. The default-hook refusal through the clear is pinned here (`TestStartParseRefusalUnderTheGuardPurgesNothing`,
+    second half; `TestAdmissionsDefaultIsNotConfigured`).
+16. **A1 records (v2.2 #2/#4)** are step 6 text; the code comment in `handleAndExecute` states "for every status" and
+    the nack of a profile-read error, and the #4 sub-case is pinned ("profile read fails": a non-fork COMPLETED delivery
+    now nacks).
+17. **For step 6 (records)**: L23's pin anchor `TestRunnerPurgesAPriorRunFirst` is now
+    `TestRunnerPurgesAPriorRunOnlyAfterAdmission` (renamed here, v2 §5.1); L24's run-side text (A1.3) and the v2.2 #2
+    MaxDeliver widening / #4 profile-read nack; L19's anchor loses `fork_document.go`'s pipeline check; L32 anchors gain
+    `document_reparse.go` `PrepareForkReparse`, `document_parse.go` `clearParseResults`, `forkrun/admit.go`.
+18. **Order assumption in one pin**: `TestForkReparseHoldsOneGuardAcrossAdmissionAndClears` expects `lease doc-1,
+    lease doc-2`, i.e. `GuardDocumentsByID`'s JOIN returning rows in insertion order (SQLite rowid; the query has no
+    `ORDER BY`). On another database that pin may need an order-insensitive comparison of the two leases.
+
+### Not verified here
+
+- No real admission worker: every pin uses a fake `Admitter` or a fake pool (`TestPoolAdmitterSplits…` goes through
+  the real `CallAdmit` checks). The real pool path is step 1's integration test; the API wiring is step 4.
+- No MySQL: SQLite only. `GuardDocumentsByID`'s JOIN and the per-document `DeleteIfTerminal` ran on SQLite.
+- `cmd/` compiled and its tests passed, but no binary was built and no `--api/--ingestor/--syncer --help` was run
+  (step 4).
+- No code review yet (§7 step 5: `codex-code-reviewer` on the diff).
+- The `handleAndExecute` change was exercised only with the in-memory task handle and fake locks; the NATS
+  `MaxDeliver` exhaustion widening (v2.2 #2) is a record, not tested.

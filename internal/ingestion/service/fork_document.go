@@ -191,11 +191,9 @@ func (p forkProgress) Step(ctx context.Context, name, message string) {
 
 // runForkDocument runs a fork-profile document. Claim, lease, cancel polling,
 // terminal status, pipeline log and ack stay upstream; the result reaches the
-// document through upstream's docState.apply (rebase invariant L19).
+// document through upstream's docState.apply (rebase invariant L19). The
+// runner refuses a custom pipeline first (forkrun.refuseCustomPipeline).
 func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.IngestionTask, docTaskCtx *taskpkg.TaskContext) error {
-	if strings.TrimSpace(docTaskCtx.PipelineID) != "" {
-		return errors.New("fork profile: custom pipelines are refused in fork-profile datasets")
-	}
 	runner, err := e.forkRunner()
 	if err != nil {
 		return err

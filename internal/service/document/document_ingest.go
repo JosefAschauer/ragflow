@@ -9,6 +9,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkrun"
 )
 
 func (s *DocumentService) ListIngestionTasks(ctx context.Context, userID string, datasetID *string, page, pageSize int) ([]*entity.IngestionTask, error) {
@@ -106,13 +107,32 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 			return common.CodeSuccess, nil
 		}
 
+		opts := StartParseOptions{ApplyKB: req.ApplyKB, RerunWithDelete: req.Delete}
+		if req.Delete {
+			// A re-parse with delete takes one guard over the batch's fork-profile
+			// documents and admits them all before the first clear (rebase
+			// invariant L32): a refusal changes no document of the request.
+			docs := make([]*entity.Document, 0, len(toStart))
+			kbs := make(map[string]*entity.Knowledgebase, len(toStart))
+			for _, vd := range toStart {
+				docs = append(docs, vd.doc)
+				kbs[vd.kb.ID] = vd.kb
+			}
+			guard, admission, err := s.PrepareForkReparse(ctx, docs, kbs)
+			if err != nil {
+				if errors.Is(err, forkrun.ErrNotAdmitted) {
+					return common.CodeDataError, err
+				}
+				return common.CodeExceptionError, err
+			}
+			defer guard.Release()
+			ctx = forkrun.WithGuard(ctx, guard)
+			opts.Admission = admission
+		}
 		for _, vd := range toStart {
 			doc := vd.doc
 			kb := vd.kb
-			if err = s.StartParseDocuments(ctx, doc, kb, userID, StartParseOptions{
-				ApplyKB:         req.ApplyKB,
-				RerunWithDelete: req.Delete,
-			}); err != nil {
+			if err = s.StartParseDocuments(ctx, doc, kb, userID, opts); err != nil {
 				common.Error(fmt.Sprintf("go side, doc %s, start parse", doc.ID), err)
 				return common.CodeExceptionError, err
 			}

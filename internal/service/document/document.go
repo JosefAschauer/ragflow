@@ -26,6 +26,7 @@ import (
 
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 )
 
@@ -233,6 +234,19 @@ type StartParseOptions struct {
 	ApplyKB bool
 	// RerunWithDelete clears prior chunks/tasks/counters before reparsing.
 	RerunWithDelete bool
+	// Admission is the request's re-parse token (PrepareForkReparse): the clear
+	// of a fork-profile document it admits skips its own admission. Nil admits
+	// nothing; the clear then admits the document itself (rebase invariant L32).
+	Admission *forkrun.Admission
+	// BeforePurge runs inside the clear (RerunWithDelete only), under the fork
+	// lease, after the RUNNING/STOPPING refusal, the guard and the admission,
+	// immediately before the first purge or task supersede. An error returns
+	// with nothing purged. Nil for every caller but the connector sync.
+	BeforePurge func(ctx context.Context) error
+	// Publish runs after the clear (when RerunWithDelete) and before the
+	// enqueue, under the document's parse lock. An error returns before the
+	// enqueue. Nil for every caller but the connector sync.
+	Publish func(ctx context.Context) error
 }
 
 // GetMetadataSummaryRequest request for metadata summary
