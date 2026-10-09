@@ -24,6 +24,9 @@ package forksettings
 
 import (
 	"errors"
+	"fmt"
+
+	"ragflow/internal/common"
 )
 
 // Errors the ports return where the fork raises. Each names the Python
@@ -35,8 +38,10 @@ var (
 	ErrUnknownChunkMethod = errors.New("forksettings: unknown chunk method")
 	// ErrAudioDefaults is the lab's named refusal for F-SET-11: the fork's
 	// validator admits `audio`, but get_parser_config has no entry for it and
-	// raises KeyError. The lab refuses before any side effect.
-	ErrAudioDefaults = errors.New("forksettings: chunk method audio has no parser defaults in the fork (F-SET-11); send a parser_config with it")
+	// raises KeyError, also with a parser_config. The lab refuses before any
+	// side effect. The paths where a parser_config avoids the call (a chunk
+	// method switch) wrap it with that hint.
+	ErrAudioDefaults = errors.New("forksettings: chunk method audio has no parser defaults in the fork (F-SET-11)")
 	// ErrNotObject: a value the fork reads as an object is not one (the
 	// fork's AttributeError).
 	ErrNotObject = errors.New("forksettings: value is not an object")
@@ -47,24 +52,20 @@ var (
 	// ErrDatasetNotFound: the dataset row is gone (the fork's LookupError
 	// "Can't find this dataset!").
 	ErrDatasetNotFound = errors.New("forksettings: can't find this dataset")
+	// ErrOverflow: a number is beyond what the fork's arithmetic converts
+	// (the fork's OverflowError: int() of an infinite float, an int too large
+	// for a float).
+	ErrOverflow = errors.New("forksettings: number out of range")
 )
 
-// RetCode values the ports answer (common/constants.py RetCode).
-const (
-	CodeExceptionError = 100
-	CodeArgumentError  = 101
-	CodeDataError      = 102
-)
-
-// TaskStatus values (common/constants.py TaskStatus): a document row's `run`.
-const (
-	TaskUnstart  = "0"
-	TaskRunning  = "1"
-	TaskCancel   = "2"
-	TaskDone     = "3"
-	TaskFail     = "4"
-	TaskSchedule = "5"
-)
+// errAudioDefaultsHint wraps ErrAudioDefaults on a chunk-method switch,
+// where sending a parser_config avoids the defaults lookup.
+func errAudioDefaultsHint(err error) error {
+	if errors.Is(err, ErrAudioDefaults) {
+		return fmt.Errorf("%w; send a parser_config with it", err)
+	}
+	return err
+}
 
 // File types the chunk-method check reads (api/db FileType).
 const (
@@ -76,9 +77,10 @@ const (
 // (api/constants.py FILE_NAME_LEN_LIMIT).
 const FileNameLenLimit = 255
 
-// Refusal is a fork error result: the code and message the route answers.
+// Refusal is a fork error result: the code (the fork's RetCode, equal to
+// common.ErrorCode) and message the route answers.
 type Refusal struct {
-	Code    int
+	Code    common.ErrorCode
 	Message string
 }
 

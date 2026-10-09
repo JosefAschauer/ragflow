@@ -65,7 +65,7 @@ func ApplyDatasetExt(req, ext map[string]any) error {
 // DatasetParserConfigBlock ports update_dataset's `if req.get("parser_config")`
 // block on req, in place: the parent_child flattening (children_delimiter,
 // enable_children; parent_child off is stored as {}, F-SET-5 mirrored), then
-// MergeParserConfig(stored, incoming). A parser_config or parent_child that is
+// mergeParserConfig(stored, incoming). A parser_config or parent_child that is
 // not an object is ErrNotObject.
 func DatasetParserConfigBlock(req, stored map[string]any) error {
 	if !truthy(req["parser_config"]) {
@@ -88,7 +88,7 @@ func DatasetParserConfigBlock(req, stored map[string]any) error {
 		incoming["enable_children"] = false
 		incoming["parent_child"] = map[string]any{}
 	}
-	req["parser_config"] = MergeParserConfig(stored, incoming)
+	req["parser_config"] = mergeParserConfig(stored, incoming)
 	return nil
 }
 
@@ -173,7 +173,7 @@ func visionQuantization(parserConfig map[string]any) string {
 		// str() of a non-string never equals a lower-case mode name.
 		return "none"
 	}
-	switch s = strings.ToLower(pyStrip(s)); s {
+	switch s = pyLower(pyStrip(s)); s {
 	case "int8", "binary":
 		return s
 	}
@@ -198,7 +198,7 @@ func DatasetChunkMethodBlock(req map[string]any, storedParserID string, stored m
 		}
 		defaults, err := GetParserConfig(method, nil, env)
 		if err != nil {
-			return err
+			return errAudioDefaultsHint(err)
 		}
 		for k, v := range stored {
 			if visionParserConfigKeys[k] {
@@ -223,12 +223,12 @@ type ListedDocument struct {
 	ParserConfig any
 }
 
-// VisionSettingsWanted ports the first half of
+// visionSettingsWanted ports the first half of
 // _propagate_vision_settings_to_unparsed_documents: the
 // VISION_PARSER_CONFIG_KEYS the dataset config holds, and with a previous
 // config (hasPrevious) only those whose value changed. Empty: nothing to
 // propagate and no listing.
-func VisionSettingsWanted(parserConfig, previous map[string]any, hasPrevious bool) map[string]any {
+func visionSettingsWanted(parserConfig, previous map[string]any, hasPrevious bool) map[string]any {
 	wanted := map[string]any{}
 	for k, v := range parserConfig {
 		if !visionParserConfigKeys[k] {
@@ -253,7 +253,7 @@ func VisionSettingsWanted(parserConfig, previous map[string]any, hasPrevious boo
 // config transaction).
 func PropagateVisionSettings(parserConfig, previous map[string]any, hasPrevious bool,
 	list func() ([]ListedDocument, error), write func(id string, changed map[string]any) error) error {
-	wanted := VisionSettingsWanted(parserConfig, previous, hasPrevious)
+	wanted := visionSettingsWanted(parserConfig, previous, hasPrevious)
 	if len(wanted) == 0 {
 		return nil
 	}
@@ -272,14 +272,15 @@ func PropagateVisionSettings(parserConfig, previous map[string]any, hasPrevious 
 		}
 		p, ok := pyNumber(progress)
 		if !ok {
-			return fmt.Errorf("%w: document %s progress", ErrType, doc.ID)
+			// The fork's loop raises here; the writes before it stay failed.
+			return errors.Join(append(failed, fmt.Errorf("%w: document %s progress", ErrType, doc.ID))...)
 		}
 		if p.Sign() > 0 {
 			continue
 		}
 		current, err := object(doc.ParserConfig)
 		if err != nil {
-			return fmt.Errorf("%w: document %s parser_config", err, doc.ID)
+			return errors.Join(append(failed, fmt.Errorf("%w: document %s parser_config", err, doc.ID))...)
 		}
 		changed := map[string]any{}
 		for k, v := range wanted {

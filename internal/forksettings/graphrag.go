@@ -1,8 +1,11 @@
 package forksettings
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
+	"math/big"
 )
 
 // rag/graphrag/config.py constants.
@@ -31,10 +34,12 @@ type GraphragLookups struct {
 // GraphragEffectiveLimits ports _graphrag_effective_limits
 // (dataset_api_service.py) with _deployment_limit and
 // resolve_graphrag_limits (rag/graphrag/config.py): the dataset GET's
-// read-only GraphRAG diagnostics for the owner tenant. A failed lookup or a
-// model without a positive context is `available: false` with the 8192
-// fallback. A parser_config or graphrag value that is not an object is
-// ErrNotObject (the fork raises).
+// read-only GraphRAG diagnostics for the owner tenant. Integers are
+// unbounded, as Python's are, and are answered as json.Number tokens. A
+// failed lookup, a model without a positive context or a resolver error is
+// `available: false` with the 8192 fallback. A parser_config or graphrag
+// value that is not an object is ErrNotObject; a graphrag value whose int()
+// overflows (an infinite float) is ErrOverflow (the fork raises both).
 func GraphragEffectiveLimits(parserConfig any, lookups GraphragLookups, env Env) (map[string]any, error) {
 	config, err := object(parserConfig)
 	if err != nil {
@@ -47,24 +52,29 @@ func GraphragEffectiveLimits(parserConfig any, lookups GraphragLookups, env Env)
 	chats := deploymentLimit(env, "MAX_CONCURRENT_CHATS", 10)
 	extract := deploymentLimit(env, "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK", 10)
 	if context, ok := registeredContext(config, lookups); ok {
-		out := resolveGraphragLimits(graphrag, &context, chats, extract)
-		out["available"] = true
-		return out, nil
+		// The fork's try block also holds the resolver call.
+		if out, err := resolveGraphragLimits(graphrag, context, chats, extract); err == nil {
+			out["available"] = true
+			return out, nil
+		}
 	}
-	out := resolveGraphragLimits(graphrag, nil, chats, extract)
+	out, err := resolveGraphragLimits(graphrag, nil, chats, extract)
+	if err != nil {
+		return nil, fmt.Errorf("parser_config.graphrag: %w", err)
+	}
 	out["available"] = false
 	out["reason"] = "model_metadata_unavailable"
 	return out, nil
 }
 
-// registeredContext is the try block: the indexing model's context, false
-// where the fork raises into its except branch.
-func registeredContext(config map[string]any, lookups GraphragLookups) (int64, bool) {
+// registeredContext is the try block's lookups: the indexing model's
+// context, false where the fork raises into its except branch.
+func registeredContext(config map[string]any, lookups GraphragLookups) (*big.Int, bool) {
 	llmID := ""
 	if v := config["llm_id"]; truthy(v) {
 		s, ok := pyStr(v)
 		if !ok {
-			return 0, false
+			return nil, false
 		}
 		llmID = pyStrip(s)
 	}
@@ -74,151 +84,206 @@ func registeredContext(config map[string]any, lookups GraphragLookups) (int64, b
 		}
 	}
 	if llmID == "" {
-		return 0, false
+		return nil, false
 	}
 	model, err := lookups.ModelConfig(llmID)
 	if err != nil {
-		return 0, false
+		return nil, false
 	}
 	maxTokens := model["max_tokens"]
 	if !truthy(maxTokens) {
 		maxTokens = int64(0)
 	}
-	context, ok := pyInt(maxTokens)
-	if !ok || context <= 0 {
-		return 0, false
+	context, err := pyInt(maxTokens)
+	if err != nil || context.Sign() <= 0 {
+		return nil, false
 	}
 	return context, true
 }
 
 // deploymentLimit ports _deployment_limit: max(1, int(env value)), the
 // default when unset or not an integer.
-func deploymentLimit(env Env, name string, def int64) int64 {
+func deploymentLimit(env Env, name string, def int64) *big.Int {
 	raw, ok := env[name]
 	if !ok {
-		return max(1, def)
+		return bigMax(big.NewInt(1), big.NewInt(def))
 	}
-	v, ok := parsePyIntLiteral(raw)
+	v, ok := pyIntLiteral(raw)
 	if !ok {
-		return def
+		return big.NewInt(def)
 	}
-	return max(1, v)
+	return bigMax(big.NewInt(1), v)
 }
 
-func positiveInt(v any) (int64, bool) {
-	i, ok := pyInt(v)
-	if !ok || i <= 0 {
-		return 0, false
+// positiveIntOrOne is `_positive_int(value) or 1` for a value that is
+// already an int.
+func positiveIntOrOne(v *big.Int) *big.Int {
+	if v.Sign() > 0 {
+		return v
 	}
-	return i, true
+	return big.NewInt(1)
 }
 
-func nonnegativeInt(v any, def int64) int64 {
-	i, ok := pyInt(v)
-	if !ok || i < 0 {
-		return def
+// nonnegativeInt ports _nonnegative_int: int(value) when it is >= 0, else
+// def; int()'s TypeError and ValueError are def, its OverflowError is
+// returned.
+func nonnegativeInt(v any, def int64) (*big.Int, error) {
+	i, err := pyInt(v)
+	if errors.Is(err, errPyValue) || (err == nil && i.Sign() < 0) {
+		return big.NewInt(def), nil
 	}
-	return i
+	return i, err
 }
 
-func tokenSetting(config map[string]any, key string, legacy int64) (int64, string) {
+func tokenSetting(config map[string]any, key string, legacy int64) (*big.Int, string, error) {
 	v, ok := config[key]
 	if !ok || v == nil {
-		return legacy, "legacy"
+		return big.NewInt(legacy), "legacy", nil
 	}
-	value := nonnegativeInt(v, legacy)
-	if value == 0 {
-		return 0, "auto"
+	value, err := nonnegativeInt(v, legacy)
+	if err != nil {
+		return nil, "", err
 	}
-	return value, "manual"
+	if value.Sign() == 0 {
+		return value, "auto", nil
+	}
+	return value, "manual", nil
 }
 
+func bigMin(first *big.Int, rest ...*big.Int) *big.Int {
+	m := first
+	for _, v := range rest {
+		if v.Cmp(m) < 0 {
+			m = v
+		}
+	}
+	return m
+}
+
+func bigMax(first *big.Int, rest ...*big.Int) *big.Int {
+	m := first
+	for _, v := range rest {
+		if v.Cmp(m) > 0 {
+			m = v
+		}
+	}
+	return m
+}
+
+// usableContext is max(1, math.floor(effective * USABLE_CONTEXT_FRACTION)):
+// the int is converted to a double (rounded to nearest, ErrOverflow beyond
+// the double range, as Python raises) and the floored product is exact.
+func usableContext(effective *big.Int) (*big.Int, error) {
+	f, _ := new(big.Float).SetInt(effective).Float64()
+	if math.IsInf(f, 0) {
+		return nil, fmt.Errorf("%w: int too large to convert to float", ErrOverflow)
+	}
+	floored, _ := new(big.Float).SetFloat64(math.Floor(f * usableContextFraction)).Int(nil)
+	return bigMax(big.NewInt(1), floored), nil
+}
+
+func token(v *big.Int) json.Number { return json.Number(v.String()) }
+
 // resolveGraphragLimits ports resolve_graphrag_limits; actualContext nil is
-// the fork's actual_model_context=None.
-func resolveGraphragLimits(config map[string]any, actualContext *int64, maxChats, maxExtract int64) map[string]any {
-	registered := int64(llmBundleFallbackContext)
-	if actualContext != nil && *actualContext > 0 {
-		registered = *actualContext
+// the fork's actual_model_context=None. An error is an exception the fork
+// raises (ErrOverflow).
+func resolveGraphragLimits(config map[string]any, actualContext, maxChats, maxExtract *big.Int) (map[string]any, error) {
+	one := big.NewInt(1)
+	registered := big.NewInt(llmBundleFallbackContext)
+	if actualContext != nil && actualContext.Sign() > 0 {
+		registered = actualContext
 	}
-	configuredContext := nonnegativeInt(config["entity_extract_context_window_tokens"], 0)
+	configuredContext, err := nonnegativeInt(config["entity_extract_context_window_tokens"], 0)
+	if err != nil {
+		return nil, err
+	}
 	effectiveContext, contextMode := registered, "model"
-	if configuredContext > 0 {
-		effectiveContext, contextMode = min(configuredContext, registered), "manual"
+	if configuredContext.Sign() > 0 {
+		effectiveContext, contextMode = bigMin(configuredContext, registered), "manual"
 	}
-	usable := max(1, int64(math.Floor(float64(effectiveContext)*usableContextFraction)))
+	usable, err := usableContext(effectiveContext)
+	if err != nil {
+		return nil, err
+	}
 
-	completionConfigured, completionMode := tokenSetting(config, "entity_extract_max_completion_tokens", legacyMaxCompletionTokens)
-	completionBudget := max(1, usable-promptReserveTokens)
-	var effectiveCompletion int64
+	completionConfigured, completionMode, err := tokenSetting(config, "entity_extract_max_completion_tokens", legacyMaxCompletionTokens)
+	if err != nil {
+		return nil, err
+	}
+	completionBudget := bigMax(one, new(big.Int).Sub(usable, big.NewInt(promptReserveTokens)))
+	var effectiveCompletion *big.Int
 	if completionMode == "auto" {
-		effectiveCompletion = max(1, min(max(512, effectiveContext/4), autoMaxCompletionTokens, completionBudget))
+		quarter := new(big.Int).Quo(effectiveContext, big.NewInt(4))
+		effectiveCompletion = bigMax(one, bigMin(bigMax(big.NewInt(512), quarter), big.NewInt(autoMaxCompletionTokens), completionBudget))
 	} else {
-		effectiveCompletion = max(1, min(completionConfigured, completionBudget))
+		effectiveCompletion = bigMax(one, bigMin(completionConfigured, completionBudget))
 	}
 
-	promptConfigured, promptMode := tokenSetting(config, "entity_extract_max_prompt_tokens", legacyMaxPromptTokens)
-	promptBudget := max(1, usable-effectiveCompletion)
-	var effectivePrompt int64
+	promptConfigured, promptMode, err := tokenSetting(config, "entity_extract_max_prompt_tokens", legacyMaxPromptTokens)
+	if err != nil {
+		return nil, err
+	}
+	promptBudget := bigMax(one, new(big.Int).Sub(usable, effectiveCompletion))
+	var effectivePrompt *big.Int
 	if promptMode == "auto" {
-		effectivePrompt = max(1, min(autoMaxPromptTokens, promptBudget))
+		effectivePrompt = bigMax(one, bigMin(big.NewInt(autoMaxPromptTokens), promptBudget))
 	} else {
-		effectivePrompt = max(1, min(promptConfigured, promptBudget))
+		effectivePrompt = bigMax(one, bigMin(promptConfigured, promptBudget))
 	}
 
-	chatCeiling, ok := positiveInt(maxChats)
-	if !ok {
-		chatCeiling = 1
+	chatCeiling := positiveIntOrOne(maxChats)
+	configuredRequests, requestMode, err := tokenSetting(config, "entity_extract_max_concurrent_requests", legacyMaxConcurrentRequests)
+	if err != nil {
+		return nil, err
 	}
-	configuredRequests, requestMode := tokenSetting(config, "entity_extract_max_concurrent_requests", legacyMaxConcurrentRequests)
-	var effectiveRequests int64
+	var effectiveRequests *big.Int
 	if requestMode == "auto" {
 		requestMode, effectiveRequests = "deployment", chatCeiling
 	} else {
-		effectiveRequests = min(configuredRequests, chatCeiling)
+		effectiveRequests = bigMin(configuredRequests, chatCeiling)
 	}
 
-	configuredDocuments := nonnegativeInt(config["entity_extract_max_parallel_documents"], 0)
-	documentMode, effectiveDocuments := "auto", min(int64(legacyAutoMaxParallelDocument), effectiveRequests)
-	if configuredDocuments != 0 {
-		documentMode, effectiveDocuments = "manual", min(configuredDocuments, effectiveRequests)
+	configuredDocuments, err := nonnegativeInt(config["entity_extract_max_parallel_documents"], 0)
+	if err != nil {
+		return nil, err
+	}
+	documentMode, effectiveDocuments := "auto", bigMin(big.NewInt(legacyAutoMaxParallelDocument), effectiveRequests)
+	if configuredDocuments.Sign() != 0 {
+		documentMode, effectiveDocuments = "manual", bigMin(configuredDocuments, effectiveRequests)
 	}
 
-	extractCeiling, ok := positiveInt(maxExtract)
-	if !ok {
-		extractCeiling = 1
-	}
 	return map[string]any{
 		"context": map[string]any{
-			"configured": configuredContext,
+			"configured": token(configuredContext),
 			"mode":       contextMode,
-			"registered": registered,
-			"effective":  effectiveContext,
-			"usable":     usable,
+			"registered": token(registered),
+			"effective":  token(effectiveContext),
+			"usable":     token(usable),
 		},
 		"completion_tokens": map[string]any{
-			"configured": completionConfigured,
+			"configured": token(completionConfigured),
 			"mode":       completionMode,
-			"effective":  effectiveCompletion,
+			"effective":  token(effectiveCompletion),
 		},
 		"prompt_tokens": map[string]any{
-			"configured": promptConfigured,
+			"configured": token(promptConfigured),
 			"mode":       promptMode,
-			"effective":  effectivePrompt,
+			"effective":  token(effectivePrompt),
 		},
 		"request_concurrency": map[string]any{
-			"configured": configuredRequests,
+			"configured": token(configuredRequests),
 			"mode":       requestMode,
-			"effective":  max(1, effectiveRequests),
+			"effective":  token(bigMax(one, effectiveRequests)),
 		},
 		"parallel_documents": map[string]any{
-			"configured": configuredDocuments,
+			"configured": token(configuredDocuments),
 			"mode":       documentMode,
-			"effective":  max(1, effectiveDocuments),
+			"effective":  token(bigMax(one, effectiveDocuments)),
 		},
 		"deployment_ceilings": map[string]any{
-			"MAX_CONCURRENT_CHATS":                     chatCeiling,
-			"MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": extractCeiling,
+			"MAX_CONCURRENT_CHATS":                     token(chatCeiling),
+			"MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": token(positiveIntOrOne(maxExtract)),
 		},
 		"deployment_ceilings_scope": "per_executor_process",
-	}
+	}, nil
 }

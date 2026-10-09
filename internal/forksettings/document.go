@@ -5,15 +5,17 @@ import (
 	"math"
 	"regexp"
 	"strings"
+
+	"ragflow/internal/common"
+	"ragflow/internal/entity"
 )
 
 // DocumentRow is the document row the fork's PATCH path reads (its
-// parser_config travels separately). ParserID is the fork's id; Run is a
-// TaskStatus value.
+// parser_config travels separately). ParserID is the fork's id.
 type DocumentRow struct {
 	ParserID   string
 	PipelineID string
-	Run        string
+	Run        entity.TaskStatus
 	Type       string
 	Name       string
 	ChunkNum   int64
@@ -21,14 +23,18 @@ type DocumentRow struct {
 	Progress   float64
 }
 
-// ValidateDocumentUpdateFields ports validate_document_update_fields
+// DocsNamed is the PATCH's duplicate-name lookup (DocumentService.query(name,
+// kb_id)): the names of the dataset's documents whose name matches
+// case-insensitively. An error is a failed query; the fork's raises and
+// aborts the PATCH before any write.
+type DocsNamed func(name string) ([]string, error)
+
+// validateDocumentUpdateFields ports validate_document_update_fields
 // (document_api_service.py) with validate_immutable_fields,
 // validate_document_name and validate_chunk_method (validation_utils.py): the
-// PATCH's checks against the stored row, after UpdateDocumentReq. docsNamed
-// is the duplicate-name lookup (DocumentService.query(name, kb_id): the
-// dataset's documents whose name matches case-insensitively). A nil Refusal
-// lets the PATCH proceed.
-func ValidateDocumentUpdateFields(req map[string]any, doc DocumentRow, docsNamed func(name string) []string) (*Refusal, error) {
+// PATCH's checks against the stored row, after UpdateDocumentReq. A nil
+// Refusal lets the PATCH proceed.
+func validateDocumentUpdateFields(req map[string]any, doc DocumentRow, docsNamed DocsNamed) (*Refusal, error) {
 	if r, err := validateImmutableFields(req, doc); r != nil || err != nil {
 		return r, err
 	}
@@ -37,9 +43,13 @@ func ValidateDocumentUpdateFields(req map[string]any, doc DocumentRow, docsNamed
 		if !isStr {
 			// The route refuses a null name and UpdateDocumentReq a non-string
 			// one first; the fork's answer here, without the lookup.
-			return &Refusal{Code: CodeExceptionError, Message: fmt.Sprintf("AttributeError('%s' object has no attribute 'encode')", pyTypeName(name))}, nil
+			return &Refusal{Code: common.CodeExceptionError, Message: fmt.Sprintf("AttributeError('%s' object has no attribute 'encode')", pyTypeName(name))}, nil
 		}
-		if r := validateDocumentName(s, doc, docsNamed(s)); r != nil {
+		docsFromName, err := docsNamed(s)
+		if err != nil {
+			return nil, fmt.Errorf("duplicate document name lookup: %w", err)
+		}
+		if r := validateDocumentName(s, doc, docsFromName); r != nil {
 			return r, nil
 		}
 	}
@@ -51,10 +61,10 @@ func ValidateDocumentUpdateFields(req map[string]any, doc DocumentRow, docsNamed
 
 func validateImmutableFields(req map[string]any, doc DocumentRow) (*Refusal, error) {
 	if v := req["chunk_count"]; v != nil && !pyEqual(v, doc.ChunkNum) {
-		return &Refusal{Code: CodeDataError, Message: "can't change `chunk_count`"}, nil
+		return &Refusal{Code: common.CodeDataError, Message: "can't change `chunk_count`"}, nil
 	}
 	if v := req["token_count"]; v != nil && !pyEqual(v, doc.TokenNum) {
-		return &Refusal{Code: CodeDataError, Message: "can't change `token_count`"}, nil
+		return &Refusal{Code: common.CodeDataError, Message: "can't change `token_count`"}, nil
 	}
 	if v := req["progress"]; v != nil {
 		f, ok := pyFloat(v)
@@ -62,7 +72,7 @@ func validateImmutableFields(req map[string]any, doc DocumentRow) (*Refusal, err
 			return nil, fmt.Errorf("%w: progress", ErrType)
 		}
 		if !isClose(f, doc.Progress) {
-			return &Refusal{Code: CodeDataError, Message: "can't change `progress`"}, nil
+			return &Refusal{Code: common.CodeDataError, Message: "can't change `progress`"}, nil
 		}
 	}
 	return nil, nil
@@ -82,14 +92,14 @@ func isClose(a, b float64) bool {
 
 func validateDocumentName(name string, doc DocumentRow, docsFromName []string) *Refusal {
 	if len(name) > FileNameLenLimit {
-		return &Refusal{Code: CodeArgumentError, Message: fmt.Sprintf("File name must be %d bytes or less.", FileNameLenLimit)}
+		return &Refusal{Code: common.CodeArgumentError, Message: fmt.Sprintf("File name must be %d bytes or less.", FileNameLenLimit)}
 	}
-	if pathSuffix(strings.ToLower(name)) != pathSuffix(strings.ToLower(doc.Name)) {
-		return &Refusal{Code: CodeArgumentError, Message: "The extension of file can't be changed"}
+	if pathSuffix(pyLower(name)) != pathSuffix(pyLower(doc.Name)) {
+		return &Refusal{Code: common.CodeArgumentError, Message: "The extension of file can't be changed"}
 	}
 	for _, other := range docsFromName {
 		if other == name {
-			return &Refusal{Code: CodeDataError, Message: "Duplicated document name in the same dataset."}
+			return &Refusal{Code: common.CodeDataError, Message: "Duplicated document name in the same dataset."}
 		}
 	}
 	return nil
@@ -133,14 +143,14 @@ func validateChunkMethod(doc DocumentRow, chunkMethod any) (*Refusal, error) {
 			return nil, fmt.Errorf("%w: chunk_method", ErrType)
 		}
 		if empty {
-			return &Refusal{Code: CodeDataError, Message: "`chunk_method` (empty string) is not valid"}, nil
+			return &Refusal{Code: common.CodeDataError, Message: "`chunk_method` (empty string) is not valid"}, nil
 		}
 	}
 	if (doc.Type == FileTypeVisual && !pyEqual(chunkMethod, "picture")) ||
 		(doc.Type == FileTypeAural && !pyEqual(chunkMethod, "audio")) ||
 		(presentationName.MatchString(doc.Name) && !pyEqual(chunkMethod, "presentation")) ||
 		(emailName.MatchString(doc.Name) && !pyEqual(chunkMethod, "email")) {
-		return &Refusal{Code: CodeDataError, Message: "the automatically detected parser type cannot be changed"}, nil
+		return &Refusal{Code: common.CodeDataError, Message: "the automatically detected parser type cannot be changed"}, nil
 	}
 	return nil, nil
 }
@@ -177,11 +187,11 @@ func isEnrichmentKey(key string) bool {
 	return false
 }
 
-// ApplyEnrichmentOverrideReset ports
+// applyEnrichmentOverrideReset ports
 // DocumentService.apply_enrichment_override_reset in place: the listed
 // enrichment-override keys are removed from parserConfig (other keys are
 // ignored). It returns the removed keys.
-func ApplyEnrichmentOverrideReset(parserConfig map[string]any, resetKeys any) []string {
+func applyEnrichmentOverrideReset(parserConfig map[string]any, resetKeys any) []string {
 	list, _ := resetKeys.([]any)
 	if parserConfig == nil || len(list) == 0 {
 		return nil
@@ -244,7 +254,7 @@ func EnrichmentBackfill(oldConfig, newConfig any, reread func() (DocumentState, 
 	if !found {
 		return nil
 	}
-	if run, ok := pyStr(row.Run); !ok || run != TaskDone {
+	if run, ok := pyStr(row.Run); !ok || run != string(entity.TaskStatusDone) {
 		return nil
 	}
 	priority := row.Priority
@@ -254,8 +264,8 @@ func EnrichmentBackfill(oldConfig, newConfig any, reread func() (DocumentState, 
 	return &EnrichmentQueue{DocumentID: row.ID, Priority: priority, Row: row}
 }
 
-// EnrichmentKeysOf returns the enrichment-override keys a config holds.
-func EnrichmentKeysOf(parserConfig any) map[string]any {
+// enrichmentKeysOf returns the enrichment-override keys a config holds.
+func enrichmentKeysOf(parserConfig any) map[string]any {
 	out := map[string]any{}
 	config, _ := parserConfig.(map[string]any)
 	for _, k := range enrichmentConfigKeys {
@@ -297,6 +307,12 @@ type Step struct {
 
 // DocumentPlan is the document PATCH's config path decided before any side
 // effect: a validation refusal, or the steps.
+//
+// Lab F-SET-10 (a refused PATCH writes nothing) needs the caller's order:
+// the fork's PATCH writes meta_fields and the rename (document_api.py
+// update_document) after validation and before the config path, so the
+// route plans (PlanDocumentPatch), answers Refusal, runs Precheck, and only
+// then writes meta_fields and the name and runs Execute.
 type DocumentPlan struct {
 	Refusal              *Refusal
 	OCROverrideChanged   bool
@@ -318,21 +334,27 @@ type DocumentEffects interface {
 	TriggerEnrichmentBackfill(old, new map[string]any)
 }
 
-// Execute runs the plan. Lab F-SET-10: the first reset's refusal is checked
-// before any step, so a refused PATCH writes nothing (the fork writes the
-// config first). Then the steps run in the fork's order; a reset that refuses
-// stops the path with its refusal.
-func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
+// Precheck answers the plan's refusal before any side effect: the
+// validation refusal, else the first reset's refusal (lab F-SET-10: the fork
+// writes the config first and refuses after). nil: the PATCH may write. The
+// route runs it before its own meta_fields and rename writes (DocumentPlan).
+func (p *DocumentPlan) Precheck(effects DocumentEffects) (*Refusal, error) {
 	if p.Refusal != nil {
 		return p.Refusal, nil
 	}
 	for _, s := range p.Steps {
 		if s.Kind == StepReset {
-			if r, err := effects.CheckReset(s.Reset); r != nil || err != nil {
-				return r, err
-			}
-			break
+			return effects.CheckReset(s.Reset)
 		}
+	}
+	return nil, nil
+}
+
+// Execute runs the plan: Precheck, then the steps in the fork's order; a
+// reset that refuses stops the path with its refusal.
+func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
+	if r, err := p.Precheck(effects); r != nil || err != nil {
+		return r, err
 	}
 	for _, s := range p.Steps {
 		switch s.Kind {
@@ -361,8 +383,9 @@ func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 // it (UpdateDocumentReq accepted it); it is changed in place as the fork
 // changes `req`. stored is the row's parser_config. A switch to `audio`
 // without parser_config is ErrAudioDefaults before any step (lab F-SET-11).
+// A failed docsNamed lookup is returned as the error.
 func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]any, env Env,
-	docsNamed func(name string) []string) (*DocumentPlan, error) {
+	docsNamed DocsNamed) (*DocumentPlan, error) {
 	NormalizeLegacyRaptorConfig(body)
 	// UpdateDocumentReq.parser_config is a (truthy) model exactly when the
 	// body's parser_config is an object; its ext is the body's ext object.
@@ -374,9 +397,12 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 			validatedExt = copyObject(ext)
 		}
 	}
-	refusal, err := ValidateDocumentUpdateFields(body, doc, docsNamed)
-	if refusal != nil || err != nil {
-		return &DocumentPlan{Refusal: refusal}, err
+	refusal, err := validateDocumentUpdateFields(body, doc, docsNamed)
+	if err != nil {
+		return nil, err
+	}
+	if refusal != nil {
+		return &DocumentPlan{Refusal: refusal}, nil
 	}
 	plan := &DocumentPlan{}
 	if hasModel || truthy(body["parser_config_reset_keys"]) {
@@ -388,12 +414,12 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 		if err != nil {
 			return nil, fmt.Errorf("%w: parser_config", err)
 		}
-		merged := MergeDocumentParserConfig(old, submitted, validatedExt)
-		removed := ApplyEnrichmentOverrideReset(merged, body["parser_config_reset_keys"])
+		merged := mergeDocumentParserConfig(old, submitted, validatedExt)
+		removed := applyEnrichmentOverrideReset(merged, body["parser_config_reset_keys"])
 		body["parser_config"] = merged
-		plan.OCROverrideChanged = DocumentOCROverrideChanged(old, merged)
-		touched := NormalizeTemplateGroupIDs(merged)
-		plan.TemplateGroupChanged = touched && TemplateGroupIDsChanged(old, merged)
+		plan.OCROverrideChanged = documentOCROverrideChanged(old, merged)
+		touched := normalizeTemplateGroupIDs(merged)
+		plan.TemplateGroupChanged = touched && templateGroupIDsChanged(old, merged)
 		plan.Steps = append(plan.Steps,
 			Step{Kind: StepWriteConfig, Write: ConfigWrite{Config: merged, ResetKeys: removed}},
 			Step{Kind: StepEnrichmentTrigger, Old: old, New: merged})
@@ -421,7 +447,7 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 			return nil, err
 		}
 		plan.Steps = append(plan.Steps, steps...)
-		if configReset && strings.ToLower(doc.ParserID) == strings.ToLower(method) {
+		if configReset && pyLower(doc.ParserID) == pyLower(method) {
 			plan.Steps = append(plan.Steps, Step{Kind: StepReset})
 		}
 		return plan, nil
@@ -432,14 +458,14 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 	return plan, nil
 }
 
-// PlanChunkMethodUpdate ports update_chunk_method (document_api_service.py)
+// planChunkMethodUpdate ports update_chunk_method (document_api_service.py)
 // on req (chunk_method required, parser_config optional), in place: a method
 // change resets the document with the new parser and no pipeline; the same
 // method on a pipeline document resets only the pipeline; without
 // parser_config the method defaults are written (lab F-SET-1: under the
 // stored keys). `audio` without parser_config is ErrAudioDefaults (lab
-// F-SET-11) before any step.
-func PlanChunkMethodUpdate(req map[string]any, doc DocumentRow, env Env) (*DocumentPlan, error) {
+// F-SET-11) before any step. The PATCH reaches it through PlanDocumentPatch.
+func planChunkMethodUpdate(req map[string]any, doc DocumentRow, env Env) (*DocumentPlan, error) {
 	method, ok := req["chunk_method"].(string)
 	if !ok {
 		return nil, fmt.Errorf("%w: chunk_method", ErrType)
@@ -453,7 +479,7 @@ func PlanChunkMethodUpdate(req map[string]any, doc DocumentRow, env Env) (*Docum
 
 func chunkMethodSteps(req map[string]any, doc DocumentRow, method string, env Env) ([]Step, error) {
 	var steps []Step
-	if strings.ToLower(doc.ParserID) != strings.ToLower(method) {
+	if pyLower(doc.ParserID) != pyLower(method) {
 		parserID, pipelineID := method, ""
 		steps = append(steps, Step{Kind: StepReset, Reset: Reset{ParserID: &parserID, PipelineID: &pipelineID}})
 	} else if doc.PipelineID != "" {
@@ -464,7 +490,7 @@ func chunkMethodSteps(req map[string]any, doc DocumentRow, method string, env En
 		submitted, _ := req["parser_config"].(map[string]any)
 		defaults, err := GetParserConfig(method, submitted, env)
 		if err != nil {
-			return nil, err
+			return nil, errAudioDefaultsHint(err)
 		}
 		req["parser_config"] = defaults
 		steps = append(steps, Step{Kind: StepWriteConfig, Write: ConfigWrite{Config: defaults, DefaultsFor: method}})
@@ -477,13 +503,16 @@ func chunkMethodSteps(req map[string]any, doc DocumentRow, method string, env En
 // enable_metadata and metadata are copied into the document's loaded config
 // (in place) and the whole config is written. nil: apply_kb is not set.
 // dataset reads the dataset's parser_config (found false: the dataset is
-// gone, ErrDatasetNotFound); a dataset config that is not an object is
-// ErrNotObject.
-func ApplyKB(req, docConfig map[string]any, dataset func() (parserConfig any, found bool)) (*ConfigWrite, error) {
+// gone, ErrDatasetNotFound; an error is a failed read, returned as it is); a
+// dataset config that is not an object is ErrNotObject.
+func ApplyKB(req, docConfig map[string]any, dataset func() (parserConfig any, found bool, err error)) (*ConfigWrite, error) {
 	if !truthy(req["apply_kb"]) {
 		return nil, nil
 	}
-	raw, found := dataset()
+	raw, found, err := dataset()
+	if err != nil {
+		return nil, fmt.Errorf("read the dataset for apply_kb: %w", err)
+	}
 	if !found {
 		return nil, ErrDatasetNotFound
 	}
@@ -500,14 +529,15 @@ func ApplyKB(req, docConfig map[string]any, dataset func() (parserConfig any, fo
 	return &ConfigWrite{Config: docConfig}, nil
 }
 
-// MetadataConfigWrite ports update_metadata_config's write
+// metadataConfigWrite ports update_metadata_config's write
 // (document_api.py): {metadata} merged into the document config, or the
 // fork's refusal when the body has no metadata. The lab refuses this route on
-// fork datasets until the metadata gate (plan v2.3 V22-2).
-func MetadataConfigWrite(req map[string]any) (*ConfigWrite, *Refusal) {
+// fork datasets until the metadata gate (plan v2.3 V22-2), so only the golden
+// runs it.
+func metadataConfigWrite(req map[string]any) (*ConfigWrite, *Refusal) {
 	metadata, ok := req["metadata"]
 	if !ok {
-		return nil, &Refusal{Code: CodeArgumentError, Message: "metadata is required"}
+		return nil, &Refusal{Code: common.CodeArgumentError, Message: "metadata is required"}
 	}
 	return &ConfigWrite{Config: map[string]any{"metadata": metadata}}, nil
 }

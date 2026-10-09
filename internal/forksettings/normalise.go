@@ -1,9 +1,5 @@
 package forksettings
 
-import (
-	"strings"
-)
-
 // NormalizeLegacyRaptorConfig ports _normalize_legacy_raptor_config
 // (document_api.py) on a document PATCH body, in place: in
 // parser_config.raptor the aliases in raptor.ext move to raptor when raptor
@@ -37,9 +33,9 @@ func NormalizeLegacyRaptorConfig(body map[string]any) {
 
 const templateGroupKey = "compilation_template_group_id"
 
-// normalizeTemplateGroupIDs is the inner _normalize: a string is a one-item
-// list; strings are stripped, blanks and repeats dropped, order kept.
-func normalizeTemplateGroupIDs(raw any) []any {
+// normalizeGroupIDList is the inner _normalize: a string is a one-item list;
+// strings are stripped, blanks and repeats dropped, order kept.
+func normalizeGroupIDList(raw any) []any {
 	if s, ok := raw.(string); ok {
 		raw = []any{s}
 	}
@@ -63,27 +59,27 @@ func normalizeTemplateGroupIDs(raw any) []any {
 	return ids
 }
 
-// TemplateGroupIDs ports _parser_config_compilation_template_group_ids
+// templateGroupIDs ports _parser_config_compilation_template_group_ids
 // (chunk_post_processor.py): the config's knowledge-compilation template
 // group ids, read from the top level, else from the legacy `ext` form.
-func TemplateGroupIDs(parserConfig map[string]any) []any {
+func templateGroupIDs(parserConfig map[string]any) []any {
 	if parserConfig == nil {
 		return []any{}
 	}
 	if raw, ok := parserConfig[templateGroupKey]; ok {
-		return normalizeTemplateGroupIDs(raw)
+		return normalizeGroupIDList(raw)
 	}
 	if ext, ok := parserConfig["ext"].(map[string]any); ok {
-		return normalizeTemplateGroupIDs(ext[templateGroupKey])
+		return normalizeGroupIDList(ext[templateGroupKey])
 	}
 	return []any{}
 }
 
-// NormalizeTemplateGroupIDs ports
+// normalizeTemplateGroupIDs ports
 // _normalize_parser_config_compilation_template_group_ids (document_api.py)
 // in place: when the config (or its ext) carries the key, both are set to the
 // normalised list. It reports whether the key was present.
-func NormalizeTemplateGroupIDs(parserConfig map[string]any) bool {
+func normalizeTemplateGroupIDs(parserConfig map[string]any) bool {
 	if parserConfig == nil {
 		return false
 	}
@@ -93,7 +89,7 @@ func NormalizeTemplateGroupIDs(parserConfig map[string]any) bool {
 	if !top && !(extIsObj && inExt) {
 		return false
 	}
-	ids := TemplateGroupIDs(parserConfig)
+	ids := templateGroupIDs(parserConfig)
 	parserConfig[templateGroupKey] = ids
 	if extIsObj && inExt {
 		ext[templateGroupKey] = deepCopy(ids)
@@ -101,16 +97,16 @@ func NormalizeTemplateGroupIDs(parserConfig map[string]any) bool {
 	return true
 }
 
-// TemplateGroupIDsChanged ports _compilation_template_group_id_changed
+// templateGroupIDsChanged ports _compilation_template_group_id_changed
 // (document_api.py): the normalised id lists differ (order matters).
-func TemplateGroupIDsChanged(oldConfig, newConfig map[string]any) bool {
-	return !pyEqual(TemplateGroupIDs(oldConfig), TemplateGroupIDs(newConfig))
+func templateGroupIDsChanged(oldConfig, newConfig map[string]any) bool {
+	return !pyEqual(templateGroupIDs(oldConfig), templateGroupIDs(newConfig))
 }
 
-// NormalizeOCRConfig ports normalize_ocr_config (ocr_config.py): the
+// normalizeOCRConfig ports normalize_ocr_config (ocr_config.py): the
 // engine-neutral {mode, languages, scan_policy} shape; unknown values fall
 // back to auto.
-func NormalizeOCRConfig(config any) map[string]any {
+func normalizeOCRConfig(config any) map[string]any {
 	raw, _ := config.(map[string]any)
 	mode := ocrWord(raw["mode"])
 	if mode != "auto" && mode != "explicit" && mode != "inherit" {
@@ -149,20 +145,20 @@ func ocrWord(v any) string {
 	if !ok {
 		return "auto"
 	}
-	return strings.ToLower(pyStrip(s))
+	return pyLower(pyStrip(s))
 }
 
-// DocumentOCROverrideChanged ports document_ocr_override_changed
+// documentOCROverrideChanged ports document_ocr_override_changed
 // (ocr_config.py): whether a submitted (merged) document config changes the
 // normalised ocr_override; an absent or non-object override is `inherit`.
 // Only a submitted config that carries ocr_override can change it.
-func DocumentOCROverrideChanged(oldConfig, submitted any) bool {
+func documentOCROverrideChanged(oldConfig, submitted any) bool {
 	newConfig, _ := submitted.(map[string]any)
 	if _, ok := newConfig["ocr_override"]; !ok {
 		return false
 	}
 	old, _ := oldConfig.(map[string]any)
-	return !pyEqual(NormalizeOCRConfig(ocrOverride(old)), NormalizeOCRConfig(ocrOverride(newConfig)))
+	return !pyEqual(normalizeOCRConfig(ocrOverride(old)), normalizeOCRConfig(ocrOverride(newConfig)))
 }
 
 func ocrOverride(config map[string]any) map[string]any {

@@ -1246,6 +1246,8 @@ def build():
     h.case("stored quantization spelled differently, same mode",
            req=merged({"vision_quantization": "int8"}, vision_stored),
            kb={"parser_config": dict(vision_stored, vision_quantization=" INT8 "), "chunk_num": 7})
+    h.case("quantization with a dotted capital I is no mode (str.lower full mapping)",
+           req=merged({"vision_quantization": "\U00000130NT8"}, vision_stored), kb=with_chunks)
     h.case("token pool change: no store step", req=merged({"vision_token_pool": "mean_2"}, vision_stored),
            kb=with_chunks)
     h.case("vision off, chunks, unrelated change", req=merged({"chunk_token_num": 256}, stored),
@@ -1502,6 +1504,7 @@ def build():
     h.case("None", config=None)
     h.case("explicit", config={"mode": "explicit", "languages": ["deu"], "scan_policy": "force"})
     h.case("case and whitespace", config={"mode": " AUTO ", "languages": [" deu ", "deu", "", 5], "scan_policy": "NEVER"})
+    h.case("dotted capital I is no mode (str.lower full mapping)", config={"mode": "EXPL\U00000130C\U00000130T"})
     h.case("unknown values fall back", config={"mode": "x", "languages": "deu", "scan_policy": "x"})
     h.case("inherit kept", config={"mode": "inherit"})
 
@@ -1582,6 +1585,28 @@ def build():
     h.case("env unset", parser_config={"llm_id": "chat@inst@Provider"}, tenant=tenant, model=model, env={})
     h.case("env invalid", parser_config={"llm_id": "chat@inst@Provider"}, tenant=tenant, model=model,
            env={"MAX_CONCURRENT_CHATS": "x", "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": "0"})
+    h.case("values beyond 64 bits are echoed (int() is unbounded)", parser_config={
+        "llm_id": "chat@inst@Provider", "graphrag": {
+            "entity_extract_context_window_tokens": 2 ** 64, "entity_extract_max_completion_tokens": 2 ** 63,
+            "entity_extract_max_prompt_tokens": 2 ** 70, "entity_extract_max_concurrent_requests": 2 ** 65,
+            "entity_extract_max_parallel_documents": 2 ** 66}}, tenant=tenant, model={"max_tokens": 8192})
+    h.case("model context beyond 64 bits", parser_config={"llm_id": "chat@inst@Provider", "graphrag": {
+        "entity_extract_max_completion_tokens": 0, "entity_extract_max_prompt_tokens": 0}},
+        tenant=tenant, model={"max_tokens": 2 ** 70})
+    h.case("model context beyond the float range: the resolver raises, fallback",
+           parser_config={"llm_id": "chat@inst@Provider"}, tenant=tenant, model={"max_tokens": 10 ** 400})
+    h.case("deployment limit beyond 64 bits, auto concurrency", parser_config={"llm_id": "chat@inst@Provider",
+           "graphrag": {"entity_extract_max_concurrent_requests": 0}}, tenant=tenant, model=model,
+           env={"MAX_CONCURRENT_CHATS": "99999999999999999999999", "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": "1_000"})
+    h.case("Unicode decimal digits (int() reads category Nd)", parser_config={"llm_id": "chat@inst@Provider",
+           "graphrag": {"entity_extract_context_window_tokens": "\U00000661\U00000666\U00000660\U00000660\U00000660",
+                        "entity_extract_max_completion_tokens": "\U0000ff11\U0000ff12\U0000ff10\U0000ff10",
+                        "entity_extract_max_prompt_tokens": "\U000000b2"}},
+           tenant=tenant, model={"max_tokens": "\U0000ff13\U0000ff12\U0000ff10\U0000ff10\U0000ff10"},
+           env={"MAX_CONCURRENT_CHATS": "\U0000ff11\U0000ff16", "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": "\U0001d7d0"})
+    h.case("digit string over int()'s 4300-digit limit", parser_config={"llm_id": "chat@inst@Provider", "graphrag": {
+        "entity_extract_max_completion_tokens": "1" * 4301, "entity_extract_max_prompt_tokens": "1" * 4300}},
+        tenant=tenant, model=model)
     for name, pid, cfg in kb_shapes():
         h.case(name, parser_config=cfg, tenant=tenant, model=model)
 
@@ -1605,6 +1630,10 @@ def build():
     h.case("same name: no lookup", doc=pdf, req={"name": "a.pdf"})
     h.case("rename, same extension", doc=pdf, req={"name": "b.pdf"})
     h.case("rename, extension differs only in case", doc=pdf, req={"name": "b.PDF"})
+    h.case("rename, extension with a dotted capital I changes it (str.lower full mapping)",
+           doc=dict(pdf, name="old.gif"), req={"name": "new.G\U00000130F"})
+    h.case("rename, extension equal under str.lower's final sigma", doc=dict(pdf, name="old.\U000003c3\U000003b1\U000003c2"),
+           req={"name": "new.\U000003a3\U00000391\U000003a3"})
     h.case("rename changes the extension", doc=pdf, req={"name": "b.txt"})
     h.case("rename drops the extension", doc=pdf, req={"name": "b"})
     h.case("name of 255 bytes", doc=pdf, req={"name": "\u00e9" * 125 + "a.pdf"})

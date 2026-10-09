@@ -134,13 +134,13 @@ func GetParserConfig(chunkMethod string, parserConfig map[string]any, env Env) (
 	var merged map[string]any
 	switch {
 	case len(parserConfig) == 0 && defaults == nil:
-		merged = DeepMerge(base, map[string]any{})
+		merged = deepMerge(base, map[string]any{})
 	case len(parserConfig) == 0:
-		merged = DeepMerge(base, defaults)
+		merged = deepMerge(base, defaults)
 	case defaults == nil:
-		merged = DeepMerge(base, parserConfig)
+		merged = deepMerge(base, parserConfig)
 	default:
-		merged = DeepMerge(DeepMerge(base, defaults), parserConfig)
+		merged = deepMerge(deepMerge(base, defaults), parserConfig)
 	}
 	pcValue, present := merged["parent_child"]
 	if !present {
@@ -158,10 +158,10 @@ func GetParserConfig(chunkMethod string, parserConfig map[string]any, env Env) (
 	return merged, nil
 }
 
-// DeepMerge ports deep_merge (api_utils.py): a copy of base with custom
+// deepMerge ports deep_merge (api_utils.py): a copy of base with custom
 // merged over it; a key both hold as objects is merged recursively, every
 // other custom value replaces the base value. Neither argument is changed.
-func DeepMerge(base, custom map[string]any) map[string]any {
+func deepMerge(base, custom map[string]any) map[string]any {
 	merged := copyObject(base)
 	if merged == nil {
 		merged = map[string]any{}
@@ -205,21 +205,6 @@ var visionParserConfigKeys = map[string]bool{
 	"artifact_heading_prefix_enabled": true,
 }
 
-// VisionParserConfigKeys returns VISION_PARSER_CONFIG_KEYS sorted: the
-// dataset keys propagated to unparsed documents and carried across a dataset
-// chunk-method change.
-func VisionParserConfigKeys() []string {
-	keys := make([]string, 0, len(visionParserConfigKeys))
-	for k := range visionParserConfigKeys {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-// IsVisionParserConfigKey reports whether key is in VISION_PARSER_CONFIG_KEYS.
-func IsVisionParserConfigKey(key string) bool { return visionParserConfigKeys[key] }
-
 var defaultKeyMap = map[string]string{
 	"chunk_num": "chunk_count",
 	"doc_num":   "document_count",
@@ -229,29 +214,41 @@ var defaultKeyMap = map[string]string{
 
 // RemapDictionaryKeys ports remap_dictionary_keys (api_utils.py): the
 // response renaming of dataset columns; an empty aliases map uses the
-// default map.
+// default map. Where two source keys land on one key, Python keeps the later
+// one in the dict's order, which a Go map does not have; here a source key
+// that already carries the name wins over a renamed one, and among renamed
+// keys the first in sorted order wins. The fork's callers never collide (a
+// dataset row has no column named like a mapping target).
 func RemapDictionaryKeys(source map[string]any, aliases map[string]string) map[string]any {
 	mapping := aliases
 	if len(mapping) == 0 {
 		mapping = defaultKeyMap
 	}
 	out := make(map[string]any, len(source))
+	var renamed []string
 	for k, v := range source {
-		if mapped, ok := mapping[k]; ok {
-			k = mapped
+		if _, ok := mapping[k]; ok {
+			renamed = append(renamed, k)
+			continue
 		}
 		out[k] = v
+	}
+	sort.Strings(renamed)
+	for _, k := range renamed {
+		if _, taken := out[mapping[k]]; !taken {
+			out[mapping[k]] = source[k]
+		}
 	}
 	return out
 }
 
 var raptorExtAliases = []string{"clustering_threshold", "clustering_method", "tree_builder", "scope"}
 
-// FlattenParserConfigExt ports _flatten_parser_config_ext
+// flattenParserConfigExt ports _flatten_parser_config_ext
 // (dataset_api_service.py) on an object, in place: `ext` is removed and, when
 // it is an object, merged over the top level (shallow); in raptor.ext the
 // aliases raptor itself holds are removed.
-func FlattenParserConfigExt(parserConfig map[string]any) {
+func flattenParserConfigExt(parserConfig map[string]any) {
 	if parserConfig == nil {
 		return
 	}
@@ -277,23 +274,23 @@ func FlattenParserConfigExt(parserConfig map[string]any) {
 	}
 }
 
-// MergeParserConfig ports _merge_parser_config (dataset_api_service.py): the
+// mergeParserConfig ports _merge_parser_config (dataset_api_service.py): the
 // stored dataset config (ext flattened) with incoming (ext flattened) merged
 // over it, flattened again. Keys are never removed. incoming is flattened in
 // place, as the fork does.
-func MergeParserConfig(stored, incoming map[string]any) map[string]any {
-	normalizedStored := DeepMerge(map[string]any{}, stored)
-	FlattenParserConfigExt(normalizedStored)
-	FlattenParserConfigExt(incoming)
-	merged := DeepMerge(normalizedStored, incoming)
-	FlattenParserConfigExt(merged)
+func mergeParserConfig(stored, incoming map[string]any) map[string]any {
+	normalizedStored := deepMerge(map[string]any{}, stored)
+	flattenParserConfigExt(normalizedStored)
+	flattenParserConfigExt(incoming)
+	merged := deepMerge(normalizedStored, incoming)
+	flattenParserConfigExt(merged)
 	return merged
 }
 
-// MergeDocumentParserConfig ports merge_document_parser_config
+// mergeDocumentParserConfig ports merge_document_parser_config
 // (document_api_service.py): submitted with the validated ext keys over it,
 // merged over the existing document config. `ext` stays a key.
-func MergeDocumentParserConfig(existing, submitted, validatedExt map[string]any) map[string]any {
+func mergeDocumentParserConfig(existing, submitted, validatedExt map[string]any) map[string]any {
 	incoming := make(map[string]any, len(submitted)+len(validatedExt))
 	for k, v := range submitted {
 		incoming[k] = v
@@ -301,7 +298,7 @@ func MergeDocumentParserConfig(existing, submitted, validatedExt map[string]any)
 	for k, v := range validatedExt {
 		incoming[k] = v
 	}
-	return DeepMerge(existing, incoming)
+	return deepMerge(existing, incoming)
 }
 
 // ConfigWrite is one DocumentService.update_parser_config call: Config is
@@ -328,6 +325,9 @@ type ConfigWrite struct {
 func ApplyConfigWrite(stored any, w ConfigWrite) (map[string]any, bool, error) {
 	storedObj, isObj := stored.(map[string]any)
 	if w.DefaultsFor != "" {
+		if !isObj {
+			return nil, false, fmt.Errorf("%w: stored parser_config is not an object", ErrType)
+		}
 		after := copyObject(w.Config)
 		if after == nil {
 			after = map[string]any{}
