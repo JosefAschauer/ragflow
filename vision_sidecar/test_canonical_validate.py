@@ -165,6 +165,11 @@ class ExtractionTests(unittest.TestCase):
                                     "api/utils/api_utils.py")
         edits = (
             ("aliased", dataset, "    UpdateDatasetReq,\n", "    CreateDatasetReq as UpdateDatasetReq,\n"),
+            # review_round2_fixes.md B1: the plain name and an alias rebinding it in one statement (the last binds).
+            ("aliased in the same import", dataset,
+             "    UpdateDatasetReq,\n    validate_and_parse_json_request,\n    validate_and_parse_request_args,\n)\n",
+             "    validate_and_parse_json_request,\n    validate_and_parse_request_args,\n)\n"
+             "from api.utils.validation_utils import UpdateDatasetReq, CreateDatasetReq as UpdateDatasetReq\n"),
             ("rebound", dataset, "\nfrom common.constants import RetCode\n",
              "\nfrom common.constants import RetCode\nUpdateDatasetReq = CreateDatasetReq\n"),
             # The only binding, nested (the parenthesised names ignore indentation).

@@ -316,3 +316,25 @@ case is a test double only: Go's handling of boundary codes is generic and is al
   states.
 - F-e: copy the new "Lab deviations" bullet (lone surrogates) along with the non-finite one.
 - Not reviewed again by gpt-6.1-sol after this round.
+
+## Fix round 3 (review_round2_fixes.md)
+
+B1 fixed in the working tree (no commit, push or stash; no container restarted). Before editing the live-mounted
+`vision_sidecar/`, the lab had no running ingestion task (`ingestion_task`: COMPLETED 15, FAILED 8, STOPPED 2; the
+root password read from `MYSQL_ROOT_PASSWORD_FILE`, the container sets no `MYSQL_ROOT_PASSWORD`).
+
+- `canonical_validate.py` `bindings()`: an import counts once per alias that binds the name (`found.extend(node for
+  alias in node.names if …)`), so `from api.utils.validation_utils import UpdateDatasetReq, CreateDatasetReq as
+  UpdateDatasetReq` is two bindings and `route_drift`. `check_routes` requires exactly one plain (unaliased) alias of
+  the name in the accepted `ImportFrom` (`sum(...) == 1`).
+- Pin: `test_route_bindings_are_pinned` subtest "aliased in the same import" (the dataset route's `UpdateDatasetReq`
+  moved out of the parenthesised import into that line).
+
+| # | mutation (scratch copy mounted read-only over `/sidecar/canonical_validate.py`) | result |
+|---|---|---|
+| S11 | `bindings()` back to one node per import statement | FAILED (failures=1: `[aliased in the same import]` BoundaryError not raised; log `scratchpad/round3-mut-b1.log`) |
+| S12 | `sum(...) == 1` back to `any(...)` | passes (equivalent mutant: with per-alias counting and `len(found) == 1`, the accepted statement has exactly one matching alias, so the two conditions agree; kept as the stated requirement) |
+
+Verification: sidecar `test_canonical_validate` in the lab image (`--network none`, `--volumes-from
+ragflow-go-app-ingestor-1`): Ran 33, OK (log `scratchpad/round3-sidecar.log`). The validate pool running in the lab
+keeps the old `canonical_validate.py` until its next restart.

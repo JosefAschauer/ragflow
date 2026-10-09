@@ -431,24 +431,13 @@ func (a *NLPRetrievalAdapter) resolveDatasets(
 		return nil, fmt.Errorf("retrieval: knowledge base lookup is not configured")
 	}
 
-	datasetIDs, found, err := resolveDatasetEntries(ctx, db, a.kbDAO, req.TenantID, datasetIDs)
+	datasetIDs, kbs, err := resolveDatasetEntries(ctx, db, a.kbDAO, req.TenantID, datasetIDs, true)
 	if err != nil {
 		return nil, fmt.Errorf("retrieval: %w", err)
 	}
-	kbs := make([]*entity.Knowledgebase, 0, len(datasetIDs))
-	resolvedKBIDs := make([]string, 0, len(datasetIDs))
-	for i, datasetID := range datasetIDs {
-		kb := found[i]
-		if kb == nil {
-			return nil, fmt.Errorf("retrieval: dataset %q was not found", datasetID)
-		}
-		kbs = append(kbs, kb)
-		resolvedKBIDs = append(resolvedKBIDs, kb.ID)
-	}
+	resolvedKBIDs := make([]string, 0, len(kbs))
 	for _, kb := range kbs {
-		if kb == nil {
-			continue
-		}
+		resolvedKBIDs = append(resolvedKBIDs, kb.ID)
 		appendTenantID(kb.TenantID)
 	}
 	if len(tenantIDs) == 0 {
@@ -460,13 +449,16 @@ func (a *NLPRetrievalAdapter) resolveDatasets(
 // resolveDatasetEntries resolves dataset entries as the retrieval does: each
 // entry trimmed (blank ones dropped), by id among the valid datasets, and by
 // name in tenantID only when no valid dataset has that id. found[i] is the
-// dataset of entries[i], nil when neither resolves it.
+// dataset of entries[i], nil when neither resolves it. With requireAll the
+// first entry neither resolves ends the resolution with its not-found error,
+// before any later entry's name lookup.
 func resolveDatasetEntries(
 	ctx context.Context,
 	db *gorm.DB,
 	lookup knowledgebaseLookup,
 	tenantID string,
 	raw []string,
+	requireAll bool,
 ) (entries []string, found []*entity.Knowledgebase, err error) {
 	entries = compactStrings(raw)
 	if len(entries) == 0 {
@@ -490,6 +482,9 @@ func resolveDatasetEntries(
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, nil, fmt.Errorf("resolve dataset %q by name: %w", entry, err)
 			}
+		}
+		if kb == nil && requireAll {
+			return nil, nil, fmt.Errorf("dataset %q was not found", entry)
 		}
 		found[i] = kb
 	}

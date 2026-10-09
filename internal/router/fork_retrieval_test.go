@@ -131,14 +131,16 @@ func TestRouterKeepsUpstreamRetrievalWithoutTheForkHandler(t *testing.T) {
 
 // routeDeviation is one row of the deviation table's "routes" list
 // (internal/forkquery/route/testdata/q1_deviations.json): the fork's answer
-// and the lab's for a request the shell does not see.
+// and the lab's for a request the shell does not see, on the path and each of
+// its variants.
 type routeDeviation struct {
-	Case   string `json:"case"`
-	Method string `json:"method"`
-	Path   string `json:"path"`
-	Fork   string `json:"fork"`
-	Lab    string `json:"lab"`
-	Reason string `json:"reason"`
+	Case     string   `json:"case"`
+	Method   string   `json:"method"`
+	Path     string   `json:"path"`
+	Variants []string `json:"variants"`
+	Fork     string   `json:"fork"`
+	Lab      string   `json:"lab"`
+	Reason   string   `json:"reason"`
 }
 
 func loadRouteDeviations(t *testing.T) []routeDeviation {
@@ -169,30 +171,32 @@ func TestRouterDeviationRows(t *testing.T) {
 			t.Errorf("%s: incomplete row %+v", row.Case, row)
 		}
 		seen[row.Case] = true
-		req := httptest.NewRequest(row.Method, row.Path, nil)
-		req.Header.Set("Origin", "https://example.test")
-		resp := httptest.NewRecorder()
-		engine.ServeHTTP(resp, req)
-		switch row.Lab {
-		case "no_route":
-			if resp.Code != http.StatusNotFound || !strings.Contains(resp.Body.String(), `"Not Found: `+row.Path+`"`) {
-				t.Errorf("%s: %s %s answered %d %s, want the NoRoute body", row.Case, row.Method, row.Path, resp.Code, resp.Body.String())
+		for _, path := range append([]string{row.Path}, row.Variants...) {
+			req := httptest.NewRequest(row.Method, path, nil)
+			req.Header.Set("Origin", "https://example.test")
+			resp := httptest.NewRecorder()
+			engine.ServeHTTP(resp, req)
+			switch row.Lab {
+			case "no_route":
+				if resp.Code != http.StatusNotFound || !strings.Contains(resp.Body.String(), `"Not Found: `+path+`"`) {
+					t.Errorf("%s: %s %s answered %d %s, want the NoRoute body", row.Case, row.Method, path, resp.Code, resp.Body.String())
+				}
+			case "no_cors", "fork_handler":
+				if resp.Code != http.StatusTeapot {
+					t.Errorf("%s: %s %s answered %d, want the fork handler", row.Case, row.Method, path, resp.Code)
+				}
+			default:
+				t.Errorf("%s: unknown lab answer %q", row.Case, row.Lab)
 			}
-		case "no_cors", "fork_handler":
-			if resp.Code != http.StatusTeapot {
-				t.Errorf("%s: %s %s answered %d, want the fork handler", row.Case, row.Method, row.Path, resp.Code)
-			}
-		default:
-			t.Errorf("%s: unknown lab answer %q", row.Case, row.Lab)
-		}
-		for _, header := range []string{"Access-Control-Allow-Origin", "Access-Control-Expose-Headers", "Allow"} {
-			if resp.Header().Get(header) != "" {
-				t.Errorf("%s: lab answer carries %s", row.Case, header)
+			for _, header := range []string{"Access-Control-Allow-Origin", "Access-Control-Expose-Headers", "Allow"} {
+				if resp.Header().Get(header) != "" {
+					t.Errorf("%s: lab answer to %s carries %s", row.Case, path, header)
+				}
 			}
 		}
 	}
 	for _, want := range []string{"OPTIONS /api/v1/retrieval", "CORS on the fork route", "DELETE /api/v1/datasets/<id>/retrieval",
-		"POST on a merged-slash retrieval path"} {
+		"OPTIONS /api/v1/datasets/<id>/retrieval", "POST on a merged-slash retrieval path"} {
 		if !seen[want] {
 			t.Errorf("deviation table has no route row %q", want)
 		}
@@ -205,12 +209,14 @@ func TestRouterDeviationRows(t *testing.T) {
 // 2026-10-09); the lab's NoRoute parity list answers the same bytes (v3 B4).
 func TestRouterDatasetRetrievalParity(t *testing.T) {
 	engine := forkRouter(t, func(c *gin.Context) { c.String(http.StatusTeapot, "fork") })
-	for _, path := range []string{
+	paths := []string{
 		"/api/v1/datasets/c0ffee01c0ffee01c0ffee01c0ffee01/retrieval",
 		"/api/v1/datasets/abc//retrieval",
 		"/api/v1/datasets/abc/retrieval/",
+		"/api/v1/datasets/abc/retrieval//",
 		"//api/v1/datasets/abc/retrieval//",
-	} {
+	}
+	for _, path := range paths {
 		for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodHead, http.MethodTrace} {
 			resp := serve(engine, method, path)
 			if resp.Code != http.StatusOK || resp.Header().Get("Content-Type") != "application/json" {
@@ -221,9 +227,12 @@ func TestRouterDatasetRetrievalParity(t *testing.T) {
 			}
 		}
 	}
-	for _, method := range []string{http.MethodDelete, http.MethodOptions} {
-		if resp := serve(engine, method, "/api/v1/datasets/c0ffee01c0ffee01c0ffee01c0ffee01/retrieval"); resp.Code != http.StatusNotFound {
-			t.Errorf("%s: status %d, want the NoRoute 404", method, resp.Code)
+	// DELETE and OPTIONS are route rows of the deviation table on every variant.
+	for _, path := range paths {
+		for _, method := range []string{http.MethodDelete, http.MethodOptions} {
+			if resp := serve(engine, method, path); resp.Code != http.StatusNotFound {
+				t.Errorf("%s %s: status %d, want the NoRoute 404", method, path, resp.Code)
+			}
 		}
 	}
 	if resp := serve(engine, http.MethodPost, "/api/v1/datasets/x/y/retrieval"); resp.Code != http.StatusNotFound {

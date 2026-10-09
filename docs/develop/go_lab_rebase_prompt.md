@@ -1182,10 +1182,13 @@ without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`.
   event that carries the text; `dataset_navigation_by_tree` answers the refusal as its error. The
   Qdrant engine's `Search` refusals also name the route (backstop, L17).
 - Recorded deviations (`internal/forkquery/route/testdata/q1_deviations.json`): golden rows, and
-  route rows for OPTIONS (no automatic OPTIONS/CORS in Go), CORS headers on the fork route,
-  `DELETE /api/v1/datasets/<id>/retrieval`, and POST on a merged-slash path (the fork's 308 to the
-  merged path; the lab's `RemoveExtraSlash` serves it directly); every other method on that path
-  answers the fork's MethodNotAllowed through `HandleNoRoute`'s parity list. Methods without a route
+  route rows for OPTIONS on `/api/v1/retrieval` and on
+  `/api/v1/datasets/<id>/retrieval` (no automatic OPTIONS/CORS in Go), CORS headers on the fork
+  route, `DELETE /api/v1/datasets/<id>/retrieval`, and POST on a merged-slash path (the fork's 308
+  to the merged path; the lab's `RemoveExtraSlash` serves it directly, and dot segments too). On
+  `/api/v1/datasets/<id>/retrieval` and its slash variants, every method but DELETE and OPTIONS
+  answers the fork's MethodNotAllowed through `HandleNoRoute`'s parity list; DELETE and OPTIONS
+  there are the route rows (lab NoRoute 404 on every variant). Methods without a route
   on `/api/v1/retrieval` other than OPTIONS (TRACE, CONNECT, extension methods) reach the fork
   handler through the router's NoRoute (`Router.noRoute`), as Werkzeug answers them. Both match the
   path as the fork's map does (`handler.IsForkRetrievalPath` / `forkRulePath`: repeated slashes
@@ -1215,7 +1218,8 @@ without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`.
   `TestOpenAIChatCompletionsRefusesForkChatByName`, `TestAskServiceNamesTheForkRefusal`), the
   service subpackages' `*RefusesForkProfileDatasets`, `internal/agent/tool`
   (`TestNLPRetrievalAdapterRefusesForkProfileDatasets`, `TestAgentToolsCarryTheForkRefusal`,
-  `TestDatasetNavigationIsRefusedBeforeTheNavSearch`, `TestDatasetNavigationResolvesIDsBeforeNames`),
+  `TestDatasetNavigationIsRefusedBeforeTheNavSearch`, `TestDatasetNavigationResolvesIDsBeforeNames`,
+  `TestNLPRetrievalAdapter_ResolveDatasetsStopsAtTheFirstMissingDataset`),
   `internal/agent/retrievalbridge`
   (`TestRuntimeAdapterCarriesTheForkRefusal`), `internal/agent/canvas`
   (`TestCanvasRunCarriesTheForkRefusal`), `internal/agent/component`

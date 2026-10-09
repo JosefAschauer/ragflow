@@ -1,5 +1,5 @@
 {
- "description": "Gate Q1 deviation table. rows: golden cases where the lab's answer differs from the fork's by design. Each row: the golden case, the fork's answer as the golden records it, the lab's answer (a named refusal code of internal/forkquery/route; router; or lab_fix, a fork defect the lab fixes: the lab worker's ranks from vision_sidecar/testdata/q1_lab_answers.json, the golden's documents the lab drops, the frame's expectation), whether the lab calls the worker, and the reason. golden_test.go asserts each row against the goldens and the shell. routes: requests the shell does not see (slice Q1-d3), the fork's answer as recorded from production and the lab's (no_route: the router's NoRoute body; no_cors: the fork handler answers without CORS headers); internal/router/fork_retrieval_test.go asserts each.",
+ "description": "Gate Q1 deviation table. rows: golden cases where the lab's answer differs from the fork's by design. Each row: the golden case, the fork's answer as the golden records it, the lab's answer (a named refusal code of internal/forkquery/route; router; or lab_fix, a fork defect the lab fixes: the lab worker's ranks from vision_sidecar/testdata/q1_lab_answers.json, the golden's documents the lab drops, the frame's expectation), whether the lab calls the worker, and the reason. golden_test.go asserts each row against the goldens and the shell. routes: requests the shell does not see (slice Q1-d3), the fork's answer as recorded from production and the lab's on the path and each of its variants (no_route: the router's NoRoute body; no_cors: the fork handler answers without CORS headers); internal/router/fork_retrieval_test.go asserts each.",
  "rows": [
   {
    "case": "route /datasets/<id>/retrieval does not exist",
@@ -260,6 +260,11 @@
    "case": "OPTIONS /api/v1/retrieval",
    "method": "OPTIONS",
    "path": "/api/v1/retrieval",
+   "variants": [
+    "/api/v1/retrieval/",
+    "//api/v1//retrieval",
+    "/api/v1/retrieval//"
+   ],
    "fork": "HTTP 200, empty body, Allow: OPTIONS, POST (Quart's automatic OPTIONS); with Origin and Access-Control-Request-Method also access-control-allow-origin: * and access-control-allow-methods (quart_cors); probed on production 2026-10-08; the same on /api/v1/retrieval/, and a 308 redirect to the merged path on //api/v1//retrieval and /api/v1/retrieval// (probed 2026-10-09)",
    "lab": "no_route",
    "reason": "Go serves no CORS and no automatic OPTIONS on the API; the fork handler is registered for POST, GET, PUT, PATCH, DELETE and HEAD and reached through the router's NoRoute for every other method but OPTIONS (TRACE, CONNECT, extension methods: the fork's MethodNotAllowed answer, review_q1d3_impl.md finding 3), so OPTIONS answers the router's NoRoute 404 body (review_q1d3_plan_v3.md finding 12, plan v4 C10)"
@@ -276,17 +281,41 @@
    "case": "DELETE /api/v1/datasets/<id>/retrieval",
    "method": "DELETE",
    "path": "/api/v1/datasets/c0ffee01c0ffee01c0ffee01c0ffee01/retrieval",
-   "fork": "the fork's DELETE /datasets/<dataset_id>/<index_type> (delete_index, dataset_api.py:1403-1409): HTTP 401 <Unauthorized '401: Unauthorized'> unauthenticated, code 101 Invalid index type authenticated",
+   "variants": [
+    "/api/v1/datasets/abc/retrieval/",
+    "/api/v1/datasets/abc//retrieval",
+    "/api/v1/datasets/abc/retrieval//",
+    "//api/v1/datasets/abc/retrieval//"
+   ],
+   "fork": "the fork's DELETE /datasets/<dataset_id>/<index_type> (delete_index, dataset_api.py:1403-1409): HTTP 401 <Unauthorized '401: Unauthorized'> unauthenticated, code 101 Invalid index type authenticated; the same on /api/v1/datasets/<id>/retrieval/ (strict_slashes = False), and a 308 redirect to the merged path on the merged-slash forms (/api/v1/datasets/<id>//retrieval to /api/v1/datasets/<id>/retrieval; /api/v1/datasets/<id>/retrieval// and //api/v1/datasets/<id>/retrieval// to /api/v1/datasets/<id>/retrieval/): inferred from the rule (DELETE is its only method besides the automatic OPTIONS: Allow: OPTIONS, DELETE) and Werkzeug 3.1.8's matcher (routing/matcher.py), whose OPTIONS answers on the same paths show that redirect (probed 2026-10-09); no DELETE was sent to production",
    "lab": "no_route",
-   "reason": "the lab has no delete_index route at that path; the router answers its NoRoute 404 body (plan v3 B4)"
+   "reason": "the lab has no delete_index route at that path or its slash variants (HandleNoRoute's parity list excludes DELETE); the router answers its NoRoute 404 body on every variant (plan v3 B4)"
+  },
+  {
+   "case": "OPTIONS /api/v1/datasets/<id>/retrieval",
+   "method": "OPTIONS",
+   "path": "/api/v1/datasets/c0ffee01c0ffee01c0ffee01c0ffee01/retrieval",
+   "variants": [
+    "/api/v1/datasets/abc/retrieval/",
+    "/api/v1/datasets/abc//retrieval",
+    "/api/v1/datasets/abc/retrieval//",
+    "//api/v1/datasets/abc/retrieval//"
+   ],
+   "fork": "HTTP 200, empty body, Allow: OPTIONS, DELETE (Quart's automatic OPTIONS on delete_index's rule) on /api/v1/datasets/<id>/retrieval and /api/v1/datasets/<id>/retrieval/; a 308 redirect to the merged path on /api/v1/datasets/<id>//retrieval (to /api/v1/datasets/<id>/retrieval) and on /api/v1/datasets/<id>/retrieval// and //api/v1/datasets/<id>/retrieval// (to /api/v1/datasets/<id>/retrieval/); probed on production 2026-10-09",
+   "lab": "no_route",
+   "reason": "Go serves no automatic OPTIONS on the API and HandleNoRoute's parity list excludes OPTIONS, so every variant answers the router's NoRoute 404 body"
   },
   {
    "case": "POST on a merged-slash retrieval path",
    "method": "POST",
    "path": "//api/v1//retrieval",
-   "fork": "HTTP 308 redirect to the merged path (/api/v1/retrieval; /api/v1/retrieval// to /api/v1/retrieval/): Werkzeug 3.1.7 merge_slashes matches the merged path for POST and raises RequestPath (routing/matcher.py); inferred from the matcher and the OPTIONS probes of both paths, which answer that redirect (2026-10-09); no POST was sent to production",
+   "fork": "HTTP 308 redirect to the merged path (/api/v1/retrieval; /api/v1/retrieval// to /api/v1/retrieval/): Werkzeug 3.1.8 merge_slashes matches the merged path for POST and raises RequestPath (routing/matcher.py); inferred from the matcher and the OPTIONS probes of both paths, which answer that redirect (2026-10-09); no POST was sent to production",
+   "variants": [
+    "/api/v1/./retrieval",
+    "/api/v1/x/../retrieval"
+   ],
    "lab": "fork_handler",
-   "reason": "gin's RemoveExtraSlash (cmd/ragflow_server.go) merges the slashes before routing, so the fork handler answers the request directly; a client following the fork's 308 reaches the same route (review_q1d3_fix.md finding 3)"
+   "reason": "gin's RemoveExtraSlash (cmd/ragflow_server.go) cleans the path before routing (gin's cleanPath: merges the slashes and also resolves . and .. segments), so the fork handler answers the request directly; a client following the fork's 308 reaches the same route (review_q1d3_fix.md finding 3). A raw request target with dot segments (/api/v1/./retrieval, /api/v1/x/../retrieval) also reaches the fork handler for a registered method (POST runs the retrieval) where production answers 404 (probed TRACE on both 2026-10-09); browsers and URL libraries normalise dot segments before sending, so only raw clients see it (review_round2_fixes.md A4)"
   }
  ]
 }

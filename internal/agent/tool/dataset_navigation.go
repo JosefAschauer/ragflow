@@ -328,7 +328,7 @@ func datasetEntriesAndResolvedIDs(ctx context.Context, tenantID string, datasetI
 	if dao.DB == nil {
 		return compactStrings(datasetIDs), nil
 	}
-	entries, found, err := resolveDatasetEntries(ctx, dao.DB, dao.NewKnowledgebaseDAO(), tenantID, datasetIDs)
+	entries, found, err := resolveDatasetEntries(ctx, dao.DB, dao.NewKnowledgebaseDAO(), tenantID, datasetIDs, false)
 	if err != nil {
 		return nil, err
 	}

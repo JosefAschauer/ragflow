@@ -192,20 +192,22 @@ def check_routes(vendor):
                 ok = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             else:
                 ok = (isinstance(node, ast.ImportFrom) and node.module == module and node.level == 0
-                      and any(alias.name == name and alias.asname is None for alias in node.names))
+                      and sum(alias.name == name and alias.asname is None for alias in node.names) == 1)
             if not ok:
                 raise BoundaryError("route_drift")
 
 
 def bindings(tree, name):
     """Every node of a module that binds `name`, at any depth (a nested or local binding counts: fail closed), and
-    every star import."""
+    every star import; an import counts once per alias that binds `name` (`X, Y as X` binds it twice)."""
     found = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
-            hit = any(alias.name == "*" or (alias.asname or alias.name.split(".")[0]) == name for alias in node.names)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs,
-                               ast.MatchStar)):
+            found.extend(node for alias in node.names
+                         if alias.name == "*" or (alias.asname or alias.name.split(".")[0]) == name)
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs,
+                             ast.MatchStar)):
             hit = node.name == name
         elif isinstance(node, ast.Name):
             hit = node.id == name and not isinstance(node.ctx, ast.Load)

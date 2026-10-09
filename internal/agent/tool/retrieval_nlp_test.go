@@ -392,6 +392,25 @@ func TestNLPRetrievalAdapter_ResolveDatasetsRequiresEveryDataset(t *testing.T) {
 	}
 }
 
+// The first entry that resolves neither by id nor by name ends the
+// resolution: its not-found error wins over a later entry's lookup error, and
+// no later name lookup runs.
+func TestNLPRetrievalAdapter_ResolveDatasetsStopsAtTheFirstMissingDataset(t *testing.T) {
+	a := &NLPRetrievalAdapter{
+		kbDAO: fakeKnowledgebaseLookup{
+			kbs:      []*entity.Knowledgebase{{ID: "kb-1", TenantID: "tenant-a"}},
+			nameErrs: map[string]error{"later": errors.New("connection refused")},
+		},
+	}
+	_, err := a.resolveDatasets(nil, nil, RetrievalRequest{
+		TenantID:   "tenant-a",
+		DatasetIDs: []string{"kb-1", "missing", "later"},
+	})
+	if err == nil || err.Error() != `retrieval: dataset "missing" was not found` {
+		t.Fatalf("resolveDatasets error = %v, want the first missing dataset", err)
+	}
+}
+
 func TestNLPRetrievalAdapter_SearchRejectsDatasetsFromMultipleTenants(t *testing.T) {
 	a := &NLPRetrievalAdapter{
 		svc: &nlp.RetrievalService{},
@@ -551,8 +570,9 @@ func TestValidateEmbeddingModelsRejectsDifferentBases(t *testing.T) {
 }
 
 type fakeKnowledgebaseLookup struct {
-	kbs []*entity.Knowledgebase
-	err error
+	kbs      []*entity.Knowledgebase
+	err      error
+	nameErrs map[string]error // GetByName's error per name
 }
 
 type fakeModelResolver struct {
@@ -579,6 +599,9 @@ func (f fakeKnowledgebaseLookup) GetByIDs(ctx context.Context, db *gorm.DB, ids 
 }
 
 func (f fakeKnowledgebaseLookup) GetByName(_ context.Context, _ *gorm.DB, name, tenantID string) (*entity.Knowledgebase, error) {
+	if err := f.nameErrs[name]; err != nil {
+		return nil, err
+	}
 	for _, kb := range f.kbs {
 		if kb != nil && kb.Name == name && kb.TenantID == tenantID {
 			return kb, nil

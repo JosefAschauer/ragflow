@@ -304,7 +304,7 @@ Found while fixing, not changed (outside these four findings): production answer
 
 All five findings fixed in the working tree (no commit, push or stash; no container restarted). Production was only
 probed read-only (`docker exec ragflow_test curl` to `127.0.0.1:9380`, GET/HEAD/TRACE/OPTIONS, 2026-10-09; no POST,
-PUT, PATCH or DELETE sent) and its Werkzeug matcher read (`werkzeug/routing/matcher.py`, Werkzeug 3.1.7).
+PUT, PATCH or DELETE sent) and its Werkzeug matcher read (`werkzeug/routing/matcher.py`, Werkzeug 3.1.8, the serving process's `/ragflow-src/.venv`).
 
 | finding | change | pin |
 |---|---|---|
@@ -342,3 +342,34 @@ Not verified: no lab-side live check (the running API container predates these c
 was not sent to production (the 308 is inferred from the matcher and the OPTIONS probes). Out of scope and unchanged:
 DELETE on `/api/v1/datasets/<id>/retrieval/` (production routes it to `delete_index` with `strict_slashes = False`,
 per the matcher; the lab's answer was not checked); not probed (state-changing).
+
+## Fix round 3 (review_round2_fixes.md)
+
+Findings A1-A5 fixed in the working tree (no commit, push or stash; no container restarted). Production probed
+read-only on 2026-10-09 (`docker exec ragflow_test curl --path-as-is`, OPTIONS and TRACE only): OPTIONS on
+`/api/v1/datasets/abc/retrieval` and `…/retrieval/` 200, empty body, `allow: OPTIONS, DELETE`; on `…/abc//retrieval`
+308 to `…/abc/retrieval`, on `…/retrieval//` and `//api/v1/datasets/abc/retrieval//` 308 to `…/retrieval/`; TRACE
+`/api/v1/./retrieval` and `/api/v1/x/../retrieval` 404; the serving process's `VIRTUAL_ENV` is `/ragflow-src/.venv`
+with `werkzeug-3.1.8.dist-info`. No DELETE was sent.
+
+| finding | change | pin |
+|---|---|---|
+| A1 — error order of the shared resolver | `resolveDatasetEntries` takes `requireAll`: the adapter passes `true`, and the first entry that resolves neither by id nor by name ends the resolution with `dataset %q was not found` before any later name lookup (the adapter wraps it to the old `retrieval: dataset "X" was not found`); the adapter's per-entry nil checks are gone (one loop collects ids and tenants); L30's pins list names the new pin. The navigation guard passes `false` (`dataset_navigation.go`, the one-argument caller update) and still resolves every entry. | `retrieval_nlp_test.go` `TestNLPRetrievalAdapter_ResolveDatasetsStopsAtTheFirstMissingDataset` (`kb-1`, `missing`, `later`; the fake's `GetByName` fails for `later`): exact `retrieval: dataset "missing" was not found`. |
+| A2 — DELETE/OPTIONS slash variants on the dataset path | `q1_deviations.json`: route rows carry `variants` (further paths with the same answers); the DELETE row's fork text covers `…/retrieval/` (`delete_index`, 401 / code 101) and the merged-slash 308s, inferred from the rule's `Allow: OPTIONS, DELETE` and the matcher (no DELETE sent); new row "OPTIONS /api/v1/datasets/<id>/retrieval" (fork 200 / 308 as probed, lab `no_route`); the `/api/v1/retrieval` OPTIONS row gains its probed variants. `error.go` unchanged (its DELETE/OPTIONS exclusion is what the rows record). | `fork_retrieval_test.go`: `TestRouterDeviationRows` serves the path and every variant of each row and requires the new row; `TestRouterDatasetRetrievalParity` adds `…/abc/retrieval//` and checks DELETE and OPTIONS 404 on all five dataset-path variants. |
+| A3 — Werkzeug version | 3.1.8 cited in the merged-slash row and in the fix round 2 preamble above. | doc |
+| A4 — dot segments | The merged-slash POST row's reason records that gin's `cleanPath` also resolves `.` and `..`, so `/api/v1/./retrieval` and `/api/v1/x/../retrieval` reach the fork handler for a registered method while production answers 404 (raw clients only). | the row's `variants` (`fork_handler`) in `TestRouterDeviationRows`. |
+| A5 — L30 subject | `go_lab_rebase_prompt.md` L30 names `/api/v1/datasets/<id>/retrieval` and its slash variants, "every method but DELETE and OPTIONS", and lists both OPTIONS rows. | doc |
+
+### Mutation (fix round 3)
+
+| # | mutation | result |
+|---|---|---|
+| R3-M1 | A1 pin run before the fix (the shared resolver without the early return) | `TestNLPRetrievalAdapter_ResolveDatasetsStopsAtTheFirstMissingDataset` FAIL: `resolveDatasets error = retrieval: resolve dataset "later" by name: connection refused, want the first missing dataset` (log `scratchpad/round3-a1-prefix.log`) |
+| R3-M2 | navigation guard passes `requireAll = true` | five `TestDatasetNavigation_*` FAIL with `dataset "kb1" was not found` (log `scratchpad/round3-mut-a1-nav.log`); restored |
+
+### Verification (fix round 3)
+
+Offline builder (`builder-test.sh ./internal/agent/tool/ ./internal/router/ ./internal/handler/
+./internal/forkquery/route/ -count=1`, exit 0, log `scratchpad/round3-final3.log`): agent/tool, router, handler,
+forkquery/route `ok`. gofmt clean on those packages. Not verified: no lab-side live check (the running API container
+predates these changes); DELETE on the dataset path's slash variants is still inferred, not sent to production.
