@@ -48,6 +48,7 @@ from rag.utils.raptor_utils import (
     make_raptor_summary_chunk_id,
     should_skip_raptor,
 )
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
 from rag.svr.task_executor_refactor.task_context import TaskContext
 
 
@@ -463,6 +464,8 @@ class RaptorService:
                 d["raptor_layer_int"] = chunk_layer.get(idx, 1)
                 res.append(d)
                 tk_count += num_tokens_from_string(content)
+            # Invariant 171: summary rows are searchable and need their text sparse vector.
+            await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, res)
             return res, tk_count
 
         row_id = xxhash.xxh64(
@@ -475,6 +478,8 @@ class RaptorService:
             "content_with_weight": json.dumps(processed_chunks, ensure_ascii=False),
             "available_int": 0,
         }
+        # Invariant 171: every row written through the refactored executor carries its sparse vector.
+        await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, [row])
         return [row], _sum_tree_text_tokens(processed_chunks)
 
     async def build_doc_tree(
@@ -598,6 +603,8 @@ class RaptorService:
             res.append(d)
             tk_count += num_tokens_from_string(content)
 
+        # Invariant 171: summary rows are searchable and need their text sparse vector.
+        await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, res)
         return res, tk_count
 
     @classmethod

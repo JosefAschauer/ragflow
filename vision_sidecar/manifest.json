@@ -3684,9 +3684,9 @@
       "sha256": "d6dffe9e08f58994ba826d73572a3a2dece1e1f1fc31b7f8f264289928d7061a"
     },
     "rag/svr/task_executor_refactor/chunk_post_processor.py": {
-      "bytes": 50795,
+      "bytes": 51081,
       "dirty": false,
-      "sha256": "3c32d625928f18b372080d93f541c12297876807ec6bcde36e56c792785cbfe5"
+      "sha256": "ad4331f7ed03bb6ef5fd56a798ab5b84ea1f560517b08cf8fccfb05f60d420ba"
     },
     "rag/svr/task_executor_refactor/chunk_service.py": {
       "bytes": 23813,
@@ -3704,9 +3704,9 @@
       "sha256": "057110c31e610a8df259aebd0ce7502d211e34f1be5e2e93093ec70da46c42cb"
     },
     "rag/svr/task_executor_refactor/dataflow_service.py": {
-      "bytes": 17337,
+      "bytes": 17616,
       "dirty": false,
-      "sha256": "88e510feb63c05760651d7d4066d154e409663033c6b06e79b728a5d7cb8a0e5"
+      "sha256": "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45"
     },
     "rag/svr/task_executor_refactor/dataset_skill_generator.py": {
       "bytes": 25139,
@@ -3714,9 +3714,9 @@
       "sha256": "796ba983b3d1a8c1869de30e322f120da655c90262a43f0722fbf156c4f9ea4c"
     },
     "rag/svr/task_executor_refactor/dataset_structure_merger.py": {
-      "bytes": 39682,
+      "bytes": 40264,
       "dirty": false,
-      "sha256": "6b335f7db50923b463def508b6edf7a232f2f328f9167a2d52747097366a9243"
+      "sha256": "4011cb9c9897f8f67ed1ded865ecfeaca3087891cd9dc55509be2127e90dc0d1"
     },
     "rag/svr/task_executor_refactor/dataset_wiki_generator.py": {
       "bytes": 50585,
@@ -3724,14 +3724,14 @@
       "sha256": "9a55b0b23511714a471e735e4a75e23cbc71d261482fb4496ba1b2d31a18bc6b"
     },
     "rag/svr/task_executor_refactor/embedding_service.py": {
-      "bytes": 8052,
+      "bytes": 8225,
       "dirty": false,
-      "sha256": "dfd8c6a16d3b129517ce5d6f57ba476bb12f3a2dec68af84628e6451f73d8f9a"
+      "sha256": "4b28bee7609281984967f60c34ddbecf1712cae72ef4d3267037c34ff506bdb6"
     },
     "rag/svr/task_executor_refactor/embedding_utils.py": {
-      "bytes": 7610,
+      "bytes": 9006,
       "dirty": false,
-      "sha256": "00be31cf277bb614f964292d7984423f15c8afa4cb3c35cf49dbc9ad483d1b31"
+      "sha256": "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd"
     },
     "rag/svr/task_executor_refactor/enrichment_reconstruction.py": {
       "bytes": 25987,
@@ -3744,9 +3744,9 @@
       "sha256": "5c430e5b7396fbecec9b345341694db8fc2df61a9cd192683aec609cec592538"
     },
     "rag/svr/task_executor_refactor/raptor_service.py": {
-      "bytes": 34855,
+      "bytes": 35439,
       "dirty": false,
-      "sha256": "decacfb692d31c72301459d7a7f68a5231fbe9f3c38c81beb59344d42d90e3e7"
+      "sha256": "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3"
     },
     "rag/svr/task_executor_refactor/raptor_utils.py": {
       "bytes": 3873,
@@ -3769,9 +3769,9 @@
       "sha256": "90bfbf145d3d21cfd8df5dfb5cfc0c542f299c50c6dc1733347d8c1065fa6a60"
     },
     "rag/svr/task_executor_refactor/task_handler.py": {
-      "bytes": 68427,
+      "bytes": 68824,
       "dirty": false,
-      "sha256": "efe117b844c7b6b9eb86022d395994e26520da7c310d461371faa73f8e742bb4"
+      "sha256": "226dab5ecf1cbbfda893504f87c2058843d8e4dbd7163db5a9432d0d1c2cab9b"
     },
     "rag/svr/task_executor_refactor/task_manager.py": {
       "bytes": 7276,
@@ -3944,9 +3944,9 @@
       "sha256": "a888f07442bd85b81f348644a1baca6704683ff17dab710678120845de52fb26"
     },
     "rag/utils/sparse_vector.py": {
-      "bytes": 5348,
+      "bytes": 5925,
       "dirty": false,
-      "sha256": "c6840ec796fa64a0697cb65d925d21a544cbac3f2590188d87a07a93fec97736"
+      "sha256": "fa04b35472a4b20baedcb83a5237896b5d7d0ccfc7671cddcd1ee61c45c548c5"
     },
     "rag/utils/storage_factory.py": {
       "bytes": 622,
@@ -3989,9 +3989,9 @@
       "sha256": "6a1edc2998c9b1a40b4ab0308c37acd98597048a6c5daad999a153e0118f0b67"
     },
     "rag/utils/text_sparse_migration.py": {
-      "bytes": 9528,
+      "bytes": 9241,
       "dirty": false,
-      "sha256": "8bae0efe4dfecf26aa886687dee89e56f7844e68c4ea7826b06d7dffdd4269b9"
+      "sha256": "f2cc1b265976dbb300dfb23e7c5f9fe0271297addf170d770ddc309a9a41313c"
     },
     "rag/utils/tts_cache.py": {
       "bytes": 3608,
@@ -5994,9 +5994,9 @@
       "sha256": "c7c97733fecb8c11ff202451104d06316862755c0eb36d68c6909e6790f3c974"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_embedding_service.py": {
-      "bytes": 11866,
+      "bytes": 11974,
       "dirty": false,
-      "sha256": "413375dfed5e3be9d9a34c6a229f1e2715f0ec6d738a2647a97920d5b4245f08"
+      "sha256": "d3352cf40e115b33955d7347722d0db1b31d4dc4740f90f7b403125b7d48bb32"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": {
       "bytes": 13655,
@@ -6042,6 +6042,11 @@
       "bytes": 9458,
       "dirty": false,
       "sha256": "ec31e17c4d3e899d6525acc519259a847b60de3bc2f5e7a923605c2a8d05d12d"
+    },
+    "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": {
+      "bytes": 15332,
+      "dirty": false,
+      "sha256": "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_wiki_empty_eligible_message.py": {
       "bytes": 8690,
@@ -6517,5 +6522,5 @@
     "native renderers",
     "installed third-party dependencies"
   ],
-  "source_head": "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae"
+  "source_head": "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb"
 }

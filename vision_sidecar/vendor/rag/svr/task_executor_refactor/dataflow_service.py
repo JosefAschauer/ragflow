@@ -152,6 +152,9 @@ class DataflowService:
 
             # Process chunks
             metadata = self._process_chunks(chunks)
+            # Invariant 171: the text sparse vector, from the stored fields (processing sets
+            # docnm_kwd/content_with_weight/question_kwd). Also for chunks the pipeline embedded itself.
+            await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, chunks)
 
             if ctx.has_canceled_func(task_id):
                 self._progress(prog=-1, msg="Task has been canceled.")

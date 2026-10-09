@@ -60,6 +60,7 @@ from rag.utils.vision_rag import is_vision_enabled_for_doc, is_artifact_enrichme
 from rag.svr.task_executor_refactor.chunk_service import ChunkService
 from rag.svr.task_executor_refactor.dataflow_service import BillingHook, DataflowService
 from rag.svr.task_executor_refactor.embedding_service import EmbeddingService
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
 from rag.svr.task_executor_refactor.post_processor import PostProcessor
 from rag.svr.task_executor_refactor.raptor_service import RaptorService
 from rag.svr.task_executor_refactor.raptor_utils import delete_raptor_chunks
@@ -1334,6 +1335,10 @@ class TaskHandler:
                 d["available_int"] = 0
                 d["page_num_int"] = [100000000]
                 d["id"] = xxhash.xxh64((d["content_with_weight"] + str(d["doc_id"])).encode("utf-8", "surrogatepass")).hexdigest()
+                # Invariant 171: the deep copy inherited docs[-1]'s sparse vector, built for other
+                # text; recompute it for the TOC content. (The copied dense vector is pre-existing
+                # and left alone.) Sync context, pure CPU hashing.
+                EmbeddingUtils.attach_sparse_vectors([d])
                 return d
             return None
 

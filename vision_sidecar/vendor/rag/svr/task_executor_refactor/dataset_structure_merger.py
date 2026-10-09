@@ -52,6 +52,7 @@ from rag.advanced_rag.knowlege_compile._common import (
     tokenize_for_search as _tokenize_for_search,
 )
 from rag.nlp import search
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
 from rag.svr.task_executor_refactor.task_context import TaskContext
 
 # ---------------------------------------------------------------------------
@@ -410,6 +411,9 @@ async def _merge_bucket(
         embedding_texts.append(best_desc)
 
     await _embed_rows(embd_mdl, rows_out, embedding_texts)
+    # Invariant 171: these entity/relation rows are searchable (available_int=1); the marker rows
+    # (kg_build_meta, deletion meta) carry no content and stay without a vector.
+    await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, rows_out)
 
     return rows_out
 
@@ -495,6 +499,9 @@ async def _merge_relations(
         embedding_texts.append(best_desc)
 
     await _embed_rows(embd_mdl, rows_out, embedding_texts)
+    # Invariant 171: these entity/relation rows are searchable (available_int=1); the marker rows
+    # (kg_build_meta, deletion meta) carry no content and stay without a vector.
+    await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, rows_out)
 
     return rows_out
 

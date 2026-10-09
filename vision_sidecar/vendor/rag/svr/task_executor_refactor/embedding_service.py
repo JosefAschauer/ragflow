@@ -112,6 +112,8 @@ class EmbeddingService:
 
         # Attach vectors to docs using EmbeddingUtils
         vector_size = EmbeddingUtils.attach_vectors(docs, vects)
+        # Invariant 171: the text sparse vector, from sparse_source_text(doc) like the migration.
+        await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, docs)
 
         return tk_count, vector_size
 

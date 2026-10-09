@@ -360,8 +360,8 @@
    "_parser_config_compilation_template_group_ids": {
     "file": "rag/svr/task_executor_refactor/chunk_post_processor.py",
     "lines": [
-     449,
-     474
+     450,
+     475
     ],
     "sha256": "58b4eedfbef7dbd2dc029173a273b98f15677f9d5116af73c19906ed0aa74a22"
    },
@@ -575,7 +575,7 @@
    }
   },
   "generator": "vision_sidecar/harness/gen_fork_settings_golden.py",
-  "manifest_source_head": "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
+  "manifest_source_head": "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb",
   "parser_ids": "every input uses the fork's parser ids (naive, not general); see the get_parser_config `general` case",
   "reset_refusal_fixture": {
    "code": 102,
@@ -593,7 +593,7 @@
    "common/constants.py": "fabe6affbf23d95b173245590e3e9388fb7e4319234240b2c687ce48bf9d8a87",
    "common/metadata_utils.py": "a0e27b71a81ac24a30ff1cb531dc222789ab7cd89cb86eafb59a91bf1b7d722b",
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
-   "rag/svr/task_executor_refactor/chunk_post_processor.py": "3c32d625928f18b372080d93f541c12297876807ec6bcde36e56c792785cbfe5",
+   "rag/svr/task_executor_refactor/chunk_post_processor.py": "ad4331f7ed03bb6ef5fd56a798ab5b84ea1f560517b08cf8fccfb05f60d420ba",
    "rag/utils/ocr_config.py": "3f771a46b817cfb562293c2dc040add4aa3ad1ab7df509e28b03e4cc0976735d",
    "rag/utils/vision_rag.py": "02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41"
   }

@@ -39,28 +39,20 @@ import math
 
 from qdrant_client import models
 
-from common.string_utils import chunk_embedding_text
 from rag.utils.sparse_vector import (
     SPARSE_SPACE_FIELD,
     SPARSE_RECREATED_FIELD,
     SPARSE_VECTOR_NAME,
     TokenSparseEmbeddingModel,
-    build_sparse_text,
+    sparse_source_text,
 )
 from rag.utils.text_lexical_migration import is_ordinary_text_collection
 
 
-def sparse_source_text(payload: dict) -> str:
-    """Canonical input from stored evidence, matching ordinary ingestion/routes.
-
-    Historical upload/dataflow paths used raw content or summary without title.
-    Rebuilding from their stored payload intentionally canonicalizes that input;
-    a discarded dataflow summary cannot be reconstructed from a sparse hash.
-    """
-    return build_sparse_text(
-        payload.get("docnm_kwd", "Title"),
-        chunk_embedding_text(payload.get("question_kwd"), payload.get("content_with_weight"), payload.get("artifact_label")),
-    )
+# ``sparse_source_text`` lives in rag.utils.sparse_vector (ingestion must not import this module,
+# which pulls in qdrant_client) and is re-exported here for the migration and its callers.
+# Historical upload/dataflow paths used raw content or summary without title; rebuilding from the
+# stored payload intentionally canonicalizes that input.
 
 
 @dataclass

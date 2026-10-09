@@ -40,6 +40,7 @@ from common.metadata_utils import enforce_metadata_schema, schema_enforcement_ga
 from rag.graphrag.utils import get_llm_cache, get_tags_from_cache, set_llm_cache, set_tags_to_cache
 from rag.nlp import rag_tokenizer
 from rag.prompts.generator import content_tagging, gen_metadata, keyword_extraction, question_proposal
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
 from rag.svr.task_executor_refactor.task_context import TaskContext
 from rag.utils.raptor_utils import get_raptor_clustering_method, get_raptor_tree_builder
 
@@ -904,6 +905,10 @@ async def rechunk_doc_by_tree(
     merged_rows = [r for r in merged_rows if r.get(vctr_nm) is not None]
     if not merged_rows:
         return
+
+    # Invariant 171: the merged rows are searchable (available_int=1); after the vector filter so a
+    # dropped row costs nothing.
+    await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, merged_rows)
 
     try:
         await thread_pool_exec(

@@ -33,6 +33,7 @@ import numpy as np
 
 from common.string_utils import strip_markup
 from common.token_utils import truncate
+from rag.utils.sparse_vector import attach_sparse_vector, get_sparse_embedding_model, sparse_source_text
 
 
 class EmbeddingUtils:
@@ -159,6 +160,27 @@ class EmbeddingUtils:
             key = vector_key_template % vector_size
             doc[key] = vector
         return vector_size
+
+    @classmethod
+    def attach_sparse_vectors(cls, docs: List[Dict[str, Any]]) -> None:
+        """Attach the text sparse vector (hybrid retrieval's sparse half) to each chunk row.
+
+        Fork invariant 171: upstream's refactored executor attached only dense vectors, so every
+        document parsed by the default executor was missing from sparse retrieval. The input is
+        ``sparse_source_text(row)`` of the row as it is stored, the same function the inv-169
+        migration rebuilds from, so ``--verify`` finds no drift. The sparse model is the global
+        factory (what ``LLMBundle.supports_sparse``/``encode_sparse`` use), so no embedding model
+        has to be in reach: dataflow attaches after its model context closed and TOC has none.
+        Overwrites an inherited vector (a deep-copied row). A no-op when sparse is disabled.
+        """
+        model = get_sparse_embedding_model()
+        if model is None:
+            return
+        sparse_vectors, _ = model.encode([sparse_source_text(doc) for doc in docs])
+        if len(sparse_vectors) != len(docs):
+            raise ValueError(f"sparse vectors/docs length mismatch: {len(sparse_vectors)} != {len(docs)}")
+        for doc, vector in zip(docs, sparse_vectors):
+            attach_sparse_vector(doc, vector)
 
     @classmethod
     def combine_title_content_vectors(

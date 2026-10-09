@@ -24829,7 +24829,7 @@
  },
  "ids": "synthetic ids are written as <NAME> (id_map: NAME -> raw id); the request bytes (body.b64) carry the raw ids",
  "normalized": [],
- "vendored_source_head": "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
+ "vendored_source_head": "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb",
  "world": {
   "datasets": {
    "<KB0>": {

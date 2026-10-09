@@ -195,6 +195,7 @@ class TestEmbeddingServiceEmbedChunks:
         mock_thread_pool.side_effect = [
             (np.array([[10.0, 20.0]]), 5),
             (np.array([[1.0, 2.0]]), 5),
+            None,  # invariant 171: the text-sparse attach call (result unused)
         ]
         ctx = MagicMock()
         ctx.progress_cb = None
@@ -260,7 +261,7 @@ class TestEmbeddingServiceEmbedChunks:
         ctx.progress_cb = MagicMock()
         ctx.embed_limiter = AsyncMockLimiter()
         ctx.has_canceled_func = MagicMock(return_value=False)
-        # batch_size=2, 5 chunks with titles → 1 title + ceil(5/2)=3 content = 4 calls
+        # batch_size=2, 5 chunks with titles → 1 title + ceil(5/2)=3 content + 1 sparse attach (inv 171) = 5 calls
         service = EmbeddingService(ctx=ctx, embedding_batch_size=2)
         model = MagicMock()
         model.max_length = 100
@@ -268,7 +269,7 @@ class TestEmbeddingServiceEmbedChunks:
         docs = [{"docnm_kwd": f"Title{i}", "content_with_weight": f"Content{i}"} for i in range(5)]
         _, vector_size = await service.embed_chunks(docs, model)
 
-        assert mock_thread_pool.call_count == 4
+        assert mock_thread_pool.call_count == 5
         assert vector_size > 0
 
 

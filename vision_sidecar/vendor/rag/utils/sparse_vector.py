@@ -19,6 +19,7 @@ import math
 from typing import Any
 
 from common.doc_store.doc_store_base import SparseVector
+from common.string_utils import chunk_embedding_text
 from rag.nlp import rag_tokenizer
 
 SPARSE_VECTOR_NAME = "sparse"
@@ -143,6 +144,18 @@ def build_sparse_text(*parts: Any) -> str:
         else:
             values.append(str(part))
     return "\n".join(value for value in values if value)
+
+
+def sparse_source_text(payload: dict) -> str:
+    """Canonical text sparse input of a stored chunk, built from its fields.
+
+    Ingestion (invariant 171) and the inv-169 re-encode migration both derive the vector from
+    this, so a fresh point equals what ``migrate_text_sparse_space.py --verify`` rebuilds.
+    """
+    return build_sparse_text(
+        payload.get("docnm_kwd", "Title"),
+        chunk_embedding_text(payload.get("question_kwd"), payload.get("content_with_weight"), payload.get("artifact_label")),
+    )
 
 
 def dense_vector_field_name(vector_size: int) -> str:
