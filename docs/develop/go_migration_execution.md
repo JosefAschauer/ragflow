@@ -157,8 +157,9 @@ local and unpushed.
   `cp -a`, diff identical, 1,677 entries; the old directory is kept as `qdrant.moved-20261010` and the symlink is
   removed. After the restart: 18,338 points and 55,014 indexed vectors, as before. The first queries took
   2.8 s (music) and 2.5 s (Psychology), with Qdrant's text query at 0.9 s and 1.2 s, against 8-15 s warm before.
-  Some data may still have been in the page cache from the copy. Open: disable the lab Qdrant's telemetry calls
-  (blocked egress).
+  Some data may still have been in the page cache from the copy. Telemetry is now off:
+  `telemetry_disabled: true` in `config_go/qdrant-go.yaml` (backup `.bak-20261010`), and the log reports
+  "Telemetry reporting disabled".
 - Plan-before-purge acceptance, refusal path (L32/E5): PATCH chunk_method=book on a copied music document →
   code 102 "stage not admitted: parser:book/Docling, artifact_enrichment"; text/vision points 446/690, row
   signature and task count unchanged. The admitted path is not run live (ingest-time Jina encodes are not
