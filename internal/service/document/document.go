@@ -142,6 +142,9 @@ type UpdateDatasetDocumentRequest struct {
 	// inputs holds each field's JSON text when the request was decoded from
 	// JSON (UnmarshalJSON): the validation messages render it.
 	inputs map[string]json.RawMessage
+	// typeErrors names the UpdateDocumentReq fields whose JSON value has the
+	// wrong type (UnmarshalJSON); fieldErrors reports them.
+	typeErrors map[string]bool
 }
 
 type UpdateDatasetDocumentResponse struct {

@@ -25,9 +25,11 @@ import (
 	"ragflow/internal/forksettings"
 	"regexp"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // RunMigrations runs all manual database migrations
@@ -861,20 +863,94 @@ func applyColumnSpec(ctx context.Context, db *gorm.DB, spec columnSpec) error {
 	return nil
 }
 
+// The system_settings row that records the fork settings backfill as done.
+// It is the lab's own row; the shared mysql_migration.database.version marker
+// belongs to the upstream (and Python) model migration and is not touched.
+const (
+	forkSettingsBackfillMarker  = "fork_settings.backfill"
+	forkSettingsBackfillVersion = "gate-f-d"
+)
+
+// forkSettingsBackfilled reports whether the fork settings backfill has run on
+// the database (its system_settings row holds forkSettingsBackfillVersion).
+func forkSettingsBackfilled(ctx context.Context, db *gorm.DB) (bool, error) {
+	if !db.WithContext(ctx).Migrator().HasTable(&entity.SystemSettings{}) {
+		return false, nil
+	}
+	var values []string
+	if err := db.WithContext(ctx).Model(&entity.SystemSettings{}).Where("name = ?", forkSettingsBackfillMarker).
+		Limit(1).Pluck("value", &values).Error; err != nil {
+		return false, err
+	}
+	return len(values) > 0 && values[0] == forkSettingsBackfillVersion, nil
+}
+
+func markForkSettingsBackfilled(ctx context.Context, db *gorm.DB) error {
+	if err := ensureMigrationVersionTable(ctx, db); err != nil {
+		return err
+	}
+	nowMs := time.Now().UnixMilli()
+	now := time.Now()
+	setting := entity.SystemSettings{
+		Name: forkSettingsBackfillMarker, Source: "migration", DataType: "string", Value: forkSettingsBackfillVersion,
+		BaseModel: entity.BaseModel{CreateTime: &nowMs, CreateDate: &now, UpdateTime: &nowMs, UpdateDate: &now},
+	}
+	return db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "name"}},
+		DoUpdates: clause.AssignmentColumns([]string{"value", "update_time", "update_date"}),
+	}).Create(&setting).Error
+}
+
+// errForkSettingsNotBackfilled refuses a server start over fork profiles the
+// backfill has not completed (rebase invariant L18).
+var errForkSettingsNotBackfilled = errors.New("the fork settings backfill has not run on this database: " +
+	"run the migrate mode of this version first (docker/entrypoint-go.sh and launch_backend_service.sh do)")
+
+// requireForkSettingsBackfill is the server modes' check that no document
+// snapshot can copy a profile the backfill has not completed: a database that
+// holds fork profiles without the backfill marker refuses to start.
+func requireForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
+	var anyProfile []string
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Limit(1).Pluck("kb_id", &anyProfile).Error; err != nil {
+		return fmt.Errorf("check fork profiles: %w", err)
+	}
+	if len(anyProfile) == 0 {
+		return nil
+	}
+	done, err := forkSettingsBackfilled(ctx, db)
+	if err != nil {
+		return fmt.Errorf("read the fork settings backfill marker: %w", err)
+	}
+	if !done {
+		return errForkSettingsNotBackfilled
+	}
+	return nil
+}
+
 // migrateForkSettingsBackfill is the one-time Gate F backfill (plan v2 F3,
 // v2.2 "Backfill"): every fork profile's config becomes the fork's
 // create-time config over the stored one (forksettings.DatasetParserConfig:
 // defaults under the stored values, llm_id from the owner tenant only when
 // neither llm_id nor tenant_llm_id is set), and every document of a fork
 // dataset without a fork_document_config row gets a full snapshot of that
-// config. One transaction per dataset; idempotent (a full config is left as
-// it is, existing rows are never touched). It runs after AutoMigrate, which
-// creates the fork tables. A dataset whose config cannot be completed (its
-// knowledgebase row is gone, its method has no fork defaults, its stored
-// config is not an object) is skipped by name and keeps no new rows.
+// config. One transaction per dataset; existing document rows are never
+// touched. It runs after AutoMigrate, which creates the fork tables, and
+// once: the forkSettingsBackfillMarker row written after the last dataset
+// makes every later migrate skip it, so a config stored afterwards
+// (raptor: {} as sent, llm_id "") is never completed again. A dataset whose
+// config cannot be completed (its profile or knowledgebase row is gone, its
+// method has no fork defaults, its stored config is not a JSON object) is
+// skipped by name and keeps no new rows.
 func migrateForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
 	migrator := db.WithContext(ctx).Migrator()
 	if !migrator.HasTable(&entity.ForkDatasetProfile{}) || !migrator.HasTable(&entity.ForkDocumentConfig{}) {
+		return nil
+	}
+	done, err := forkSettingsBackfilled(ctx, db)
+	if err != nil {
+		return fmt.Errorf("read the fork settings backfill marker: %w", err)
+	}
+	if done {
 		return nil
 	}
 	var kbIDs []string
@@ -892,6 +968,12 @@ func migrateForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
 	if snapshots > 0 {
 		common.Info("Backfilled fork document configs", zap.Int("documents", snapshots))
 	}
+	// A crash before this write re-runs the loop once more over rows that
+	// are its own output; servers refuse to start until the row exists
+	// (requireForkSettingsBackfill), so no other writer has changed them.
+	if err := markForkSettingsBackfilled(ctx, db); err != nil {
+		return fmt.Errorf("record the fork settings backfill: %w", err)
+	}
 	return nil
 }
 
@@ -903,6 +985,19 @@ type forkBackfillKB struct {
 func backfillForkDataset(ctx context.Context, db *gorm.DB, kbID string) (int, error) {
 	created := 0
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The first statement holds the profile row. A locking read does not
+		// fix the transaction's REPEATABLE READ snapshot, so the plain reads
+		// below run after a concurrent migrator's transaction on this dataset
+		// has committed and see its rows: no snapshot is inserted twice.
+		var held []string
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Table(entity.ForkDatasetProfile{}.TableName()).
+			Where("kb_id = ?", kbID).Limit(1).Pluck("kb_id", &held).Error; err != nil {
+			return err
+		}
+		if len(held) == 0 {
+			common.Warn("fork settings backfill: profile deleted since it was listed, skipped", zap.String("kb_id", kbID))
+			return nil
+		}
 		var kbs []forkBackfillKB
 		if err := tx.Table("knowledgebase").Select("parser_id, tenant_id").Where("id = ?", kbID).Limit(1).Find(&kbs).Error; err != nil {
 			return err
@@ -924,7 +1019,7 @@ func backfillForkDataset(ctx context.Context, db *gorm.DB, kbID string) (int, er
 			return forksettings.DatasetParserConfig(method, stored, tenantLLMID, forksettings.ProductionEnv())
 		})
 		if errors.Is(err, forksettings.ErrAudioDefaults) || errors.Is(err, forksettings.ErrUnknownChunkMethod) ||
-			errors.Is(err, forksettings.ErrNotObject) {
+			errors.Is(err, forksettings.ErrNotObject) || errors.Is(err, errStoredForkConfig) {
 			common.Warn("fork settings backfill: dataset config cannot be completed, skipped",
 				zap.String("kb_id", kbID), zap.String("parser_id", kbs[0].ParserID), zap.Error(err))
 			return nil

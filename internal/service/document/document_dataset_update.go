@@ -19,6 +19,7 @@ import (
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/pyvalue"
+	"ragflow/internal/service/dataset"
 	"ragflow/internal/tokenizer"
 
 	"go.uber.org/zap"
@@ -241,6 +242,7 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 		case !isPipeline: // BuiltIn
 			if present["parser_id"] && req.ParserID != nil {
 				if p := strings.TrimSpace(*req.ParserID); p != "" {
+					p = storedParserID(forkGuard, doc.ID, p)
 					reparseParserID = &p
 				}
 			}
@@ -255,7 +257,7 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 	} else if present["chunk_method"] && req.ChunkMethod != nil {
 		// chunk_method is the public alias for a direct parser change; it does
 		// not require parse_type (mirrors Python's update_chunk_method).
-		if p := strings.TrimSpace(*req.ChunkMethod); !strings.EqualFold(p, doc.ParserID) {
+		if p := storedParserID(forkGuard, doc.ID, strings.TrimSpace(*req.ChunkMethod)); !strings.EqualFold(p, storedParserID(forkGuard, doc.ID, doc.ParserID)) {
 			reparseParserID = &p
 			empty := ""
 			reparsePipelineID = &empty
@@ -408,7 +410,7 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 		}
 	}
 	// The fork's route refuses an explicit null name before anything else.
-	if present["name"] && req.Name == nil {
+	if present["name"] && req.Name == nil && !req.typeErrors["name"] {
 		return common.CodeDataError, errors.New("Field: <name> - Message: <Input should be a valid string> - Value: <None>")
 	}
 	if err := req.fieldErrors(present); err != nil {
@@ -465,6 +467,21 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 	}
 
 	return common.CodeSuccess, nil
+}
+
+// storedParserID is the parser id a PATCH stores for the document: a
+// fork-profile document (its lease is held) stores Go's id, so the fork's
+// "naive" (which the document list answers as chunk_method) is stored as
+// "general", and the change check compares both sides in Go's ids (rebase
+// invariant L18, parser ids).
+func storedParserID(forkGuard *forkrun.Guard, docID, parserID string) string {
+	if !forkGuard.Holds(docID) {
+		return parserID
+	}
+	if canonical, ok := entity.BuiltinParserAliases()[parserID]; ok {
+		return canonical
+	}
+	return parserID
 }
 
 func requestField[T any](value *T, present bool) *T {
@@ -546,21 +563,77 @@ func metaFieldScalar(value any) bool {
 // decoded the request first, refuses deeper text.
 const maxRequestDepth = 10000
 
-// UnmarshalJSON decodes the request and keeps each field's JSON text.
-// MetaFields is decoded again from the last exact "meta_fields" text alone,
-// as json.loads keeps it: encoding/json merges every object it matches to the
-// field (a repeated key, a case alias such as "META_FIELDS") into one map, so
-// the stored dict would differ from the one validateMetaFields checks.
+// updateDocumentModelFields are UpdateDocumentReq's fields this request
+// carries, in the model's field order, each with the Go type it decodes to
+// and pydantic's (strict) type error message.
+var updateDocumentModelFields = []struct {
+	name, typeMessage string
+	target            func() any
+}{
+	{"name", "Input should be a valid string", func() any { return new(*string) }},
+	{"chunk_method", "Input should be a valid string", func() any { return new(*string) }},
+	{"pipeline_id", "Input should be a valid string", func() any { return new(*string) }},
+	{"enabled", "Input should be a valid integer", func() any { return new(*int) }},
+	{"chunk_count", "Input should be a valid integer", func() any { return new(*int64) }},
+	{"token_count", "Input should be a valid integer", func() any { return new(*int64) }},
+	{"progress", "Input should be a valid number", func() any { return new(*float64) }},
+	{"parser_config", "Input should be a valid dictionary or instance of ParserConfig", func() any { return new(map[string]any) }},
+	{"meta_fields", "Input should be a valid dictionary", func() any { return new(map[string]any) }},
+}
+
+// UnmarshalJSON decodes the request and keeps each field's JSON text. A type
+// error in one of UpdateDocumentReq's fields does not fail the decoding: the
+// field stays unset and is recorded, so fieldErrors reports it in the
+// model's field order with the other fields' errors, after the ownership
+// checks, as the fork's route does. A type error elsewhere (the Go-only
+// parser_id and parse_type, or a case alias encoding/json matches) is still
+// the decoding error. MetaFields is decoded again from the last exact
+// "meta_fields" text alone, as json.loads keeps it: encoding/json merges every
+// object it matches to the field (a repeated key, a case alias such as
+// "META_FIELDS") into one map, so the stored dict would differ from the one
+// validateMetaFields checks.
 func (r *UpdateDatasetDocumentRequest) UnmarshalJSON(data []byte) error {
 	type plain UpdateDatasetDocumentRequest
-	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
+	var inputs map[string]json.RawMessage
+	if err := json.Unmarshal(data, &inputs); err != nil {
 		return err
 	}
-	if err := json.Unmarshal(data, &r.inputs); err != nil {
+	var typeErrors map[string]bool
+	for _, field := range updateDocumentModelFields {
+		raw, ok := inputs[field.name]
+		if !ok {
+			continue
+		}
+		if err := json.Unmarshal(raw, field.target()); err != nil {
+			var typeErr *json.UnmarshalTypeError
+			if !errors.As(err, &typeErr) {
+				return err
+			}
+			if typeErrors == nil {
+				typeErrors = map[string]bool{}
+			}
+			typeErrors[field.name] = true
+		}
+	}
+	body := data
+	if len(typeErrors) > 0 {
+		valid := make(map[string]json.RawMessage, len(inputs))
+		for key, raw := range inputs {
+			if !typeErrors[key] {
+				valid[key] = raw
+			}
+		}
+		var err error
+		if body, err = json.Marshal(valid); err != nil {
+			return err
+		}
+	}
+	if err := json.Unmarshal(body, (*plain)(r)); err != nil {
 		return err
 	}
+	r.inputs, r.typeErrors = inputs, typeErrors
 	r.MetaFields = nil
-	if raw, ok := r.inputs["meta_fields"]; ok {
+	if raw, ok := r.inputs["meta_fields"]; ok && !typeErrors["meta_fields"] {
 		return json.Unmarshal(raw, &r.MetaFields)
 	}
 	return nil
@@ -580,10 +653,12 @@ func (r *UpdateDatasetDocumentRequest) pyInput(field string) (any, bool) {
 
 // fieldErrors is UpdateDocumentReq(**req)'s ValidationError as
 // format_validation_error_message answers it: every failing field's line, in
-// the model's field order (chunk_method, enabled, chunk_count, token_count,
-// progress, meta_fields), joined by "\n". A field's constraints run before
-// its validator; the Value is str() of the input. Type errors are the
-// handler's (encoding/json); parser_config is checked there too.
+// the model's field order (name, chunk_method, pipeline_id, enabled,
+// chunk_count, token_count, progress, parser_config, meta_fields), joined by
+// "\n". A field's type error replaces its other checks; its constraints run
+// before its validator; the Value is str() of the input. parser_config's
+// values are checked by the Go validator (dataset.ValidateDocumentParserConfig,
+// its first error, located as pydantic's loc).
 func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) error {
 	var lines []string
 	add := func(field, message, fallback string) {
@@ -594,42 +669,120 @@ func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) erro
 		lines = append(lines, fmt.Sprintf("Field: <%s> - Message: <%s> - Value: <%s>", field, message, ValidationValue(value)))
 	}
 	const ge0, le1 = "Input should be greater than or equal to 0", "Input should be less than or equal to 1"
-	if present["chunk_method"] && r.ChunkMethod != nil {
-		if cm := *r.ChunkMethod; cm != "" && !validDocumentChunkMethods[cm] {
-			add("chunk_method", fmt.Sprintf("`chunk_method` %s doesn't exist", cm), cm)
+	for _, field := range updateDocumentModelFields {
+		if !present[field.name] {
+			continue
 		}
-	}
-	if present["enabled"] && r.Enabled != nil {
-		if *r.Enabled < 0 {
-			add("enabled", ge0, strconv.Itoa(*r.Enabled))
-		} else if *r.Enabled > 1 {
-			add("enabled", le1, strconv.Itoa(*r.Enabled))
+		if r.typeErrors[field.name] {
+			add(field.name, field.typeMessage, "")
+			continue
 		}
-	}
-	for _, count := range []struct {
-		field string
-		value *int64
-	}{{"chunk_count", r.ChunkCount}, {"token_count", r.TokenCount}} {
-		if present[count.field] && count.value != nil && *count.value < 0 {
-			add(count.field, ge0, strconv.FormatInt(*count.value, 10))
-		}
-	}
-	if present["progress"] && r.Progress != nil {
-		if *r.Progress < 0 {
-			add("progress", ge0, pyvalue.FloatRepr(*r.Progress))
-		} else if *r.Progress > 1 {
-			add("progress", le1, pyvalue.FloatRepr(*r.Progress))
-		}
-	}
-	if present["meta_fields"] {
-		if err := validateMetaFields(r.metaFieldsInput()); err != nil {
-			lines = append(lines, err.Error())
+		switch field.name {
+		case "chunk_method":
+			if r.ChunkMethod != nil {
+				if cm := *r.ChunkMethod; cm != "" && !validDocumentChunkMethods[cm] {
+					add("chunk_method", fmt.Sprintf("`chunk_method` %s doesn't exist", cm), cm)
+				}
+			}
+		case "enabled":
+			if r.Enabled != nil {
+				if *r.Enabled < 0 {
+					add("enabled", ge0, strconv.Itoa(*r.Enabled))
+				} else if *r.Enabled > 1 {
+					add("enabled", le1, strconv.Itoa(*r.Enabled))
+				}
+			}
+		case "chunk_count", "token_count":
+			value := r.ChunkCount
+			if field.name == "token_count" {
+				value = r.TokenCount
+			}
+			if value != nil && *value < 0 {
+				add(field.name, ge0, strconv.FormatInt(*value, 10))
+			}
+		case "progress":
+			if r.Progress != nil {
+				if *r.Progress < 0 {
+					add("progress", ge0, pyvalue.FloatRepr(*r.Progress))
+				} else if *r.Progress > 1 {
+					add("progress", le1, pyvalue.FloatRepr(*r.Progress))
+				}
+			}
+		case "parser_config":
+			if line := r.parserConfigError(); line != "" {
+				lines = append(lines, line)
+			}
+		case "meta_fields":
+			if err := validateMetaFields(r.metaFieldsInput()); err != nil {
+				lines = append(lines, err.Error())
+			}
 		}
 	}
 	if len(lines) == 0 {
 		return nil
 	}
 	return errors.New(strings.Join(lines, "\n"))
+}
+
+// parserConfigError is the line of parser_config's first invalid value, at
+// pydantic's loc ("parser_config.raptor.max_token") with str() of that value;
+// "" when the Go validator admits the config.
+func (r *UpdateDatasetDocumentRequest) parserConfigError() string {
+	if r.ParserConfig == nil {
+		return ""
+	}
+	// The validator reads the JSON value model (numbers as float64); a
+	// request built in code is checked as the JSON it stands for.
+	config := r.ParserConfig
+	if raw, err := json.Marshal(r.ParserConfig); err == nil {
+		var decoded map[string]any
+		if json.Unmarshal(raw, &decoded) == nil {
+			config = decoded
+		}
+	}
+	err := dataset.ValidateDocumentParserConfig(config)
+	if err == nil {
+		return ""
+	}
+	var located *dataset.ParserConfigError
+	if !errors.As(err, &located) {
+		return fmt.Sprintf("Field: <parser_config> - Message: <%s> - Value: <%s>", err.Error(), ValidationValue(r.parserConfigValue(nil)))
+	}
+	return fmt.Sprintf("Field: <parser_config.%s> - Message: <%s> - Value: <%s>", located.Loc, located.Msg,
+		ValidationValue(r.parserConfigValue(strings.Split(located.Loc, "."))))
+}
+
+// parserConfigValue is str() of the json.loads value at path inside
+// parser_config (the whole config for an empty path); for a request built in
+// code, of ParserConfig as encoding/json writes it.
+func (r *UpdateDatasetDocumentRequest) parserConfigValue(path []string) string {
+	value, ok := r.pyInput("parser_config")
+	if !ok {
+		raw, err := json.Marshal(r.ParserConfig)
+		if err != nil {
+			return ""
+		}
+		if value, err = pyvalue.JSONLoads(string(raw), maxRequestDepth, pyvalue.SurrogatePass); err != nil {
+			return ""
+		}
+	}
+	for _, step := range path {
+		switch container := value.(type) {
+		case *pyvalue.Dict:
+			if value, ok = container.Get(step); !ok {
+				return ""
+			}
+		case []any:
+			index, err := strconv.Atoi(step)
+			if err != nil || index < 0 || index >= len(container) {
+				return ""
+			}
+			value = container[index]
+		default:
+			return ""
+		}
+	}
+	return pyvalue.Str(value)
 }
 
 // metaFieldsInput is the json.loads value of meta_fields; for a request built

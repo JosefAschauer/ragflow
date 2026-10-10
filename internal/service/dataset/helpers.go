@@ -199,6 +199,19 @@ func validateDatasetParserConfigSize(parserConfig map[string]interface{}) error 
 	return nil
 }
 
+// ParserConfigError is a parser_config validation failure: Loc is the
+// failing value's path inside parser_config as pydantic's loc writes it
+// ("raptor.max_token", "pages.0.1"), Msg its message. Error() is Msg, the
+// text the dataset routes answer.
+type ParserConfigError struct {
+	Loc string
+	Msg string
+}
+
+func (e *ParserConfigError) Error() string { return e.Msg }
+
+func parserConfigErr(loc, msg string) error { return &ParserConfigError{Loc: loc, Msg: msg} }
+
 func validateDatasetParserConfig(parserConfig map[string]interface{}) error {
 	for key := range parserConfig {
 		if strings.Contains(key, ":") {
@@ -208,7 +221,7 @@ func validateDatasetParserConfig(parserConfig map[string]interface{}) error {
 	allowed := map[string]bool{"layout_recognize": true, "chunk_token_num": true, "delimiter": true, "auto_keywords": true, "auto_questions": true, "html4excel": true, "image_context_size": true, "table_context_size": true, "topn_tags": true, "llm_id": true, "parent_child": true, "children_delimiter": true, "tag_kb_ids": true, "filename_embd_weight": true, "task_page_size": true, "pages": true, "graphrag": true, "raptor": true}
 	for key := range parserConfig {
 		if !allowed[key] {
-			return fmt.Errorf("Extra inputs are not permitted: %s", key)
+			return parserConfigErr(key, fmt.Sprintf("Extra inputs are not permitted: %s", key))
 		}
 	}
 	intBounds := map[string][2]float64{"auto_keywords": {0, 32}, "auto_questions": {0, 10}, "chunk_token_num": {1, 2048}, "topn_tags": {1, 10}, "task_page_size": {1, 100000000}}
@@ -219,38 +232,38 @@ func validateDatasetParserConfig(parserConfig map[string]interface{}) error {
 			}
 			n, ok := value.(float64)
 			if !ok || n != float64(int64(n)) {
-				return errors.New("Input should be a valid integer")
+				return parserConfigErr(key, "Input should be a valid integer")
 			}
 			if n < bounds[0] {
-				return fmt.Errorf("Input should be greater than or equal to %v", int(bounds[0]))
+				return parserConfigErr(key, fmt.Sprintf("Input should be greater than or equal to %v", int(bounds[0])))
 			}
 			if n > bounds[1] {
-				return fmt.Errorf("Input should be less than or equal to %v", int(bounds[1]))
+				return parserConfigErr(key, fmt.Sprintf("Input should be less than or equal to %v", int(bounds[1])))
 			}
 		}
 	}
 	if value, ok := parserConfig["delimiter"]; ok {
 		s, ok := value.(string)
 		if !ok {
-			return errors.New("Input should be a valid string")
+			return parserConfigErr("delimiter", "Input should be a valid string")
 		}
 		if len(s) == 0 {
-			return errors.New("String should have at least 1 character")
+			return parserConfigErr("delimiter", "String should have at least 1 character")
 		}
 	}
 	if value, ok := parserConfig["html4excel"]; ok {
 		if _, ok := value.(bool); !ok {
-			return errors.New("Input should be a valid boolean")
+			return parserConfigErr("html4excel", "Input should be a valid boolean")
 		}
 	}
 	if value, ok := parserConfig["tag_kb_ids"]; ok {
 		list, ok := value.([]interface{})
 		if !ok {
-			return errors.New("Input should be a valid list")
+			return parserConfigErr("tag_kb_ids", "Input should be a valid list")
 		}
-		for _, item := range list {
+		for i, item := range list {
 			if _, ok := item.(string); !ok {
-				return errors.New("Input should be a valid string")
+				return parserConfigErr(fmt.Sprintf("tag_kb_ids.%d", i), "Input should be a valid string")
 			}
 		}
 	}
@@ -260,17 +273,17 @@ func validateDatasetParserConfig(parserConfig map[string]interface{}) error {
 		}
 		list, ok := value.([]interface{})
 		if !ok {
-			return errors.New("Input should be a valid list")
+			return parserConfigErr("pages", "Input should be a valid list")
 		}
-		for _, item := range list {
+		for i, item := range list {
 			row, ok := item.([]interface{})
 			if !ok || len(row) != 2 {
-				return errors.New("Input should be a valid list")
+				return parserConfigErr(fmt.Sprintf("pages.%d", i), "Input should be a valid list")
 			}
-			for _, bound := range row {
+			for j, bound := range row {
 				n, ok := bound.(float64)
 				if !ok || n != float64(int64(n)) {
-					return errors.New("Input should be a valid integer")
+					return parserConfigErr(fmt.Sprintf("pages.%d.%d", i, j), "Input should be a valid integer")
 				}
 			}
 		}
@@ -278,13 +291,13 @@ func validateDatasetParserConfig(parserConfig map[string]interface{}) error {
 	if value, ok := parserConfig["filename_embd_weight"]; ok {
 		n, ok := value.(float64)
 		if !ok {
-			return errors.New("Input should be a valid number")
+			return parserConfigErr("filename_embd_weight", "Input should be a valid number")
 		}
 		if n < 0 {
-			return errors.New("Input should be greater than or equal to 0")
+			return parserConfigErr("filename_embd_weight", "Input should be greater than or equal to 0")
 		}
 		if n > 1 {
-			return errors.New("Input should be less than or equal to 1")
+			return parserConfigErr("filename_embd_weight", "Input should be less than or equal to 1")
 		}
 	}
 	for _, key := range []string{"raptor", "graphrag", "parent_child"} {
@@ -294,35 +307,35 @@ func validateDatasetParserConfig(parserConfig map[string]interface{}) error {
 		}
 		obj, ok := value.(map[string]interface{})
 		if !ok {
-			return errors.New("Input should be a valid dictionary")
+			return parserConfigErr(key, "Input should be a valid dictionary")
 		}
 		if key == "graphrag" {
 			if v, exists := obj["use_graphrag"]; exists {
 				if _, ok := v.(bool); !ok {
-					return errors.New("Input should be a valid boolean")
+					return parserConfigErr("graphrag.use_graphrag", "Input should be a valid boolean")
 				}
 			}
 			if v, exists := obj["entity_types"]; exists {
 				list, ok := v.([]interface{})
 				if !ok {
-					return errors.New("Input should be a valid list")
+					return parserConfigErr("graphrag.entity_types", "Input should be a valid list")
 				}
-				for _, item := range list {
+				for i, item := range list {
 					if _, ok := item.(string); !ok {
-						return errors.New("Input should be a valid string")
+						return parserConfigErr(fmt.Sprintf("graphrag.entity_types.%d", i), "Input should be a valid string")
 					}
 				}
 			}
 			if v, exists := obj["method"]; exists {
 				method, ok := v.(string)
 				if !ok || (method != "light" && method != "general" && method != "ner") {
-					return errors.New("Input should be 'light', 'general' or 'ner'")
+					return parserConfigErr("graphrag.method", "Input should be 'light', 'general' or 'ner'")
 				}
 			}
 			for _, name := range []string{"community", "resolution"} {
 				if v, exists := obj[name]; exists {
 					if _, ok := v.(bool); !ok {
-						return errors.New("Input should be a valid boolean")
+						return parserConfigErr("graphrag."+name, "Input should be a valid boolean")
 					}
 				}
 			}
@@ -330,50 +343,50 @@ func validateDatasetParserConfig(parserConfig map[string]interface{}) error {
 		if key == "raptor" {
 			if v, exists := obj["use_raptor"]; exists {
 				if _, ok := v.(bool); !ok {
-					return errors.New("Input should be a valid boolean")
+					return parserConfigErr("raptor.use_raptor", "Input should be a valid boolean")
 				}
 			}
 			if v, exists := obj["prompt"]; exists {
 				if s, ok := v.(string); !ok || strings.TrimSpace(s) == "" {
-					return errors.New("String should have at least 1 character")
+					return parserConfigErr("raptor.prompt", "String should have at least 1 character")
 				}
 			}
 			for name, bounds := range map[string][2]float64{"max_token": {1, 2048}, "max_cluster": {1, 1024}, "random_seed": {0, 9223372036854775807}} {
 				if v, exists := obj[name]; exists {
 					n, ok := v.(float64)
 					if !ok || n != float64(int64(n)) {
-						return errors.New("Input should be a valid integer")
+						return parserConfigErr("raptor."+name, "Input should be a valid integer")
 					}
 					if n < bounds[0] {
-						return fmt.Errorf("Input should be greater than or equal to %v", int(bounds[0]))
+						return parserConfigErr("raptor."+name, fmt.Sprintf("Input should be greater than or equal to %v", int(bounds[0])))
 					}
 					if n > bounds[1] {
-						return fmt.Errorf("Input should be less than or equal to %v", int(bounds[1]))
+						return parserConfigErr("raptor."+name, fmt.Sprintf("Input should be less than or equal to %v", int(bounds[1])))
 					}
 				}
 			}
 			if v, exists := obj["clustering_threshold"]; exists {
 				n, ok := v.(float64)
 				if !ok {
-					return errors.New("Input should be a valid number")
+					return parserConfigErr("raptor.clustering_threshold", "Input should be a valid number")
 				}
 				if n < 0 {
-					return errors.New("Input should be greater than or equal to 0")
+					return parserConfigErr("raptor.clustering_threshold", "Input should be greater than or equal to 0")
 				}
 				if n > 1 {
-					return errors.New("Input should be less than or equal to 1")
+					return parserConfigErr("raptor.clustering_threshold", "Input should be less than or equal to 1")
 				}
 			}
 		}
 		if key == "parent_child" {
 			if v, exists := obj["use_parent_child"]; exists {
 				if _, ok := v.(bool); !ok {
-					return errors.New("Input should be a valid boolean")
+					return parserConfigErr("parent_child.use_parent_child", "Input should be a valid boolean")
 				}
 			}
 			if v, exists := obj["children_delimiter"]; exists {
 				if s, ok := v.(string); !ok || s == "" {
-					return errors.New("String should have at least 1 character")
+					return parserConfigErr("parent_child.children_delimiter", "String should have at least 1 character")
 				}
 			}
 		}

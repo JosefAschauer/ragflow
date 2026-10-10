@@ -11,7 +11,8 @@ lab: its effect was computed from a read-only dump (below).
   (was `{}`).
 - Every write of that config has one DAO entry point, which holds the profile row `FOR UPDATE` (F17).
 - Every document insert path writes a full `fork_document_config` snapshot in the insert's own transaction.
-- A one-time, idempotent backfill completes existing profiles and adds the missing document rows.
+- A one-time backfill completes existing profiles and adds the missing document rows; a `system_settings` marker
+  makes it run once (review fix round, below).
 - The document list, upload and PATCH responses project the fork row for fork datasets.
 - GET dataset adds `fork_profile` and `fork_parser_config`.
 - L18 is amended.
@@ -26,8 +27,8 @@ lab: its effect was computed from a read-only dump (below).
 | Env | `forksettings.ProductionEnv()` | No other mechanism exists: `VISION_SPARSE_*` appears nowhere in the lab config, compose files or Go code (grep). `ProductionEnv` is the F12 lab setting (`sentence_transformers` / `naver/splade-v3-distilbert`). |
 | F-e hand-off | `forkProfileParserConfig(parserID, requested, tenantLLMID)` | F-e swaps `requested` for the validator's create dump. Today it gets the create body's `parser_config` (after `NormalizeParserConfigPages`). Component-scoped keys (containing `:`) are left out: they belong to `knowledgebase.parser_config`. The body's `float64` values go through marshal + `DecodeConfig`, so the ports see `json.Number`. |
 | Value model of stored configs | `forksettings.DecodeConfig` | Fork rows are read as raw text and decoded with `UseNumber`, so a stored `2.0` stays `2.0` on rewrite and a snapshot copies tokens exactly. `entity.JSONMap.Scan` (float64) is not used on the F-d paths. |
-| Config writer (F17) | `ForkProfileDAO.UpdateConfig(ctx, db, kbID, apply)` | One transaction (a savepoint when `db` is a tx): `SELECT … FOR UPDATE` on the profile row, decode, `apply(tx, stored)`, store the full result. A result with equal JSON writes nothing. A missing profile is `ErrNoForkProfile`. `clause.Locking` is dropped by the SQLite dialect and rendered on MySQL. The pin reads the statement clause through a query callback, so it holds on SQLite. |
-| Lock order | doc comments, L18 | `knowledgebase` row before profile row. `InsertDocument` bumps `doc_num` (kb row lock) and then reads the profile `FOR UPDATE`. F-e's update already locks the kb row first (`update.go:177`), so it can call `UpdateConfig` inside its tx without inverting the order. |
+| Config writer (F17) | `ForkProfileDAO.UpdateConfig(ctx, db, kbID, apply)` | One transaction (a savepoint when `db` is a tx): `SELECT … FOR UPDATE` on the profile row, decode, `apply(tx, stored)`, store the full result. A result with equal JSON writes nothing. A missing profile is `errNoForkProfile` (unexported in the fix round: only `dao` uses it). `clause.Locking` is dropped by the SQLite dialect and rendered on MySQL. The pin reads the statement clause through a query callback, so it holds on SQLite. |
+| Lock order | doc comments, L18 | `knowledgebase` row before profile row. `InsertDocument` bumps `doc_num` (kb row lock) and then reads the profile `FOR UPDATE`. F-e's update already locks the kb row first (`update.go:177`), so it can call `UpdateConfig` inside its tx without inverting the order. **Superseded by the fix round:** dataset delete and admin user delete took the fork rows before the kb row (review finding 1); every writer now follows document rows → kb row → profile → inventory → document configs (L18). |
 | Snapshot writer | `ForkProfileDAO.SnapshotDocumentConfig(ctx, tx, docID, kbID, override)` | Reads the profile under `FOR UPDATE`, so a concurrent config write is entirely before or entirely after the snapshot, and stores `forksettings.UploadSnapshot(config, override)`. No profile means no row. |
 | `InsertDocument` | `document_crud.go` | New signature `InsertDocument(ctx, doc, forkOverride) (forkConfig, error)`. The snapshot is written in the same transaction as the document row and the `doc_num` bump, so a failed snapshot rolls back all three. It returns the snapshot; `doc.ParserConfig` stays the upstream column, which `insertSyncDocument` keeps using. |
 | Insert paths | `document_upload.go` (local, empty, web), `file2document.go` (`convertFiles`), `sync_document.go` (`insertSyncDocument`) | All five call `InsertDocument`. Only the local upload passes an override: the handler's allow-listed `table_column_mode` / `table_column_roles`, unchanged. Rollbacks (`rollbackAddFileFromKBError`, `rollbackSyncInsert`) already delete the fork row (`deleteDocRecordWithCounters`). |
@@ -52,7 +53,10 @@ lab: its effect was computed from a read-only dump (below).
 ## Backfill (plan v2.2)
 
 `migrateForkSettingsBackfill` runs only in the `--migrate` action: `InitDB(ctx, true)`, which `entrypoint-go.sh:158`
-uses. It runs **after** the AutoMigrate loop, because `RunMigrations` runs before AutoMigrate (`database.go:251-258`)
+uses. **Fix round (review_f_d findings 2-5):** it runs once, guarded by the `system_settings` row
+`fork_settings.backfill`; each dataset's transaction starts with the profile row `FOR UPDATE`; a stored text that is
+not a JSON object and a profile deleted after the listing are skipped like the cases below; a server mode refuses to
+start over fork profiles without the marker. It runs **after** the AutoMigrate loop, because `RunMigrations` runs before AutoMigrate (`database.go:251-258`)
 and the fork tables may not exist then. It is also a no-op when either fork table is missing (pinned).
 
 For each profile, ordered by `kb_id`, one transaction does the following:
@@ -68,6 +72,9 @@ Datasets that cannot be completed are skipped by name with a warning, and nothin
 The rows are idempotent:
 - defaults go under the stored values, so a full config is unchanged and is not rewritten (equal JSON);
 - existing document rows are never touched.
+
+Idempotence is not a fixed point for every config (review finding 2: `raptor: {}` stored as sent becomes
+`use_raptor: true`, `llm_id: ""` is refilled), so the fix round makes the backfill run once instead.
 
 `llm_id` reads the tenant's **current** default, as v2.2 records.
 
@@ -124,8 +131,10 @@ inert:
 - The backfill creates no row for an imported document, so nothing is left that rollback does not know.
 - `verify` (`:1175-1183`) counts rows and does not compare contents.
 
-Consequence: a rollback followed by a re-import loses the backfill's completion of music's profile. The next
-`--migrate` run redoes it, which is the intended behaviour.
+Consequence: a rollback followed by a re-import loses the backfill's completion of music's profile. **After the fix
+round the next `--migrate` does not redo it** (the backfill has run once): the re-imported profile stays as production
+stores it (without `raptor.clustering_ratio`, which the fork's readers default to 0.5), as F-SET-13 stores values as
+sent.
 
 ## Responses (F14, F15, G-N2)
 
@@ -137,7 +146,8 @@ Consequence: a rollback followed by a re-import loses the backfill's completion 
   - The Go frontend reads `chunk_method`: `parsing-status-cell.tsx:90` already renders `naive` as `general`, and the
     Go `DocumentPipelineDialog` gets `naive` as its `parserId` (`change-parser-dialog.tsx:30`). Recorded as a
     frontend-gate item.
-  - A lookup failure answers a server error.
+  - A lookup failure answers a server error (the list writes nothing). The PATCH, whose update has committed, logs
+    a failed lookup and answers the unprojected document (fix round, finding 6).
   - The MCP retrieval's use of `mapDocumentListItem` (`mcp_retrieval.go:147`) is not projected.
 - **Upload** (local, web, empty): `docToRawMap(doc, forkConfig)` answers the snapshot that `InsertDocument` returned,
   also with `return_raw_files`.
@@ -165,6 +175,7 @@ qdrant create therefore refuses no other builtin id.
 | Knowledgebase / document storage | unchanged (Go's canonical id, `BuiltinParserAliases`) |
 | Document list `chunk_method` (fork datasets) | `LegacyParserID` |
 | Document list / PATCH / upload `parser_id`, GET dataset `parser_id` | Go's id (unchanged) |
+| Document PATCH write (`parser_id` under `parse_type`, `chunk_method`) on a fork document | Go's id (`BuiltinParserAliases`, fix round finding 8); the change check compares Go's ids |
 
 ## Deviations and choices
 
@@ -302,7 +313,8 @@ behaviour, and the handler tests were re-run.
 ## Not verified / open
 
 - **MySQL**: the `FOR UPDATE` rendering, the `NOT IN (subquery)` backfill query and `UpdateConfig`'s savepoint
-  nesting ran on SQLite only. The lock pin reads the statement clause, not MySQL's lock. An integration-tier test
+  nesting ran on SQLite only. (Fix round: the upload-vs-dataset-delete lock order has an integration-tier MySQL pin on
+  a throwaway server; the backfill queries and the savepoint still have none.) The lock pin reads the statement clause, not MySQL's lock. An integration-tier test
   against the lab MySQL is open (no lab writes were allowed in this slice).
 - **The backfill has not run on the lab.** `docker/entrypoint-go.sh:146-199` runs `--migrate` before any Go server
   mode boots, so the next ordinary lab app start, restart or rebuild applies it, with the effect computed above. Back
@@ -316,5 +328,7 @@ behaviour, and the handler tests were re-run.
 - **Frontend gate**: the Go document dialog receives `chunk_method: naive` and the fork `parser_config` for fork
   datasets.
 - **Upload paths not covered by a unit pin**: `convertFiles` and `insertSyncDocument` reach the snapshot through
-  the same `InsertDocument` call; the compiler enforces the signature, but neither path has its own pin.
+  the same `InsertDocument` call; the compiler enforces the signature, but neither path has its own pin. (Fix round:
+  both pinned by `TestLinkAndSyncInsertsWriteTheForkSnapshot`; the web upload still has none, its fetch goes through
+  the SSRF-safe client.)
 - **Review**: no gpt-6.1-sol review of this slice yet (route: `codex-code-reviewer`).

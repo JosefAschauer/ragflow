@@ -39,3 +39,63 @@ Reviewer: codex gpt-6.1-sol (profile: default), findings verified and extended i
 ## Verdict
 SHIP WITH FIXES — fix 1 (lock order in dataset delete + L18 wording) and 2 (run-once or fixed-point backfill) before
 F-e makes the profile writable and before the next lab start that runs `--migrate` on imported data; 3-8 are Low.
+
+## Fix round (2026-10-10, uncommitted on d7c126e12)
+
+Every finding was re-verified against the code before it was changed. Every new pin was mutation-checked: one exact
+replacement in the live file, the pinned builder run, the file restored from a scratchpad backup and checked with
+`cmp` (runner and logs: session scratchpad `fdfix/mutate.py`, `fdfix/muts.json`, `fdfix/mut/*.log`). Fork evidence for
+the PATCH messages: read-only probes in `ragflow_test` (`_normalize_legacy_raptor_config`, then
+`UpdateDocumentReq(**json.loads(body))` and `format_validation_error_message`; `fdfix/probe_patch.py`,
+`probe_pc.py`, `probe_pc2.py` and their `.out`).
+
+| # | Outcome | Change | Pin | Mutation (failed as expected) |
+|---|---|---|---|---|
+| 1 | Fixed, by the finding's second option | **Deviation from "kb row first":** a delete that locks the knowledgebase row before its document rows inverts with `deleteDocRecordWithCounters` (document row → kb row), which runs without a run lease on non-fork datasets, so a dataset delete racing a single document delete would deadlock where it does not today. Instead one order for all writers: document rows → kb row → profile → inventory → document configs (L18 lists each writer). `deleteDataset` deletes the kb row before `DeleteByDataset`; `DeleteByDataset` is profile → inventory → document configs (the backfill holds a profile and then inserts document configs); admin `deleteDatabaseRows` moves the fork rows after the kb deletes and counter updates, which run in id order; `deleteDocRecordWithCounters` deletes the fork row after the kb counters. Test support: `internal/dao/locktest` records the ranked tables of every insert/update/delete and every locking read. | `TestDeleteDatasetFollowsTheL18LockOrder`, `TestDeleteUserRowsFollowTheL18LockOrder`, `TestInsertAndDeleteDocumentFollowTheL18LockOrder`; integration tier `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (throwaway MySQL of the lab image via `builder-test-mysql.sh`, own database; the upload is paused after its kb update until the delete waits in `performance_schema.data_lock_waits`) | F01 delete order reverted: unit pin fails; F01m same on MySQL: `Error 1213 Deadlock found` on the upload; F02 `DeleteByDataset` old order; F03 admin profile before kb; F04 doc delete fork row before kb: each its pin |
+| 2 | Fixed | The backfill runs once: `system_settings` row `fork_settings.backfill` = `gate-f-d` (the lab's own row; the shared `mysql_migration.database.version` stays upstream's), checked first, written after the last dataset (`ensureMigrationVersionTable` first). A crash before the write re-runs the loop once over its own output; servers refuse to start meanwhile (4). The row is listed by the admin variables listing (`ListAllVariables`), as `mysql_migration.database.version` is; `forkindex` reads only its own exact state name. `TestForkSettingsBackfill`'s "second run changes nothing" now holds through the marker, so it is no longer evidence that the completion is a fixed point. | `TestForkSettingsBackfillRunsOnce`: `{"graphrag":{},"llm_id":"","raptor":{}}` stored after the backfill, a later `{}` profile and a document without a row: a second migrate changes none of them | F05 marker ignored; F06 marker not written (also fails the start pin) |
+| 3 | Fixed | Each dataset transaction's first statement is the profile row `FOR UPDATE` (a locking read does not fix the REPEATABLE READ snapshot, so the later plain reads see a concurrent migrator's commits). | `TestForkSettingsBackfillLocksTheProfileFirst` (first query is the locked profile read; lock sequence profile → document config) | F07 lock clause removed |
+| 4 | Fixed: migrate first, enforced | `requireForkSettingsBackfill` in `InitDB`'s server branch: fork profiles without the marker refuse the start (error names the migrate mode). Not "complete inside the snapshot path": that makes every upload a second writer of the profile and re-completes `raptor: {}` (finding 2). Recorded in L18. Launchers checked: `entrypoint-go.sh:199-203` migrates before any mode when `go_backend_enabled` (`ENABLE_DATASYNC`, `ENABLE_ADMIN_SERVER` or `ENABLE_WEBSERVER`; the defaults at `:35-38` enable web, task executor and sync), `launch_backend_service.sh:339` migrates under `START_RAGFLOW`. A task-executor-only container (`--disable-webserver` plus the sync switch off, or `START_TASK_EXECUTOR` without `START_RAGFLOW`) does not migrate: its `--ingestor` refuses to start until another container's migrate has written the row (`run_with_restart` retries every second). The ingestor inserts no documents, so the refusal there is stricter than needed (open item). | `TestServerStartRequiresTheForkSettingsBackfill` (no profiles: starts; profiles, no marker: refused; after the backfill: starts) | F10 check returns nil |
+| 5 | Fixed | `readProfileConfig` wraps every decode failure with `errStoredForkConfig`; the backfill skips it, and a profile missing at its locking read, with a warning. | `TestForkSettingsBackfillSkipsWhatItCannotComplete`: not-JSON text, `[1]`, unknown parser id, a dataset whose profile is gone (its kb row kept); the completable dataset after them is completed | F08 decode skip removed; F09 missing-profile skip removed (first variant survived: the pin's dataset had no kb row, so the orphan skip caught it; the pin now keeps the kb row) |
+| 6 | Fixed | PATCH: a failed projection read logs and answers the unprojected document. | `TestUpdateDatasetDocumentProjectionFailureKeepsTheCommittedAnswer` | F11 old error answer restored |
+| 7 | Fixed | One-creator pin rewritten (`forkDocumentConfigCreators`): outside the two creators an entity literal must be empty and the model of a delete, table check or model list; no value variable or `new`; no create/save/exec on a `Table("fork_document_config")`, `TableName()` or `Model(&…{})` chain; no SQL insert string. `TestForkDocumentConfigCreatorScan` pins the scan on 15 snippets, and each allowed creator must be found. Backfill cases added (5); link and sync snapshots pinned. `ErrNoForkProfile` unexported (`errNoForkProfile`). | `TestForkDocumentConfigHasOneCreator`, `TestForkDocumentConfigCreatorScan`, `TestLinkAndSyncInsertsWriteTheForkSnapshot` | F21 empty-literal rule removed; F22 chain rule removed; F23 empty literal + field assignment + `Create` added to `document_crud.go`; F24 `Table("fork_document_config").Create(map)` added; F25 `InsertDocument` snapshots only with an override (link and sync fail) |
+| 8 | Fixed (minimal) | `storedParserID`: on a fork document (its lease held) the PATCH translates `parser_id` (under `parse_type`) and `chunk_method` through `BuiltinParserAliases`, and the change check compares the stored id the same way, so a re-save of `naive` over `general` (or a legacy stored `naive`) is no change. The dialog posting the fork row as `parser_config` into the upstream column stays for F-e. | `TestForkPatchStoresGosParserID` (re-save: nothing admitted, purged or written; `parse_type` re-save stores `general`; a plain dataset still stores upstream's `naive`), `TestForkPatchWithoutResetNeverAdmits` | F12 no translation; F13 stored id compared untranslated; F14 `parse_type` path untranslated |
+| r7-2 | Fixed (handler half) | **Deviation: joined in the service, not the handler**: the fork answers every `UpdateDocumentReq` error after its ownership checks, and the handler ran before them. `UnmarshalJSON` records a type error of a model field instead of failing; `fieldErrors` walks the model's order (name, chunk_method, pipeline_id, enabled, chunk_count, token_count, progress, parser_config, meta_fields): a type line replaces the field's other checks; parser_config's non-object message is the fork's (`…or instance of ParserConfig`); its values go through the Go validator, whose first error now carries pydantic's loc (`dataset.ParserConfigError`; `Error()` unchanged for the dataset routes) and the json.loads value at that loc. The explicit null name keeps its own message; a `name` type error does not trigger it. The handler answers only a non-object body or a type error in the Go-only `parser_id`/`parse_type` (or a case alias). | `TestUpdateDatasetDocumentTypeAndParserConfigErrorsJoinTheFieldErrors` (25 bodies, production's texts verbatim, incl. a nine-field body); `TestUpdateDatasetDocumentTypeErrorValueIsPythonStr` (handler: Go-only fields answered, model-field type errors passed on) | F15 type error fails the decode; F16 parser_config check dropped; F17 value lookup at loc broken; F18 null-name check fires on a type error; F19 pages loc indices swapped; F20 type line dropped |
+
+Mutations: 26 run, 26 killed (F09 after strengthening its pin; F19 rewritten once because the first variant did not
+compile). The runner edited the live working tree (not the committed 3efed5570 the Codex reviewer read); every file was
+restored and `cmp`-equal to its backup.
+
+Tests (pinned builder, session scratchpad `fdfix/`):
+```
+builder-test.sh ./internal/dao/... ./internal/forksettings/... ./internal/handler/... ./internal/service/... ./internal/entity/... ./internal/admin/... -count=1
+  → ok dao, forksettings(+validate), handler, service (+chunk, dataset, document, file, graph, nav, nlp, wikisearch), entity(+models), admin (full1.log)
+builder-test.sh ./internal/forkquery/... ./internal/ingestion/... ./internal/syncer/... ./internal/router/... ./internal/server/... -count=1
+  → 34 ok, no FAIL (full2.log)
+builder-test.sh ./internal/dao/... -count=1 (after the F09 pin change) → ok (final-dao.log)
+builder-test-mysql.sh ./internal/service/document/ -run TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL -count=1 -v
+  → MySQL 8.4.5 utf8mb4_unicode_ci; --- PASS (0.31s) (it4.log)
+gofmt -l (dao, admin, service/dataset, service/document, handler) → nothing listed; go vet (CGO, same packages,
+  also -tags integration) → exit 0
+```
+The runs read the working tree while another agent's fix round 8 was in it (since committed as d7c126e12).
+
+Not fixed / open:
+- `requireForkSettingsBackfill` runs in every server mode (it sits in `InitDB`), including an ingestor-only
+  container that does not migrate itself and inserts no documents; such a container restarts until the marker exists.
+  Narrowing it to the inserting modes (api, syncer) needs a mode argument from `cmd/ragflow_server.go`.
+- The web upload's snapshot has no unit pin: its fetch goes through the SSRF-safe client, which a unit test cannot
+  serve. It reaches the same `InsertDocument` call.
+- Admin user delete's counter updates in id order (two admin deletes over a shared joined dataset) are not pinned
+  (the pin has one joined dataset); there is no MySQL-tier pin for admin user delete, the backfill's queries or
+  `UpdateConfig`'s savepoint.
+- A second migrator that started before the first wrote the marker still re-completes profiles if a server wrote a
+  config in between (needs two migrators plus F-e's writer); servers start only after the marker.
+- PATCH parity limits that remain: the Go validator keeps unknown parser_config keys (the fork refuses them), reports
+  only its first error, refuses `chunk_token_num: 0` and `pages: [[1]]` (the fork admits both) and answers a
+  non-object `raptor`/`graphrag`/`parent_child` with "Input should be a valid dictionary" (the fork adds "or instance
+  of RaptorConfig/GraphragConfig/ParentChildConfig"); an integer beyond Go's int for `enabled`/`chunk_count`/
+  `token_count` is a type error (pydantic reports the bound); `parser_config_reset_keys` is not a Go field. For fork
+  datasets F-e routes the PATCH through the fork's own validator.
+- Found, not changed (pre-existing): an upload that commits after a dataset delete listed the dataset's documents
+  leaves its document row behind (the delete removes only listed documents; under L18's order the upload either
+  commits first or fails with "knowledgebase … not found").

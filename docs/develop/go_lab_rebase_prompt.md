@@ -485,7 +485,24 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   `tenant_llm_id` is set); a method without fork defaults (`audio`) refuses before any row.
 - Every write of the dataset config goes through `ForkProfileDAO.UpdateConfig`: one transaction
   holding the profile row `FOR UPDATE`, the stored config decoded with `json.Number`, the full
-  result stored. Lock order: the `knowledgebase` row before the profile row.
+  result stored.
+- Lock order (review_f_d finding 1, fix round 2026-10-10): every transaction that locks rows of
+  these tables locks them in the order `document` rows, `knowledgebase` row, `fork_dataset_profile`
+  row, `fork_object_inventory`, `fork_document_config`; a writer may skip any of them. Writers:
+  `InsertDocument` (new document row, knowledgebase `doc_num`, profile `FOR UPDATE`, new
+  document config); `deleteDocRecordWithCounters` (document row, knowledgebase counters, then the
+  document's config); dataset delete (`deleteDataset`: document rows, the knowledgebase row, then
+  `DeleteByDataset`: profile, inventory, document configs); admin user delete
+  (`deleteDatabaseRows`: document rows, owned knowledgebase rows deleted and joined ones' counters
+  updated in id order, then profiles, inventory, document configs); `UpdateConfig` callers lock the
+  knowledgebase row first when they lock it at all (F-e's update); the backfill takes the profile
+  row first and then inserts document configs, without the knowledgebase lock (a subsequence of
+  the order). The deletes keep the document rows before the knowledgebase row, because a single
+  document delete takes them in that order without a run lease on non-fork datasets. Pinned by
+  `locktest.Record` in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
+  `TestDeleteDatasetFollowsTheL18LockOrder`, `TestDeleteUserRowsFollowTheL18LockOrder`,
+  `TestForkSettingsBackfillLocksTheProfileFirst`, and on MySQL by the integration-tier
+  `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL`.
 - `fork_document_config` rows are full snapshots, created only by
   `ForkProfileDAO.SnapshotDocumentConfig` inside `InsertDocument`'s transaction (every insert
   path: upload, empty, web, file-manager link, syncer), with the upload's admitted form keys
@@ -495,19 +512,37 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   merge into existing rows.
 - `migrateForkSettingsBackfill` (`--migrate`, after AutoMigrate) completes every profile the same
   way (defaults under the stored values) and writes the missing document snapshots, one
-  transaction per dataset; it is idempotent.
+  transaction per dataset that starts with the profile row `FOR UPDATE` (a concurrent migrator
+  inserts no duplicate). It runs once: the `system_settings` row `fork_settings.backfill`
+  (`gate-f-d`, the lab's own row, never the shared `mysql_migration.database.version`) is written
+  after the last dataset, and every later migrate skips the backfill, so a config stored later
+  (`raptor: {}` as sent, `llm_id: ""`) is never completed again. A profile re-imported after it
+  stays as production stores it. Datasets it cannot complete (profile or knowledgebase row gone,
+  method without fork defaults, stored text not a JSON object) are skipped with a warning.
+- Migrate first: a server mode (`InitDB(ctx, false)`) refuses to start over a database that holds
+  fork profiles without the backfill row (`requireForkSettingsBackfill`), so no snapshot copies a
+  profile the backfill has not completed. Both launchers run `--migrate` before any server mode.
 - Fork parser ids: `entity.LegacyParserID` into the fork ports and fork-facing responses, Go's id
-  (`BuiltinParserAliases`) in storage.
+  (`BuiltinParserAliases`) in storage. The document PATCH write path translates a fork document's
+  `parser_id` / `chunk_method` into Go's id and compares the stored id the same way, so a re-save
+  of the list's `naive` stores `general` and is no parser change (`TestForkPatchStoresGosParserID`;
+  the full fork PATCH is F-e).
 
 - Anchors: `internal/entity/fork_profile.go`, `internal/dao/fork_profile.go`,
   `internal/service/dataset/crud.go` (create, GET and delete), `internal/service/document/document_crud.go`,
   `internal/admin/user_delete.go`, `internal/forksettings/create.go`, `internal/dao/migration.go`
-  (backfill), `internal/handler/document.go` (list and PATCH projections).
+  (backfill, marker, start check), `internal/dao/database.go` (start check), `internal/dao/locktest/`
+  (lock-order recorder), `internal/handler/document.go` (list and PATCH projections),
+  `internal/service/document/document_dataset_update.go` (PATCH parser ids).
 - Pins: `TestCreateDataset_QdrantEngineWritesForkProfile` (the mutation that always skips the
   profile is caught), `TestForkProfileDeleteScopes`, `TestCreateDatasetStoresTheForksFullConfig`,
   `TestUpdateConfigLocksTheProfileAndWritesTheFullConfig`, `TestUploadsWriteTheForkSnapshot`,
-  `TestInsertDocumentWritesNoDocumentWithoutItsSnapshot`, `TestForkDocumentConfigHasOneCreator`,
-  `TestForkSettingsBackfill` (run twice). Mutation table: `audits/go_fork_settings_20261008/f_d_report.md`.
+  `TestInsertDocumentWritesNoDocumentWithoutItsSnapshot`, `TestForkDocumentConfigHasOneCreator`
+  (with `TestForkDocumentConfigCreatorScan`), `TestLinkAndSyncInsertsWriteTheForkSnapshot`,
+  `TestForkSettingsBackfill`, `TestForkSettingsBackfillRunsOnce`,
+  `TestForkSettingsBackfillSkipsWhatItCannotComplete`, `TestServerStartRequiresTheForkSettingsBackfill`,
+  the lock-order pins above. Mutation tables: `audits/go_fork_settings_20261008/f_d_report.md` and
+  the fix round in `review_f_d.md`.
 
 ## L19 — Fork-profile documents run the fork's own parse path inside upstream's task lifecycle (Gate D2/D3, 2026-10-05)
 

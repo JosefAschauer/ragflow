@@ -1852,6 +1852,10 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 	for key := range raw {
 		present[key] = true
 	}
+	// UpdateDocumentReq's type errors and parser_config errors are joined
+	// with its other field errors in the service, after the ownership checks
+	// (fieldErrors). What fails here is the body itself, or a type error in a
+	// Go-only field (parser_id, parse_type) or a case alias.
 	var req document.UpdateDatasetDocumentRequest
 	if err = json.Unmarshal(body, &req); err != nil {
 		// Mirror pydantic's "Field: <f> - Message: <m> - Value: <v>" format.
@@ -1871,12 +1875,6 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 		common.ResponseWithCodeData(c, common.CodeDataError, nil, err.Error())
 		return
 	}
-	if present["parser_config"] && req.ParserConfig != nil {
-		if err := dataset.ValidateDocumentParserConfig(req.ParserConfig); err != nil {
-			common.ResponseWithCodeData(c, common.CodeDataError, nil, err.Error())
-			return
-		}
-	}
 	ctx := c.Request.Context()
 	data, code, err := h.documentService.UpdateDatasetDocument(ctx, user.ID, datasetID, documentID, &req, present)
 	if err != nil {
@@ -1884,12 +1882,13 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 		return
 	}
 	if data != nil {
+		// The update has committed: a failed projection read answers the
+		// unprojected document instead of an error that invites a retry.
 		configs, fork, err := h.documentService.ForkDocumentConfigs(ctx, data.DatasetID, []string{data.ID})
 		if err != nil {
-			common.ErrorWithCode(c, common.CodeServerError, "Database operation failed")
-			return
-		}
-		if fork {
+			common.Warn("document PATCH: fork config projection failed, answering the unprojected document",
+				zap.String("document_id", data.ID), zap.String("dataset_id", data.DatasetID), zap.Error(err))
+		} else if fork {
 			data.ParserConfig = configs[data.ID]
 		}
 	}

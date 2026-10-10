@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"ragflow/internal/dao/locktest"
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings"
 
@@ -90,8 +91,8 @@ func TestUpdateConfigLocksTheProfileAndWritesTheFullConfig(t *testing.T) {
 	if err := profiles.UpdateConfig(ctx, db, "kb-none", func(*gorm.DB, map[string]any) (map[string]any, error) {
 		t.Fatal("apply ran for a dataset without a profile")
 		return nil, nil
-	}); !errors.Is(err, ErrNoForkProfile) {
-		t.Fatalf("missing profile: err = %v, want ErrNoForkProfile", err)
+	}); !errors.Is(err, errNoForkProfile) {
+		t.Fatalf("missing profile: err = %v, want errNoForkProfile", err)
 	}
 
 	var seen map[string]any
@@ -327,6 +328,161 @@ func TestForkSettingsBackfill(t *testing.T) {
 	}
 }
 
+// TestForkSettingsBackfillRunsOnce pins review_f_d finding 2: the backfill
+// records itself as done, and a later migrate leaves a config stored after it
+// as it is (raptor: {} and graphrag: {} as sent, F-SET-13; llm_id "" without
+// tenant_llm_id), where completing it again would turn on RAPTOR and GraphRAG
+// and refill llm_id from the tenant's current default.
+func TestForkSettingsBackfillRunsOnce(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	f := backfillFixture{db: db}
+	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.kb(t, "kb-1", "general", "tenant-1", `{}`)
+	if done, err := forkSettingsBackfilled(ctx, db); err != nil || done {
+		t.Fatalf("marker before the backfill = %v, %v; want absent", done, err)
+	}
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := forkSettingsBackfilled(ctx, db); err != nil || !done {
+		t.Fatalf("marker after the backfill = %v, %v; want recorded", done, err)
+	}
+	if text, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-1"); !strings.Contains(text, `"llm_id":"chat@factory"`) {
+		t.Fatalf("first run did not complete the profile: %s", text)
+	}
+
+	stored := `{"graphrag":{},"llm_id":"","raptor":{}}`
+	if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", stored, "kb-1").Error; err != nil {
+		t.Fatal(err)
+	}
+	f.kb(t, "kb-later", "general", "tenant-1", `{}`)
+	f.doc(t, "doc-later", "kb-later")
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-1"); text != stored {
+		t.Fatalf("a second migrate rewrote a config stored after the backfill: %s, want %s", text, stored)
+	}
+	if text, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-later"); text != `{}` {
+		t.Fatalf("a second migrate completed a later profile: %s", text)
+	}
+	if _, ok := rawConfig(t, db, "fork_document_config", "doc_id", "doc-later"); ok {
+		t.Fatal("a second migrate wrote a document row")
+	}
+}
+
+// TestForkSettingsBackfillSkipsWhatItCannotComplete pins review_f_d findings
+// 5 and 7: a stored config that is not JSON, a JSON value that is not an
+// object, an unknown parser id and a profile deleted after the listing are
+// skipped with a warning (nothing written for them), and the migration goes
+// on with the other datasets.
+func TestForkSettingsBackfillSkipsWhatItCannotComplete(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	f := backfillFixture{db: db}
+	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.kb(t, "kb-a-not-json", "general", "tenant-1", `{"x":`)
+	f.kb(t, "kb-b-list", "general", "tenant-1", `[1]`)
+	f.kb(t, "kb-c-unknown", "bogus_method", "tenant-1", `{"x":1}`)
+	f.kb(t, "kb-d-ok", "general", "tenant-1", `{}`)
+	for _, kb := range []string{"kb-a-not-json", "kb-b-list", "kb-c-unknown", "kb-d-ok"} {
+		f.doc(t, "doc-"+kb, kb)
+	}
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatalf("an uncompletable dataset failed the migration: %v", err)
+	}
+	for kb, text := range map[string]string{"kb-a-not-json": `{"x":`, "kb-b-list": `[1]`, "kb-c-unknown": `{"x":1}`} {
+		if got, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", kb); got != text {
+			t.Fatalf("skipped %s was written: %s", kb, got)
+		}
+		if _, ok := rawConfig(t, db, "fork_document_config", "doc_id", "doc-"+kb); ok {
+			t.Fatalf("skipped %s got a document row", kb)
+		}
+	}
+	okProfile, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-d-ok")
+	okDocument, _ := rawConfig(t, db, "fork_document_config", "doc_id", "doc-kb-d-ok")
+	if !strings.Contains(okProfile, `"llm_id":"chat@factory"`) || okDocument != okProfile {
+		t.Fatalf("the completable dataset after the skipped ones: profile %s, document %s", okProfile, okDocument)
+	}
+
+	// A profile deleted between the listing and its transaction: its
+	// dataset row is still there.
+	if err := db.Create(&entity.Knowledgebase{ID: "kb-deleted", TenantID: "tenant-1", Name: "kb-deleted", ParserID: "general",
+		CreatedBy: "tenant-1", Permission: "me", EmbdID: "e"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if n, err := backfillForkDataset(ctx, db, "kb-deleted"); err != nil || n != 0 {
+		t.Fatalf("deleted profile = %d, %v; want skipped", n, err)
+	}
+}
+
+// TestForkSettingsBackfillLocksTheProfileFirst pins review_f_d finding 3: a
+// dataset's backfill transaction starts with the profile row FOR UPDATE, so
+// on MySQL its plain reads (the dataset, the tenant, the documents without a
+// row) take their REPEATABLE READ snapshot only after a concurrent migrator's
+// transaction on the dataset has committed.
+func TestForkSettingsBackfillLocksTheProfileFirst(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	f := backfillFixture{db: db}
+	f.kb(t, "kb-1", "general", "tenant-1", `{}`)
+	f.doc(t, "doc-1", "kb-1")
+	type statement struct {
+		table  string
+		locked bool
+	}
+	var seen []statement
+	name := "test:backfill-statements"
+	if err := db.Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
+		_, locked := tx.Statement.Clauses["FOR"]
+		seen = append(seen, statement{tx.Statement.Table, locked})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Query().Remove(name) })
+	if _, err := backfillForkDataset(ctx, db, "kb-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) == 0 || seen[0] != (statement{"fork_dataset_profile", true}) {
+		t.Fatalf("backfill statements %v, want the profile FOR UPDATE first", seen)
+	}
+	locks := locktest.Record(t, db)
+	f.kb(t, "kb-2", "general", "tenant-1", `{}`)
+	f.doc(t, "doc-2", "kb-2")
+	locks.Reset()
+	if _, err := backfillForkDataset(ctx, db, "kb-2"); err != nil {
+		t.Fatal(err)
+	}
+	locks.AssertSequence(t, "fork_dataset_profile", "fork_document_config")
+}
+
+// TestServerStartRequiresTheForkSettingsBackfill pins review_f_d finding 4:
+// a server mode refuses a database whose fork profiles the backfill has not
+// completed, so no document snapshot copies an uncompleted profile; a
+// database without profiles, or after the backfill, starts.
+func TestServerStartRequiresTheForkSettingsBackfill(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	if err := requireForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatalf("no profiles: %v", err)
+	}
+	backfillFixture{db: db}.kb(t, "kb-1", "general", "tenant-1", `{}`)
+	if err := requireForkSettingsBackfill(ctx, db); !errors.Is(err, errForkSettingsNotBackfilled) {
+		t.Fatalf("profiles without the backfill: err = %v, want errForkSettingsNotBackfilled", err)
+	}
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatalf("after the backfill: %v", err)
+	}
+}
+
 // TestForkSettingsBackfillWithoutForkTables pins that the backfill is a no-op
 // on a database that has no fork tables yet.
 func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {
@@ -338,9 +494,17 @@ func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {
 // TestForkDocumentConfigHasOneCreator pins "no code path may create a partial
 // row" (Gate F F2) structurally: outside tests, a fork_document_config row is
 // built only by SnapshotDocumentConfig (a full snapshot of the dataset's
-// config) and by the lab-data importer (production's full rows). Empty
-// literals (delete and migrate targets) are not rows. The scan covers
-// internal/; cmd/ holds only the entrypoints.
+// config) and by the lab-data importer (production's full rows). Elsewhere
+// (internal/; cmd/ holds only the entrypoints):
+//   - an entity.ForkDocumentConfig literal must be empty and be the model
+//     argument of a delete, a table check or a model list (an empty literal
+//     kept in a variable could be filled and created later);
+//   - no variable holds an entity.ForkDocumentConfig value;
+//   - no create, save or raw statement runs on a chain that names the table
+//     (Table("fork_document_config") or the entity's TableName()), and no SQL
+//     string inserts into it.
+//
+// It is a syntactic scan: a table name built at run time is not seen.
 func TestForkDocumentConfigHasOneCreator(t *testing.T) {
 	root := filepath.Join("..")
 	allowed := map[string]bool{
@@ -355,25 +519,15 @@ func TestForkDocumentConfigHasOneCreator(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
+		rel, _ := filepath.Rel(root, path)
+		if allowed[rel] {
+			return nil
+		}
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(root, path)
-		ast.Inspect(file, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.CompositeLit:
-				if sel, ok := x.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ForkDocumentConfig" && len(x.Elts) > 0 && !allowed[rel] {
-					found = append(found, rel+": entity.ForkDocumentConfig literal with fields")
-				}
-			case *ast.BasicLit:
-				if x.Kind == token.STRING && strings.Contains(strings.ToLower(x.Value), "insert") &&
-					strings.Contains(x.Value, "fork_document_config") {
-					found = append(found, rel+": SQL insert into fork_document_config")
-				}
-			}
-			return true
-		})
+		found = append(found, forkDocumentConfigCreators(rel, file)...)
 		return nil
 	})
 	if err != nil {
@@ -384,8 +538,151 @@ func TestForkDocumentConfigHasOneCreator(t *testing.T) {
 	}
 	// The pin must see the allowed creators, or it proves nothing.
 	for rel := range allowed {
-		if _, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, rel), nil, parser.SkipObjectResolution); err != nil {
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, rel), nil, parser.SkipObjectResolution)
+		if err != nil {
 			t.Fatalf("allowed creator %s: %v", rel, err)
 		}
+		if len(forkDocumentConfigCreators(rel, file)) == 0 {
+			t.Fatalf("the scan finds no creator in the allowed creator %s", rel)
+		}
 	}
+}
+
+// TestForkDocumentConfigCreatorScan pins the scan itself on the creators it
+// must refuse and the uses it must admit.
+func TestForkDocumentConfigCreatorScan(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		creator    bool
+	}{
+		{"literal with fields", `tx.Create(&entity.ForkDocumentConfig{DocID: id})`, true},
+		{"empty literal filled later", `row := &entity.ForkDocumentConfig{}; row.DocID = id; tx.Create(row)`, true},
+		{"empty literal created", `tx.Create(&entity.ForkDocumentConfig{})`, true},
+		{"value variable", `var row entity.ForkDocumentConfig; row.DocID = id; tx.Create(&row)`, true},
+		{"new", `tx.Create(new(entity.ForkDocumentConfig))`, true},
+		{"table name create", `tx.Table("fork_document_config").Create(map[string]any{"doc_id": id})`, true},
+		{"TableName create", `tx.Table(entity.ForkDocumentConfig{}.TableName()).Create(map[string]any{"doc_id": id})`, true},
+		{"model create", `tx.Model(&entity.ForkDocumentConfig{}).Create(map[string]any{"doc_id": id})`, true},
+		{"raw insert", `tx.Exec("INSERT INTO fork_document_config (doc_id) VALUES (?)", id)`, true},
+		{"delete", `tx.Where("doc_id = ?", id).Delete(&entity.ForkDocumentConfig{})`, false},
+		{"table check", `tx.Migrator().HasTable(&entity.ForkDocumentConfig{})`, false},
+		{"model list", `models := []any{&entity.ForkDocumentConfig{}}; _ = models`, false},
+		{"helper delete", `removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "doc_id", ids)`, false},
+		{"read subquery", `_ = tx.Table("fork_document_config").Select("doc_id")`, false},
+		{"pointer result", `var row *entity.ForkDocumentConfig; _ = row`, false},
+	} {
+		src := "package x\nfunc f() {\n" + tc.body + "\n}\n"
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := len(forkDocumentConfigCreators("x.go", file)) > 0; got != tc.creator {
+			t.Errorf("%s: creator = %v, want %v", tc.name, got, tc.creator)
+		}
+	}
+}
+
+// forkDocumentConfigCreators lists the places in file that create, or can
+// create, a fork_document_config row (see TestForkDocumentConfigHasOneCreator).
+func forkDocumentConfigCreators(rel string, file *ast.File) []string {
+	isEntity := func(e ast.Expr) bool {
+		sel, ok := e.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "ForkDocumentConfig"
+	}
+	tableRef := func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.BasicLit:
+			return x.Kind == token.STRING && strings.Contains(x.Value, "fork_document_config")
+		case *ast.CallExpr:
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "TableName" {
+				lit, ok := sel.X.(*ast.CompositeLit)
+				return ok && isEntity(lit.Type)
+			}
+		case *ast.UnaryExpr:
+			lit, ok := x.X.(*ast.CompositeLit)
+			return ok && isEntity(lit.Type)
+		case *ast.CompositeLit:
+			return isEntity(x.Type)
+		}
+		return false
+	}
+	methodName := func(call *ast.CallExpr) string {
+		switch fn := call.Fun.(type) {
+		case *ast.SelectorExpr:
+			return fn.Sel.Name
+		case *ast.Ident:
+			return fn.Name
+		}
+		return ""
+	}
+	// Uses an empty literal may have: the model of a delete, a table check or
+	// a model list.
+	admitted := map[*ast.CompositeLit]bool{}
+	var found []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			name := methodName(x)
+			switch name {
+			case "Delete", "HasTable", "DropTable", "AutoMigrate", "removeIDs", "autoMigrateSafely":
+				for _, arg := range x.Args {
+					if u, ok := arg.(*ast.UnaryExpr); ok {
+						arg = u.X
+					}
+					if lit, ok := arg.(*ast.CompositeLit); ok {
+						admitted[lit] = true
+					}
+				}
+			case "Create", "CreateInBatches", "Save", "FirstOrCreate", "Exec", "Raw":
+				for _, arg := range x.Args {
+					if lit, ok := arg.(*ast.BasicLit); ok && lit.Kind == token.STRING &&
+						strings.Contains(strings.ToLower(lit.Value), "insert") && strings.Contains(lit.Value, "fork_document_config") {
+						found = append(found, rel+": SQL insert into fork_document_config")
+					}
+				}
+				// The chain the statement runs on: X.Table(...).Model(...).Create(...).
+				for e := x.Fun; ; {
+					sel, ok := e.(*ast.SelectorExpr)
+					if !ok {
+						break
+					}
+					inner, ok := sel.X.(*ast.CallExpr)
+					if !ok {
+						break
+					}
+					if n := methodName(inner); (n == "Table" || n == "Model") && len(inner.Args) > 0 && tableRef(inner.Args[0]) {
+						found = append(found, rel+": "+name+" on the fork_document_config table")
+					}
+					e = inner.Fun
+				}
+			case "new":
+				if len(x.Args) == 1 && isEntity(x.Args[0]) {
+					found = append(found, rel+": new(entity.ForkDocumentConfig)")
+				}
+			}
+		case *ast.CompositeLit:
+			if isEntity(x.Type) && (len(x.Elts) > 0 || !admitted[x]) {
+				found = append(found, rel+": entity.ForkDocumentConfig literal outside a delete, table check or model list")
+			}
+			if arr, ok := x.Type.(*ast.ArrayType); ok && arr != nil {
+				for _, elt := range x.Elts {
+					if u, ok := elt.(*ast.UnaryExpr); ok {
+						elt = u.X
+					}
+					if lit, ok := elt.(*ast.CompositeLit); ok {
+						admitted[lit] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			if isEntity(x.Type) {
+				found = append(found, rel+": variable of type entity.ForkDocumentConfig")
+			}
+			if arr, ok := x.Type.(*ast.ArrayType); ok && isEntity(arr.Elt) {
+				found = append(found, rel+": variable of type []entity.ForkDocumentConfig")
+			}
+		}
+		return true
+	})
+	return found
 }

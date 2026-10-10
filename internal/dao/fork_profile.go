@@ -92,8 +92,12 @@ func (ForkProfileDAO) GetDocumentConfig(ctx context.Context, db *gorm.DB, docID 
 	return &row, nil
 }
 
-// ErrNoForkProfile: the dataset has no fork profile row.
-var ErrNoForkProfile = errors.New("dataset has no fork profile")
+// errNoForkProfile: the dataset has no fork profile row.
+var errNoForkProfile = errors.New("dataset has no fork profile")
+
+// errStoredForkConfig: a stored fork config is not a JSON object (invalid
+// JSON, or a JSON value other than an object or null).
+var errStoredForkConfig = errors.New("stored fork config cannot be decoded")
 
 type forkConfigRow struct {
 	Key          string         `gorm:"column:k"`
@@ -120,7 +124,7 @@ func readProfileConfig(ctx context.Context, db *gorm.DB, kbID string, lock bool)
 	}
 	config, err := forksettings.DecodeConfig([]byte(rows[0].ParserConfig.String))
 	if err != nil {
-		return nil, nil, fmt.Errorf("dataset %s fork config: %w", kbID, err)
+		return nil, nil, fmt.Errorf("dataset %s fork config: %w: %w", kbID, errStoredForkConfig, err)
 	}
 	return &rows[0], config, nil
 }
@@ -140,9 +144,10 @@ func (ForkProfileDAO) ProfileConfig(ctx context.Context, db *gorm.DB, kbID strin
 // one transaction (a savepoint when db is already one) it holds the profile
 // row FOR UPDATE, decodes the stored config, and stores the full config
 // apply returns. A result equal to the stored config (same JSON) writes
-// nothing. A dataset without a profile is ErrNoForkProfile. Lock order: a
-// caller that also locks the knowledgebase row locks it first, as
-// InsertDocument does (knowledgebase row, then profile row).
+// nothing. A dataset without a profile is errNoForkProfile. Lock order
+// (rebase invariant L18): document rows, knowledgebase row, profile row,
+// fork_object_inventory, fork_document_config; a caller that also locks the
+// knowledgebase row locks it first, as InsertDocument does.
 func (ForkProfileDAO) UpdateConfig(ctx context.Context, db *gorm.DB, kbID string,
 	apply func(tx *gorm.DB, stored map[string]any) (map[string]any, error)) error {
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -151,7 +156,7 @@ func (ForkProfileDAO) UpdateConfig(ctx context.Context, db *gorm.DB, kbID string
 			return err
 		}
 		if row == nil {
-			return fmt.Errorf("%w: %s", ErrNoForkProfile, kbID)
+			return fmt.Errorf("%w: %s", errNoForkProfile, kbID)
 		}
 		before, err := json.Marshal(stored)
 		if err != nil {
@@ -221,16 +226,19 @@ func (ForkProfileDAO) DocumentConfigs(ctx context.Context, db *gorm.DB, kbID str
 	return out, nil
 }
 
-// DeleteByDataset removes a dataset's profile, its documents' configs and its
-// fork object inventory.
+// DeleteByDataset removes a dataset's profile, its fork object inventory and
+// its documents' configs, in the lock order of rebase invariant L18 (profile,
+// inventory, document configs). The caller deletes the knowledgebase row
+// before it: the backfill holds a profile row and then inserts document
+// configs, so taking the document-config range first could invert with it.
 func (ForkProfileDAO) DeleteByDataset(ctx context.Context, db *gorm.DB, kbID string) error {
+	if err := db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&entity.ForkDatasetProfile{}).Error; err != nil {
+		return err
+	}
 	if err := db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&entity.ForkObjectInventory{}).Error; err != nil {
 		return err
 	}
-	if err := db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&entity.ForkDocumentConfig{}).Error; err != nil {
-		return err
-	}
-	return db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&entity.ForkDatasetProfile{}).Error
+	return db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&entity.ForkDocumentConfig{}).Error
 }
 
 // DeleteDocumentConfigs removes documents' fork parser_config overrides.

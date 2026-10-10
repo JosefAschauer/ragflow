@@ -388,8 +388,9 @@ func (s *DocumentService) RemoveDocumentKeepFile(ctx context.Context, docID stri
 // upload's admitted form keys (forkOverride; nil on every path but the local
 // upload) over it, as every fork insert path stores a copy of the dataset's
 // config (rebase invariant L18). The snapshot is returned (nil for other
-// datasets); doc.ParserConfig stays the upstream column. Lock order: the
-// knowledgebase row (doc_num) before the profile row.
+// datasets); doc.ParserConfig stays the upstream column. Lock order (L18):
+// the new document row, the knowledgebase row (doc_num), the profile row, the
+// new fork_document_config row.
 func (s *DocumentService) InsertDocument(ctx context.Context, doc *entity.Document, forkOverride map[string]any) (map[string]any, error) {
 	var forkConfig map[string]any
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -528,10 +529,9 @@ func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *
 		if result.RowsAffected == 0 {
 			return nil // already deleted by a concurrent request — skip counters
 		}
-		if err := dao.NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, []string{doc.ID}); err != nil {
-			return fmt.Errorf("failed to delete fork config of document %s: %w", doc.ID, err)
-		}
 
+		// Rebase invariant L18's lock order: document row, knowledgebase
+		// row, then the document's fork config row.
 		result = tx.Model(&entity.Knowledgebase{}).
 			Where("id = ?", kbID).
 			Updates(map[string]interface{}{
@@ -544,6 +544,9 @@ func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *
 		}
 		if result.RowsAffected == 0 {
 			return fmt.Errorf("knowledgebase %s not found", kbID)
+		}
+		if err := dao.NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, []string{doc.ID}); err != nil {
+			return fmt.Errorf("failed to delete fork config of document %s: %w", doc.ID, err)
 		}
 		return nil
 	})

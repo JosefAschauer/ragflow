@@ -506,10 +506,13 @@ func (d *DatasetService) deleteDataset(ctx context.Context, tenantID string, kb 
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
 
-		if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
+		// Rebase invariant L18's lock order: the document rows above, then
+		// the knowledgebase row, then the fork rows (InsertDocument takes the
+		// knowledgebase row before the profile row).
+		if err := tx.Where("id = ?", kb.ID).Delete(&entity.Knowledgebase{}).Error; err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
-		if err := tx.Where("id = ?", kb.ID).Delete(&entity.Knowledgebase{}).Error; err != nil {
+		if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
 		return nil

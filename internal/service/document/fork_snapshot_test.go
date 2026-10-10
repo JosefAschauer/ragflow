@@ -7,6 +7,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/dao/locktest"
 	"ragflow/internal/entity"
 	"ragflow/internal/storage"
 )
@@ -171,4 +172,75 @@ func TestForkDocumentConfigsForResponses(t *testing.T) {
 	if configs, fork, err := svc.ForkDocumentConfigs(t.Context(), "kb-plain", []string{"doc-x"}); err != nil || fork || configs != nil {
 		t.Fatalf("plain dataset = %v, %v, %v; want not projected", configs, fork, err)
 	}
+}
+
+// TestInsertAndDeleteDocumentFollowTheL18LockOrder pins rebase invariant
+// L18's lock order on the document writers (review_f_d finding 1): an insert
+// locks the new document row, the knowledgebase row (doc_num), the profile
+// row and the new fork row; a delete locks the document row, the
+// knowledgebase row (counters) and then the document's fork row, so it
+// cannot hold a fork row a dataset delete waits for while it waits for the
+// knowledgebase row the dataset delete holds.
+func TestInsertAndDeleteDocumentFollowTheL18LockOrder(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	kb := insertForkKB(t, "kb-fork", forkProfileText)
+	svc := testDocumentService(t)
+	locks := locktest.Record(t, db)
+	doc := &entity.Document{ID: "doc-1", KbID: kb.ID, ParserID: "naive", ParserConfig: entity.JSONMap{}, Type: "pdf",
+		CreatedBy: "u", Suffix: "pdf"}
+	if _, err := svc.InsertDocument(t.Context(), doc, nil); err != nil {
+		t.Fatal(err)
+	}
+	locks.AssertSequence(t, "document", "knowledgebase", "fork_dataset_profile", "fork_document_config")
+
+	locks.Reset()
+	if err := svc.deleteDocRecordWithCounters(t.Context(), doc, kb.ID); err != nil {
+		t.Fatal(err)
+	}
+	locks.AssertSequence(t, "document", "knowledgebase", "fork_document_config")
+	if _, ok := forkRowText(t, "doc-1"); ok {
+		t.Fatal("the document's fork row survived its delete")
+	}
+}
+
+// TestLinkAndSyncInsertsWriteTheForkSnapshot pins review_f_d finding 7 on the
+// file-manager link (convertFiles, file2document_api.py:80) and the connector
+// sync (connector_service.py:571): both store the dataset's fork config
+// unchanged as the new document's row. The web upload reaches the same
+// InsertDocument call but fetches its URL through the SSRF-safe client, which
+// a unit test cannot serve.
+func TestLinkAndSyncInsertsWriteTheForkSnapshot(t *testing.T) {
+	t.Run("file-manager link", func(t *testing.T) {
+		db := setupServiceTestDB(t)
+		pushServiceDB(t, db)
+		kb := insertForkKB(t, "kb-fork", forkProfileText)
+		location := "a.pdf"
+		if err := db.Create(&entity.File{ID: "file-1", ParentID: "root", TenantID: "tenant-1", CreatedBy: "u",
+			Name: "a.pdf", Type: "pdf", Location: &location, Size: 8}).Error; err != nil {
+			t.Fatal(err)
+		}
+		svc := NewFile2DocumentService()
+		svc.documentSvc = testDocumentService(t)
+		if err := svc.convertFiles(t.Context(), []string{"file-1"}, []string{kb.ID}, "u", "add"); err != nil {
+			t.Fatal(err)
+		}
+		var docIDs []string
+		if err := db.Model(&entity.Document{}).Where("kb_id = ?", kb.ID).Pluck("id", &docIDs).Error; err != nil || len(docIDs) != 1 {
+			t.Fatalf("linked documents = %v, %v; want one", docIDs, err)
+		}
+		if text, ok := forkRowText(t, docIDs[0]); !ok || text != forkProfileText {
+			t.Fatalf("linked document row = %q (present %v), want the dataset config %s", text, ok, forkProfileText)
+		}
+	})
+	t.Run("connector sync", func(t *testing.T) {
+		f := newSyncFixture(t)
+		f.forkDataset("kb-1")
+		if _, err := f.upsert(f.input("kb-1", "doc-1", syncBlob0, "", false)); err != nil {
+			t.Fatal(err)
+		}
+		if text, ok := forkRowText(t, "doc-1"); !ok || text != `{"layout_recognize":"DeepDOC"}` {
+			t.Fatalf("synced document row = %q (present %v), want the dataset config", text, ok)
+		}
+	})
 }

@@ -2165,23 +2165,35 @@ func TestDownloadDocument_ForeignUserRejected(t *testing.T) {
 	}
 }
 
-// The fork's UpdateDocumentReq type error (production's CPython 3.13.11,
-// pydantic 2.12.5): the Value is str() of the json.loads input, cut past 128
-// characters (review_round6 A5).
+// The PATCH handler answers only what the request decoding itself refuses: a
+// body that is not a JSON object, or a type error in a Go-only field
+// (parse_type), formatted as pydantic does (the Value is str() of the
+// json.loads input, cut past 128 characters, review_round6 A5). A type error
+// in one of UpdateDocumentReq's fields reaches the service, which joins it
+// with the other field errors after the ownership checks (fix round 7 item 2;
+// pinned by TestUpdateDatasetDocumentFieldErrorsAreTheForks).
 func TestUpdateDatasetDocumentTypeErrorValueIsPythonStr(t *testing.T) {
 	long := strings.Repeat("y", 200)
 	for body, want := range map[string]string{
-		`{"chunk_method": 123}`:                       "Field: <chunk_method> - Message: <Input should be a valid string> - Value: <123>",
-		`{"chunk_method": ["a", 1, 2.0, null, true]}`: "Field: <chunk_method> - Message: <Input should be a valid string> - Value: <['a', 1, 2.0, None, True]>",
-		`{"name": ["` + long + `"]}`:                  "Field: <name> - Message: <Input should be a valid string> - Value: <['" + long[:123] + "...>",
+		`{"parse_type": "x"}`:                       "Field: <parse_type> - Message: <Input should be a valid integer> - Value: <x>",
+		`{"parse_type": ["a", 1, 2.0, null, true]}`: "Field: <parse_type> - Message: <Input should be a valid integer> - Value: <['a', 1, 2.0, None, True]>",
+		`{"parser_id": ["` + long + `"]}`:           "Field: <parser_id> - Message: <Input should be a valid string> - Value: <['" + long[:123] + "...>",
+		`{"chunk_method": 123, "enabled": 2}`:       "",
+		`{"name": [1], "parser_config": "x"}`:       "",
 	} {
-		h := &DocumentHandler{documentService: &fakeDocumentService{}}
+		h := &DocumentHandler{documentService: &fakeDocumentService{patchResp: &document.UpdateDatasetDocumentResponse{ID: "doc-1"}}}
 		c, w := setupGinContextWithUser("PUT", "/api/v1/datasets/kb-1/documents/doc-1", body)
 		c.Params = gin.Params{{Key: "dataset_id", Value: "kb-1"}, {Key: "document_id", Value: "doc-1"}}
 		h.UpdateDatasetDocument(c)
 		var resp map[string]any
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 			t.Fatal(err)
+		}
+		if want == "" {
+			if resp["code"] != float64(0) {
+				t.Errorf("%.50s: answered %v by the handler, want it passed to the service", body, resp)
+			}
+			continue
 		}
 		if resp["message"] != want {
 			t.Errorf("%.50s: message %q, want %q", body, resp["message"], want)
@@ -2299,5 +2311,36 @@ func TestUpdateDatasetDocumentProjectsTheForkRow(t *testing.T) {
 		if !reflect.DeepEqual(resp.Data.ParserConfig, want) {
 			t.Fatalf("fork=%v: parser_config = %v, want %v", fork, resp.Data.ParserConfig, want)
 		}
+	}
+}
+
+// TestUpdateDatasetDocumentProjectionFailureKeepsTheCommittedAnswer pins
+// review_f_d finding 6: the projection reads after the update committed, so a
+// failed read answers success with the unprojected document, never an error
+// that invites the client to repeat a write that happened.
+func TestUpdateDatasetDocumentProjectionFailureKeepsTheCommittedAnswer(t *testing.T) {
+	fake := &fakeDocumentService{
+		forkDataset:    true,
+		forkConfigsErr: errors.New("db down"),
+		patchResp: &document.UpdateDatasetDocumentResponse{
+			ID: "doc-1", DatasetID: "kb-1", ParserConfig: map[string]interface{}{"upstream": "column"},
+		},
+	}
+	h := &DocumentHandler{documentService: fake}
+	c, w := setupGinContextWithUser("PUT", "/api/v1/datasets/kb-1/documents/doc-1", `{"name":"b.pdf"}`)
+	c.Params = gin.Params{{Key: "dataset_id", Value: "kb-1"}, {Key: "document_id", Value: "doc-1"}}
+	h.UpdateDatasetDocument(c)
+	var resp struct {
+		Code int `json:"code"`
+		Data struct {
+			ID           string         `json:"id"`
+			ParserConfig map[string]any `json:"parser_config"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Code != 0 || resp.Data.ID != "doc-1" || !reflect.DeepEqual(resp.Data.ParserConfig, map[string]any{"upstream": "column"}) {
+		t.Fatalf("answer = %s, want success with the unprojected document", w.Body.String())
 	}
 }

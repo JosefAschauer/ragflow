@@ -19,6 +19,7 @@ package admin
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"ragflow/internal/common"
@@ -748,21 +749,9 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("pipeline logs", &entity.PipelineOperationLog{}, "kb_id", data.datasetIDs); err != nil {
 		return err
 	}
-	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "doc_id", data.documentIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "kb_id", data.datasetIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "doc_id", data.documentIDs); err != nil {
-		return err
-	}
-	if err := removeIDs("fork dataset profiles", &entity.ForkDatasetProfile{}, "kb_id", data.datasetIDs); err != nil {
-		return err
-	}
+	// Rebase invariant L18's lock order: the document rows above, then the
+	// knowledgebase rows (deleted, or their counters updated, in id order),
+	// then the fork rows: profile, inventory, document configs.
 	if err := removeIDs("datasets", &entity.Knowledgebase{}, "id", data.datasetIDs); err != nil {
 		return err
 	}
@@ -781,7 +770,13 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		count.tokens += document.TokenNum
 		counts[document.KbID] = count
 	}
-	for kbID, count := range counts {
+	counterKBIDs := make([]string, 0, len(counts))
+	for kbID := range counts {
+		counterKBIDs = append(counterKBIDs, kbID)
+	}
+	sort.Strings(counterKBIDs)
+	for _, kbID := range counterKBIDs {
+		count := counts[kbID]
 		if err := tx.Model(&entity.Knowledgebase{}).Where("id = ?", kbID).Updates(map[string]interface{}{
 			"doc_num":   gorm.Expr("CASE WHEN doc_num >= ? THEN doc_num - ? ELSE 0 END", count.documents, count.documents),
 			"chunk_num": gorm.Expr("CASE WHEN chunk_num >= ? THEN chunk_num - ? ELSE 0 END", count.chunks, count.chunks),
@@ -789,6 +784,21 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		}).Error; err != nil {
 			return fmt.Errorf("update dataset counters: %w", err)
 		}
+	}
+	if err := removeIDs("fork dataset profiles", &entity.ForkDatasetProfile{}, "kb_id", data.datasetIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "kb_id", data.datasetIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork object inventory", &entity.ForkObjectInventory{}, "doc_id", data.documentIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "doc_id", data.documentIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "kb_id", data.datasetIDs); err != nil {
+		return err
 	}
 	if len(groupIDs) > 0 {
 		if err := removeIDs("model group mappings", &entity.TenantModelGroupMapping{}, "provider_id", providerIDs); err != nil {
