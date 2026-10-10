@@ -1,0 +1,298 @@
+//
+//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+//
+//  Licensed under the Apache License, Version 2.0 (the "License");
+//  you may not use this file except in compliance with the License.
+//  You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+//  Unless required by applicable law or agreed to in writing, software
+//  distributed under the License is distributed on an "AS IS" BASIS,
+//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//  See the License for the specific language governing permissions and
+//  limitations under the License.
+//
+
+package admin
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"ragflow/internal/common"
+	"ragflow/internal/dao"
+	"ragflow/internal/entity"
+	"ragflow/internal/pyvalue"
+	"ragflow/internal/utility"
+
+	"gorm.io/gorm"
+)
+
+// The default superuser follows the fork's admin server (admin/server/auth.py).
+// Nickname and email come from the environment, stripped; a set but blank
+// value is a startup error. The password is never the literal "admin": it is
+// ADMIN_DEFAULT_PASSWORD, then DEFAULT_SUPERUSER_PASSWORD (raw, an empty value
+// counts as unset), then a random password written once to a 0600 file under
+// the logs directory. The admin panel manages sandbox providers, including
+// host-level execution, so a guessable default would be host code execution.
+const (
+	envAdminDefaultPassword = "ADMIN_DEFAULT_PASSWORD"
+
+	defaultSuperuserNickname = "admin"
+	defaultSuperuserEmail    = "admin@ragflow.io"
+
+	bootstrapPasswordFileName = "admin_bootstrap_password.txt"
+)
+
+type bootstrapIdentity struct {
+	nickname string
+	email    string
+}
+
+// envOrDefault is Python's os.getenv(name, default): the default applies only
+// when the variable is unset.
+func envOrDefault(name, def string) string {
+	if value, ok := os.LookupEnv(name); ok {
+		return value
+	}
+	return def
+}
+
+func requiredEnvStripped(name, def string) (string, error) {
+	stripped := pyvalue.Strip(envOrDefault(name, def))
+	if stripped == "" {
+		msg := fmt.Sprintf("admin server: %s is set to whitespace-only value; either unset it (the default %s will be used) or provide a real value",
+			name, pyvalue.StrRepr(def))
+		logBootstrapError(msg)
+		return "", errors.New(msg)
+	}
+	return stripped, nil
+}
+
+func loadBootstrapIdentity() (bootstrapIdentity, error) {
+	nickname, err := requiredEnvStripped(common.EnvDefaultSuperuserNickname, defaultSuperuserNickname)
+	if err != nil {
+		return bootstrapIdentity{}, err
+	}
+	email, err := requiredEnvStripped(common.EnvDefaultSuperuserEmail, defaultSuperuserEmail)
+	if err != nil {
+		return bootstrapIdentity{}, err
+	}
+	return bootstrapIdentity{nickname: nickname, email: email}, nil
+}
+
+// resolveBootstrapPassword returns the plain password and the variable it
+// came from, or "" for a generated one (secrets.token_urlsafe(18)).
+func resolveBootstrapPassword() (string, string, error) {
+	for _, name := range []string{envAdminDefaultPassword, common.EnvDefaultSuperuserPassword} {
+		if value := os.Getenv(name); value != "" {
+			return value, name, nil
+		}
+	}
+	raw := make([]byte, 18)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", fmt.Errorf("generate bootstrap password: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(raw), "", nil
+}
+
+// bootstrapPasswordPath is <project base>/logs/admin_bootstrap_password.txt,
+// the base being RAG_PROJECT_BASE, then RAG_DEPLOY_BASE, then the working
+// directory the logger writes ./logs under.
+func bootstrapPasswordPath() string {
+	base := common.GetEnv(common.EnvRAGProjectBase)
+	if base == "" {
+		base = common.GetEnv(common.EnvRAGDeployBase)
+	}
+	if base == "" {
+		base = utility.GetProjectBaseDirectory()
+	}
+	return filepath.Join(base, "logs", bootstrapPasswordFileName)
+}
+
+// writeBootstrapPasswordFile writes the generated password to its 0600 file
+// and returns the path, or "" when it could not be written: the password is
+// then unrecoverable, which beats leaking it into a log stream.
+func writeBootstrapPasswordFile(password string) string {
+	path := bootstrapPasswordPath()
+	err := os.MkdirAll(filepath.Dir(path), 0o777)
+	if err == nil {
+		var f *os.File
+		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+		if err == nil {
+			_, err = f.WriteString(password + "\n")
+			if closeErr := f.Close(); err == nil {
+				err = closeErr
+			}
+		}
+	}
+	if err != nil {
+		logBootstrapError(fmt.Sprintf("Failed to write the admin bootstrap password file %s: %v", path, err))
+		return ""
+	}
+	return path
+}
+
+// Bootstrap runs the admin server's start-up account checks. The superuser
+// identity is validated on every start, as the fork's admin server does at
+// import; the default superuser is created or checked only when
+// createDefaultAdmin is set (--init-superuser). Every error must stop the
+// admin server.
+func (s *Service) Bootstrap(createDefaultAdmin bool) error {
+	identity, err := loadBootstrapIdentity()
+	if err != nil {
+		return err
+	}
+	if !createDefaultAdmin {
+		return nil
+	}
+	return s.initDefaultAdmin(identity)
+}
+
+func (s *Service) initDefaultAdmin(identity bootstrapIdentity) error {
+	var users []*entity.User
+	if err := dao.DB.Where("is_superuser = ?", true).Find(&users).Error; err != nil {
+		return fmt.Errorf("failed to query superusers: %w", err)
+	}
+
+	if len(users) == 0 {
+		return s.createDefaultAdmin(identity)
+	}
+
+	active := false
+	for _, user := range users {
+		if user.IsActive == "1" {
+			active = true
+			break
+		}
+	}
+	if !active {
+		return errors.New("no active admin. Please update 'is_active' in db manually")
+	}
+
+	// An inactive row with the configured email is still the configured admin:
+	// activity is enforced at login, so the bootstrap only backfills its tenant.
+	for _, user := range users {
+		if user.Email != identity.email {
+			continue
+		}
+		var tenant entity.Tenant
+		err := dao.DB.Where("id = ?", user.ID).Take(&tenant).Error
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("failed to read the default admin's tenant: %w", err)
+		}
+		return s.addTenantForAdmin(user.ID, user.Nickname, user.Email)
+	}
+
+	emailSet := map[string]struct{}{}
+	for _, user := range users {
+		emailSet[user.Email] = struct{}{}
+	}
+	existing := make([]string, 0, len(emailSet))
+	for email := range emailSet {
+		existing = append(existing, email)
+	}
+	sort.Strings(existing)
+	for i, email := range existing {
+		existing[i] = pyvalue.StrRepr(email)
+	}
+	logBootstrapError(fmt.Sprintf("admin server: configured DEFAULT_SUPERUSER_EMAIL (%s) does not match any active superuser row; "+
+		"existing admin emails: [%s]. Refusing to bootstrap to avoid diverging the credential from the env value.",
+		pyvalue.StrRepr(identity.email), strings.Join(existing, ", ")))
+	return fmt.Errorf("active superuser(s) exist but none match DEFAULT_SUPERUSER_EMAIL (%s). "+
+		"Either unset the env var to keep the existing admin, or align the configured email with an existing admin row before restarting",
+		pyvalue.StrRepr(identity.email))
+}
+
+func (s *Service) createDefaultAdmin(identity bootstrapIdentity) error {
+	password, envName, err := resolveBootstrapPassword()
+	if err != nil {
+		return err
+	}
+
+	// Both login paths compare against base64(<plain password>).
+	hashedPassword, err := common.GenerateWerkzeugPasswordHash(base64.StdEncoding.EncodeToString([]byte(password)))
+	if err != nil {
+		return fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	userID := utility.GenerateToken()
+	accessToken := utility.GenerateToken()
+	status := "1"
+	loginChannel := "password"
+	isSuperuser := true
+	user := &entity.User{
+		ID:              userID,
+		Email:           identity.email,
+		Nickname:        identity.nickname,
+		Password:        &hashedPassword,
+		AccessToken:     &accessToken,
+		Status:          &status,
+		IsActive:        "1",
+		IsAuthenticated: "1",
+		IsAnonymous:     "0",
+		LoginChannel:    &loginChannel,
+		IsSuperuser:     &isSuperuser,
+	}
+	if err = dao.DB.Create(user).Error; err != nil {
+		return fmt.Errorf("can't init admin: %w", err)
+	}
+	if err = s.addTenantForAdmin(userID, identity.nickname, identity.email); err != nil {
+		return fmt.Errorf("failed to add tenant for admin: %w", err)
+	}
+
+	if envName != "" {
+		common.Info(fmt.Sprintf("Created default superuser %s with the password from %s. Change it after the first login.",
+			identity.email, envName))
+		return nil
+	}
+	if path := writeBootstrapPasswordFile(password); path != "" {
+		common.Warn(fmt.Sprintf("No superuser found and neither %s nor %s is set. "+
+			"Created default superuser %s; its randomly generated password was written once to %s (mode 0600). "+
+			"Read it there and change it immediately after the first login.",
+			envAdminDefaultPassword, common.EnvDefaultSuperuserPassword, identity.email, path))
+		return nil
+	}
+	logBootstrapError(fmt.Sprintf("No superuser found and neither %s nor %s is set, "+
+		"and the bootstrap password file could not be written. The randomly generated password for %s is NOT recoverable: "+
+		"delete the account and re-run with %s set.",
+		envAdminDefaultPassword, common.EnvDefaultSuperuserPassword, identity.email, envAdminDefaultPassword))
+	return nil
+}
+
+func logBootstrapError(msg string) {
+	if common.Logger != nil {
+		common.Logger.Error(msg)
+	}
+}
+
+// addTenantForAdmin creates the admin's own tenant and its owner membership.
+func (s *Service) addTenantForAdmin(userID, nickname, email string) error {
+	if err := dao.DB.Create(newOwnerTenant(userID, nickname)).Error; err != nil {
+		return err
+	}
+	status := "1"
+	userTenant := &entity.UserTenant{
+		ID:        utility.GenerateToken(),
+		TenantID:  userID,
+		UserID:    userID,
+		InvitedBy: userID,
+		Role:      "owner",
+		Status:    &status,
+	}
+	if err := dao.DB.Create(userTenant).Error; err != nil {
+		return err
+	}
+	common.Info(fmt.Sprintf("Added tenant for email: %s, A default tenant has been set; changing the default models after login is strongly recommended.", email))
+	return nil
+}

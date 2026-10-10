@@ -19,7 +19,6 @@ package admin
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -247,48 +246,7 @@ func (s *Service) CreateUser(ctx context.Context, username, password, role strin
 	}
 
 	// 2. Create tenant (tenant_id = user_id)
-	// tenant name = nickname + "'s Kingdom" (same as Python)
-	tenantName := user.Nickname + "'s Kingdom"
-
-	// Get default model IDs from config
-	cfg := server.GetConfig()
-	chatModel := ""
-	embeddingModel := ""
-	asrModel := ""
-	vlmModel := ""
-	rerankModel := ""
-	var ttsModel *string = nil
-	var ocrModel *string = nil
-	parserIDs := "naive:General,qa:Q&A,manual:Manual,table:Table,paper:Paper,book:Book,laws:Laws,presentation:Presentation,picture:Picture,one:One,audio:Audio,email:Email"
-
-	if cfg != nil {
-		chatModel = cfg.GetDefaultChatModel().Name
-		embeddingModel = cfg.GetDefaultEmbeddingModel().Name
-		asrModel = cfg.GetDefaultASRModel().Name
-		vlmModel = cfg.GetDefaultVisionModel().Name
-		rerankModel = cfg.GetDefaultRerankModel().Name
-		ttsModelStr := cfg.GetDefaultTTSModel().Name
-		ttsModel = &ttsModelStr
-		ocrModelStr := cfg.GetDefaultOCRModel().Name
-		ocrModel = &ocrModelStr
-	}
-
-	tenantStatus := "1"
-	tenant := &entity.Tenant{
-		ID:        userID,
-		Name:      &tenantName,
-		LLMID:     chatModel,
-		EmbdID:    embeddingModel,
-		ASRID:     asrModel,
-		Img2TxtID: vlmModel,
-		RerankID:  rerankModel,
-		TTSID:     ttsModel,
-		OCRID:     ocrModel,
-		ParserIDs: parserIDs,
-		Credit:    512,
-		Status:    &tenantStatus,
-	}
-	if err = tx.Create(tenant).Error; err != nil {
+	if err = tx.Create(newOwnerTenant(userID, user.Nickname)).Error; err != nil {
 		rollbackTx()
 		return nil, fmt.Errorf("failed to create tenant: %w", err)
 	}
@@ -1294,14 +1252,10 @@ func (s *Service) ListEnvironments() ([]map[string]interface{}, error) {
 		"value": docEngine,
 	})
 
-	// DEFAULT_SUPERUSER_EMAIL
-	defaultSuperuserEmail := globalConfig.GetEnvDefaultSuperUserEmail()
-	if defaultSuperuserEmail == "" {
-		defaultSuperuserEmail = "admin@ragflow.io"
-	}
+	// DEFAULT_SUPERUSER_EMAIL; the bootstrap passwords are never listed.
 	result = append(result, map[string]interface{}{
 		"env":   "DEFAULT_SUPERUSER_EMAIL",
-		"value": defaultSuperuserEmail,
+		"value": envOrDefault(common.EnvDefaultSuperuserEmail, defaultSuperuserEmail),
 	})
 
 	// DB_TYPE
@@ -1470,114 +1424,47 @@ func (s *Service) HandleHeartbeat(message *common.BaseMessage) (common.ErrorCode
 	return UpdateServer(message.ServerName, status)
 }
 
-// InitDefaultAdmin initialize default admin user
-// This matches Python's init_default_admin behavior
-func (s *Service) InitDefaultAdmin() error {
-	// Default superuser settings (matching Python's DEFAULT_SUPERUSER_* defaults)
-	defaultNickname := "admin"
-	defaultEmail := "admin@ragflow.io"
-	defaultPassword := "admin"
-
-	// Query superusers
-	var users []*entity.User
-	err := dao.DB.Where("is_superuser = ? AND status = ?", true, "1").Find(&users).Error
-	if err != nil {
-		return fmt.Errorf("failed to query superusers: %w", err)
-	}
-
-	if len(users) == 0 {
-		userID := utility.GenerateToken()
-		accessToken := utility.GenerateToken()
-		status := "1"
-		loginChannel := "password"
-		isSuperuser := true
-
-		// Python: password = encode_to_base64(password) = base64.b64encode(password)
-		// Then: generate_password_hash(base64_password) creates werkzeug hash
-		password := base64.StdEncoding.EncodeToString([]byte(defaultPassword))
-		hashedPassword, err := common.GenerateWerkzeugPasswordHash(password)
-		if err != nil {
-			return fmt.Errorf("failed to hash password: %w", err)
-		}
-
-		user := &entity.User{
-			ID:              userID,
-			Email:           defaultEmail,
-			Nickname:        defaultNickname,
-			Password:        &hashedPassword,
-			AccessToken:     &accessToken,
-			Status:          &status,
-			IsActive:        "1",
-			IsAuthenticated: "1",
-			IsAnonymous:     "0",
-			LoginChannel:    &loginChannel,
-			IsSuperuser:     &isSuperuser,
-		}
-
-		if err = dao.DB.Create(user).Error; err != nil {
-			return fmt.Errorf("can't init admin: %w", err)
-		}
-
-		if err = s.addTenantForAdmin(userID, defaultNickname); err != nil {
-			return fmt.Errorf("failed to add tenant for admin: %w", err)
-		}
-
-		common.Info("Init default super user successfully")
-		return nil
-	}
-
-	for _, user := range users {
-		if user.IsActive != "1" {
-			return fmt.Errorf("no active admin. Please update 'is_active' in db manually")
-		}
-	}
-
-	for _, user := range users {
-		if user.Email == defaultEmail {
-			// Check if tenant exists
-			var count int64
-			dao.DB.Model(&entity.UserTenant{}).Where("user_id = ? AND status = ?", user.ID, "1").Count(&count)
-			if count == 0 {
-				nickname := defaultNickname
-				if user.Nickname != "" {
-					nickname = user.Nickname
-				}
-				if err = s.addTenantForAdmin(user.ID, nickname); err != nil {
-					return err
-				}
-			}
-			break
-		}
-	}
-
-	common.Info("Init default super user successfully")
-	return nil
-}
-
-// addTenantForAdmin add tenant for admin user
-func (s *Service) addTenantForAdmin(userID, nickname string) error {
-	status := "1"
-	role := "owner"
+// newOwnerTenant builds a user's own tenant with the configured default models.
+func newOwnerTenant(userID, nickname string) *entity.Tenant {
 	tenantName := nickname + "'s Kingdom"
 
-	tenant := &entity.Tenant{
-		ID:   userID,
-		Name: &tenantName,
+	cfg := server.GetConfig()
+	chatModel := ""
+	embeddingModel := ""
+	asrModel := ""
+	vlmModel := ""
+	rerankModel := ""
+	var ttsModel *string
+	var ocrModel *string
+	parserIDs := "naive:General,qa:Q&A,manual:Manual,table:Table,paper:Paper,book:Book,laws:Laws,presentation:Presentation,picture:Picture,one:One,audio:Audio,email:Email"
+
+	if cfg != nil {
+		chatModel = cfg.GetDefaultChatModel().Name
+		embeddingModel = cfg.GetDefaultEmbeddingModel().Name
+		asrModel = cfg.GetDefaultASRModel().Name
+		vlmModel = cfg.GetDefaultVisionModel().Name
+		rerankModel = cfg.GetDefaultRerankModel().Name
+		ttsModelStr := cfg.GetDefaultTTSModel().Name
+		ttsModel = &ttsModelStr
+		ocrModelStr := cfg.GetDefaultOCRModel().Name
+		ocrModel = &ocrModelStr
 	}
 
-	if err := dao.DB.Create(tenant).Error; err != nil {
-		return err
+	tenantStatus := "1"
+	return &entity.Tenant{
+		ID:        userID,
+		Name:      &tenantName,
+		LLMID:     chatModel,
+		EmbdID:    embeddingModel,
+		ASRID:     asrModel,
+		Img2TxtID: vlmModel,
+		RerankID:  rerankModel,
+		TTSID:     ttsModel,
+		OCRID:     ocrModel,
+		ParserIDs: parserIDs,
+		Credit:    512,
+		Status:    &tenantStatus,
 	}
-
-	userTenant := &entity.UserTenant{
-		TenantID:  userID,
-		UserID:    userID,
-		InvitedBy: userID,
-		Role:      role,
-		Status:    &status,
-	}
-
-	return dao.DB.Create(userTenant).Error
 }
 
 // ListAllModels list all models

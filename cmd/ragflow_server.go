@@ -668,13 +668,6 @@ func runAdmin(ctx context.Context, serverName string, args *serverArgs) error {
 		common.Warn("Failed to initialize license", zap.Error(err))
 	}
 
-	if args.initSuperUser {
-		// Initialize default admin user
-		if err := adminService.InitDefaultAdmin(); err != nil {
-			common.Error("Failed to initialize default admin user", err)
-		}
-	}
-
 	// Initialize router
 	r := admin.NewRouter(adminHandler)
 
@@ -714,6 +707,11 @@ func runAdmin(ctx context.Context, serverName string, args *serverArgs) error {
 
 	// Set log level
 	setLogger(serverName, args)
+
+	// After setLogger, so the bootstrap's messages reach the admin log file.
+	if err := adminService.Bootstrap(args.initSuperUser); err != nil {
+		return fmt.Errorf("bootstrap the default superuser: %w", err)
+	}
 
 	// Start HTTP server in a goroutine
 	go func() {

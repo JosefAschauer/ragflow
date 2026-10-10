@@ -1400,3 +1400,45 @@ L31 is reserved for Gate F. Plans `audits/go_query_seam_20261008/plan_before_pur
   `startForkAdmission` and the stop's restore of the default hook; retirement's `published` guard is redundant with
   the reference check (its mutation survives as equivalent); `GuardDocumentsByID`'s `ORDER BY` (SQLite already
   returns the rows in id order, so its mutation survives there).
+
+## L33 — The default superuser follows the fork's admin bootstrap (lab fix of upstream Go, 2026-10-10)
+
+Upstream Go's `InitDefaultAdmin` created `admin` / `admin@ragflow.io` with the password `admin`. The fork's admin
+server (`admin/server/auth.py:41-111,163-281`) never falls back to a literal password, because the admin panel
+manages sandbox providers, host-level execution included. The lab runs the fork's rule in
+`internal/admin/bootstrap.go`, the one implementation (`Service.Bootstrap`, called by `runAdmin` after `setLogger`):
+
+- Nickname and email: `DEFAULT_SUPERUSER_NICKNAME` / `DEFAULT_SUPERUSER_EMAIL`, defaults `admin` /
+  `admin@ragflow.io`, stripped with Python's `str.strip()` (`pyvalue.Strip`). A set but empty or whitespace-only
+  value refuses the start with the fork's message. Checked on every admin start, as the fork does at import; the
+  account itself is created or checked only with `--init-superuser` (upstream's flag; the fork's admin server
+  always runs it).
+- Password: `ADMIN_DEFAULT_PASSWORD`, then `DEFAULT_SUPERUSER_PASSWORD`, raw (an empty value counts as unset,
+  whitespace is kept), else `secrets.token_urlsafe(18)` (`crypto/rand`, 18 bytes, unpadded URL-safe base64) written
+  once as `<password>\n` with mode 0600 to `<base>/logs/admin_bootstrap_password.txt`, `<base>` being
+  `RAG_PROJECT_BASE`, then `RAG_DEPLOY_BASE`, then the working directory (where the Go logger writes `./logs`; the
+  fork's source root, `/ragflow` in the image either way). A failed write logs that the password is not
+  recoverable and the start continues, as in the fork. The password never reaches a log; the stored value is the
+  werkzeug hash of base64(password).
+- Existing superusers: every `is_superuser` row counts, whatever its `status`; none active refuses the start; the
+  first row whose email equals the configured one exactly (active or not) is the default admin and gets its tenant
+  only when no `tenant` row has its id (any status); no such row refuses the start, naming the existing emails.
+  Upstream filtered `status = 1`, refused when any superuser was inactive, checked `user_tenant` instead of
+  `tenant`, and passed silently on a mismatch. The refusal text drops the fork's Python migration command. A
+  database error on the tenant lookup refuses the start (the fork's `get_by_id` swallows it and inserts).
+- Every bootstrap error stops the admin server (upstream logged and served on).
+- The bootstrap tenant uses `newOwnerTenant`, shared with `CreateUser` (Go's configured default models and parser
+  list, ASCII `'s Kingdom`), and its owner membership gets an id (upstream inserted an empty primary key).
+- `internal/server/config` no longer reads `DEFAULT_SUPERUSER_*` (it held the password in the config of every mode,
+  rejected emails `net/mail` refused, and `GetEnvDefaultSuperUserNick` returned the email). Both env listings show
+  only `DEFAULT_SUPERUSER_EMAIL`, never a password; the admin listing shows it raw with the default, as the fork's
+  `EnvironmentsMgr.get_all` does.
+- On a rebase: keep this file's rule and the error return in `runAdmin`; an upstream change to `InitDefaultAdmin`
+  or to `DefaultSuperUser` in `environments.go` must not bring back a literal password or a second resolution path.
+- Pins (`internal/admin/bootstrap_test.go`, each mutation-checked): `TestBootstrapIdentityFromEnv`,
+  `TestBootstrapRefusesBlankIdentity`, `TestBootstrapPasswordPrecedence`, `TestBootstrapGeneratesARandomPasswordFile`,
+  `TestBootstrapRandomPasswordIsTokenURLSafe18`, `TestBootstrapPasswordFileLocation`,
+  `TestBootstrapPasswordFileWriteFailureStillCreatesTheAdmin`, `TestBootstrapNeedsInitSuperuserToCreate`,
+  `TestBootstrapRefusesWhenNoSuperuserIsActive`, `TestBootstrapBackfillsTheConfiguredAdminsTenant`,
+  `TestBootstrapKeepsAnExistingTenant`, `TestBootstrapRefusesAConfiguredEmailNoSuperuserHas`,
+  `TestBootstrapCreatedMembershipHasAnID`. Not pinned: `runAdmin` returning the bootstrap error.

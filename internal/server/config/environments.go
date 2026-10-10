@@ -18,7 +18,6 @@ package config
 
 import (
 	"fmt"
-	"net/mail"
 	"ragflow/internal/common"
 	"strconv"
 	"strings"
@@ -39,8 +38,6 @@ type Environments struct {
 	StorageType string `mapstructure:"storage_type"`
 	MinioHost   string `mapstructure:"minio_host"`
 	MinioRegion string `mapstructure:"minio_region"`
-
-	DefaultSuperUser DefaultSuperUser `mapstructure:"default_super_user"`
 
 	DeviceType string `mapstructure:"device_type"`
 
@@ -106,12 +103,6 @@ type Environments struct {
 	TavilyAPIKey                      string `mapstructure:"tavily_api_key"`
 	QueritAPIKey                      string `mapstructure:"querit_api_key"`
 	KeenableAPIURL                    string `mapstructure:"keenable_api_url"` // KEENABLE_API_URL
-}
-
-type DefaultSuperUser struct {
-	Email    string `mapstructure:"email"`
-	Password string `mapstructure:"password"`
-	Nickname string `mapstructure:"nickname"`
 }
 
 func (c *Config) GetEnvironments() error {
@@ -192,26 +183,6 @@ func (c *Config) GetEnvironments() error {
 	minioRegion := common.GetEnv(common.EnvMinioRegion)
 	if minioRegion != "" {
 		c.environments.MinioRegion = minioRegion
-	}
-
-	// Default super user email
-	superUserEmail := common.GetEnv(common.EnvDefaultSuperuserEmail)
-	if superUserEmail != "" {
-		_, err := mail.ParseAddress(superUserEmail)
-		if err != nil {
-			return fmt.Errorf("invalid super user email: %s", superUserEmail)
-		}
-		c.environments.DefaultSuperUser.Email = superUserEmail
-	}
-
-	superUserPassword := common.GetEnv(common.EnvDefaultSuperuserPassword)
-	if superUserPassword != "" {
-		c.environments.DefaultSuperUser.Password = superUserPassword
-	}
-
-	superUserNickname := common.GetEnv(common.EnvDefaultSuperuserNickname)
-	if superUserNickname != "" {
-		c.environments.DefaultSuperUser.Nickname = superUserNickname
 	}
 
 	deviceType := common.GetEnv(common.EnvDevice)
@@ -588,14 +559,6 @@ func (c *Config) GetEnvMinioHost() string {
 
 func (c *Config) GetEnvMinioRegion() string {
 	return c.environments.MinioRegion
-}
-
-func (c *Config) GetEnvDefaultSuperUserEmail() string {
-	return c.environments.DefaultSuperUser.Email
-}
-
-func (c *Config) GetEnvDefaultSuperUserNick() string {
-	return c.environments.DefaultSuperUser.Email
 }
 
 func (c *Config) GetEnvDictionaryPath() string {
