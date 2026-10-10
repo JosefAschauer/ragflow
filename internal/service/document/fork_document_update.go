@@ -155,6 +155,13 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 		return nil, &validate.RouteError{Status: http.StatusOK, Code: refusal.Code, Message: refusal.Message}
 	}
 
+	// The rename's refusal (indexed chunks the lab cannot rename, a failed
+	// probe) comes before meta_fields, the name and the config (F-SET-10).
+	if name, ok := reqBody["name"].(string); ok && name != ptrString(doc.Name) {
+		if _, err := s.checkRename(ctx, doc, kb.TenantID); err != nil {
+			return nil, forkDocumentRefusal(err.Error())
+		}
+	}
 	if _, ok := reqBody["meta_fields"]; ok {
 		var meta map[string]any
 		if len(answer.Model.MetaFields) > 0 {
@@ -271,7 +278,7 @@ func (e *forkPatchEffects) CheckReset(r forksettings.Reset) (*forksettings.Refus
 	if e.guard.Holds(e.doc.ID) {
 		wouldBe := *e.doc
 		if r.ParserID != nil {
-			wouldBe.ParserID = forkStoredParserID(*r.ParserID)
+			wouldBe.ParserID = entity.GoParserID(*r.ParserID)
 		}
 		if r.PipelineID != nil {
 			pipelineID := *r.PipelineID
@@ -307,7 +314,7 @@ func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, e
 	}
 	var parserID *string
 	if r.ParserID != nil {
-		id := forkStoredParserID(*r.ParserID)
+		id := entity.GoParserID(*r.ParserID)
 		parserID = &id
 	}
 	return nil, e.s.resetDocumentForReparse(e.ctx, current, e.kb.TenantID, parserID, r.PipelineID)
@@ -349,15 +356,6 @@ func (e *forkPatchEffects) TriggerEnrichmentBackfill(old, next map[string]any) {
 	}
 }
 
-// forkStoredParserID is the id Go stores for a fork parser id (plan v2.1
-// G-N2: BuiltinParserAliases into storage).
-func forkStoredParserID(forkID string) string {
-	if canonical, ok := entity.BuiltinParserAliases()[forkID]; ok {
-		return canonical
-	}
-	return forkID
-}
-
 // applyForkKB is the ingest request's apply_kb for a fork-profile document
 // (Gate F F18; _run_sync, document_api.py:1639-1646): the dataset config's
 // llm_id, enable_metadata and metadata are copied into the document's fork
@@ -396,6 +394,29 @@ func applyForkKB(ctx context.Context, doc *entity.Document) error {
 		}
 		return nil
 	})
+}
+
+// checkForkKB answers applyForkKB's refusal before any write: a document of
+// a fork-profile dataset without its fork_document_config row. The parse
+// start runs it before the clear; applyForkKB still refuses a row that went
+// missing in between.
+func checkForkKB(ctx context.Context, doc *entity.Document) error {
+	profiles := dao.NewForkProfileDAO()
+	_, _, fork, err := profiles.ProfileConfig(ctx, dao.DB, doc.KbID)
+	if err != nil {
+		return fmt.Errorf("apply_kb: read the fork config of dataset %s: %w", doc.KbID, err)
+	}
+	if !fork {
+		return nil
+	}
+	configs, err := profiles.DocumentConfigs(ctx, dao.DB, doc.KbID, []string{doc.ID})
+	if err != nil {
+		return fmt.Errorf("apply_kb: %w", err)
+	}
+	if _, ok := configs[doc.ID]; !ok {
+		return fmt.Errorf("apply_kb: %w: %s", dao.ErrNoDocumentConfig, doc.ID)
+	}
+	return nil
 }
 
 // copyConfig is a deep copy of a decoded config (number tokens kept).

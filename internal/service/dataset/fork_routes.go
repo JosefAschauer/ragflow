@@ -103,15 +103,6 @@ func forkString(v any) string {
 	return s
 }
 
-// goParserID is the id Go stores for a fork parser id (plan v2.1 G-N2:
-// BuiltinParserAliases on the way into storage).
-func goParserID(forkID string) string {
-	if canonical, ok := entity.BuiltinParserAliases()[forkID]; ok {
-		return canonical
-	}
-	return forkID
-}
-
 // verifyForkVisionSelection ports _verify_vision_retrieval_selection
 // (dataset_api_service.py:237-283) on a dataset config, in place, with the
 // lab's rule for references it cannot run (Gate F F13, recorded deviation):
@@ -226,7 +217,7 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 		return nil, forkRefusal(common.CodeDataError, message)
 	}
 
-	parserID := goParserID(forkParserID)
+	parserID := entity.GoParserID(forkParserID)
 	name = d.dedupeDatasetName(ctx, name, tenantID)
 	status := string(entity.StatusValid)
 	kb := &entity.Knowledgebase{
@@ -402,9 +393,21 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 			}
 			updates["name"] = name
 		}
+		// UpdateDatasetReq declares these `str | None` and dumps with
+		// exclude_unset, so an explicit null reaches update_by_id and clears
+		// the column (key presence decides, as in the fork).
 		for _, column := range []string{"avatar", "description", "language"} {
-			if s, ok := work[column].(string); ok {
-				updates[column] = s
+			value, present := work[column]
+			if !present {
+				continue
+			}
+			switch v := value.(type) {
+			case nil:
+				updates[column] = nil
+			case string:
+				updates[column] = v
+			default:
+				return refuse(validate.Failure(fmt.Errorf("%s: unexpected %T from the validator", column, value)))
 			}
 		}
 		if permission, ok := work["permission"].(string); ok {
@@ -421,7 +424,7 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 			updates["pipeline_id"] = nil
 		}
 		if forkParserID := forkString(work["parser_id"]); forkParserID != "" {
-			updates["parser_id"] = goParserID(forkParserID)
+			updates["parser_id"] = entity.GoParserID(forkParserID)
 			if kb.PipelineID != nil && *kb.PipelineID != "" {
 				updates["pipeline_id"] = nil
 			}

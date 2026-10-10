@@ -121,6 +121,31 @@ func (e *DocEngine) ChunkStoreExists(ctx context.Context, baseName, _ string) (b
 	return e.client.CollectionExists(ctx, baseName)
 }
 
+// DocumentChunksIndexed reports whether the tenant text collection holds a
+// point of the document. The fork's rename (update_document_name_only,
+// document_api_service.py:54-70) updates the points only when the collection
+// exists (index_exist) and the {doc_id, kb_id} scroll matches; a rename
+// that matches nothing is SQL only. The probe reads one point; a missing
+// collection is false, transport errors are returned (index_exist answers
+// false on them).
+func (e *DocEngine) DocumentChunksIndexed(ctx context.Context, baseName, datasetID, docID string) (bool, error) {
+	if err := chunkCollection(baseName); err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(datasetID) == "" || strings.TrimSpace(docID) == "" {
+		return false, ErrScope
+	}
+	exists, err := e.client.CollectionExists(ctx, baseName)
+	if err != nil || !exists {
+		return false, err
+	}
+	page, err := e.client.ScrollPoints(ctx, baseName, Scope{DatasetID: datasetID, DocID: docID}, ScrollOptions{Limit: 1, PayloadFields: []string{"id"}})
+	if err != nil {
+		return false, err
+	}
+	return len(page.Points) > 0, nil
+}
+
 // chunkSelection is a supported chunk condition split into the mandatory
 // dataset (and optional document) scope and the remaining payload filter.
 type chunkSelection struct {

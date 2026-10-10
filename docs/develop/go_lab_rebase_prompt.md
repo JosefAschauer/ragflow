@@ -1421,15 +1421,30 @@ Storage and lock order are L18's.
   does); component-scoped `parser_config` keys on `PUT` (interim settings page, F15); the dataset and document
   `metadata/config` PUTs (V22-2); any `VISION_PARSER_CONFIG_KEYS` change on update until Gate F-f serves the vision
   write-time rules (diff taken on the request, before the F13 rewrite). The permission change stays owner-only
-  (upstream Go). The fork's enrichment backfill trigger is decided and logged by name (no lab queue).
+  (upstream Go). The fork's enrichment backfill trigger is decided and logged by name (no lab queue). A rename of a
+  document with points in the tenant text collection is refused before any write (`fork_rename_indexed`; probe
+  `qdrant.DocEngine.DocumentChunksIndexed`, a failed probe refuses): the fork rewrites the points' title tokens and
+  rebuilds their `text_lexical` vectors, which Go cannot compute (L4, L17). Without points (or without the collection)
+  the rename is the fork's SQL-only rename. The probe sits in `updateDocumentNameOnly`, so every rename caller on qdrant
+  refuses before its SQL write; the fork PATCH also runs it before `meta_fields`. The rename touches no vision or
+  legacy tenant-wide vision collection (the fork's does not either).
+- Fix round (review_f_e): dataset update columns `avatar`, `description`, `language` are written by key presence, an
+  explicit null writes NULL (body and ext); the fork PATCH takes the raw path ids (before Go's trimming); the PATCH's
+  config write re-derives the fork's merge from the row `UpdateDocumentConfig` locks (`ConfigWrite` carries the
+  submitted delta), so concurrent PATCHes on one document no longer restore each other's old values; `apply_kb`'s
+  missing-row refusal runs before the RerunWithDelete clear; `entity.GoParserID` is the one fork-to-storage parser id
+  mapping.
 - Not served by F-e: the vision store steps, settings fence and propagation (F-f); the reset internals (F-g; the PATCH
   resets through the existing plan-before-purge path); `ensure_tenant_model_id_for_params`; GET's
   `graphrag_effective_limits`.
 - Pins: `internal/service/dataset` (`TestCreateForkDataset*`, `TestUpdateForkDataset*`,
   `TestForkMetadataConfigRoutesAreRefused`, `TestCreateDataset_QdrantEngineWritesForkProfile`,
   `TestGetDatasetAddsTheForkConfig`), `internal/service/document` (`TestForkPatch*`, `TestApplyKBCopiesTheDatasetKeys`,
-  `TestIngestWithApplyKBWritesTheForkRow`), `internal/dao` (`TestUpdateDocumentConfigMergesIntoTheExistingRow`),
-  `internal/forksettings` (`TestCreateDatasetBlockOrder`, `TestVisionKeysChanged`, the golden),
+  `TestIngestWithApplyKBWritesTheForkRow`, `TestIngestWithApplyKBRefusesBeforeTheClear`), `internal/engine/qdrant`
+  (`TestDocumentChunksIndexedFollowsTheForksRenameScope`), `internal/entity` (`TestGoParserIDStoresTheAlias`),
+  `internal/dao` (`TestUpdateDocumentConfigMergesIntoTheExistingRow`),
+  `internal/forksettings` (`TestCreateDatasetBlockOrder`, `TestVisionKeysChanged`,
+  `TestConfigWriteReplansFromTheLockedRow`, the golden),
   `internal/forksettings/validate` (`TestServerErrorResponse`, `TestRouteErrors`), `internal/handler`
   (`TestForkDatasetRoutesTakeTheRawRequest`, `TestForkSettingsBodyBound`, `TestForkDocumentPatchTakesTheRawRequest`),
   `internal/server/config` (`TestParseForkValidateConfig`), `cmd` (`TestForkValidateWiring`),

@@ -88,6 +88,13 @@ func (s *DocumentService) StartParseDocuments(ctx context.Context, doc *entity.D
 	unlock := lockDocumentParse(doc.ID)
 	defer unlock()
 
+	// apply_kb's lab refusal (a fork document without its fork row) comes
+	// before the clear, so a refused request leaves the prior output.
+	if opts.ApplyKB {
+		if err := checkForkKB(ctx, doc); err != nil {
+			return err
+		}
+	}
 	if opts.RerunWithDelete {
 		if err := s.clearParseResults(ctx, doc, kb.TenantID, &reparseClear{admission: opts.Admission, beforePurge: opts.BeforePurge}); err != nil {
 			return err

@@ -167,4 +167,22 @@ func TestForkDocumentPatchTakesTheRawRequest(t *testing.T) {
 	if e := decodeEnvelope(t, w); e.Code != common.CodeDataError || e.Message != "the dataset doesn't own the document" {
 		t.Fatalf("refusal answer %+v", e)
 	}
+
+	// The fork's ownership queries judge the path ids as sent: padded and
+	// whitespace-only ids reach the fork route untrimmed (no Go 101 answer
+	// before the fork's null-name refusal).
+	fake.forkPatchErr = nil
+	for _, ids := range [][2]string{{" kb-1 ", "doc-1\t"}, {" ", " "}} {
+		before := len(fake.forkPatchCalls)
+		c, w = forkContext(http.MethodPatch, "/api/v1/datasets/x/documents/y", []byte(`{"name":null}`), nil)
+		c.Params = gin.Params{{Key: "dataset_id", Value: ids[0]}, {Key: "document_id", Value: ids[1]}}
+		h.UpdateDatasetDocument(c)
+		if len(fake.forkPatchCalls) != before+1 {
+			t.Fatalf("ids %q: fork route not called; answer %s", ids, w.Body.String())
+		}
+		got := fake.forkPatchCalls[before]
+		if got.datasetID != ids[0] || got.documentID != ids[1] {
+			t.Fatalf("ids %q reached the fork route as %q/%q", ids, got.datasetID, got.documentID)
+		}
+	}
 }

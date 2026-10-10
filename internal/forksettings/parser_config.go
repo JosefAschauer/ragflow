@@ -312,6 +312,28 @@ type ConfigWrite struct {
 	// switch without parser_config (update_chunk_method). Lab F-SET-1: the
 	// stored keys win; only default keys the stored config lacks are added.
 	DefaultsFor string
+	// replan is the PATCH's submitted delta. When set, ApplyConfigWrite
+	// re-derives Config and ResetKeys from the stored config it is given
+	// (the row locked by the writer), so a write planned from an earlier
+	// read cannot restore that read's values over a concurrent write.
+	replan *configDelta
+}
+
+// configDelta is the document PATCH's parser_config input:
+// merge_document_parser_config's submitted config and validated ext, and
+// the enrichment-override reset keys as the body sent them.
+type configDelta struct {
+	submitted, ext map[string]any
+	resetKeys      any
+}
+
+// merge is the PATCH's parser_config block on stored: the fork's merge, the
+// enrichment-override reset and the template-group normalisation.
+func (d *configDelta) merge(stored map[string]any) (merged map[string]any, removed []string) {
+	merged = mergeDocumentParserConfig(stored, d.submitted, d.ext)
+	removed = applyEnrichmentOverrideReset(merged, d.resetKeys)
+	normalizeTemplateGroupIDs(merged)
+	return merged, removed
 }
 
 // ApplyConfigWrite ports DocumentService.update_parser_config's merge on a
@@ -336,6 +358,9 @@ func ApplyConfigWrite(stored any, w ConfigWrite) (map[string]any, bool, error) {
 			after[k] = deepCopy(v)
 		}
 		return after, true, nil
+	}
+	if w.replan != nil && isObj {
+		w.Config, w.ResetKeys = w.replan.merge(storedObj)
 	}
 	if !truthy(w.Config) && (len(w.ResetKeys) == 0 || !isObj) {
 		return nil, false, nil

@@ -15,6 +15,22 @@ func TestLegacyParserIDInvertsTheAliasTable(t *testing.T) {
 	}
 }
 
+// TestGoParserIDStoresTheAlias pins the one fork-to-storage mapping both fork
+// settings routes use (G-N2): naive is stored as general, other ids as given,
+// and LegacyParserID inverts it.
+func TestGoParserIDStoresTheAlias(t *testing.T) {
+	for id, want := range map[string]string{"naive": "general", "general": "general", "paper": "paper", "": ""} {
+		if got := GoParserID(id); got != want {
+			t.Errorf("GoParserID(%q) = %q, want %q", id, got, want)
+		}
+	}
+	for legacy := range BuiltinParserAliases() {
+		if LegacyParserID(GoParserID(legacy)) != legacy {
+			t.Errorf("GoParserID(%q) is not inverted by LegacyParserID", legacy)
+		}
+	}
+}
+
 func TestBuiltinParserAliasesAreOneToOne(t *testing.T) {
 	aliases := BuiltinParserAliases()
 	canonicals := map[string]string{}

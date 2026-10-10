@@ -70,6 +70,16 @@ func BuiltinParserAliases() map[string]string {
 	}
 }
 
+// GoParserID is the parser_id Go stores for a fork (legacy) parser id
+// ("naive" -> "general"; plan v2.1 G-N2). Ids without an alias are returned
+// unchanged. LegacyParserID is its inverse.
+func GoParserID(forkID string) string {
+	if canonical, ok := BuiltinParserAliases()[forkID]; ok {
+		return canonical
+	}
+	return forkID
+}
+
 // legacyByCanonical is the inverse of BuiltinParserAliases, built once.
 // TestBuiltinParserAliasesAreOneToOne rejects a table that has no unique inverse.
 var legacyByCanonical = func() map[string]string {

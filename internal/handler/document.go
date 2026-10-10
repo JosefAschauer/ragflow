@@ -1829,6 +1829,26 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 		return
 	}
 
+	// On the fork-profile engine the fork's route updates the document:
+	// UpdateDocumentReq on the raw body and the raw path ids (the fork's
+	// ownership queries judge them as sent), then the fork's config path
+	// (Gate F, rebase invariant L31). Its answer is projected like this
+	// route's.
+	if h.documentService.ForkSettingsMode() {
+		contentType, body, ok := readForkSettingsBody(c)
+		if !ok {
+			return
+		}
+		data, err := h.documentService.UpdateForkDocument(c.Request.Context(), user.ID, c.Param("dataset_id"), c.Param("document_id"), contentType, body)
+		if err != nil {
+			writeForkRouteError(c, err)
+			return
+		}
+		h.projectForkPatchResponse(c, data)
+		common.SuccessNoMessage(c, data)
+		return
+	}
+
 	datasetID := strings.TrimSpace(c.Param("dataset_id"))
 	if datasetID == "" {
 		common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "dataset_id is required")
@@ -1837,24 +1857,6 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 	documentID := strings.TrimSpace(c.Param("document_id"))
 	if documentID == "" {
 		common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "document_id is required")
-		return
-	}
-
-	// On the fork-profile engine the fork's route updates the document:
-	// UpdateDocumentReq on the raw body, then the fork's config path (Gate F,
-	// rebase invariant L31). Its answer is projected like this route's.
-	if h.documentService.ForkSettingsMode() {
-		contentType, body, ok := readForkSettingsBody(c)
-		if !ok {
-			return
-		}
-		data, err := h.documentService.UpdateForkDocument(c.Request.Context(), user.ID, datasetID, documentID, contentType, body)
-		if err != nil {
-			writeForkRouteError(c, err)
-			return
-		}
-		h.projectForkPatchResponse(c, data)
-		common.SuccessNoMessage(c, data)
 		return
 	}
 

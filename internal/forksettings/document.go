@@ -415,14 +415,18 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 		if err != nil {
 			return nil, fmt.Errorf("%w: parser_config", err)
 		}
+		delta := &configDelta{submitted: copyObject(submitted), ext: copyObject(validatedExt),
+			resetKeys: deepCopy(body["parser_config_reset_keys"])}
 		merged := mergeDocumentParserConfig(old, submitted, validatedExt)
 		removed := applyEnrichmentOverrideReset(merged, body["parser_config_reset_keys"])
 		body["parser_config"] = merged
 		plan.OCROverrideChanged = documentOCROverrideChanged(old, merged)
 		touched := normalizeTemplateGroupIDs(merged)
 		plan.TemplateGroupChanged = touched && templateGroupIDsChanged(old, merged)
+		// The write re-derives the merge from the row it locks (replan); the
+		// reset and enrichment decisions stay on this read, as the fork's.
 		plan.Steps = append(plan.Steps,
-			Step{Kind: StepWriteConfig, Write: ConfigWrite{Config: merged, ResetKeys: removed}},
+			Step{Kind: StepWriteConfig, Write: ConfigWrite{Config: merged, ResetKeys: removed, replan: delta}},
 			Step{Kind: StepEnrichmentTrigger, Old: old, New: merged})
 	}
 	configReset := plan.OCROverrideChanged || plan.TemplateGroupChanged

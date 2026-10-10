@@ -61,7 +61,7 @@ reviewed by gpt-6.1-sol yet. No lab write, restart or deploy.
 |---|---|---|
 | Validator pool in the API | `fork_sidecar.validate` (strict, admit's keys), `startForkValidate` in `cmd/fork_admission.go` (no new cmd file: `build.sh` lists the cmd files), `validate.Validators` hook (default refuses by name; stop restores it), `validate.Bounded` (call timeout) | `internal/server/config/fork_sidecar_config.go`, `cmd/fork_admission.go`, `cmd/ragflow_server.go`, `internal/forksettings/validate/route.go` |
 | Route choice | `ForkSettingsMode` = qdrant engine (every dataset fork-profile, L18): no store read before the fork's validation; the upstream create refuses on that engine | `fork_routes.go`, `fork_document_update.go`, handlers |
-| Raw bytes, path id, body bound | handlers read at most `MaxBody + 1` bytes and the raw `Content-Type`; a larger body is refused by name (`fork_settings_body`); update passes `c.Param("dataset_id")` untrimmed (the model validates it, F8) | `internal/handler/fork_settings.go` |
+| Raw bytes, path id, body bound | handlers read at most `MaxBody + 1` bytes and the raw `Content-Type`; a larger body is refused by name (`fork_settings_body`); update passes `c.Param("dataset_id")` untrimmed (the model validates it, F8); the PATCH takes its branch before Go's id trimming and passes both raw path ids (fix round) | `internal/handler/fork_settings.go` |
 | Per-route codes (F7) | create/update: fork message 101, ext rule 101; PATCH: null-name 102 before the ownership checks, model message 102 after; uncaught exceptions through the port of `server_error_response` (401 by code or repr, the index-not-found and `not_found` texts, else 100 with the repr) | `validate.DatasetRouteError`, `DocumentEarlyError`, `DocumentModelError`, `ServerErrorResponse` |
 | Fork messages | ownership texts as the fork's (`User '…' lacks permission for dataset '…'`, `you don't own the dataset`, `the dataset doesn't own the document`, `no properties were modified`, `Dataset name '…' already exists`, `Vision RAG requires a vision model.`, the vision guard, `The prior parse is still active or being cleaned; stop it and wait before reparsing.`) | services |
 | Create | dump decoded with `json.Number` (F-d deviation 2 closed: a `2.0` stays `2.0`); `forksettings.CreateDatasetBlock` (create's order: language null dropped, `auto_metadata_config` mapping, `parser_config.ext` flattened, then ext); pipeline refusal; `create_with_name` (name length in bytes, tenant, `naive` default, `DatasetParserConfig`, `llm_id`); embedding (Go's resolver); F13; knowledgebase row and profile in one transaction; the knowledgebase's upstream `parser_config` column keeps upstream's default shape (`upstreamParserConfig`, shared with the upstream create) | `CreateForkDataset` |
@@ -81,7 +81,7 @@ reviewed by gpt-6.1-sol yet. No lab write, restart or deploy.
 | F13 | `verifyForkVisionSelection`: `enable_vision_rag` without a model → the fork's message; a tenant model id alone, a UUID or a legacy name → refused by name; a `model@instance@provider` reference → `VisionModelResolver.VisionModelID` (new; the run's resolution) for the owner tenant, stored with its id; a resolver error is named | `fork_routes.go`, `visionmodel.go` |
 | Interim settings page | component-scoped `parser_config` keys on the fork `PUT` refused by name before the worker | `componentScopedSettings` |
 | Metadata config PUTs | dataset and document `metadata/config` refused by name on fork datasets, after the access check, before any write | `metadata.go` |
-| apply_kb (F18) | `applyForkKB` in `StartParseDocuments`, after the clear and before the enqueue: one transaction, profile read, row `FOR UPDATE`, `ApplyKB` on a copy of the row then `ApplyConfigWrite` (a dict `metadata` merges into the row's, as `update_parser_config` does); a missing row refuses; a dataset without a profile is left as upstream Go leaves it | `fork_document_update.go`, `document_parse.go` |
+| apply_kb (F18) | `applyForkKB` in `StartParseDocuments`, after the clear and before the enqueue: one transaction, profile read, row `FOR UPDATE`, `ApplyKB` on a copy of the row then `ApplyConfigWrite` (a dict `metadata` merges into the row's, as `update_parser_config` does); a missing row refuses, checked before the clear (`checkForkKB`, fix round); a dataset without a profile is left as upstream Go leaves it | `fork_document_update.go`, `document_parse.go` |
 | L31 | new section before L32; L32's "reserved" sentence removed | `go_lab_rebase_prompt.md` |
 
 ## Deviations and choices
@@ -135,6 +135,25 @@ reviewed by gpt-6.1-sol yet. No lab write, restart or deploy.
     `handler/document_test.go` (fake), `handler/dataset.go` (interface field), the dataset/document test files
     (fixes), `fork_document_update.go` (copy before `ApplyKB`). One gofmt alignment diff from the builder was applied
     with `patch` (`route_test.go`). gofmt, vet and the tests ran on the result.
+
+14. **Rename of an indexed document is refused (fix round, review_f_e finding 1).** The fork's rename
+    (`update_document_name_only`, `document_api_service.py:54-70`) updates `docnm_kwd`, `title_tks` and `title_sm_tks`
+    of the document's points in `ragflow_<tenant>` when the collection exists; the title fields are text-lexical
+    sources (`text_lexical.py:27-36`), so its `update` (`qdrant_conn.py:1586-1704`) re-upserts each point with a
+    rebuilt `text_lexical` vector. Go has neither the fork's `rag_tokenizer` tokens nor its lexical encoder, and fork
+    rows reach Qdrant only through the index sidecar (L4, L17), so the lab probes the collection
+    (`DocumentChunksIndexed`: existence, then one `{kb_id, doc_id}` point) before any write: points present → named
+    refusal `fork_rename_indexed` (102 on the PATCH); no collection or no point → the fork's SQL-only rename (document
+    and file row). A failed probe refuses (the fork's `index_exist` answers false). The probe runs in
+    `updateDocumentNameOnly` (so the upstream callers `document_crud.go` and the upstream PATCH refuse before their SQL
+    write on qdrant too) and, on the fork PATCH, before `meta_fields`. The fork's rename touches no vision or legacy
+    tenant-wide vision collection, so neither does the lab. Window: points written by a run that finishes between the
+    probe and the SQL rename keep the old name (the run read it at start, as in the fork). Serving the rename needs a
+    sidecar/gateway mutation (later gate).
+15. **The PATCH's config write re-plans under the row lock (fix round, finding 4).** `ConfigWrite` carries the
+    submitted delta; `ApplyConfigWrite`, called by `UpdateDocumentConfig` with the locked row, re-derives the fork's
+    merge (merge, enrichment-override reset, template-group normalisation) from that row. The reset and enrichment
+    decisions stay on the unlocked read, as the fork's.
 
 ## Test results
 

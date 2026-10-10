@@ -209,3 +209,41 @@ func TestGraphragOverflowInTheFallbackIsReturned(t *testing.T) {
 		t.Fatalf("GraphragEffectiveLimits error %v; want ErrOverflow", err)
 	}
 }
+
+// TestConfigWriteReplansFromTheLockedRow pins the PATCH's write against a
+// concurrent one (review_f_e finding 4): two PATCHes planned from one stale
+// read each keep the other's key, because the write re-derives the fork's
+// merge from the row the writer locks (UpdateDocumentConfig) instead of
+// writing the stale read's full snapshot back.
+func TestConfigWriteReplansFromTheLockedRow(t *testing.T) {
+	stale := map[string]any{"chunk_token_num": json.Number("128"), "layout_recognize": "DeepDOC", "keep": map[string]any{"x": json.Number("1")}}
+	doc := DocumentRow{ParserID: "naive", Name: "a.pdf"}
+	write := func(body string) ConfigWrite {
+		t.Helper()
+		req, err := DecodeConfig([]byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &docRecorder{calls: []any{}, row: doc}
+		plan, err := PlanDocumentPatch(req, doc, copyObject(stale), ProductionEnv(), r.docsNamed(nil))
+		if err != nil || plan.Refusal != nil || len(plan.Steps) == 0 || plan.Steps[0].Kind != StepWriteConfig {
+			t.Fatalf("plan %s = %+v, %v", body, plan, err)
+		}
+		return plan.Steps[0].Write
+	}
+	a := write(`{"parser_config":{"chunk_token_num":256,"keep":{"y":2}}}`)
+	b := write(`{"parser_config":{"layout_recognize":"Docling","keep":{"z":3}}}`)
+	rowB, written, err := ApplyConfigWrite(copyObject(stale), b)
+	if err != nil || !written {
+		t.Fatalf("B = %v, %v", written, err)
+	}
+	rowAB, written, err := ApplyConfigWrite(rowB, a)
+	if err != nil || !written {
+		t.Fatalf("A over B = %v, %v", written, err)
+	}
+	want := map[string]any{"chunk_token_num": json.Number("256"), "layout_recognize": "Docling",
+		"keep": map[string]any{"x": json.Number("1"), "y": json.Number("2"), "z": json.Number("3")}}
+	if !pyEqual(rowAB, want) {
+		t.Fatalf("row after B then A (both planned from one read) = %v; want %v", rowAB, want)
+	}
+}

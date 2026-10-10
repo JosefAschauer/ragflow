@@ -949,3 +949,58 @@ func TestDeleteChunksByDocumentCoversTheUnavailableTOCPoint(t *testing.T) {
 	}
 	assertJSON(t, "delete filter", deletes[0].Body["filter"], map[string]any{"must": append(append([]any{}, wantScope...), map[string]any{"has_id": []any{11, 12}})})
 }
+
+// TestDocumentChunksIndexedFollowsTheForksRenameScope pins the rename probe:
+// a missing collection is false after the existence check alone (the fork's
+// index_exist skip); otherwise one point of the {kb_id, doc_id} scroll
+// decides; a bad scope or a non-text collection is refused before HTTP and
+// a transport failure is returned.
+func TestDocumentChunksIndexedFollowsTheForksRenameScope(t *testing.T) {
+	ctx := context.Background()
+	e, f := newWireEngine(t, map[string]func(wireCall) any{"GET /collections/ragflow_t1/exists": exists(false)})
+	if got, err := e.DocumentChunksIndexed(ctx, textCollection, "kb1", "docA"); got || err != nil || len(f.calls) != 1 {
+		t.Fatalf("missing collection = %v, %v, calls %v", got, err, f.routesCalled())
+	}
+	for _, points := range [][]any{nil, {point(11, map[string]any{"id": "c1", "kb_id": "kb1", "doc_id": "docA"})}} {
+		e, f = newWireEngine(t, map[string]func(wireCall) any{
+			"GET /collections/ragflow_t1/exists": exists(true),
+			"POST /collections/ragflow_t1/points/scroll": func(wireCall) any {
+				return map[string]any{"points": points, "next_page_offset": nil}
+			},
+		})
+		got, err := e.DocumentChunksIndexed(ctx, textCollection, "kb1", "docA")
+		if err != nil || got != (len(points) > 0) {
+			t.Fatalf("points %v = %v, %v", points, got, err)
+		}
+		scroll := f.only("POST /collections/ragflow_t1/points/scroll")
+		if len(scroll) != 1 {
+			t.Fatalf("scrolls = %v", f.routesCalled())
+		}
+		assertJSON(t, "probe filter", scroll[0].Body["filter"], map[string]any{"must": []any{kbCond("kb1"),
+			map[string]any{"key": "doc_id", "match": map[string]any{"value": "docA"}}}})
+		if scroll[0].Body["limit"] != float64(1) || scroll[0].Body["with_vector"] != false {
+			t.Fatalf("probe body = %s", scroll[0].Raw)
+		}
+	}
+	e, f = newWireEngine(t, map[string]func(wireCall) any{})
+	for _, c := range []struct{ collection, kb, doc string }{
+		{textCollection, "", "docA"}, {textCollection, "kb1", " "}, {"ragflow_t1_kb1_vision", "kb1", "docA"}, {metaCollection, "kb1", "docA"},
+	} {
+		if got, err := e.DocumentChunksIndexed(ctx, c.collection, c.kb, c.doc); got || err == nil {
+			t.Fatalf("%+v = %v, %v; want a refusal", c, got, err)
+		}
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("refused probes reached HTTP: %v", f.routesCalled())
+	}
+	// A scroll answer outside the scope is an error, not "indexed".
+	e, _ = newWireEngine(t, map[string]func(wireCall) any{
+		"GET /collections/ragflow_t1/exists": exists(true),
+		"POST /collections/ragflow_t1/points/scroll": func(wireCall) any {
+			return map[string]any{"points": []any{point(12, map[string]any{"id": "c2", "kb_id": "kb2", "doc_id": "docA"})}, "next_page_offset": nil}
+		},
+	})
+	if got, err := e.DocumentChunksIndexed(ctx, textCollection, "kb1", "docA"); got || !errors.Is(err, ErrScope) {
+		t.Fatalf("out-of-scope scroll = %v, %v; want ErrScope", got, err)
+	}
+}

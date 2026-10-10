@@ -62,3 +62,43 @@ Codex's verdict was DO NOT SHIP on four findings (rename High, concurrent PATCH 
 Medium). Moved: the concurrent-PATCH lost update is the fork's own race (update_parser_config re-reads and merges the
 full snapshot unlocked), so Low/parity; the path-id normalisation only differs on padded or whitespace-only ids, so
 Low. The rename defect is a fix before serving, not a reason to block the slice.
+
+## Fix round (2026-10-10, not committed)
+
+Each finding was re-verified against the tree and the fork (read-only) before acting.
+
+| # | Outcome | Change | Pin (mutation) |
+|---|---|---|---|
+| 1 | Fixed by a refusal, not by a Go payload update. Verified: the fork's rename (`document_api_service.py:54-70`) calls `update({"doc_id"}, {docnm_kwd, title_tks, title_sm_tks}, index_name(tenant), kb_id)` only when `index_exist`; in `qdrant_conn.py:1586-1704` the title fields are `TEXT_LEXICAL_SOURCE_FIELD_NAMES` (`text_lexical.py:27-36`), so every matched point is re-upserted with a rebuilt `text_lexical` vector (`build_text_lexical_vector`) and the generation marker. Go has no port of that encoder or of `rag_tokenizer`, and L4/L17 keep content writes with the sidecar (L17 already lists rename as refused), so a Go payload update cannot be made safe this round. The lab now probes before any write (`qdrant.DocEngine.DocumentChunksIndexed`: collection existence, then one `{kb_id, doc_id}` point): points → named refusal `fork_rename_indexed`; no collection or no point → the fork's SQL-only rename (document and file rows); probe failure → refusal. The probe runs in `updateDocumentNameOnly` (so `document_crud.go:149` and the upstream PATCH also refuse before SQL on qdrant) and on the fork PATCH before `meta_fields`. Vision and legacy tenant-wide collections: the fork's rename writes neither (only `search.index_name(tenant_id)`), so the lab does not either. | `internal/engine/qdrant/docengine.go`, `document_dataset_update.go`, `fork_document_update.go`, `COVERAGE.md` | `TestDocumentChunksIndexedFollowsTheForksRenameScope` (real adapter, wire fake), `TestForkPatchRenameOnQdrant` (real adapter on an httptest server: no collection, no points, indexed, failing engine; document/file names, config row, meta writes and request list) — X01-X08 killed |
+| 2 | Fixed | `avatar`/`description`/`language` by key presence; `null` writes NULL; another type is a named failure | `TestUpdateForkDatasetNullClearsTheColumn` (body and ext) — X09 killed |
+| 3 | Fixed | fork branch before the trimming, raw `c.Param` ids | `TestForkDocumentPatchTakesTheRawRequest` (padded and whitespace-only ids) — X10 killed |
+| 4 | Fixed | `ConfigWrite` carries the submitted delta (unexported); `ApplyConfigWrite` re-derives the fork's merge (merge, enrichment reset, template-group normalisation) from the locked row inside `UpdateDocumentConfig`'s transaction. Reset/enrichment decisions stay on the unlocked read (the fork's). | `TestConfigWriteReplansFromTheLockedRow` (two PATCHes planned from one stale read, both keys kept) — X11, X12 killed; X13 (re-plan without the reset) killed by the golden |
+| 5 | Fixed | `checkForkKB` before the clear; `applyForkKB` keeps its own refusal for a row lost in between | `TestIngestWithApplyKBRefusesBeforeTheClear` — X14 killed |
+| 6 | Pinned | case `profile change then name taken` | X15 (`UpdateConfig` on `dao.DB`) killed by the profile-unchanged assertion (KB rows equal in the log; not a lock error) |
+| 7 | Fixed | `entity.GoParserID`; `goParserID`, `forkStoredParserID` deleted; `storedParserID` uses it | `TestGoParserIDStoresTheAlias` — X16 killed |
+
+Mutation runner `scratchpad/fefix/fefix_mutate.py` (scratch copies mounted read-only over `/src/<file>`), logs
+`scratchpad/fefix/mut/X*.log`: 17 mutants, 17 killed (X12 first did not compile and was rewritten). X17: the probe
+fails closed (a `qdrant`-typed engine without `DocumentChunksIndexed` refuses before the SQL write;
+`TestRenameFailsClosedWithoutTheProbe`); production's engine is the bare `*qdrant.DocEngine` from `engine.Get()`
+(`internal/engine/global.go`), so this is a guard, not a live path.
+
+Notes: finding 5's check is per document in `StartParseDocuments`; a multi-document ingest still clears and enqueues
+earlier documents before a later one refuses (the whole-batch deviation L32 already records). L17's method list does
+not name `DocumentChunksIndexed`; `COVERAGE.md`, which L17 anchors, does. Edit method (disclosed): besides Edit, the
+two call-site renames used `sed -i`, and Python exact-string replacement (each asserted to match once) was used for
+one `docengine_test.go` case, the rename pin's body and assertions, the three `go_lab_rebase_prompt.md` L31 hunks and
+the `f_e_report.md` hunks.
+
+Verification: builder gofmt/vet on entity, engine/qdrant, forksettings, service/document, service/dataset, handler →
+clean; `builder-test.sh` on dao, forksettings, handler, service, entity, server, cmd, ingestion, forkquery, router,
+syncer, admin, engine → no FAIL (`fefix/final.log`); integration tier against the real validator (f_e_report recipe):
+`TestIntegrationForkPatchWithTheRealValidator`, `TestIntegrationForkDatasetRoutesWithTheRealValidator` PASS.
+
+Commit a693af09e (fix round 12) read: `migrateLockName` is deterministic (SHA-256 of the database name, hex cut to
+48 characters after the 16-character prefix, ≤ 64 characters, the same string for `GET_LOCK` and `RELEASE_LOCK`);
+`isDuplicateColumnErr` matches only `MySQLError` 1060 (GORM's `TranslateError` leaves 1060 untranslated), which
+accepts an existing column whatever its definition, as the `columnExists` pre-check already does. No defect found.
+
+Open: renaming an indexed document needs a sidecar/gateway mutation (later gate); the labdata importer keeps its own
+`canonicalParserID` copy of the alias mapping (`internal/forkquery/labdata/columns.go:196`, not in this slice).

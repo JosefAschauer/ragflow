@@ -478,10 +478,7 @@ func storedParserID(forkGuard *forkrun.Guard, docID, parserID string) string {
 	if !forkGuard.Holds(docID) {
 		return parserID
 	}
-	if canonical, ok := entity.BuiltinParserAliases()[parserID]; ok {
-		return canonical
-	}
-	return parserID
+	return entity.GoParserID(parserID)
 }
 
 func requestField[T any](value *T, present bool) *T {
@@ -825,7 +822,53 @@ func (r *UpdateDatasetDocumentRequest) metaFieldsInput() any {
 	return value
 }
 
+// errRenameIndexed is the lab's refusal of a rename the fork would apply to
+// indexed chunks: its update (qdrant_conn.py:1586-1704) rewrites docnm_kwd,
+// title_tks and title_sm_tks with rag_tokenizer and, because the title
+// fields are text-lexical sources, rebuilds each point's text_lexical
+// vector. Go has neither the fork's tokens nor its lexical encoder, and fork
+// rows reach Qdrant only through the index sidecar (rebase invariants L4,
+// L17), so the rename is refused before any write.
+var errRenameIndexed = errors.New("renaming a document whose chunks are indexed is not served in the lab: the fork rewrites the chunks' title tokens and text-lexical vectors, which only its index path computes (lab deviation fork_rename_indexed)")
+
+// indexedChunkProbe is the qdrant engine's DocumentChunksIndexed.
+type indexedChunkProbe interface {
+	DocumentChunksIndexed(ctx context.Context, baseName, datasetID, docID string) (bool, error)
+}
+
+// checkRename answers a rename's refusal before any write. On an engine
+// that cannot rename indexed chunks (qdrant), a document with points in the
+// tenant text collection is errRenameIndexed; without points the rename is
+// the fork's SQL-only rename and sqlOnly is true. A failed probe is
+// returned (fail closed).
+func (s *DocumentService) checkRename(ctx context.Context, doc *entity.Document, tenantID string) (sqlOnly bool, err error) {
+	if s.docEngine == nil {
+		return false, nil
+	}
+	probe, ok := s.docEngine.(indexedChunkProbe)
+	if !ok {
+		if s.docEngine.GetType() == "qdrant" {
+			// Fail closed: a qdrant engine without the probe would reach
+			// UpdateChunks' refusal only after the SQL rename.
+			return false, fmt.Errorf("rename: the qdrant engine %T cannot report indexed chunks", s.docEngine)
+		}
+		return false, nil
+	}
+	indexed, err := probe.DocumentChunksIndexed(ctx, fmt.Sprintf("ragflow_%s", tenantID), doc.KbID, doc.ID)
+	if err != nil {
+		return false, fmt.Errorf("rename: check the document's indexed chunks: %w", err)
+	}
+	if indexed {
+		return false, errRenameIndexed
+	}
+	return true, nil
+}
+
 func (s *DocumentService) updateDocumentNameOnly(ctx context.Context, doc *entity.Document, tenantID, newName string) error {
+	sqlOnly, err := s.checkRename(ctx, doc, tenantID)
+	if err != nil {
+		return err
+	}
 	if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{"name": newName}); err != nil {
 		return errors.New("database error (Document rename)")
 	}
@@ -838,7 +881,7 @@ func (s *DocumentService) updateDocumentNameOnly(ctx context.Context, doc *entit
 		}
 	}
 
-	if s.docEngine == nil {
+	if s.docEngine == nil || sqlOnly {
 		return nil
 	}
 

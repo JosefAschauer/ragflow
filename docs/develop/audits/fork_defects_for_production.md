@@ -395,6 +395,24 @@ conversation and are not repeated here.
 - **Fix in the fork:** delete `raptor` only when the caller explicitly clears it.
 - **Lab boundary:** fixed in the lab in Gate F (the merge never deletes `raptor` implicitly), recorded deviation.
 
+## F-SET-15 — A dataset created with any `parser_config` gets sparse vision retrieval turned off (2026-10-10)
+
+- **Where:** `api/apps/restful_apis/dataset_api.py:148` dumps the create request with `exclude_unset=False`, so a body
+  with any `parser_config` carries the model's defaults `vision_sparse_mode: "off"` and `vision_sparse_model_id: null`;
+  in `create_with_name` (`knowledgebase_service.py:499`) these win over `get_parser_config`'s environment defaults
+  (`VISION_SPARSE_MODE=sentence_transformers`, `VISION_SPARSE_MODEL=naver/splade-v3-distilbert`). A body without
+  `parser_config` gets the environment defaults.
+- **Effect:** two datasets created through the same route get different sparse vision settings depending on whether the
+  client sent any `parser_config` key (the UI's create dialog does); such a dataset has hybrid sparse vision retrieval
+  off unless someone turns it on.
+- **Evidence:** Gate F-e real-worker integration run (`f_e_report.md` lines 48-50; the lab reproduces both outcomes).
+  Production, read-only (2026-10-10, active datasets): 13 with `sentence_transformers`/`naver/splade-v3-distilbert`,
+  2 with mode `off` and no model (vision off), 1 with mode `off` but a model and vision on, 9 without the keys. Which
+  route created the three `off` datasets was not established.
+- **Fix in the fork:** dump the create request with `exclude_unset=True` for `parser_config` (or apply the environment
+  sparse defaults after the dump), and decide whether the three `off` datasets should be switched.
+- **Lab boundary:** the lab mirrors the fork (both outcomes pinned in F-e); not changed in the lab.
+
 ## F-SET-14 — A dataset update's `auto_metadata_config` maps fields the validated model never has (2026-10-08)
 
 - **Where:** `api/apps/services/dataset_api_service.py:584-600` (update) and `:328-343` (create) read `fields` and

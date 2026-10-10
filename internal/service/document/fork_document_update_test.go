@@ -4,14 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
+	"ragflow/internal/service"
 )
 
 type fakeForkValidator struct {
@@ -357,6 +363,27 @@ func TestIngestWithApplyKBWritesTheForkRow(t *testing.T) {
 	}
 }
 
+// TestIngestWithApplyKBRefusesBeforeTheClear pins apply_kb's lab refusal (a
+// fork document without its fork row) before RerunWithDelete's clear: the
+// prior output, counters and task stay, nothing is enqueued.
+func TestIngestWithApplyKBRefusesBeforeTheClear(t *testing.T) {
+	f := forkPatchFixture(t, "")
+	code, err := f.svc.Ingest(t.Context(), "tenant-1", &IngestDocumentRequest{DocIDs: []string{"doc-1"}, Run: "1", Delete: true, ApplyKB: true})
+	if code == common.CodeSuccess || err == nil || !strings.Contains(err.Error(), dao.ErrNoDocumentConfig.Error()) {
+		t.Fatalf("Ingest = %v, %v; want the missing-row refusal", code, err)
+	}
+	if got := f.log.String(); strings.Contains(got, "purge") || strings.Contains(got, "enqueue") {
+		t.Fatalf("the refused apply_kb cleared the prior output: %s", got)
+	}
+	doc, err := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")
+	if err != nil || doc.ChunkNum != 10 || doc.TokenNum != 30 {
+		t.Fatalf("document = %+v, %v; want its counters kept", doc, err)
+	}
+	if len(f.publisher.messages) != 0 {
+		t.Fatalf("enqueued %d", len(f.publisher.messages))
+	}
+}
+
 // TestForkPatchRenamesAndToggles pins the PATCH's rename and enabled writes on
 // the fork path: the row is renamed and its status set, with no reset.
 func TestForkPatchRenamesAndToggles(t *testing.T) {
@@ -373,6 +400,140 @@ func TestForkPatchRenamesAndToggles(t *testing.T) {
 	}
 	if got := f.log.String(); got != "" || f.forkRow() != `{"chunk_token_num":7}` {
 		t.Fatalf("rename/toggle reset (%s) or wrote the config (%s)", got, f.forkRow())
+	}
+}
+
+// renameQdrant is a stub Qdrant behind the real adapter: the collection's
+// existence, the rename probe's scroll points, or a failing server. Every
+// request is recorded, so a payload write would show.
+type renameQdrant struct {
+	mu     sync.Mutex
+	exists bool
+	points []any
+	down   bool
+	calls  []string
+}
+
+func (q *renameQdrant) engine(t *testing.T) *qdrant.DocEngine {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		q.calls = append(q.calls, r.Method+" "+r.URL.Path)
+		var result any
+		switch {
+		case q.down:
+			http.Error(w, "down", http.StatusInternalServerError)
+			return
+		case r.Method == http.MethodGet && r.URL.Path == "/collections/ragflow_tenant-1/exists":
+			result = map[string]any{"exists": q.exists}
+		case r.Method == http.MethodPost && r.URL.Path == "/collections/ragflow_tenant-1/points/scroll":
+			result = map[string]any{"points": q.points, "next_page_offset": nil}
+		default:
+			http.Error(w, "unexpected", http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "result": result})
+	}))
+	t.Cleanup(server.Close)
+	client, err := qdrant.NewClient(server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return qdrant.NewDocEngine(client, func(context.Context, string) error { return nil })
+}
+
+// TestForkPatchRenameOnQdrant pins review_f_e finding 1 with the real qdrant
+// adapter: the fork renames SQL only when the tenant text collection is
+// missing or holds no point of the document (document_api_service.py:54-70),
+// which the lab serves; a document with indexed chunks (the fork rewrites
+// their title tokens and text-lexical vectors) and a failed probe are
+// refused before any write: the document and file names stay, nothing else
+// of the PATCH runs, and no payload reaches Qdrant.
+func TestForkPatchRenameOnQdrant(t *testing.T) {
+	indexed := []any{map[string]any{"id": 1, "payload": map[string]any{"id": "c1", "kb_id": "kb-1", "doc_id": "doc-1"}}}
+	probe := []string{"GET /collections/ragflow_tenant-1/exists", "POST /collections/ragflow_tenant-1/points/scroll"}
+	for name, c := range map[string]struct {
+		q       *renameQdrant
+		refusal string
+		calls   []string
+	}{
+		"no collection":   {q: &renameQdrant{}, calls: []string{probe[0], probe[0]}},
+		"no points":       {q: &renameQdrant{exists: true}, calls: append(append([]string{}, probe...), probe...)},
+		"indexed chunks":  {q: &renameQdrant{exists: true, points: indexed}, refusal: "fork_rename_indexed", calls: probe},
+		"engine refusing": {q: &renameQdrant{down: true}, refusal: "check the document's indexed chunks", calls: probe[:1]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+			f.svc.docEngine = c.q.engine(t)
+			fileID, docID := "file-1", "doc-1"
+			for _, row := range []any{
+				&entity.File{ID: fileID, ParentID: "root", TenantID: "tenant-1", CreatedBy: "tenant-1", Name: "doc-1.pdf", Type: "pdf"},
+				&entity.File2Document{ID: "f2d-1", FileID: &fileID, DocumentID: &docID},
+			} {
+				if err := f.db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			body := `{"name":"renamed.pdf","parser_config":{"chunk_token_num":9}}`
+			if c.refusal != "" {
+				// meta_fields runs before the rename on the fork's path: with a
+				// metadata service on the same Qdrant its write would show as a
+				// request, so the refusal must come before it.
+				f.svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), f.svc.docEngine)
+				body = `{"name":"renamed.pdf","meta_fields":{"author":"x"},"parser_config":{"chunk_token_num":9}}`
+			}
+			_, err := f.forkPatch(body)
+			doc, derr := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")
+			var file entity.File
+			if ferr := f.db.First(&file, "id = ?", fileID).Error; derr != nil || ferr != nil {
+				t.Fatal(derr, ferr)
+			}
+			if c.refusal == "" {
+				if err != nil {
+					t.Fatalf("rename = %v", err)
+				}
+				if *doc.Name != "renamed.pdf" || file.Name != "renamed.pdf" || f.forkRow() != `{"chunk_token_num":9}` {
+					t.Fatalf("document %q file %q row %s", *doc.Name, file.Name, f.forkRow())
+				}
+			} else {
+				if r := forkRouteError(t, err); r.Code != common.CodeDataError || !strings.Contains(r.Message, c.refusal) {
+					t.Fatalf("answer = %+v; want 102 containing %q", r, c.refusal)
+				}
+				if *doc.Name != "doc-1.pdf" || file.Name != "doc-1.pdf" || f.forkRow() != `{"chunk_token_num":7}` {
+					t.Fatalf("the refusal wrote: document %q file %q row %s", *doc.Name, file.Name, f.forkRow())
+				}
+			}
+			if !reflect.DeepEqual(c.q.calls, c.calls) {
+				t.Fatalf("qdrant requests = %v; want %v (no payload write)", c.q.calls, c.calls)
+			}
+		})
+	}
+}
+
+// probelessQdrant reports the qdrant type without DocumentChunksIndexed (a
+// wrapper, say); its UpdateChunks records the rename it would receive.
+type probelessQdrant struct{ sourceAvailabilityDocEngine }
+
+func (*probelessQdrant) GetType() string { return "qdrant" }
+
+// TestRenameFailsClosedWithoutTheProbe pins checkRename's fail-closed rule:
+// a qdrant engine that cannot report indexed chunks refuses the rename
+// before the SQL write instead of reaching the engine's refusal after it.
+func TestRenameFailsClosedWithoutTheProbe(t *testing.T) {
+	f := forkPatchFixture(t, `{"chunk_token_num":7}`)
+	engine := &probelessQdrant{}
+	f.svc.docEngine = engine
+	doc, err := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.updateDocumentNameOnly(t.Context(), doc, "tenant-1", "renamed.pdf"); err == nil || !strings.Contains(err.Error(), "cannot report indexed chunks") {
+		t.Fatalf("rename = %v; want the fail-closed refusal", err)
+	}
+	after, err := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")
+	if err != nil || *after.Name != "doc-1.pdf" || len(engine.updateValues) != 0 {
+		t.Fatalf("document %q, engine updates %v, %v", *after.Name, engine.updateValues, err)
 	}
 }
 

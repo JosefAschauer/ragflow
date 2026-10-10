@@ -376,6 +376,10 @@ func TestUpdateForkDatasetRefusesBeforeWriting(t *testing.T) {
 		"vision change before F-f": {stored: `{"enable_vision_rag":false}`, answer: updateAnswer(`{"parser_config":{"vision_page_dpi":200}}`, `{}`),
 			code: common.CodeDataError, message: "(vision_page_dpi) is not served yet"},
 		"name taken": {answer: updateAnswer(`{"name":"other"}`, `{}`), code: common.CodeDataError, message: "Dataset name 'other' already exists"},
+		// The profile write inside UpdateConfig succeeds first; the later
+		// name refusal must roll it back (one transaction).
+		"profile change then name taken": {answer: updateAnswer(`{"name":"other","parser_config":{"chunk_token_num":256}}`, `{}`),
+			code: common.CodeDataError, message: "Dataset name 'other' already exists"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stored := c.stored
@@ -433,6 +437,40 @@ func TestUpdateForkDatasetTopLevelExt(t *testing.T) {
 		}
 		if kb := kbRow(t, db, "kb-f"); !want(kb) {
 			t.Fatalf("knowledgebase = %+v", kb)
+		}
+	}
+}
+
+// TestUpdateForkDatasetNullClearsTheColumn pins UpdateDatasetReq's
+// `str | None` columns under exclude_unset: an explicit null in the body or
+// in an admitted top-level ext writes NULL, an absent key leaves the column.
+func TestUpdateForkDatasetNullClearsTheColumn(t *testing.T) {
+	svc, db := forkUpdateFixture(t, `{"chunk_token_num":128}`, 0)
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-f").Updates(map[string]any{
+		"avatar": "img", "description": "old", "language": "German"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{
+		updateAnswer(`{"description":null}`, `{}`),
+		updateAnswer(`{}`, `{"avatar":null}`),
+		updateAnswer(`{"language":null}`, `{}`),
+	}})
+	for i, want := range []func(entity.Knowledgebase) bool{
+		func(kb entity.Knowledgebase) bool {
+			return kb.Description == nil && kb.Avatar != nil && *kb.Avatar == "img" && kb.Language != nil && *kb.Language == "German"
+		},
+		func(kb entity.Knowledgebase) bool {
+			return kb.Description == nil && kb.Avatar == nil && kb.Language != nil && *kb.Language == "German"
+		},
+		func(kb entity.Knowledgebase) bool {
+			return kb.Description == nil && kb.Avatar == nil && kb.Language == nil
+		},
+	} {
+		if _, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
+			t.Fatalf("update %d = %v", i, err)
+		}
+		if kb := kbRow(t, db, "kb-f"); !want(kb) {
+			t.Fatalf("update %d: avatar %v description %v language %v", i, kb.Avatar, kb.Description, kb.Language)
 		}
 	}
 }
