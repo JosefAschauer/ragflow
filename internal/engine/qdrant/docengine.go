@@ -661,7 +661,9 @@ func (e *DocEngine) InsertMetadata(ctx context.Context, metadata []map[string]in
 // UpdateMetadata follows update_document_metadata for a backend without
 // replace_meta_fields (doc_metadata_service.py:602-640): an existing record is
 // deleted by {"id": doc} and the complete record inserted again; an absent
-// collection is created first.
+// collection is created first. The new record is encoded before anything is
+// deleted, so a value encoding/json refuses (a non-finite float) fails the
+// call with the stored record intact.
 func (e *DocEngine) UpdateMetadata(ctx context.Context, docID string, datasetID string, metaFields map[string]interface{}, tenantID string) error {
 	name, err := metadataCollection(tenantID)
 	if err != nil {
@@ -669,6 +671,12 @@ func (e *DocEngine) UpdateMetadata(ctx context.Context, docID string, datasetID 
 	}
 	if strings.TrimSpace(docID) == "" || strings.TrimSpace(datasetID) == "" {
 		return ErrScope
+	}
+	if metaFields == nil {
+		metaFields = map[string]any{}
+	}
+	if _, err := json.Marshal(metaFields); err != nil {
+		return fmt.Errorf("metadata of %s: %w", docID, err)
 	}
 	exists, err := e.client.CollectionExists(ctx, name)
 	if err != nil {
@@ -688,9 +696,6 @@ func (e *DocEngine) UpdateMetadata(ctx context.Context, docID string, datasetID 
 				return err
 			}
 		}
-	}
-	if metaFields == nil {
-		metaFields = map[string]any{}
 	}
 	_, err = e.InsertMetadata(ctx, []map[string]any{{"id": docID, "kb_id": datasetID, "meta_fields": metaFields}}, tenantID)
 	return err

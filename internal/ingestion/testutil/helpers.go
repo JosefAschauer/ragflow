@@ -66,6 +66,7 @@ func SetupTestDB(t *testing.T, tables ...any) *gorm.DB {
 		t.Fatalf("failed to get sql DB: %v", err)
 	}
 	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	if len(tables) == 0 {
 		tables = []any{

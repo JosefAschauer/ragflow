@@ -142,6 +142,25 @@ func (e *Engine) InsertMetadata(ctx context.Context, metadata []map[string]inter
 	tableName := buildMetadataTableName(tenantID)
 	common.Info("InfinityConnection.InsertMetadata called", zap.String("tableName", tableName), zap.Int("metaCount", len(metadata)))
 
+	// Transform metadata - convert meta_fields map to JSON string, before any
+	// row is deleted
+	insertMetadata := make([]map[string]interface{}, len(metadata))
+	for i, m := range metadata {
+		d := make(map[string]interface{})
+		for k, v := range m {
+			if k == "meta_fields" {
+				encoded, err := metaFieldsJSON(v)
+				if err != nil {
+					return nil, err
+				}
+				d["meta_fields"] = encoded
+			} else {
+				d[k] = v
+			}
+		}
+		insertMetadata[i] = d
+	}
+
 	db, release, err := e.client.checkoutDatabase(ctx, "metadata.go")
 	if err != nil {
 		return nil, fmt.Errorf("failed to get database: %w", err)
@@ -151,20 +170,6 @@ func (e *Engine) InsertMetadata(ctx context.Context, metadata []map[string]inter
 	table, err := db.GetTable(tableName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get table %s: %w", tableName, err)
-	}
-
-	// Transform metadata - convert meta_fields map to JSON string
-	insertMetadata := make([]map[string]interface{}, len(metadata))
-	for i, m := range metadata {
-		d := make(map[string]interface{})
-		for k, v := range m {
-			if k == "meta_fields" {
-				d["meta_fields"] = utility.ConvertMapToJSONString(v)
-			} else {
-				d[k] = v
-			}
-		}
-		insertMetadata[i] = d
 	}
 
 	// Delete existing metadata with same id and kb_id, then insert new
@@ -301,8 +306,12 @@ func (e *Engine) UpdateMetadata(ctx context.Context, docID string, datasetID str
 	}
 
 	// Prepare updated metadata as JSON string
+	encoded, err := metaFieldsJSON(metaFields)
+	if err != nil {
+		return err
+	}
 	updatedFields := map[string]interface{}{
-		"meta_fields": utility.ConvertMapToJSONString(metaFields),
+		"meta_fields": encoded,
 	}
 
 	if rowExists {
@@ -317,7 +326,7 @@ func (e *Engine) UpdateMetadata(ctx context.Context, docID string, datasetID str
 		insertFields := map[string]interface{}{
 			"id":          docID,
 			"kb_id":       datasetID,
-			"meta_fields": utility.ConvertMapToJSONString(metaFields),
+			"meta_fields": encoded,
 		}
 		common.Info(fmt.Sprintf("UpdateMetadata: inserting new row, table=%s, newValue=%v", tableName, insertFields))
 		_, err = table.Insert(insertFields)
@@ -532,8 +541,12 @@ func (e *Engine) DeleteMetadataKeys(ctx context.Context, docID string, datasetID
 	}
 
 	// Update with the modified metadata
+	encoded, err := metaFieldsJSON(existingMetaFields)
+	if err != nil {
+		return err
+	}
 	updatedFields := map[string]interface{}{
-		"meta_fields": utility.ConvertMapToJSONString(existingMetaFields),
+		"meta_fields": encoded,
 	}
 
 	_, err = table.Update(filter, updatedFields)
@@ -952,4 +965,21 @@ func totalHitsFromInfinityExtraInfo(extraInfo string) (int64, bool) {
 		}
 	}
 	return 0, false
+}
+
+// metaFieldsJSON is the meta_fields column value: a map as its JSON text (nil
+// as "{}"), anything else as given. A map encoding/json refuses (a non-finite
+// float) is an error, never an empty string written over the stored record.
+func metaFieldsJSON(v interface{}) (interface{}, error) {
+	switch m := v.(type) {
+	case nil:
+		return "{}", nil
+	case map[string]interface{}:
+		b, err := json.Marshal(m)
+		if err != nil {
+			return nil, fmt.Errorf("infinity: encode meta_fields: %w", err)
+		}
+		return string(b), nil
+	}
+	return v, nil
 }

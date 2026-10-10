@@ -304,13 +304,15 @@ func TestGetPageSize_Valid(t *testing.T) {
 
 // The ids and the messages keep each id's first-occurrence order: a re-parse
 // admits its batch in this order (review_round6, the flaky
-// TestForkReparseRefusesTheWholeBatchFirst).
+// TestForkReparseRefusesTheWholeBatchFirst). A blank or space-led id is an id
+// of its own, neither skipped nor stripped (check_duplicate_ids counts the raw
+// values; review_round7 N7).
 func TestCheckDuplicateIDsKeepsFirstOccurrenceOrder(t *testing.T) {
-	unique, messages := CheckDuplicateIDs([]string{"h", "b", "g", "a", "b", "f", "c", "e", "a", "d", "h"}, "document")
-	if got := strings.Join(unique, ","); got != "h,b,g,a,f,c,e,d" {
-		t.Errorf("unique ids %s", got)
+	unique, messages := CheckDuplicateIDs([]string{"h", "b", "", "g", "a", " a", "b", "f", "c", "e", "a", "d", "h", "", " a"}, "document")
+	if got := strings.Join(unique, ","); got != "h,b,,g,a, a,f,c,e,d" {
+		t.Errorf("unique ids %q", got)
 	}
-	if got := strings.Join(messages, "|"); got != "Duplicate document ids: h|Duplicate document ids: b|Duplicate document ids: a" {
+	if got := strings.Join(messages, "|"); got != "Duplicate document ids: h|Duplicate document ids: b|Duplicate document ids: |Duplicate document ids: a|Duplicate document ids:  a" {
 		t.Errorf("messages %s", got)
 	}
 }

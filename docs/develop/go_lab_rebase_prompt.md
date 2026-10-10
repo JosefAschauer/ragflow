@@ -1532,8 +1532,9 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   indistinguishable): dict keys print sorted; an integral number with abs <= 2^53 (where every integer literal decodes
   exactly) prints as an int (`3`), so a float literal with an integral value there (`3.0`) prints `3` where the fork
   prints `3.0`; -0.0 and anything larger print as Python's float repr (`-0.0`, `1e+16`, `6.02e+23`, `1e+300`), so an
-  integer literal `-0` prints `-0.0` (fork `0`) and one above 2^53 prints as a float (`10000000000000000` ->
-  `1e+16`). Review_round6_fixes R2: the unbounded int conversion printed `6.02e23` as 24 digits and `1e300` as 301.
+  integer literal `-0` prints `-0.0` (fork `0`) and one above 2^53 prints as the float64 it decodes to: as a float
+  (`10000000000000000` -> `1e+16`), or as an int when it rounds to 2^53 (`9007199254740993` ->
+  `9007199254740992`). Review_round6_fixes R2: the unbounded int conversion printed `6.02e23` as 24 digits and `1e300` as 301.
 - `internal/service/document/document_dataset_update.go`: `UpdateDatasetDocumentRequest.UnmarshalJSON` keeps each
   field's JSON text, and the pydantic messages render the field as json.loads makes it (`pyInput`): `progress`
   (`ge=0` and `le=1`, Value `2` for `2`, `2.0` for `2.0`, `10000000000000000`, `1e+16`), `meta_fields` (checked in
@@ -1556,7 +1557,14 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   unbounded; it was int64 below 1e15), the `date` hint parses a str after `str.strip()` and a bool as a timestamp,
   a metadata number is the json.loads int or float (it was int64 for an integral value below 1e15), and the
   semantic identifier is `pyvalue.Strip` and the first 100 code points, with `_strip_html`'s `\s` as
-  `str.isspace()` (RE2's `\s` is ASCII and lacks `\v`).
+  `str.isspace()` (RE2's `\s` is ASCII and lacks `\v`). Lab deviation (fix round 8, review_round7 N1): a non-finite
+  metadata float (`inf`, `-inf`, `nan`: a `number`-hinted `"inf"`/`"1e400"`, an out-of-range literal) is `nil` in
+  `Document.Metadata`, where the fork's `_item_to_document` keeps the float. The stored record is the fork's:
+  production writes the doc-meta point through qdrant_client over REST (`prefer_grpc: false`), whose pydantic
+  `to_json` sends `null` (probed in ragflow_test, qdrant-client 1.18.0, pydantic 2.12.5), and encoding/json
+  refuses ±Inf/NaN. A list or dict holding one stays json.dumps text (`[Infinity, "x"]`), as the fork's. The
+  Qdrant, SereneDB and Infinity metadata writers encode the record before deleting or overwriting the stored one,
+  and return the encoding error (SereneDB wrote `{}`, Infinity `""` over it; Qdrant deleted it first).
 - Ledger note, re-keyed REST documents (11d00069e and review_round6 A1, accepted by the main session 2026-10-10):
   11d00069e's message said only `restAPIStableText` feeds document ids; the configured `id_field` id
   (`hash128("rest_api:" + str(raw_id))`) changed too. Since review_round6 it is the fork's id: str() of the typed
@@ -1574,7 +1582,9 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   (c) a `string`-hinted null list item in a content or metadata field was `None` and is now `""` (`x, None` ->
   `x, `). Fix round 7 re-keys or re-fingerprints further, all toward the fork's values: every fallback id (no
   `id_field`, or a null one) whose item holds a non-integral float with 1e6 <= abs < 1e16, a str with `'` or a
-  character repr() escapes (U+2028, …), the text of the item hash is now repr(item); `number`-hinted values that
+  character repr() escapes (U+2028, …), an integer literal `-0` (stable text `-0`, repr `0`) or an out-of-range
+  float literal such as `1e400` (stable text `1e400`, the json.Number fallback; repr `inf`), the text of the item
+  hash is now repr(item); `number`-hinted values that
   are integral with abs >= 1e15, bools, or strs Go's ParseFloat read differently (`1e400` is now inf, Unicode digits
   and whitespace); `date`-hinted strs with Unicode whitespace and bools; integral float metadata (`2.0` stays a
   float) and integer metadata from 1e15; semantic identifiers longer than 100 bytes but not 100 code points, or
@@ -1587,5 +1597,9 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   `TestRestAPIPythonText`, `TestRestAPIItemToDocumentIDsAreTheForks` (fork ids probed in ragflow_test),
   `TestJSONDumpsIsPythonJSONDumps`, and from fix round 7 `TestAgentHistoryRenderingKeepsLargeAndNegativeZeroFloats`,
   `TestUpdateDatasetDocumentFieldErrorsAreTheForks`, `TestUpdateDatasetDocumentRequestMetaFieldsIsTheLastExactKey`,
-  `TestRestAPIItemToDocumentIsTheForks` (31 items through the fork's `_item_to_document` in ragflow_test),
-  `TestRestAPIHash128AndItemRepr`, `TestParseFloatIsPythonFloat` (each mutation-checked).
+  `TestRestAPIItemToDocumentIsTheForks` (31 items through the fork's `_item_to_document` in ragflow_test; its
+  non-finite metadata rows, and a 32nd item, read the stored null since fix round 8),
+  `TestRestAPIHash128AndItemRepr`, `TestParseFloatIsPythonFloat`, and from fix round 8
+  `TestUpdateMetadataRefusesAnUnencodableRecordBeforeDeleting` (Qdrant), `TestUpdateMetadataRefusesAnUnencodableRecord`
+  and `TestInsertMetadataRefusesAnUnencodableRecord` (SereneDB), `TestMetadataWritersRefuseAnUnencodableRecord`
+  (Infinity) (each mutation-checked).

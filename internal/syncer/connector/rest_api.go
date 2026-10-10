@@ -1701,7 +1701,11 @@ func coerceRestAPIToText(value any) string {
 	return restAPIValueText(value)
 }
 
-// serializeRestAPIMetadataValue mirrors _serialize_metadata_value.
+// serializeRestAPIMetadataValue mirrors _serialize_metadata_value, with the
+// stored outcome for a non-finite float: the fork keeps inf, -inf and nan in
+// the dict, and production's metadata write (qdrant_client over REST, pydantic
+// to_json) stores them as null, so the value is nil here. No metadata writer
+// receives a value encoding/json refuses (rebase invariant L34).
 func serializeRestAPIMetadataValue(value any) any {
 	switch typed := value.(type) {
 	case time.Time:
@@ -1714,7 +1718,12 @@ func serializeRestAPIMetadataValue(value any) any {
 			return typed.Int64()
 		}
 		return typed
-	case int, int64, float64, bool, string:
+	case float64:
+		if math.IsInf(typed, 0) || math.IsNaN(typed) {
+			return nil
+		}
+		return typed
+	case int, int64, bool, string:
 		return value
 	default:
 		return pyvalue.JSONDumps(restAPIPyValue(value))

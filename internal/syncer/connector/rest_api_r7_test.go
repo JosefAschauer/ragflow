@@ -36,14 +36,18 @@ func restAPIMetadataRepr(meta map[string]any) string {
 // (production's ragflow_test, 2026-10-10: id, semantic_identifier, blob and
 // repr(metadata)): the date and number type hints, the semantic identifier
 // (str.strip(), _strip_html's Unicode \s, the first 100 code points) and the
-// fallback id (repr(item); these items list their keys sorted).
+// fallback id (repr(item); these items list their keys sorted). One lab rule
+// (L34, review_round7 N1): a non-finite metadata float, which the fork's dict
+// holds as inf or nan, is the null production's Qdrant write stores (fix round
+// 8 probe), so those rows read None where the fork's repr(metadata) reads inf
+// or nan; a list holding one stays json.dumps text, as the fork's.
 func TestRestAPIItemToDocumentIsTheForks(t *testing.T) {
 	withRestAPITestHooks(t)
 	type want struct{ id, sem, blob, meta string }
 	date := map[string]any{"url": "https://example.com", "id_field": "d", "content_fields": "t", "field_type_hints": map[string]any{"d": "date"}}
 	number := map[string]any{"url": "https://example.com", "id_field": "n", "content_fields": "n", "metadata_fields": "n", "field_type_hints": map[string]any{"n": "number"}}
 	byID := map[string]any{"url": "https://example.com", "id_field": "id", "content_fields": "c"}
-	inf := want{"45dd199d83c095715310abacb031720a", "", "inf", "{'n': inf}"}
+	inf := want{"45dd199d83c095715310abacb031720a", "", "inf", "{'n': None}"}
 	for _, tc := range []struct {
 		config map[string]any
 		item   string
@@ -69,7 +73,7 @@ func TestRestAPIItemToDocumentIsTheForks(t *testing.T) {
 		{number, `{"n": "0x10"}`, want{"4b72daa19be90501b2c5ee7929c4b109", "0x10", "", "None"}},
 		{number, `{"n": "٣"}`, want{"6308cdc3d912d09218833b35007cd4da", "٣", "3", "{'n': 3}"}},
 		{number, `{"n": -0.0}`, want{"0cacbd9f2fd5c276bf79fba8cb8fbd4e", "-0.0", "0", "{'n': 0}"}},
-		{number, `{"n": "nan"}`, want{"c631fafeb607809cb9474a6296000df7", "nan", "nan", "{'n': nan}"}},
+		{number, `{"n": "nan"}`, want{"c631fafeb607809cb9474a6296000df7", "nan", "nan", "{'n': None}"}},
 		{number, `{"n": " 7 "}`, want{"3c13e982df0a32e1910ad142019ec458", "7", "7", "{'n': 7}"}},
 		{number, `{"n": "1__0"}`, want{"be406a19c9043830e714e89d5cc2795b", "1__0", "", "None"}},
 		{number, `{"n": "\u001c5"}`, want{"35a40c32506a5f88a2e50db82e694bbb", "5", "", "None"}},
@@ -84,6 +88,8 @@ func TestRestAPIItemToDocumentIsTheForks(t *testing.T) {
 			`{"a": 1e16, "b": "x\"y", "id": null}`, want{"7e01af69861c7a3c6c010ab8a563418e", `x"y`, `x"y`, "None"}},
 		{map[string]any{"url": "https://example.com", "id_field": "id", "content_fields": "id", "metadata_fields": "m,n,o"},
 			`{"id": "a", "m": 2.0, "n": 10000000000000000, "o": -0}`, want{"8790d2997268470f1063361cab450b2e", "a", "a", "{'m': 2.0, 'n': 10000000000000000, 'o': 0}"}},
+		{map[string]any{"url": "https://example.com", "id_field": "id", "content_fields": "id", "metadata_fields": "m,n,o"},
+			`{"id": "a", "m": 1e400, "n": -1e400, "o": [1e400, "x"]}`, want{"8790d2997268470f1063361cab450b2e", "a", "a", `{'m': None, 'n': None, 'o': '[Infinity, "x"]'}`}},
 	} {
 		decoder := json.NewDecoder(strings.NewReader(tc.item))
 		decoder.UseNumber()
@@ -94,6 +100,9 @@ func TestRestAPIItemToDocumentIsTheForks(t *testing.T) {
 		doc, err := mustRestAPIConnector(t, tc.config).itemToDocument(item)
 		if err != nil {
 			t.Fatalf("itemToDocument(%s): %v", tc.item, err)
+		}
+		if _, err := json.Marshal(doc.Metadata); err != nil {
+			t.Errorf("itemToDocument(%.60s): metadata no writer can store: %v", tc.item, err)
 		}
 		got := want{doc.SourceID, doc.SemanticIdentifier, string(doc.Blob), restAPIMetadataRepr(doc.Metadata)}
 		if got != tc.want {

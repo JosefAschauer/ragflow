@@ -23,10 +23,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"ragflow/internal/common"
 	"ragflow/internal/engine"
+	"ragflow/internal/pyvalue"
 	"ragflow/internal/storage"
 	"ragflow/internal/utility"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -404,8 +407,11 @@ func (s *ChatSessionService) DeleteSessions(ctx context.Context, userID, chatID 
 		return map[string]interface{}{}, "success", common.CodeSuccess, nil
 	}
 
-	sessionIDs, hasIDs := stringSliceFromValue(req["ids"])
-	if !hasIDs || len(sessionIDs) == 0 {
+	sessionIDs, err := sessionIDsFromValue(req["ids"])
+	if err != nil {
+		return nil, "", common.CodeExceptionError, err
+	}
+	if len(sessionIDs) == 0 {
 		deleteAll, _ := req["delete_all"].(bool)
 		if deleteAll {
 			sessions, err := s.chatSessionDAO.ListByChatID(ctx, dao.DB, chatID, "", "", []dao.OrderTerm{{Column: "create_time", Desc: true}}, 0, -1, false)
@@ -469,32 +475,65 @@ func (s *ChatSessionService) DeleteSessions(ctx context.Context, userID, chatID 
 	return true, "success", common.CodeSuccess, nil
 }
 
-func stringSliceFromValue(value interface{}) ([]string, bool) {
-	var raw []interface{}
+// sessionIDsFromValue is what delete_sessions iterates of req.get("ids")
+// (chat_api.py): every element as sent, a blank id included, so it reaches the
+// per-id lookup and fails there; a non-str element as its str(). A falsy value
+// (absent, null, false, 0, "", [], {}) yields no ids, the delete_all branch. A
+// str iterates its characters and a dict its keys (sorted: encoding/json keeps
+// no key order). check_duplicate_ids raises TypeError for a list or a dict
+// element (unhashable) and iteration does for a nonzero number or true; the
+// route answers server_error_response's repr(e).
+func sessionIDsFromValue(value interface{}) ([]string, error) {
 	switch typed := value.(type) {
-	case []interface{}:
-		raw = typed
+	case nil:
+		return nil, nil
+	case string:
+		ids := make([]string, 0, len(typed))
+		for _, r := range typed {
+			ids = append(ids, string(r))
+		}
+		return ids, nil
 	case []string:
-		raw = make([]interface{}, 0, len(typed))
+		return append([]string(nil), typed...), nil
+	case map[string]interface{}:
+		ids := make([]string, 0, len(typed))
+		for key := range typed {
+			ids = append(ids, key)
+		}
+		sort.Strings(ids)
+		return ids, nil
+	case []interface{}:
+		ids := make([]string, 0, len(typed))
 		for _, item := range typed {
-			raw = append(raw, item)
+			switch id := item.(type) {
+			case []interface{}:
+				return nil, errors.New(`TypeError("unhashable type: 'list'")`)
+			case map[string]interface{}:
+				return nil, errors.New(`TypeError("unhashable type: 'dict'")`)
+			case string:
+				ids = append(ids, id)
+			default:
+				ids = append(ids, pyvalue.Str(userInputPyValue(item)))
+			}
 		}
+		return ids, nil
+	case bool:
+		if !typed {
+			return nil, nil
+		}
+		return nil, errors.New(`TypeError("'bool' object is not iterable")`)
+	case float64:
+		if typed == 0 {
+			return nil, nil
+		}
+		kind := "float"
+		if _, isInt := userInputPyValue(typed).(*big.Int); isInt {
+			kind = "int"
+		}
+		return nil, fmt.Errorf(`TypeError("'%s' object is not iterable")`, kind)
 	default:
-		return nil, false
+		return nil, fmt.Errorf("unsupported ids value %T", value)
 	}
-
-	ids := make([]string, 0, len(raw))
-	for _, item := range raw {
-		id, ok := item.(string)
-		if !ok {
-			continue
-		}
-		if strings.TrimSpace(id) == "" {
-			continue
-		}
-		ids = append(ids, id)
-	}
-	return ids, true
 }
 
 func (s *ChatSessionService) removeSessionUploadFiles(ctx context.Context, userID string, session *entity.ChatSession) {

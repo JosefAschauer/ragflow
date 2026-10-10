@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"reflect"
 	"strings"
@@ -622,6 +623,26 @@ func TestUpdateMetadataDeletesThenInserts(t *testing.T) {
 		t.Fatalf("absent record inserts directly: %v", got)
 	}
 	assertJSON(t, "empty meta_fields", f.calls[2].Body["points"].([]any)[0].(map[string]any)["payload"].(map[string]any)["meta_fields"], map[string]any{})
+}
+
+// A replacement encoding/json refuses fails before the stored record is
+// deleted (review_round7 N1: the delete ran first and the insert then failed,
+// leaving the document without metadata).
+func TestUpdateMetadataRefusesAnUnencodableRecordBeforeDeleting(t *testing.T) {
+	record := map[string]any{"id": "docA", "kb_id": "kb1", "meta_fields": map[string]any{"old": "v"}}
+	for _, value := range []float64{math.Inf(1), math.Inf(-1), math.NaN()} {
+		e, f := newWireEngine(t, metaRoutes(record, false))
+		err := e.UpdateMetadata(context.Background(), "docA", "kb1", map[string]any{"n": value, "s": "a"}, "t1")
+		var unsupported *json.UnsupportedValueError
+		if !errors.As(err, &unsupported) {
+			t.Fatalf("UpdateMetadata(%v) = %v, want the encoding error", value, err)
+		}
+		for _, route := range f.routesCalled() {
+			if strings.HasSuffix(route, "/points/delete") || strings.HasPrefix(route, "PUT ") {
+				t.Fatalf("UpdateMetadata(%v) wrote before failing: %v", value, f.routesCalled())
+			}
+		}
+	}
 }
 
 func TestDeleteMetadataShapesWire(t *testing.T) {

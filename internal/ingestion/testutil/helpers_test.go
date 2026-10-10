@@ -25,3 +25,26 @@ func TestSetupTestDBGivesEveryCallItsOwnDatabase(t *testing.T) {
 		t.Fatalf("create tenant in the second database: %v", err)
 	}
 }
+
+// TestSetupTestDBClosesItsPoolWhenTheTestEnds pins review_round7 N4: every
+// call's in-memory database is released with its test, so -count=N does not
+// keep N copies alive.
+func TestSetupTestDBClosesItsPoolWhenTheTestEnds(t *testing.T) {
+	var sqlDB interface{ Ping() error }
+	t.Run("owner", func(t *testing.T) {
+		db, err := SetupTestDB(t, &entity.Tenant{}).DB()
+		if err != nil {
+			t.Fatalf("sql DB: %v", err)
+		}
+		if err := db.Ping(); err != nil {
+			t.Fatalf("ping during the test: %v", err)
+		}
+		sqlDB = db
+	})
+	if sqlDB == nil {
+		t.Fatal("subtest did not open a database")
+	}
+	if err := sqlDB.Ping(); err == nil {
+		t.Fatal("the database pool is still open after its test ended")
+	}
+}

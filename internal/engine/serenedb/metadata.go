@@ -61,18 +61,20 @@ func (e *serenedbEngine) MetadataStoreExists(ctx context.Context, tenantID strin
 	return e.tableExists(ctx, buildMetadataTableName(tenantID))
 }
 
-func metaFieldsJSON(v interface{}) string {
+// metaFieldsJSON is the stored meta_fields text. A value encoding/json
+// refuses (a non-finite float) is an error, never a substituted "{}".
+func metaFieldsJSON(v interface{}) (string, error) {
 	if s, ok := v.(string); ok {
-		return s
+		return s, nil
 	}
 	if v == nil {
-		return "{}"
+		return "{}", nil
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
-		return "{}"
+		return "", fmt.Errorf("serenedb: encode meta_fields: %w", err)
 	}
-	return string(b)
+	return string(b), nil
 }
 
 // InsertMetadata upserts metadata records by id. meta_fields is stored as a
@@ -93,8 +95,14 @@ func (e *serenedbEngine) InsertMetadata(ctx context.Context, metadata []map[stri
 	}
 	query := fmt.Sprintf("INSERT INTO %s (id, kb_id, meta_fields) VALUES ($1, $2, $3) "+
 		"ON CONFLICT (id) DO UPDATE SET kb_id = EXCLUDED.kb_id, meta_fields = EXCLUDED.meta_fields", tableName)
-	for _, rec := range metadata {
-		if err := e.exec(ctx, query, rec["id"], rec["kb_id"], metaFieldsJSON(rec["meta_fields"])); err != nil {
+	encoded := make([]string, len(metadata))
+	for i, rec := range metadata {
+		if encoded[i], err = metaFieldsJSON(rec["meta_fields"]); err != nil {
+			return nil, err
+		}
+	}
+	for i, rec := range metadata {
+		if err := e.exec(ctx, query, rec["id"], rec["kb_id"], encoded[i]); err != nil {
 			return nil, fmt.Errorf("serenedb: insert metadata into %s: %w", tableName, err)
 		}
 	}
@@ -119,16 +127,24 @@ func (e *serenedbEngine) UpdateMetadata(ctx context.Context, docID, datasetID st
 		return err
 	}
 	if existing == nil {
+		encoded, err := metaFieldsJSON(metaFields)
+		if err != nil {
+			return err
+		}
 		return e.exec(ctx,
 			fmt.Sprintf("INSERT INTO %s (id, kb_id, meta_fields) VALUES ($1, $2, $3)", tableName),
-			docID, datasetID, metaFieldsJSON(metaFields))
+			docID, datasetID, encoded)
 	}
 	for k, v := range metaFields {
 		existing[k] = v
 	}
+	encoded, err := metaFieldsJSON(existing)
+	if err != nil {
+		return err
+	}
 	return e.exec(ctx,
 		fmt.Sprintf("UPDATE %s SET meta_fields = $1 WHERE id = $2 AND kb_id = $3", tableName),
-		metaFieldsJSON(existing), docID, datasetID)
+		encoded, docID, datasetID)
 }
 
 // DeleteMetadataKeys removes specific keys from a record's meta_fields, dropping
@@ -156,9 +172,13 @@ func (e *serenedbEngine) DeleteMetadataKeys(ctx context.Context, docID, datasetI
 		return e.exec(ctx,
 			fmt.Sprintf("DELETE FROM %s WHERE id = $1 AND kb_id = $2", tableName), docID, datasetID)
 	}
+	encoded, err := metaFieldsJSON(existing)
+	if err != nil {
+		return err
+	}
 	return e.exec(ctx,
 		fmt.Sprintf("UPDATE %s SET meta_fields = $1 WHERE id = $2 AND kb_id = $3", tableName),
-		metaFieldsJSON(existing), docID, datasetID)
+		encoded, docID, datasetID)
 }
 
 // DeleteMetadata removes records matching condition. A missing table is not an
