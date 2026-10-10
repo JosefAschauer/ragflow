@@ -11,7 +11,7 @@ services:
       - "6334"
     volumes:
       - type: bind
-        source: /home/jo/rf/qdrant_go_data
+        source: /home/jo/rf/ragflow-go-lab/qdrant
         target: /qdrant/storage
         bind:
           create_host_path: false

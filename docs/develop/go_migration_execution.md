@@ -151,8 +151,14 @@ local and unpushed.
 - Retrieval smoke through the fork route: warm music 12.8 s and Psychology 2.8 s, 5 chunks each (similarity ≈0.01,
   the known vision-KB rank artifact). The first (cold) music query failed: lab Qdrant's own search timed out after
   60 s (`qdrant-go` log 09:37-09:39), the route answered code 100 ReadTimeout. Lab finding (cold Qdrant storage on
-  the backup HDD), not route code; open: warm-up or faster storage for the lab Qdrant, and its telemetry calls
-  (blocked egress) should be disabled.
+  the backup HDD), not route code. Fixed: the lab stack's data and build state moved to the SSD under
+  `/home/jo/rf/ragflow-go-lab/` (94a67d658), and `qdrant-go` followed later the same day. `qdrant_go_data` was a
+  symlink to `/mnt/backup/ragflow-go-lab/qdrant` behind the 20 MB/s `/dev/sda` read limit. It was copied with
+  `cp -a`, diff identical, 1,677 entries; the old directory is kept as `qdrant.moved-20261010` and the symlink is
+  removed. After the restart: 18,338 points and 55,014 indexed vectors, as before. The first queries took
+  2.8 s (music) and 2.5 s (Psychology), with Qdrant's text query at 0.9 s and 1.2 s, against 8-15 s warm before.
+  Some data may still have been in the page cache from the copy. Open: disable the lab Qdrant's telemetry calls
+  (blocked egress).
 - Plan-before-purge acceptance, refusal path (L32/E5): PATCH chunk_method=book on a copied music document →
   code 102 "stage not admitted: parser:book/Docling, artifact_enrichment"; text/vision points 446/690, row
   signature and task count unchanged. The admitted path is not run live (ingest-time Jina encodes are not
