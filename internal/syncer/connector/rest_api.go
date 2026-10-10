@@ -33,6 +33,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"ragflow/internal/pyvalue"
 )
 
 // RestAPIConnector is a configuration-driven REST API data source connector.
@@ -1697,10 +1699,8 @@ func restAPIValueText(value any) string {
 	case string:
 		return typed
 	case json.Number:
-		if strings.ContainsAny(typed.String(), ".eE") {
-			if f, err := typed.Float64(); err == nil {
-				return restAPIFloatText(f)
-			}
+		if f, ok := restAPIJSONFloat(typed); ok {
+			return pyvalue.FloatRepr(f)
 		}
 		return typed.String()
 	case int:
@@ -1708,13 +1708,27 @@ func restAPIValueText(value any) string {
 	case int64:
 		return strconv.FormatInt(typed, 10)
 	case float64:
-		return restAPIFloatText(typed)
+		return pyvalue.FloatRepr(typed)
 	default:
 		return restAPIStableText(value)
 	}
 }
 
-// restAPIFloatText renders floats in a stable textual form.
+// restAPIJSONFloat is the float json.loads makes of a JSON number with a
+// fraction or an exponent (out of range: infinity, as float() makes it); ok
+// is false for an integer literal.
+func restAPIJSONFloat(n json.Number) (float64, bool) {
+	if !strings.ContainsAny(n.String(), ".eE") {
+		return 0, false
+	}
+	f, _ := strconv.ParseFloat(n.String(), 64)
+	return f, true
+}
+
+// restAPIFloatText is restAPIStableText's float text. The fallback document
+// id hashes it, so it stays as it is although Python's repr() differs for
+// non-integral floats from 1e6 to 1e16: changing it would re-key synced
+// documents.
 func restAPIFloatText(f float64) string {
 	switch {
 	case math.IsInf(f, 1):
@@ -1738,10 +1752,8 @@ func coerceRestAPIToText(value any) string {
 	case string:
 		return typed
 	case json.Number:
-		if strings.ContainsAny(typed.String(), ".eE") {
-			if f, err := typed.Float64(); err == nil {
-				return restAPIFloatText(f)
-			}
+		if f, ok := restAPIJSONFloat(typed); ok {
+			return pyvalue.FloatRepr(f)
 		}
 		return typed.String()
 	case int:
@@ -1749,7 +1761,7 @@ func coerceRestAPIToText(value any) string {
 	case int64:
 		return strconv.FormatInt(typed, 10)
 	case float64:
-		return restAPIFloatText(typed)
+		return pyvalue.FloatRepr(typed)
 	case bool:
 		if typed {
 			return "True"
@@ -1799,14 +1811,11 @@ func pyJSONDumpsTo(b *strings.Builder, value any) {
 			b.WriteString("false")
 		}
 	case string:
-		raw, _ := json.Marshal(typed)
-		b.Write(raw)
+		pyJSONString(b, typed)
 	case json.Number:
-		if strings.ContainsAny(typed.String(), ".eE") {
-			if f, err := typed.Float64(); err == nil {
-				b.WriteString(restAPIFloatText(f))
-				return
-			}
+		if f, ok := restAPIJSONFloat(typed); ok {
+			pyJSONFloat(b, f)
+			return
 		}
 		b.WriteString(typed.String())
 	case int:
@@ -1814,7 +1823,7 @@ func pyJSONDumpsTo(b *strings.Builder, value any) {
 	case int64:
 		b.WriteString(strconv.FormatInt(typed, 10))
 	case float64:
-		b.WriteString(restAPIFloatText(typed))
+		pyJSONFloat(b, typed)
 	case []any:
 		b.WriteByte('[')
 		for i, item := range typed {
@@ -1835,14 +1844,60 @@ func pyJSONDumpsTo(b *strings.Builder, value any) {
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			raw, _ := json.Marshal(k)
-			b.Write(raw)
+			pyJSONString(b, k)
 			b.WriteString(": ")
 			pyJSONDumpsTo(b, typed[k])
 		}
 		b.WriteByte('}')
 	default:
 		b.WriteString(fmt.Sprint(value))
+	}
+}
+
+// pyJSONString is json.dumps of a str with ensure_ascii=False
+// (encode_basestring): '"', '\\' and control characters escaped, \n, \r, \t,
+// \b and \f by name; every other character, '<', '>', '&', U+2028 and U+2029
+// included, as it is.
+func pyJSONString(b *strings.Builder, s string) {
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\f':
+			b.WriteString(`\f`)
+		default:
+			if r < 0x20 {
+				fmt.Fprintf(b, `\u%04x`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+}
+
+// pyJSONFloat is json.dumps of a float: repr(), NaN and Infinity by name.
+func pyJSONFloat(b *strings.Builder, f float64) {
+	switch {
+	case math.IsNaN(f):
+		b.WriteString("NaN")
+	case math.IsInf(f, 1):
+		b.WriteString("Infinity")
+	case math.IsInf(f, -1):
+		b.WriteString("-Infinity")
+	default:
+		b.WriteString(pyvalue.FloatRepr(f))
 	}
 }
 

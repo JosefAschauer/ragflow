@@ -2458,7 +2458,20 @@ func TestAgentHistoryRenderingMatchesPythonShapes(t *testing.T) {
 		"content": "it's ready\nnext",
 		"ok":      true,
 	})
-	want := `{'content': 'it\'s ready\nnext', 'ok': True}`
+	want := `{'content': "it's ready\nnext", 'ok': True}`
+	if assistant != want {
+		t.Fatalf("rendered assistant history = %q, want %q", assistant, want)
+	}
+
+	// str() of the same dict in production's CPython 3.13.11.
+	assistant = pythonHistoryRepr(map[string]any{
+		"_elapsed_time": 0.0001,
+		"_created_time": 1234567.5,
+		"n":             3,
+		"downloads":     []any{2.0, 1e16, `q"'s`},
+		"content":       "tab\there \x01\U000000e9",
+	})
+	want = `{'content': 'tab\there \x01` + "\U000000e9" + `', 'downloads': [2.0, 1e+16, 'q"\'s'], 'n': 3, '_created_time': 1234567.5, '_elapsed_time': 0.0001}`
 	if assistant != want {
 		t.Fatalf("rendered assistant history = %q, want %q", assistant, want)
 	}

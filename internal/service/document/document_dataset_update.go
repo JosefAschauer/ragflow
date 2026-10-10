@@ -10,12 +10,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
+	"ragflow/internal/pyvalue"
 	"ragflow/internal/tokenizer"
 
 	"go.uber.org/zap"
@@ -406,7 +408,7 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 	}
 	if present["progress"] && req.Progress != nil {
 		if *req.Progress > 1 {
-			return common.CodeDataError, fmt.Errorf("Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <%s>", pythonFloatRepr(*req.Progress))
+			return common.CodeDataError, fmt.Errorf("Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <%s>", pyvalue.FloatRepr(*req.Progress))
 		}
 	}
 	if err := validateImmutableDocumentFields(doc, immutableDocumentFields{
@@ -530,11 +532,11 @@ func validateMetaFields(meta map[string]any) error {
 				case string, float64, int, int64, float32:
 					continue
 				default:
-					return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported in list: %s> - Value: <%s>", pyRepr(typed), pyRepr(map[string]interface{}(meta)))
+					return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported in list: %s> - Value: <%s>", pyRepr(typed), pydanticInputStr(pyRepr(map[string]interface{}(meta))))
 				}
 			}
 		default:
-			return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported: %s> - Value: <%s>", pyRepr(v), pyRepr(map[string]interface{}(meta)))
+			return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported: %s> - Value: <%s>", pyRepr(v), pydanticInputStr(pyRepr(map[string]interface{}(meta))))
 		}
 	}
 
@@ -655,33 +657,35 @@ var validDocumentChunkMethods = map[string]bool{
 	"one": true, "knowledge_graph": true, "email": true, "tag": true,
 }
 
-// pythonFloatRepr formats a float the way Python's str()/repr() does:
-// integral floats keep a trailing ".0".
-func pythonFloatRepr(v float64) string {
-	if v == math.Trunc(v) {
-		return fmt.Sprintf("%.1f", v)
+// pydanticInputStr is the Value of format_validation_error_message: str() of
+// the input, past 128 characters its first 125 and "...".
+func pydanticInputStr(s string) string {
+	if utf8.RuneCountInString(s) <= 128 {
+		return s
 	}
-	return strconv.FormatFloat(v, 'g', -1, 64)
+	return string([]rune(s)[:125]) + "..."
 }
 
 // pyRepr renders a decoded JSON value the way Python's repr() does, for
 // pydantic-style "Field: <f> - Message: <m> - Value: <v>" contract messages.
+// encoding/json decodes every JSON number to float64: an integral one below
+// 1e16 prints as the int json.loads makes of an integer literal.
 func pyRepr(v interface{}) string {
 	switch typed := v.(type) {
 	case nil:
 		return "None"
 	case string:
-		return "'" + strings.ReplaceAll(typed, "'", "\\'") + "'"
+		return pyvalue.StrRepr(typed)
 	case bool:
 		if typed {
 			return "True"
 		}
 		return "False"
 	case float64:
-		if typed == math.Trunc(typed) {
+		if typed == math.Trunc(typed) && math.Abs(typed) < 1e16 {
 			return strconv.FormatInt(int64(typed), 10)
 		}
-		return strconv.FormatFloat(typed, 'g', -1, 64)
+		return pyvalue.FloatRepr(typed)
 	case float32:
 		return pyRepr(float64(typed))
 	case int:

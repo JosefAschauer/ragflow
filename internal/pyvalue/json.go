@@ -111,17 +111,44 @@ func JSONLoads(text string, maxDepth int, surrogates Surrogates) (any, error) {
 	if p.i != len(p.s) {
 		return nil, ErrJSONSyntax
 	}
-	if p.surrogate && surrogates == SurrogateRefuse {
+	if surrogates == SurrogateRefuse && holdsSurrogate(value) {
 		return nil, ErrLoneSurrogate
 	}
 	return value, nil
 }
 
+// holdsSurrogate reports a lone surrogate in a str of v, a dict key
+// included. A str a later duplicate key replaced is no longer in v.
+func holdsSurrogate(v any) bool {
+	switch x := v.(type) {
+	case string:
+		for i := 0; i < len(x); i++ {
+			if x[i] == 0xed {
+				if r, _ := decodeRune(x[i:]); r >= 0xd800 && r <= 0xdfff {
+					return true
+				}
+			}
+		}
+	case []any:
+		for _, item := range x {
+			if holdsSurrogate(item) {
+				return true
+			}
+		}
+	case *Dict:
+		for _, key := range x.keys {
+			if holdsSurrogate(key) || holdsSurrogate(x.vals[key]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 type jsonParser struct {
-	s         string
-	i         int
-	maxDepth  int
-	surrogate bool // a decoded str holds a lone surrogate
+	s        string
+	i        int
+	maxDepth int
 }
 
 func (p *jsonParser) ws() {
@@ -337,11 +364,6 @@ func (p *jsonParser) str() (any, error) {
 		case c < 0x20:
 			return nil, ErrJSONSyntax // json.loads is strict about control characters
 		case c != '\\':
-			if c == 0xed {
-				if r, _ := decodeRune(p.s[p.i:]); r >= 0xd800 && r <= 0xdfff {
-					p.surrogate = true // a lone surrogate in its 3-byte form
-				}
-			}
 			b = append(b, c)
 			p.i++
 			continue
@@ -379,7 +401,6 @@ func (p *jsonParser) str() (any, error) {
 				}
 			}
 			if r >= 0xd800 && r <= 0xdfff {
-				p.surrogate = true
 				b = append(b, 0xe0|byte(r>>12), 0x80|byte(r>>6)&0x3f, 0x80|byte(r)&0x3f)
 				continue
 			}

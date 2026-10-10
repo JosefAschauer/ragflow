@@ -2256,6 +2256,46 @@ func TestUpdateDatasetDocumentRejectsZeroImmutableFields(t *testing.T) {
 	}
 }
 
+// The pydantic messages as production's CPython 3.13.11 (pydantic 2.12.5)
+// formats them for the same JSON bodies.
+func TestUpdateDatasetDocumentPythonValueMessages(t *testing.T) {
+	for _, tc := range []struct {
+		progress float64
+		want     string
+	}{
+		{1e16, "1e+16"},
+		{1234567.5, "1234567.5"},
+		{2.0, "2.0"},
+	} {
+		db := setupServiceTestDB(t)
+		pushServiceDB(t, db)
+		insertTestKB(t, "kb-1", "tenant-1", 1, 10, 5)
+		insertTestDoc(t, "doc-1", "kb-1", 10, 5)
+		progress := tc.progress
+		_, _, err := testDocumentService(t).UpdateDatasetDocument(t.Context(), "tenant-1", "kb-1", "doc-1",
+			&UpdateDatasetDocumentRequest{Progress: &progress}, map[string]bool{"progress": true})
+		want := "Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <" + tc.want + ">"
+		if err == nil || err.Error() != want {
+			t.Errorf("progress %v: err = %v, want %q", tc.progress, err, want)
+		}
+	}
+
+	long := strings.Repeat("\U000000e9", 200)
+	for body, want := range map[string]string{
+		`{"a": [1, "x\"y", 1234567.5, 1e20, {"k": 1}]}`: `Field: <meta_fields> - Message: <The type is not supported in list: [1, 'x"y', 1234567.5, 1e+20, {'k': 1}]> - Value: <{'a': [1, 'x"y', 1234567.5, 1e+20, {'k': 1}]}>`,
+		`{"z": {"q": "` + "\U000000e9\x5cu0001" + `"}}`: `Field: <meta_fields> - Message: <The type is not supported: {'q': '` + "\U000000e9" + `\x01'}> - Value: <{'z': {'q': '` + "\U000000e9" + `\x01'}}>`,
+		`{"k": ["it's", "` + long + `", null]}`:         `Field: <meta_fields> - Message: <The type is not supported in list: ["it's", '` + long + `', None]> - Value: <{'k': ["it's", '` + strings.Repeat("\U000000e9", 109) + `...>`,
+	} {
+		var meta map[string]any
+		if err := json.Unmarshal([]byte(body), &meta); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateMetaFields(meta); err == nil || err.Error() != want {
+			t.Errorf("meta_fields %.40s: err = %v, want %q", body, err, want)
+		}
+	}
+}
+
 func TestUpdateDocumentRejectsImmutableFieldChanges(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -11,6 +11,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
+	"ragflow/internal/pyvalue"
 	"ragflow/internal/service"
 
 	"github.com/google/uuid"
@@ -437,12 +438,12 @@ func normalizeDatasetLanguage(language string) (string, error) {
 	return normalized, nil
 }
 
-// pythonStringListRepr renders a string slice the way Python prints a list of
-// strings, e.g. ['a', 'b'], for error messages that mirror the Python API.
+// pythonStringListRepr is str() of a list of str, e.g. ['a', 'b'], for error
+// messages that mirror the Python API.
 func pythonStringListRepr(items []string) string {
 	quoted := make([]string, 0, len(items))
 	for _, item := range items {
-		quoted = append(quoted, "'"+item+"'")
+		quoted = append(quoted, pyvalue.StrRepr(item))
 	}
 	return "[" + strings.Join(quoted, ", ") + "]"
 }

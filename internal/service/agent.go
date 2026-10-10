@@ -43,6 +43,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/pyvalue"
 	"ragflow/internal/tokenizer"
 
 	dslpkg "ragflow/internal/agent/dsl"
@@ -2811,19 +2812,18 @@ func openAICompatPriorHistory(messages []map[string]interface{}) []map[string]an
 	}
 	return history
 }
+
+// pythonHistoryRepr is str() of the component output canvas.py appends to
+// sys.history: Python's repr of each str and float, dict keys in the order
+// pythonOutputKeyPriority reconstructs.
 func pythonHistoryRepr(value any) string {
 	switch item := value.(type) {
 	case nil:
 		return "None"
 	case string:
-		replacer := strings.NewReplacer(
-			"\\", "\\\\",
-			"'", "\\'",
-			"\n", "\\n",
-			"\r", "\\r",
-			"\t", "\\t",
-		)
-		return "'" + replacer.Replace(item) + "'"
+		return pyvalue.StrRepr(item)
+	case float64:
+		return pyvalue.FloatRepr(item)
 	case bool:
 		if item {
 			return "True"

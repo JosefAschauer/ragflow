@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"ragflow/internal/pyvalue"
 )
@@ -20,6 +21,22 @@ import (
 // maxJSONDepth bounds nesting where json.loads would raise RecursionError
 // only far deeper than any request needs; the route refuses past it.
 const maxJSONDepth = 256
+
+// errColumnUTF8 is a stored text column that is not UTF-8. The fork's MySQL
+// driver (PyMySQL) decodes every text column strictly as UTF-8 and raises on
+// any other bytes, the 3-byte form of a surrogate included, so the fork
+// never json.loads such a column; each site refuses it by its own code.
+var errColumnUTF8 = errors.New("route: stored text column is not UTF-8")
+
+// loadsColumn is json.loads of a stored text column (parser_config, a model's
+// or an instance's extra): errColumnUTF8 for bytes the fork's driver cannot
+// decode, else pyvalue.JSONLoads as for a request body.
+func loadsColumn(text string) (any, error) {
+	if !utf8.ValidString(text) {
+		return nil, errColumnUTF8
+	}
+	return pyvalue.JSONLoads(text, maxJSONDepth, pyvalue.SurrogateRefuse)
+}
 
 // pyTypeName is type(value).__name__.
 func pyTypeName(value any) string {

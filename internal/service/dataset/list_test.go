@@ -95,6 +95,16 @@ func TestDatasetServiceListDatasetsRejectsIDAndIDsTogether(t *testing.T) {
 	}
 }
 
+// str() of a list of str as production's CPython 3.13.11 prints it: each
+// item's repr chooses its quote and escapes.
+func TestPythonStringListRepr(t *testing.T) {
+	got := pythonStringListRepr([]string{"a'b", `x"y`, `\`, "\U000000e9\x01", `it's "q"`})
+	want := `["a'b", 'x"y', '\\', '` + "\U000000e9" + `\x01', 'it\'s "q"']`
+	if got != want {
+		t.Errorf("pythonStringListRepr = %s, want %s", got, want)
+	}
+}
+
 func TestDatasetServiceListDatasetsFiltersInaccessibleIDs(t *testing.T) {
 	db := setupDatasetUpdateTestDB(t)
 	pushServiceDB(t, db)

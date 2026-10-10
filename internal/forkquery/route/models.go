@@ -96,12 +96,14 @@ func storedKey(raw string) bool {
 	return pyvalue.Truthy(key)
 }
 
-// loadsError classifies a pyvalue.JSONLoads failure at a site where the fork
-// lets json.loads raise: RefuseModelExtra where CPython raises too (invalid
-// JSON, an integer past 4300 digits), RefuseModelConfig where CPython decodes
-// what the lab cannot represent (a lone surrogate, nesting past maxJSONDepth).
+// loadsError classifies a loadsColumn failure at a site where the fork lets
+// json.loads raise: RefuseModelExtra where CPython raises too (invalid JSON,
+// an integer past 4300 digits), RefuseModelConfig where CPython decodes what
+// the lab cannot represent (a lone surrogate, nesting past maxJSONDepth) and
+// for a column that is not UTF-8, which the fork fails to read at all (not
+// the decode error the vision lookup swallows).
 func loadsError(err error) error {
-	if errors.Is(err, pyvalue.ErrLoneSurrogate) || errors.Is(err, pyvalue.ErrJSONDepth) {
+	if errors.Is(err, pyvalue.ErrLoneSurrogate) || errors.Is(err, pyvalue.ErrJSONDepth) || errors.Is(err, errColumnUTF8) {
 		return refused(RefuseModelConfig)
 	}
 	return refused(RefuseModelExtra)
@@ -114,7 +116,7 @@ func extraObject(raw string) (*pyvalue.Dict, error) {
 	if raw == "" {
 		return pyvalue.NewDict(), nil
 	}
-	parsed, err := pyvalue.JSONLoads(raw, maxJSONDepth, pyvalue.SurrogateRefuse)
+	parsed, err := loadsColumn(raw)
 	if err != nil {
 		return nil, loadsError(err)
 	}
@@ -313,7 +315,7 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	// non-object fails only at its first .get, once a model was found.
 	var instanceExtra any = pyvalue.NewDict()
 	if instance.Extra != "" {
-		if instanceExtra, err = pyvalue.JSONLoads(instance.Extra, maxJSONDepth, pyvalue.SurrogateRefuse); err != nil {
+		if instanceExtra, err = loadsColumn(instance.Extra); err != nil {
 			return nil, loadsError(err)
 		}
 	}
@@ -330,7 +332,7 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	// caught); the digit limit's plain ValueError is not.
 	modelExtra := pyvalue.NewDict()
 	if model.Extra != "" {
-		parsed, err := pyvalue.JSONLoads(model.Extra, maxJSONDepth, pyvalue.SurrogateRefuse)
+		parsed, err := loadsColumn(model.Extra)
 		if err != nil && !errors.Is(err, pyvalue.ErrJSONSyntax) {
 			return nil, loadsError(err)
 		}

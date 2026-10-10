@@ -74,6 +74,27 @@ func TestJSONLoadsSurrogates(t *testing.T) {
 	if value, err := JSONLoads(`"`+bs+`ud83d`+bs+`ude00"`, 8, SurrogateRefuse); err != nil || value != "\U0001f600" {
 		t.Errorf("refuse pair = %+q, %v", value, err)
 	}
+	// Only a surrogate in the result counts: a later duplicate key replaces the
+	// value that held one; the key itself stays (production's CPython 3.13.11).
+	for text, want := range map[string]string{
+		`{"question":"` + bs + `ud800","question":"x"}`: "{'question': 'x'}",
+		`{"a":{"` + bs + `ud800":1},"a":0}`:             "{'a': 0}",
+		`{"a":["` + bs + `udc00"],"a":0}`:               "{'a': 0}",
+		"{\"a\":\"\xed\xa0\x80\",\"a\":\"\"}":           "{'a': ''}",
+	} {
+		if value, err := JSONLoads(text, 8, SurrogateRefuse); err != nil || Repr(value) != want {
+			t.Errorf("refuse %s = %s, %v; want %s", text, Repr(value), err, want)
+		}
+	}
+	for _, text := range []string{
+		`{"question":"x","question":"` + bs + `ud800"}`,
+		`{"` + bs + `ud800":1,"` + bs + `ud800":2}`,
+		`[{"a":[0, {"b":"` + bs + `udfff"}]}]`,
+	} {
+		if _, err := JSONLoads(text, 8, SurrogateRefuse); !errors.Is(err, ErrLoneSurrogate) {
+			t.Errorf("refuse %s error %v, want %v", text, err, ErrLoneSurrogate)
+		}
+	}
 }
 
 // maxDepth bounds the depth of every value, the top-level one at 0.

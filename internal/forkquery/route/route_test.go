@@ -341,6 +341,9 @@ func TestDecodingEdges(t *testing.T) {
 		{"application/vnd.x+json is a form body", "application/vnd.x+json", `{"dataset_ids": "a"}`, "100", "TypeError('Request body is not a valid form payload.')"},
 		{"invalid UTF-8 in JSON is refused", "application/json", "{\"a\": \"\xff\"}", "102", labMessage(refused(RefuseBody))},
 		{"lone surrogate is refused", "application/json", `{"a": "\ud800"}`, "102", labMessage(refused(RefuseBody))},
+		// Only a surrogate json.loads' dict keeps counts.
+		{"lone surrogate a later duplicate key replaces", "application/json", `{"question":"\` + `ud800","question":"x"}`, "102", "`dataset_ids` is required."},
+		{"lone surrogate replacing an earlier duplicate key", "application/json", `{"question":"x","question":"\` + `ud800"}`, "102", labMessage(refused(RefuseBody))},
 		// json.loads raises for the rest of the body, so Quart answers BadRequest.
 		{"lone surrogate before invalid JSON is invalid", "application/json", `{"a": "\` + `ud800", x}`, "100", "<BadRequest '400: Bad Request'>"},
 		{"lone surrogate before a short escape is invalid", "application/json", `{"a": "\` + `ud800\` + `u12"}`, "100", "<BadRequest '400: Bad Request'>"},
@@ -508,6 +511,7 @@ func TestPythonForms(t *testing.T) {
 type patchStore struct {
 	Store
 	instanceByName func(*entity.TenantModelInstance) *entity.TenantModelInstance
+	instanceByID   func(*entity.TenantModelInstance) *entity.TenantModelInstance
 	modelByName    func(*entity.TenantModel) *entity.TenantModel
 	legacy         func(*entity.TenantLLM) *entity.TenantLLM
 	kbs            func([]Knowledgebase) []Knowledgebase
@@ -518,6 +522,14 @@ func (s patchStore) InstanceByProviderAndName(ctx context.Context, providerID, n
 	row, err := s.Store.InstanceByProviderAndName(ctx, providerID, name)
 	if s.instanceByName != nil && row != nil {
 		row = s.instanceByName(row)
+	}
+	return row, err
+}
+
+func (s patchStore) Instance(ctx context.Context, id string) (*entity.TenantModelInstance, error) {
+	row, err := s.Store.Instance(ctx, id)
+	if s.instanceByID != nil && row != nil {
+		row = s.instanceByID(row)
 	}
 	return row, err
 }
@@ -775,6 +787,62 @@ func TestParserConfigFrameCheck(t *testing.T) {
 				t.Errorf("worker called")
 			}
 		})
+	}
+}
+
+// Review pyjson #2: a stored column that is not UTF-8 (raw surrogate bytes
+// included) is refused by its site's code; the fork's driver cannot read it.
+func TestStoredColumnNotUTF8(t *testing.T) {
+	// with is the JSON object text with the member added first.
+	with := func(object, member string) string {
+		rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(object), "{"))
+		if rest == "" || rest == "}" {
+			return "{" + member + "}"
+		}
+		return "{" + member + ", " + rest
+	}
+	for _, bad := range []string{"\xff", "\xed\xa0\x80"} {
+		member := `"x": "` + bad + `"`
+		instance := func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
+			row.Extra = with(row.Extra, member)
+			return row
+		}
+		for _, tc := range []struct {
+			name, golden string
+			patch        patchStore
+			refusal      string
+		}{
+			{"parser_config", "T1 text, one dataset", patchStore{kbs: func(rows []Knowledgebase) []Knowledgebase {
+				for i := range rows {
+					rows[i].ParserConfig = with(rows[i].ParserConfig, member)
+				}
+				return rows
+			}}, RefuseProfile},
+			{"parser_config keys", "T1 text, one dataset", patchStore{kbs: func(rows []Knowledgebase) []Knowledgebase {
+				for i := range rows {
+					rows[i].ParserConfig = with(rows[i].ParserConfig, `"`+bad+`": 1, "`+bad+bad+`": 2`)
+				}
+				return rows
+			}}, RefuseProfile},
+			{"embedding instance extra", "T1 text, one dataset", patchStore{instanceByID: instance, instanceByName: instance}, RefuseModelConfig},
+			{"vision instance extra", "V1 vision", patchStore{instanceByName: instance}, RefuseVisionModel},
+			{"vision model extra", "V1 vision", patchStore{modelByName: func(row *entity.TenantModel) *entity.TenantModel {
+				if row.ModelName == "jinaai/jina-embeddings-v4" {
+					row.Extra = with(row.Extra, member)
+				}
+				return row
+			}}, RefuseVisionModel},
+		} {
+			t.Run(fmt.Sprintf("%s %+q", tc.name, bad), func(t *testing.T) {
+				v := newT1(t, tc.golden)
+				tc.patch.Store = v.shell.Store
+				v.shell.Store = tc.patch
+				wantAnswer(t, v.serve(t), 200, "102", labMessage(refused(tc.refusal)))
+				if len(v.worker.frames) != 0 {
+					t.Errorf("worker called")
+				}
+			})
+		}
 	}
 }
 

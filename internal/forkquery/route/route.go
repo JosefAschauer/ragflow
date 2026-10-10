@@ -351,7 +351,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		}
 		pc := pyvalue.NewDict()
 		if rows[i].ParserConfig != "" {
-			parsed, err := pyvalue.JSONLoads(rows[i].ParserConfig, maxJSONDepth, pyvalue.SurrogateRefuse)
+			parsed, err := loadsColumn(rows[i].ParserConfig)
 			obj, isObj := parsed.(*pyvalue.Dict)
 			if err != nil || !isObj {
 				return Response{}, refused(RefuseProfile)

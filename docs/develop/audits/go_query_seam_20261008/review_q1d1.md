@@ -92,3 +92,11 @@ Verification:
   filename presence, raw parts, Content-Disposition, maximal-subpart replacement, part charset, two frame-row columns)
   and one in `DBStore` on MySQL (legacy id compared as text): 22/22 caught (three re-run after mutations that did not
   compile).
+
+## Correction (2026-10-10)
+
+Open question 3 above says CPython's json.loads limit is "its recursion limit is ~1000". That is wrong: production's
+CPython 3.13.11 (`ragflow_test`, `python -I`) decodes 9998 nested lists and raises RecursionError at 9999, the same
+in the main thread and in a fresh `threading.Thread` (probe 2026-10-10; review_pyjson.md finding 3). The route's
+depth bound 256 therefore refuses bodies of depth 257-9998 that CPython parses; the decision (a named over-refusal,
+`request_body`) stands.

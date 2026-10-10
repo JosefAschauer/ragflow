@@ -382,6 +382,40 @@ func TestRestAPIHash128AndStableText(t *testing.T) {
 	}
 }
 
+// str() and json.dumps(ensure_ascii=False) of json.loads values as production's
+// CPython 3.13.11 prints them; the fallback id's stable text keeps its own
+// float form so synced document ids do not change.
+func TestRestAPIPythonText(t *testing.T) {
+	for number, want := range map[string]string{
+		"1234567.5": "1234567.5", "123456789012345.5": "123456789012345.5", "1e400": "inf", "-1e400": "-inf",
+		"1E5": "100000.0", "1e16": "1e+16", "0.00001": "1e-05", "3": "3",
+	} {
+		if got := coerceRestAPIToText(json.Number(number)); got != want {
+			t.Errorf("coerceRestAPIToText(%s) = %q, want %q", number, got, want)
+		}
+		if got := restAPIValueText(json.Number(number)); got != want {
+			t.Errorf("restAPIValueText(%s) = %q, want %q", number, got, want)
+		}
+	}
+	if got := coerceRestAPIToText(1234567.5); got != "1234567.5" {
+		t.Errorf("coerceRestAPIToText(float64) = %q", got)
+	}
+	value := map[string]any{
+		"f":   json.Number("1234567.5"),
+		"i":   json.Number("1e400"),
+		"l":   []any{json.Number("1"), json.Number("2.0"), nil, true, json.Number("1e16"), json.Number("0.0001")},
+		"s":   "<&>\U00002028\U00002029\b\f\x7f\x01\U000000e9\U0001f600\t\"\\/",
+		"<k>": json.Number("1"),
+	}
+	want := "{\"<k>\": 1, \"f\": 1234567.5, \"i\": Infinity, \"l\": [1, 2.0, null, true, 1e+16, 0.0001], \"s\": \"<&>\U00002028\U00002029\\b\\f\U0000007f\\u0001\U000000e9\U0001f600\\t\\\"\\\\/\"}"
+	if got := coerceRestAPIToText(value); got != want {
+		t.Errorf("json.dumps = %s, want %s", got, want)
+	}
+	if got := restAPIStableText([]any{json.Number("1234567.5"), 1234567.5}); got != "[1.2345675e+06, 1.2345675e+06]" {
+		t.Errorf("stable text floats = %s", got)
+	}
+}
+
 func TestRestAPIJSONPathAndExtractItems(t *testing.T) {
 	response := map[string]any{
 		"data": map[string]any{

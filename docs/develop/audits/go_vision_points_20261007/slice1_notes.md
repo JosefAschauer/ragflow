@@ -58,3 +58,10 @@ Restored; final run `ok`.
 
 ## build.sh run (main session)
 The pinned offline builder (`docker/README.go-lab-build.md`) runs `bash build.sh --test ./internal/ingestion/forkindex/...`: `ok ragflow/internal/ingestion/forkindex 0.406s`.
+
+## Correction (2026-10-10)
+The "Python recursion limit vs Go depth cap 900" divergence above understates CPython: production's CPython 3.13.11
+(`ragflow_test`, `python -I`) json.loads decodes 9998 nested lists and raises RecursionError at 9999, in the main
+thread and in a fresh thread alike (probe 2026-10-10; review_pyjson.md finding 3). Text nested 901-9998 deep is
+therefore a json.loads success in the fork and a decode failure (no structural ids) in Go; the cap stays a recorded
+divergence. The `unicode.IsPrint` point is superseded: forkindex now uses `pyvalue` (Unicode 15.1.0 from production).
