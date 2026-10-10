@@ -524,7 +524,7 @@ func (p *pyJSON) number() (any, bool) {
 	p.i = i
 	text := p.s[start:i]
 	if !isFloat {
-		if intEnd-start-strings.Count(text[:1], "-") > 4300 {
+		if intEnd-start-strings.Count(text[:1], "-") > pyvalue.IntMaxStrDigits {
 			return nil, false // int parsing digit limit
 		}
 		n, ok := new(big.Int).SetString(text, 10)

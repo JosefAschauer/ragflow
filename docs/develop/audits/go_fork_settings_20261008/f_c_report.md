@@ -266,10 +266,12 @@ except two that Unicode 16 recategorised: U+0295 (Ll → Lo, so it is not cased 
 not case-ignorable in Go). Both only change Final_Sigma next to that character.
 
 Closed afterwards: str.lower (with Final_Sigma), str.isspace/strip and int() of a str now live in one package,
-`internal/pyvalue` (`Lower`, `IsSpace`, `Strip`, `IsNumberSpace`, `Decimal`, `ParseInt`, `IntMaxStrDigits`), used
-by `forksettings` and `forkquery/route`. It does not use Go's `unicode` tables: `unicode151.go` is generated
-(`gen.go`) from `testdata/cpython_unicode151.txt`, which is production's interpreter (CPython 3.13.11, Unicode
-15.1.0) probed read-only through `str.lower()`, `str.isspace()`, `int()` and the two Final_Sigma contexts.
+`internal/pyvalue` (`Lower`, `IsSpace`, `Strip`, `IsNumberSpace`, `Decimal`, `ParseInt`, `IntMaxStrDigits`,
+`IsPrintable`), used by `forksettings`, `forkquery/route`, `ingestion/forkindex` and `common` (`PythonStr`)
+(commits `f6bf3f118`, `aea2b36a0`; review `review_pyvalue.md`). It does not use Go's `unicode` tables:
+`unicode151.go` is generated (`gen.go`) from `testdata/cpython_unicode151.txt`, which is production's interpreter
+(CPython 3.13.11, Unicode 15.1.0) probed read-only through `str.lower()`, `str.isspace()`, `int()`,
+`str.isprintable()` and the two Final_Sigma contexts.
 `TestEveryCodePointIsProductionPython` checks every non-surrogate code point against that dump. The pin stays at
 15.1.0 until production's Python changes. `pyIntLiteral` and the `pyLower`/`pyStrip` tests named above moved there as
 `pyvalue.ParseInt` and `TestParseIntDigitLimit`/`TestLowerIsStrLower`/`TestStripIsStrStrip`.

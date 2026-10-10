@@ -67,6 +67,17 @@ for c in range(N):
 digit = [int_of(chr(c)) for c in range(N)]
 for c in range(N):
     assert digit[c] == unicodedata.decimal(chr(c), None), hex(c)
+def float_of(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
+# float() skips the same whitespace and reads the same digits as int(), so
+# IsNumberSpace and Decimal also serve float() (route pyFloat).
+for c in range(N):
+    assert (float_of(chr(c) + "5" + chr(c)) == 5.0) == int_space[c], hex(c)
+    f = float_of(chr(c))
+    assert (f is None) == (digit[c] is None) and (f is None or f == digit[c]), hex(c)
 before_cased = [("A" + chr(c) + SIGMA).lower()[-1] == FINAL for c in range(N)]
 cased = [(chr(c) + SIGMA).lower()[-1] == FINAL for c in range(N)]
 ignorable = [before_cased[c] and not cased[c] for c in range(N)]
