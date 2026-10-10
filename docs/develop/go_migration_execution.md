@@ -130,6 +130,34 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-10 — lab test data (music, Psychology) imported; lab redeployed; acceptance.** All commits
+local and unpushed.
+- Export: two full runs (prod3b, prod3c) refused at the after-snapshot, correctly: production re-parsed a selected
+  TCM document minutes before each run ended. The export now runs while production parses other documents
+  (97e017657: selected-document task scope, dataset column digests, dataset-level task rows, visual-graph
+  `source_id` digest, batched ledger syncs, 2 object workers: 4 h 42 min → 1 h 23 min). Operator decision
+  2026-10-10: copy music and Psychology now, TCM when production's TCM parsing is idle. prod3d (Psychology 17,
+  music 19 documents, 7,633 objects) PASSED in 8 min 41 s, manifest sha256 `9743ea11…a3050`; import (pinned tree
+  of 34d8d0158, lab backup `db-backups/ragflow_go-pre-labdata-20261010T0750.sql`) PASSED in 51 min. Plan for TCM:
+  export all three, roll this import back (journal), import all three.
+- Admin bootstrap: Go hard-coded admin/admin; the fork's hardened bootstrap is ported (23e7b724b, L33; review
+  `review_admin_bootstrap.md` SHIP WITH FIXES, fix round running). The lab admin runs `--init-superuser` with
+  `ADMIN_DEFAULT_PASSWORD` from `config_go/secrets/admin-bootstrap.env` (6853a9a0c); superuser created.
+- Identity (labdata report §4.5): `tcm-copy@lab.invalid` password set through the admin API, login, API token;
+  secrets under `config_go/secrets/identity/` (0600).
+- Lab redeployed at 23e7b724b (LLD 20.1.8, `--help` per mode), lab conf `fork_sidecar.admit` added (backup
+  `.bak-20261010`); api, ingestor, admin recreated (also loads the SV-b manifest); query and admit workers up
+  (~1.5 GB each).
+- Retrieval smoke through the fork route: warm music 12.8 s and Psychology 2.8 s, 5 chunks each (similarity ≈0.01,
+  the known vision-KB rank artifact). The first (cold) music query failed: lab Qdrant's own search timed out after
+  60 s (`qdrant-go` log 09:37-09:39), the route answered code 100 ReadTimeout. Lab finding (cold Qdrant storage on
+  the backup HDD), not route code; open: warm-up or faster storage for the lab Qdrant, and its telemetry calls
+  (blocked egress) should be disabled.
+- Plan-before-purge acceptance, refusal path (L32/E5): PATCH chunk_method=book on a copied music document →
+  code 102 "stage not admitted: parser:book/Docling, artifact_enrichment"; text/vision points 446/690, row
+  signature and task count unchanged. The admitted path is not run live (ingest-time Jina encodes are not
+  approved).
+
 **Checkpoint 2026-10-09 (night) — plan-before-purge slice implemented and reviewed; fix round uncommitted.** All
 commits local and unpushed. A re-parse with delete of a fork-profile document purged its output before the sidecar
 plan could refuse it (labdata report §7.1, `review_labdata.md`), and the connector sync removed a staged source the
