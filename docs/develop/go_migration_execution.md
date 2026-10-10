@@ -160,6 +160,22 @@ local and unpushed.
   Some data may still have been in the page cache from the copy. Telemetry is now off:
   `telemetry_disabled: true` in `config_go/qdrant-go.yaml` (backup `.bak-20261010`), and the log reports
   "Telemetry reporting disabled".
+- Gate F-d deployed (evening). Commits: F-d 3f890a105; fix rounds 7–9 3efed5570, d7c126e12, cef5e1, f0b469 (each
+  tested alone in a clean tree, 130 packages ok; reviews `review_round6_fixes.md`, `review_round7.md`,
+  `review_round8.md`, `review_f_d.md`, `review_f_d_fix.md`, `review_round9.md`, all SHIP WITH FIXES). Fix round 10
+  (record corrections, scan gaps, launchers) is open.
+  - The binary was built from the f0b469 tree (LLD 20.1.8, `--help` per mode). Backup:
+    `db-backups/ragflow_go-pre-fd-migrate-20261010T2147.sql`.
+  - One `--migrate` run. The compose stack never migrates; server modes now refuse a database without the marker
+    (L18). Before/after diff: `fork_document_config` 58 → 61 (3 new rows, all in the test dataset
+    `fork-profile-efcba80b`, no existing row changed), `system_settings` gains `fork_settings.backfill`, no other
+    table's count changed. Profiles: music gains only `raptor.clustering_ratio`, Psychology is unchanged, and the 24
+    test datasets only gain keys (none removed or changed). This matches the F-d dry run.
+  - After the restart: retrieval smoke OK (music 5.3 s, Psychology 4.7 s); the PATCH refusal still answers 102 and
+    the points are unchanged (446/690).
+  - The TCM re-import after this will not backfill the imported production profiles (by design, L18).
+  - Pre-existing lab topology issue: the ingestor cannot reach the admin at 0.0.0.0:9381 (separate network
+    namespace) and has logged a warning every 3 s since 12:29.
 - Plan-before-purge acceptance, refusal path (L32/E5): PATCH chunk_method=book on a copied music document →
   code 102 "stage not admitted: parser:book/Docling, artifact_enrichment"; text/vision points 446/690, row
   signature and task count unchanged. The admitted path is not run live (ingest-time Jina encodes are not
