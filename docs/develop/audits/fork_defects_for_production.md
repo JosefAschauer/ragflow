@@ -430,3 +430,36 @@ conversation and are not repeated here.
   `internal/forkquery/gateway.go` `serveNeighbours`, `q1vg_plan.md`); pinned by `TestNeighbourFetchIsCheckedAfterTheRead`
   and the sidecar worker test `test_vg2_cross_document_neighbour_under_document_ids_is_dropped`.
 
+## F-ADM-1 — The admin bootstrap password file is written through a symlink and keeps an existing file's mode (2026-10-10)
+
+- **Where:** `admin/server/auth.py:189` (`_write_bootstrap_password_file`, ragflow_p1 `84dca6173`, last changed in
+  `706e87af9`; the admin server is not vendored): `os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)` on
+  `<project base>/logs/admin_bootstrap_password.txt`.
+- **Effect:** the open follows a symlink at the target and applies 0600 only when it creates the file. Whoever can
+  write the logs directory (a host user owning the stock `./ragflow-logs` bind mount, or any in-container writer of
+  `/ragflow/logs`) can plant a symlink to a file they can read (the generated admin password lands there) or to
+  another file (the root-run admin server truncates it), or pre-create a 0644 file that then holds the password,
+  while the log says "(mode 0600)".
+- **Evidence:** lab review `go_query_seam_20261008/review_admin_bootstrap.md` #1; the lab's old port with the same
+  flags fails `TestBootstrapPasswordFileReplacesWhatThePathNames` (all three cases).
+- **Fix in the fork:** write a new file in the same directory with `O_WRONLY | O_CREAT | O_EXCL`, 0600, fsync it
+  and `os.replace` it over the target; remove the temporary file on failure.
+- **Lab boundary:** fixed in the lab (`replaceWithPrivateFile`, `internal/admin/bootstrap.go`), recorded deviation in
+  L33.
+
+## F-ADM-2 — A failed tenant step at admin bootstrap leaves a superuser whose generated password is lost (2026-10-10)
+
+- **Where:** `admin/server/auth.py:217-219,284-301` (`init_default_admin`, `add_tenant_for_admin`, ragflow_p1
+  `84dca6173`): `UserService.save`, then `TenantService.insert` and `UserTenantService.insert`, with no transaction;
+  the password file is written only after both.
+- **Effect:** if the tenant or membership insert fails, the superuser row stays, the generated password is never
+  written, and the next start finds the superuser, backfills the tenant and says nothing about the lost password.
+  A failed membership insert also leaves a tenant without its owner membership, and a later start does not repair
+  it (the backfill checks only the tenant row).
+- **Evidence:** lab review `go_query_seam_20261008/review_admin_bootstrap.md` #2; code reading, not exercised in
+  production.
+- **Fix in the fork:** create user, tenant and membership in one `DB.atomic()` block (and the backfilled tenant and
+  membership in another).
+- **Lab boundary:** fixed in the lab (two `dao.DB.Transaction` blocks in `internal/admin/bootstrap.go`), pinned by
+  `TestBootstrapTenantFailureLeavesNoSuperuser` and `TestBootstrapBackfillFailureLeavesNoTenant`, recorded deviation
+  in L33.

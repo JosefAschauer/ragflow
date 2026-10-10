@@ -21,6 +21,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -88,6 +89,10 @@ func loadBootstrapIdentity() (bootstrapIdentity, error) {
 	return bootstrapIdentity{nickname: nickname, email: email}, nil
 }
 
+// bootstrapRandom is the source of the generated password: crypto/rand,
+// replaced only by tests.
+var bootstrapRandom io.Reader = rand.Reader
+
 // resolveBootstrapPassword returns the plain password and the variable it
 // came from, or "" for a generated one (secrets.token_urlsafe(18)).
 func resolveBootstrapPassword() (string, string, error) {
@@ -97,7 +102,7 @@ func resolveBootstrapPassword() (string, string, error) {
 		}
 	}
 	raw := make([]byte, 18)
-	if _, err := rand.Read(raw); err != nil {
+	if _, err := io.ReadFull(bootstrapRandom, raw); err != nil {
 		return "", "", fmt.Errorf("generate bootstrap password: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), "", nil
@@ -122,22 +127,41 @@ func bootstrapPasswordPath() string {
 // then unrecoverable, which beats leaking it into a log stream.
 func writeBootstrapPasswordFile(password string) string {
 	path := bootstrapPasswordPath()
-	err := os.MkdirAll(filepath.Dir(path), 0o777)
-	if err == nil {
-		var f *os.File
-		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-		if err == nil {
-			_, err = f.WriteString(password + "\n")
-			if closeErr := f.Close(); err == nil {
-				err = closeErr
-			}
-		}
-	}
-	if err != nil {
+	if err := replaceWithPrivateFile(path, password+"\n"); err != nil {
 		logBootstrapError(fmt.Sprintf("Failed to write the admin bootstrap password file %s: %v", path, err))
 		return ""
 	}
 	return path
+}
+
+// replaceWithPrivateFile writes content to a new 0600 file beside path and
+// renames it over path. The rename replaces whatever path names, a symlink
+// included, instead of writing through it, and the new file never takes an
+// existing file's mode.
+func replaceWithPrivateFile(path, content string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, "."+filepath.Base(path)+"."+rand.Text()+".tmp")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(content)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 // Bootstrap runs the admin server's start-up account checks. The superuser
@@ -191,7 +215,13 @@ func (s *Service) initDefaultAdmin(identity bootstrapIdentity) error {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return fmt.Errorf("failed to read the default admin's tenant: %w", err)
 		}
-		return s.addTenantForAdmin(user.ID, user.Nickname, user.Email)
+		if err := dao.DB.Transaction(func(tx *gorm.DB) error {
+			return addTenantForAdmin(tx, user.ID, user.Nickname)
+		}); err != nil {
+			return err
+		}
+		logTenantAdded(user.Email)
+		return nil
 	}
 
 	emailSet := map[string]struct{}{}
@@ -244,12 +274,20 @@ func (s *Service) createDefaultAdmin(identity bootstrapIdentity) error {
 		LoginChannel:    &loginChannel,
 		IsSuperuser:     &isSuperuser,
 	}
-	if err = dao.DB.Create(user).Error; err != nil {
-		return fmt.Errorf("can't init admin: %w", err)
+	// One transaction: a failed tenant step leaves no superuser whose
+	// generated password was never written, so the next start creates it anew.
+	if err = dao.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(user).Error; err != nil {
+			return fmt.Errorf("can't init admin: %w", err)
+		}
+		if err := addTenantForAdmin(tx, userID, identity.nickname); err != nil {
+			return fmt.Errorf("failed to add tenant for admin: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
-	if err = s.addTenantForAdmin(userID, identity.nickname, identity.email); err != nil {
-		return fmt.Errorf("failed to add tenant for admin: %w", err)
-	}
+	logTenantAdded(identity.email)
 
 	if envName != "" {
 		common.Info(fmt.Sprintf("Created default superuser %s with the password from %s. Change it after the first login.",
@@ -276,9 +314,10 @@ func logBootstrapError(msg string) {
 	}
 }
 
-// addTenantForAdmin creates the admin's own tenant and its owner membership.
-func (s *Service) addTenantForAdmin(userID, nickname, email string) error {
-	if err := dao.DB.Create(newOwnerTenant(userID, nickname)).Error; err != nil {
+// addTenantForAdmin creates the admin's own tenant and its owner membership
+// in tx.
+func addTenantForAdmin(tx *gorm.DB, userID, nickname string) error {
+	if err := tx.Create(newOwnerTenant(userID, nickname)).Error; err != nil {
 		return err
 	}
 	status := "1"
@@ -290,9 +329,9 @@ func (s *Service) addTenantForAdmin(userID, nickname, email string) error {
 		Role:      "owner",
 		Status:    &status,
 	}
-	if err := dao.DB.Create(userTenant).Error; err != nil {
-		return err
-	}
+	return tx.Create(userTenant).Error
+}
+
+func logTenantAdded(email string) {
 	common.Info(fmt.Sprintf("Added tenant for email: %s, A default tenant has been set; changing the default models after login is strongly recommended.", email))
-	return nil
 }

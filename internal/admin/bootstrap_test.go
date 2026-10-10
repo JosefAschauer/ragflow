@@ -17,16 +17,22 @@
 package admin
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/testutil"
+	"ragflow/internal/server"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -290,6 +296,7 @@ func TestBootstrapGeneratesARandomPasswordFile(t *testing.T) {
 	if strings.Contains(logText(logs), password) {
 		t.Fatal("log contains the generated password")
 	}
+	assertOnlyPasswordFile(t, filepath.Dir(path))
 
 	// A second bootstrap of a fresh database draws a new password.
 	for _, model := range []any{&entity.User{}, &entity.Tenant{}, &entity.UserTenant{}} {
@@ -518,5 +525,307 @@ func TestBootstrapCreatedMembershipHasAnID(t *testing.T) {
 	if len(memberships) != 1 || memberships[0].ID == "" || memberships[0].UserID != user.ID ||
 		memberships[0].TenantID != user.ID || memberships[0].Role != "owner" {
 		t.Fatalf("memberships = %+v", memberships)
+	}
+}
+
+// assertOnlyPasswordFile fails when the logs directory holds anything but the
+// password file, such as a temporary file left behind.
+func assertOnlyPasswordFile(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != bootstrapPasswordFileName {
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		t.Fatalf("logs directory holds %v, want only %s", names, bootstrapPasswordFileName)
+	}
+}
+
+// readGeneratedPassword returns the password of a regular 0600 password file.
+func readGeneratedPassword(t *testing.T, path string) string {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatalf("password file: %v", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		t.Fatalf("password file mode = %v, want a regular 0600 file", info.Mode())
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(string(content), "\n") {
+		t.Fatalf("password file %q lacks the trailing newline", content)
+	}
+	return strings.TrimSuffix(string(content), "\n")
+}
+
+// The password file is a new 0600 file renamed over the target: a symlink
+// there is replaced, not written through, and an existing file's mode is not
+// kept.
+func TestBootstrapPasswordFileReplacesWhatThePathNames(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prepare func(t *testing.T, path string) (check func(t *testing.T, password string))
+	}{
+		{"symlink to an existing file", func(t *testing.T, path string) func(*testing.T, string) {
+			victim := filepath.Join(t.TempDir(), "victim")
+			if err := os.WriteFile(victim, []byte("victim\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(victim, path); err != nil {
+				t.Fatal(err)
+			}
+			return func(t *testing.T, password string) {
+				content, err := os.ReadFile(victim)
+				if err != nil {
+					t.Fatal(err)
+				}
+				info, err := os.Stat(victim)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(content) != "victim\n" || info.Mode().Perm() != 0o644 {
+					t.Fatalf("symlink target changed: %q, mode %o", content, info.Mode().Perm())
+				}
+			}
+		}},
+		{"dangling symlink", func(t *testing.T, path string) func(*testing.T, string) {
+			victim := filepath.Join(t.TempDir(), "victim")
+			if err := os.Symlink(victim, path); err != nil {
+				t.Fatal(err)
+			}
+			return func(t *testing.T, password string) {
+				if _, err := os.Lstat(victim); !os.IsNotExist(err) {
+					t.Fatalf("password written through a dangling symlink: %v", err)
+				}
+			}
+		}},
+		{"existing 0644 file", func(t *testing.T, path string) func(*testing.T, string) {
+			if err := os.WriteFile(path, []byte("stale\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return func(t *testing.T, password string) {
+				if password == "stale" {
+					t.Fatal("existing file content kept")
+				}
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, base, _ := setupBootstrapTest(t)
+			logsDir := filepath.Join(base, "logs")
+			if err := os.MkdirAll(logsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(logsDir, bootstrapPasswordFileName)
+			check := tc.prepare(t, path)
+
+			if err := (&Service{}).Bootstrap(true); err != nil {
+				t.Fatalf("bootstrap: %v", err)
+			}
+			password := readGeneratedPassword(t, path)
+			if !verifiesBase64(onlySuperuser(t, db), password) {
+				t.Fatal("stored hash does not verify base64(<file password>)")
+			}
+			check(t, password)
+			assertOnlyPasswordFile(t, logsDir)
+		})
+	}
+}
+
+func TestBootstrapPasswordFileFailedReplaceLeavesNoTemporaryFile(t *testing.T) {
+	db, base, logs := setupBootstrapTest(t)
+	logsDir := filepath.Join(base, "logs")
+	path := filepath.Join(logsDir, bootstrapPasswordFileName)
+	// A non-empty directory at the target: the rename over it fails.
+	if err := os.MkdirAll(filepath.Join(path, "kept"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := (&Service{}).Bootstrap(true); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	onlySuperuser(t, db)
+	if !strings.Contains(logText(logs), "Failed to write the admin bootstrap password file "+path) {
+		t.Fatalf("log:\n%s", logText(logs))
+	}
+	if _, err := os.Stat(filepath.Join(path, "kept")); err != nil {
+		t.Fatalf("target directory changed: %v", err)
+	}
+	assertOnlyPasswordFile(t, logsDir)
+}
+
+// User, tenant and membership are created in one transaction: a failed tenant
+// step leaves no superuser, so the next start creates one and writes its file.
+func TestBootstrapTenantFailureLeavesNoSuperuser(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		table any
+	}{
+		{"tenant", &entity.Tenant{}},
+		{"membership", &entity.UserTenant{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, base, logs := setupBootstrapTest(t)
+			path := filepath.Join(base, "logs", bootstrapPasswordFileName)
+			if err := db.Migrator().DropTable(tc.table); err != nil {
+				t.Fatal(err)
+			}
+
+			err := (&Service{}).Bootstrap(true)
+			if err == nil || !strings.HasPrefix(err.Error(), "failed to add tenant for admin: ") {
+				t.Fatalf("error = %v", err)
+			}
+			if err := db.AutoMigrate(tc.table); err != nil {
+				t.Fatal(err)
+			}
+			for _, model := range []any{&entity.User{}, &entity.Tenant{}, &entity.UserTenant{}} {
+				if n := countRows(t, db, model); n != 0 {
+					t.Fatalf("%T rows = %d after a failed tenant step", model, n)
+				}
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("password file written for a failed start: %v", err)
+			}
+			if strings.Contains(logText(logs), "Added tenant for email") {
+				t.Fatal("tenant logged as added for a failed start")
+			}
+
+			if err := (&Service{}).Bootstrap(true); err != nil {
+				t.Fatalf("next start: %v", err)
+			}
+			if !verifiesBase64(onlySuperuser(t, db), readGeneratedPassword(t, path)) {
+				t.Fatal("stored hash does not verify base64(<file password>)")
+			}
+		})
+	}
+}
+
+// The backfilled tenant and its membership are one transaction too.
+func TestBootstrapBackfillFailureLeavesNoTenant(t *testing.T) {
+	db, _, _ := setupBootstrapTest(t)
+	seedSuperuser(t, db, "u1", "admin@ragflow.io", "admin", "1", "1")
+	if err := db.Migrator().DropTable(&entity.UserTenant{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := (&Service{}).Bootstrap(true); err == nil {
+		t.Fatal("backfill succeeded without a membership table")
+	}
+	if err := db.AutoMigrate(&entity.UserTenant{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, db, &entity.Tenant{}); n != 0 {
+		t.Fatalf("tenants = %d after a failed membership step", n)
+	}
+
+	if err := (&Service{}).Bootstrap(true); err != nil {
+		t.Fatalf("next start: %v", err)
+	}
+	if n := countRows(t, db, &entity.Tenant{}); n != 1 {
+		t.Fatalf("tenants = %d", n)
+	}
+	if n := countRows(t, db, &entity.UserTenant{}); n != 1 {
+		t.Fatalf("memberships = %d", n)
+	}
+}
+
+// A database error on the tenant lookup refuses the start (the fork's
+// get_by_id swallows it and inserts).
+func TestBootstrapRefusesOnATenantLookupError(t *testing.T) {
+	db, _, _ := setupBootstrapTest(t)
+	seedSuperuser(t, db, "u1", "admin@ragflow.io", "admin", "1", "1")
+	if err := db.Migrator().DropTable(&entity.Tenant{}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := (&Service{}).Bootstrap(true)
+	if err == nil || !strings.HasPrefix(err.Error(), "failed to read the default admin's tenant: ") {
+		t.Fatalf("error = %v", err)
+	}
+	if n := countRows(t, db, &entity.UserTenant{}); n != 0 {
+		t.Fatalf("memberships = %d after a refused start", n)
+	}
+}
+
+// The generated password is read from crypto/rand, and a failing source
+// refuses the start instead of creating an admin.
+func TestBootstrapPasswordComesFromCryptoRand(t *testing.T) {
+	db, _, _ := setupBootstrapTest(t)
+	if bootstrapRandom != rand.Reader {
+		t.Fatal("bootstrap password source is not crypto/rand.Reader")
+	}
+	t.Cleanup(func() { bootstrapRandom = rand.Reader })
+
+	fixed := []byte("0123456789abcdefgh")
+	bootstrapRandom = bytes.NewReader(fixed)
+	password, envName, err := resolveBootstrapPassword()
+	if err != nil || envName != "" {
+		t.Fatalf("env %q, err %v", envName, err)
+	}
+	if want := base64.RawURLEncoding.EncodeToString(fixed); password != want {
+		t.Fatalf("password = %q, want %q from the source's 18 bytes", password, want)
+	}
+
+	bootstrapRandom = iotest.ErrReader(errors.New("no entropy"))
+	err = (&Service{}).Bootstrap(true)
+	if err == nil || err.Error() != "generate bootstrap password: no entropy" {
+		t.Fatalf("error = %v", err)
+	}
+	if n := countRows(t, db, &entity.User{}); n != 0 {
+		t.Fatalf("users = %d without a password", n)
+	}
+}
+
+// The admin environment listing shows DEFAULT_SUPERUSER_EMAIL as
+// os.getenv(name, default) returns it (raw, not stripped) and never a password.
+func TestAdminEnvironmentsListTheSuperuserEmailButNoPassword(t *testing.T) {
+	setupBootstrapTest(t)
+	cfg := filepath.Join(t.TempDir(), "service_conf.yaml")
+	if err := os.WriteFile(cfg, []byte("general: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Init(cfg); err != nil {
+		t.Fatalf("server.Init: %v", err)
+	}
+	t.Setenv(envAdminDefaultPassword, "admin-pw-sentinel")
+	t.Setenv(common.EnvDefaultSuperuserPassword, "superuser-pw-sentinel")
+
+	unset := "\x00unset"
+	for _, tc := range []struct{ name, email, want string }{
+		{"unset", unset, "admin@ragflow.io"},
+		{"raw", " Ops@Example.com\t", " Ops@Example.com\t"},
+		{"empty", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.email != unset {
+				t.Setenv(common.EnvDefaultSuperuserEmail, tc.email)
+			}
+			envs, err := (&Service{}).ListEnvironments()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var emails []any
+			for _, env := range envs {
+				if env["env"] == "DEFAULT_SUPERUSER_EMAIL" {
+					emails = append(emails, env["value"])
+				}
+			}
+			if len(emails) != 1 || emails[0] != tc.want {
+				t.Fatalf("DEFAULT_SUPERUSER_EMAIL entries = %q, want [%q]", emails, tc.want)
+			}
+			if listed := fmt.Sprint(envs); strings.Contains(listed, "sentinel") || strings.Contains(listed, "PASSWORD") {
+				t.Fatalf("listing exposes a password: %s", listed)
+			}
+		})
 	}
 }

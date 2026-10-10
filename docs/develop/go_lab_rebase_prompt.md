@@ -1242,6 +1242,12 @@ entry; `bash build.sh --go` does).
   bytes and Content-Type through one writer, `route.WriteMethodNotAllowed`
   (`{"code":100,"data":null,"message":"<MethodNotAllowed '405: Method Not Allowed'>"}` + newline,
   HTTP 200, `application/json`), the auth/sessions rows included.
+- Stored text columns the route json.loads (a dataset's `parser_config`, a model's and an instance's `extra`) that
+  are not UTF-8 are refused by their site's code (`fork_profile`; `model_config`, which the vision lookup does not
+  swallow) through `loadsColumn`: the fork's PyMySQL decodes text columns strictly and raises on them. Raw
+  surrogate bytes (`ED A0 80`) are such a column (review_pyjson.md finding 2, 2026-10-10; pinned by
+  `TestStoredColumnNotUTF8`). A lone surrogate counts only where json.loads' result keeps it: one a later
+  duplicate key replaces is no refusal (`pyvalue.JSONLoads`, `TestDecodingEdges`).
 - On a rebase: keep the route registration outside `AuthMiddleware`, the guards at their positions
   (after access checks, before model resolution; the navigation tool's before its nav search), the
   guard fields set by the constructors (`NewDatasetNavigationByTreeWithDefaults` included), the
@@ -1419,7 +1425,24 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   `RAG_PROJECT_BASE`, then `RAG_DEPLOY_BASE`, then the working directory (where the Go logger writes `./logs`; the
   fork's source root, `/ragflow` in the image either way). A failed write logs that the password is not
   recoverable and the start continues, as in the fork. The password never reaches a log; the stored value is the
-  werkzeug hash of base64(password).
+  werkzeug hash of base64(password). The password comes from `bootstrapRandom` (`crypto/rand.Reader`; tests replace
+  it).
+- Lab deviation (fork defect F-ADM-1 in `audits/fork_defects_for_production.md`): the fork opens the target with
+  `O_WRONLY|O_CREAT|O_TRUNC, 0o600` (`auth.py:189`), which writes through a symlink planted at the target and keeps
+  an existing file's mode. The lab writes a new file beside it (`.admin_bootstrap_password.txt.<random>.tmp`,
+  `O_WRONLY|O_CREATE|O_EXCL`, 0600), fsyncs it and renames it over the target (`replaceWithPrivateFile`): a symlink
+  there is replaced, never followed, and the result is always a fresh 0600 file; a failed step removes the
+  temporary file. Same path and content as the fork.
+- Lab deviation (fork defect F-ADM-2): user, tenant and owner membership are created in one `dao.DB.Transaction`,
+  and a backfilled tenant and its membership in another. The fork saves the user, then the tenant (no transaction),
+  so a failed tenant step leaves a superuser whose generated password was never written, and the next start only
+  backfills the tenant. In the lab that failure leaves no row, and the next start creates the admin and writes the
+  file. "Added tenant for email" is logged only after the commit.
+- Scope of the hardening: it covers only the unset case. The shipped `docker/.env` sets
+  `ADMIN_DEFAULT_PASSWORD=admin` (as in ragflow_p1 and upstream), and the stock `docker/docker-compose.yml` runs
+  `--init-superuser` with `env_file: .env`, so a stock Docker deployment still creates `admin@ragflow.io` with the
+  password `admin`. Blanking it there is an operator decision (a deviation from the fork); the lab's own compose
+  supplies a secret env file instead.
 - Existing superusers: every `is_superuser` row counts, whatever its `status`; none active refuses the start; the
   first row whose email equals the configured one exactly (active or not) is the default admin and gets its tenant
   only when no `tenant` row has its id (any status); no such row refuses the start, naming the existing emails.
@@ -1441,4 +1464,31 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   `TestBootstrapPasswordFileWriteFailureStillCreatesTheAdmin`, `TestBootstrapNeedsInitSuperuserToCreate`,
   `TestBootstrapRefusesWhenNoSuperuserIsActive`, `TestBootstrapBackfillsTheConfiguredAdminsTenant`,
   `TestBootstrapKeepsAnExistingTenant`, `TestBootstrapRefusesAConfiguredEmailNoSuperuserHas`,
-  `TestBootstrapCreatedMembershipHasAnID`. Not pinned: `runAdmin` returning the bootstrap error.
+  `TestBootstrapCreatedMembershipHasAnID`, `TestBootstrapPasswordFileReplacesWhatThePathNames` (symlink, dangling
+  symlink, existing 0644 file), `TestBootstrapPasswordFileFailedReplaceLeavesNoTemporaryFile`,
+  `TestBootstrapTenantFailureLeavesNoSuperuser`, `TestBootstrapBackfillFailureLeavesNoTenant`,
+  `TestBootstrapRefusesOnATenantLookupError`, `TestBootstrapPasswordComesFromCryptoRand` (a `math/rand` source or
+  call fails it), `TestAdminEnvironmentsListTheSuperuserEmailButNoPassword`. Not pinned: `runAdmin` returning the
+  bootstrap error; the temporary file's `O_EXCL` (its random name cannot be planted in a test) and its `Sync`.
+
+## L34 — Python repr and json.dumps text in upstream Go goes through `internal/pyvalue` (lab fix of upstream Go, 2026-10-10)
+
+Upstream Go hand-wrote Python's `repr()`/`str()`/`json.dumps` in four places, each diverging from production's
+CPython 3.13.11 (review_pyjson.md finding 4). The lab routes them through `pyvalue.StrRepr`/`FloatRepr`
+(byte-identical to CPython for every code point and the probed doubles):
+
+- `internal/service/dataset/helpers.go` `pythonStringListRepr` (str() of the `ids` list; each item was quoted `'…'` without escapes).
+- `internal/service/agent.go` `pythonHistoryRepr` (str() of the output canvas.py appends to `sys.history`): str
+  and float items (were a five-escape replacer and `fmt.Sprint`); the key order `pythonOutputKeyPriority`
+  reconstructs stays Go's.
+- `internal/service/document/document_dataset_update.go`: the `progress` message's value (`1e+16`, was
+  `10000000000000000.0`), `pyRepr`'s str and non-integral float (an integral float below 1e16 stays the int
+  json.loads makes of an integer literal; was `int64()` of any integral float), and `pydanticInputStr`, pydantic's
+  128-character Value cut.
+- `internal/syncer/connector/rest_api.go`: str() of a float in `coerceRestAPIToText`/`restAPIValueText` and
+  json.dumps(ensure_ascii=False) in `pyJSONDumps` (`pyJSONString`: `<`, `>`, `&`, U+2028/9 raw; `pyJSONFloat`:
+  `NaN`/`Infinity`; a JSON float literal out of range is infinity). `restAPIStableText` keeps its own float text:
+  the fallback document id hashes it, and changing it would re-key synced documents.
+- On a rebase: an upstream change to these functions must keep the `pyvalue` calls, not bring back a local
+  approximation. Pins: `TestPythonStringListRepr`, `TestAgentHistoryRenderingMatchesPythonShapes`,
+  `TestUpdateDatasetDocumentPythonValueMessages`, `TestRestAPIPythonText` (each mutation-checked).
