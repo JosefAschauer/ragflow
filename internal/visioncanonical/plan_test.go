@@ -33,6 +33,19 @@ func TestValidatePlanResult(t *testing.T) {
 	if got, err := validatePlanResult([]byte(refused), planRequest(), limits); err != nil || len(got.Refused) != 2 {
 		t.Fatalf("refused plan = %+v, %v", got, err)
 	}
+	// The longest label admission() can emit (64-byte parser id, a layout name
+	// of 128 four-byte characters) is a refusal, as in admit mode; a byte more is not.
+	long := "parser:" + strings.Repeat("p", 64) + "/" + strings.Repeat("\U0001F600", 128)
+	for label, ok := range map[string]bool{long: true, long + "x": false} {
+		plan := strings.Replace(goodPlan, `"refused":[]`, `"refused":["`+label+`"]`, 1)
+		got, err := validatePlanResult([]byte(plan), planRequest(), limits)
+		if ok && (err != nil || len(got.Refused) != 1 || got.Refused[0] != label) {
+			t.Fatalf("longest label (%d bytes): %+v, %v", len(label), got, err)
+		}
+		if !ok && !errors.Is(err, ErrResult) {
+			t.Fatalf("label of %d bytes: err = %v, want ErrResult", len(label), err)
+		}
+	}
 	vision := strings.Replace(goodPlan, `"vision":false,"vision_settings":null`, `"vision":true,"vision_settings":`+visionSettingsJSON, 1)
 	got, err := validatePlanResult([]byte(vision), planRequest(), limits)
 	if err != nil || !got.Vision || got.VisionSettings == nil || got.VisionSettings.Quantization != "int8" ||

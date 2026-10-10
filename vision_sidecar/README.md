@@ -157,6 +157,23 @@ See the [audit, failures, request/result and checks](../docs/develop/audits/go_c
 This establishes only the bounded computation/transport gate; it does not certify
 full parser coverage, persistence, downstream vision, UI or rf-chat parity.
 
+## Lab-runtime test suite
+
+The full sidecar suite runs in one process in the lab runtime: the lab app image
+with the running ingestor's mounts (`/lab-python`, `/lab-assets`, `/sidecar`).
+`vision_sidecar` is live-mounted into the ingestor, so check that no ingestion
+task is RUNNING before changing its files in place.
+
+```sh
+docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
+  --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar \
+  --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest \
+  test_canonical test_canonical_index test_canonical_plan test_canonical_admit test_canonical_validate \
+  test_vendor test_vendored_inv171 test_canonical_index_vision test_canonical_index_chat test_canonical_index_toc \
+  test_chat_stub test_retrieval_goldens test_canonical_query test_auth_goldens test_form_goldens \
+  test_fork_settings_golden
+```
+
 ## Source and reproducibility
 
 `manifest.json` is the explicit file allowlist and SHA-256/size inventory. It

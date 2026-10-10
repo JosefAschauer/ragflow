@@ -246,7 +246,9 @@ no decision reads a digest. Lab deviation: for a connector-synced document Go ma
 `chunking_config.content_hash` as `""` (the sync commits its hash after the enqueue, rebase
 invariant L32); the range digest then differs from the fork's. No lab reader uses the digest.
 
-**Admission** (`refused`). Each entry is a stable string that Go records in the FAILED reason.
+**Admission** (`refused`). Each entry is a stable string that Go records in the FAILED reason. Go accepts entries
+of up to 584 bytes in plan and admit results alike (`visioncanonical` `maxRefusalLabelBytes`: the parser label with a
+64-byte parser id and a 128-character layout label).
 Each check is the fork's own predicate or its exact inline expression:
 
 | Refusal | Fork predicate |

@@ -58,6 +58,10 @@ func TestCheckAdmitResult(t *testing.T) {
 		`"refused":[`+long+`]`, 1)))); err != nil {
 		t.Errorf("longest label: %v", err)
 	}
+	if _, err := CheckAdmitResult(admitRequest("d1"), []byte(admitAnswer(strings.Replace(admittedVerdict, `"refused":[]`,
+		`"refused":[`+strings.TrimSuffix(long, `"`)+`x"]`, 1)))); err == nil {
+		t.Error("a label a byte longer than the longest was accepted")
+	}
 
 	settings := `"vision_settings":` + visionSettingsJSON
 	for name, verdicts := range map[string][]string{

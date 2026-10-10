@@ -1316,7 +1316,14 @@ L31 is reserved for Gate F. Plans `audits/go_query_seam_20261008/plan_before_pur
   task concurrently, so a document id emitted in two batches races):
   - the commit is fenced on the attempt's own staged key (`UPDATE document SET content_hash = ? WHERE id = ? AND
     location = ?`, `commitSyncDocument`), so the row never pairs one attempt's location with another's hash. Zero
-    rows means a later attempt published over this one: logged, not an error, and the result is `skipped`;
+    rows means the document was deleted or another attempt published over this one (between an insert's publish and
+    its enqueue, or from a second syncer process): logged, not an error, and the result is `skipped`;
+  - the commit runs under the parse lock of the attempt's enqueue (`StartParseOptions.AfterEnqueue`, called by
+    `StartParseDocuments` after a successful enqueue; without `auto_parse`, in the publish's lock), before the
+    retirement. No other attempt's clear runs between an attempt's enqueue and its commit, so a clear that supersedes
+    the attempt's queued task writes its NULL hash after the commit; when that clear then fails before its own
+    publish (also between the supersede and the task delete, leaving the superseded task row), the hash stays NULL
+    and the next sync re-parses instead of skipping (`audits/go_query_seam_20261008/misc_fixes_20261009.md`);
   - every write of a synced document's location runs under the document's parse lock (`lockDocumentParse`): the
     update path's publish (inside `StartParseDocuments`, or wrapped without `auto_parse`) and the insert path's row,
     location write and file link. The publish re-reads, under that lock and right before its write, the locations the
@@ -1353,11 +1360,6 @@ L31 is reserved for Gate F. Plans `audits/go_query_seam_20261008/plan_before_pur
     kept after a removal error, is never revisited (each logged, one object per crash or skip, never data loss); a
     `convertFiles` that read a key before the file-row update and links it after the retirement's reference check
     names a removed object;
-  - between one attempt's parse start and its fenced commit, another attempt's clear can supersede the first
-    attempt's queued task and purge, then fail before its own publish write. The first attempt's commit still matches
-    its location and stores its hash over the purged output. The skip path re-enqueues only when no task row exists,
-    so a failure that left the superseded task row (between the supersede and the task delete) keeps the document
-    unparsed until its source changes or a user re-parses it;
   - "retry" means the next time the connector emits the document: fingerprint-selecting connectors re-emit a
     NULL-hash document, window-only selection follows its own checkpoint;
   - with both an id-keyed and a legacy fingerprint row, `Resolve` falls back to the new id's value when the legacy
@@ -1375,7 +1377,8 @@ L31 is reserved for Gate F. Plans `audits/go_query_seam_20261008/plan_before_pur
   `retireSyncObjects`), `ingestion_service.go` `handleAndExecute`, `storage` `ObjectSizer`,
   `fork_sidecar_config.go` `admit`, `cmd/fork_admission.go`, `cmd/ragflow_server.go` `startServer`/`runSyncer`
   (the syncer keeps the default hook).
-- Pins (each mutation-checked; tables in `pbp_implementation_report.md`): `internal/ingestion/forkrun`
+- Pins (each mutation-checked; tables in `pbp_implementation_report.md` and, for the commit under the parse lock,
+  `misc_fixes_20261009.md`): `internal/ingestion/forkrun`
   (`TestRunnerPurgesAPriorRunOnlyAfterAdmission`, `TestRunnerRefusesACustomPipelineFirst`,
   `TestRunnerRefusesAKeyedEmbeddingModelBeforeTheLedger`, `TestAdmissionRequestMatchesThePlanRequest`,
   `TestAdmitModelsIsSharedByRunAndRequest`, `TestAdmissionsDefaultIsNotConfigured`,
@@ -1386,7 +1389,9 @@ L31 is reserved for Gate F. Plans `audits/go_query_seam_20261008/plan_before_pur
   `TestStartParse*`, `TestForkPatch*`, `TestUpstreamReparseNeverAdmits`, `TestDeleteOnlyIngestNeverAdmits`,
   `TestAdmissionToken*` pins; the `TestSync*` pins, among them `TestSyncUpsertRefusedReparseChangesNothing`,
   `TestSyncUpsertEndStates`, `TestSyncInsertEndStates`, `TestSyncUpsertKeepsAnObjectAnotherDatasetNames`,
-  `TestSyncUpsertInterleavedAttemptsCommitOnePair` and `TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow`),
+  `TestSyncUpsertInterleavedAttemptsCommitOnePair`, `TestSyncUpsertSupersedingClearFollowsTheCommit`,
+  `TestSyncCommitIsFencedOnTheAttemptsKey` and `TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow`;
+  `TestStartParseHooksRunInTheirSlots` for the three hooks' slots),
   `internal/service/chunk` (`TestForkReparseRefusesTheWholeBatchFirst`, `TestForkReparseAdmissionFailureFailsClosed`,
   `TestForkReparseThroughParsePassesTheToken`, `TestParseRefusalKeepsAQueuedTask`), `internal/visioncanonical`
   (`TestCheckAdmitResult`, `TestAdmitContract`, `TestCallAdmit`; integration `TestAdmitPoolThroughTheRealWorker`),

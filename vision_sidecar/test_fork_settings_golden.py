@@ -401,6 +401,12 @@ class ForkValidatorTests(unittest.TestCase):
             raise unittest.SkipTest("pydantic %s is not production's %s (lab runtime only)" % (
                 pydantic.VERSION, PRODUCTION_PYDANTIC))
         import lab_imports
+        from unittest.mock import patch
+        # activate() sets the vendor tree as the project base; restored when the class ends, so a later class
+        # that loads plan mode under /lab-assets does not find a foreign project base.
+        environ = patch.dict(os.environ)
+        environ.start()
+        cls.addClassCleanup(environ.stop)
         lab_imports.activate()
         from api.utils.validation_utils import UpdateDatasetReq, UpdateDocumentReq
         cls.document_model, cls.dataset_model, cls.error = UpdateDocumentReq, UpdateDatasetReq, pydantic.ValidationError

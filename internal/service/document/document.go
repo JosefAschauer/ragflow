@@ -247,6 +247,11 @@ type StartParseOptions struct {
 	// enqueue, under the document's parse lock. An error returns before the
 	// enqueue. Nil for every caller but the connector sync.
 	Publish func(ctx context.Context) error
+	// AfterEnqueue runs after a successful enqueue, still under the document's
+	// parse lock, so no other parse start's clear runs between the enqueue and
+	// it. Its error is returned with the task enqueued. Nil for every caller
+	// but the connector sync, whose hash commit it is (rebase invariant L32).
+	AfterEnqueue func(ctx context.Context) error
 }
 
 // GetMetadataSummaryRequest request for metadata summary

@@ -108,6 +108,8 @@ func (countingDocStateSvc) ApplyDocCounts(ctx context.Context, docID, kbID strin
 	return documentpkg.NewDocumentService().ApplyDocCounts(ctx, docID, kbID, chunkNum, tokenNum, duration)
 }
 
+// recordedForkResult is forkrun's recorded Docling result, validated against
+// the expectation it was recorded under (its provenance included).
 func recordedForkResult(t *testing.T) *visioncanonical.Result {
 	t.Helper()
 	raw, err := os.ReadFile("../forkrun/testdata/fork_canonical_docling_outline.json")
@@ -185,8 +187,9 @@ func newRedeliveryFixture(t *testing.T, sidecar *redeliverySidecar) *redeliveryF
 			return doc.KbID, *doc.Location, nil
 		}},
 		EmbeddingBatchSize: 16, DocBulkSize: 4, ChatMode: "stub", ChatStubURL: "http://chat-stub:8080", LLMCache: redeliveryCache{},
-		Provenance: visioncanonical.Provenance{ForkCommit: "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
-			ManifestSHA256: "e7050632f5620965066563704023567804ed6ee5788dc5b3bf21d33b3bf8ca12"}}
+		// The current vendor's provenance (vision_sidecar/manifest.json).
+		Provenance: visioncanonical.Provenance{ForkCommit: "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb",
+			ManifestSHA256: "2b505a549674094e20db97bb4ec00ffaba81f13536f845b49f5be3ea7946a8a6"}}
 	ingestor.docState = &docStateUpdater{docSvc: &countingDocStateSvc{}}
 	return &redeliveryFixture{db: db, ingestor: ingestor, purger: purger, kbID: kbID, docID: docID, taskID: taskID}
 }

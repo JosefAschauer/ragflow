@@ -811,7 +811,7 @@ func TestSyncUpsertInterleavedAttemptsCommitOnePair(t *testing.T) {
 				t.Fatal("the object the file row named survived")
 			}
 		})
-		t.Run(fmt.Sprintf("auto_parse=%v/B in A's publish-commit window", autoParse), func(t *testing.T) {
+		t.Run(fmt.Sprintf("auto_parse=%v/B in A's retirement", autoParse), func(t *testing.T) {
 			f, k0 := newInterleavedSync(t)
 			a := f.input("kb-1", "doc-1", syncBlob1, "", autoParse)
 			b := f.input("kb-1", "doc-1", syncBlob2, "", autoParse)
@@ -819,8 +819,9 @@ func TestSyncUpsertInterleavedAttemptsCommitOnePair(t *testing.T) {
 			var innerErr error
 			f.objects.beforeRemove = func() { inner, innerErr = f.upsert(b) }
 			result, err := f.upsert(a)
-			if err != nil || innerErr != nil || result.Action != service.DocumentActionSkipped || inner.Action != service.DocumentActionUpdated {
-				t.Fatalf("A = %+v, %v (want skipped); B = %+v, %v (want updated)", result, err, inner, innerErr)
+			// A committed under its parse lock, before its retirement.
+			if err != nil || innerErr != nil || result.Action != service.DocumentActionUpdated || inner.Action != service.DocumentActionUpdated {
+				t.Fatalf("A = %+v, %v; B = %+v, %v (want both updated)", result, err, inner, innerErr)
 			}
 			// B published last: the row pairs B's object with B's hash.
 			f.assertCommitted("kb-1", "doc-1", syncBlob2, contentHashHex([]byte(syncBlob2)))
@@ -878,6 +879,70 @@ func TestSyncUpsertInterleavedAttemptsCommitOnePair(t *testing.T) {
 				t.Fatalf("%d file links, %v; want one", links, err)
 			}
 		})
+	}
+}
+
+// TestSyncUpsertSupersedingClearFollowsTheCommit pins L32's commit under the
+// parse lock: attempt B starts when attempt A writes its hash commit, and its
+// clear supersedes A's queued task and fails before its own publish (between
+// the supersede and the task delete, so the superseded task row stays). B's
+// clear runs after A's commit and invalidates the hash, so the next sync of
+// A's content is not skipped: it re-parses and commits.
+func TestSyncUpsertSupersedingClearFollowsTheCommit(t *testing.T) {
+	for _, insert := range []bool{false, true} {
+		t.Run(fmt.Sprintf("insert=%v", insert), func(t *testing.T) {
+			f := newSyncFixture(t)
+			insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+			want := service.DocumentActionAdded
+			if !insert {
+				f.syncedDocument("doc-1", "kb-1", stagedKey("doc-1", "t0"), syncBlob0, contentHashHex([]byte(syncBlob0)))
+				want = service.DocumentActionUpdated
+			}
+			a := f.input("kb-1", "doc-1", syncBlob1, "", true)
+			b := f.input("kb-1", "doc-1", syncBlob2, "", true)
+			commit := hashWrite(false)
+			var bErr error
+			wait := f.concurrentlyAt(f.db.Callback().Update().Before("gorm:begin_transaction"), func(tx *gorm.DB) bool {
+				return tx.Statement.Table == "document" && commit(tx.Statement.Dest)
+			}, func() {
+				f.fault("delete", "ingestion_task", nil, "task delete failed").once = true
+				_, bErr = f.svc.Upsert(context.Background(), b)
+			})
+			result, err := f.upsert(a)
+			if !wait() {
+				t.Fatal("A wrote no hash commit; B never ran")
+			}
+			if err != nil || result.Action != want || bErr == nil || !strings.Contains(bErr.Error(), "task delete failed") {
+				t.Fatalf("A = %+v, %v (want %s); B = %v (want the task delete error)", result, err, want, bErr)
+			}
+			if task := f.task("doc-1"); task == nil || task.Status != common.STOPPED || !f.hashIsNull("doc-1") {
+				t.Fatalf("task %+v, hash NULL %v; want A's task superseded and the hash invalidated", task, f.hashIsNull("doc-1"))
+			}
+			next, err := f.upsert(f.input("kb-1", "doc-1", syncBlob1, "", true))
+			if err != nil || next.Action != service.DocumentActionUpdated {
+				t.Fatalf("next sync of A's content = %+v, %v; want updated", next, err)
+			}
+			f.assertCommitted("kb-1", "doc-1", syncBlob1, contentHashHex([]byte(syncBlob1)))
+			if task := f.task("doc-1"); task == nil || task.Status != common.SCHEDULED {
+				t.Fatalf("task %+v; want the re-parse SCHEDULED", task)
+			}
+		})
+	}
+}
+
+// TestSyncCommitIsFencedOnTheAttemptsKey pins the commit's location fence
+// (L32; a second syncer process reaches it): a commit whose staged key the
+// row no longer names stores nothing and reports Skipped.
+func TestSyncCommitIsFencedOnTheAttemptsKey(t *testing.T) {
+	f, k0 := newInterleavedSync(t)
+	h0, h1 := contentHashHex([]byte(syncBlob0)), contentHashHex([]byte(syncBlob1))
+	result, err := f.svc.commitSyncDocument(context.Background(), "doc-1", stagedKey("doc-1", "t1"), h1, service.DocumentActionUpdated)
+	if err != nil || result.Action != service.DocumentActionSkipped || stringValue(f.row("doc-1").ContentHash) != h0 {
+		t.Fatalf("stale commit = %+v, %v, hash %q; want skipped and %q kept", result, err, stringValue(f.row("doc-1").ContentHash), h0)
+	}
+	result, err = f.svc.commitSyncDocument(context.Background(), "doc-1", k0, h1, service.DocumentActionUpdated)
+	if err != nil || result.Action != service.DocumentActionUpdated || stringValue(f.row("doc-1").ContentHash) != h1 {
+		t.Fatalf("current commit = %+v, %v, hash %q; want updated and %q", result, err, stringValue(f.row("doc-1").ContentHash), h1)
 	}
 }
 

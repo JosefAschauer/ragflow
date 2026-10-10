@@ -21,13 +21,6 @@ const AdmitProtocol = "fork-admit.v1"
 // larger batch.
 const MaxAdmitDocuments = 256
 
-// maxAdmitLabelBytes is the longest refusal label the worker can emit:
-// "parser:" + a parser id (canonical_plan.check_doc: at most 64 ASCII bytes) +
-// "/" + a layout label (canonical_plan._label: at most 128 characters of up to
-// 4 UTF-8 bytes). A label the worker can legitimately emit is never a protocol
-// error that ends the worker.
-const maxAdmitLabelBytes = len("parser:") + 64 + len("/") + 128*4
-
 // admitLimits are the result-frame bounds: plan mode's identifier, depth and
 // number bounds (forkrun.SidecarLimits) for ids and vision settings.
 var admitLimits = Limits{MaxIdentifierBytes: 255, MaxJSONDepth: 64, MaxNumberBytes: 4300}
@@ -255,7 +248,7 @@ func checkVerdict(raw json.RawMessage) error {
 	}
 	seen := make(map[string]bool, len(*v.Refused))
 	for _, stage := range *v.Refused {
-		if !identifier(stage, Limits{MaxIdentifierBytes: maxAdmitLabelBytes}) || seen[stage] {
+		if !refusalLabel(stage) || seen[stage] {
 			return errors.New("refused labels")
 		}
 		seen[stage] = true

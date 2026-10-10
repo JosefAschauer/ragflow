@@ -12,7 +12,7 @@ import canonical as c
 import canonical_admit as ca
 import canonical_bootstrap as cb
 import canonical_plan as cp
-from test_canonical_plan import LAB_RUNTIME, VISION_KB, pdf_bytes, request
+from test_canonical_plan import LAB_RUNTIME, VISION_KB, load_fork_plan_modules, pdf_bytes, request
 from test_canonical_validate import HERE, WorkerProcess
 
 LAUNCH = "import sys; sys.path.insert(0, '/sidecar'); import canonical_admit as ca; %s; raise SystemExit(ca.main())"
@@ -215,11 +215,7 @@ class AdmitModeTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        import os
-        cwd = os.getcwd()
-        cb.write_inert_config()
-        cb.load_plan_modules()
-        os.chdir(cwd)
+        load_fork_plan_modules(cls)
         cls.worker = WorkerProcess(LAUNCH % "pass")
         cls.worker.send({"type": "start"})
         cls.ready = cls.worker.recv(timeout=300)

@@ -53,6 +53,24 @@ def request(binary=b"%PDF-unit-boundary-only", name="unit.pdf", doc_type="pdf", 
 VISION_KB = {"enable_vision_rag": True, "vision_retrieval_id": "jina@default@HuggingFace"}
 
 
+def load_fork_plan_modules(cls):
+    """Plan mode's fork modules for a lab-runtime test class. The process environment the load sets (the inert
+    config, the /lab-assets project base) is restored when the class ends, so a later class that activates the
+    vendor tree itself does not find a foreign project base."""
+    import canonical_bootstrap as bootstrap
+    environ = patch.dict(os.environ)
+    environ.start()
+    cls.addClassCleanup(environ.stop)
+    cwd = os.getcwd()
+    bootstrap.write_inert_config()
+    modules = bootstrap.load_plan_modules()
+    # The modules load once per process: a later load returns them without activating again, so the project base
+    # the first load set is set here too.
+    os.environ["RAG_PROJECT_BASE"] = "/lab-assets"
+    os.chdir(cwd)
+    return modules
+
+
 def encode(value):
     return json.dumps(value).encode()
 
@@ -236,11 +254,7 @@ class ForkPlanTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        import canonical_bootstrap as bootstrap
-        cwd = os.getcwd()
-        bootstrap.write_inert_config()
-        cls.fork = bootstrap.load_plan_modules()
-        os.chdir(cwd)
+        cls.fork = load_fork_plan_modules(cls)
 
     def plan(self, req):
         parsed, binary = cp.read_plan_request(encode(req))

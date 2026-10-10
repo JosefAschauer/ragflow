@@ -112,6 +112,9 @@ func (s *DocumentService) StartParseDocuments(ctx context.Context, doc *entity.D
 	if !strings.HasPrefix(responses[0].Result, "task_id:") {
 		return fmt.Errorf("failed to enqueue document %s: %s", doc.ID, responses[0].Result)
 	}
+	if opts.AfterEnqueue != nil {
+		return opts.AfterEnqueue(ctx)
+	}
 	return nil
 }
 

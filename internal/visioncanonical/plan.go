@@ -103,6 +103,18 @@ func CallPlan(ctx context.Context, command Command, request PlanRequest, limits 
 	return result, nil
 }
 
+// maxRefusalLabelBytes is the longest refusal label the fork's admission()
+// can emit, in plan and admit mode alike: "parser:" + a parser id
+// (canonical_plan.check_doc: at most 64 ASCII bytes) + "/" + a layout label
+// (canonical_plan._label: at most 128 characters of up to 4 UTF-8 bytes). A
+// label the sidecar can legitimately emit is never a result error.
+const maxRefusalLabelBytes = len("parser:") + 64 + len("/") + 128*4
+
+// refusalLabel reports whether stage is a refusal label the sidecar can emit.
+func refusalLabel(stage string) bool {
+	return identifier(stage, Limits{MaxIdentifierBytes: maxRefusalLabelBytes})
+}
+
 func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanResult, error) {
 	if err := inspectJSON(data, limits); err != nil {
 		return nil, ErrResult
@@ -148,7 +160,7 @@ func validatePlanResult(data []byte, request PlanRequest, limits Limits) (*PlanR
 	}
 	seen := make(map[string]bool, len(result.Refused))
 	for _, stage := range result.Refused {
-		if !identifier(stage, limits) || seen[stage] {
+		if !refusalLabel(stage) || seen[stage] {
 			return nil, ErrResult
 		}
 		seen[stage] = true

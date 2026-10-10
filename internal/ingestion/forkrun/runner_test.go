@@ -252,10 +252,13 @@ func testInput() Input {
 	}
 }
 
+// testRunner is a runner at the current vendor's provenance
+// (vision_sidecar/manifest.json source_head and sha256); its fake sidecar
+// returns the recorded result without checking it.
 func testRunner(sidecar *fakeSidecar, store *fakeStore, purger *fakePurger) *Runner {
 	return &Runner{Sidecar: sidecar, Store: store, Purger: purger, Models: &fakeModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
-		Provenance: visioncanonical.Provenance{ForkCommit: "2d3c63ea42b5af9d77ff2f73c1a30854a5b4ffae",
-			ManifestSHA256: "e7050632f5620965066563704023567804ed6ee5788dc5b3bf21d33b3bf8ca12"}}
+		Provenance: visioncanonical.Provenance{ForkCommit: "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb",
+			ManifestSHA256: "2b505a549674094e20db97bb4ec00ffaba81f13536f845b49f5be3ea7946a8a6"}}
 }
 
 func twoRanges() *visioncanonical.PlanResult {

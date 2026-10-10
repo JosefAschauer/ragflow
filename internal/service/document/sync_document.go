@@ -108,7 +108,9 @@ type syncStagedObject struct {
 // The row carries no content_hash until the commit, its last write (rebase
 // invariant L32): until then every skip layer of the syncer misses it, so a
 // failed attempt is retried by the next sync, through the update path. The
-// row and its link are written under the parse lock, like every publish.
+// row and its link are written under the parse lock, like every publish; the
+// commit runs under the lock of the enqueue (without auto_parse, of the
+// publish).
 func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.DocumentUpsertInput, filename, filetype, contentHash, tenantID string, staged *syncStagedObject) (service.DocumentUpsertResult, error) {
 	kb := &input.TaskContext.Knowledgebase
 	kbFolder, err := s.ensureKBFolder(ctx, kb, tenantID)
@@ -122,6 +124,11 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 	// The insert stores the column default, never the blob's hash; the
 	// location write below stores NULL explicitly.
 	doc.ContentHash = nil
+	var result service.DocumentUpsertResult
+	commit := func(ctx context.Context) (err error) {
+		result, err = s.commitSyncDocument(ctx, doc.ID, staged.key, contentHash, service.DocumentActionAdded)
+		return err
+	}
 	publish := func() error {
 		defer lockDocumentParse(doc.ID)()
 		if err := s.InsertDocument(doc); err != nil {
@@ -135,18 +142,25 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 		if err := s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
 			return s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
 		}
-		return s.writeSyncMetadata(ctx, input, doc)
+		if err := s.writeSyncMetadata(ctx, input, doc); err != nil {
+			return err
+		}
+		if input.AutoParse {
+			return nil
+		}
+		return commit(ctx)
 	}
 	if err = publish(); err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
-	// A new document has no prior output: it is queued without delete.
+	// A new document has no prior output: it is queued without delete, and
+	// committed after the enqueue under the same parse lock.
 	if input.AutoParse {
-		if err = s.StartParseDocuments(ctx, doc, kb, input.TaskContext.Connector.TenantID, StartParseOptions{}); err != nil {
+		if err = s.StartParseDocuments(ctx, doc, kb, input.TaskContext.Connector.TenantID, StartParseOptions{AfterEnqueue: commit}); err != nil {
 			return service.DocumentUpsertResult{}, err
 		}
 	}
-	return s.commitSyncDocument(ctx, doc.ID, staged.key, contentHash, service.DocumentActionAdded)
+	return result, nil
 }
 
 // rollbackSyncInsert deletes the row of a failed insert. Once the row is gone
@@ -168,9 +182,13 @@ func (s *DocumentService) rollbackSyncInsert(ctx context.Context, doc *entity.Do
 // without auto_parse it is published directly. Either way the publish runs
 // under the document's parse lock, which serializes every write of a synced
 // document's location in the process, and first re-reads the locations the
-// row and its file row name: those it replaces. Once the publish write was
-// made, those objects are retired, whether or not the rest of the attempt
-// succeeds; the hash is committed last.
+// row and its file row name: those it replaces. The hash is the attempt's
+// last row write, committed under the same parse lock right after the enqueue
+// (without auto_parse, after the publish): no other attempt's clear runs
+// between this attempt's enqueue and its commit, so a clear that supersedes
+// this attempt's task always invalidates the hash after the commit. Once the
+// publish write was made, the replaced objects are retired, whether or not
+// the rest of the attempt succeeds.
 func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl storage.Storage, input service.DocumentUpsertInput, existing *entity.Document, filename, filetype, contentHash string, staged *syncStagedObject) (service.DocumentUpsertResult, error) {
 	kb := &input.TaskContext.Knowledgebase
 
@@ -217,6 +235,11 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 		}
 		return s.writeSyncMetadata(ctx, input, &next)
 	}
+	var result service.DocumentUpsertResult
+	commit := func(ctx context.Context) (err error) {
+		result, err = s.commitSyncDocument(ctx, next.ID, staged.key, contentHash, service.DocumentActionUpdated)
+		return err
+	}
 	var err error
 	if input.AutoParse {
 		err = s.StartParseDocuments(ctx, &next, kb, input.TaskContext.Connector.TenantID, StartParseOptions{
@@ -224,11 +247,14 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 			BeforePurge: func(ctx context.Context) error {
 				return s.documentDAO.UpdateByID(ctx, dao.DB, next.ID, map[string]any{"content_hash": nil})
 			},
-			Publish: publish,
+			Publish:      publish,
+			AfterEnqueue: commit,
 		})
 	} else {
 		unlock := lockDocumentParse(next.ID)
-		err = publish(ctx)
+		if err = publish(ctx); err == nil {
+			err = commit(ctx)
+		}
 		unlock()
 	}
 	if published {
@@ -237,16 +263,17 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 	if err != nil {
 		return service.DocumentUpsertResult{}, err
 	}
-	return s.commitSyncDocument(ctx, next.ID, staged.key, contentHash, service.DocumentActionUpdated)
+	return result, nil
 }
 
 // commitSyncDocument stores the synced source's hash: the attempt's commit
-// marker, written last and fenced on the attempt's own staged key, so the row
-// never pairs one attempt's location with another's hash (rebase invariant
-// L32). When the row no longer names the key, a later attempt published over
-// this one, read the key as replaced and retired it (or the document was
-// deleted): the sync is not failed, and the result is Skipped instead of the
-// attempt's action.
+// marker, its last row write, run under the parse lock of its enqueue or
+// publish and fenced on the attempt's own staged key, so the row never pairs
+// one attempt's location with another's hash (rebase invariant L32). The row
+// no longer names the key when the document was deleted or another attempt
+// published over this one (between an insert's publish and its enqueue, or
+// from a second syncer process): the sync is not failed, and the result is
+// Skipped instead of the attempt's action.
 func (s *DocumentService) commitSyncDocument(ctx context.Context, docID, key, contentHash, action string) (service.DocumentUpsertResult, error) {
 	res := dao.DB.WithContext(ctx).Model(&entity.Document{}).Where("id = ? AND location = ?", docID, key).
 		Updates(map[string]any{"content_hash": contentHash})

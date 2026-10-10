@@ -708,10 +708,11 @@ func TestForkReparseRenamedDocumentIsRefusedByName(t *testing.T) {
 	f.assertUntouched(before)
 }
 
-// TestStartParseHooksRunInTheirSlots pins the two hooks a caller can pass:
+// TestStartParseHooksRunInTheirSlots pins the three hooks a caller can pass:
 // BeforePurge inside the clear after the refusals, the guard and the admission
 // and before the purge and the supersede; Publish after the clear and before the
-// enqueue. A hook error changes nothing after it; a refusal runs neither hook.
+// enqueue; AfterEnqueue after the enqueue. A hook error changes nothing after
+// it; a refusal runs no hook.
 func TestStartParseHooksRunInTheirSlots(t *testing.T) {
 	hooks := func(f *reparseFixture, beforeErr, publishErr error) StartParseOptions {
 		return StartParseOptions{RerunWithDelete: true,
@@ -723,6 +724,10 @@ func TestStartParseHooksRunInTheirSlots(t *testing.T) {
 			Publish: func(context.Context) error {
 				f.log.add("publish")
 				return publishErr
+			},
+			AfterEnqueue: func(context.Context) error {
+				f.log.add("after-enqueue")
+				return nil
 			}}
 	}
 	t.Run("admitted", func(t *testing.T) {
@@ -736,7 +741,7 @@ func TestStartParseHooksRunInTheirSlots(t *testing.T) {
 		if err := f.startParse(t.Context(), "doc-1", hooks(f, nil, nil)); err != nil {
 			t.Fatal(err)
 		}
-		want := "lease doc-1, admit doc-1, before-purge(task CREATED, <nil>), purge doc-1, release doc-1, publish, enqueue"
+		want := "lease doc-1, admit doc-1, before-purge(task CREATED, <nil>), purge doc-1, release doc-1, publish, enqueue, after-enqueue"
 		if got := f.log.String(); got != want {
 			t.Fatalf("order = %s\nwant    %s", got, want)
 		}
