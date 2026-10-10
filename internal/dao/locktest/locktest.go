@@ -1,6 +1,6 @@
 // Package locktest pins the row-lock order of rebase invariant L18 in unit
 // tests: every transaction that locks rows of more than one of the ranked
-// tables locks them in Rank order, so no two of them can wait on each other
+// tables locks them in rank order, so no two of them can wait on each other
 // in a cycle on MySQL.
 package locktest
 
@@ -14,9 +14,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// Rank is L18's lock order: document rows, the knowledgebase row, the fork
+// rank is L18's lock order: document rows, the knowledgebase row, the fork
 // profile row, fork_object_inventory, fork_document_config.
-var Rank = map[string]int{
+var rank = map[string]int{
 	"document":              0,
 	"knowledgebase":         1,
 	"fork_dataset_profile":  2,
@@ -43,7 +43,7 @@ func Record(t testing.TB, db *gorm.DB) *Recorder {
 	rec := &Recorder{}
 	name := fmt.Sprintf("locktest:%d", registrations.Add(1))
 	add := func(tx *gorm.DB) {
-		if _, ranked := Rank[tx.Statement.Table]; !ranked {
+		if _, ranked := rank[tx.Statement.Table]; !ranked {
 			return
 		}
 		rec.mu.Lock()
@@ -83,8 +83,8 @@ func (r *Recorder) Reset() {
 	r.mu.Unlock()
 }
 
-// Sequence is the recorded tables with consecutive repeats collapsed.
-func (r *Recorder) Sequence() []string {
+// sequence is the recorded tables with consecutive repeats collapsed.
+func (r *Recorder) sequence() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []string
@@ -97,15 +97,15 @@ func (r *Recorder) Sequence() []string {
 }
 
 // AssertSequence fails t unless the recorded sequence is want, and want
-// itself follows Rank (so a test cannot pin an inverted order).
+// itself follows rank (so a test cannot pin an inverted order).
 func (r *Recorder) AssertSequence(t testing.TB, want ...string) {
 	t.Helper()
 	for i := 1; i < len(want); i++ {
-		if Rank[want[i]] < Rank[want[i-1]] {
+		if rank[want[i]] < rank[want[i-1]] {
 			t.Fatalf("expected sequence %v breaks the L18 order at %s", want, want[i])
 		}
 	}
-	if got := r.Sequence(); !reflect.DeepEqual(got, want) {
+	if got := r.sequence(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("locked tables in order %v, want %v (L18: document, knowledgebase, fork_dataset_profile, fork_object_inventory, fork_document_config)", got, want)
 	}
 }

@@ -461,15 +461,15 @@ func TestForkSettingsBackfillLocksTheProfileFirst(t *testing.T) {
 	locks.AssertSequence(t, "fork_dataset_profile", "fork_document_config")
 }
 
-// TestServerStartRequiresTheForkSettingsBackfill pins review_f_d finding 4:
-// a server mode refuses a database whose fork profiles the backfill has not
-// completed, so no document snapshot copies an uncompleted profile; a
-// database without profiles, or after the backfill, starts.
+// TestServerStartRequiresTheForkSettingsBackfill pins review_f_d finding 4
+// and review_f_d_fix finding 2 (operator: migrate first): a server mode
+// refuses a database without the backfill marker, with or without fork
+// profiles, so no document snapshot copies an uncompleted profile.
 func TestServerStartRequiresTheForkSettingsBackfill(t *testing.T) {
 	db := setupForkSettingsDB(t)
 	ctx := t.Context()
-	if err := requireForkSettingsBackfill(ctx, db); err != nil {
-		t.Fatalf("no profiles: %v", err)
+	if err := requireForkSettingsBackfill(ctx, db); !errors.Is(err, errForkSettingsNotBackfilled) {
+		t.Fatalf("no profiles, no marker: err = %v, want errForkSettingsNotBackfilled", err)
 	}
 	backfillFixture{db: db}.kb(t, "kb-1", "general", "tenant-1", `{}`)
 	if err := requireForkSettingsBackfill(ctx, db); !errors.Is(err, errForkSettingsNotBackfilled) {
@@ -480,6 +480,35 @@ func TestServerStartRequiresTheForkSettingsBackfill(t *testing.T) {
 	}
 	if err := requireForkSettingsBackfill(ctx, db); err != nil {
 		t.Fatalf("after the backfill: %v", err)
+	}
+}
+
+// TestMigrateOnAnEmptyDatabaseRecordsTheBackfill pins review_f_d_fix finding
+// 2: --migrate on a database without profiles writes the marker (server modes
+// then start), and a profile stored after it (llm_id "" as sent) is not
+// completed by a later --migrate.
+func TestMigrateOnAnEmptyDatabaseRecordsTheBackfill(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := forkSettingsBackfilled(ctx, db); err != nil || !done {
+		t.Fatalf("marker after --migrate on an empty database = %v, %v; want recorded", done, err)
+	}
+	if err := requireForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatalf("server start after --migrate on an empty database: %v", err)
+	}
+	stored := `{"llm_id":""}`
+	backfillFixture{db: db}.kb(t, "kb-1", "general", "tenant-1", stored)
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-1"); text != stored {
+		t.Fatalf("a later --migrate completed a profile stored after the backfill: %s, want %s", text, stored)
 	}
 }
 
@@ -500,6 +529,9 @@ func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {
 //     argument of a delete, a table check or a model list (an empty literal
 //     kept in a variable could be filled and created later);
 //   - no variable holds an entity.ForkDocumentConfig value;
+//   - no slice, array or map of the entity (or of pointers to it) is built
+//     or declared: no such literal (its elements elide their type), no
+//     make or new of such a type, no variable of it (var or :=);
 //   - no create, save or raw statement runs on a chain that names the table
 //     (Table("fork_document_config") or the entity's TableName()), and no SQL
 //     string inserts into it.
@@ -564,9 +596,17 @@ func TestForkDocumentConfigCreatorScan(t *testing.T) {
 		{"TableName create", `tx.Table(entity.ForkDocumentConfig{}.TableName()).Create(map[string]any{"doc_id": id})`, true},
 		{"model create", `tx.Model(&entity.ForkDocumentConfig{}).Create(map[string]any{"doc_id": id})`, true},
 		{"raw insert", `tx.Exec("INSERT INTO fork_document_config (doc_id) VALUES (?)", id)`, true},
+		{"slice literal, elided element type", `rows := []entity.ForkDocumentConfig{{DocID: id, KbID: kb}}; tx.Create(&rows)`, true},
+		{"pointer slice literal, elided element type", `tx.Create([]*entity.ForkDocumentConfig{{DocID: id}})`, true},
+		{"map literal, elided element type", `rows := map[string]entity.ForkDocumentConfig{"a": {DocID: id}}; _ = rows`, true},
+		{"empty slice in a := variable", `rows := []entity.ForkDocumentConfig{}; tx.Find(&rows); tx.Create(&rows)`, true},
+		{"make", `rows := make([]entity.ForkDocumentConfig, n); rows[0].DocID = id; tx.Create(&rows)`, true},
+		{"slice variable", `var rows []*entity.ForkDocumentConfig; tx.Create(&rows)`, true},
+		{"new slice", `tx.Create(new([]entity.ForkDocumentConfig))`, true},
 		{"delete", `tx.Where("doc_id = ?", id).Delete(&entity.ForkDocumentConfig{})`, false},
 		{"table check", `tx.Migrator().HasTable(&entity.ForkDocumentConfig{})`, false},
 		{"model list", `models := []any{&entity.ForkDocumentConfig{}}; _ = models`, false},
+		{"model list of values", `models := []interface{}{entity.ForkDocumentConfig{}}; _ = models`, false},
 		{"helper delete", `removeIDs("fork document configs", &entity.ForkDocumentConfig{}, "doc_id", ids)`, false},
 		{"read subquery", `_ = tx.Table("fork_document_config").Select("doc_id")`, false},
 		{"pointer result", `var row *entity.ForkDocumentConfig; _ = row`, false},
@@ -588,6 +628,25 @@ func forkDocumentConfigCreators(rel string, file *ast.File) []string {
 	isEntity := func(e ast.Expr) bool {
 		sel, ok := e.(*ast.SelectorExpr)
 		return ok && sel.Sel.Name == "ForkDocumentConfig"
+	}
+	// container reports an array, slice or map type whose elements are the
+	// entity or pointers to it: its literal's elements elide their type
+	// ([]entity.ForkDocumentConfig{{DocID: id}}), so the element literals
+	// carry no type the literal rule could see.
+	container := func(e ast.Expr) bool {
+		var elt ast.Expr
+		switch x := e.(type) {
+		case *ast.ArrayType:
+			elt = x.Elt
+		case *ast.MapType:
+			elt = x.Value
+		default:
+			return false
+		}
+		if star, ok := elt.(*ast.StarExpr); ok {
+			elt = star.X
+		}
+		return isEntity(elt)
 	}
 	tableRef := func(e ast.Expr) bool {
 		switch x := e.(type) {
@@ -656,13 +715,20 @@ func forkDocumentConfigCreators(rel string, file *ast.File) []string {
 					e = inner.Fun
 				}
 			case "new":
-				if len(x.Args) == 1 && isEntity(x.Args[0]) {
+				if len(x.Args) == 1 && (isEntity(x.Args[0]) || container(x.Args[0])) {
 					found = append(found, rel+": new(entity.ForkDocumentConfig)")
+				}
+			case "make":
+				if len(x.Args) > 0 && container(x.Args[0]) {
+					found = append(found, rel+": make of an entity.ForkDocumentConfig slice or map")
 				}
 			}
 		case *ast.CompositeLit:
 			if isEntity(x.Type) && (len(x.Elts) > 0 || !admitted[x]) {
 				found = append(found, rel+": entity.ForkDocumentConfig literal outside a delete, table check or model list")
+			}
+			if container(x.Type) {
+				found = append(found, rel+": entity.ForkDocumentConfig slice, array or map literal")
 			}
 			if arr, ok := x.Type.(*ast.ArrayType); ok && arr != nil {
 				for _, elt := range x.Elts {
@@ -678,8 +744,8 @@ func forkDocumentConfigCreators(rel string, file *ast.File) []string {
 			if isEntity(x.Type) {
 				found = append(found, rel+": variable of type entity.ForkDocumentConfig")
 			}
-			if arr, ok := x.Type.(*ast.ArrayType); ok && isEntity(arr.Elt) {
-				found = append(found, rel+": variable of type []entity.ForkDocumentConfig")
+			if container(x.Type) {
+				found = append(found, rel+": variable of an entity.ForkDocumentConfig slice, array or map type")
 			}
 		}
 		return true

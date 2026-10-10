@@ -234,6 +234,13 @@ func (e *Engine) UpdateMetadata(ctx context.Context, docID string, datasetID str
 	tableName := buildMetadataTableName(tenantID)
 	common.Info("InfinityConnection.UpdateMetadata called", zap.String("tableName", tableName), zap.String("docID", docID), zap.String("datasetID", datasetID))
 
+	// The merged record below holds every incoming value, and the stored
+	// ones are decoded JSON, so an incoming value encoding/json refuses is
+	// refused here, before the database is touched.
+	if _, err := metaFieldsJSON(metaFields); err != nil {
+		return err
+	}
+
 	db, release, err := e.client.checkoutDatabase(ctx, "metadata.go")
 	if err != nil {
 		return fmt.Errorf("failed to get database: %w", err)

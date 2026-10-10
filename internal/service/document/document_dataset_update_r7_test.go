@@ -5,29 +5,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"ragflow/internal/common"
 )
 
 // updateDatasetDocumentBody runs a PATCH body through the request decoding
 // and the service, as the handler does.
 func updateDatasetDocumentBody(t *testing.T, body string) error {
 	t.Helper()
-	db := setupServiceTestDB(t)
-	pushServiceDB(t, db)
-	insertTestKB(t, "kb-1", "tenant-1", 1, 10, 5)
-	insertTestDoc(t, "doc-1", "kb-1", 10, 5)
-	var req UpdateDatasetDocumentRequest
-	if err := json.Unmarshal([]byte(body), &req); err != nil {
-		t.Fatal(err)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(body), &raw); err != nil {
-		t.Fatal(err)
-	}
-	present := map[string]bool{}
-	for key := range raw {
-		present[key] = true
-	}
-	_, _, err := testDocumentService(t).UpdateDatasetDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &req, present)
+	_, err := updateDatasetDocumentBodyCode(t, body)
 	return err
 }
 
@@ -138,4 +124,83 @@ func TestUpdateDatasetDocumentTypeAndParserConfigErrorsJoinTheFieldErrors(t *tes
 			t.Errorf("%.70s:\n err  %v\n want %q", body, err, want)
 		}
 	}
+}
+
+// UpdateDocumentReq's max_length=65535 on name, chunk_method and pipeline_id
+// counts code points, runs before chunk_method's validator (which pydantic
+// then skips) and joins the other field errors in the model's order, with
+// RetCode.DATA_ERROR (review_f_d_fix finding 5, round-7 N3). The texts are
+// production's (ragflow_test, UpdateDocumentReq(**req) and
+// format_validation_error_message, 2026-10-10; probe in the session
+// scratchpad r9/probe/).
+func TestUpdateDatasetDocumentMaxLengthIsTheForks(t *testing.T) {
+	line := func(field, value string) string {
+		return "Field: <" + field + "> - Message: <String should have at most 65535 characters> - Value: <" +
+			strings.Repeat(value, 125) + "...>"
+	}
+	body := func(fields ...string) string {
+		var b strings.Builder
+		b.WriteString("{")
+		for i := 0; i < len(fields); i += 2 {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(`"` + fields[i] + `": ` + fields[i+1])
+		}
+		b.WriteString("}")
+		return b.String()
+	}
+	str := func(s string, n int) string { return `"` + strings.Repeat(s, n) + `"` }
+	for _, tc := range []struct{ name, body, want string }{
+		{"name", body("name", str("a", 65536)), line("name", "a")},
+		{"chunk_method skips its validator", body("chunk_method", str("a", 65536)), line("chunk_method", "a")},
+		{"pipeline_id", body("pipeline_id", str("a", 65536)), line("pipeline_id", "a")},
+		{"two-byte characters", body("name", str("é", 65536)), line("name", "é")},
+		{"four-byte characters", body("name", str("😀", 65536)), line("name", "😀")},
+		{"chunk_method at the bound reaches its validator", body("chunk_method", str("a", 65535)),
+			"Field: <chunk_method> - Message: <`chunk_method` " + strings.Repeat("a", 65535) + " doesn't exist> - Value: <" + strings.Repeat("a", 125) + "...>"},
+		{"model order", body("progress", "5", "pipeline_id", str("p", 70000), "enabled", "2", "chunk_method", str("c", 70000), "name", str("n", 70000)),
+			line("name", "n") + "\n" + line("chunk_method", "c") + "\n" + line("pipeline_id", "p") + "\n" +
+				"Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>\n" +
+				"Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <5>"},
+	} {
+		code, err := updateDatasetDocumentBodyCode(t, tc.body)
+		if err == nil || err.Error() != tc.want || code != common.CodeDataError {
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			t.Errorf("%s: code %v, err %.300q\nwant code %v, err %.300q", tc.name, code, got, common.CodeDataError, tc.want)
+		}
+	}
+	// At the bound UpdateDocumentReq admits the value (the name then meets
+	// the route's own 255-byte check, the pipeline id its lookup).
+	for _, b := range []string{body("name", str("a", 65535)), body("name", str("é", 65535)), body("name", str("😀", 65535)),
+		body("pipeline_id", str("a", 65535))} {
+		if _, err := updateDatasetDocumentBodyCode(t, b); err != nil && strings.Contains(err.Error(), "Field: <") {
+			t.Errorf("%.40s…: err = %.200q, want no field error", b, err.Error())
+		}
+	}
+}
+
+func updateDatasetDocumentBodyCode(t *testing.T, body string) (common.ErrorCode, error) {
+	t.Helper()
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertTestKB(t, "kb-1", "tenant-1", 1, 10, 5)
+	insertTestDoc(t, "doc-1", "kb-1", 10, 5)
+	var req UpdateDatasetDocumentRequest
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(body), &raw); err != nil {
+		t.Fatal(err)
+	}
+	present := map[string]bool{}
+	for key := range raw {
+		present[key] = true
+	}
+	_, code, err := testDocumentService(t).UpdateDatasetDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &req, present)
+	return code, err
 }

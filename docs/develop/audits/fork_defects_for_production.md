@@ -432,6 +432,35 @@ Numbered F-Q-13 until 2026-10-10 (that number is the 401 defect above); records 
   `internal/forkquery/gateway.go` `serveNeighbours`, `q1vg_plan.md`); pinned by `TestNeighbourFetchIsCheckedAfterTheRead`
   and the sidecar worker test `test_vg2_cross_document_neighbour_under_document_ids_is_dropped`.
 
+## F-Q-17 — Session delete with a non-str id compares ids numerically and deletes without the chat filter (2026-10-10)
+
+- **Where:** `api/apps/restful_apis/chat_api.py` `delete_sessions` (`DELETE /chats/<chat_id>/sessions`, `:1229-1278`,
+  ragflow_p1 `84dca6173`): each element of the request's `ids` reaches peewee as sent. The ownership check is
+  `ConversationService.query(id=sid, dialog_id=chat_id)` (`:1252`), then `get_by_id(sid)` (`:1255`), the upload
+  blobs of the found session are removed (`:1263`), and `ConversationService.delete_by_id(sid)` (`:1266`;
+  `common_service.py:337-343`: `delete().where(id == pid)`, no `dialog_id`).
+- **Effect:**
+  - An int or bool id (`{"ids": [7]}`) compares the VARCHAR `id` with a number, so MySQL converts every id to a
+    double: an id whose leading characters read as 7 matches (`'7abc…' = 7` is true; `'7e2b…'` reads as `7e2` = 700
+    and does not). The ownership query is scoped to the chat, but the delete is not. On a non-strict server it
+    deletes every conversation of any chat whose id converts to 7, once the requesting chat owns one such
+    session. Under MySQL 8.0's default `sql_mode` (`STRICT_TRANS_TABLES`; production's compose sets none) the
+    DELETE's conversion warnings become error 1292 after the session's upload blobs were removed, and the route
+    answers a server error.
+  - A `null` id: `DataBaseModel.query` drops a `None` filter (`db_models.py:280`), so the ownership query matches
+    every session of the chat; `get_by_id(None)` finds nothing and `delete_by_id(None)` deletes no row (`id IS
+    NULL`), yet the id counts as deleted and the route answers success.
+- **Evidence:** read-only constant query on production MySQL (rf-mysql-1, 2026-10-10, no table read):
+  `SELECT '7e2b'=7, '7abc'=7, '7'=7` answered `0 1 1`. The DELETE and the sql_mode were not probed; the strict-mode
+  branch is MySQL's documented behaviour for DML, not observed. Lab review `go_query_seam_20261008/review_round8.md`
+  R8-1/R8-2.
+- **Fix in the fork:** refuse an `ids` element that is not a str (or `str()` it before any lookup), and delete with
+  the chat filter (`delete().where(id == sid, dialog_id == chat_id)`).
+- **Lab boundary:** recorded deviation. The lab looks a non-str id up as its `str()` among this chat's sessions with
+  a string comparison and deletes only the session it found (`internal/service/chat_session.go`
+  `sessionIDsFromValue`, `GetBySessionIDAndChatID`); pinned by `TestDeleteSessionsLooksUpNonStrIDsByTheirStr`
+  (review_round8.md "Fix round 9").
+
 ## F-ADM-1 — The admin bootstrap password file is written through a symlink and keeps an existing file's mode (2026-10-10)
 
 - **Where:** `admin/server/auth.py:189` (`_write_bootstrap_password_file`, ragflow_p1 `84dca6173`, last changed in

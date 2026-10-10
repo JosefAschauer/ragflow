@@ -28,7 +28,7 @@ lab: its effect was computed from a read-only dump (below).
 | F-e hand-off | `forkProfileParserConfig(parserID, requested, tenantLLMID)` | F-e swaps `requested` for the validator's create dump. Today it gets the create body's `parser_config` (after `NormalizeParserConfigPages`). Component-scoped keys (containing `:`) are left out: they belong to `knowledgebase.parser_config`. The body's `float64` values go through marshal + `DecodeConfig`, so the ports see `json.Number`. |
 | Value model of stored configs | `forksettings.DecodeConfig` | Fork rows are read as raw text and decoded with `UseNumber`, so a stored `2.0` stays `2.0` on rewrite and a snapshot copies tokens exactly. `entity.JSONMap.Scan` (float64) is not used on the F-d paths. |
 | Config writer (F17) | `ForkProfileDAO.UpdateConfig(ctx, db, kbID, apply)` | One transaction (a savepoint when `db` is a tx): `SELECT … FOR UPDATE` on the profile row, decode, `apply(tx, stored)`, store the full result. A result with equal JSON writes nothing. A missing profile is `errNoForkProfile` (unexported in the fix round: only `dao` uses it). `clause.Locking` is dropped by the SQLite dialect and rendered on MySQL. The pin reads the statement clause through a query callback, so it holds on SQLite. |
-| Lock order | doc comments, L18 | `knowledgebase` row before profile row. `InsertDocument` bumps `doc_num` (kb row lock) and then reads the profile `FOR UPDATE`. F-e's update already locks the kb row first (`update.go:177`), so it can call `UpdateConfig` inside its tx without inverting the order. **Superseded by the fix round:** dataset delete and admin user delete took the fork rows before the kb row (review finding 1); every writer now follows document rows → kb row → profile → inventory → document configs (L18). |
+| Lock order | doc comments, L18 | `knowledgebase` row before profile row. `InsertDocument` bumps `doc_num` (kb row lock) and then reads the profile `FOR UPDATE`. F-e's update already locks the kb row first (`update.go:177`), so it can call `UpdateConfig` inside its tx without inverting the order. **Superseded by the fix round:** dataset delete and admin user delete took the fork rows before the kb row (review finding 1); every writer now follows document rows → kb row → profile → inventory → document configs (L18). **Fix round 9 (review_f_d_fix finding 1):** `ConnectorDAO.RebuildConnector` still deleted the document configs first; it now follows the order, and the sweep of every other writer is in `review_f_d_fix.md`. |
 | Snapshot writer | `ForkProfileDAO.SnapshotDocumentConfig(ctx, tx, docID, kbID, override)` | Reads the profile under `FOR UPDATE`, so a concurrent config write is entirely before or entirely after the snapshot, and stores `forksettings.UploadSnapshot(config, override)`. No profile means no row. |
 | `InsertDocument` | `document_crud.go` | New signature `InsertDocument(ctx, doc, forkOverride) (forkConfig, error)`. The snapshot is written in the same transaction as the document row and the `doc_num` bump, so a failed snapshot rolls back all three. It returns the snapshot; `doc.ParserConfig` stays the upstream column, which `insertSyncDocument` keeps using. |
 | Insert paths | `document_upload.go` (local, empty, web), `file2document.go` (`convertFiles`), `sync_document.go` (`insertSyncDocument`) | All five call `InsertDocument`. Only the local upload passes an override: the handler's allow-listed `table_column_mode` / `table_column_roles`, unchanged. Rollbacks (`rollbackAddFileFromKBError`, `rollbackSyncInsert`) already delete the fork row (`deleteDocRecordWithCounters`). |
@@ -56,7 +56,8 @@ lab: its effect was computed from a read-only dump (below).
 uses. **Fix round (review_f_d findings 2-5):** it runs once, guarded by the `system_settings` row
 `fork_settings.backfill`; each dataset's transaction starts with the profile row `FOR UPDATE`; a stored text that is
 not a JSON object and a profile deleted after the listing are skipped like the cases below; a server mode refuses to
-start over fork profiles without the marker. It runs **after** the AutoMigrate loop, because `RunMigrations` runs before AutoMigrate (`database.go:251-258`)
+start over fork profiles without the marker (**fix round 9, review_f_d_fix finding 2, operator option A:** over any
+database without the marker, profiles or not; `--migrate` writes it on an empty database too). It runs **after** the AutoMigrate loop, because `RunMigrations` runs before AutoMigrate (`database.go:251-258`)
 and the fork tables may not exist then. It is also a no-op when either fork table is missing (pinned).
 
 For each profile, ordered by `kb_id`, one transaction does the following:
@@ -212,6 +213,8 @@ qdrant create therefore refuses no other builtin id.
   - `TestForkSettingsBackfillWithoutForkTables`
   - `TestForkDocumentConfigHasOneCreator`: an AST scan of `internal/`. Only `dao/fork_profile.go` and
     `forkquery/labdata/importer.go` build a `ForkDocumentConfig` with fields, and no SQL string inserts into the table.
+    Fix round 9 (review_f_d_fix finding 4): slices, arrays and maps of the entity or its pointer (literals with elided
+    element types, `make`, `new`, `var` and `:=` variables) count as creators too.
 - `internal/service/document/fork_snapshot_test.go`:
   - `TestUploadsWriteTheForkSnapshot`
   - `TestInsertDocumentWritesNoDocumentWithoutItsSnapshot`
@@ -314,11 +317,14 @@ behaviour, and the handler tests were re-run.
 
 - **MySQL**: the `FOR UPDATE` rendering, the `NOT IN (subquery)` backfill query and `UpdateConfig`'s savepoint
   nesting ran on SQLite only. (Fix round: the upload-vs-dataset-delete lock order has an integration-tier MySQL pin on
-  a throwaway server; the backfill queries and the savepoint still have none.) The lock pin reads the statement clause, not MySQL's lock. An integration-tier test
+  a throwaway server, whose rendezvous counts only its own database's knowledgebase lock waits since fix round 9;
+  the backfill queries and the savepoint still have none.) The lock pin reads the statement clause, not MySQL's lock. An integration-tier test
   against the lab MySQL is open (no lab writes were allowed in this slice).
 - **The backfill has not run on the lab.** `docker/entrypoint-go.sh:146-199` runs `--migrate` before any Go server
-  mode boots, so the next ordinary lab app start, restart or rebuild applies it, with the effect computed above. Back
-  up the lab MySQL first, per the ledger.
+  mode boots, but the lab launcher `docker/compose.go-app.yml` does not use it: its image's entrypoint is the
+  server binary and its three services run `--api`, `--ingestor` and `--admin` directly (corrected in fix round 9,
+  after review_f_d_fix's note). Every lab server mode therefore refuses to start until a one-off `--migrate` of this
+  build runs, with the effect computed above. Back up the lab MySQL first, per the ledger.
 - **F-e**:
   - feed the validator's create dump into `forkProfileParserConfig`;
   - route writes through `UpdateConfig` (kb row locked first);

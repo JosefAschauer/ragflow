@@ -475,7 +475,8 @@ parser_config)` are Go-only tables, registered in both `InitDB` model lists. The
 from the component-scoped `knowledgebase.parser_config`, which upstream rebuilds from the
 pipeline DSL and would strip of fork keys. On the qdrant engine every new dataset gets the
 `fork-python-v1` row in its create transaction. Other engines get none. Dataset delete,
-document delete (`deleteDocRecordWithCounters`) and admin user delete remove the rows.
+document delete (`deleteDocRecordWithCounters`), connector rebuild (its old documents' configs)
+and admin user delete remove the rows.
 
 Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
 - The `profile` marker is immutable (it routes the dataset's runs); `parser_config` is the
@@ -494,22 +495,30 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   document's config); dataset delete (`deleteDataset`: document rows, the knowledgebase row, then
   `DeleteByDataset`: profile, inventory, document configs); admin user delete
   (`deleteDatabaseRows`: document rows, owned knowledgebase rows deleted and joined ones' counters
-  updated in id order, then profiles, inventory, document configs); `UpdateConfig` callers lock the
-  knowledgebase row first when they lock it at all (F-e's update); the backfill takes the profile
-  row first and then inserts document configs, without the knowledgebase lock (a subsequence of
-  the order). The deletes keep the document rows before the knowledgebase row, because a single
-  document delete takes them in that order without a run lease on non-fork datasets. Pinned by
-  `locktest.Record` in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
-  `TestDeleteDatasetFollowsTheL18LockOrder`, `TestDeleteUserRowsFollowTheL18LockOrder`,
-  `TestForkSettingsBackfillLocksTheProfileFirst`, and on MySQL by the integration-tier
-  `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL`.
+  updated in id order, then profiles, inventory, document configs); connector rebuild
+  (`ConnectorDAO.RebuildConnector`: the old documents' rows, knowledgebase counters, then their
+  configs; fix round 9); dataset create (new knowledgebase row, then the new profile row);
+  `UpdateConfig` callers lock the knowledgebase row first when they lock it at all (F-e's update);
+  the backfill takes the profile row first and then inserts document configs, without the
+  knowledgebase lock (a subsequence of the order). Every other writer of these tables either
+  takes `document` then `knowledgebase` (the chunk, parse, rerun and task counter updates) or locks
+  rows of one ranked table only (dataset update, vision settings, object inventory records and
+  purges, single-row knowledgebase updates); the sweep is in review_f_d_fix.md "Fix round 9". The
+  deletes keep the document rows before the knowledgebase row, because a single document delete
+  takes them in that order without a run lease on non-fork datasets. Pinned by `locktest.Record`
+  in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`, `TestDeleteDatasetFollowsTheL18LockOrder`
+  (with a document and its config), `TestDeleteUserRowsFollowTheL18LockOrder`,
+  `TestRebuildConnectorFollowsTheL18LockOrder`, `TestForkSettingsBackfillLocksTheProfileFirst`, and
+  on MySQL by the integration-tier `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (its
+  rendezvous counts only lock waits on its own database's `knowledgebase` table).
 - `fork_document_config` rows are full snapshots, created only by
   `ForkProfileDAO.SnapshotDocumentConfig` inside `InsertDocument`'s transaction (every insert
   path: upload, empty, web, file-manager link, syncer), with the upload's admitted form keys
   (`table_column_mode`, `table_column_roles`) shallow over the dataset config, as the fork's
   `file_service.py:591-595` does. The lab-data importer copies production's full rows. No
-  code path creates a partial row (`TestForkDocumentConfigHasOneCreator`); later writers only
-  merge into existing rows.
+  code path creates a partial row (`TestForkDocumentConfigHasOneCreator`, a syntactic scan: entity
+  literals, values, `new`, slices, arrays and maps of the entity or its pointer (literal, `make`,
+  variable), and creates or inserts on the table name); later writers only merge into existing rows.
 - `migrateForkSettingsBackfill` (`--migrate`, after AutoMigrate) completes every profile the same
   way (defaults under the stored values) and writes the missing document snapshots, one
   transaction per dataset that starts with the profile row `FOR UPDATE` (a concurrent migrator
@@ -519,9 +528,13 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (`raptor: {}` as sent, `llm_id: ""`) is never completed again. A profile re-imported after it
   stays as production stores it. Datasets it cannot complete (profile or knowledgebase row gone,
   method without fork defaults, stored text not a JSON object) are skipped with a warning.
-- Migrate first: a server mode (`InitDB(ctx, false)`) refuses to start over a database that holds
-  fork profiles without the backfill row (`requireForkSettingsBackfill`), so no snapshot copies a
-  profile the backfill has not completed. Both launchers run `--migrate` before any server mode.
+- Migrate first: a server mode (`InitDB(ctx, false)`) refuses to start over any database without
+  the backfill row, with or without fork profiles (`requireForkSettingsBackfill`; operator option A,
+  review_f_d_fix finding 2), so no snapshot copies a profile the backfill has not completed and no
+  config a server stored before the first `--migrate` is completed later. `--migrate` writes the
+  row on a database without profiles too. Both launchers run `--migrate` before any server mode;
+  `docker/compose.go-app.yml` has no migrate step, so its containers need a one-off `--migrate` of
+  this build first.
 - Fork parser ids: `entity.LegacyParserID` into the fork ports and fork-facing responses, Go's id
   (`BuiltinParserAliases`) in storage. The document PATCH write path translates a fork document's
   `parser_id` / `chunk_method` into Go's id and compares the stored id the same way, so a re-save
@@ -541,8 +554,8 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (with `TestForkDocumentConfigCreatorScan`), `TestLinkAndSyncInsertsWriteTheForkSnapshot`,
   `TestForkSettingsBackfill`, `TestForkSettingsBackfillRunsOnce`,
   `TestForkSettingsBackfillSkipsWhatItCannotComplete`, `TestServerStartRequiresTheForkSettingsBackfill`,
-  the lock-order pins above. Mutation tables: `audits/go_fork_settings_20261008/f_d_report.md` and
-  the fix round in `review_f_d.md`.
+  `TestMigrateOnAnEmptyDatabaseRecordsTheBackfill`, the lock-order pins above. Mutation tables: `audits/go_fork_settings_20261008/f_d_report.md` and
+  the fix round in `review_f_d.md`, fix round 9 in `review_f_d_fix.md`.
 
 ## L19 — Fork-profile documents run the fork's own parse path inside upstream's task lifecycle (Gate D2/D3, 2026-10-05)
 
@@ -1580,8 +1593,9 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   decoded again from the last exact `meta_fields` text, so the stored dict is the validated one (encoding/json
   merged a repeated key or a case alias such as `META_FIELDS` into one map; review_round6_fixes R1). The field
   errors are UpdateDocumentReq's ValidationError (`fieldErrors`): every failing field's line in the model's order
-  (`chunk_method` as sent, no strip, `audio` valid; `enabled`, `chunk_count`, `token_count` and `progress` bounds;
-  `meta_fields`), joined by `"\n"`, before the immutable-field guard, the name, then validate_chunk_method's empty
+  (`max_length=65535` code points on `name`, `chunk_method` and `pipeline_id`, ahead of `chunk_method`'s validator,
+  fix round 9; `chunk_method` as sent, no strip, `audio` valid; `enabled`, `chunk_count`, `token_count` and
+  `progress` bounds; `meta_fields`), joined by `"\n"`, before the immutable-field guard, the name, then validate_chunk_method's empty
   string (`null` passes); the explicit null name stays first, as the fork's route checks it (fix round 7).
 - `internal/syncer/connector/rest_api.go`: `restAPIPyValue` makes the json.loads value of a decoded field (a
   `json.Number` integer literal is an int, `-0` is `0`; a map's keys sorted, encoding/json keeps no key order);
@@ -1599,7 +1613,9 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   `to_json` sends `null` (probed in ragflow_test, qdrant-client 1.18.0, pydantic 2.12.5), and encoding/json
   refuses ±Inf/NaN. A list or dict holding one stays json.dumps text (`[Infinity, "x"]`), as the fork's. The
   Qdrant, SereneDB and Infinity metadata writers encode the record before deleting or overwriting the stored one,
-  and return the encoding error (SereneDB wrote `{}`, Infinity `""` over it; Qdrant deleted it first).
+  and return the encoding error (SereneDB wrote `{}`, Infinity `""` over it; Qdrant deleted it first). Infinity's
+  `UpdateMetadata` encodes the incoming fields before it reads the stored record (fix round 9): the merged record
+  holds every incoming value and the stored ones are decoded JSON, so this refuses exactly what the write would.
 - Ledger note, re-keyed REST documents (11d00069e and review_round6 A1, accepted by the main session 2026-10-10):
   11d00069e's message said only `restAPIStableText` feeds document ids; the configured `id_field` id
   (`hash128("rest_api:" + str(raw_id))`) changed too. Since review_round6 it is the fork's id: str() of the typed
@@ -1637,4 +1653,6 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   `TestRestAPIHash128AndItemRepr`, `TestParseFloatIsPythonFloat`, and from fix round 8
   `TestUpdateMetadataRefusesAnUnencodableRecordBeforeDeleting` (Qdrant), `TestUpdateMetadataRefusesAnUnencodableRecord`
   and `TestInsertMetadataRefusesAnUnencodableRecord` (SereneDB), `TestMetadataWritersRefuseAnUnencodableRecord`
-  (Infinity) (each mutation-checked).
+  (Infinity: the helper, `InsertMetadata`, and since fix round 9 `UpdateMetadata`, which encodes the incoming
+  fields before it checks out the database) (each mutation-checked), and from fix round 9
+  `TestUpdateDatasetDocumentMaxLengthIsTheForks`.

@@ -345,9 +345,8 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 					return err
 				}
 			}
-			if err := NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, docIDs); err != nil {
-				return err
-			}
+			// Rebase invariant L18's lock order: document rows, the
+			// knowledgebase row, then the documents' fork configs.
 			if err := tx.WithContext(ctx).Where("id IN ?", docIDs).Delete(&entity.Document{}).Error; err != nil {
 				return err
 			}
@@ -358,6 +357,9 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 					"token_num": gorm.Expr("token_num - ?", tokenNum),
 					"chunk_num": gorm.Expr("chunk_num - ?", chunkNum),
 				}).Error; err != nil {
+				return err
+			}
+			if err := NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, docIDs); err != nil {
 				return err
 			}
 		}

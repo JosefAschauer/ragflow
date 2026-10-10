@@ -63,3 +63,57 @@ items are not re-reported). Contract: `gate_f_plan_v2*.md`, L18 in `docs/develop
 SHIP WITH FIXES. Fix 1 (move one call in `RebuildConnector`, add it to L18 and pin it) before relying on the
 "every writer" claim. 2-6 are Low: 2 should be closed before F-e starts writing profiles, and 3-6 are pin and
 surface hardening.
+
+## Fix round 9
+
+Uncommitted, on 06fe4661c. Every finding was re-verified against the code first; all six hold. Tests through the
+pinned builder (`builder-test.sh`, `build.sh --test`), the MySQL pin through `builder-test-mysql.sh` (a throwaway
+MySQL 8.4.5 container on an internal network, removed afterwards; nothing of the lab stack touched), vet through
+`builder-vet.sh` (plain and `-tags integration`), gofmt clean. Mutations in place with scratchpad backups
+(`r9/mutate.py`, `r9/it_mut.py`), every file restored and `cmp`-checked. Scripted edits: the `locktest` rename
+(finding 6) and the new test appended to `document_dataset_update_r7_test.go` by a shell heredoc; everything else
+by exact-match Edit.
+
+| # | Change | Pin | Mutation | Evidence |
+|---|---|---|---|---|
+| 1 | `ConnectorDAO.RebuildConnector` (`internal/dao/connector.go`) deletes the old documents' rows, updates the knowledgebase counters, then deletes their `fork_document_config` rows (was configs first). L18 lists it among the writers, and among the rows' removers. | New `TestRebuildConnectorFollowsTheL18LockOrder` (`internal/dao/connector_lockorder_test.go`, `locktest.Record`): sequence `document, knowledgebase, fork_document_config`, both tables empty for the rebuilt documents. | Config delete moved back ahead of the document delete: KILLED (`locked tables in order [fork_document_config document knowledgebase]`); a second copy inserted there with the later one kept: KILLED too. | Code read; deadlock not reproduced on MySQL (as in the review). Sweep below. |
+| 2 | Operator option A: `requireForkSettingsBackfill` refuses any database without the marker; the profile short-circuit is gone. `--migrate` on an empty database writes the marker: AutoMigrate creates both fork tables before `migrateForkSettingsBackfill` runs, the profile list is empty, and the marker is written after the (empty) loop. | `TestServerStartRequiresTheForkSettingsBackfill` now expects the refusal with no profiles and no marker (it asserted the opposite); new `TestMigrateOnAnEmptyDatabaseRecordsTheBackfill`: marker present after migrating an empty database, server start allowed, then a profile stored as `{"llm_id":""}` survives a second migrate byte for byte. | Short-circuit restored: KILLED (`no profiles, no marker: err = <nil>`). Migrate returning before the marker when there are no profiles: KILLED (`marker after --migrate on an empty database = false`). | Consequences, not acted on: the lab launcher `docker/compose.go-app.yml` runs the server binary directly (`Dockerfile.go-lab-app` ENTRYPOINT) with no migrate step, so its three services refuse at their next start until a one-off `--migrate` of this build (not run: no lab writes); the manual-tier `forkrun/vision_replay_manual_test.go:306` calls `InitDB(ctx, false)` and needs the marker on its database too. f_d_report.md "Not verified / open" corrected (it said the next lab start migrates). |
+| 3 | The MySQL pin's rendezvous counts `data_lock_waits` joined to `data_locks` on `REQUESTING_ENGINE_LOCK_ID`, filtered to `OBJECT_SCHEMA = 'forksettings_lock_it'` and `OBJECT_NAME = 'knowledgebase'`. | `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL` (integration): PASS (0.32s) on the throwaway MySQL. | Filter on `fork_dataset_profile`: KILLED (`never waited`; innodb_trx shows the delete in LOCK WAIT on `knowledgebase`). The review's false pass reproduced and closed: deleteDataset back to the F01 order (fork rows before the kb row) plus an unrelated blocked transaction in a second database, with the old unfiltered count: PASS (the defect); same with the new filter: KILLED (`upload = … Error 1213 (40001): Deadlock found`). | `r9/it1.log`, `r9/mut/A3_*.log`. |
+| 4 | `forkDocumentConfigCreators` flags a slice, array or map literal whose element (or map value) is the entity or a pointer to it, empty or not (its elements elide their type); `make` and `new` of such a type; a `var` of such a type (the `:=` case is the literal or `make` on its right). | `TestForkDocumentConfigCreatorScan` gains: elided slice literal, elided pointer-slice literal, elided map literal, empty slice in a `:=` variable, `make`, slice variable, `new` of a slice (creators), and a `[]interface{}{entity.ForkDocumentConfig{}}` model list (admitted). `TestForkDocumentConfigHasOneCreator` stays green on `internal/` (no such use exists). | Container-literal rule removed: KILLED (4 rows). `make` rule removed: KILLED. Container-variable rule removed: KILLED. | — |
+| 5 | (= review_round7 N3.) `fieldErrors` checks `max_length=65535` on `name`, `chunk_method` and `pipeline_id` in code points (`utf8.RuneCountInString` of the decoded value), ahead of the field's other checks, and skips `chunk_method`'s "doesn't exist" check when it fails (pydantic runs the constraint before the `mode="after"` validator). Message `String should have at most 65535 characters`, the Value the 128-character cut of str(), code 102. | New `TestUpdateDatasetDocumentMaxLengthIsTheForks`: 65536 × `a` for each field, 65536 × `é` and × `😀`, the 65535-long unknown `chunk_method` (the validator's line), a five-field body in the model's order, all with code 102; 65535 × `a`/`é`/`😀` name and 65535 × `a` pipeline id give no field error. | Check removed: KILLED. Bytes instead of code points: KILLED (the `é`/`😀` rows at the bound). Validator not skipped: KILLED. | Production's texts: probe on ragflow_test's interpreter (`-I` from stdin, nothing copied; `UpdateDocumentReq(**req)` + `format_validation_error_message`), `r9/probe/probe_maxlen.{py,out}`; every expected string of the pin was compared to the probe output (all equal). The fork's route does nothing between the null-name check and the model (`document_api.py:278-296`). |
+| 6 | `locktest.Rank`/`Sequence` are `rank`/`sequence` (scripted rename: one Python exact-match replacement per occurrence, each asserted to match once). The dataset-delete pin inserts a document with its config row and inventory and expects `document, knowledgebase, fork_dataset_profile, fork_object_inventory, fork_document_config`; the fork run lease and purger are faked (free lease, no-op purge). | `TestDeleteDatasetFollowsTheL18LockOrder`. | The document delete moved below the knowledgebase delete in `deleteDataset`: KILLED. | grep: no use of `locktest.Rank`/`.Sequence()` outside the package. |
+
+Writer sweep for finding 1 (every Create/Update/Delete/Exec/locking read on `document`, `knowledgebase`,
+`fork_dataset_profile`, `fork_object_inventory`, `fork_document_config` outside tests; no raw SQL writes any of them):
+
+- Fork tables: the writers of `ForkProfileDAO` (`Create`, `SetVisionSettings`, `UpdateConfig`,
+  `SnapshotDocumentConfig`, `DeleteByDataset`, `DeleteDocumentConfigs`) are called only from L18's listed writers,
+  `RebuildConnector`, dataset create (`crud.go:219-229`: new knowledgebase row, then the new profile row, in order; now
+  listed), `forkrun/store.go:87` (`RecordVisionSettings`, one autocommit profile update) and the labdata importer
+  (recorded deviation, insert-only). `forkrun/store.go:64` (`RecordObject`) and `forkrun/purge.go:125` touch only the
+  inventory (plus the unranked `task`).
+- `document` then `knowledgebase` in one transaction, in order: `ApplyDocCounts` (`document_crud.go:164-200`,
+  document `FOR UPDATE` first), `clearDocumentAndKBCountersForRerun` (`document_parse.go:290`),
+  `decrementDocumentAndKBCountersForReparse` (`document_parse.go:628`), `incrementChunkStats`/`decrementChunkStats`
+  (`chunk/chunk.go:1718,1753`), `resetDocumentForRun` (`ingestion_task_service.go:284`). None takes a fork row, so
+  none can close a cycle with the listed writers.
+- One ranked table only: `UpdateDataset` (`dataset/update.go:176`, knowledgebase `FOR UPDATE` and update; connectors
+  are unranked), `ingestion_task_service.go:797` (document `FOR UPDATE`, then the unranked ingestion task and log),
+  `dataset/metadata.go:164` and `kb.go:118/124` (single autocommit knowledgebase updates).
+- No caller found (dead, not removed): `KnowledgebaseDAO.AtomicIncreaseDocNumByID`, `DecreaseDocumentNum`,
+  `DeleteByTenantID`; `DocumentDAO.Delete`, `DeleteByTenantID`.
+
+Commands (last lines): `builder-test.sh ./internal/dao/... ./internal/engine/infinity/... ./internal/admin/...
+./internal/service/dataset/... -count=1` -> `ok` for dao, engine/infinity, admin, service/dataset;
+`builder-test.sh ./internal/service/ ./internal/service/document/ -count=1` -> `ok` for both;
+`builder-test-mysql.sh ./internal/service/document/ -run TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL -count=1 -v`
+-> `--- PASS … (0.32s)`, `ok ragflow/internal/service/document`; `builder-vet.sh` over the touched packages and with
+`-tags integration` over `service/document`, `dao`, `service/dataset`: exit 0, no output; gofmt -l: no files;
+`builder-test.sh ./internal/... -count=1` -> 130 `ok`, no `FAIL`, exit 0 (`r9/full.log`). After it, the test-only
+`updateDatasetDocumentBody` became a call of the new `updateDatasetDocumentBodyCode` (one helper):
+`builder-test.sh ./internal/service/document/ ./internal/dao/ -count=1` -> `ok` for both, vet and gofmt clean.
+
+Found, not fixed: a JSON lone surrogate (`"\ud800"`) in `name`/`chunk_method`/`pipeline_id` is a pydantic error in the
+fork (`Input should be a valid string, unable to parse raw data as a unicode string`, probed); Go's decoder turns it
+into U+FFFD and accepts it. `ValidationValue` counts runes of the WTF-8 text `pyInput` keeps, so a Value holding a lone
+surrogate is cut at a different place than Python's (both outside max_length).

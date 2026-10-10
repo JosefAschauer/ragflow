@@ -656,7 +656,8 @@ func (r *UpdateDatasetDocumentRequest) pyInput(field string) (any, bool) {
 // the model's field order (name, chunk_method, pipeline_id, enabled,
 // chunk_count, token_count, progress, parser_config, meta_fields), joined by
 // "\n". A field's type error replaces its other checks; its constraints run
-// before its validator; the Value is str() of the input. parser_config's
+// before its validator (max_length=65535 on name, chunk_method and
+// pipeline_id); the Value is str() of the input. parser_config's
 // values are checked by the Go validator (dataset.ValidateDocumentParserConfig,
 // its first error, located as pydantic's loc).
 func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) error {
@@ -675,6 +676,13 @@ func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) erro
 		}
 		if r.typeErrors[field.name] {
 			add(field.name, field.typeMessage, "")
+			continue
+		}
+		// max_length=65535 on name, chunk_method and pipeline_id, in code
+		// points (len() of the str); the constraint runs before
+		// chunk_method's validator, which pydantic then skips.
+		if text := r.maxLengthField(field.name); text != nil && utf8.RuneCountInString(*text) > updateDocumentMaxLength {
+			add(field.name, fmt.Sprintf("String should have at most %d characters", updateDocumentMaxLength), *text)
 			continue
 		}
 		switch field.name {
@@ -722,6 +730,24 @@ func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) erro
 		return nil
 	}
 	return errors.New(strings.Join(lines, "\n"))
+}
+
+// updateDocumentMaxLength is UpdateDocumentReq's max_length on its str fields.
+const updateDocumentMaxLength = 65535
+
+// maxLengthField is the value of a field UpdateDocumentReq bounds by
+// max_length (name, chunk_method, pipeline_id), nil for any other field or an
+// absent value.
+func (r *UpdateDatasetDocumentRequest) maxLengthField(name string) *string {
+	switch name {
+	case "name":
+		return r.Name
+	case "chunk_method":
+		return r.ChunkMethod
+	case "pipeline_id":
+		return r.PipelineID
+	}
+	return nil
 }
 
 // parserConfigError is the line of parser_config's first invalid value, at

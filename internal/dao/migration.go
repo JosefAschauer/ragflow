@@ -906,17 +906,12 @@ func markForkSettingsBackfilled(ctx context.Context, db *gorm.DB) error {
 var errForkSettingsNotBackfilled = errors.New("the fork settings backfill has not run on this database: " +
 	"run the migrate mode of this version first (docker/entrypoint-go.sh and launch_backend_service.sh do)")
 
-// requireForkSettingsBackfill is the server modes' check that no document
-// snapshot can copy a profile the backfill has not completed: a database that
-// holds fork profiles without the backfill marker refuses to start.
+// requireForkSettingsBackfill is the server modes' migrate-first check: a
+// database without the backfill marker refuses to start, whether or not it
+// holds fork profiles yet, so no document snapshot copies a profile the
+// backfill has not completed, and the backfill runs once, from --migrate,
+// before any server mode can store a config it would later complete.
 func requireForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
-	var anyProfile []string
-	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Limit(1).Pluck("kb_id", &anyProfile).Error; err != nil {
-		return fmt.Errorf("check fork profiles: %w", err)
-	}
-	if len(anyProfile) == 0 {
-		return nil
-	}
 	done, err := forkSettingsBackfilled(ctx, db)
 	if err != nil {
 		return fmt.Errorf("read the fork settings backfill marker: %w", err)
@@ -940,7 +935,8 @@ func requireForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
 // (raptor: {} as sent, llm_id "") is never completed again. A dataset whose
 // config cannot be completed (its profile or knowledgebase row is gone, its
 // method has no fork defaults, its stored config is not a JSON object) is
-// skipped by name and keeps no new rows.
+// skipped by name and keeps no new rows. A database without profiles gets
+// the marker too, so server modes start on it (requireForkSettingsBackfill).
 func migrateForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
 	migrator := db.WithContext(ctx).Migrator()
 	if !migrator.HasTable(&entity.ForkDatasetProfile{}) || !migrator.HasTable(&entity.ForkDocumentConfig{}) {
