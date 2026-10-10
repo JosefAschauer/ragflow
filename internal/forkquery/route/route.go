@@ -26,6 +26,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/pyvalue"
 
 	"go.uber.org/zap"
 )
@@ -375,7 +376,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	}
 	question, _ := payload.get("question")
 	if text, isText := question.(string); isText {
-		question = pyStrip(text)
+		question = pyvalue.Strip(text)
 	}
 	if !truthy(question) {
 		return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": newObject()}), nil
@@ -492,7 +493,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	case bool:
 		highlight = v
 	case string:
-		lower := pyLower(v)
+		lower := pyvalue.Lower(v)
 		if lower != "true" && lower != "false" {
 			return errorData("`highlight` should be a boolean"), nil
 		}
@@ -750,7 +751,7 @@ func modelEndpoint(base string) (string, int, bool) {
 	}
 	hostinfo := netloc[strings.LastIndex(netloc, "@")+1:]
 	host, portText, _ := strings.Cut(hostinfo, ":")
-	host = pyLower(host)
+	host = pyvalue.Lower(host)
 	if !hostPattern.MatchString(host) {
 		return "", 0, false
 	}

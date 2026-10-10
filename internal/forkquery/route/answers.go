@@ -5,6 +5,8 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+
+	"ragflow/internal/pyvalue"
 )
 
 // Response is the HTTP answer of the route.
@@ -104,7 +106,7 @@ func codeIs401(code any) bool {
 // serverErrorResponse is api_utils.server_error_response: the app's handler for
 // an exception raised outside the route's try, and the route's fallback.
 func serverErrorResponse(e *pyExc) Response {
-	lower := pyLower(e.Repr)
+	lower := pyvalue.Lower(e.Repr)
 	if codeIs401(e.Code) || strings.Contains(lower, "unauthorized") || strings.Contains(lower, "401") {
 		return jsonResult(http.StatusUnauthorized, codeUnauthorized, "Unauthorized")
 	}

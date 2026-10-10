@@ -13,6 +13,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/pyvalue"
 )
 
 // t1 is the golden world and request of "T1 text, one dataset" with a worker
@@ -152,7 +153,7 @@ func TestLabTextsNeverMatchTheMapping(t *testing.T) {
 		texts = append(texts, failed(code).message())
 	}
 	for _, text := range texts {
-		lower := pyLower(text)
+		lower := pyvalue.Lower(text)
 		for _, bad := range []string{"not_found", "401", "unauthorized"} {
 			if strings.Contains(lower, bad) {
 				t.Errorf("%q contains %q", text, bad)
@@ -488,6 +489,16 @@ func TestPythonForms(t *testing.T) {
 	}
 	if _, c := pyInt(math.NaN()); c.kind != convValue {
 		t.Errorf("int(nan) must be ValueError")
+	}
+	// A non-ASCII digit of production's Unicode 15.1 is a named refusal; a
+	// digit added later (U+11BF1, Unicode 16.0) is int()'s ValueError there.
+	for in, want := range map[string]convKind{" \U00000665 ": convRefused, "\U0000ff11": convRefused, "\U00011bf1": convValue} {
+		if _, c := pyInt(in); c.kind != want {
+			t.Errorf("int(%+q) kind %v, want %v", in, c.kind, want)
+		}
+		if _, c := pyFloat(in); c.kind != want {
+			t.Errorf("float(%+q) kind %v, want %v", in, c.kind, want)
+		}
 	}
 	for in, want := range map[string]float64{"1e-1": 0.1, ".5": 0.5, "5.": 5, " +1_0.5 ": 10.5, "INFINITY": math.Inf(1), "-inf": math.Inf(-1)} {
 		if f, c := pyFloat(in); c.kind != convOK || f != want {

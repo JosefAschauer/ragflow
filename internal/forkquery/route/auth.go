@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"ragflow/internal/common"
+	"ragflow/internal/pyvalue"
 
 	"go.uber.org/zap"
 )
@@ -51,7 +52,7 @@ func Authenticate(ctx context.Context, store AuthStore, secret func(context.Cont
 		return ""
 	}
 	token := latin1(authorization)
-	if pyLower(sliceRunes(token, 7)) == "bearer " {
+	if pyvalue.Lower(sliceRunes(token, 7)) == "bearer " {
 		parts := pySplit(token, 1)
 		if len(parts) < 2 {
 			common.Warn("fork retrieval: Authorization header has invalid bearer format")
@@ -79,7 +80,7 @@ func Authenticate(ctx context.Context, store AuthStore, secret func(context.Cont
 		common.Warn("fork retrieval: load_user from api token failed", zap.Error(err))
 		return ""
 	}
-	if u == nil || pyStrip(u.AccessToken) == "" {
+	if u == nil || pyvalue.Strip(u.AccessToken) == "" {
 		return ""
 	}
 	return u.ID
@@ -99,7 +100,7 @@ func jwtUser(ctx context.Context, store AuthStore, secret func(context.Context) 
 		return "", false
 	}
 	accessToken := pyStr(value)
-	if pyStrip(accessToken) == "" || utf8.RuneCountInString(pyStrip(accessToken)) < minAccessTokenLength {
+	if pyvalue.Strip(accessToken) == "" || utf8.RuneCountInString(pyvalue.Strip(accessToken)) < minAccessTokenLength {
 		return "", true
 	}
 	user, err := store.UserByAccessToken(ctx, accessToken)
@@ -107,7 +108,7 @@ func jwtUser(ctx context.Context, store AuthStore, secret func(context.Context) 
 		common.Warn("fork retrieval: load_user from jwt failed", zap.Error(err))
 		return "", false
 	}
-	if user == nil || pyStrip(user.AccessToken) == "" {
+	if user == nil || pyvalue.Strip(user.AccessToken) == "" {
 		return "", true
 	}
 	return user.ID, true
@@ -130,19 +131,19 @@ func sliceRunes(s string, n int) string {
 // Python keeps as it stands ("  a b  ".split(maxsplit=1) == ['a', 'b  ']).
 func pySplit(s string, maxsplit int) []string {
 	var parts []string
-	rest := strings.TrimLeftFunc(s, pySpace)
+	rest := strings.TrimLeftFunc(s, pyvalue.IsSpace)
 	for rest != "" {
 		if maxsplit >= 0 && len(parts) == maxsplit {
 			parts = append(parts, rest)
 			return parts
 		}
-		end := strings.IndexFunc(rest, pySpace)
+		end := strings.IndexFunc(rest, pyvalue.IsSpace)
 		if end < 0 {
 			parts = append(parts, rest)
 			return parts
 		}
 		parts = append(parts, rest[:end])
-		rest = strings.TrimLeftFunc(rest[end:], pySpace)
+		rest = strings.TrimLeftFunc(rest[end:], pyvalue.IsSpace)
 	}
 	return parts
 }

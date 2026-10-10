@@ -8,6 +8,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/pyvalue"
 )
 
 // DocumentRow is the document row the fork's PATCH path reads (its
@@ -94,7 +95,7 @@ func validateDocumentName(name string, doc DocumentRow, docsFromName []string) *
 	if len(name) > FileNameLenLimit {
 		return &Refusal{Code: common.CodeArgumentError, Message: fmt.Sprintf("File name must be %d bytes or less.", FileNameLenLimit)}
 	}
-	if pathSuffix(pyLower(name)) != pathSuffix(pyLower(doc.Name)) {
+	if pathSuffix(pyvalue.Lower(name)) != pathSuffix(pyvalue.Lower(doc.Name)) {
 		return &Refusal{Code: common.CodeArgumentError, Message: "The extension of file can't be changed"}
 	}
 	for _, other := range docsFromName {
@@ -447,7 +448,7 @@ func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 			return nil, err
 		}
 		plan.Steps = append(plan.Steps, steps...)
-		if configReset && pyLower(doc.ParserID) == pyLower(method) {
+		if configReset && pyvalue.Lower(doc.ParserID) == pyvalue.Lower(method) {
 			plan.Steps = append(plan.Steps, Step{Kind: StepReset})
 		}
 		return plan, nil
@@ -479,7 +480,7 @@ func planChunkMethodUpdate(req map[string]any, doc DocumentRow, env Env) (*Docum
 
 func chunkMethodSteps(req map[string]any, doc DocumentRow, method string, env Env) ([]Step, error) {
 	var steps []Step
-	if pyLower(doc.ParserID) != pyLower(method) {
+	if pyvalue.Lower(doc.ParserID) != pyvalue.Lower(method) {
 		parserID, pipelineID := method, ""
 		steps = append(steps, Step{Kind: StepReset, Reset: Reset{ParserID: &parserID, PipelineID: &pipelineID}})
 	} else if doc.PipelineID != "" {

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"ragflow/internal/pyvalue"
 )
 
 // Quart's form limits: MAX_FORM_PARTS (parse_qsl's max_num_fields, the
@@ -26,7 +28,7 @@ func BodyTooLarge() Response { return serverErrorResponse(tooLarge()) }
 // parameter, stripped and lowercased.
 func mimetype(contentType string) string {
 	value, _ := parseOptionsHeader(latin1(contentType))
-	return pyLower(value)
+	return pyvalue.Lower(value)
 }
 
 // decodeBody is api_utils._coerce_request_data under Quart (get_request_json):
@@ -235,7 +237,7 @@ var (
 func parseOptionsHeader(value string) (string, map[string]string) {
 	options := map[string]string{}
 	head, rest, _ := strings.Cut(value, ";")
-	head, rest = pyStrip(head), pyStrip(rest)
+	head, rest = pyvalue.Strip(head), pyvalue.Strip(rest)
 	if head == "" || rest == "" {
 		return head, options
 	}
@@ -243,7 +245,7 @@ func parseOptionsHeader(value string) (string, map[string]string) {
 	var parts []part
 	for {
 		if m := optionKey.FindStringSubmatchIndex(rest); m != nil {
-			key := pyLower(rest[m[2]:m[3]])
+			key := pyvalue.Lower(rest[m[2]:m[3]])
 			rest = rest[m[1]:]
 			if token := optionToken.FindString(rest); token != "" {
 				parts = append(parts, part{key, token})
@@ -265,7 +267,7 @@ func parseOptionsHeader(value string) (string, map[string]string) {
 		if end == -1 {
 			break
 		}
-		rest = strings.TrimLeftFunc(rest[end+1:], pySpace)
+		rest = strings.TrimLeftFunc(rest[end+1:], pyvalue.IsSpace)
 	}
 	var encoding, continued string
 	for _, p := range parts {
@@ -273,7 +275,7 @@ func parseOptionsHeader(value string) (string, map[string]string) {
 		if strings.HasSuffix(key, "*") {
 			key = key[:len(key)-1]
 			if m := optionCharset.FindStringSubmatch(val); m != nil {
-				encoding, val = pyLower(m[1]), m[2]
+				encoding, val = pyvalue.Lower(m[1]), m[2]
 			}
 			if encoding == "" {
 				encoding = continued
@@ -331,7 +333,7 @@ func multipartHeaders(raw []byte) (headers [][2]string, ok bool) {
 			return nil, false
 		}
 		name, value, _ := strings.Cut(string(line), ":")
-		headers = append(headers, [2]string{pyStrip(name), pyStrip(value)})
+		headers = append(headers, [2]string{pyvalue.Strip(name), pyvalue.Strip(value)})
 	}
 	return headers, true
 }
@@ -339,7 +341,7 @@ func multipartHeaders(raw []byte) (headers [][2]string, ok bool) {
 // header is werkzeug's Headers[name]: the first value, names compared lowercased.
 func header(headers [][2]string, name string) (string, bool) {
 	for _, h := range headers {
-		if pyLower(h[0]) == name {
+		if pyvalue.Lower(h[0]) == name {
 			return h[1], true
 		}
 	}
@@ -452,7 +454,7 @@ func parseMultipart(contentType string, body []byte) (*object, error) {
 			isField, name, value, charset = !isFile, extra["name"], nil, "utf-8"
 			if ct, _ := header(headers, "content-type"); ct != "" {
 				_, ctParams := parseOptionsHeader(ct)
-				switch c := pyLower(ctParams["charset"]); c {
+				switch c := pyvalue.Lower(ctParams["charset"]); c {
 				case "ascii", "us-ascii", "utf-8", "iso-8859-1":
 					charset = c
 				}

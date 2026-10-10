@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"ragflow/internal/pyvalue"
 )
 
 // The dataset update path (update_dataset, dataset_api_service.py), in the
@@ -173,7 +175,7 @@ func visionQuantization(parserConfig map[string]any) string {
 		// str() of a non-string never equals a lower-case mode name.
 		return "none"
 	}
-	switch s = pyLower(pyStrip(s)); s {
+	switch s = pyvalue.Lower(pyvalue.Strip(s)); s {
 	case "int8", "binary":
 		return s
 	}

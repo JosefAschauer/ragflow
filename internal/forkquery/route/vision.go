@@ -2,6 +2,8 @@ package route
 
 import (
 	"strings"
+
+	"ragflow/internal/pyvalue"
 )
 
 // visionPlan is the fork's vision decision for the request (Dealer.
@@ -22,7 +24,7 @@ func visionSparseMode(pc *object) string {
 	if !truthy(value) {
 		value = "off"
 	}
-	return pyLower(pyStrip(pyStr(value)))
+	return pyvalue.Lower(pyvalue.Strip(pyStr(value)))
 }
 
 // visionSparseModelID is vision_rag.vision_sparse_model_id (nil for None).
@@ -31,7 +33,7 @@ func visionSparseModelID(pc *object) *string {
 	if value == nil {
 		return nil
 	}
-	text := pyStrip(pyStr(value))
+	text := pyvalue.Strip(pyStr(value))
 	if text == "" {
 		return nil
 	}

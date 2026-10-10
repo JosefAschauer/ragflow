@@ -12,6 +12,8 @@ import (
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"ragflow/internal/pyvalue"
 )
 
 // The request body as the fork's route sees it: Python's json.loads values.
@@ -316,7 +318,7 @@ func (p *jsonParser) number() (any, error) {
 	text := p.s[p.i : p.i+m[1]]
 	p.i += m[1]
 	if m[2] < 0 && m[4] < 0 {
-		if len(strings.TrimPrefix(text, "-")) > maxStrDigits {
+		if len(strings.TrimPrefix(text, "-")) > pyvalue.IntMaxStrDigits {
 			return nil, errIntDigits
 		}
 		n, ok := new(big.Int).SetString(text, 10)
@@ -496,48 +498,14 @@ func pyFloatRepr(f float64) string {
 	return sign + digits[:point] + "." + digits[point:]
 }
 
-// pySpace is str.isspace() for one character.
-func pySpace(r rune) bool {
-	switch {
-	case r >= '\t' && r <= '\r', r >= 0x1c && r <= 0x20, r == 0x85, r == 0xa0, r == 0x1680,
-		r >= 0x2000 && r <= 0x200a, r == 0x2028, r == 0x2029, r == 0x202f, r == 0x205f, r == 0x3000:
-		return true
-	}
-	return false
-}
-
-// pyStrip is str.strip() without arguments.
-func pyStrip(s string) string { return strings.TrimFunc(s, pySpace) }
-
-// numberSpace is the whitespace int() and float() strip from a string:
-// str.isspace() except U+001C..U+001F, which their parsers do not skip.
-func numberSpace(r rune) bool { return pySpace(r) && (r < 0x1c || r > 0x1f) }
-
-// maxStrDigits is CPython's default sys.get_int_max_str_digits().
-const maxStrDigits = 4300
-
-// pyIntStr is str(n): ValueError past maxStrDigits digits.
+// pyIntStr is str(n): ValueError past pyvalue.IntMaxStrDigits digits.
 func pyIntStr(n *big.Int) (string, error) {
 	text := n.String()
-	if len(strings.TrimPrefix(text, "-")) > maxStrDigits {
+	if len(strings.TrimPrefix(text, "-")) > pyvalue.IntMaxStrDigits {
 		return "", newPyExc("builtins.ValueError",
 			"Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit")
 	}
 	return text, nil
-}
-
-// pyLower is str.lower(): full case mapping; U+0130 is the one character
-// whose unconditional lowercase is two characters.
-func pyLower(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		if r == 0x130 {
-			b.WriteString("i\u0307")
-			continue
-		}
-		b.WriteRune(unicode.ToLower(r))
-	}
-	return b.String()
 }
 
 // ---------------------------------------------------------------- int() and float()
@@ -560,16 +528,16 @@ type conv struct {
 }
 
 var (
-	intLiteral   = regexp.MustCompile(`^[+-]?[0-9](?:_?[0-9])*$`)
 	floatLiteral = regexp.MustCompile(`^[+-]?(?:(?:[0-9](?:_?[0-9])*)?\.[0-9](?:_?[0-9])*|[0-9](?:_?[0-9])*\.?)(?:[eE][+-]?[0-9](?:_?[0-9])*)?$`)
 	floatSpecial = regexp.MustCompile(`(?i)^[+-]?(?:infinity|inf|nan)$`)
 )
 
-// nonASCIIDigit reports a Unicode decimal digit outside ASCII, which
-// Python's int()/float() accept and the lab does not reproduce.
+// nonASCIIDigit reports a decimal digit outside ASCII (pyvalue.Decimal),
+// which Python's int()/float() accept and the route refuses by name
+// (RefuseDigits).
 func nonASCIIDigit(s string) bool {
 	for _, r := range s {
-		if r > 0x7f && unicode.IsDigit(r) {
+		if _, ok := pyvalue.Decimal(r); ok && r > 0x7f {
 			return true
 		}
 	}
@@ -596,18 +564,10 @@ func pyInt(value any) (*big.Int, conv) {
 		n, _ := new(big.Float).SetFloat64(math.Trunc(v)).Int(nil)
 		return n, conv{}
 	case string:
-		s := strings.TrimFunc(v, numberSpace)
-		if !intLiteral.MatchString(s) {
-			if nonASCIIDigit(s) {
-				return nil, conv{kind: convRefused}
-			}
-			return nil, conv{kind: convValue}
+		if nonASCIIDigit(v) {
+			return nil, conv{kind: convRefused}
 		}
-		digits := strings.ReplaceAll(strings.TrimLeft(s, "+-"), "_", "")
-		if len(digits) > maxStrDigits {
-			return nil, conv{kind: convValue}
-		}
-		n, ok := new(big.Int).SetString(strings.ReplaceAll(strings.TrimPrefix(s, "+"), "_", ""), 10)
+		n, ok := pyvalue.ParseInt(v)
 		if !ok {
 			return nil, conv{kind: convValue}
 		}
@@ -633,7 +593,7 @@ func pyFloat(value any) (float64, conv) {
 	case float64:
 		return v, conv{}
 	case string:
-		s := strings.TrimFunc(v, numberSpace)
+		s := strings.TrimFunc(v, pyvalue.IsNumberSpace)
 		if floatSpecial.MatchString(s) {
 			word := strings.ToLower(strings.TrimLeft(s, "+-"))
 			switch {

@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"ragflow/internal/pyvalue"
 )
 
 // fakeAuthStore is an AuthStore whose answers (and failures) are scripted.
@@ -146,7 +148,7 @@ func TestAuthenticateGoldenBearerHeaders(t *testing.T) {
 			}
 			wire = append(wire, byte(r))
 		}
-		if wire == nil || c.Token == "" || pySpace([]rune(c.Token)[0]) {
+		if wire == nil || c.Token == "" || pyvalue.IsSpace([]rune(c.Token)[0]) {
 			continue
 		}
 		sent++

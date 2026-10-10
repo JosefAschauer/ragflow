@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/pyvalue"
 )
 
 // The fork's LLMType values the route resolves and their ModelTypeBinary bits
@@ -500,14 +501,14 @@ func baseModelName(embdID string) string {
 func tenantEmbdRef(kb *Knowledgebase) string {
 	ref := ""
 	if kb.TenantEmbdID != nil {
-		ref = pyStrip(*kb.TenantEmbdID)
+		ref = pyvalue.Strip(*kb.TenantEmbdID)
 	}
 	return ref
 }
 
 // embeddingBaseName is _kb_embedding_base_name.
 func embeddingBaseName(kb *Knowledgebase, names map[string]string) string {
-	embdID := pyStrip(kb.EmbdID)
+	embdID := pyvalue.Strip(kb.EmbdID)
 	ref := tenantEmbdRef(kb)
 	if ref == "" && !strings.Contains(embdID, "@") {
 		ref = embdID
@@ -543,7 +544,7 @@ func (r *resolver) embeddingAgreement(kbs []Knowledgebase) string {
 	for i := range kbs {
 		ref := tenantEmbdRef(&kbs[i])
 		if ref == "" && !strings.Contains(kbs[i].EmbdID, "@") {
-			ref = pyStrip(kbs[i].EmbdID)
+			ref = pyvalue.Strip(kbs[i].EmbdID)
 		}
 		if ref != "" {
 			candidates = append(candidates, ref)

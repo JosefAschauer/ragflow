@@ -8,9 +8,9 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/pyvalue"
 )
 
 // The fork's code tests and compares decoded JSON with Python's semantics.
@@ -203,24 +203,13 @@ func pyStr(v any) (string, bool) {
 	return "", false
 }
 
-// pyIsSpace is str.isspace() for one character: Unicode White_Space plus the
-// four ASCII separators U+001C..U+001F.
-func pyIsSpace(r rune) bool {
-	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
-}
-
-// pyStrip is str.strip() without arguments.
-func pyStrip(s string) string {
-	return strings.TrimFunc(s, pyIsSpace)
-}
-
 // errPyValue is int()'s TypeError or ValueError, which the fork's callers
 // catch.
 var errPyValue = errors.New("forksettings: int() refuses the value")
 
 // pyInt is Python's int() of a value, unbounded like Python's int: bool and
 // integers exactly, floats truncated toward zero, strings parsed as base-10
-// literals (pyIntLiteral). The error is errPyValue where Python raises
+// literals (pyvalue.ParseInt). The error is errPyValue where Python raises
 // TypeError or ValueError, ErrOverflow where it raises OverflowError (an
 // infinite float: a float token beyond the double range, which Python's json
 // module reads as inf).
@@ -232,7 +221,7 @@ func pyInt(v any) (*big.Int, error) {
 		}
 		return new(big.Int), nil
 	case string:
-		if i, ok := pyIntLiteral(x); ok {
+		if i, ok := pyvalue.ParseInt(x); ok {
 			return i, nil
 		}
 		return nil, errPyValue
@@ -270,137 +259,4 @@ func truncFloat(f float64) (*big.Int, error) {
 	}
 	i, _ := new(big.Float).SetFloat64(f).Int(nil)
 	return i, nil
-}
-
-// pyIntMaxStrDigits is sys.get_int_max_str_digits() (CPython's default): a
-// literal with more digits is a ValueError. Signs, whitespace and underscores
-// do not count; leading zeros do.
-const pyIntMaxStrDigits = 4300
-
-// intLiteralSpace is the whitespace int() skips around a literal: ASCII
-// " \t\n\v\f\r" (not U+001C..U+001F, unlike str.strip) and non-ASCII Unicode
-// spaces.
-func intLiteralSpace(r rune) bool {
-	if r < 0x80 {
-		return strings.ContainsRune(" \t\n\v\f\r", r)
-	}
-	return unicode.IsSpace(r)
-}
-
-// pyDecimal is a character's decimal digit value as int() reads it: ASCII
-// 0-9 and every other Unicode decimal digit (general category Nd), whose
-// code points come in runs of ten from zero to nine.
-func pyDecimal(r rune) (int, bool) {
-	if r < 0x80 {
-		if r >= '0' && r <= '9' {
-			return int(r - '0'), true
-		}
-		return 0, false
-	}
-	for _, rg := range unicode.Nd.R16 {
-		if lo, hi := rune(rg.Lo), rune(rg.Hi); r >= lo && r <= hi {
-			return int(r-lo) % 10, true
-		}
-	}
-	for _, rg := range unicode.Nd.R32 {
-		if lo, hi := rune(rg.Lo), rune(rg.Hi); r >= lo && r <= hi {
-			return int(r-lo) % 10, true
-		}
-	}
-	return 0, false
-}
-
-// pyIntLiteral is int() of a string: surrounding whitespace, a sign, decimal
-// digits of any script (pyDecimal), single underscores between digits, at
-// most pyIntMaxStrDigits digits. ok is false where Python raises ValueError.
-func pyIntLiteral(s string) (*big.Int, bool) {
-	s = strings.TrimFunc(s, intLiteralSpace)
-	negative := false
-	if strings.HasPrefix(s, "+") || strings.HasPrefix(s, "-") {
-		negative, s = s[0] == '-', s[1:]
-	}
-	if s == "" || s[0] == '_' || s[len(s)-1] == '_' || strings.Contains(s, "__") {
-		return nil, false
-	}
-	digits := make([]byte, 0, len(s))
-	for _, r := range s {
-		if r == '_' {
-			continue
-		}
-		d, ok := pyDecimal(r)
-		if !ok {
-			return nil, false
-		}
-		digits = append(digits, byte('0'+d))
-	}
-	if len(digits) > pyIntMaxStrDigits {
-		return nil, false
-	}
-	i, ok := new(big.Int).SetString(string(digits), 10)
-	if !ok {
-		return nil, false
-	}
-	if negative {
-		i.Neg(i)
-	}
-	return i, true
-}
-
-// pyLower is str.lower(): the full lowercase mapping. It differs from
-// strings.ToLower in U+0130 (to "i" + U+0307, SpecialCasing's one
-// unconditional lowercase entry) and in U+03A3, which is a final sigma
-// (U+03C2) in the Final_Sigma context.
-func pyLower(s string) string {
-	rs := []rune(s)
-	var b strings.Builder
-	b.Grow(len(s))
-	for i, r := range rs {
-		switch r {
-		case '\U00000130':
-			b.WriteString("i\U00000307")
-		case '\U000003a3':
-			if finalSigma(rs, i) {
-				b.WriteRune('\U000003c2')
-			} else {
-				b.WriteRune('\U000003c3')
-			}
-		default:
-			b.WriteRune(unicode.ToLower(r))
-		}
-	}
-	return b.String()
-}
-
-// finalSigma is CPython's handle_capital_sigma: the sigma at i follows a
-// cased character and is not followed by one, case-ignorable characters
-// skipped on both sides.
-func finalSigma(rs []rune, i int) bool {
-	j := i - 1
-	for j >= 0 && caseIgnorable(rs[j]) {
-		j--
-	}
-	if j < 0 || !cased(rs[j]) {
-		return false
-	}
-	j = i + 1
-	for j < len(rs) && caseIgnorable(rs[j]) {
-		j++
-	}
-	return j == len(rs) || !cased(rs[j])
-}
-
-// cased is the Unicode Cased property: Lowercase, Uppercase or Lt.
-func cased(r rune) bool {
-	return unicode.In(r, unicode.Ll, unicode.Lu, unicode.Lt, unicode.Other_Lowercase, unicode.Other_Uppercase)
-}
-
-// caseIgnorable is the Unicode Case_Ignorable property: Mn, Me, Cf, Lm, Sk
-// and the Word_Break values MidLetter, MidNumLet and Single_Quote.
-func caseIgnorable(r rune) bool {
-	switch r {
-	case '\'', '.', ':', '\U000000b7', '\U00000387', '\U0000055f', '\U000005f4', '\U00002018', '\U00002019',
-		'\U00002024', '\U00002027', '\U0000fe13', '\U0000fe52', '\U0000fe55', '\U0000ff07', '\U0000ff0e', '\U0000ff1a':
-		return true
-	}
-	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk)
 }

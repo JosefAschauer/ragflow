@@ -256,15 +256,23 @@ and only the 10 named cases were added (674 → 684). `git diff` shows 584 added
 moved, so `portedPieces` keeps its hashes. Only its descriptive strings name the renamed Go functions. Non-ASCII
 inputs are written as `\U0000XXXX` escapes in the generator and the Go tests.
 
-### Unicode version gap (measured, not fixed)
+### Unicode version gap (closed after review_fcfix_misc A1/A2)
 
 An exhaustive scratch comparison (all code points, not committed; log `fcfix-probe-unicode-full.log`) checked
 `pyLower`, `pyDecimal`, `intLiteralSpace` and the Final_Sigma predicates against tables dumped from production's
 Python. Go's `unicode` is 17.0.0 and Python's is 15.1.0. `intLiteralSpace` matches exactly. 286 code points differ.
 All of them are unassigned in Python's Unicode 15.1 (scripts added in Unicode 16/17: their case pairs and digits),
 except two that Unicode 16 recategorised: U+0295 (Ll → Lo, so it is not cased in Go) and U+1171E (Mn → Mc, so it is
-not case-ignorable in Go). Both only change Final_Sigma next to that character. Closing the gap would need Python's
-15.1 tables in Go. It is recorded here as the remaining limit.
+not case-ignorable in Go). Both only change Final_Sigma next to that character.
+
+Closed afterwards: str.lower (with Final_Sigma), str.isspace/strip and int() of a str now live in one package,
+`internal/pyvalue` (`Lower`, `IsSpace`, `Strip`, `IsNumberSpace`, `Decimal`, `ParseInt`, `IntMaxStrDigits`), used
+by `forksettings` and `forkquery/route`. It does not use Go's `unicode` tables: `unicode151.go` is generated
+(`gen.go`) from `testdata/cpython_unicode151.txt`, which is production's interpreter (CPython 3.13.11, Unicode
+15.1.0) probed read-only through `str.lower()`, `str.isspace()`, `int()` and the two Final_Sigma contexts.
+`TestEveryCodePointIsProductionPython` checks every non-surrogate code point against that dump. The pin stays at
+15.1.0 until production's Python changes. `pyIntLiteral` and the `pyLower`/`pyStrip` tests named above moved there as
+`pyvalue.ParseInt` and `TestParseIntDigitLimit`/`TestLowerIsStrLower`/`TestStripIsStrStrip`.
 
 ### Tests (exact lines)
 

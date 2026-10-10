@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+
+	"ragflow/internal/pyvalue"
 )
 
 // rag/graphrag/config.py constants.
@@ -76,11 +78,11 @@ func registeredContext(config map[string]any, lookups GraphragLookups) (*big.Int
 		if !ok {
 			return nil, false
 		}
-		llmID = pyStrip(s)
+		llmID = pyvalue.Strip(s)
 	}
 	if llmID == "" {
 		if id, found := lookups.TenantLLMID(); found {
-			llmID = pyStrip(id)
+			llmID = pyvalue.Strip(id)
 		}
 	}
 	if llmID == "" {
@@ -108,7 +110,7 @@ func deploymentLimit(env Env, name string, def int64) *big.Int {
 	if !ok {
 		return bigMax(big.NewInt(1), big.NewInt(def))
 	}
-	v, ok := pyIntLiteral(raw)
+	v, ok := pyvalue.ParseInt(raw)
 	if !ok {
 		return big.NewInt(def)
 	}

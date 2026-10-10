@@ -3,7 +3,6 @@ package forksettings
 import (
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 )
 
@@ -94,63 +93,6 @@ func TestPyIntIsPythonInt(t *testing.T) {
 			}
 		case err != nil || got.String() != c.want:
 			t.Errorf("pyInt(%#v) = %v, %v; want %s", c.v, got, err, c.want)
-		}
-	}
-}
-
-func TestPyIntLiteralDigitLimit(t *testing.T) {
-	// sys.get_int_max_str_digits() is 4300: digits count, leading zeros
-	// included; a sign, whitespace and underscores do not.
-	cases := []struct {
-		s  string
-		ok bool
-	}{
-		{strings.Repeat("1", 4300), true},
-		{strings.Repeat("1_", 4299) + "1", true},
-		{" " + strings.Repeat("1", 4300), true},
-		{"-" + strings.Repeat("1", 4300), true},
-		{strings.Repeat("1", 4301), false},
-		{strings.Repeat("0", 4300) + "1", false},
-		{strings.Repeat("1_", 4300) + "1", false},
-	}
-	for _, c := range cases {
-		if _, ok := pyIntLiteral(c.s); ok != c.ok {
-			t.Errorf("pyIntLiteral(%d chars) ok = %v, want %v", len(c.s), ok, c.ok)
-		}
-	}
-}
-
-func TestPyLowerIsStrLower(t *testing.T) {
-	// str.lower: the full mapping (U+0130) and Final_Sigma, case-ignorable
-	// characters skipped on both sides.
-	cases := [][2]string{
-		{"\U00000130", "i\U00000307"},
-		{"KELV\U00000130N", "kelvi\U00000307n"},
-		{"new.G\U00000130F", "new.gi\U00000307f"},
-		{"\U000003a3", "\U000003c3"},
-		{"A\U000003a3", "a\U000003c2"},
-		{"A\U000003a3B", "a\U000003c3b"},
-		{"A'\U000003a3", "a'\U000003c2"},
-		{"A\U000003a3'B", "a\U000003c3'b"},
-		{"a\U00000345\U000003a3", "a\U00000345\U000003c2"},
-		{"1\U000003a3", "1\U000003c3"},
-		{"\U000003a3\U00000391\U000003a3.", "\U000003c3\U000003b1\U000003c2."},
-		{"\U0000038c\U000003a3\U0000039f\U000003a3", "\U000003cc\U000003c3\U000003bf\U000003c2"},
-		{"INT8", "int8"},
-	}
-	for _, c := range cases {
-		in, want := c[0], c[1]
-		if got := pyLower(in); got != want {
-			t.Errorf("pyLower(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestPyStripIsStrStrip(t *testing.T) {
-	cases := map[string]string{"\x1c a \x1f": "a", "\u0085a ": "a", " \t a b \n": "a b", "": ""}
-	for in, want := range cases {
-		if got := pyStrip(in); got != want {
-			t.Errorf("pyStrip(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

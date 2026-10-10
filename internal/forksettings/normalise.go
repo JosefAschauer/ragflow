@@ -1,5 +1,7 @@
 package forksettings
 
+import "ragflow/internal/pyvalue"
+
 // NormalizeLegacyRaptorConfig ports _normalize_legacy_raptor_config
 // (document_api.py) on a document PATCH body, in place: in
 // parser_config.raptor the aliases in raptor.ext move to raptor when raptor
@@ -50,7 +52,7 @@ func normalizeGroupIDList(raw any) []any {
 		if !ok {
 			continue
 		}
-		gid = pyStrip(gid)
+		gid = pyvalue.Strip(gid)
 		if gid != "" && !seen[gid] {
 			seen[gid] = true
 			ids = append(ids, gid)
@@ -120,7 +122,7 @@ func normalizeOCRConfig(config any) map[string]any {
 			if !ok {
 				continue
 			}
-			language = pyStrip(language)
+			language = pyvalue.Strip(language)
 			if language != "" && !seen[language] {
 				seen[language] = true
 				languages = append(languages, language)
@@ -145,7 +147,7 @@ func ocrWord(v any) string {
 	if !ok {
 		return "auto"
 	}
-	return pyLower(pyStrip(s))
+	return pyvalue.Lower(pyvalue.Strip(s))
 }
 
 // documentOCROverrideChanged ports document_ocr_override_changed
