@@ -87,6 +87,8 @@ type documentServiceIface interface {
 	BatchUpdateDocumentStatus(ctx context.Context, userID, datasetID, status string, DocumentIDs []string) (map[string]interface{}, common.ErrorCode, error)
 	HasActiveIngestionTasks(ctx context.Context, datasetID string) (bool, error)
 	ForkDocumentConfigs(ctx context.Context, kbID string, docIDs []string) (map[string]map[string]any, bool, error)
+	ForkSettingsMode() bool
+	UpdateForkDocument(ctx context.Context, tenantID, datasetID, documentID string, contentType *string, body []byte) (*document.UpdateDatasetDocumentResponse, error)
 }
 
 type latestIngestionEventLookup interface {
@@ -1838,6 +1840,24 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 		return
 	}
 
+	// On the fork-profile engine the fork's route updates the document:
+	// UpdateDocumentReq on the raw body, then the fork's config path (Gate F,
+	// rebase invariant L31). Its answer is projected like this route's.
+	if h.documentService.ForkSettingsMode() {
+		contentType, body, ok := readForkSettingsBody(c)
+		if !ok {
+			return
+		}
+		data, err := h.documentService.UpdateForkDocument(c.Request.Context(), user.ID, datasetID, documentID, contentType, body)
+		if err != nil {
+			writeForkRouteError(c, err)
+			return
+		}
+		h.projectForkPatchResponse(c, data)
+		common.SuccessNoMessage(c, data)
+		return
+	}
+
 	body, err := c.GetRawData()
 	if err != nil {
 		common.ResponseWithCodeData(c, common.CodeDataError, nil, err.Error())
@@ -1881,19 +1901,25 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 		common.ErrorWithCode(c, code, err.Error())
 		return
 	}
-	if data != nil {
-		// The update has committed: a failed projection read answers the
-		// unprojected document instead of an error that invites a retry.
-		configs, fork, err := h.documentService.ForkDocumentConfigs(ctx, data.DatasetID, []string{data.ID})
-		if err != nil {
-			common.Warn("document PATCH: fork config projection failed, answering the unprojected document",
-				zap.String("document_id", data.ID), zap.String("dataset_id", data.DatasetID), zap.Error(err))
-		} else if fork {
-			data.ParserConfig = configs[data.ID]
-		}
-	}
-
+	h.projectForkPatchResponse(c, data)
 	common.SuccessNoMessage(c, data)
+}
+
+// projectForkPatchResponse answers a fork-profile document's own config in a
+// PATCH response (Gate F F14). The update has committed: a failed projection
+// read answers the unprojected document instead of an error that invites a
+// retry.
+func (h *DocumentHandler) projectForkPatchResponse(c *gin.Context, data *document.UpdateDatasetDocumentResponse) {
+	if data == nil {
+		return
+	}
+	configs, fork, err := h.documentService.ForkDocumentConfigs(c.Request.Context(), data.DatasetID, []string{data.ID})
+	if err != nil {
+		common.Warn("document PATCH: fork config projection failed, answering the unprojected document",
+			zap.String("document_id", data.ID), zap.String("dataset_id", data.DatasetID), zap.Error(err))
+	} else if fork {
+		data.ParserConfig = configs[data.ID]
+	}
 }
 
 func (h *DocumentHandler) UploadInfo(c *gin.Context) {

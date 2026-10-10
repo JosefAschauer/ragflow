@@ -8,6 +8,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/service"
 )
 
@@ -492,7 +493,17 @@ func TestCreateDataset_QdrantEngineWritesForkProfile(t *testing.T) {
 
 	forkSvc := testDatasetCreateService(t)
 	forkSvc.docEngine = qdrantTypedDocEngine{}
-	forkKB := create("ds-fork", forkSvc)
+	// On the qdrant engine the fork's route creates (Gate F F-e); the upstream
+	// create refuses.
+	if _, code, err := forkSvc.CreateDataset(t.Context(), &service.CreateDatasetRequest{Name: "x"}, "tenant-1"); err == nil || code != common.CodeServerError {
+		t.Fatalf("upstream create on qdrant = %d, %v; want the refusal", code, err)
+	}
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{createAnswer(t, `{"name":"ds-fork"}`, `{}`)}})
+	result, err := forkSvc.CreateForkDataset(t.Context(), "tenant-1", nil, []byte(`{"name":"ds-fork"}`))
+	if err != nil {
+		t.Fatalf("CreateForkDataset = %v", err)
+	}
+	forkKB := result["id"].(string)
 	profile, err := dao.NewForkProfileDAO().Get(t.Context(), db, forkKB)
 	if err != nil || profile == nil || profile.Profile != entity.ForkProfileV1 {
 		t.Fatalf("fork profile = %+v, %v; want %s", profile, err, entity.ForkProfileV1)

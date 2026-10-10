@@ -901,3 +901,22 @@ func TestNewGatewayWiresTheVisionRoutes(t *testing.T) {
 		t.Fatalf("settings gate: err = %v, recorded = %v; want the first snapshot recorded", err, recorded)
 	}
 }
+
+// TestVisionModelIDIsTheResolvedTenantModel pins Gate F F13's write-time
+// check: the reference resolves as the run resolves it, and its tenant_model
+// id is what the dataset route stores as tenant_vision_retrieval_id; a
+// reference the run refuses is refused here too.
+func TestVisionModelIDIsTheResolvedTenantModel(t *testing.T) {
+	db := modelDB(t)
+	seedVisionModel(t, db, modelRows{})
+	id, err := VisionModelResolver{DB: db}.VisionModelID(context.Background(), "t1", visionRef)
+	if err != nil || id != "m1" {
+		t.Fatalf("VisionModelID = %q, %v; want m1", id, err)
+	}
+	if _, err := (VisionModelResolver{DB: db}).VisionModelID(context.Background(), "t1", "jina-embeddings-v4@HuggingFace"); !errors.Is(err, ErrVisionLegacyModel) {
+		t.Fatalf("legacy ref = %v", err)
+	}
+	if _, err := (VisionModelResolver{DB: db}).VisionModelID(context.Background(), "t2", visionRef); err == nil {
+		t.Fatal("another tenant's model resolved")
+	}
+}

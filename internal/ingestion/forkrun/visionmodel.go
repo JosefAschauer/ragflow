@@ -51,9 +51,31 @@ type VisionModelResolver struct {
 
 // VisionConfig resolves ref for tenantID.
 func (v VisionModelResolver) VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error) {
+	config, _, err := v.resolve(ctx, tenantID, ref)
+	return config, err
+}
+
+// VisionModelID checks that the lab can run ref for tenantID (the resolution
+// VisionConfig makes) and returns the tenant_model id it resolves to: the
+// value the fork's _verify_vision_retrieval_selection stores as
+// tenant_vision_retrieval_id for a provider-instance reference (Gate F F13).
+func (v VisionModelResolver) VisionModelID(ctx context.Context, tenantID, ref string) (string, error) {
+	_, id, err := v.resolve(ctx, tenantID, ref)
+	return id, err
+}
+
+func (v VisionModelResolver) resolve(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, string, error) {
+	config, model, err := v.resolveModel(ctx, tenantID, ref)
+	if err != nil {
+		return config, "", err
+	}
+	return config, model.ID, nil
+}
+
+func (v VisionModelResolver) resolveModel(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, *entity.TenantModel, error) {
 	var none visioncanonical.VisionModelConfig
 	if strings.Count(ref, "@") < 2 {
-		return none, fmt.Errorf("%w: %q", ErrVisionLegacyModel, ref)
+		return none, nil, fmt.Errorf("%w: %q", ErrVisionLegacyModel, ref)
 	}
 	// Right-anchored split, as split_model_name: '@' inside the model name stays there.
 	parts := strings.Split(ref, "@")
@@ -62,36 +84,36 @@ func (v VisionModelResolver) VisionConfig(ctx context.Context, tenantID, ref str
 
 	provider, err := dao.NewTenantModelProviderDAO().GetByTenantIDAndProviderName(ctx, v.DB, tenantID, providerName)
 	if err != nil {
-		return none, fmt.Errorf("vision model %q: provider %q: %w", ref, providerName, err)
+		return none, nil, fmt.Errorf("vision model %q: provider %q: %w", ref, providerName, err)
 	}
 	instance, err := resolveInstance(ctx, v.DB, provider.ID, instanceName)
 	if err != nil {
-		return none, fmt.Errorf("vision model %q: instance %q: %w", ref, instanceName, err)
+		return none, nil, fmt.Errorf("vision model %q: instance %q: %w", ref, instanceName, err)
 	}
 	model, err := dao.NewTenantModelDAO().GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, v.DB, provider.ID, instance.ID, visionRetrievalBit, modelName)
 	if err != nil {
-		return none, fmt.Errorf("vision model %q is not a vision_retrieval model of that instance: %w", ref, err)
+		return none, nil, fmt.Errorf("vision model %q is not a vision_retrieval model of that instance: %w", ref, err)
 	}
 	if model.Status == "inactive" {
-		return none, fmt.Errorf("vision model %q is disabled", ref)
+		return none, nil, fmt.Errorf("vision model %q is disabled", ref)
 	}
 	if model.Status == "unsupported" {
-		return none, fmt.Errorf("vision model %q cannot be used as a vision_retrieval model", ref)
+		return none, nil, fmt.Errorf("vision model %q cannot be used as a vision_retrieval model", ref)
 	}
 	if err := checkInstanceKey(instance.APIKey); err != nil {
-		return none, fmt.Errorf("vision model %q: %w", ref, err)
+		return none, nil, fmt.Errorf("vision model %q: %w", ref, err)
 	}
 	instanceExtra, err := decodeExtra(instance.Extra)
 	if err != nil {
-		return none, fmt.Errorf("vision model %q: instance extra: %w", ref, err)
+		return none, nil, fmt.Errorf("vision model %q: instance extra: %w", ref, err)
 	}
 	modelExtra, err := decodeExtra(model.Extra)
 	if err != nil {
-		return none, fmt.Errorf("vision model %q: model extra: %w", ref, err)
+		return none, nil, fmt.Errorf("vision model %q: model extra: %w", ref, err)
 	}
 	apiBase, _ := instanceExtra["base_url"].(string)
 	if parsed, err := url.Parse(apiBase); err != nil || parsed.Scheme != "http" || parsed.Hostname() == "" {
-		return none, fmt.Errorf("vision model %q: instance base_url %q is not an http endpoint", ref, apiBase)
+		return none, nil, fmt.Errorf("vision model %q: instance base_url %q is not an http endpoint", ref, apiBase)
 	}
 	maxTokens := positiveInt(modelExtra["max_tokens"])
 	if maxTokens == 0 && v.CatalogMaxTokens == nil {
@@ -100,17 +122,17 @@ func (v VisionModelResolver) VisionConfig(ctx context.Context, tenantID, ref str
 		// By the reference's spelling of the provider, as the fork looks it up; the
 		// catalog's value as is (a listed 0 stays 0, as in the fork).
 		if maxTokens = v.CatalogMaxTokens(providerName, model.ModelName); maxTokens < 0 {
-			return none, fmt.Errorf("vision model %q: %w", ref, ErrCatalogMaxTokens)
+			return none, nil, fmt.Errorf("vision model %q: %w", ref, ErrCatalogMaxTokens)
 		}
 	}
 	runtimeName := runtimeModelName(model.ModelName, modelExtra, instanceExtra)
 	profile, err := modelProfile(modelExtra, instanceExtra)
 	if err != nil {
-		return none, fmt.Errorf("vision model %q: %w", ref, err)
+		return none, nil, fmt.Errorf("vision model %q: %w", ref, err)
 	}
 	return visioncanonical.VisionModelConfig{Ref: ref, LLMFactory: provider.ProviderName, LLMName: model.ModelName,
 		ModelType: visioncanonical.VisionModelType, APIBase: apiBase, MaxTokens: maxTokens, Profile: profile,
-		RuntimeModelName: &runtimeName}, nil
+		RuntimeModelName: &runtimeName}, model, nil
 }
 
 // resolveInstance is _resolve_instance_for_model: the named instance, or for the

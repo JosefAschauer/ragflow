@@ -157,3 +157,60 @@ func TestProjectListedMetadata(t *testing.T) {
 		t.Fatal("absent metadata was added")
 	}
 }
+
+func decodeForTest(t *testing.T, text string) map[string]any {
+	t.Helper()
+	v, err := DecodeConfig([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// TestCreateDatasetBlockOrder pins create_dataset's request block
+// (dataset_api_service.py:320-348; no golden helper): language None is
+// removed; auto_metadata_config is mapped into parser_config; parser_config's
+// ext is flattened; then the ext values are set, so an admitted ext
+// parser_config arrives unflattened and an ext key wins over the body's.
+func TestCreateDatasetBlockOrder(t *testing.T) {
+	req := decodeForTest(t, `{"name":"a","language":null,"description":"body","parser_config":{"chunk_token_num":1,"ext":{"x":2}},
+		"auto_metadata_config":{"enabled":false,"fields":[{"name":"f","type":"string"}]}}`)
+	if err := CreateDatasetBlock(req, decodeForTest(t, `{"description":"ext"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(t, req); got != `{"description":"ext","name":"a","parser_config":{"chunk_token_num":1,"enable_metadata":false,"metadata":[{"description":null,"examples":null,"name":"f","restrict_values":false,"type":"string"}],"x":2}}` {
+		t.Fatalf("req = %s", got)
+	}
+
+	req = decodeForTest(t, `{"name":"a","parser_config":{"ext":{"x":2}}}`)
+	if err := CreateDatasetBlock(req, decodeForTest(t, `{"parser_config":{"ext":{"y":3}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustJSON(t, req); got != `{"name":"a","parser_config":{"ext":{"y":3}}}` {
+		t.Fatalf("ext parser_config = %s; want it set after the flattening, unflattened", got)
+	}
+
+	req = decodeForTest(t, `{"name":"a","language":"English"}`)
+	if err := CreateDatasetBlock(req, nil); err != nil || req["language"] != "English" {
+		t.Fatalf("a set language = %v, %v", req["language"], err)
+	}
+}
+
+// TestVisionKeysChanged pins the lab's interim vision refusal's comparison:
+// the 19 VISION_PARSER_CONFIG_KEYS under Python ==, absent as None, other keys
+// ignored.
+func TestVisionKeysChanged(t *testing.T) {
+	stored := decodeForTest(t, `{"enable_vision_rag":true,"vision_page_dpi":150,"chunk_token_num":1,"vision_topk":null}`)
+	for _, c := range []struct {
+		next string
+		want []string
+	}{
+		{`{"enable_vision_rag":1,"vision_page_dpi":150.0,"chunk_token_num":9}`, nil},
+		{`{"enable_vision_rag":true,"vision_page_dpi":200}`, []string{"vision_page_dpi"}},
+		{`{"vision_page_dpi":150,"vision_quantization":"int8"}`, []string{"enable_vision_rag", "vision_quantization"}},
+	} {
+		if got := VisionKeysChanged(stored, decodeForTest(t, c.next)); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("VisionKeysChanged(%s) = %v, want %v", c.next, got, c.want)
+		}
+	}
+}

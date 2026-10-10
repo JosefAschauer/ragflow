@@ -27,6 +27,9 @@ func (d *DatasetService) UpdateDocumentMetadataConfig(ctx context.Context, userI
 		}
 		return nil, common.CodeServerError, errors.New("database operation failed")
 	}
+	if code, err := refuseForkMetadataConfig(ctx, datasetID); err != nil {
+		return nil, code, err
+	}
 
 	metadata, ok := req["metadata"]
 	if !ok {
@@ -112,6 +115,9 @@ func (d *DatasetService) UpdateMetadataConfig(ctx context.Context, datasetID, te
 	}
 	if kb == nil {
 		return nil, common.CodeDataError, fmt.Errorf("user '%s' lacks permission for dataset '%s'", tenantID, datasetID)
+	}
+	if code, err := refuseForkMetadataConfig(ctx, datasetID); err != nil {
+		return nil, code, err
 	}
 
 	if req == nil {

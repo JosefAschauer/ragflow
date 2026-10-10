@@ -42,7 +42,16 @@ import (
 )
 
 // fakeDocumentService implements documentServiceIface for handler tests.
+type forkPatchCall struct {
+	tenantID, datasetID, documentID string
+	contentType                     *string
+	body                            []byte
+}
+
 type fakeDocumentService struct {
+	forkMode               bool
+	forkPatchCalls         []forkPatchCall
+	forkPatchErr           error
 	forkConfigs            map[string]map[string]any
 	forkDataset            bool
 	forkConfigsErr         error
@@ -269,6 +278,14 @@ func (f *fakeDocumentService) ForkDocumentConfigs(ctx context.Context, kbID stri
 		out[id] = f.forkConfigs[id]
 	}
 	return out, true, nil
+}
+
+func (f *fakeDocumentService) ForkSettingsMode() bool { return f.forkMode }
+
+func (f *fakeDocumentService) UpdateForkDocument(ctx context.Context, tenantID, datasetID, documentID string, contentType *string, body []byte) (*document.UpdateDatasetDocumentResponse, error) {
+	f.forkPatchCalls = append(f.forkPatchCalls, forkPatchCall{tenantID: tenantID, datasetID: datasetID, documentID: documentID,
+		contentType: contentType, body: append([]byte(nil), body...)})
+	return f.patchResp, f.forkPatchErr
 }
 
 func (f *fakeDocumentService) SetDocumentMetadata(ctx context.Context, docID string, meta map[string]interface{}) error {

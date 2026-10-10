@@ -181,3 +181,47 @@ func TestParseForkAdmitConfig(t *testing.T) {
 		t.Errorf("disabled block: %v", err)
 	}
 }
+
+func parseForkValidateBlock(validate any, withPaths bool) (ForkValidateConfig, error) {
+	section := map[string]any{"validate": validate}
+	if withPaths {
+		section["python"], section["dir"] = "/p", "/d"
+	}
+	v := viper.New()
+	v.Set("fork_sidecar", section)
+	c := &Config{}
+	err := c.parseForkSidecarConfig(v)
+	return c.GetForkSidecarConfig().Validate, err
+}
+
+// fork_sidecar.validate (Gate F plan v2 §F1, F24): an absent block starts no
+// validator; a present block defaults absent keys by admit's sizing rule on the
+// measured validator; an invalid value fails start-up, as admit.
+func TestParseForkValidateConfig(t *testing.T) {
+	if v, err := parseForkValidateBlock(nil, true); err != nil || v != (ForkValidateConfig{}) || v.Enabled() {
+		t.Fatalf("absent block: %+v %v", v, err)
+	}
+	v, err := parseForkValidateBlock(map[string]any{}, true)
+	if err != nil || v != (ForkValidateConfig{Workers: 1, Queue: 8, StartupBudget: 30 * time.Second,
+		Timeout: 10 * time.Second, MaxRSSBytes: 128 << 20}) {
+		t.Fatalf("defaults: %+v %v", v, err)
+	}
+	v, err = parseForkValidateBlock(map[string]any{"workers": 2, "queue": 1, "startup_budget": "45s",
+		"timeout": "5s", "max_rss_mib": 256}, true)
+	if err != nil || v != (ForkValidateConfig{Workers: 2, Queue: 1, StartupBudget: 45 * time.Second,
+		Timeout: 5 * time.Second, MaxRSSBytes: 256 << 20}) {
+		t.Fatalf("explicit: %+v %v", v, err)
+	}
+	for name, block := range map[string]any{
+		"not a mapping": "x",
+		"unknown key":   map[string]any{"endpoints": []any{"a:1"}},
+		"timeout zero":  map[string]any{"timeout": "0s"},
+	} {
+		if _, err := parseForkValidateBlock(block, true); err == nil {
+			t.Errorf("%s: admitted", name)
+		}
+	}
+	if _, err := parseForkValidateBlock(map[string]any{}, false); err == nil {
+		t.Error("workers without python/dir admitted")
+	}
+}

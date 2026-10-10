@@ -101,6 +101,11 @@ func (s *DocumentService) StartParseDocuments(ctx context.Context, doc *entity.D
 			return err
 		}
 	}
+	if opts.ApplyKB {
+		if err := applyForkKB(ctx, doc); err != nil {
+			return err
+		}
+	}
 
 	responses, err := s.IngestDocuments(ctx, doc.KbID, userID, []string{doc.ID})
 	if err != nil {

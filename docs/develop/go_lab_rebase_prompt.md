@@ -1377,9 +1377,66 @@ entry; `bash build.sh --go` does).
   (`TestSearchRefusalsNameTheForkRoute`), sidecar `test_auth_goldens` (lab runtime). Mutation table:
   `audits/go_query_seam_20261008/q1d3_implementation_report.md`.
 
+## L31 — Fork settings on fork-profile datasets: the fork's validators, the Go ports, refusals before side effects, no partial document rows (Gate F, 2026-10-10)
+
+Plans `audits/go_fork_settings_20261008/gate_f_plan_v2.md` and amendments `_v2_1.md`, `_v2_2.md`, `_v2_3.md`; reports
+`f_b_report.md` (validator worker), `f_c_report.md` (ports), `f_d_report.md` (storage), `f_e_report.md` (routes).
+Storage and lock order are L18's.
+
+- Routing: on the qdrant engine every dataset is fork-profile (L18), so `POST /datasets`, `PUT /datasets/<id>` and
+  `PATCH /datasets/<id>/documents/<doc>` take the fork's routes (`ForkSettingsMode`) without a store read; the fork's
+  validation answers come before any read, as in the fork. The upstream create refuses on that engine.
+- Validation is the fork's own request models in the `fork-validate.v1` worker (`vision_sidecar/VALIDATE.md`) on the
+  raw body and raw Content-Type header (path id injected on update). The pool starts in API mode
+  (`cmd/fork_admission.go` `startForkValidate`, config `fork_sidecar.validate`: workers 1, queue 8, startup 30 s,
+  call timeout 10 s, RSS 128 MiB); without it `validate.Validators` refuses and every one of the three routes fails by
+  name (plan F24). Bodies over `validate.MaxBody` are refused by name before the worker (lab deviation).
+- Codes (plan F7): the fork's create/update message 101; the top-level `ext` rule's refusal 101; the PATCH's null-name
+  refusal 102 before the ownership checks and `UpdateDocumentReq`'s message 102 after them; an exception the route
+  does not catch goes through the port of `server_error_response` (`validate.ServerErrorResponse`). Ownership texts are
+  the fork's (`User '…' lacks permission for dataset '…'`, `you don't own the dataset`, `the dataset doesn't own the
+  document`).
+- Top-level `ext` (F-SET-8, lab rule): keys are the request model's fields minus `ext`, `dataset_id`, `chunk_method`,
+  `embedding_model`, `auto_metadata_config`, validated by a second model build; their values are applied in the
+  fork's order (create: after the `parser_config.ext` flattening, `forksettings.CreateDatasetBlock`; update: after the
+  `auto_metadata_config` mapping, `ApplyDatasetExt`). `parser_config.ext` is flattened (dataset) or merged (document)
+  without re-validation, as the fork does.
+- Every refusal precedes every write (F-SET-9): the dataset update runs the config blocks inside
+  `ForkProfileDAO.UpdateConfig` (knowledgebase row locked first, L18) and writes the knowledgebase columns in the same
+  transaction; the document PATCH plans (`PlanDocumentPatch`), answers its refusal, runs `Precheck` (lease, the fork's
+  prior-parse refusal on an active ingestion task, the would-be document's admission, L32) and only then writes
+  `meta_fields`, the name and the config (F-SET-10). A switch without `parser_config` keeps the stored document keys
+  (F-SET-1); `audio` without one is the named F-SET-11 refusal on every route.
+- Document configs: only `ForkProfileDAO.UpdateDocumentConfig` changes a document's row (PATCH, `apply_kb`): row
+  `FOR UPDATE`, merge, never a create; a fork document without its row is refused (`ErrNoDocumentConfig`). Rows are
+  created only whole (L18). `apply_kb` (F18) copies `llm_id`, `enable_metadata`, `metadata` from the profile into the
+  row in one transaction (profile read, then the row lock), after the clear and before the enqueue.
+- Parser ids (G-N2): every fork-facing input and answer uses `entity.LegacyParserID`, storage `BuiltinParserAliases`;
+  the fork UI's `naive` against a stored `general` is no change on both paths (pinned).
+- Lab refusals that are not the fork's: a pipeline (F20, the run's admission text); vision references the lab
+  resolver cannot run (F13; a resolvable `model@instance@provider` reference stores its `tenant_model` id as the fork
+  does); component-scoped `parser_config` keys on `PUT` (interim settings page, F15); the dataset and document
+  `metadata/config` PUTs (V22-2); any `VISION_PARSER_CONFIG_KEYS` change on update until Gate F-f serves the vision
+  write-time rules (diff taken on the request, before the F13 rewrite). The permission change stays owner-only
+  (upstream Go). The fork's enrichment backfill trigger is decided and logged by name (no lab queue).
+- Not served by F-e: the vision store steps, settings fence and propagation (F-f); the reset internals (F-g; the PATCH
+  resets through the existing plan-before-purge path); `ensure_tenant_model_id_for_params`; GET's
+  `graphrag_effective_limits`.
+- Pins: `internal/service/dataset` (`TestCreateForkDataset*`, `TestUpdateForkDataset*`,
+  `TestForkMetadataConfigRoutesAreRefused`, `TestCreateDataset_QdrantEngineWritesForkProfile`,
+  `TestGetDatasetAddsTheForkConfig`), `internal/service/document` (`TestForkPatch*`, `TestApplyKBCopiesTheDatasetKeys`,
+  `TestIngestWithApplyKBWritesTheForkRow`), `internal/dao` (`TestUpdateDocumentConfigMergesIntoTheExistingRow`),
+  `internal/forksettings` (`TestCreateDatasetBlockOrder`, `TestVisionKeysChanged`, the golden),
+  `internal/forksettings/validate` (`TestServerErrorResponse`, `TestRouteErrors`), `internal/handler`
+  (`TestForkDatasetRoutesTakeTheRawRequest`, `TestForkSettingsBodyBound`, `TestForkDocumentPatchTakesTheRawRequest`),
+  `internal/server/config` (`TestParseForkValidateConfig`), `cmd` (`TestForkValidateWiring`),
+  `internal/ingestion/forkrun` (`TestVisionModelIDIsTheResolvedTenantModel`); integration tier against the real worker
+  `TestIntegrationForkDatasetRoutesWithTheRealValidator`, `TestIntegrationForkPatchWithTheRealValidator`. Mutation table:
+  `f_e_report.md`.
+
 ## L32 — A re-parse is admitted before anything is purged; a connector sync publishes only after its parse start passed the clear (plan-before-purge, 2026-10-09)
 
-L31 is reserved for Gate F. Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
+Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
 `_v2_2.md`; report `pbp_implementation_report.md`; review `review_pbp_impl.md`.
 
 - Every upstream path that re-parses a fork-profile document with delete decides the admission first: the

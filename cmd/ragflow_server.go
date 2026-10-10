@@ -1069,6 +1069,14 @@ func startServer(ctx context.Context, serverName string, arguments *serverArgs) 
 		return forkErr
 	}
 	defer stopForkAdmission()
+	// The fork's request models for the settings routes of fork-profile
+	// datasets (Gate F): the validator pool and validate.Validators, when
+	// fork_sidecar.validate is enabled; otherwise those routes fail by name.
+	stopForkValidate, forkErr := startForkValidate(globalConfig)
+	if forkErr != nil {
+		return forkErr
+	}
+	defer stopForkValidate()
 
 	// Initialize handler layer
 	authHandler := handler.NewAuthHandler()

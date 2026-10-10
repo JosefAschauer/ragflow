@@ -9,6 +9,7 @@ import (
 
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/server/config"
 	"ragflow/internal/storage"
@@ -97,4 +98,35 @@ func TestForkAdmissionWiring(t *testing.T) {
 			t.Fatalf("SourceAddress(%s) = %q, %q, %v; want %q, %q", c.doc, bucket, name, err, c.bucket, c.name)
 		}
 	}
+}
+
+// TestForkValidateWiring pins the API mode's validator composition (Gate F
+// plan v2 §F1, F24): without fork_sidecar.validate nothing changes and the
+// settings routes of fork-profile datasets fail by name; with it, the pool
+// runs canonical_validate.py under the validate bounds and the query pool's
+// lifetimes.
+func TestForkValidateWiring(t *testing.T) {
+	stop, err := startForkValidate(&config.Config{})
+	if err != nil || stop == nil {
+		t.Fatalf("startForkValidate without fork_sidecar.validate = %v", err)
+	}
+	stop()
+	if v, err := validate.Validators(); v != nil || !errors.Is(err, validate.ErrNotConfigured) {
+		t.Fatalf("Validators without fork_sidecar.validate = %v, %v; want the default refusal", v, err)
+	}
+	sidecar := config.ForkSidecarConfig{Python: "/lab-python/bin/python", Dir: "/sidecar", Env: []string{"A=1"},
+		Validate: config.ForkValidateConfig{Workers: 2, Queue: 3, StartupBudget: 30 * time.Second, Timeout: 10 * time.Second, MaxRSSBytes: 128 << 20}}
+	cfg := forkValidatePoolConfig(sidecar)
+	if cfg.Executable != "/lab-python/bin/python" || !reflect.DeepEqual(cfg.Args, []string{"-B", "/sidecar/canonical_validate.py"}) ||
+		cfg.Dir != "/sidecar" || !reflect.DeepEqual(cfg.Env, sidecar.Env) || cfg.Workers != 2 || cfg.Queue != 3 ||
+		cfg.StartupBudget != 30*time.Second || cfg.MaxRSSBytes != 128<<20 || cfg.RSSInterval != forkWorkerRSSInterval ||
+		cfg.StopGrace != forkWorkerStopGrace || cfg.RestartBackoff != forkWorkerRestartBackoff ||
+		cfg.MaxRestartBackoff != forkWorkerMaxRestartBackoff {
+		t.Fatalf("pool config = %+v", cfg)
+	}
+	pool, err := validate.NewPool(cfg)
+	if err != nil {
+		t.Fatalf("NewPool refuses the composed config: %v", err)
+	}
+	pool.Stop()
 }

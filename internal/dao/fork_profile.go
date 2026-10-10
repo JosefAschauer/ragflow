@@ -202,6 +202,68 @@ func (ForkProfileDAO) SnapshotDocumentConfig(ctx context.Context, tx *gorm.DB, d
 	return snapshot, nil
 }
 
+// ErrNoDocumentConfig: a fork-profile document has no fork_document_config
+// row to merge into. Rows are created only whole (SnapshotDocumentConfig, the
+// backfill), so a writer refuses instead of creating a partial one (Gate F
+// F2).
+var ErrNoDocumentConfig = errors.New("document has no fork configuration row (fork_document_config); it was never snapshotted")
+
+// UpdateDocumentConfig is the one writer that changes an existing document's
+// fork config (Gate F F2/F18: the document PATCH and apply_kb): in one
+// transaction (a savepoint when db is already one) it holds the document's
+// fork_document_config row FOR UPDATE, decodes it with the ports' value model,
+// and stores the full config apply returns when apply reports a write. It
+// never creates a row: a document without one is ErrNoDocumentConfig. A
+// result equal to the stored config (same JSON) writes nothing. It returns
+// the config after the call. Lock order (rebase invariant L18): a caller that
+// also locks the document, knowledgebase or profile row locks them first.
+func (ForkProfileDAO) UpdateDocumentConfig(ctx context.Context, db *gorm.DB, docID string,
+	apply func(tx *gorm.DB, stored map[string]any) (map[string]any, bool, error)) (map[string]any, error) {
+	var after map[string]any
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var rows []forkConfigRow
+		err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Table(entity.ForkDocumentConfig{}.TableName()).
+			Select("doc_id AS k, parser_config").Where("doc_id = ?", docID).Limit(1).Find(&rows).Error
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return fmt.Errorf("%w: %s", ErrNoDocumentConfig, docID)
+		}
+		stored, err := forksettings.DecodeConfig([]byte(rows[0].ParserConfig.String))
+		if err != nil {
+			return fmt.Errorf("document %s fork config: %w: %w", docID, errStoredForkConfig, err)
+		}
+		before, err := json.Marshal(stored)
+		if err != nil {
+			return err
+		}
+		next, write, err := apply(tx, stored)
+		if err != nil {
+			return err
+		}
+		after = stored
+		if !write {
+			return nil
+		}
+		text, err := json.Marshal(next)
+		if err != nil {
+			return err
+		}
+		after = next
+		if string(text) == string(before) {
+			return nil
+		}
+		return tx.Model(&entity.ForkDocumentConfig{}).Where("doc_id = ?", docID).
+			Update("parser_config", entity.JSONMap(next)).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return after, nil
+}
+
 // DocumentConfigs returns the fork configs of the given documents of one
 // dataset, decoded as in readProfileConfig; a document without a row is
 // absent from the map.

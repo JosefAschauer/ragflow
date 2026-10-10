@@ -3,6 +3,7 @@ package forksettings
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"ragflow/internal/pyvalue"
@@ -21,6 +22,47 @@ import (
 // body and the mapping. ext is the validator's validated ext values (plan
 // v2.2: the lab never merges the raw ext dict, F-SET-8); req carries no ext.
 func ApplyDatasetExt(req, ext map[string]any) error {
+	if err := mapAutoMetadataConfig(req); err != nil {
+		return err
+	}
+	for k, v := range ext {
+		req[k] = deepCopy(v)
+	}
+	return nil
+}
+
+// CreateDatasetBlock ports create_dataset's request block
+// (dataset_api_service.py:320-348) on the validator's create dump, in place:
+// a null or absent language is removed, auto_metadata_config is mapped into
+// parser_config as on update, a truthy parser_config has its `ext` flattened,
+// and then the validated ext values are set over req. The order differs from
+// update's (ApplyDatasetExt, then the merge flattens): an admitted ext
+// parser_config is set after the flattening and keeps its own `ext` key, as in
+// the fork. Not in the F-a golden (no create helper there); pinned by
+// create_test.go.
+func CreateDatasetBlock(req, ext map[string]any) error {
+	if req["language"] == nil {
+		delete(req, "language")
+	}
+	if err := mapAutoMetadataConfig(req); err != nil {
+		return err
+	}
+	if v := req["parser_config"]; truthy(v) {
+		parserConfig, ok := v.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%w: parser_config", ErrNotObject)
+		}
+		flattenParserConfigExt(parserConfig)
+	}
+	for k, v := range ext {
+		req[k] = deepCopy(v)
+	}
+	return nil
+}
+
+// mapAutoMetadataConfig ports the auto_metadata_config block both dataset
+// paths share (dataset_api_service.py:329-345, 588-603), in place.
+func mapAutoMetadataConfig(req map[string]any) error {
 	autoMeta := get(req, "auto_metadata_config", map[string]any{})
 	delete(req, "auto_metadata_config")
 	if truthy(autoMeta) {
@@ -58,10 +100,22 @@ func ApplyDatasetExt(req, ext map[string]any) error {
 		parserCfg["enable_metadata"] = deepCopy(get(meta, "enabled", true))
 		req["parser_config"] = parserCfg
 	}
-	for k, v := range ext {
-		req[k] = deepCopy(v)
-	}
 	return nil
+}
+
+// VisionKeysChanged returns the VISION_PARSER_CONFIG_KEYS whose value differs
+// (Python ==; an absent key is None) between the stored dataset config and
+// next, sorted. The lab refuses such a change on update until Gate F-f serves
+// the vision write-time rules (store steps, settings fence, propagation).
+func VisionKeysChanged(stored, next map[string]any) []string {
+	var changed []string
+	for k := range visionParserConfigKeys {
+		if !pyEqual(stored[k], next[k]) {
+			changed = append(changed, k)
+		}
+	}
+	sort.Strings(changed)
+	return changed
 }
 
 // DatasetParserConfigBlock ports update_dataset's `if req.get("parser_config")`

@@ -9,6 +9,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
 	ingestion "ragflow/internal/ingestion/service"
 	"ragflow/internal/server/config"
@@ -96,5 +97,55 @@ func forkAdmissions(sidecar config.ForkSidecarConfig, pool visioncanonical.Admit
 		Models:        models,
 		ChatMode:      sidecar.ChatModel,
 		ChatStubURL:   sidecar.ChatStubURL,
+	}
+}
+
+// startForkValidate starts the validator worker pool of the API mode
+// (fork-validate.v1, Gate F plan v2 §F1, rebase invariant L31) and installs
+// validate.Validators on it. When fork_sidecar.validate is not enabled it
+// changes nothing: Validators keeps its default, and every create, update and
+// document PATCH of a fork-profile dataset fails by name (plan F24). stop
+// restores the default, then ends the workers; it is called after the API
+// server has shut down.
+func startForkValidate(cfg *config.Config) (stop func(), err error) {
+	sidecar := cfg.GetForkSidecarConfig()
+	if !sidecar.Validate.Enabled() {
+		return func() {}, nil
+	}
+	if !sidecar.Enabled() {
+		return nil, errors.New("fork validator: fork_sidecar.python and fork_sidecar.dir are required")
+	}
+	pool, err := validate.NewPool(forkValidatePoolConfig(sidecar))
+	if err != nil {
+		return nil, fmt.Errorf("fork validator: %w", err)
+	}
+	pool.Start()
+	validator := validate.Bounded{Client: validate.New(pool), Timeout: sidecar.Validate.Timeout}
+	validate.Validators = func() (validate.Validator, error) { return validator, nil }
+	common.Info("fork settings validator served", zap.Int("workers", sidecar.Validate.Workers))
+	return func() {
+		validate.Validators = func() (validate.Validator, error) { return nil, validate.ErrNotConfigured }
+		pool.Stop()
+	}, nil
+}
+
+// forkValidatePoolConfig is the validator pool's worker configuration: the
+// sidecar's interpreter and directory, the fork_sidecar.validate bounds, and
+// the query pool's lifetimes. validate.NewPool sets the contract and the
+// answer check.
+func forkValidatePoolConfig(sidecar config.ForkSidecarConfig) worker.Config {
+	return worker.Config{
+		Executable:        sidecar.Python,
+		Args:              []string{"-B", filepath.Join(sidecar.Dir, "canonical_validate.py")},
+		Env:               sidecar.Env,
+		Dir:               sidecar.Dir,
+		Workers:           sidecar.Validate.Workers,
+		Queue:             sidecar.Validate.Queue,
+		StartupBudget:     sidecar.Validate.StartupBudget,
+		MaxRSSBytes:       sidecar.Validate.MaxRSSBytes,
+		RSSInterval:       forkWorkerRSSInterval,
+		StopGrace:         forkWorkerStopGrace,
+		RestartBackoff:    forkWorkerRestartBackoff,
+		MaxRestartBackoff: forkWorkerMaxRestartBackoff,
 	}
 }

@@ -2,7 +2,6 @@ package dataset
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
-	"ragflow/internal/forksettings"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/service"
@@ -23,6 +21,11 @@ import (
 )
 
 func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateDatasetRequest, tenantID string) (map[string]interface{}, common.ErrorCode, error) {
+	if d.ForkSettingsMode() {
+		// On the qdrant engine every dataset is fork-profile (rebase invariant
+		// L18) and is created by the fork's route (CreateForkDataset).
+		return nil, common.CodeServerError, errors.New("fork-profile datasets are created through the fork's settings route (CreateForkDataset)")
+	}
 	if !common.IsValidString(req.Name) {
 		return nil, common.CodeDataError, errors.New("dataset name must be string")
 	}
@@ -118,45 +121,6 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 			return nil, common.CodeArgumentError, err
 		}
 	}
-	isPipeline := pipelineID != nil && strings.TrimSpace(*pipelineID) != ""
-	dslJSON, dslErr := service.LoadPipelineDSL(ctx, isPipeline, parserID, pipelineID)
-	parserConfig := entity.JSONMap{}
-	if dslErr != nil {
-		common.Warn("failed to load pipeline DSL for building parser_config",
-			zap.String("parserID", parserID), zap.Error(dslErr))
-	} else {
-		parserConfig = pipelinepkg.BuildParserConfig(dslJSON, req.ParserConfig)
-	}
-
-	// Preserve the public default shape when parser_config is empty. The
-	// parent_child block remains the single source of truth; chunker
-	// children_delimiters are derived below only when it is configured.
-	var parentChild map[string]interface{}
-	if req.ParserConfig != nil {
-		if pc, ok := req.ParserConfig["parent_child"].(map[string]interface{}); ok {
-			parentChild = pc
-		}
-	}
-	if parentChild == nil {
-		parentChild = map[string]interface{}{
-			"use_parent_child":   false,
-			"children_delimiter": "\n",
-		}
-	}
-	parserConfig["parent_child"] = parentChild
-
-	parentChildConfig := map[string]interface{}{"parent_child": parentChild}
-	if req.ParserConfig != nil {
-		for componentID, value := range req.ParserConfig {
-			if pipelinepkg.IsChunkerComponent(componentID) {
-				parentChildConfig[componentID] = value
-			}
-		}
-	}
-	pipelinepkg.ApplyParentChildChunkerConfig(parserConfig, parentChildConfig)
-
-	var parserConfigMap map[string]interface{} = parserConfig
-
 	embdID := tenant.EmbdID
 	tenantEmbdID := ptrStringValue(tenant.TenantEmbdID)
 	if embeddingModel != "" {
@@ -176,28 +140,11 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		}
 	}
 
-	// On the qdrant engine every dataset is fork-profile (rebase invariant L18).
-	// Its fork config is decided before anything is written, so a method the
-	// fork has no defaults for (audio, F-SET-11) refuses with no dataset row.
-	forkProfile := d.docEngine != nil && d.docEngine.GetType() == "qdrant"
-	var forkConfig map[string]any
-	if forkProfile {
-		forkConfig, err = forkProfileParserConfig(parserID, req.ParserConfig, tenant.LLMID)
-		if err != nil {
-			return nil, common.CodeDataError, err
-		}
-	}
-
 	kbID := utility.GenerateToken()
 	status := string(entity.StatusValid)
 	// Mirror Python's duplicate_name: append (1), (2), ... until the name is
 	// unique within the tenant.
 	name = d.dedupeDatasetName(ctx, name, tenantID)
-
-	parserConfig = service.ApplyComponentScopedParserConfig(
-		parserConfig,
-		tenant.LLMID,
-	)
 
 	kb := &entity.Knowledgebase{
 		ID:           kbID,
@@ -206,7 +153,7 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		CreatedBy:    tenantID,
 		ParserID:     parserID,
 		PipelineID:   pipelineID,
-		ParserConfig: entity.JSONMap(parserConfigMap),
+		ParserConfig: d.upstreamParserConfig(ctx, parserID, pipelineID, req.ParserConfig, tenant.LLMID),
 		Permission:   permission,
 		Language:     language,
 		EmbdID:       embdID,
@@ -214,19 +161,7 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		Status:       &status,
 	}
 
-	// A fork-profile dataset's profile row is written in its own create
-	// transaction.
-	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := d.kbDAO.Create(ctx, tx, kb); err != nil {
-			return err
-		}
-		if !forkProfile {
-			return nil
-		}
-		return dao.NewForkProfileDAO().Create(ctx, tx, &entity.ForkDatasetProfile{
-			KbID: kbID, Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap(forkConfig),
-		})
-	})
+	err = d.kbDAO.Create(ctx, dao.DB.WithContext(ctx), kb)
 	if err != nil {
 		if dao.IsDuplicateKeyErr(err) {
 			return nil, common.CodeDataError, fmt.Errorf("dataset name '%s' already exists", name)
@@ -246,31 +181,48 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 	return datasetToMap(createdKB), common.CodeSuccess, nil
 }
 
-// forkProfileParserConfig is the fork config a new fork-profile dataset
-// stores (Gate F F3): the fork's create_with_name config
-// (forksettings.DatasetParserConfig) for the dataset's method in the fork's
-// vocabulary (entity.LegacyParserID, plan v2.1 G-N2), the requested flat keys
-// over the defaults, llm_id from the owner tenant. Component-scoped keys
-// (containing ':') belong to the upstream knowledgebase.parser_config and are
-// left out. The sparse defaults are forksettings.ProductionEnv, the lab
-// setting of plan v2 F12. requested is the create body's parser_config; the
-// validator worker's dump replaces it in Gate F's route slice.
-func forkProfileParserConfig(parserID string, requested map[string]interface{}, tenantLLMID string) (map[string]any, error) {
-	flat := make(map[string]interface{}, len(requested))
-	for k, v := range requested {
-		if !strings.Contains(k, ":") {
-			flat[k] = v
+// upstreamParserConfig is the knowledgebase.parser_config column a new
+// dataset stores: the pipeline DSL's config for the method or pipeline with the
+// requested keys, the parent_child block (its default shape when none is
+// requested) and the chunkers' children delimiters derived from it, and the
+// component-scoped defaults with the tenant's llm_id. A fork-profile dataset
+// stores it with no requested keys (its own config is the profile's).
+func (d *DatasetService) upstreamParserConfig(ctx context.Context, parserID string, pipelineID *string, requested map[string]interface{}, llmID string) entity.JSONMap {
+	isPipeline := pipelineID != nil && strings.TrimSpace(*pipelineID) != ""
+	dslJSON, dslErr := service.LoadPipelineDSL(ctx, isPipeline, parserID, pipelineID)
+	parserConfig := entity.JSONMap{}
+	if dslErr != nil {
+		common.Warn("failed to load pipeline DSL for building parser_config",
+			zap.String("parserID", parserID), zap.Error(dslErr))
+	} else {
+		parserConfig = pipelinepkg.BuildParserConfig(dslJSON, requested)
+	}
+
+	// Preserve the public default shape when parser_config is empty. The
+	// parent_child block remains the single source of truth; chunker
+	// children_delimiters are derived below only when it is configured.
+	var parentChild map[string]interface{}
+	if requested != nil {
+		if pc, ok := requested["parent_child"].(map[string]interface{}); ok {
+			parentChild = pc
 		}
 	}
-	raw, err := json.Marshal(flat)
-	if err != nil {
-		return nil, err
+	if parentChild == nil {
+		parentChild = map[string]interface{}{
+			"use_parent_child":   false,
+			"children_delimiter": "\n",
+		}
 	}
-	decoded, err := forksettings.DecodeConfig(raw)
-	if err != nil {
-		return nil, err
+	parserConfig["parent_child"] = parentChild
+
+	parentChildConfig := map[string]interface{}{"parent_child": parentChild}
+	for componentID, value := range requested {
+		if pipelinepkg.IsChunkerComponent(componentID) {
+			parentChildConfig[componentID] = value
+		}
 	}
-	return forksettings.DatasetParserConfig(entity.LegacyParserID(parserID), decoded, tenantLLMID, forksettings.ProductionEnv())
+	pipelinepkg.ApplyParentChildChunkerConfig(parserConfig, parentChildConfig)
+	return service.ApplyComponentScopedParserConfig(parserConfig, llmID)
 }
 
 // dedupeDatasetName mirrors Python's duplicate_name: if the name already
@@ -324,15 +276,15 @@ func (d *DatasetService) GetDataset(ctx context.Context, datasetID, userID strin
 	}
 	data["connectors"] = datasetConnectorsOrEmpty(connectors)
 
-	// A fork-profile dataset also answers its fork config and profile marker
-	// (Gate F F3/F15); parser_config stays the upstream column.
+	// A fork-profile dataset also answers its fork config, profile marker and
+	// chunk_method in the fork's vocabulary (Gate F F3/F15, G-N2);
+	// parser_config stays the upstream column.
 	profile, forkConfig, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, datasetID)
 	if err != nil {
 		return nil, common.CodeServerError, errors.New("database operation failed")
 	}
 	if fork {
-		data["fork_profile"] = profile
-		data["fork_parser_config"] = forkConfig
+		forkDatasetKeys(data, kb, profile, forkConfig)
 	}
 
 	return data, common.CodeSuccess, nil

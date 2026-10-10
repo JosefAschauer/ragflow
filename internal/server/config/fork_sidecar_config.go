@@ -30,6 +30,9 @@ type ForkSidecarConfig struct {
 	// Admit runs the fork's admission verdict (fork-admit.v1) for a
 	// fork-profile re-parse before anything is purged, when Workers > 0.
 	Admit ForkAdmitConfig
+	// Validate runs the fork's request models (fork-validate.v1) for the
+	// settings routes of fork-profile datasets, when Workers > 0.
+	Validate ForkValidateConfig
 }
 
 // ForkQueryConfig is fork_sidecar.query: the fork's retrieval route and its
@@ -109,6 +112,39 @@ const (
 	defaultForkAdmitMaxRSSMiB     = 2240
 )
 
+// ForkValidateConfig is fork_sidecar.validate: the validator workers of the
+// fork-profile settings routes (vision_sidecar/VALIDATE.md; Gate F plan v2
+// §F1). An absent block starts none: every create, update and document PATCH
+// of a fork-profile dataset then fails by name (plan F24). In a present block,
+// absent keys take the defaults below; a present key with an invalid value
+// fails start-up. Validation reads no network, so the block has no endpoints.
+type ForkValidateConfig struct {
+	// Workers is the number of validator workers; 0 starts none.
+	Workers int
+	// Queue is how many requests may wait beyond the busy workers.
+	Queue         int
+	StartupBudget time.Duration
+	// Timeout is one call's budget: queue wait plus computation.
+	Timeout     time.Duration
+	MaxRSSBytes int64
+}
+
+// Enabled reports whether the validator workers run.
+func (v ForkValidateConfig) Enabled() bool { return v.Workers > 0 }
+
+// Defaults of fork_sidecar.validate: workers and queue as admit's; the rest by
+// admit's sizing rule (plan-before-purge v2 §7 step 0) on the measured
+// validator (Gate F f_b_report.md: ready after about 4 s, about 65 MiB RSS):
+// start-up budget max(30 s, 3 × 4 s) = 30 s; timeout 10 s (one model
+// validation, no I/O); RSS bound 1.5 × 65 MiB rounded up to 64 MiB = 128 MiB.
+const (
+	defaultForkValidateWorkers       = 1
+	defaultForkValidateQueue         = 8
+	defaultForkValidateStartupBudget = 30 * time.Second
+	defaultForkValidateTimeout       = 10 * time.Second
+	defaultForkValidateMaxRSSMiB     = 128
+)
+
 // forkEndpointHost is the worker's host pattern, lowercase: the worker
 // compares its allow list with the lowercased hostname of a model's api_base.
 var forkEndpointHost = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
@@ -155,7 +191,27 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		return fmt.Errorf("fork_sidecar.admit: workers %d needs fork_sidecar.python and fork_sidecar.dir", admit.Workers)
 	}
 	c.forkSidecar.Admit = admit
+	validate, err := parseForkValidate(sub.Get("validate"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.validate: %w", err)
+	}
+	if validate.Enabled() && !c.forkSidecar.Enabled() {
+		return fmt.Errorf("fork_sidecar.validate: workers %d needs fork_sidecar.python and fork_sidecar.dir", validate.Workers)
+	}
+	c.forkSidecar.Validate = validate
 	return nil
+}
+
+// parseForkValidate reads fork_sidecar.validate strictly, with admit's keys
+// and rules. An absent block is the zero value (no workers).
+func parseForkValidate(raw any) (ForkValidateConfig, error) {
+	if raw == nil {
+		return ForkValidateConfig{}, nil
+	}
+	a, err := parseForkPool(raw, ForkAdmitConfig{Workers: defaultForkValidateWorkers, Queue: defaultForkValidateQueue,
+		StartupBudget: defaultForkValidateStartupBudget, Timeout: defaultForkValidateTimeout,
+		MaxRSSBytes: defaultForkValidateMaxRSSMiB << 20})
+	return ForkValidateConfig(a), err
 }
 
 // parseForkAdmit reads fork_sidecar.admit strictly, as parseForkQuery reads
@@ -164,9 +220,15 @@ func parseForkAdmit(raw any) (ForkAdmitConfig, error) {
 	if raw == nil {
 		return ForkAdmitConfig{}, nil
 	}
-	a := ForkAdmitConfig{Workers: defaultForkAdmitWorkers, Queue: defaultForkAdmitQueue,
+	return parseForkPool(raw, ForkAdmitConfig{Workers: defaultForkAdmitWorkers, Queue: defaultForkAdmitQueue,
 		StartupBudget: defaultForkAdmitStartupBudget, Timeout: defaultForkAdmitTimeout,
-		MaxRSSBytes: defaultForkAdmitMaxRSSMiB << 20}
+		MaxRSSBytes: defaultForkAdmitMaxRSSMiB << 20})
+}
+
+// parseForkPool reads a worker block without endpoints (admit, validate):
+// the keys workers, queue, startup_budget, timeout and max_rss_mib over the
+// block's defaults a.
+func parseForkPool(raw any, a ForkAdmitConfig) (ForkAdmitConfig, error) {
 	block, ok := raw.(map[string]any)
 	if !ok {
 		return a, fmt.Errorf("must be a mapping")

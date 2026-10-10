@@ -1,0 +1,585 @@
+package dataset
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"ragflow/internal/common"
+	"ragflow/internal/dao"
+	"ragflow/internal/entity"
+	"ragflow/internal/forksettings"
+	"ragflow/internal/forksettings/validate"
+	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/service"
+	"ragflow/internal/utility"
+
+	"gorm.io/gorm"
+)
+
+// The fork's settings routes on fork-profile datasets (Gate F slice F-e,
+// rebase invariant L31): POST /datasets and PUT /datasets/<id> run the fork's
+// request models in the validator worker on the raw body, then the Go ports
+// of create_dataset / update_dataset (internal/forksettings) in the fork's
+// order, with the lab's refusals before any write; the fork config lives in
+// fork_dataset_profile and is written through ForkProfileDAO.UpdateConfig.
+
+// ForkSettingsMode reports whether the settings routes are the fork's: on the
+// qdrant engine every dataset is fork-profile (rebase invariant L18), so the
+// route is chosen without a store read and the fork's validation answers
+// (code 101) come before any, as in the fork.
+func (d *DatasetService) ForkSettingsMode() bool {
+	return d != nil && d.docEngine != nil && d.docEngine.GetType() == "qdrant"
+}
+
+// ErrForkPipeline is the lab's write-time refusal of a pipeline on a
+// fork-profile dataset or document (plan v2 F20): the text the run's
+// admission answers (forkrun refuseCustomPipeline), before anything is
+// stored.
+var ErrForkPipeline = errors.New("custom pipelines are refused in fork-profile datasets")
+
+// forkVisionModelID resolves a vision_retrieval_id for the dataset owner's
+// tenant the way the lab's run does and returns its tenant_model id (Gate F
+// F13). Tests replace it.
+var forkVisionModelID = func(ctx context.Context, tenantID, ref string) (string, error) {
+	return forkrun.VisionModelResolver{DB: dao.DB}.VisionModelID(ctx, tenantID, ref)
+}
+
+func forkRefusal(code common.ErrorCode, message string) *validate.RouteError {
+	return &validate.RouteError{Status: http.StatusOK, Code: code, Message: message}
+}
+
+// validateForkRequest runs the fork's request model and answers the route's
+// refusal, or the decoded dump and validated top-level ext values.
+func validateForkRequest(ctx context.Context, req validate.Request) (dump, ext map[string]any, refusal *validate.RouteError) {
+	validator, err := validate.Validators()
+	if err != nil {
+		return nil, nil, validate.Failure(err)
+	}
+	answer, err := validator.Validate(ctx, req)
+	if err != nil {
+		return nil, nil, validate.Failure(err)
+	}
+	if refusal := validate.DatasetRouteError(answer); refusal != nil {
+		return nil, nil, refusal
+	}
+	if dump, err = forksettings.DecodeConfig(answer.Dump); err != nil {
+		return nil, nil, validate.Failure(err)
+	}
+	if ext, err = forksettings.DecodeConfig(answer.Ext); err != nil {
+		return nil, nil, validate.Failure(err)
+	}
+	return dump, ext, nil
+}
+
+// forkTruthy is Python's truth value of a decoded JSON value.
+func forkTruthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != ""
+	case json.Number:
+		f, ok := new(big.Float).SetString(string(x))
+		return !ok || f.Sign() != 0
+	case []any:
+		return len(x) > 0
+	case map[string]any:
+		return len(x) > 0
+	}
+	return true
+}
+
+// forkString is a decoded JSON string value ("" for any other value).
+func forkString(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+// goParserID is the id Go stores for a fork parser id (plan v2.1 G-N2:
+// BuiltinParserAliases on the way into storage).
+func goParserID(forkID string) string {
+	if canonical, ok := entity.BuiltinParserAliases()[forkID]; ok {
+		return canonical
+	}
+	return forkID
+}
+
+// verifyForkVisionSelection ports _verify_vision_retrieval_selection
+// (dataset_api_service.py:237-283) on a dataset config, in place, with the
+// lab's rule for references it cannot run (Gate F F13, recorded deviation):
+// a tenant model id without a reference, a UUID or a legacy model name are
+// refused by name instead of being resolved and rewritten; a
+// model@instance@provider reference must resolve through the lab's resolver
+// for the owner tenant, and then the fork's rewrite stores the reference and
+// its tenant_model id. The resolver's error text stands for the fork's
+// exception text. "" admits the config.
+func verifyForkVisionSelection(ctx context.Context, tenantID string, parserConfig map[string]any) (string, error) {
+	if !forkTruthy(parserConfig["enable_vision_rag"]) {
+		return "", nil
+	}
+	modelName := ""
+	if v := parserConfig["vision_retrieval_id"]; forkTruthy(v) {
+		modelName = strings.TrimSpace(fmt.Sprint(v))
+		if s, ok := v.(string); ok {
+			modelName = strings.TrimSpace(s)
+		}
+	}
+	tenantModelID := parserConfig["tenant_vision_retrieval_id"]
+	if modelName == "" && !forkTruthy(tenantModelID) {
+		return "Vision RAG requires a vision model.", nil
+	}
+	if modelName == "" {
+		return fmt.Sprintf("Vision retrieval model '%v' is not available: the lab runs only model@instance@provider references, not a tenant model id (Gate F F13)", tenantModelID), nil
+	}
+	if strings.Count(modelName, "@") < 2 {
+		return fmt.Sprintf("Vision retrieval model '%s' is not available: the lab runs only model@instance@provider references, not a model id or legacy name (Gate F F13)", modelName), nil
+	}
+	id, err := forkVisionModelID(ctx, tenantID, modelName)
+	if err != nil {
+		return fmt.Sprintf("Vision retrieval model '%s' is not available: %v", modelName, err), nil
+	}
+	parserConfig["vision_retrieval_id"] = modelName
+	parserConfig["tenant_vision_retrieval_id"] = id
+	return "", nil
+}
+
+// forkDatasetKeys adds the fork-facing keys of a fork-profile dataset's
+// response: the profile marker, the fork config, and chunk_method in the
+// fork's vocabulary (plan v2.1 G-N2); parser_config stays the upstream column
+// (F15).
+func forkDatasetKeys(data map[string]interface{}, kb *entity.Knowledgebase, profile string, config map[string]any) {
+	data["fork_profile"] = profile
+	data["fork_parser_config"] = config
+	data["chunk_method"] = entity.LegacyParserID(kb.ParserID)
+}
+
+// CreateForkDataset is POST /datasets on the fork-profile engine: the
+// validator's create dump (CreateDatasetReq, defaults filled), then
+// create_dataset's order (dataset_api_service.py:310-381): the request block
+// (forksettings.CreateDatasetBlock), create_with_name (name dedupe, parser id,
+// get_parser_config with the owner tenant's llm_id), the embedding model, the
+// vision selection; the knowledgebase row and its fork profile are written in
+// one transaction after every refusal. Not ported: ensure_tenant_model_id_for_params
+// (legacy tenant_llm ids; recorded in the F-e report). A refusal is a
+// *validate.RouteError.
+func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string, contentType *string, body []byte) (map[string]interface{}, error) {
+	req, ext, refusal := validateForkRequest(ctx, validate.Request{Kind: validate.DatasetCreate, ContentType: contentType, Body: body})
+	if refusal != nil {
+		return nil, refusal
+	}
+	if err := forksettings.CreateDatasetBlock(req, ext); err != nil {
+		return nil, validate.Failure(err)
+	}
+	if forkTruthy(req["pipeline_id"]) {
+		return nil, forkRefusal(common.CodeDataError, ErrForkPipeline.Error())
+	}
+
+	// create_with_name (knowledgebase_service.py:456-503).
+	name := strings.TrimSpace(forkString(req["name"]))
+	if name == "" {
+		return nil, forkRefusal(common.CodeDataError, "dataset name can't be empty")
+	}
+	if len(name) > entity.DatasetNameLimit {
+		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("Dataset name length is %d which is large than %d",
+			utf8.RuneCountInString(name), entity.DatasetNameLimit))
+	}
+	tenant, err := d.tenantDAO.GetByID(ctx, dao.DB, tenantID)
+	if err != nil || tenant == nil {
+		return nil, forkRefusal(common.CodeDataError, "Tenant not found.")
+	}
+	forkParserID := forkString(req["parser_id"])
+	if forkParserID == "" {
+		forkParserID = string(entity.ParserTypeNaive)
+	}
+	requested, _ := req["parser_config"].(map[string]any)
+	forkConfig, err := forksettings.DatasetParserConfig(forkParserID, requested, tenant.LLMID, forksettings.ProductionEnv())
+	if err != nil {
+		return nil, forkConfigError(err, forkParserID)
+	}
+
+	embdID, tenantEmbdID := tenant.EmbdID, ptrStringValue(tenant.TenantEmbdID)
+	if requestedEmbd := forkString(req["embd_id"]); requestedEmbd != "" {
+		if ok, message := d.verifyEmbeddingAvailability(ctx, requestedEmbd, tenantID); !ok {
+			return nil, forkRefusal(common.CodeDataError, message)
+		}
+		embdID, tenantEmbdID = requestedEmbd, ""
+	}
+	if embdID != "" && tenantEmbdID == "" {
+		target, err := service.NewModelSolver().ResolveModelConfig(ctx, tenantID, entity.ModelTypeEmbedding, embdID)
+		if err != nil {
+			return nil, forkRefusal(common.CodeDataError, err.Error())
+		}
+		tenantEmbdID = target.ModelID
+	}
+
+	if message, err := verifyForkVisionSelection(ctx, tenantID, forkConfig); err != nil {
+		return nil, err
+	} else if message != "" {
+		return nil, forkRefusal(common.CodeDataError, message)
+	}
+
+	parserID := goParserID(forkParserID)
+	name = d.dedupeDatasetName(ctx, name, tenantID)
+	status := string(entity.StatusValid)
+	kb := &entity.Knowledgebase{
+		ID:           utility.GenerateToken(),
+		Name:         name,
+		TenantID:     tenantID,
+		CreatedBy:    tenantID,
+		ParserID:     parserID,
+		ParserConfig: d.upstreamParserConfig(ctx, parserID, nil, map[string]interface{}{}, tenant.LLMID),
+		Permission:   forkString(req["permission"]),
+		EmbdID:       embdID,
+		TenantEmbdID: stringPtrIfNotEmpty(tenantEmbdID),
+		Status:       &status,
+	}
+	if kb.Permission == "" {
+		kb.Permission = string(entity.TenantPermissionMe)
+	}
+	for column, target := range map[string]**string{"language": &kb.Language, "avatar": &kb.Avatar, "description": &kb.Description} {
+		if s, ok := req[column].(string); ok {
+			*target = &s
+		}
+	}
+	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := d.kbDAO.Create(ctx, tx, kb); err != nil {
+			return err
+		}
+		return dao.NewForkProfileDAO().Create(ctx, tx, &entity.ForkDatasetProfile{
+			KbID: kb.ID, Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap(forkConfig),
+		})
+	})
+	if err != nil {
+		if dao.IsDuplicateKeyErr(err) {
+			return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("dataset name '%s' already exists", name))
+		}
+		return nil, forkRefusal(common.CodeDataError, "Failed to save dataset")
+	}
+	created, err := d.kbDAO.GetByID(ctx, dao.DB, kb.ID)
+	if err != nil || created == nil {
+		return nil, forkRefusal(common.CodeDataError, "Dataset created failed")
+	}
+	return d.forkDatasetResponse(ctx, created)
+}
+
+// forkConfigError answers a get_parser_config failure: the lab's named
+// F-SET-11 refusal for audio (plan v2.3 V22-4), else the fork's KeyError as
+// its route's LookupError handler answers it (code 101, str(KeyError)).
+func forkConfigError(err error, method string) *validate.RouteError {
+	if errors.Is(err, forksettings.ErrAudioDefaults) {
+		return forkRefusal(common.CodeDataError, err.Error())
+	}
+	if errors.Is(err, forksettings.ErrUnknownChunkMethod) {
+		return forkRefusal(common.CodeArgumentError, "'"+method+"'")
+	}
+	return validate.Failure(err)
+}
+
+// forkDatasetResponse is a fork-profile dataset's create/update answer:
+// datasetToMap plus the fork keys.
+func (d *DatasetService) forkDatasetResponse(ctx context.Context, kb *entity.Knowledgebase) (map[string]interface{}, error) {
+	data := datasetToMap(kb)
+	profile, config, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, kb.ID)
+	if err != nil {
+		return nil, forkRefusal(common.CodeServerError, "database operation failed")
+	}
+	if fork {
+		forkDatasetKeys(data, kb, profile, config)
+	}
+	return data, nil
+}
+
+// errForkSettingsPage is the interim refusal of the lab's Go settings page on
+// fork datasets (plan v2.1 "Interim settings page", F15): it sends
+// component-scoped parser_config keys, which a fork dataset never reads.
+const errForkSettingsPage = "fork dataset settings use the fork's parser_config: component-scoped keys (containing ':') are not stored on fork-profile datasets until the frontend gate serves the fork's settings page"
+
+// componentScopedSettings reports whether a PUT body's parser_config holds a
+// component-scoped key (one containing ':'). A body that is not a JSON object
+// is left to the validator.
+func componentScopedSettings(body []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(body, &top) != nil {
+		return false
+	}
+	var parserConfig map[string]json.RawMessage
+	if json.Unmarshal(top["parser_config"], &parserConfig) != nil {
+		return false
+	}
+	for key := range parserConfig {
+		if strings.Contains(key, ":") {
+			return true
+		}
+	}
+	return false
+}
+
+// UpdateForkDataset is PUT /datasets/<id> on the fork-profile engine: the
+// interim settings-page refusal, the validator's partial dump
+// (UpdateDatasetReq, path id injected), then update_dataset's order
+// (dataset_api_service.py:564-813) with every refusal before any write (lab
+// F-SET-9): ext and auto_metadata_config, the pipeline refusal (F20), the
+// parent_child flattening and merge, the fork's vision guard, the lab's
+// vision refusal until Gate F-f, the chunk-method block, the vision
+// selection (F13); then the knowledgebase row (locked first), the fork config
+// (UpdateConfig) and the columns in one transaction (rebase invariant L18
+// lock order).
+func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error) {
+	if componentScopedSettings(body) {
+		return nil, forkRefusal(common.CodeDataError, errForkSettingsPage)
+	}
+	req, ext, refusal := validateForkRequest(ctx, validate.Request{Kind: validate.DatasetUpdate, ContentType: contentType,
+		Body: body, DatasetID: datasetID})
+	if refusal != nil {
+		return nil, refusal
+	}
+	if len(req) == 0 && len(ext) == 0 {
+		return nil, forkRefusal(common.CodeDataError, "no properties were modified")
+	}
+
+	var updated *entity.Knowledgebase
+	var linked []*dao.ConnectorDatasetListItem
+	var scheduledTaskIDs []string
+	var pagerank *datasetPagerankUpdate
+	var routeErr *validate.RouteError
+	refuse := func(r *validate.RouteError) error {
+		routeErr = r
+		return r
+	}
+	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		kb, code, err := d.lockAccessibleDatasetForUpdate(tx, datasetID, tenantID)
+		if err != nil {
+			if code == common.CodeServerError {
+				return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))
+			}
+			return refuse(forkRefusal(common.CodeDataError, fmt.Sprintf("User '%s' lacks permission for dataset '%s'", tenantID, datasetID)))
+		}
+		work := req
+		if err := forksettings.ApplyDatasetExt(work, ext); err != nil {
+			return refuse(validate.Failure(err))
+		}
+		delete(work, "parse_type")
+		connectors, connectorsProvided := work["connectors"]
+		delete(work, "connectors")
+		if forkTruthy(work["pipeline_id"]) {
+			return refuse(forkRefusal(common.CodeDataError, ErrForkPipeline.Error()))
+		}
+		configErr := dao.NewForkProfileDAO().UpdateConfig(ctx, tx, kb.ID, func(_ *gorm.DB, stored map[string]any) (map[string]any, error) {
+			if r := planForkDatasetConfig(ctx, work, stored, kb); r != nil {
+				return nil, refuse(r)
+			}
+			if next, ok := work["parser_config"].(map[string]any); ok {
+				return next, nil
+			}
+			return stored, nil
+		})
+		if configErr != nil {
+			if routeErr != nil {
+				return routeErr
+			}
+			return refuse(forkRefusal(common.CodeServerError, "fork settings: "+configErr.Error()))
+		}
+
+		updates := map[string]interface{}{}
+		if name, ok := work["name"].(string); ok {
+			if strings.ToLower(name) != strings.ToLower(kb.Name) {
+				var existing int64
+				if err := tx.Model(&entity.Knowledgebase{}).Where("LOWER(name) = LOWER(?) AND tenant_id = ? AND status = ?", name, kb.TenantID,
+					string(entity.StatusValid)).Count(&existing).Error; err != nil {
+					return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))
+				}
+				if existing > 0 {
+					return refuse(forkRefusal(common.CodeDataError, fmt.Sprintf("Dataset name '%s' already exists", name)))
+				}
+			}
+			updates["name"] = name
+		}
+		for _, column := range []string{"avatar", "description", "language"} {
+			if s, ok := work[column].(string); ok {
+				updates[column] = s
+			}
+		}
+		if permission, ok := work["permission"].(string); ok {
+			// The lab keeps upstream Go's owner rule (the fork lets any member
+			// with access change it; recorded in the F-e report).
+			if permission != kb.Permission && kb.TenantID != tenantID {
+				return refuse(forkRefusal(common.CodeDataError, "only dataset owner can change permission"))
+			}
+			updates["permission"] = permission
+		}
+		// A falsy pipeline_id clears the pipeline, and a method switch on a
+		// pipeline dataset clears it too (dataset_api_service.py:733-735).
+		if _, ok := work["pipeline_id"]; ok {
+			updates["pipeline_id"] = nil
+		}
+		if forkParserID := forkString(work["parser_id"]); forkParserID != "" {
+			updates["parser_id"] = goParserID(forkParserID)
+			if kb.PipelineID != nil && *kb.PipelineID != "" {
+				updates["pipeline_id"] = nil
+			}
+		}
+		if embd, ok := work["embd_id"]; ok {
+			// Go's embedding resolution, as the upstream update path does it.
+			embdID, tenantEmbdID := forkString(embd), ptrStringValue(kb.TenantEmbdID)
+			if embdID == "" {
+				embdID = kb.EmbdID
+			} else {
+				tenantEmbdID = ""
+			}
+			if ok, message := d.verifyEmbeddingAvailability(ctx, embdID, tenantID); !ok {
+				return refuse(forkRefusal(common.CodeDataError, message))
+			}
+			if embdID != "" && tenantEmbdID == "" {
+				if target, err := service.NewModelSolver().ResolveModelConfig(ctx, tenantID, entity.ModelTypeEmbedding, embdID); err == nil {
+					tenantEmbdID = target.ModelID
+				}
+			}
+			updates["embd_id"] = embdID
+			updates["tenant_embd_id"] = stringPtrIfNotEmpty(tenantEmbdID)
+		}
+		if value, ok := work["pagerank"].(json.Number); ok {
+			n, err := value.Int64()
+			if err != nil {
+				return refuse(validate.Failure(err))
+			}
+			if n != kb.Pagerank {
+				if d.docEngine == nil || !d.docEngine.SupportsPageRank() {
+					return refuse(forkRefusal(common.CodeDataError, "'pagerank' can only be set when doc_engine is elasticsearch"))
+				}
+				pagerank = &datasetPagerankUpdate{value: n, index: fmt.Sprintf("ragflow_%s", kb.TenantID), datasetID: kb.ID}
+				updates["pagerank"] = n
+			}
+		}
+		if len(updates) > 0 {
+			if err := tx.Model(&entity.Knowledgebase{}).Where("id = ?", kb.ID).Updates(updates).Error; err != nil {
+				if dao.IsDuplicateKeyErr(err) {
+					return refuse(forkRefusal(common.CodeDataError, fmt.Sprintf("Dataset name '%v' already exists", updates["name"])))
+				}
+				return refuse(forkRefusal(common.CodeDataError, "Update dataset error.(Database error)"))
+			}
+		}
+		if connectorsProvided {
+			links, r := forkConnectorLinks(connectors)
+			if r != nil {
+				return refuse(r)
+			}
+			if scheduledTaskIDs, err = d.connectorDAO.LinkDatasetConnectorsTx(ctx, tx, kb.ID, kb.TenantID, links); err != nil {
+				if dao.IsConnectorNotAccessibleErr(err) {
+					return refuse(forkRefusal(common.CodeDataError, err.Error()))
+				}
+				return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))
+			}
+		}
+		updated = &entity.Knowledgebase{}
+		if err := tx.Where("id = ?", kb.ID).First(updated).Error; err != nil {
+			return refuse(forkRefusal(common.CodeDataError, "Dataset updated failed"))
+		}
+		if linked, err = d.connectorDAO.ListByDatasetIDTx(ctx, tx, kb.ID); err != nil {
+			return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))
+		}
+		return nil
+	})
+	if err != nil {
+		if routeErr != nil {
+			return nil, routeErr
+		}
+		return nil, forkRefusal(common.CodeDataError, "Database operation failed")
+	}
+	publishDatasetSyncerTasks(scheduledTaskIDs)
+	if pagerank != nil {
+		if err := d.updateDatasetPagerankChunks(ctx, *pagerank); err != nil {
+			return nil, forkRefusal(common.CodeServerError, err.Error())
+		}
+	}
+	data, err := d.forkDatasetResponse(ctx, updated)
+	if err != nil {
+		return nil, err
+	}
+	data["connectors"] = datasetConnectorsOrEmpty(linked)
+	return data, nil
+}
+
+// planForkDatasetConfig runs update_dataset's config blocks on work (the
+// validated request after ext) against the stored fork config, in place, and
+// answers the first refusal: the parent_child flattening and merge, the
+// fork's vision guard (its own messages), the lab's refusal of any
+// VISION_PARSER_CONFIG_KEYS change until Gate F-f (store steps, settings
+// fence and propagation are F-f's), the chunk-method block (the echoed fork
+// id of the stored Go id is no change, G-N2), and the vision selection on the
+// resulting config (F13, the owner tenant's models).
+func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb *entity.Knowledgebase) *validate.RouteError {
+	if err := forksettings.DatasetParserConfigBlock(work, stored); err != nil {
+		return validate.Failure(err)
+	}
+	guard, err := forksettings.PlanVisionGuard(work, stored, kb.ChunkNum)
+	if err != nil {
+		return validate.Failure(err)
+	}
+	if guard.Refusal != "" {
+		return forkRefusal(common.CodeDataError, guard.Refusal)
+	}
+	storedParserID := entity.LegacyParserID(kb.ParserID)
+	if err := forksettings.DatasetChunkMethodBlock(work, storedParserID, stored, forksettings.ProductionEnv()); err != nil {
+		return forkConfigError(err, forkString(work["parser_id"]))
+	}
+	next, ok := work["parser_config"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	if changed := forksettings.VisionKeysChanged(stored, next); len(changed) > 0 {
+		return forkRefusal(common.CodeDataError, fmt.Sprintf(
+			"changing the vision settings of a fork-profile dataset (%s) is not served yet: Gate F-f adds the write-time vision rules (lab refusal fork_vision_settings)",
+			strings.Join(changed, ", ")))
+	}
+	message, err := verifyForkVisionSelection(ctx, kb.TenantID, next)
+	if err != nil {
+		return validate.Failure(err)
+	}
+	if message != "" {
+		return forkRefusal(common.CodeDataError, message)
+	}
+	return nil
+}
+
+// forkConnectorLinks reads the validated connectors list (a list of objects,
+// UpdateDatasetReq) into the links Connector2KbService.link_connectors takes.
+func forkConnectorLinks(raw any) ([]dao.DatasetConnectorLink, *validate.RouteError) {
+	list, _ := raw.([]any)
+	links := make([]dao.DatasetConnectorLink, 0, len(list))
+	for _, item := range list {
+		conn, _ := item.(map[string]any)
+		id := strings.TrimSpace(forkString(conn["id"]))
+		if id == "" {
+			return nil, forkRefusal(common.CodeDataError, "connector id is required")
+		}
+		links = append(links, dao.DatasetConnectorLink{ID: id, AutoParse: forkString(conn["auto_parse"])})
+	}
+	return links, nil
+}
+
+// errForkMetadataConfig refuses the metadata configuration routes on
+// fork-profile datasets (plan v2.2 Responses, v2.3 V22-2): they write the
+// upstream parser_config columns, which a fork run never reads; the metadata
+// gate serves them.
+var errForkMetadataConfig = errors.New("fork-profile datasets keep their metadata configuration in the fork's parser_config; this route is served from the metadata gate (lab refusal fork_metadata_config)")
+
+// refuseForkMetadataConfig answers errForkMetadataConfig for a fork-profile
+// dataset, nil for any other.
+func refuseForkMetadataConfig(ctx context.Context, datasetID string) (common.ErrorCode, error) {
+	_, _, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, datasetID)
+	if err != nil {
+		return common.CodeServerError, errors.New("database operation failed")
+	}
+	if fork {
+		return common.CodeDataError, errForkMetadataConfig
+	}
+	return common.CodeSuccess, nil
+}

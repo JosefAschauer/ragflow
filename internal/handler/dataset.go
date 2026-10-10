@@ -40,6 +40,15 @@ type DatasetsHandler struct {
 	metadataService       *service.MetadataService
 	searchDatasetsService searchDatasetsService
 	searchDatasetService  searchDatasetService
+	forkDatasetRoutes     forkDatasetRoutes
+}
+
+// forkDatasetRoutes are the fork's dataset settings routes on the
+// fork-profile engine (Gate F, rebase invariant L31).
+type forkDatasetRoutes interface {
+	ForkSettingsMode() bool
+	CreateForkDataset(ctx context.Context, tenantID string, contentType *string, body []byte) (map[string]interface{}, error)
+	UpdateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error)
 }
 
 type searchDatasetsService interface {
@@ -59,6 +68,7 @@ func NewDatasetsHandler(datasetsService *dataset.DatasetService, metadataService
 	if datasetsService != nil {
 		h.searchDatasetsService = datasetsService
 		h.searchDatasetService = datasetsService
+		h.forkDatasetRoutes = datasetsService
 	}
 	return h
 }
@@ -233,6 +243,22 @@ func (h *DatasetsHandler) CreateDataset(c *gin.Context) {
 		common.ErrorWithCode(c, errorCode, errorMessage)
 		return
 	}
+	// On the fork-profile engine the fork's route creates the dataset: its
+	// request model on the raw body, then create_dataset's order (Gate F,
+	// rebase invariant L31).
+	if h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode() {
+		contentType, body, ok := readForkSettingsBody(c)
+		if !ok {
+			return
+		}
+		result, err := h.forkDatasetRoutes.CreateForkDataset(c.Request.Context(), user.ID, contentType, body)
+		if err != nil {
+			writeForkRouteError(c, err)
+			return
+		}
+		common.SuccessNoMessage(c, result)
+		return
+	}
 
 	bodyBytes, raw, ok := parseJSONRequestObject(c)
 	if !ok {
@@ -401,6 +427,23 @@ func (h *DatasetsHandler) UpdateDataset(c *gin.Context) {
 	userID := strings.TrimSpace(user.ID)
 	if userID == "" {
 		common.ResponseWithCodeData(c, common.CodeDataError, nil, "user id is required")
+		return
+	}
+
+	// On the fork-profile engine the fork's route updates the dataset: its
+	// request model on the raw body with the path id injected (the model
+	// validates the id), then update_dataset's order (Gate F, L31).
+	if h.forkDatasetRoutes != nil && h.forkDatasetRoutes.ForkSettingsMode() {
+		contentType, body, ok := readForkSettingsBody(c)
+		if !ok {
+			return
+		}
+		result, err := h.forkDatasetRoutes.UpdateForkDataset(c.Request.Context(), c.Param("dataset_id"), userID, contentType, body)
+		if err != nil {
+			writeForkRouteError(c, err)
+			return
+		}
+		common.SuccessNoMessage(c, result)
 		return
 	}
 

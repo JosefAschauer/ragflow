@@ -4,9 +4,12 @@
 // config path, the vision-setting propagation, the enrichment-backfill
 // decision, apply_kb, the metadata projection and the GraphRAG limits.
 //
-// Every port is pinned by vision_sidecar/testdata/fork_settings_golden.json
+// The ports are pinned by vision_sidecar/testdata/fork_settings_golden.json
 // (golden_test.go): the fork's own functions, run by the F-a generator, and
 // the lab rules F-SET-1, -10, -11, -12 and -13 recorded there as lab_output.
+// CreateDatasetBlock (create_dataset's request block) and VisionKeysChanged
+// (the lab's interim vision refusal) have no golden helper yet and are pinned
+// by unit tests.
 // The ports implement the lab rules; they never reproduce the fork defects
 // those rules fix.
 //
