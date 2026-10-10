@@ -158,10 +158,11 @@ function run_go_migrations() {
     bin/ragflow_server --migrate
 }
 
-# Whether any Go server mode will run. These are the processes that used to
-# carry --migrate, so the standalone migration must run before them.
+# Whether any Go server mode will run. Every server mode, the ingestor
+# included, refuses a database the migrate mode of this build has not run on,
+# so the standalone migration must run before them.
 function go_backend_enabled() {
-    if [[ "${ENABLE_DATASYNC}" -eq 1 ]]; then
+    if [[ "${ENABLE_DATASYNC}" -eq 1 ]] || [[ "${ENABLE_TASKEXECUTOR}" -eq 1 ]]; then
         return 0
     fi
     if [[ "${ENABLE_ADMIN_SERVER}" -eq 1 ]] || [[ "${ENABLE_WEBSERVER}" -eq 1 ]]; then

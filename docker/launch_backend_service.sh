@@ -337,6 +337,10 @@ if [[ "$START_RAGFLOW" -eq 1 ]]; then
     ensure_db_init
   fi
   run_migrations
+elif [[ "${API_PROXY_SCHEME}" == "go" ]] && (( START_TASK_EXECUTOR + START_ADMIN + START_DATA_SYNC > 0 )); then
+  # Every Go server mode refuses a database the migrate mode of this build has
+  # not run on, so a launch without the API migrates too.
+  run_migrations
 fi
 
 # Start task executors

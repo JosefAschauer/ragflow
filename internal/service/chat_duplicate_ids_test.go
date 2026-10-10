@@ -81,8 +81,9 @@ func TestDeleteSessionsDuplicateMessagesFollowTheForksOrder(t *testing.T) {
 // lookup (review_round7 N2). The message texts and TypeError reprs of these
 // str ids and non-list values are production's (fix round 8 probe); the order
 // of several per-id errors is the lab's first-occurrence choice, where the
-// fork iterates list(set(ids)). Non-str elements are a lab rule, pinned by
-// TestDeleteSessionsLooksUpNonStrIDsByTheirStr.
+// fork iterates list(set(ids)). Non-str elements are pinned by
+// TestDeleteSessionsLooksUpNonStrIDsByTheirStr (fork parity) and
+// TestDeleteSessionsNonStrIDDeviations.
 func TestDeleteSessionsKeepsEveryIDAsTheForkDoes(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -123,35 +124,54 @@ func TestDeleteSessionsKeepsEveryIDAsTheForkDoes(t *testing.T) {
 	}
 }
 
-// Lab rule, not the fork's (review_round8 R8-1/R8-2, operator 2026-10-10): a
-// non-str element of ids is looked up as its str() (pyvalue.Str) among this
-// chat's sessions, with a string comparison, and deduplicated on that text.
-// The fork passes the typed value to peewee: a None id drops the id filter
-// (the chat's sessions match, nothing is deleted, success); an int or bool is
-// compared to the VARCHAR id with MySQL's numeric coercion ('7abc' = 7) and
-// delete_by_id deletes by it without the chat filter (F-Q-17); 7 and "7" are
-// two dict keys; an int above 2^53 keeps its digits. The lab's outcomes below
-// are the recorded deviation.
+// The fork passes a non-str element of ids to peewee, which converts it by the
+// field's type before MySQL sees it: Conversation.id is a CharField, so 7 is
+// sent as '7', True as 'True' and 1.5 as '1.5' (review_round9 finding 1). The
+// lab looks such an element up as its str() (pyvalue.Str) among this chat's
+// sessions with a string comparison, which is the fork's outcome: '7abc' does
+// not match 7, and only the session found in this chat is deleted. The texts
+// are the fork's; the order of several per-id errors is the lab's
+// first-occurrence choice, where the fork iterates list(set(ids)).
 func TestDeleteSessionsLooksUpNonStrIDsByTheirStr(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		ids      []interface{}
-		sessions []string
-		code     common.ErrorCode
-		message  string
-		left     []string
-	}{
-		{"null, int, bool and float ids", []interface{}{7.0, nil, true, 1.5}, []string{"s1", "s2", "s3"}, common.CodeDataError,
-			"The chat doesn't own the session 7; The chat doesn't own the session None; The chat doesn't own the session True; The chat doesn't own the session 1.5",
+	runNonStrSessionIDCases(t, []nonStrSessionIDCase{
+		{"int, bool and float ids", []interface{}{7.0, true, 1.5}, []string{"s1", "s2", "s3"}, common.CodeDataError,
+			"The chat doesn't own the session 7; The chat doesn't own the session True; The chat doesn't own the session 1.5",
 			[]string{"s1", "s2", "s3"}},
+		{"string comparison", []interface{}{7.0}, []string{"7abc"}, common.CodeDataError,
+			"The chat doesn't own the session 7", []string{"7abc"}},
+		{"str() matches the session id", []interface{}{7.0}, []string{"7", "s1"}, common.CodeSuccess, "success", []string{"s1"}},
+	})
+}
+
+// Recorded deviations for non-str ids (review_round8 R8-1, F-Q-17): a null id
+// is looked up as None and answers not owned, where the fork's query drops the
+// None filter, matches the chat's sessions, deletes nothing and counts a
+// success; 7 and "7" are one lookup plus a duplicate line, where the fork keeps
+// two dict keys; without UseNumber an int above 2^53 prints as the float64 it
+// decodes to, where the fork keeps its digits.
+func TestDeleteSessionsNonStrIDDeviations(t *testing.T) {
+	runNonStrSessionIDCases(t, []nonStrSessionIDCase{
+		{"null id", []interface{}{nil}, []string{"s1", "s2"}, common.CodeDataError,
+			"The chat doesn't own the session None", []string{"s1", "s2"}},
 		{"int and str of the same text collide", []interface{}{7.0, "7"}, []string{"s1"}, common.CodeDataError,
 			"The chat doesn't own the session 7; Duplicate session ids: 7", []string{"s1"}},
 		{"int above 2^53 prints as the float it decodes to", []interface{}{1.2345678901234567e19}, []string{"s1"}, common.CodeDataError,
 			"The chat doesn't own the session 1.2345678901234567e+19", []string{"s1"}},
-		{"no numeric coercion", []interface{}{7.0}, []string{"7abc"}, common.CodeDataError,
-			"The chat doesn't own the session 7", []string{"7abc"}},
-		{"str() matches the session id", []interface{}{7.0}, []string{"7", "s1"}, common.CodeSuccess, "success", []string{"s1"}},
-	} {
+	})
+}
+
+type nonStrSessionIDCase struct {
+	name     string
+	ids      []interface{}
+	sessions []string
+	code     common.ErrorCode
+	message  string
+	left     []string
+}
+
+func runNonStrSessionIDCases(t *testing.T, cases []nonStrSessionIDCase) {
+	t.Helper()
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFakeSessionStore()
 			store.dialogExists["user-1|chat-1"] = true

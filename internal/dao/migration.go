@@ -901,10 +901,12 @@ func markForkSettingsBackfilled(ctx context.Context, db *gorm.DB) error {
 	}).Create(&setting).Error
 }
 
-// errForkSettingsNotBackfilled refuses a server start over fork profiles the
-// backfill has not completed (rebase invariant L18).
+// errForkSettingsNotBackfilled refuses a server start over a database the
+// backfill has not run on (rebase invariant L18).
 var errForkSettingsNotBackfilled = errors.New("the fork settings backfill has not run on this database: " +
-	"run the migrate mode of this version first (docker/entrypoint-go.sh and launch_backend_service.sh do)")
+	"run `ragflow_server --migrate` of this build first; docker/entrypoint-go.sh, launch_backend_service.sh, " +
+	"build.sh --run and scripts/restart_ingestor.sh run it before the server modes they start, " +
+	"a server started any other way needs it once")
 
 // requireForkSettingsBackfill is the server modes' migrate-first check: a
 // database without the backfill marker refuses to start, whether or not it

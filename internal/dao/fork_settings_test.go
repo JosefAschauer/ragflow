@@ -532,6 +532,10 @@ func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {
 //   - no slice, array or map of the entity (or of pointers to it) is built
 //     or declared: no such literal (its elements elide their type), no
 //     make or new of such a type, no variable of it (var or :=);
+//   - no struct field, parameter or result (named or not) has the entity or
+//     such a container as its type, no type declaration (defined type or
+//     alias) names either, and neither is a type argument, so no other name
+//     can stand for them at a later use; pointers to the entity stay allowed;
 //   - no create, save or raw statement runs on a chain that names the table
 //     (Table("fork_document_config") or the entity's TableName()), and no SQL
 //     string inserts into it.
@@ -603,6 +607,17 @@ func TestForkDocumentConfigCreatorScan(t *testing.T) {
 		{"make", `rows := make([]entity.ForkDocumentConfig, n); rows[0].DocID = id; tx.Create(&rows)`, true},
 		{"slice variable", `var rows []*entity.ForkDocumentConfig; tx.Create(&rows)`, true},
 		{"new slice", `tx.Create(new([]entity.ForkDocumentConfig))`, true},
+		{"alias of a slice", `type Rows = []entity.ForkDocumentConfig; rows := make(Rows, 1); rows[0].DocID = id; tx.Create(&rows)`, true},
+		{"defined slice type", `type Rows []entity.ForkDocumentConfig; rows := make(Rows, 1); tx.Create(&rows)`, true},
+		{"defined entity type", `type Row entity.ForkDocumentConfig; var row Row; tx.Table("x").Create(&row)`, true},
+		{"struct field array", `type batch struct{ rows [1]entity.ForkDocumentConfig }; var b batch; b.rows[0].DocID = id; tx.Create(&b.rows)`, true},
+		{"anonymous struct field", `var b struct{ row entity.ForkDocumentConfig }; b.row.DocID = id; tx.Create(&b.row)`, true},
+		{"named result", `mk := func() (row entity.ForkDocumentConfig) { row.DocID = id; return }; r := mk(); tx.Create(&r)`, true},
+		{"value parameter", `put := func(row entity.ForkDocumentConfig) { tx.Create(&row) }; _ = put`, true},
+		{"type argument", `row := zero[entity.ForkDocumentConfig](); tx.Create(&row)`, true},
+		{"one of several type arguments", `rows, _ := zeros[int, []entity.ForkDocumentConfig](); tx.Create(&rows)`, true},
+		{"pointer field", `type holder struct{ row *entity.ForkDocumentConfig }; _ = holder{}`, false},
+		{"pointer parameter and result", `get := func(id string) (*entity.ForkDocumentConfig, error) { return nil, nil }; _ = get`, false},
 		{"delete", `tx.Where("doc_id = ?", id).Delete(&entity.ForkDocumentConfig{})`, false},
 		{"table check", `tx.Migrator().HasTable(&entity.ForkDocumentConfig{})`, false},
 		{"model list", `models := []any{&entity.ForkDocumentConfig{}}; _ = models`, false},
@@ -746,6 +761,30 @@ func forkDocumentConfigCreators(rel string, file *ast.File) []string {
 			}
 			if container(x.Type) {
 				found = append(found, rel+": variable of an entity.ForkDocumentConfig slice, array or map type")
+			}
+		case *ast.Field:
+			// A struct field, parameter or result (named or not) of the entity
+			// or a container of it holds a zero-value row with no literal.
+			if isEntity(x.Type) || container(x.Type) {
+				found = append(found, rel+": field, parameter or result of an entity.ForkDocumentConfig value, slice, array or map type")
+			}
+		case *ast.TypeSpec:
+			// A defined type or alias of the entity or a container of it: its
+			// make, literal or variable no longer names the entity.
+			if isEntity(x.Type) || container(x.Type) {
+				found = append(found, rel+": type "+x.Name.Name+" of entity.ForkDocumentConfig or a container of it")
+			}
+		case *ast.IndexExpr:
+			// A type argument: a generic function or type instantiated with
+			// the entity can build its zero value.
+			if isEntity(x.Index) || container(x.Index) {
+				found = append(found, rel+": entity.ForkDocumentConfig as a type argument")
+			}
+		case *ast.IndexListExpr:
+			for _, idx := range x.Indices {
+				if isEntity(idx) || container(idx) {
+					found = append(found, rel+": entity.ForkDocumentConfig as a type argument")
+				}
 			}
 		}
 		return true

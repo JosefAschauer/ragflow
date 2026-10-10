@@ -34,6 +34,11 @@ if [ "${inflight:-0}" != "0" ]; then
 	exit 1
 fi
 
+# The ingestor refuses a database the migrate mode of this build has not run on.
+# Migrate before stopping the old ingestor, so a failed migrate leaves it running.
+echo "=== migrating ==="
+./bin/ragflow_server --migrate
+
 echo "=== restarting ingestor ==="
 pkill -f "ragflow_server --ingestor" || true
 sleep 3

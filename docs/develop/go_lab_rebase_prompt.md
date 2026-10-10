@@ -518,7 +518,10 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   `file_service.py:591-595` does. The lab-data importer copies production's full rows. No
   code path creates a partial row (`TestForkDocumentConfigHasOneCreator`, a syntactic scan: entity
   literals, values, `new`, slices, arrays and maps of the entity or its pointer (literal, `make`,
-  variable), and creates or inserts on the table name); later writers only merge into existing rows.
+  variable), struct fields, parameters and results of the entity or such a container, type
+  declarations and aliases of either, either as a type argument, and creates or inserts on the
+  table name; a table name built at run time and an inferred type argument are not seen); later
+  writers only merge into existing rows.
 - `migrateForkSettingsBackfill` (`--migrate`, after AutoMigrate) completes every profile the same
   way (defaults under the stored values) and writes the missing document snapshots, one
   transaction per dataset that starts with the profile row `FOR UPDATE` (a concurrent migrator
@@ -532,9 +535,11 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   the backfill row, with or without fork profiles (`requireForkSettingsBackfill`; operator option A,
   review_f_d_fix finding 2), so no snapshot copies a profile the backfill has not completed and no
   config a server stored before the first `--migrate` is completed later. `--migrate` writes the
-  row on a database without profiles too. Both launchers run `--migrate` before any server mode;
-  `docker/compose.go-app.yml` has no migrate step, so its containers need a one-off `--migrate` of
-  this build first.
+  row on a database without profiles too. `docker/entrypoint-go.sh` (any enabled mode, the
+  ingestor included), `docker/launch_backend_service.sh` (any Go mode), `build.sh --run` and
+  `scripts/restart_ingestor.sh` (before it stops the old ingestor) run `--migrate` before the
+  server modes they start; `docker/compose.go-app.yml` has no migrate step, so its containers, like
+  any directly started server, need a one-off `--migrate` of this build first.
 - Fork parser ids: `entity.LegacyParserID` into the fork ports and fork-facing responses, Go's id
   (`BuiltinParserAliases`) in storage. The document PATCH write path translates a fork document's
   `parser_id` / `chunk_method` into Go's id and compares the stored id the same way, so a re-save

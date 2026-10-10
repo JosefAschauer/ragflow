@@ -992,6 +992,11 @@ run() {
 
     cd "$PROJECT_ROOT"
 
+    # Every server mode refuses a database the migrate mode of this build has
+    # not run on, so migrate first (idempotent; set -e stops on a failure).
+    print_section "Running migrations"
+    "$RAGFLOW_SERVER_BINARY" --migrate
+
     # admin_server must be running before ragflow_server, otherwise ragflow_server's
     # heartbeats to admin will error out (see internal/development.md).
     print_section "Starting admin server (background)"
