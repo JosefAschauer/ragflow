@@ -204,20 +204,21 @@ func intParam(value any, msg string) (*big.Int, Response, error) {
 // search config: whether the route enriches, and whether the resolved fields
 // are an empty set, on which enrich_chunks_with_document_metadata returns
 // without reading anything.
-func metadataEnrichment(req *object) (include, noFields bool) {
-	resolved := newObject()
-	if ref, ok := getOr(req, "reference_metadata", nil).(*object); ok {
-		for _, key := range ref.keys {
-			resolved.set(key, ref.vals[key])
+func metadataEnrichment(req *pyvalue.Dict) (include, noFields bool) {
+	resolved := pyvalue.NewDict()
+	if ref, ok := getOr(req, "reference_metadata", nil).(*pyvalue.Dict); ok {
+		for _, key := range ref.Keys() {
+			value, _ := ref.Get(key)
+			resolved.Set(key, value)
 		}
 	}
-	if value, ok := req.get("include_metadata"); ok {
-		resolved.set("include", truthy(value))
+	if value, ok := req.Get("include_metadata"); ok {
+		resolved.Set("include", pyvalue.Truthy(value))
 	}
-	if value, ok := req.get("metadata_fields"); ok {
-		resolved.set("fields", value)
+	if value, ok := req.Get("metadata_fields"); ok {
+		resolved.Set("fields", value)
 	}
-	include = truthy(getOr(resolved, "include", false))
+	include = pyvalue.Truthy(getOr(resolved, "include", false))
 	switch fields := getOr(resolved, "fields", nil).(type) {
 	case nil:
 	case []any:
@@ -236,11 +237,11 @@ func metadataEnrichment(req *object) (include, noFields bool) {
 // enrichmentReads reports whether enrich_chunks_with_document_metadata reads
 // the metadata store for these chunks: some chunk names a document and a
 // truthy dataset id (a list of ids counts when one of them is truthy).
-func enrichmentReads(chunks []*object) bool {
+func enrichmentReads(chunks []*pyvalue.Dict) bool {
 	for _, chunk := range chunks {
-		kb, _ := chunk.get("kb_id")
-		doc, _ := chunk.get("doc_id")
-		if !truthy(kb) || !truthy(doc) {
+		kb, _ := chunk.Get("kb_id")
+		doc, _ := chunk.Get("doc_id")
+		if !pyvalue.Truthy(kb) || !pyvalue.Truthy(doc) {
 			continue
 		}
 		list, isList := kb.([]any)
@@ -248,7 +249,7 @@ func enrichmentReads(chunks []*object) bool {
 			return true
 		}
 		for _, id := range list {
-			if truthy(id) {
+			if pyvalue.Truthy(id) {
 				return true
 			}
 		}
@@ -265,9 +266,9 @@ func frameEncodable(value any, depth int) bool {
 	switch v := value.(type) {
 	case float64:
 		return !math.IsNaN(v) && !math.IsInf(v, 0)
-	case *object:
-		for _, key := range v.keys {
-			if !frameEncodable(v.vals[key], depth+1) {
+	case *pyvalue.Dict:
+		for _, key := range v.Keys() {
+			if item, _ := v.Get(key); !frameEncodable(item, depth+1) {
 				return false
 			}
 		}
@@ -297,23 +298,23 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	if !payload.has("document_ids") && payload.has("doc_ids") {
-		value, _ := payload.get("doc_ids")
-		payload.set("document_ids", value)
+	if !payload.Has("document_ids") && payload.Has("doc_ids") {
+		value, _ := payload.Get("doc_ids")
+		payload.Set("document_ids", value)
 	}
-	if !payload.has("page_size") && payload.has("size") {
-		value, _ := payload.get("size")
-		payload.set("page_size", value)
+	if !payload.Has("page_size") && payload.Has("size") {
+		value, _ := payload.Get("size")
+		payload.Set("page_size", value)
 	}
 	requestFields := map[string]bool{}
-	for _, key := range payload.keys {
+	for _, key := range payload.Keys() {
 		requestFields[key] = true
 	}
-	if value, _ := payload.get("search_id"); truthy(value) {
+	if value, _ := payload.Get("search_id"); pyvalue.Truthy(value) {
 		return Response{}, refused(RefuseSearchID)
 	}
-	datasetIDs, _ := payload.get("dataset_ids")
-	if !truthy(datasetIDs) {
+	datasetIDs, _ := payload.Get("dataset_ids")
+	if !pyvalue.Truthy(datasetIDs) {
 		return errorData("`dataset_ids` is required."), nil
 	}
 	list, ok := datasetIDs.([]any)
@@ -343,15 +344,15 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	// embedding message and the vision settings follow that order, so the shell
 	// does not rely on the store for it.
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
-	configs := map[string]*object{}
+	configs := map[string]*pyvalue.Dict{}
 	for i := range rows {
 		if !rows[i].Profile {
 			return Response{}, refused(RefuseProfile)
 		}
-		pc := newObject()
+		pc := pyvalue.NewDict()
 		if rows[i].ParserConfig != "" {
-			parsed, err := parsePyJSON(rows[i].ParserConfig)
-			obj, isObj := parsed.(*object)
+			parsed, err := pyvalue.JSONLoads(rows[i].ParserConfig, maxJSONDepth, pyvalue.SurrogateRefuse)
+			obj, isObj := parsed.(*pyvalue.Dict)
 			if err != nil || !isObj {
 				return Response{}, refused(RefuseProfile)
 			}
@@ -363,7 +364,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	if msg := r.embeddingAgreement(rows); msg != "" {
 		return getResult(codeDataError, msg, nil), nil
 	}
-	if !payload.has("question") {
+	if !payload.Has("question") {
 		return errorData("`question` is required."), nil
 	}
 	page, err := validatePage(getOr(payload, "page", big.NewInt(defaultPage)))
@@ -374,12 +375,12 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	question, _ := payload.get("question")
+	question, _ := payload.Get("question")
 	if text, isText := question.(string); isText {
 		question = pyvalue.Strip(text)
 	}
-	if !truthy(question) {
-		return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": newObject()}), nil
+	if !pyvalue.Truthy(question) {
+		return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": pyvalue.NewDict()}), nil
 	}
 	documentIDs := getOr(payload, "document_ids", []any{})
 	useKG := getOr(payload, "use_kg", false)
@@ -400,7 +401,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		}
 		for _, doc := range docList {
 			if id, isText := doc.(string); !isText || !ownedSet[id] {
-				return errorData("The datasets don't own the document " + pyStr(doc)), nil
+				return errorData("The datasets don't own the document " + pyvalue.Str(doc)), nil
 			}
 		}
 	}
@@ -409,18 +410,18 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	for _, doc := range docList {
 		docIDs = append(docIDs, doc.(string))
 	}
-	metadataCondition, _ := payload.get("metadata_condition")
+	metadataCondition, _ := payload.Get("metadata_condition")
 	var metaFilter any
 	if !requestFields["metadata_condition"] {
-		metaFilter, _ = payload.get("meta_data_filter")
+		metaFilter, _ = payload.Get("meta_data_filter")
 	}
 	switch {
-	case truthy(metaFilter):
-		filter, isObj := metaFilter.(*object)
+	case pyvalue.Truthy(metaFilter):
+		filter, isObj := metaFilter.(*pyvalue.Dict)
 		if !isObj {
 			return Response{}, newPyExc("builtins.AttributeError", "'"+pyTypeName(metaFilter)+"' object has no attribute 'get'")
 		}
-		method, _ := filter.get("method")
+		method, _ := filter.Get("method")
 		switch method {
 		case "auto", "semi_auto":
 			return Response{}, refused(RefuseMetaFilterAuto)
@@ -432,7 +433,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 			// F-Q-11: the fork falls through to an empty scope (or the caller's ids).
 			return Response{}, refused(RefuseMetaFilterMethod)
 		}
-	case truthy(metadataCondition):
+	case pyvalue.Truthy(metadataCondition):
 		return Response{}, refused(RefuseMetadataCondition)
 	}
 	similarity, resp, err := floatParam(getOr(payload, "similarity_threshold", 0.2), "`similarity_threshold` should be a number")
@@ -444,7 +445,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		return resp, err
 	}
 	knnParam := "top_k"
-	if payload.has("knn_top_k") {
+	if payload.Has("knn_top_k") {
 		knnParam = "knn_top_k"
 	}
 	knnTopK, resp, err := intParam(getOr(payload, knnParam, big.NewInt(1024)), "`"+knnParam+"` should be an integer")
@@ -466,7 +467,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		return errorData("`knn_num_candidates` must be greater than or equal to `knn_top_k`"), nil
 	}
 	var rerankCandidates *big.Int
-	if value, _ := payload.get("rerank_candidates_count"); value != nil {
+	if value, _ := payload.Get("rerank_candidates_count"); value != nil {
 		rerankCandidates, resp, err = intParam(value, "`rerank_candidates_count` should be an integer")
 		if err != nil || resp.Body != nil {
 			return resp, err
@@ -521,7 +522,7 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		return Response{}, inTry(err)
 	}
 	var rerank *RerankConfig
-	if value, _ := payload.get("rerank_id"); truthy(value) {
+	if value, _ := payload.Get("rerank_id"); pyvalue.Truthy(value) {
 		ref, isText := value.(string)
 		if !isText {
 			return Response{}, refused(RefuseModelRef)
@@ -532,15 +533,15 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		}
 		rerank = &RerankConfig{ModelConfig: model.cfg, NeedsKey: model.keyed}
 	}
-	if truthy(langs) {
+	if pyvalue.Truthy(langs) {
 		return Response{}, refused(RefuseCrossLanguages)
 	}
-	if truthy(getOr(payload, "keyword", false)) {
+	if pyvalue.Truthy(getOr(payload, "keyword", false)) {
 		return Response{}, refused(RefuseKeyword)
 	}
 	// retrieval(..., rank_feature=label_question(question, kbs)): tag datasets.
 	for i := range rows {
-		if value, _ := configs[rows[i].ID].get("tag_kb_ids"); truthy(value) {
+		if value, _ := configs[rows[i].ID].Get("tag_kb_ids"); pyvalue.Truthy(value) {
 			return Response{}, refused(RefuseTagKBs)
 		}
 	}
@@ -565,8 +566,8 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		Question:                    questionText,
 		Page:                        json.Number(page.String()),
 		Size:                        json.Number(size.String()),
-		SimilarityThreshold:         json.Number(pyFloatRepr(similarity)),
-		VectorSimilarityWeight:      json.Number(pyFloatRepr(vectorWeight)),
+		SimilarityThreshold:         json.Number(pyvalue.FloatRepr(similarity)),
+		VectorSimilarityWeight:      json.Number(pyvalue.FloatRepr(vectorWeight)),
 		DocIDs:                      docIDs,
 		KnnTopK:                     json.Number(knnTopK.String()),
 		KnnNumCandidates:            json.Number(knnCandidates.String()),
@@ -582,12 +583,12 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 		return Response{}, refused(RefuseModelEndpoint)
 	}
 	return s.retrieve(ctx, req.UserID, req.Deadline, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models,
-		params, truthy(tocEnhance), truthy(useKG), enrich && !noFields)
+		params, pyvalue.Truthy(tocEnhance), pyvalue.Truthy(useKG), enrich && !noFields)
 }
 
 // retrieve delegates the reads, runs the worker and releases its answer.
 func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time, kbIDs []string, rows []Knowledgebase,
-	configs map[string]*object, tenantIDs, docIDs []string, vision bool, models FrameModels, params FrameParams,
+	configs map[string]*pyvalue.Dict, tenantIDs, docIDs []string, vision bool, models FrameModels, params FrameParams,
 	tocEnhance, useKG, enrich bool) (Response, error) {
 	byID := map[string]*Knowledgebase{}
 	for i := range rows {
@@ -605,7 +606,7 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 			continue // a repeated id filters nothing more (kb_id match-any)
 		}
 		seen[id] = true
-		if vision && configs[id] != nil && truthy(getOr(configs[id], "visual_graph_enabled", nil)) {
+		if vision && configs[id] != nil && pyvalue.Truthy(getOr(configs[id], "visual_graph_enabled", nil)) {
 			visualGraph = true
 		}
 		row := byID[id]
@@ -690,7 +691,7 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 		return Response{}, refused(RefuseUseKG)
 	}
 	for _, chunk := range chunks {
-		chunk.pop("vector")
+		chunk.Pop("vector")
 	}
 	if enrich && enrichmentReads(chunks) {
 		return Response{}, refused(RefuseMetadataEnrich)
@@ -703,17 +704,18 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 	}
 	mapped := make([]any, len(chunks))
 	for i, chunk := range chunks {
-		out := newObject()
-		for _, key := range chunk.keys {
+		out := pyvalue.NewDict()
+		for _, key := range chunk.Keys() {
 			name := key
 			if renamed, ok := keyMapping[key]; ok {
 				name = renamed
 			}
-			out.set(name, chunk.vals[key])
+			value, _ := chunk.Get(key)
+			out.Set(name, value)
 		}
 		mapped[i] = out
 	}
-	ranks.set("chunks", mapped)
+	ranks.Set("chunks", mapped)
 	return getResult(codeSuccess, "", ranks), nil
 }
 
@@ -824,9 +826,9 @@ func (s *Shell) requestID() string {
 
 // parseRanks reads the worker's ranks: an object whose chunks are objects, key
 // order kept (the key mapping's collisions resolve by it, as in the fork).
-func parseRanks(raw json.RawMessage) (*object, []*object, error) {
-	parsed, err := parsePyJSON(string(raw))
-	ranks, ok := parsed.(*object)
+func parseRanks(raw json.RawMessage) (*pyvalue.Dict, []*pyvalue.Dict, error) {
+	parsed, err := pyvalue.JSONLoads(string(raw), maxJSONDepth, pyvalue.SurrogateRefuse)
+	ranks, ok := parsed.(*pyvalue.Dict)
 	if err != nil || !ok {
 		return nil, nil, failed(FailResult)
 	}
@@ -834,9 +836,9 @@ func parseRanks(raw json.RawMessage) (*object, []*object, error) {
 	if !ok {
 		return nil, nil, failed(FailResult)
 	}
-	chunks := make([]*object, len(list))
+	chunks := make([]*pyvalue.Dict, len(list))
 	for i, item := range list {
-		if chunks[i], ok = item.(*object); !ok {
+		if chunks[i], ok = item.(*pyvalue.Dict); !ok {
 			return nil, nil, failed(FailResult)
 		}
 	}
@@ -846,7 +848,7 @@ func parseRanks(raw json.RawMessage) (*object, []*object, error) {
 // checkScope is the response scope check (plan v2 Q1-4, F11): every chunk's
 // dataset is delegated, and every chunk's and doc_aggs' document is a delegated
 // document, or with no document restriction a document of a delegated dataset.
-func (s *Shell) checkScope(ctx context.Context, ranks *object, chunks []*object, datasets []forkquery.Dataset,
+func (s *Shell) checkScope(ctx context.Context, ranks *pyvalue.Dict, chunks []*pyvalue.Dict, datasets []forkquery.Dataset,
 	docIDs []string) error {
 	kbSet := map[string]bool{}
 	var kbIDs []string
@@ -866,7 +868,7 @@ func (s *Shell) checkScope(ctx context.Context, ranks *object, chunks []*object,
 	switch aggs := getOr(ranks, "doc_aggs", nil).(type) {
 	case []any:
 		for _, item := range aggs {
-			agg, isObj := item.(*object)
+			agg, isObj := item.(*pyvalue.Dict)
 			if !isObj {
 				return failed(FailScope)
 			}
@@ -876,8 +878,8 @@ func (s *Shell) checkScope(ctx context.Context, ranks *object, chunks []*object,
 			}
 			docs = append(docs, doc)
 		}
-	case *object:
-		if len(aggs.keys) > 0 {
+	case *pyvalue.Dict:
+		if aggs.Len() > 0 {
 			return failed(FailScope)
 		}
 	default:

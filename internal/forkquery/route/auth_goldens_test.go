@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"ragflow/internal/pyvalue"
 )
 
 // authGoldens are itsdangerous's own answers (vision_sidecar/harness/
@@ -54,10 +56,10 @@ func TestAuthGoldens(t *testing.T) {
 		case c.Want.OK && err != nil:
 			t.Errorf("%s: rejected (%v), itsdangerous decodes %q", c.Name, err, c.Want.Value)
 		case !c.Want.OK && err == nil:
-			t.Errorf("%s: decoded %q, itsdangerous raises %s", c.Name, pyStr(value), c.Want.Error)
+			t.Errorf("%s: decoded %q, itsdangerous raises %s", c.Name, pyvalue.Str(value), c.Want.Error)
 		case c.Want.OK:
 			accepted++
-			if got := pyStr(value); got != c.Want.Value {
+			if got := pyvalue.Str(value); got != c.Want.Value {
 				t.Errorf("%s: str() = %q, want %q", c.Name, got, c.Want.Value)
 			}
 		default:

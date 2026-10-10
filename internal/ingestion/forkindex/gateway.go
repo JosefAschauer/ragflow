@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"ragflow/internal/engine/qdrant"
+	"ragflow/internal/pyvalue"
 )
 
 // Constants of the fork's rag/utils/qdrant_conn.py and text_lexical_migration.py.
@@ -876,7 +877,7 @@ func ChunkFromRow(raw json.RawMessage) (Chunk, error) {
 // raise or find no page.
 func regionPage(pageNum, positionInt json.RawMessage) int {
 	var pages []*big.Int
-	value, _ := pyJSONLoads(string(pageNum))
+	value, _ := pyvalue.JSONLoads(string(pageNum), jsonMaxDepth, pyvalue.SurrogatePass)
 	switch v := value.(type) {
 	case []any:
 		for _, item := range v {
@@ -890,7 +891,7 @@ func regionPage(pageNum, positionInt json.RawMessage) int {
 			pages = append(pages, n)
 		}
 	case nil:
-		positions, _ := pyJSONLoads(string(positionInt))
+		positions, _ := pyvalue.JSONLoads(string(positionInt), jsonMaxDepth, pyvalue.SurrogatePass)
 		list, _ := positions.([]any)
 		for _, pos := range list {
 			if first, ok := pos.([]any); ok && len(first) > 0 {
@@ -905,7 +906,7 @@ func regionPage(pageNum, positionInt json.RawMessage) int {
 		}
 	}
 	if len(pages) == 0 {
-		list, _ := pyJSONLoads(string(positionInt))
+		list, _ := pyvalue.JSONLoads(string(positionInt), jsonMaxDepth, pyvalue.SurrogatePass)
 		positions, _ := list.([]any)
 		for _, pos := range positions {
 			first, ok := pos.([]any)

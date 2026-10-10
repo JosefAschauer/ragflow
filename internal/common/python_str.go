@@ -31,7 +31,7 @@ func pythonRepr(v any) string {
 	case nil:
 		return "None"
 	case string:
-		return pythonStringRepr(val)
+		return pyvalue.StrRepr(val)
 	case bool:
 		if val {
 			return "True"
@@ -42,7 +42,7 @@ func pythonRepr(v any) string {
 			return strconv.FormatInt(i, 10)
 		}
 		if f, err := strconv.ParseFloat(string(val), 64); err == nil {
-			return pythonFloatRepr(f)
+			return pyvalue.FloatRepr(f)
 		}
 		return string(val)
 	case int:
@@ -58,7 +58,7 @@ func pythonRepr(v any) string {
 	case []string:
 		parts := make([]string, len(val))
 		for i, s := range val {
-			parts[i] = pythonStringRepr(s)
+			parts[i] = pyvalue.StrRepr(s)
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case []any:
@@ -75,7 +75,7 @@ func pythonRepr(v any) string {
 		sort.Strings(keys)
 		parts := make([]string, len(keys))
 		for i, k := range keys {
-			parts[i] = pythonStringRepr(k) + ": " + pythonRepr(val[k])
+			parts[i] = pyvalue.StrRepr(k) + ": " + pythonRepr(val[k])
 		}
 		return "{" + strings.Join(parts, ", ") + "}"
 	default:
@@ -89,72 +89,5 @@ func pythonNumber(f float64) string {
 	if f == math.Trunc(f) && math.Abs(f) < 1e16 {
 		return strconv.FormatInt(int64(f), 10)
 	}
-	return pythonFloatRepr(f)
-}
-
-// pythonFloatRepr follows Python's float repr: shortest round-trip digits,
-// positional for exponents in [-4, 16), scientific otherwise, and a trailing
-// ".0" for integral positional values.
-func pythonFloatRepr(f float64) string {
-	switch {
-	case math.IsNaN(f):
-		return "nan"
-	case math.IsInf(f, 1):
-		return "inf"
-	case math.IsInf(f, -1):
-		return "-inf"
-	}
-	sci := strconv.FormatFloat(f, 'e', -1, 64)
-	mantissa, expText, _ := strings.Cut(sci, "e")
-	exp, _ := strconv.Atoi(expText)
-	if exp < -4 || exp >= 16 {
-		sign := "+"
-		if exp < 0 {
-			sign, exp = "-", -exp
-		}
-		return fmt.Sprintf("%se%s%02d", mantissa, sign, exp)
-	}
-	s := strconv.FormatFloat(f, 'f', -1, 64)
-	if !strings.ContainsAny(s, ".") {
-		s += ".0"
-	}
-	return s
-}
-
-// pythonStringRepr quotes like Python's repr(str): single quotes unless the
-// text contains a single quote and no double quote; backslash, the chosen
-// quote and characters Python does not print (pyvalue.IsPrintable) are
-// escaped.
-func pythonStringRepr(s string) string {
-	quote := byte('\'')
-	if strings.Contains(s, "'") && !strings.Contains(s, "\"") {
-		quote = '"'
-	}
-	var b strings.Builder
-	b.WriteByte(quote)
-	for _, r := range s {
-		switch {
-		case r == '\\':
-			b.WriteString(`\\`)
-		case r == rune(quote):
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r < 0x100 && !pyvalue.IsPrintable(r):
-			fmt.Fprintf(&b, `\x%02x`, r)
-		case !pyvalue.IsPrintable(r) && r < 0x10000:
-			fmt.Fprintf(&b, `\u%04x`, r)
-		case !pyvalue.IsPrintable(r):
-			fmt.Fprintf(&b, `\U%08x`, r)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte(quote)
-	return b.String()
+	return pyvalue.FloatRepr(f)
 }

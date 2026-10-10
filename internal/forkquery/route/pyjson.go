@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"ragflow/internal/pyvalue"
 )
 
 // jsonify is the fork app's response body (Flask's DefaultJSONProvider under
@@ -45,7 +47,7 @@ func encodePy(b *strings.Builder, value any) {
 		case math.IsInf(v, -1):
 			b.WriteString("-Infinity")
 		default:
-			b.WriteString(pyFloatRepr(v))
+			b.WriteString(pyvalue.FloatRepr(v))
 		}
 	case []any:
 		b.WriteByte('[')
@@ -56,7 +58,7 @@ func encodePy(b *strings.Builder, value any) {
 			encodePy(b, item)
 		}
 		b.WriteByte(']')
-	case *object:
+	case *pyvalue.Dict:
 		b.WriteByte('{')
 		for i, key := range sortedKeys(v) {
 			if i > 0 {
@@ -64,7 +66,8 @@ func encodePy(b *strings.Builder, value any) {
 			}
 			encodePyString(b, key)
 			b.WriteByte(':')
-			encodePy(b, v.vals[key])
+			item, _ := v.Get(key)
+			encodePy(b, item)
 		}
 		b.WriteByte('}')
 	case map[string]any:

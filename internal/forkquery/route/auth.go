@@ -99,7 +99,7 @@ func jwtUser(ctx context.Context, store AuthStore, secret func(context.Context) 
 	if err != nil {
 		return "", false
 	}
-	accessToken := pyStr(value)
+	accessToken := pyvalue.Str(value)
 	if pyvalue.Strip(accessToken) == "" || utf8.RuneCountInString(pyvalue.Strip(accessToken)) < minAccessTokenLength {
 		return "", true
 	}
@@ -218,7 +218,7 @@ func loadsAccessToken(token, secret string) (any, error) {
 	if !utf8.Valid(raw) {
 		return nil, errBadPayload
 	}
-	decoded, err := parsePyJSON(string(raw))
+	decoded, err := pyvalue.JSONLoads(string(raw), maxJSONDepth, pyvalue.SurrogateRefuse)
 	if err != nil {
 		return nil, errBadPayload
 	}

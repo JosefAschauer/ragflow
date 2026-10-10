@@ -19,21 +19,21 @@ type visionPlan struct {
 }
 
 // visionSparseMode is vision_rag.vision_sparse_mode.
-func visionSparseMode(pc *object) string {
+func visionSparseMode(pc *pyvalue.Dict) string {
 	value := getOr(pc, "vision_sparse_mode", "off")
-	if !truthy(value) {
+	if !pyvalue.Truthy(value) {
 		value = "off"
 	}
-	return pyvalue.Lower(pyvalue.Strip(pyStr(value)))
+	return pyvalue.Lower(pyvalue.Strip(pyvalue.Str(value)))
 }
 
 // visionSparseModelID is vision_rag.vision_sparse_model_id (nil for None).
-func visionSparseModelID(pc *object) *string {
-	value, _ := pc.get("vision_sparse_model_id")
+func visionSparseModelID(pc *pyvalue.Dict) *string {
+	value, _ := pc.Get("vision_sparse_model_id")
 	if value == nil {
 		return nil
 	}
-	text := pyvalue.Strip(pyStr(value))
+	text := pyvalue.Strip(pyvalue.Str(value))
 	if text == "" {
 		return nil
 	}
@@ -43,10 +43,10 @@ func visionSparseModelID(pc *object) *string {
 // decideVision takes the rows in get_by_ids order (primary key) with their
 // parsed parser_config. It answers a refusal where the lab cannot serve what the
 // fork would run, or a read failure.
-func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*object) (visionPlan, error) {
+func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*pyvalue.Dict) (visionPlan, error) {
 	var enabled []int
 	for i := range rows {
-		if value, _ := configs[rows[i].ID].get("enable_vision_rag"); truthy(value) {
+		if value, _ := configs[rows[i].ID].Get("enable_vision_rag"); pyvalue.Truthy(value) {
 			enabled = append(enabled, i)
 		}
 	}
@@ -59,9 +59,9 @@ func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*object
 	nonString := false
 	for _, i := range enabled {
 		pc := configs[rows[i].ID]
-		if value, _ := pc.get("vision_retrieval_id"); truthy(value) {
+		if value, _ := pc.Get("vision_retrieval_id"); pyvalue.Truthy(value) {
 			switch v := value.(type) {
-			case []any, *object:
+			case []any, *pyvalue.Dict:
 				// The fork's set() raises TypeError (unhashable) inside the route's try;
 				// the worker's check_vision_models raises the same, before any work.
 				return visionPlan{}, nil
@@ -91,12 +91,12 @@ func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*object
 	if mode := visionSparseMode(first); mode != "off" {
 		plan.sparse = &SparseConfig{Mode: mode, ModelID: visionSparseModelID(first)}
 	}
-	ref, _ := first.get("vision_retrieval_id")
+	ref, _ := first.Get("vision_retrieval_id")
 	refText, _ := ref.(string)
-	if !truthy(ref) {
+	if !pyvalue.Truthy(ref) {
 		// _resolve_vision_model_config falls back to tenant_vision_retrieval_id, a
 		// legacy id; the frame's vision config must carry the first row's ref.
-		if tvr, _ := first.get("tenant_vision_retrieval_id"); truthy(tvr) {
+		if tvr, _ := first.Get("tenant_vision_retrieval_id"); pyvalue.Truthy(tvr) {
 			return visionPlan{}, refused(RefuseVisionModel)
 		}
 		plan.vision = VisionLookupError{LookupError: "Vision retrieval model is missing from parser_config"}

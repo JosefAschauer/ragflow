@@ -79,7 +79,7 @@ func newPyExc(typ, msg string) *pyExc {
 	if i := strings.LastIndexByte(typ, '.'); i >= 0 {
 		short = typ[i+1:]
 	}
-	return &pyExc{Type: typ, Repr: short + "(" + pyStringRepr(msg) + ")", Str: msg}
+	return &pyExc{Type: typ, Repr: short + "(" + pyvalue.StrRepr(msg) + ")", Str: msg}
 }
 
 func lookupError(msg string) *pyExc { return newPyExc("builtins.LookupError", msg) }

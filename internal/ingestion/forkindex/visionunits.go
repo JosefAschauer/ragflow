@@ -4,8 +4,6 @@ import (
 	"math"
 	"math/big"
 	"strconv"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/cespare/xxhash/v2"
 	"github.com/google/uuid"
@@ -91,8 +89,9 @@ func visionStorageID(unitID string) string {
 }
 
 // visionUnitHash is xxh64(s.encode("utf-8", "surrogatepass")).hexdigest().
-// Go strings here hold lone surrogates as their 3-byte form, which is what
-// surrogatepass emits, so the bytes are hashed as they are.
+// Go strings here hold lone surrogates as their 3-byte form
+// (pyvalue.SurrogatePass), which is what surrogatepass emits, so the bytes are
+// hashed as they are.
 func visionUnitHash(s string) string {
 	return hex16(xxhash.Sum64String(s))
 }
@@ -107,6 +106,11 @@ func hex16(v uint64) string {
 	return string(b[:])
 }
 
+// jsonMaxDepth bounds the nesting of the JSON the fork decodes here; deeper
+// text counts as a json.loads failure (a recorded divergence: CPython decodes
+// deeper, pyvalue.ErrJSONDepth).
+const jsonMaxDepth = 900
+
 type parsedBlock struct {
 	id    string   // str(block.get("id") or f"block-{idx}")
 	pages []string // distinct decimal page numbers of the block's valid positions
@@ -116,15 +120,15 @@ type parsedBlock struct {
 // unit ids depend on. Where Python raises (a scalar after json.loads) the
 // fork fails the task, so no blocks are admitted.
 func parseChunkSourceBlocks(raw []byte) []parsedBlock {
-	value, ok := pyJSONLoads(string(raw))
-	if !ok || !pyTruthy(value) {
+	value, err := pyvalue.JSONLoads(string(raw), jsonMaxDepth, pyvalue.SurrogatePass)
+	if err != nil || !pyvalue.Truthy(value) {
 		return nil
 	}
 	var blocks []any
 	switch v := value.(type) {
 	case string:
-		inner, ok := pyJSONLoads(v)
-		if !ok {
+		inner, err := pyvalue.JSONLoads(v, jsonMaxDepth, pyvalue.SurrogatePass)
+		if err != nil {
 			return nil
 		}
 		switch list := inner.(type) {
@@ -140,17 +144,17 @@ func parseChunkSourceBlocks(raw []byte) []parsedBlock {
 	}
 	var parsed []parsedBlock
 	for idx, item := range blocks {
-		block, ok := item.(*pyDict)
+		block, ok := item.(*pyvalue.Dict)
 		if !ok {
 			continue
 		}
 		text := ""
-		if v := block.get("text"); pyTruthy(v) {
-			text = pyStr(v)
+		if v, _ := block.Get("text"); pyvalue.Truthy(v) {
+			text = pyvalue.Str(v)
 		}
-		rawPositions := block.get("positions")
+		rawPositions, _ := block.Get("positions")
 		var positions []any
-		if pyTruthy(rawPositions) {
+		if pyvalue.Truthy(rawPositions) {
 			positions, _ = rawPositions.([]any)
 		}
 		seen := map[string]struct{}{}
@@ -181,215 +185,21 @@ func parseChunkSourceBlocks(raw []byte) []parsedBlock {
 				pages = append(pages, key)
 			}
 		}
-		if !hasNonSpace(text) && len(pages) == 0 {
+		// The fork's `re.sub(r"\s+", " ", text).strip()` is empty: re's \s
+		// and str.strip() are both str.isspace().
+		if pyvalue.Strip(text) == "" && len(pages) == 0 {
 			continue
 		}
 		id := "block-" + strconv.Itoa(idx)
-		if v := block.get("id"); pyTruthy(v) {
-			id = pyStr(v)
+		if v, _ := block.Get("id"); pyvalue.Truthy(v) {
+			id = pyvalue.Str(v)
 		}
 		parsed = append(parsed, parsedBlock{id: id, pages: pages})
 	}
 	return parsed
 }
 
-// hasNonSpace is the fork's `re.sub(r"\s+", " ", text).strip()` being
-// non-empty: re's \s and str.strip() are both str.isspace().
-func hasNonSpace(s string) bool {
-	for _, r := range pyRunes(s) {
-		if !pyvalue.IsSpace(r) {
-			return true
-		}
-	}
-	return false
-}
-
-// pyRunes decodes a Go string into code points, reading the 3-byte form of
-// a lone surrogate as that surrogate (invalid UTF-8 otherwise stays U+FFFD).
-func pyRunes(s string) []rune {
-	var out []rune
-	for i := 0; i < len(s); {
-		if s[i] == 0xed && i+2 < len(s) && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
-			out = append(out, 0xd000|rune(s[i+1]&0x3f)<<6|rune(s[i+2]&0x3f))
-			i += 3
-			continue
-		}
-		r, n := utf8.DecodeRuneInString(s[i:])
-		out = append(out, r)
-		i += n
-	}
-	return out
-}
-
-// --- Python value model: nil, bool, *big.Int, float64, string, []any, *pyDict.
-
-type pyDict struct {
-	keys []string
-	vals map[string]any
-}
-
-func (d *pyDict) set(k string, v any) {
-	if _, ok := d.vals[k]; !ok {
-		d.keys = append(d.keys, k)
-	}
-	d.vals[k] = v
-}
-
-func (d *pyDict) get(k string) any { return d.vals[k] }
-
-func pyTruthy(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case bool:
-		return x
-	case *big.Int:
-		return x.Sign() != 0
-	case float64:
-		return x != 0
-	case string:
-		return x != ""
-	case []any:
-		return len(x) > 0
-	case *pyDict:
-		return len(x.keys) > 0
-	}
-	return true
-}
-
-// pyStr is str(v).
-func pyStr(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyRepr(v)
-}
-
-func pyRepr(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "None"
-	case bool:
-		if x {
-			return "True"
-		}
-		return "False"
-	case *big.Int:
-		return x.String()
-	case float64:
-		return pyFloatRepr(x)
-	case string:
-		return pyStringRepr(x)
-	case []any:
-		parts := make([]string, len(x))
-		for i, e := range x {
-			parts[i] = pyRepr(e)
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	case *pyDict:
-		parts := make([]string, len(x.keys))
-		for i, k := range x.keys {
-			parts[i] = pyStringRepr(k) + ": " + pyRepr(x.vals[k])
-		}
-		return "{" + strings.Join(parts, ", ") + "}"
-	}
-	return ""
-}
-
-// pyFloatRepr is repr(float): shortest round-trip digits, fixed notation
-// when -4 <= exponent < 16, otherwise d.ddde+XX.
-func pyFloatRepr(f float64) string {
-	switch {
-	case math.IsNaN(f):
-		return "nan"
-	case math.IsInf(f, 1):
-		return "inf"
-	case math.IsInf(f, -1):
-		return "-inf"
-	}
-	if f == 0 {
-		if math.Signbit(f) {
-			return "-0.0"
-		}
-		return "0.0"
-	}
-	e := strconv.FormatFloat(f, 'e', -1, 64) // [-]d[.ddd]e±XX
-	sign := ""
-	if e[0] == '-' {
-		sign, e = "-", e[1:]
-	}
-	mant, expStr, _ := strings.Cut(e, "e")
-	exp, _ := strconv.Atoi(expStr)
-	digits := strings.Replace(mant, ".", "", 1)
-	decpt := exp + 1
-	if decpt > -4 && decpt <= 16 {
-		switch {
-		case decpt <= 0:
-			return sign + "0." + strings.Repeat("0", -decpt) + digits
-		case decpt >= len(digits):
-			return sign + digits + strings.Repeat("0", decpt-len(digits)) + ".0"
-		default:
-			return sign + digits[:decpt] + "." + digits[decpt:]
-		}
-	}
-	m := digits[:1]
-	if len(digits) > 1 {
-		m += "." + digits[1:]
-	}
-	es := strconv.Itoa(exp)
-	if exp >= 0 {
-		es = "+" + es
-	}
-	if len(strings.TrimLeft(es, "+-")) < 2 {
-		es = es[:1] + "0" + es[1:]
-	}
-	return sign + m + "e" + es
-}
-
-// pyStringRepr is repr(str).
-func pyStringRepr(s string) string {
-	quote := '\''
-	if strings.ContainsRune(s, '\'') && !strings.ContainsRune(s, '"') {
-		quote = '"'
-	}
-	var b strings.Builder
-	b.WriteRune(quote)
-	for _, r := range pyRunes(s) {
-		switch {
-		case r == quote || r == '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == ' ' || (r >= 0x21 && r < 0x7f):
-			b.WriteRune(r)
-		case r < 0x80 || !pyvalue.IsPrintable(r):
-			switch {
-			case r < 0x100:
-				b.WriteString(`\x` + hexN(uint32(r), 2))
-			case r < 0x10000:
-				b.WriteString(`\u` + hexN(uint32(r), 4))
-			default:
-				b.WriteString(`\U` + hexN(uint32(r), 8))
-			}
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteRune(quote)
-	return b.String()
-}
-
-func hexN(v uint32, n int) string {
-	s := strconv.FormatUint(uint64(v), 16)
-	return strings.Repeat("0", n-len(s)) + s
-}
-
-// pyInt is int(v) for a JSON-loaded value.
+// pyInt is int(v) for a pyvalue.JSONLoads value.
 func pyInt(v any) (*big.Int, bool) {
 	switch x := v.(type) {
 	case bool:
@@ -409,287 +219,6 @@ func pyInt(v any) (*big.Int, bool) {
 		// A lone surrogate (its 3-byte form) is neither whitespace nor a
 		// digit here or in Python: int() refuses the text either way.
 		return pyvalue.ParseInt(x)
-	}
-	return nil, false
-}
-
-// --- json.loads port: Python's accepted grammar (NaN/Infinity, lone
-// surrogate escapes kept as 3-byte forms, ordered dicts, last duplicate wins).
-
-const pyJSONMaxDepth = 900
-
-func pyJSONLoads(s string) (any, bool) {
-	p := &pyJSON{s: s}
-	p.ws()
-	v, ok := p.value(0)
-	if !ok {
-		return nil, false
-	}
-	p.ws()
-	if p.i != len(p.s) {
-		return nil, false
-	}
-	return v, true
-}
-
-type pyJSON struct {
-	s string
-	i int
-}
-
-func (p *pyJSON) ws() {
-	for p.i < len(p.s) {
-		switch p.s[p.i] {
-		case ' ', '\t', '\n', '\r':
-			p.i++
-		default:
-			return
-		}
-	}
-}
-
-func (p *pyJSON) lit(w string) bool {
-	if strings.HasPrefix(p.s[p.i:], w) {
-		p.i += len(w)
-		return true
-	}
-	return false
-}
-
-func (p *pyJSON) value(depth int) (any, bool) {
-	if p.i >= len(p.s) || depth > pyJSONMaxDepth {
-		return nil, false
-	}
-	switch c := p.s[p.i]; {
-	case c == '"':
-		return p.str()
-	case c == '{':
-		return p.object(depth)
-	case c == '[':
-		return p.array(depth)
-	case p.lit("null"):
-		return nil, true
-	case p.lit("true"):
-		return true, true
-	case p.lit("false"):
-		return false, true
-	case p.lit("NaN"):
-		return math.NaN(), true
-	case p.lit("Infinity"):
-		return math.Inf(1), true
-	case p.lit("-Infinity"):
-		return math.Inf(-1), true
-	}
-	return p.number()
-}
-
-func (p *pyJSON) number() (any, bool) {
-	start := p.i
-	i := p.i
-	if i < len(p.s) && p.s[i] == '-' {
-		i++
-	}
-	switch {
-	case i < len(p.s) && p.s[i] == '0':
-		i++
-	case i < len(p.s) && p.s[i] >= '1' && p.s[i] <= '9':
-		for i < len(p.s) && p.s[i] >= '0' && p.s[i] <= '9' {
-			i++
-		}
-	default:
-		return nil, false
-	}
-	intEnd := i
-	isFloat := false
-	if i+1 < len(p.s) && p.s[i] == '.' && p.s[i+1] >= '0' && p.s[i+1] <= '9' {
-		isFloat = true
-		i++
-		for i < len(p.s) && p.s[i] >= '0' && p.s[i] <= '9' {
-			i++
-		}
-	}
-	if i < len(p.s) && (p.s[i] == 'e' || p.s[i] == 'E') {
-		j := i + 1
-		if j < len(p.s) && (p.s[j] == '+' || p.s[j] == '-') {
-			j++
-		}
-		if j < len(p.s) && p.s[j] >= '0' && p.s[j] <= '9' {
-			for j < len(p.s) && p.s[j] >= '0' && p.s[j] <= '9' {
-				j++
-			}
-			isFloat = true
-			i = j
-		}
-	}
-	p.i = i
-	text := p.s[start:i]
-	if !isFloat {
-		if intEnd-start-strings.Count(text[:1], "-") > pyvalue.IntMaxStrDigits {
-			return nil, false // int parsing digit limit
-		}
-		n, ok := new(big.Int).SetString(text, 10)
-		return n, ok
-	}
-	f, _ := strconv.ParseFloat(text, 64) // out of range gives +-Inf like float()
-	return f, true
-}
-
-func (p *pyJSON) array(depth int) (any, bool) {
-	p.i++
-	out := []any{}
-	p.ws()
-	if p.i < len(p.s) && p.s[p.i] == ']' {
-		p.i++
-		return out, true
-	}
-	for {
-		p.ws()
-		v, ok := p.value(depth + 1)
-		if !ok {
-			return nil, false
-		}
-		out = append(out, v)
-		p.ws()
-		if p.i >= len(p.s) {
-			return nil, false
-		}
-		switch p.s[p.i] {
-		case ',':
-			p.i++
-		case ']':
-			p.i++
-			return out, true
-		default:
-			return nil, false
-		}
-	}
-}
-
-func (p *pyJSON) object(depth int) (any, bool) {
-	p.i++
-	d := &pyDict{vals: map[string]any{}}
-	p.ws()
-	if p.i < len(p.s) && p.s[p.i] == '}' {
-		p.i++
-		return d, true
-	}
-	for {
-		p.ws()
-		if p.i >= len(p.s) || p.s[p.i] != '"' {
-			return nil, false
-		}
-		k, ok := p.str()
-		if !ok {
-			return nil, false
-		}
-		p.ws()
-		if p.i >= len(p.s) || p.s[p.i] != ':' {
-			return nil, false
-		}
-		p.i++
-		p.ws()
-		v, ok := p.value(depth + 1)
-		if !ok {
-			return nil, false
-		}
-		d.set(k.(string), v)
-		p.ws()
-		if p.i >= len(p.s) {
-			return nil, false
-		}
-		switch p.s[p.i] {
-		case ',':
-			p.i++
-		case '}':
-			p.i++
-			return d, true
-		default:
-			return nil, false
-		}
-	}
-}
-
-func hex4(s string) (rune, bool) {
-	if len(s) < 4 {
-		return 0, false
-	}
-	var v rune
-	for i := 0; i < 4; i++ {
-		c := s[i]
-		switch {
-		case c >= '0' && c <= '9':
-			v = v<<4 | rune(c-'0')
-		case c >= 'a' && c <= 'f':
-			v = v<<4 | rune(c-'a'+10)
-		case c >= 'A' && c <= 'F':
-			v = v<<4 | rune(c-'A'+10)
-		default:
-			return 0, false
-		}
-	}
-	return v, true
-}
-
-// appendCodePoint writes r as UTF-8, or as the 3-byte form for a surrogate
-// (what "utf-8, surrogatepass" produces).
-func appendCodePoint(b []byte, r rune) []byte {
-	if r >= 0xd800 && r <= 0xdfff {
-		return append(b, 0xe0|byte(r>>12), 0x80|byte(r>>6)&0x3f, 0x80|byte(r)&0x3f)
-	}
-	return utf8.AppendRune(b, r)
-}
-
-func (p *pyJSON) str() (any, bool) {
-	p.i++
-	var b []byte
-	for p.i < len(p.s) {
-		c := p.s[p.i]
-		switch {
-		case c == '"':
-			p.i++
-			return string(b), true
-		case c < 0x20:
-			return nil, false
-		case c != '\\':
-			b = append(b, c)
-			p.i++
-			continue
-		}
-		p.i++
-		if p.i >= len(p.s) {
-			return nil, false
-		}
-		e := p.s[p.i]
-		p.i++
-		switch e {
-		case '"', '\\', '/':
-			b = append(b, e)
-		case 'b':
-			b = append(b, '\b')
-		case 'f':
-			b = append(b, '\f')
-		case 'n':
-			b = append(b, '\n')
-		case 'r':
-			b = append(b, '\r')
-		case 't':
-			b = append(b, '\t')
-		case 'u':
-			r, ok := hex4(p.s[p.i:])
-			if !ok {
-				return nil, false
-			}
-			p.i += 4
-			if r >= 0xd800 && r <= 0xdbff && strings.HasPrefix(p.s[p.i:], `\u`) {
-				if lo, ok := hex4(p.s[p.i+2:]); ok && lo >= 0xdc00 && lo <= 0xdfff {
-					r = 0x10000 + (r-0xd800)<<10 + (lo - 0xdc00)
-					p.i += 6
-				}
-			}
-			b = appendCodePoint(b, r)
-		default:
-			return nil, false
-		}
 	}
 	return nil, false
 }

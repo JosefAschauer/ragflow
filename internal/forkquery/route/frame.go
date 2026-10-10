@@ -9,6 +9,7 @@ import (
 
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/pyvalue"
 )
 
 // Worker runs the fork's retrieval core (vision_sidecar/QUERY.md,
@@ -178,7 +179,7 @@ type ErrorFrame struct {
 func (f *ErrorFrame) exception() (*pyExc, error) {
 	e := &pyExc{Type: f.Type, Repr: f.Repr, Str: f.Str}
 	if len(f.Code) > 0 {
-		code, err := parsePyJSON(string(f.Code))
+		code, err := pyvalue.JSONLoads(string(f.Code), maxJSONDepth, pyvalue.SurrogateRefuse)
 		if err != nil {
 			return nil, err
 		}

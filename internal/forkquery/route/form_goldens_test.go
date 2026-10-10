@@ -85,8 +85,9 @@ func TestMultipartGoldens(t *testing.T) {
 			}
 		}
 		var got [][2]string
-		for _, key := range form.keys {
-			got = append(got, [2]string{key, form.vals[key].(string)})
+		for _, key := range form.Keys() {
+			value, _ := form.Get(key)
+			got = append(got, [2]string{key, value.(string)})
 		}
 		if len(want) > 0 {
 			nonEmpty++

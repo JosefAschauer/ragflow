@@ -16,6 +16,7 @@ import (
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/pyvalue"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -665,21 +666,23 @@ func goldenAnswer(t *testing.T, g *goldenFileT, c *goldenCase) func(*RetrieveFra
 		if err := enc.Encode(body["data"]); err != nil {
 			t.Fatal(err)
 		}
-		parsed, err := parsePyJSON(strings.TrimSpace(g.raw(dataText.String())))
+		parsed, err := pyvalue.JSONLoads(strings.TrimSpace(g.raw(dataText.String())), maxJSONDepth, pyvalue.SurrogateRefuse)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ranks := parsed.(*object)
-		chunks, _ := ranks.vals["chunks"].([]any)
+		ranks := parsed.(*pyvalue.Dict)
+		list, _ := ranks.Get("chunks")
+		chunks, _ := list.([]any)
 		for i, item := range chunks {
-			chunk := item.(*object)
-			out := newObject()
-			for _, key := range chunk.keys {
+			chunk := item.(*pyvalue.Dict)
+			out := pyvalue.NewDict()
+			for _, key := range chunk.Keys() {
 				name := key
 				if orig, ok := inverseKeys[key]; ok {
 					name = orig
 				}
-				out.set(name, chunk.vals[key])
+				value, _ := chunk.Get(key)
+				out.Set(name, value)
 			}
 			chunks[i] = out
 		}

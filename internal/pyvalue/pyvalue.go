@@ -1,7 +1,11 @@
-// Package pyvalue is the str and int() semantics of production's Python
-// (CPython 3.13) that ports of fork code compare, parse and print with:
-// str.lower(), str.isspace(), str.strip(), str.isprintable() and int() of a
-// str.
+// Package pyvalue is the Python semantics of production's CPython 3.13 that
+// ports of fork code compare, parse and print with: str.lower(),
+// str.isspace(), str.strip(), str.isprintable() and int() of a str; repr() of
+// a str and of a float; json.loads (JSONLoads) and bool(), str() and repr()
+// of the values it returns.
+//
+// A Go string stands for a Python str as UTF-8 with each lone surrogate in
+// its 3-byte form, the bytes str.encode("utf-8", "surrogatepass") writes.
 //
 // The character properties come from production's interpreter, not from Go's
 // unicode package: CPython 3.13 is Unicode 15.1.0 and Go's tables are newer,

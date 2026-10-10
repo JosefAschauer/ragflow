@@ -17,6 +17,7 @@ import (
 	"github.com/cespare/xxhash/v2"
 
 	"ragflow/internal/engine/qdrant"
+	"ragflow/internal/pyvalue"
 )
 
 // The fork's TOC chunk (task_handler.py _build_toc, inserted by
@@ -244,7 +245,8 @@ func regionPositions(value any) string {
 		for i := 0; i < 5; i++ {
 			var parsed any = position[i]
 			if n, isNumber := position[i].(json.Number); isNumber {
-				if parsed, ok = pyJSONLoads(n.String()); !ok {
+				var err error
+				if parsed, err = pyvalue.JSONLoads(n.String(), jsonMaxDepth, pyvalue.SurrogatePass); err != nil {
 					converted = false
 					break
 				}

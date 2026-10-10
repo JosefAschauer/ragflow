@@ -82,26 +82,26 @@ func storedKey(raw string) bool {
 	if raw == "" {
 		return false
 	}
-	parsed, err := parsePyJSON(raw)
-	obj, ok := parsed.(*object)
+	parsed, err := pyvalue.JSONLoads(raw, maxJSONDepth, pyvalue.SurrogateRefuse)
+	obj, ok := parsed.(*pyvalue.Dict)
 	if err != nil || !ok {
 		return true
 	}
-	for _, key := range obj.keys {
+	for _, key := range obj.Keys() {
 		if key != "api_key" && key != "is_tools" {
 			return true
 		}
 	}
-	key, _ := obj.get("api_key")
-	return truthy(key)
+	key, _ := obj.Get("api_key")
+	return pyvalue.Truthy(key)
 }
 
-// loadsError classifies a parsePyJSON failure at a site where the fork lets
-// json.loads raise: RefuseModelExtra where CPython raises too (invalid JSON,
-// an integer past 4300 digits), RefuseModelConfig where CPython decodes what
-// the lab cannot represent (a lone surrogate, nesting past maxJSONDepth).
+// loadsError classifies a pyvalue.JSONLoads failure at a site where the fork
+// lets json.loads raise: RefuseModelExtra where CPython raises too (invalid
+// JSON, an integer past 4300 digits), RefuseModelConfig where CPython decodes
+// what the lab cannot represent (a lone surrogate, nesting past maxJSONDepth).
 func loadsError(err error) error {
-	if errors.Is(err, errLoneSurrogate) || errors.Is(err, errJSONDepth) {
+	if errors.Is(err, pyvalue.ErrLoneSurrogate) || errors.Is(err, pyvalue.ErrJSONDepth) {
 		return refused(RefuseModelConfig)
 	}
 	return refused(RefuseModelExtra)
@@ -110,15 +110,15 @@ func loadsError(err error) error {
 // extraObject is json.loads(extra) where the fork uses the result as a dict:
 // an error where the fork raises (loadsError, or a non-dict that the following
 // .get calls fail on).
-func extraObject(raw string) (*object, error) {
+func extraObject(raw string) (*pyvalue.Dict, error) {
 	if raw == "" {
-		return newObject(), nil
+		return pyvalue.NewDict(), nil
 	}
-	parsed, err := parsePyJSON(raw)
+	parsed, err := pyvalue.JSONLoads(raw, maxJSONDepth, pyvalue.SurrogateRefuse)
 	if err != nil {
 		return nil, loadsError(err)
 	}
-	obj, ok := parsed.(*object)
+	obj, ok := parsed.(*pyvalue.Dict)
 	if !ok {
 		return nil, refused(RefuseModelExtra)
 	}
@@ -126,8 +126,8 @@ func extraObject(raw string) (*object, error) {
 }
 
 // getOr is d.get(key, fallback).
-func getOr(o *object, key string, fallback any) any {
-	if value, ok := o.get(key); ok {
+func getOr(o *pyvalue.Dict, key string, fallback any) any {
+	if value, ok := o.Get(key); ok {
 		return value
 	}
 	return fallback
@@ -136,7 +136,7 @@ func getOr(o *object, key string, fallback any) any {
 // buildConfig assembles the config dict both resolvers build. maxTokens is the
 // fork's `model_extra.get("max_tokens") or <fallback>`; only an integer the
 // worker can take is served.
-func buildConfig(provider string, model *entity.TenantModel, modelType string, instanceExtra, modelExtra *object,
+func buildConfig(provider string, model *entity.TenantModel, modelType string, instanceExtra, modelExtra *pyvalue.Dict,
 	fallbackMax func() int) (ModelConfig, error) {
 	apiBase, ok := getOr(instanceExtra, "base_url", "").(string)
 	if !ok {
@@ -147,7 +147,7 @@ func buildConfig(provider string, model *entity.TenantModel, modelType string, i
 		return ModelConfig{}, refused(RefuseModelConfig)
 	}
 	maxTokens := int64(fallbackMax())
-	if raw, _ := modelExtra.get("max_tokens"); truthy(raw) {
+	if raw, _ := modelExtra.Get("max_tokens"); pyvalue.Truthy(raw) {
 		n, isInt := raw.(*big.Int)
 		if !isInt || !n.IsInt64() || n.Sign() < 0 {
 			return ModelConfig{}, refused(RefuseModelConfig)
@@ -155,8 +155,8 @@ func buildConfig(provider string, model *entity.TenantModel, modelType string, i
 		maxTokens = n.Int64()
 	}
 	runtime := model.ModelName
-	for _, source := range []*object{modelExtra, instanceExtra} {
-		if value, _ := source.get("runtime_model_name"); truthy(value) {
+	for _, source := range []*pyvalue.Dict{modelExtra, instanceExtra} {
+		if value, _ := source.Get("runtime_model_name"); pyvalue.Truthy(value) {
 			text, isText := value.(string)
 			if !isText {
 				return ModelConfig{}, refused(RefuseModelConfig)
@@ -311,9 +311,9 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	}
 	// json.loads(instance.extra) raises before the model checks; a decoded
 	// non-object fails only at its first .get, once a model was found.
-	var instanceExtra any = newObject()
+	var instanceExtra any = pyvalue.NewDict()
 	if instance.Extra != "" {
-		if instanceExtra, err = parsePyJSON(instance.Extra); err != nil {
+		if instanceExtra, err = pyvalue.JSONLoads(instance.Extra, maxJSONDepth, pyvalue.SurrogateRefuse); err != nil {
 			return nil, loadsError(err)
 		}
 	}
@@ -328,21 +328,21 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	}
 	// An undecodable model extra is {} on this path (TypeError/JSONDecodeError are
 	// caught); the digit limit's plain ValueError is not.
-	modelExtra := newObject()
+	modelExtra := pyvalue.NewDict()
 	if model.Extra != "" {
-		parsed, err := parsePyJSON(model.Extra)
-		if err != nil && !errors.Is(err, errBadJSON) {
+		parsed, err := pyvalue.JSONLoads(model.Extra, maxJSONDepth, pyvalue.SurrogateRefuse)
+		if err != nil && !errors.Is(err, pyvalue.ErrJSONSyntax) {
 			return nil, loadsError(err)
 		}
 		if err == nil {
-			obj, isObj := parsed.(*object)
+			obj, isObj := parsed.(*pyvalue.Dict)
 			if !isObj {
 				return nil, refused(RefuseModelExtra)
 			}
 			modelExtra = obj
 		}
 	}
-	instanceObj, isObj := instanceExtra.(*object)
+	instanceObj, isObj := instanceExtra.(*pyvalue.Dict)
 	if !isObj {
 		return nil, refused(RefuseModelExtra)
 	}
@@ -562,5 +562,5 @@ func (r *resolver) embeddingAgreement(kbs []Knowledgebase) string {
 	for i := range kbs {
 		listed[i] = kbs[i].EmbdID
 	}
-	return "Datasets use different embedding models: " + pyRepr(listed)
+	return "Datasets use different embedding models: " + pyvalue.Repr(listed)
 }

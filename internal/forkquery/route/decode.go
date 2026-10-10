@@ -34,9 +34,9 @@ func mimetype(contentType string) string {
 // decodeBody is api_utils._coerce_request_data under Quart (get_request_json):
 // the payload dict, a *pyExc where the fork raises (answered by the app's
 // error handler), or a refusal where Python's text handling is not reproduced.
-func decodeBody(contentType string, body []byte) (*object, error) {
+func decodeBody(contentType string, body []byte) (*pyvalue.Dict, error) {
 	if len(body) == 0 {
-		return newObject(), nil
+		return pyvalue.NewDict(), nil
 	}
 	if strings.HasPrefix(strings.ToLower(contentType), "application/json") {
 		mt := mimetype(contentType)
@@ -49,23 +49,23 @@ func decodeBody(contentType string, body []byte) (*object, error) {
 			// body's bytes: not reproduced.
 			return nil, refused(RefuseBody)
 		}
-		value, err := parsePyJSON(string(body))
+		value, err := pyvalue.JSONLoads(string(body), maxJSONDepth, pyvalue.SurrogateRefuse)
 		switch {
-		case errors.Is(err, errBadJSON), errors.Is(err, errIntDigits):
+		case errors.Is(err, pyvalue.ErrJSONSyntax), errors.Is(err, pyvalue.ErrIntDigits):
 			// get_json answers every ValueError of json.loads with BadRequest.
 			return nil, werkzeugExc("BadRequest", 400, "Bad Request")
 		case err != nil:
 			return nil, refused(RefuseBody)
 		}
 		switch v := value.(type) {
-		case *object:
+		case *pyvalue.Dict:
 			return v, nil
 		case string:
 			return nil, newPyExc("builtins.AttributeError", "'str' object has no attribute 'get'")
 		}
 		return nil, newPyExc("builtins.TypeError", "JSON payload must be an object.")
 	}
-	var form *object
+	var form *pyvalue.Dict
 	switch mt := mimetype(contentType); mt {
 	case "application/x-www-form-urlencoded", "application/x-url-encoded":
 		if !utf8.Valid(body) || strings.Count(string(body), "&")+1 > maxFormParts {
@@ -79,9 +79,9 @@ func decodeBody(contentType string, body []byte) (*object, error) {
 			return nil, err
 		}
 	default:
-		form = newObject()
+		form = pyvalue.NewDict()
 	}
-	if len(form.keys) == 0 {
+	if form.Len() == 0 {
 		return nil, newPyExc("builtins.TypeError", "Request body is not a valid form payload.")
 	}
 	return form, nil
@@ -89,16 +89,16 @@ func decodeBody(contentType string, body []byte) (*object, error) {
 
 // parseQSL is urllib.parse.parse_qsl(keep_blank_values=True) followed by
 // MultiDict.to_dict(): the first value of each name.
-func parseQSL(qs string) *object {
-	form := newObject()
+func parseQSL(qs string) *pyvalue.Dict {
+	form := pyvalue.NewDict()
 	for _, pair := range strings.Split(qs, "&") {
 		if pair == "" {
 			continue
 		}
 		name, value, _ := strings.Cut(pair, "=")
 		name = unquote(strings.ReplaceAll(name, "+", " "))
-		if _, seen := form.get(name); !seen {
-			form.set(name, unquote(strings.ReplaceAll(value, "+", " ")))
+		if _, seen := form.Get(name); !seen {
+			form.Set(name, unquote(strings.ReplaceAll(value, "+", " ")))
 		}
 	}
 	return form
@@ -356,8 +356,8 @@ func header(headers [][2]string, name string) (string, bool) {
 // UTF-8) is an empty form; a part that the body ends inside is dropped; the
 // part and field-size limits answer 413. A part without a name (werkzeug's
 // None) is stored under "", which no route field reads.
-func parseMultipart(contentType string, body []byte) (*object, error) {
-	empty := newObject()
+func parseMultipart(contentType string, body []byte) (*pyvalue.Dict, error) {
+	empty := pyvalue.NewDict()
 	_, params := parseOptionsHeader(latin1(contentType))
 	boundary := params["boundary"]
 	for i := 0; i < len(boundary); i++ {
@@ -418,7 +418,7 @@ func parseMultipart(contentType string, body []byte) (*object, error) {
 		}
 		return buf[dataStart:m[0]], m[1], false
 	}
-	form := newObject()
+	form := pyvalue.NewDict()
 	parts := 0
 	var name, charset string
 	var value []byte
@@ -481,8 +481,8 @@ func parseMultipart(contentType string, body []byte) (*object, error) {
 				}
 			}
 			if !more && isField {
-				if _, seen := form.get(name); !seen {
-					form.set(name, pyDecode(value, charset))
+				if _, seen := form.Get(name); !seen {
+					form.Set(name, pyDecode(value, charset))
 				}
 			}
 		case stateEpilogue:

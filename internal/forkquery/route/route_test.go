@@ -341,6 +341,9 @@ func TestDecodingEdges(t *testing.T) {
 		{"application/vnd.x+json is a form body", "application/vnd.x+json", `{"dataset_ids": "a"}`, "100", "TypeError('Request body is not a valid form payload.')"},
 		{"invalid UTF-8 in JSON is refused", "application/json", "{\"a\": \"\xff\"}", "102", labMessage(refused(RefuseBody))},
 		{"lone surrogate is refused", "application/json", `{"a": "\ud800"}`, "102", labMessage(refused(RefuseBody))},
+		// json.loads raises for the rest of the body, so Quart answers BadRequest.
+		{"lone surrogate before invalid JSON is invalid", "application/json", `{"a": "\` + `ud800", x}`, "100", "<BadRequest '400: Bad Request'>"},
+		{"lone surrogate before a short escape is invalid", "application/json", `{"a": "\` + `ud800\` + `u12"}`, "100", "<BadRequest '400: Bad Request'>"},
 		{"urlencoded percent name", "application/x-www-form-urlencoded", "dataset%5Fids=x", "102", "`dataset_ids` should be a list"},
 		{"urlencoded empty value is falsy", "application/x-www-form-urlencoded", "dataset_ids=", "102", "`dataset_ids` is required."},
 		{"urlencoded only separators is no form", "application/x-www-form-urlencoded", "&&", "100", "TypeError('Request body is not a valid form payload.')"},
@@ -450,28 +453,11 @@ func TestUnpinnedOrder(t *testing.T) {
 	}
 }
 
-// Python's repr and jsonify byte forms.
+// Python's jsonify byte forms, int() and float() (repr: pyvalue).
 func TestPythonForms(t *testing.T) {
-	tenth := 0.1 // a variable: float64 arithmetic, not exact constant arithmetic
-	for f, want := range map[float64]string{0.2: "0.2", 1: "1.0", -1: "-1.0", 1e16: "1e+16", 1e15: "1000000000000000.0",
-		1e-5: "1e-05", 0.0001: "0.0001", 1.5e300: "1.5e+300", 123.456: "123.456", math.Copysign(0, -1): "-0.0",
-		math.Inf(1): "inf", 2.5e-7: "2.5e-07", tenth + 0.2: "0.30000000000000004"} {
-		if got := pyFloatRepr(f); got != want {
-			t.Errorf("repr(%v) = %s, want %s", f, got, want)
-		}
-	}
-	for s, want := range map[string]string{"a": "'a'", "it's": `"it's"`, `it's "x"`: `'it\'s "x"'`, "a\nb\\": `'a\nb\\'`,
-		"\x01\x7f": `'\x01\x7f'`, "é": "'é'", "\u00a0": `'\xa0'`, "\u2028": `'\u2028'`, "😀": "'😀'", "\U000e0001": `'\U000e0001'`,
-		// Not assigned in production's Unicode 15.1 (assigned since 16.0, so
-		// Go's unicode.IsPrint calls them printable): repr() escapes them.
-		"\U00001c89": `'\` + `u1c89'`, "\U00011bf1": `'\U00011bf1'`} {
-		if got := pyStringRepr(s); got != want {
-			t.Errorf("repr(%q) = %s, want %s", s, got, want)
-		}
-	}
-	obj := newObject()
-	obj.set("b", []any{"\u00e9\u2028\U0001F600", big.NewInt(5), 0.5, nil, true})
-	obj.set("a<", "\b\f\x01\"\\/")
+	obj := pyvalue.NewDict()
+	obj.Set("b", []any{"\u00e9\u2028\U0001F600", big.NewInt(5), 0.5, nil, true})
+	obj.Set("a<", "\b\f\x01\"\\/")
 	if got := string(jsonify(obj)); got != `{"a<":"\b\f\u0001\"\\/","b":["\u00e9\u2028\ud83d\ude00",5,0.5,null,true]}`+"\n" {
 		t.Errorf("jsonify = %s", got)
 	}
@@ -897,7 +883,7 @@ func TestMultipartCharset(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := form.get("f"); got != tc.want {
+		if got, _ := form.Get("f"); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.ct, got, tc.want)
 		}
 	}
