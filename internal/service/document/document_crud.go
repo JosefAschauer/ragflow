@@ -382,8 +382,17 @@ func (s *DocumentService) RemoveDocumentKeepFile(ctx context.Context, docID stri
 // counter in a single transaction. Mirrors Python DocumentService.insert, which
 // updates dataset/document counters on insert. The document's ID and timestamps
 // are populated by the caller / model hooks before insertion.
-func (s *DocumentService) InsertDocument(doc *entity.Document) error {
-	return dao.DB.Transaction(func(tx *gorm.DB) error {
+//
+// For a fork-profile dataset the same transaction writes the document's
+// fork_document_config: a full snapshot of the dataset's fork config with the
+// upload's admitted form keys (forkOverride; nil on every path but the local
+// upload) over it, as every fork insert path stores a copy of the dataset's
+// config (rebase invariant L18). The snapshot is returned (nil for other
+// datasets); doc.ParserConfig stays the upstream column. Lock order: the
+// knowledgebase row (doc_num) before the profile row.
+func (s *DocumentService) InsertDocument(ctx context.Context, doc *entity.Document, forkOverride map[string]any) (map[string]any, error) {
+	var forkConfig map[string]any
+	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(doc).Error; err != nil {
 			return fmt.Errorf("failed to create document: %w", err)
 		}
@@ -401,8 +410,37 @@ func (s *DocumentService) InsertDocument(doc *entity.Document) error {
 		if result.RowsAffected == 0 {
 			return fmt.Errorf("knowledgebase %s not found", doc.KbID)
 		}
-		return nil
+		var err error
+		forkConfig, err = dao.NewForkProfileDAO().SnapshotDocumentConfig(ctx, tx, doc.ID, doc.KbID, forkOverride)
+		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return forkConfig, nil
+}
+
+// ForkDocumentConfigs returns the fork configs of documents of one dataset for
+// a response (Gate F F14): fork is false when the dataset has no fork
+// profile. A document of a fork dataset without a row (none exists after the
+// one-time backfill; InsertDocument writes the row with the document) maps to
+// an empty config.
+func (s *DocumentService) ForkDocumentConfigs(ctx context.Context, kbID string, docIDs []string) (map[string]map[string]any, bool, error) {
+	profiles := dao.NewForkProfileDAO()
+	fork, err := profiles.AnyForkProfile(ctx, dao.DB, []string{kbID})
+	if err != nil || !fork {
+		return nil, false, err
+	}
+	configs, err := profiles.DocumentConfigs(ctx, dao.DB, kbID, docIDs)
+	if err != nil {
+		return nil, true, err
+	}
+	for _, id := range docIDs {
+		if _, ok := configs[id]; !ok {
+			configs[id] = map[string]any{}
+		}
+	}
+	return configs, true, nil
 }
 
 // UniqueDocumentName returns a non-colliding document name within the dataset,

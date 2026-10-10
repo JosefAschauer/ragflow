@@ -89,3 +89,12 @@ func metadataSchema(metadata []map[string]any) map[string]any {
 	}
 	return map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
 }
+
+// ProjectListedMetadata ports the document list's projection
+// (document_api.py:936-937) on one listed document config, in place: a truthy
+// metadata is replaced by its turn2jsonschema.
+func ProjectListedMetadata(config map[string]any) {
+	if truthy(config["metadata"]) {
+		config["metadata"] = Turn2JSONSchema(config["metadata"])
+	}
+}

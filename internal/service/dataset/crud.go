@@ -2,6 +2,7 @@ package dataset
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forksettings"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/service"
@@ -174,6 +176,18 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		}
 	}
 
+	// On the qdrant engine every dataset is fork-profile (rebase invariant L18).
+	// Its fork config is decided before anything is written, so a method the
+	// fork has no defaults for (audio, F-SET-11) refuses with no dataset row.
+	forkProfile := d.docEngine != nil && d.docEngine.GetType() == "qdrant"
+	var forkConfig map[string]any
+	if forkProfile {
+		forkConfig, err = forkProfileParserConfig(parserID, req.ParserConfig, tenant.LLMID)
+		if err != nil {
+			return nil, common.CodeDataError, err
+		}
+	}
+
 	kbID := utility.GenerateToken()
 	status := string(entity.StatusValid)
 	// Mirror Python's duplicate_name: append (1), (2), ... until the name is
@@ -200,17 +214,17 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		Status:       &status,
 	}
 
-	// On the qdrant engine every dataset is fork-profile (rebase invariant L18):
-	// its profile row is written in the dataset's own create transaction.
+	// A fork-profile dataset's profile row is written in its own create
+	// transaction.
 	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := d.kbDAO.Create(ctx, tx, kb); err != nil {
 			return err
 		}
-		if d.docEngine == nil || d.docEngine.GetType() != "qdrant" {
+		if !forkProfile {
 			return nil
 		}
 		return dao.NewForkProfileDAO().Create(ctx, tx, &entity.ForkDatasetProfile{
-			KbID: kbID, Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap{},
+			KbID: kbID, Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap(forkConfig),
 		})
 	})
 	if err != nil {
@@ -230,6 +244,33 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 	}
 
 	return datasetToMap(createdKB), common.CodeSuccess, nil
+}
+
+// forkProfileParserConfig is the fork config a new fork-profile dataset
+// stores (Gate F F3): the fork's create_with_name config
+// (forksettings.DatasetParserConfig) for the dataset's method in the fork's
+// vocabulary (entity.LegacyParserID, plan v2.1 G-N2), the requested flat keys
+// over the defaults, llm_id from the owner tenant. Component-scoped keys
+// (containing ':') belong to the upstream knowledgebase.parser_config and are
+// left out. The sparse defaults are forksettings.ProductionEnv, the lab
+// setting of plan v2 F12. requested is the create body's parser_config; the
+// validator worker's dump replaces it in Gate F's route slice.
+func forkProfileParserConfig(parserID string, requested map[string]interface{}, tenantLLMID string) (map[string]any, error) {
+	flat := make(map[string]interface{}, len(requested))
+	for k, v := range requested {
+		if !strings.Contains(k, ":") {
+			flat[k] = v
+		}
+	}
+	raw, err := json.Marshal(flat)
+	if err != nil {
+		return nil, err
+	}
+	decoded, err := forksettings.DecodeConfig(raw)
+	if err != nil {
+		return nil, err
+	}
+	return forksettings.DatasetParserConfig(entity.LegacyParserID(parserID), decoded, tenantLLMID, forksettings.ProductionEnv())
 }
 
 // dedupeDatasetName mirrors Python's duplicate_name: if the name already
@@ -282,6 +323,17 @@ func (d *DatasetService) GetDataset(ctx context.Context, datasetID, userID strin
 		return nil, common.CodeServerError, errors.New("database operation failed")
 	}
 	data["connectors"] = datasetConnectorsOrEmpty(connectors)
+
+	// A fork-profile dataset also answers its fork config and profile marker
+	// (Gate F F3/F15); parser_config stays the upstream column.
+	profile, forkConfig, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, datasetID)
+	if err != nil {
+		return nil, common.CodeServerError, errors.New("database operation failed")
+	}
+	if fork {
+		data["fork_profile"] = profile
+		data["fork_parser_config"] = forkConfig
+	}
 
 	return data, common.CodeSuccess, nil
 }

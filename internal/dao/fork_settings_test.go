@@ -1,0 +1,391 @@
+package dao
+
+import (
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"ragflow/internal/entity"
+	"ragflow/internal/forksettings"
+
+	"gorm.io/gorm"
+)
+
+func setupForkSettingsDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := setupTaskTestDB(t)
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.Knowledgebase{},
+		&entity.Document{}, &entity.Tenant{}); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// rawConfig is a fork row's stored parser_config text.
+func rawConfig(t *testing.T, db *gorm.DB, table, keyColumn, key string) (string, bool) {
+	t.Helper()
+	var texts []string
+	if err := db.Table(table).Where(keyColumn+" = ?", key).Pluck("parser_config", &texts).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(texts) == 0 {
+		return "", false
+	}
+	return texts[0], true
+}
+
+func setRawProfile(t *testing.T, db *gorm.DB, kbID, text string) {
+	t.Helper()
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", text, kbID).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// lockRecorder records whether each query against table carried a
+// FOR UPDATE clause. SQLite does not render row locks, so the statement's
+// clause is what the pin reads; MySQL renders it.
+type lockRecorder struct {
+	table  string
+	locked []bool
+}
+
+func recordLocks(t *testing.T, db *gorm.DB, table string) *lockRecorder {
+	t.Helper()
+	rec := &lockRecorder{table: table}
+	name := "test:lock-recorder:" + t.Name()
+	if err := db.Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
+		if tx.Statement.Table != table {
+			return
+		}
+		_, ok := tx.Statement.Clauses["FOR"]
+		rec.locked = append(rec.locked, ok)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Query().Remove(name) })
+	return rec
+}
+
+// TestUpdateConfigLocksTheProfileAndWritesTheFullConfig pins F17: the merge
+// reads the profile row FOR UPDATE, sees number tokens as the ports expect,
+// stores the full result, writes nothing for an unchanged config and refuses
+// a dataset without a profile.
+func TestUpdateConfigLocksTheProfileAndWritesTheFullConfig(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	profiles := NewForkProfileDAO()
+	setRawProfile(t, db, "kb-1", `{"a": 2.0, "keep": {"x": 1}}`)
+	locks := recordLocks(t, db, "fork_dataset_profile")
+
+	if err := profiles.UpdateConfig(ctx, db, "kb-none", func(*gorm.DB, map[string]any) (map[string]any, error) {
+		t.Fatal("apply ran for a dataset without a profile")
+		return nil, nil
+	}); !errors.Is(err, ErrNoForkProfile) {
+		t.Fatalf("missing profile: err = %v, want ErrNoForkProfile", err)
+	}
+
+	var seen map[string]any
+	if err := profiles.UpdateConfig(ctx, db, "kb-1", func(_ *gorm.DB, stored map[string]any) (map[string]any, error) {
+		seen = stored
+		return stored, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if seen["a"] != json.Number("2.0") {
+		t.Fatalf("stored a = %#v, want the json.Number token 2.0", seen["a"])
+	}
+	if text, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-1"); text != `{"a": 2.0, "keep": {"x": 1}}` {
+		t.Fatalf("an unchanged config was rewritten: %s", text)
+	}
+
+	if err := profiles.UpdateConfig(ctx, db, "kb-1", func(_ *gorm.DB, stored map[string]any) (map[string]any, error) {
+		next := forksettings.UploadSnapshot(stored, map[string]any{"b": "new"})
+		return next, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-1"); text != `{"a":2.0,"b":"new","keep":{"x":1}}` {
+		t.Fatalf("written config = %s", text)
+	}
+
+	failure := errors.New("refused")
+	if err := profiles.UpdateConfig(ctx, db, "kb-1", func(*gorm.DB, map[string]any) (map[string]any, error) {
+		return map[string]any{"c": true}, failure
+	}); !errors.Is(err, failure) {
+		t.Fatalf("apply error = %v, want it returned", err)
+	}
+	if text, _ := rawConfig(t, db, "fork_dataset_profile", "kb_id", "kb-1"); text != `{"a":2.0,"b":"new","keep":{"x":1}}` {
+		t.Fatalf("a refused apply wrote: %s", text)
+	}
+
+	// UpdateConfig read the profile four times (missing, unchanged, written,
+	// refused), each under FOR UPDATE; rawConfig's reads are the test's own.
+	locked := 0
+	for _, l := range locks.locked {
+		if l {
+			locked++
+		}
+	}
+	if locked != 4 {
+		t.Fatalf("FOR UPDATE profile reads = %d (of %d reads), want 4", locked, len(locks.locked))
+	}
+}
+
+// TestSnapshotDocumentConfigWritesTheFullDatasetConfig pins F2/F16 at the
+// DAO: a fork dataset's new document row is the dataset's full config with
+// the upload keys over it, read under the profile lock; a dataset without a
+// profile gets no row.
+func TestSnapshotDocumentConfigWritesTheFullDatasetConfig(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	profiles := NewForkProfileDAO()
+	setRawProfile(t, db, "kb-1", `{"layout_recognize":"DeepDOC","vision_rrf_weights":"0.25,0.10,0.65","w":2.0}`)
+	locks := recordLocks(t, db, "fork_dataset_profile")
+
+	snapshot, err := profiles.SnapshotDocumentConfig(ctx, db, "doc-1", "kb-1", map[string]any{"table_column_mode": "auto"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"layout_recognize":"DeepDOC","table_column_mode":"auto","vision_rrf_weights":"0.25,0.10,0.65","w":2.0}`
+	if got, _ := json.Marshal(snapshot); string(got) != want {
+		t.Fatalf("returned snapshot = %s, want %s", got, want)
+	}
+	if text, ok := rawConfig(t, db, "fork_document_config", "doc_id", "doc-1"); !ok || text != want {
+		t.Fatalf("stored row = %q (present %v), want %s", text, ok, want)
+	}
+	if len(locks.locked) != 1 || !locks.locked[0] {
+		t.Fatalf("snapshot profile read locks = %v, want one FOR UPDATE read", locks.locked)
+	}
+
+	snapshot, err = profiles.SnapshotDocumentConfig(ctx, db, "doc-2", "kb-plain", nil)
+	if err != nil || snapshot != nil {
+		t.Fatalf("non-fork dataset: snapshot = %v, %v; want nil, nil", snapshot, err)
+	}
+	if _, ok := rawConfig(t, db, "fork_document_config", "doc_id", "doc-2"); ok {
+		t.Fatal("a dataset without a fork profile got a document row")
+	}
+
+	configs, err := profiles.DocumentConfigs(ctx, db, "kb-1", []string{"doc-1", "doc-missing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(configs) != 1 || configs["doc-1"]["w"] != json.Number("2.0") {
+		t.Fatalf("DocumentConfigs = %#v", configs)
+	}
+}
+
+type backfillFixture struct {
+	db *gorm.DB
+}
+
+func (f backfillFixture) kb(t *testing.T, id, parserID, tenantID, profileText string) {
+	t.Helper()
+	if parserID != "" {
+		if err := f.db.Create(&entity.Knowledgebase{ID: id, TenantID: tenantID, Name: id, ParserID: parserID,
+			CreatedBy: tenantID, Permission: "me", EmbdID: "e"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	setRawProfile(t, f.db, id, profileText)
+}
+
+func (f backfillFixture) doc(t *testing.T, id, kbID string) {
+	t.Helper()
+	if err := f.db.Create(&entity.Document{ID: id, KbID: kbID, ParserID: "general", ParserConfig: entity.JSONMap{},
+		Type: "pdf", CreatedBy: "u", Suffix: "pdf"}).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+type forkRows struct {
+	Profiles  map[string]string
+	Documents map[string]string
+	Times     map[string]int64
+}
+
+func snapshotForkRows(t *testing.T, db *gorm.DB) forkRows {
+	t.Helper()
+	rows := forkRows{Profiles: map[string]string{}, Documents: map[string]string{}, Times: map[string]int64{}}
+	var profiles []entity.ForkDatasetProfile
+	if err := db.Find(&profiles).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range profiles {
+		rows.Profiles[p.KbID], _ = rawConfig(t, db, "fork_dataset_profile", "kb_id", p.KbID)
+		if p.UpdateTime != nil {
+			rows.Times["profile:"+p.KbID] = *p.UpdateTime
+		}
+	}
+	var docs []entity.ForkDocumentConfig
+	if err := db.Find(&docs).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range docs {
+		rows.Documents[d.DocID], _ = rawConfig(t, db, "fork_document_config", "doc_id", d.DocID)
+		if d.UpdateTime != nil {
+			rows.Times["doc:"+d.DocID] = *d.UpdateTime
+		}
+	}
+	return rows
+}
+
+func decodeText(t *testing.T, text string) map[string]any {
+	t.Helper()
+	m, err := forksettings.DecodeConfig([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// TestForkSettingsBackfill pins plan v2.2 "Backfill": every profile becomes
+// get_parser_config(fork id, stored) with the llm_id rule, every document of
+// a fork dataset without a row gets a full snapshot, existing rows are left
+// alone, datasets whose config cannot be completed are skipped whole, and a
+// second run changes nothing.
+func TestForkSettingsBackfill(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	ctx := t.Context()
+	f := backfillFixture{db: db}
+	env := forksettings.ProductionEnv()
+	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	f.kb(t, "kb-empty", "general", "tenant-1", `{}`)
+	f.kb(t, "kb-partial", "general", "tenant-1", `{"llm_id":"own","raptor":{"use_raptor":false},"graphrag":{"retry_backoff_seconds":3.0}}`)
+	f.kb(t, "kb-tenant-model", "qa", "tenant-1", `{"tenant_llm_id":7}`)
+	f.kb(t, "kb-audio", "audio", "tenant-1", `{"x":1}`)
+	f.kb(t, "kb-orphan", "", "tenant-1", `{}`)
+	f.doc(t, "doc-new-1", "kb-empty")
+	f.doc(t, "doc-new-2", "kb-empty")
+	f.doc(t, "doc-kept", "kb-partial")
+	f.doc(t, "doc-audio", "kb-audio")
+	f.doc(t, "doc-plain", "kb-not-fork")
+	kept := `{"layout_recognize":"Docling","w":1.0}`
+	if err := db.Create(&entity.ForkDocumentConfig{DocID: "doc-kept", KbID: "kb-partial"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE fork_document_config SET parser_config = ? WHERE doc_id = ?", kept, "doc-kept").Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	after := snapshotForkRows(t, db)
+
+	wantEmpty, _ := forksettings.DatasetParserConfig("naive", map[string]any{}, "chat@factory", env)
+	if got := decodeText(t, after.Profiles["kb-empty"]); !reflect.DeepEqual(got, wantEmpty) {
+		t.Fatalf("kb-empty = %s, want naive defaults with the tenant's llm_id", after.Profiles["kb-empty"])
+	}
+	if got := decodeText(t, after.Profiles["kb-empty"]); got["llm_id"] != "chat@factory" {
+		t.Fatalf("kb-empty llm_id = %#v", got["llm_id"])
+	}
+	partial := decodeText(t, after.Profiles["kb-partial"])
+	if partial["llm_id"] != "own" || partial["raptor"].(map[string]any)["use_raptor"] != false ||
+		partial["layout_recognize"] != "DeepDOC" || !strings.Contains(after.Profiles["kb-partial"], `"retry_backoff_seconds":3.0`) {
+		t.Fatalf("kb-partial = %s: stored values must win, defaults fill, float tokens stay", after.Profiles["kb-partial"])
+	}
+	tenantModel := decodeText(t, after.Profiles["kb-tenant-model"])
+	if _, ok := tenantModel["llm_id"]; ok || tenantModel["raptor"].(map[string]any)["use_raptor"] != false {
+		t.Fatalf("kb-tenant-model = %s: qa defaults, no llm_id beside a tenant_llm_id", after.Profiles["kb-tenant-model"])
+	}
+	if after.Profiles["kb-audio"] != `{"x":1}` || after.Profiles["kb-orphan"] != `{}` {
+		t.Fatalf("skipped datasets were written: audio %s, orphan %s", after.Profiles["kb-audio"], after.Profiles["kb-orphan"])
+	}
+
+	for _, doc := range []string{"doc-new-1", "doc-new-2"} {
+		if after.Documents[doc] != after.Profiles["kb-empty"] {
+			t.Fatalf("%s = %s, want the dataset's full config %s", doc, after.Documents[doc], after.Profiles["kb-empty"])
+		}
+	}
+	if after.Documents["doc-kept"] != kept {
+		t.Fatalf("an existing document row was rewritten: %s", after.Documents["doc-kept"])
+	}
+	for _, doc := range []string{"doc-audio", "doc-plain"} {
+		if _, ok := after.Documents[doc]; ok {
+			t.Fatalf("%s got a row (skipped or non-fork dataset)", doc)
+		}
+	}
+
+	if err := migrateForkSettingsBackfill(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if again := snapshotForkRows(t, db); !reflect.DeepEqual(again, after) {
+		t.Fatalf("second run changed rows:\nfirst  %+v\nsecond %+v", after, again)
+	}
+}
+
+// TestForkSettingsBackfillWithoutForkTables pins that the backfill is a no-op
+// on a database that has no fork tables yet.
+func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {
+	if err := migrateForkSettingsBackfill(t.Context(), setupTaskTestDB(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestForkDocumentConfigHasOneCreator pins "no code path may create a partial
+// row" (Gate F F2) structurally: outside tests, a fork_document_config row is
+// built only by SnapshotDocumentConfig (a full snapshot of the dataset's
+// config) and by the lab-data importer (production's full rows). Empty
+// literals (delete and migrate targets) are not rows. The scan covers
+// internal/; cmd/ holds only the entrypoints.
+func TestForkDocumentConfigHasOneCreator(t *testing.T) {
+	root := filepath.Join("..")
+	allowed := map[string]bool{
+		filepath.Join("dao", "fork_profile.go"):              true,
+		filepath.Join("forkquery", "labdata", "importer.go"): true,
+	}
+	var found []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.CompositeLit:
+				if sel, ok := x.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ForkDocumentConfig" && len(x.Elts) > 0 && !allowed[rel] {
+					found = append(found, rel+": entity.ForkDocumentConfig literal with fields")
+				}
+			case *ast.BasicLit:
+				if x.Kind == token.STRING && strings.Contains(strings.ToLower(x.Value), "insert") &&
+					strings.Contains(x.Value, "fork_document_config") {
+					found = append(found, rel+": SQL insert into fork_document_config")
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) > 0 {
+		t.Fatalf("fork_document_config rows created outside SnapshotDocumentConfig: %v", found)
+	}
+	// The pin must see the allowed creators, or it proves nothing.
+	for rel := range allowed {
+		if _, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, rel), nil, parser.SkipObjectResolution); err != nil {
+			t.Fatalf("allowed creator %s: %v", rel, err)
+		}
+	}
+}

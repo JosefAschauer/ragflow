@@ -275,6 +275,11 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 		if err = migrateConversationHistory(ctx, DB); err != nil {
 			return fmt.Errorf("failed to migrate conversation history: %w", err)
 		}
+		// The Gate F fork settings backfill writes the fork tables AutoMigrate
+		// has just created.
+		if err = migrateForkSettingsBackfill(ctx, DB); err != nil {
+			return fmt.Errorf("failed to backfill fork settings: %w", err)
+		}
 	} else {
 		if err = migrateIngestionLogRunIdentity(ctx, DB); err != nil {
 			return err

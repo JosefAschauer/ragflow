@@ -131,7 +131,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 	}
 	publish := func() error {
 		defer lockDocumentParse(doc.ID)()
-		if err := s.InsertDocument(doc); err != nil {
+		if _, err := s.InsertDocument(ctx, doc, nil); err != nil {
 			return err
 		}
 		if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]any{"location": staged.key, "content_hash": nil}); err != nil {

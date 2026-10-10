@@ -18,9 +18,11 @@ package dao
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forksettings"
 	"regexp"
 	"strings"
 
@@ -857,4 +859,94 @@ func applyColumnSpec(ctx context.Context, db *gorm.DB, spec columnSpec) error {
 			zap.Error(err))
 	}
 	return nil
+}
+
+// migrateForkSettingsBackfill is the one-time Gate F backfill (plan v2 F3,
+// v2.2 "Backfill"): every fork profile's config becomes the fork's
+// create-time config over the stored one (forksettings.DatasetParserConfig:
+// defaults under the stored values, llm_id from the owner tenant only when
+// neither llm_id nor tenant_llm_id is set), and every document of a fork
+// dataset without a fork_document_config row gets a full snapshot of that
+// config. One transaction per dataset; idempotent (a full config is left as
+// it is, existing rows are never touched). It runs after AutoMigrate, which
+// creates the fork tables. A dataset whose config cannot be completed (its
+// knowledgebase row is gone, its method has no fork defaults, its stored
+// config is not an object) is skipped by name and keeps no new rows.
+func migrateForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
+	migrator := db.WithContext(ctx).Migrator()
+	if !migrator.HasTable(&entity.ForkDatasetProfile{}) || !migrator.HasTable(&entity.ForkDocumentConfig{}) {
+		return nil
+	}
+	var kbIDs []string
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Order("kb_id").Pluck("kb_id", &kbIDs).Error; err != nil {
+		return fmt.Errorf("list fork profiles: %w", err)
+	}
+	snapshots := 0
+	for _, kbID := range kbIDs {
+		n, err := backfillForkDataset(ctx, db, kbID)
+		if err != nil {
+			return fmt.Errorf("fork settings backfill of dataset %s: %w", kbID, err)
+		}
+		snapshots += n
+	}
+	if snapshots > 0 {
+		common.Info("Backfilled fork document configs", zap.Int("documents", snapshots))
+	}
+	return nil
+}
+
+type forkBackfillKB struct {
+	ParserID string `gorm:"column:parser_id"`
+	TenantID string `gorm:"column:tenant_id"`
+}
+
+func backfillForkDataset(ctx context.Context, db *gorm.DB, kbID string) (int, error) {
+	created := 0
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var kbs []forkBackfillKB
+		if err := tx.Table("knowledgebase").Select("parser_id, tenant_id").Where("id = ?", kbID).Limit(1).Find(&kbs).Error; err != nil {
+			return err
+		}
+		if len(kbs) == 0 {
+			common.Warn("fork settings backfill: profile without a dataset row, skipped", zap.String("kb_id", kbID))
+			return nil
+		}
+		var llmIDs []string
+		if err := tx.Table("tenant").Where("id = ?", kbs[0].TenantID).Limit(1).Pluck("llm_id", &llmIDs).Error; err != nil {
+			return err
+		}
+		tenantLLMID := ""
+		if len(llmIDs) > 0 {
+			tenantLLMID = llmIDs[0]
+		}
+		method := entity.LegacyParserID(kbs[0].ParserID)
+		err := NewForkProfileDAO().UpdateConfig(ctx, tx, kbID, func(_ *gorm.DB, stored map[string]any) (map[string]any, error) {
+			return forksettings.DatasetParserConfig(method, stored, tenantLLMID, forksettings.ProductionEnv())
+		})
+		if errors.Is(err, forksettings.ErrAudioDefaults) || errors.Is(err, forksettings.ErrUnknownChunkMethod) ||
+			errors.Is(err, forksettings.ErrNotObject) {
+			common.Warn("fork settings backfill: dataset config cannot be completed, skipped",
+				zap.String("kb_id", kbID), zap.String("parser_id", kbs[0].ParserID), zap.Error(err))
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var docIDs []string
+		missing := tx.Table("fork_document_config").Select("doc_id")
+		if err := tx.Table("document").Where("kb_id = ? AND id NOT IN (?)", kbID, missing).Order("id").Pluck("id", &docIDs).Error; err != nil {
+			return err
+		}
+		for _, docID := range docIDs {
+			if _, err := NewForkProfileDAO().SnapshotDocumentConfig(ctx, tx, docID, kbID, nil); err != nil {
+				return err
+			}
+		}
+		created = len(docIDs)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return created, nil
 }

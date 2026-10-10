@@ -25,6 +25,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -42,6 +43,11 @@ import (
 
 // fakeDocumentService implements documentServiceIface for handler tests.
 type fakeDocumentService struct {
+	forkConfigs            map[string]map[string]any
+	forkDataset            bool
+	forkConfigsErr         error
+	forkConfigsKB          string
+	patchResp              *document.UpdateDatasetDocumentResponse
 	deleted                int
 	err                    error
 	doc                    *document.DocumentResponse
@@ -116,7 +122,7 @@ func (f *fakeDocumentService) Ingest(ctx context.Context, userID string, req *do
 const uploadTestDatasetID = "123e4567-e89b-12d3-a456-426614174000"
 
 func (f *fakeDocumentService) UpdateDatasetDocument(ctx context.Context, userID, datasetID, documentID string, req *document.UpdateDatasetDocumentRequest, present map[string]bool) (*document.UpdateDatasetDocumentResponse, common.ErrorCode, error) {
-	return nil, common.CodeSuccess, nil
+	return f.patchResp, common.CodeSuccess, nil
 }
 func (f *fakeDocumentService) BatchUpdateDocumentMetadatas(ctx context.Context, datasetID string, selector *document.MetadataSelector, updates []document.MetadataUpdate, deletes []document.MetadataDelete) (*document.BatchUpdateMetadatasResponse, common.ErrorCode, error) {
 	return nil, common.CodeSuccess, nil
@@ -251,6 +257,18 @@ func (f *fakeDocumentService) GetMetadataSummary(ctx context.Context, kbID strin
 }
 func (f *fakeDocumentService) HasActiveIngestionTasks(ctx context.Context, datasetID string) (bool, error) {
 	return f.hasActiveTasks, f.hasActiveTasksErr
+}
+
+func (f *fakeDocumentService) ForkDocumentConfigs(ctx context.Context, kbID string, docIDs []string) (map[string]map[string]any, bool, error) {
+	f.forkConfigsKB = kbID
+	if !f.forkDataset || f.forkConfigsErr != nil {
+		return nil, f.forkDataset, f.forkConfigsErr
+	}
+	out := map[string]map[string]any{}
+	for _, id := range docIDs {
+		out[id] = f.forkConfigs[id]
+	}
+	return out, true, nil
 }
 
 func (f *fakeDocumentService) SetDocumentMetadata(ctx context.Context, docID string, meta map[string]interface{}) error {
@@ -2178,5 +2196,108 @@ func TestDocumentListRefusesIDAndIDsWithTheForksText(t *testing.T) {
 	_, msg := parseDocumentListOptions(c, "kb-1")
 	if want := `Should not provide both 'id':doc-1 and 'ids'['a', "it's"]`; msg != want {
 		t.Fatalf("message %q, want %q", msg, want)
+	}
+}
+
+func forkListFake() *fakeDocumentService {
+	return &fakeDocumentService{
+		documentList: []*entity.DocumentListItem{{
+			ID: "doc-1", KbID: "ds-1", ParserID: "general", ParserConfig: `{"upstream":"column"}`,
+			SourceType: "local", Type: "pdf", CreatedBy: "user-1", Name: sptr("a.pdf"), Suffix: "pdf",
+		}},
+		documentListTotal: 1,
+		forkConfigs: map[string]map[string]any{"doc-1": {
+			"layout_recognize": "Docling",
+			"metadata":         []any{map[string]any{"key": "author", "description": "who"}},
+		}},
+	}
+}
+
+func listDocs(t *testing.T, fake *fakeDocumentService) (int, map[string]any) {
+	t.Helper()
+	h := &DocumentHandler{documentService: fake, datasetService: dataset.NewDatasetService()}
+	c, w := setupGinContextWithUser("GET", "/api/v1/datasets/ds-1/documents", "")
+	c.Params = gin.Params{{Key: "dataset_id", Value: "ds-1"}}
+	h.ListDocuments(c)
+	var response map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("unmarshal %s: %v", w.Body.String(), err)
+	}
+	return w.Code, response
+}
+
+// TestListDocumentsProjectsForkDocumentConfigs pins Gate F F14 on the list: a
+// fork dataset's documents answer their fork row, metadata through the
+// fork's turn2jsonschema (document_api.py:936-937) and chunk_method in the
+// fork's vocabulary (parser_id stays Go's); other datasets are unchanged.
+func TestListDocumentsProjectsForkDocumentConfigs(t *testing.T) {
+	db := setupHandlerAccessDB(t)
+	orig := dao.DB
+	dao.DB = db
+	t.Cleanup(func() { dao.DB = orig })
+
+	fake := forkListFake()
+	fake.forkDataset = true
+	_, response := listDocs(t, fake)
+	doc := response["data"].(map[string]any)["docs"].([]any)[0].(map[string]any)
+	config := doc["parser_config"].(map[string]any)
+	if config["layout_recognize"] != "Docling" || config["upstream"] != nil {
+		t.Fatalf("parser_config = %v, want the fork row", config)
+	}
+	if schema, ok := config["metadata"].(map[string]any); !ok || schema["type"] != "object" {
+		t.Fatalf("metadata = %v, want the JSON schema projection", config["metadata"])
+	}
+	if doc["chunk_method"] != "naive" || doc["parser_id"] != "general" {
+		t.Fatalf("chunk_method = %v, parser_id = %v; want naive, general", doc["chunk_method"], doc["parser_id"])
+	}
+	if fake.forkConfigsKB != "ds-1" {
+		t.Fatalf("projection looked up dataset %q", fake.forkConfigsKB)
+	}
+
+	plain := forkListFake()
+	_, response = listDocs(t, plain)
+	doc = response["data"].(map[string]any)["docs"].([]any)[0].(map[string]any)
+	if config := doc["parser_config"].(map[string]any); config["upstream"] != "column" || doc["chunk_method"] != "general" {
+		t.Fatalf("non-fork document = %v, want the upstream column unchanged", doc)
+	}
+
+	failing := forkListFake()
+	failing.forkDataset, failing.forkConfigsErr = true, errors.New("db down")
+	_, response = listDocs(t, failing)
+	if code, _ := response["code"].(float64); common.ErrorCode(code) != common.CodeServerError {
+		t.Fatalf("lookup failure answered %v, want a server error", response)
+	}
+}
+
+// TestUpdateDatasetDocumentProjectsTheForkRow pins Gate F F14 on the PATCH
+// response builder: a fork dataset's document answers its fork row.
+func TestUpdateDatasetDocumentProjectsTheForkRow(t *testing.T) {
+	for _, fork := range []bool{true, false} {
+		fake := &fakeDocumentService{
+			forkDataset: fork,
+			forkConfigs: map[string]map[string]any{"doc-1": {"layout_recognize": "Docling"}},
+			patchResp: &document.UpdateDatasetDocumentResponse{
+				ID: "doc-1", DatasetID: "kb-1", ParserConfig: map[string]interface{}{"upstream": "column"},
+			},
+		}
+		h := &DocumentHandler{documentService: fake}
+		c, w := setupGinContextWithUser("PUT", "/api/v1/datasets/kb-1/documents/doc-1", `{"name":"b.pdf"}`)
+		c.Params = gin.Params{{Key: "dataset_id", Value: "kb-1"}, {Key: "document_id", Value: "doc-1"}}
+		h.UpdateDatasetDocument(c)
+		var resp struct {
+			Data struct {
+				ParserConfig map[string]any `json:"parser_config"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]any{"upstream": "column"}
+		if fork {
+			want = map[string]any{"layout_recognize": "Docling"}
+		}
+		if !reflect.DeepEqual(resp.Data.ParserConfig, want) {
+			t.Fatalf("fork=%v: parser_config = %v, want %v", fork, resp.Data.ParserConfig, want)
+		}
 	}
 }

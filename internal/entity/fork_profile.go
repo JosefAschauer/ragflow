@@ -8,8 +8,11 @@ const ForkProfileV1 = "fork-python-v1"
 // dataset parser_config (flat fork keys such as layout_recognize and
 // task_page_size). It is kept apart from the component-scoped
 // knowledgebase.parser_config, which upstream rebuilds from the pipeline DSL.
-// The row is written in the dataset's create transaction and cannot change
-// while the dataset has documents.
+// The row is written in the dataset's create transaction with the fork's
+// full create-time config. Profile is the routing marker and never changes;
+// ParserConfig is the fork's writable dataset config, written only through
+// ForkProfileDAO.UpdateConfig under the row's FOR UPDATE lock (rebase
+// invariant L18).
 type ForkDatasetProfile struct {
 	KbID         string  `gorm:"column:kb_id;primaryKey;size:32" json:"kb_id"`
 	Profile      string  `gorm:"column:profile;size:32;not null" json:"profile"`
@@ -26,8 +29,10 @@ type ForkDatasetProfile struct {
 func (ForkDatasetProfile) TableName() string { return "fork_dataset_profile" }
 
 // ForkDocumentConfig holds a fork-profile document's own parser_config: a full
-// snapshot that replaces the dataset's for the document's runs, as the fork's
-// document row does (no merge).
+// snapshot of the dataset's config, written in the document's insert
+// transaction (ForkProfileDAO.SnapshotDocumentConfig), that replaces the
+// dataset's for the document's runs, as the fork's document row does (no
+// merge). Later writers only merge into the existing row.
 type ForkDocumentConfig struct {
 	DocID        string  `gorm:"column:doc_id;primaryKey;size:32" json:"doc_id"`
 	KbID         string  `gorm:"column:kb_id;size:32;not null;index:idx_fork_document_config_kb_id" json:"kb_id"`

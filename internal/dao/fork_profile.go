@@ -2,13 +2,17 @@ package dao
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forksettings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ForkProfileDAO reads and writes the fork-owned profile tables.
@@ -86,6 +90,135 @@ func (ForkProfileDAO) GetDocumentConfig(ctx context.Context, db *gorm.DB, docID 
 		return nil, err
 	}
 	return &row, nil
+}
+
+// ErrNoForkProfile: the dataset has no fork profile row.
+var ErrNoForkProfile = errors.New("dataset has no fork profile")
+
+type forkConfigRow struct {
+	Key          string         `gorm:"column:k"`
+	Profile      string         `gorm:"column:profile"`
+	ParserConfig sql.NullString `gorm:"column:parser_config"`
+}
+
+// readProfileConfig reads the dataset's profile marker and config with the
+// fork ports' value model (forksettings.DecodeConfig: json.Number, so a
+// stored 2.0 stays a float token); lock holds the profile row FOR UPDATE.
+func readProfileConfig(ctx context.Context, db *gorm.DB, kbID string, lock bool) (*forkConfigRow, map[string]any, error) {
+	q := db.WithContext(ctx)
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	var rows []forkConfigRow
+	err := q.Table(entity.ForkDatasetProfile{}.TableName()).
+		Select("kb_id AS k, profile, parser_config").Where("kb_id = ?", kbID).Limit(1).Find(&rows).Error
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil, nil
+	}
+	config, err := forksettings.DecodeConfig([]byte(rows[0].ParserConfig.String))
+	if err != nil {
+		return nil, nil, fmt.Errorf("dataset %s fork config: %w", kbID, err)
+	}
+	return &rows[0], config, nil
+}
+
+// ProfileConfig returns the dataset's profile marker and fork config
+// (decoded as in readProfileConfig); found is false when the dataset has no
+// fork profile.
+func (ForkProfileDAO) ProfileConfig(ctx context.Context, db *gorm.DB, kbID string) (profile string, config map[string]any, found bool, err error) {
+	row, config, err := readProfileConfig(ctx, db, kbID, false)
+	if err != nil || row == nil {
+		return "", nil, false, err
+	}
+	return row.Profile, config, true, nil
+}
+
+// UpdateConfig is the one writer of a dataset's fork config (Gate F F17): in
+// one transaction (a savepoint when db is already one) it holds the profile
+// row FOR UPDATE, decodes the stored config, and stores the full config
+// apply returns. A result equal to the stored config (same JSON) writes
+// nothing. A dataset without a profile is ErrNoForkProfile. Lock order: a
+// caller that also locks the knowledgebase row locks it first, as
+// InsertDocument does (knowledgebase row, then profile row).
+func (ForkProfileDAO) UpdateConfig(ctx context.Context, db *gorm.DB, kbID string,
+	apply func(tx *gorm.DB, stored map[string]any) (map[string]any, error)) error {
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		row, stored, err := readProfileConfig(ctx, tx, kbID, true)
+		if err != nil {
+			return err
+		}
+		if row == nil {
+			return fmt.Errorf("%w: %s", ErrNoForkProfile, kbID)
+		}
+		before, err := json.Marshal(stored)
+		if err != nil {
+			return err
+		}
+		next, err := apply(tx, stored)
+		if err != nil {
+			return err
+		}
+		after, err := json.Marshal(next)
+		if err != nil {
+			return err
+		}
+		if string(after) == string(before) {
+			return nil
+		}
+		return tx.Model(&entity.ForkDatasetProfile{}).Where("kb_id = ?", kbID).
+			Update("parser_config", entity.JSONMap(next)).Error
+	})
+}
+
+// SnapshotDocumentConfig writes a new document's fork config inside the
+// caller's insert transaction: a full snapshot of the dataset's fork config
+// with the upload's admitted form keys over it (forksettings.UploadSnapshot),
+// read under the profile row lock so a concurrent config write is either
+// wholly before or wholly after it. It is the only creator of
+// fork_document_config rows besides the lab-data importer, which copies
+// production's full rows (pinned by TestForkDocumentConfigHasOneCreator). A
+// dataset without a profile gets no row (nil snapshot).
+func (ForkProfileDAO) SnapshotDocumentConfig(ctx context.Context, tx *gorm.DB, docID, kbID string, override map[string]any) (map[string]any, error) {
+	row, config, err := readProfileConfig(ctx, tx, kbID, true)
+	if err != nil {
+		return nil, fmt.Errorf("read fork config of dataset %s: %w", kbID, err)
+	}
+	if row == nil {
+		return nil, nil
+	}
+	snapshot := forksettings.UploadSnapshot(config, override)
+	record := &entity.ForkDocumentConfig{DocID: docID, KbID: kbID, ParserConfig: entity.JSONMap(snapshot)}
+	if err := tx.WithContext(ctx).Create(record).Error; err != nil {
+		return nil, fmt.Errorf("write fork config of document %s: %w", docID, err)
+	}
+	return snapshot, nil
+}
+
+// DocumentConfigs returns the fork configs of the given documents of one
+// dataset, decoded as in readProfileConfig; a document without a row is
+// absent from the map.
+func (ForkProfileDAO) DocumentConfigs(ctx context.Context, db *gorm.DB, kbID string, docIDs []string) (map[string]map[string]any, error) {
+	out := make(map[string]map[string]any, len(docIDs))
+	if len(docIDs) == 0 {
+		return out, nil
+	}
+	var rows []forkConfigRow
+	err := db.WithContext(ctx).Table(entity.ForkDocumentConfig{}.TableName()).
+		Select("doc_id AS k, parser_config").Where("kb_id = ? AND doc_id IN ?", kbID, docIDs).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		config, err := forksettings.DecodeConfig([]byte(row.ParserConfig.String))
+		if err != nil {
+			return nil, fmt.Errorf("document %s fork config: %w", row.Key, err)
+		}
+		out[row.Key] = config
+	}
+	return out, nil
 }
 
 // DeleteByDataset removes a dataset's profile, its documents' configs and its

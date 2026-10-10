@@ -95,7 +95,8 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 
 		parserID, parserConfig := resolveDocumentParser(ctx, kb, filename, filetype, merged)
 		doc := s.newDatasetDocument(kb, tenantID, filename, location, string(filetype), parserID, parserConfig, "local", int64(len(blob)), blob)
-		if err = s.InsertDocument(doc); err != nil {
+		var forkConfig map[string]any
+		if forkConfig, err = s.InsertDocument(ctx, doc, parserConfigOverride); err != nil {
 			// Roll back the orphaned blob so a failed insert doesn't leak storage.
 			rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location)
 			if rmErr != nil {
@@ -117,7 +118,7 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 		}
 		// Only reserve the name once write fully succeeds.
 		taken[filename] = true
-		results = append(results, docToRawMap(doc))
+		results = append(results, docToRawMap(doc, forkConfig))
 	}
 
 	return results, errMsgs
@@ -145,13 +146,14 @@ func (s *DocumentService) UploadEmptyDocument(ctx context.Context, kb *entity.Kn
 	// Virtual documents have no file type to route on, so they keep the
 	// dataset parser (mirrors Python's _upload_empty_document).
 	doc := s.newDatasetDocument(kb, tenantID, name, "", "virtual", kb.ParserID, kb.ParserConfig, "local", 0, nil)
-	if err = s.InsertDocument(doc); err != nil {
+	forkConfig, err := s.InsertDocument(ctx, doc, nil)
+	if err != nil {
 		return nil, common.CodeServerError, err
 	}
 	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
 		return nil, common.CodeServerError, s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
 	}
-	return docToRawMap(doc), common.CodeSuccess, nil
+	return docToRawMap(doc, forkConfig), common.CodeSuccess, nil
 }
 
 // ensureKBFolder resolves (creating as needed) the per-dataset file-manager
@@ -288,7 +290,8 @@ func (s *DocumentService) UploadWebDocument(ctx context.Context, kb *entity.Know
 
 	parserID, parserConfig := resolveDocumentParser(ctx, kb, filename, filetype, kb.ParserConfig)
 	doc := s.newDatasetDocument(kb, tenantID, filename, location, string(filetype), parserID, parserConfig, "web", int64(len(blob)), blob)
-	if err = s.InsertDocument(doc); err != nil {
+	forkConfig, err := s.InsertDocument(ctx, doc, nil)
+	if err != nil {
 		rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location)
 		if rmErr != nil {
 			common.Warn(fmt.Sprintf("UploadWebDocument: failed to insert document, remove blob %s/%s: %v", kb.ID, location, rmErr))
@@ -303,7 +306,7 @@ func (s *DocumentService) UploadWebDocument(ctx context.Context, kb *entity.Know
 		}
 		return nil, common.CodeServerError, err
 	}
-	return docToRawMap(doc), common.CodeSuccess, nil
+	return docToRawMap(doc, forkConfig), common.CodeSuccess, nil
 }
 
 func normalizeWebDocumentName(name, contentType string, blob []byte) string {
@@ -359,13 +362,19 @@ func (s *DocumentService) newDatasetDocument(kb *entity.Knowledgebase, tenantID,
 }
 
 // docToRawMap serialises a freshly created Document into the raw key shape the
-// handler remaps (chunk_num→chunk_count, kb_id→dataset_id).
-func docToRawMap(doc *entity.Document) map[string]interface{} {
+// handler remaps (chunk_num→chunk_count, kb_id→dataset_id). A fork-profile
+// document answers its fork config (forkConfig, the snapshot InsertDocument
+// wrote, Gate F F14); nil answers the upstream column.
+func docToRawMap(doc *entity.Document, forkConfig map[string]any) map[string]interface{} {
+	parserConfig := map[string]interface{}(doc.ParserConfig)
+	if forkConfig != nil {
+		parserConfig = forkConfig
+	}
 	m := map[string]interface{}{
 		"id":               doc.ID,
 		"kb_id":            doc.KbID,
 		"parser_id":        doc.ParserID,
-		"parser_config":    map[string]interface{}(doc.ParserConfig),
+		"parser_config":    parserConfig,
 		"created_by":       doc.CreatedBy,
 		"type":             doc.Type,
 		"source_type":      doc.SourceType,

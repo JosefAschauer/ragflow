@@ -474,15 +474,40 @@ Recorded divergences:
 parser_config)` are Go-only tables, registered in both `InitDB` model lists. They are kept apart
 from the component-scoped `knowledgebase.parser_config`, which upstream rebuilds from the
 pipeline DSL and would strip of fork keys. On the qdrant engine every new dataset gets the
-`fork-python-v1` row in its create transaction. Other engines get none. No API changes a
-profile. Dataset delete, document delete (`deleteDocRecordWithCounters`) and admin user delete
-remove the rows.
+`fork-python-v1` row in its create transaction. Other engines get none. Dataset delete,
+document delete (`deleteDocRecordWithCounters`) and admin user delete remove the rows.
+
+Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
+- The `profile` marker is immutable (it routes the dataset's runs); `parser_config` is the
+  fork's writable dataset config. Create stores the fork's full create-time config
+  (`forksettings.DatasetParserConfig`: `get_parser_config(<fork id>, request)` with the
+  `ProductionEnv` sparse defaults, plus the owner tenant's `llm_id` when neither `llm_id` nor
+  `tenant_llm_id` is set); a method without fork defaults (`audio`) refuses before any row.
+- Every write of the dataset config goes through `ForkProfileDAO.UpdateConfig`: one transaction
+  holding the profile row `FOR UPDATE`, the stored config decoded with `json.Number`, the full
+  result stored. Lock order: the `knowledgebase` row before the profile row.
+- `fork_document_config` rows are full snapshots, created only by
+  `ForkProfileDAO.SnapshotDocumentConfig` inside `InsertDocument`'s transaction (every insert
+  path: upload, empty, web, file-manager link, syncer), with the upload's admitted form keys
+  (`table_column_mode`, `table_column_roles`) shallow over the dataset config, as the fork's
+  `file_service.py:591-595` does. The lab-data importer copies production's full rows. No
+  code path creates a partial row (`TestForkDocumentConfigHasOneCreator`); later writers only
+  merge into existing rows.
+- `migrateForkSettingsBackfill` (`--migrate`, after AutoMigrate) completes every profile the same
+  way (defaults under the stored values) and writes the missing document snapshots, one
+  transaction per dataset; it is idempotent.
+- Fork parser ids: `entity.LegacyParserID` into the fork ports and fork-facing responses, Go's id
+  (`BuiltinParserAliases`) in storage.
 
 - Anchors: `internal/entity/fork_profile.go`, `internal/dao/fork_profile.go`,
-  `internal/service/dataset/crud.go` (create and delete), `internal/service/document/document_crud.go`,
-  `internal/admin/user_delete.go`.
+  `internal/service/dataset/crud.go` (create, GET and delete), `internal/service/document/document_crud.go`,
+  `internal/admin/user_delete.go`, `internal/forksettings/create.go`, `internal/dao/migration.go`
+  (backfill), `internal/handler/document.go` (list and PATCH projections).
 - Pins: `TestCreateDataset_QdrantEngineWritesForkProfile` (the mutation that always skips the
-  profile is caught), `TestForkProfileDeleteScopes`.
+  profile is caught), `TestForkProfileDeleteScopes`, `TestCreateDatasetStoresTheForksFullConfig`,
+  `TestUpdateConfigLocksTheProfileAndWritesTheFullConfig`, `TestUploadsWriteTheForkSnapshot`,
+  `TestInsertDocumentWritesNoDocumentWithoutItsSnapshot`, `TestForkDocumentConfigHasOneCreator`,
+  `TestForkSettingsBackfill` (run twice). Mutation table: `audits/go_fork_settings_20261008/f_d_report.md`.
 
 ## L19 — Fork-profile documents run the fork's own parse path inside upstream's task lifecycle (Gate D2/D3, 2026-10-05)
 

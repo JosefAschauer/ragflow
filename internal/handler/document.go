@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forksettings"
 	"ragflow/internal/pyvalue"
 	"ragflow/internal/utility"
 	"reflect"
@@ -85,6 +86,7 @@ type documentServiceIface interface {
 	RemoveIngestionTasks(ctx context.Context, tasks []string, userID string) ([]map[string]string, error)
 	BatchUpdateDocumentStatus(ctx context.Context, userID, datasetID, status string, DocumentIDs []string) (map[string]interface{}, common.ErrorCode, error)
 	HasActiveIngestionTasks(ctx context.Context, datasetID string) (bool, error)
+	ForkDocumentConfigs(ctx context.Context, kbID string, docIDs []string) (map[string]map[string]any, bool, error)
 }
 
 type latestIngestionEventLookup interface {
@@ -699,6 +701,11 @@ func (h *DocumentHandler) ListDocuments(c *gin.Context) {
 		}
 		docs = append(docs, mapDocumentListItem(doc, metaFields, latestEvent))
 	}
+	if err := h.projectForkDocumentList(ctx, datasetID, docs); err != nil {
+		common.Warn("failed to load fork document configs for document list", zap.Error(err))
+		common.ResponseWithCodeData(c, common.CodeServerError, map[string]interface{}{"total": 0, "docs": []interface{}{}}, "failed to get documents")
+		return
+	}
 
 	hasActiveTasks, err := h.documentService.HasActiveIngestionTasks(ctx, datasetID)
 	if err != nil {
@@ -1278,6 +1285,34 @@ func mapDocumentListItem(doc *entity.DocumentListItem, metaFields map[string]int
 	return item
 }
 
+// projectForkDocumentList answers a fork-profile dataset's documents with
+// their fork config (Gate F F14), parser_config.metadata projected through
+// the fork's turn2jsonschema when truthy (document_api.py:936-937), and
+// chunk_method in the fork's parser vocabulary (plan v2.1 G-N2; parser_id
+// stays Go's id). Other datasets are left as they are.
+func (h *DocumentHandler) projectForkDocumentList(ctx context.Context, datasetID string, docs []map[string]interface{}) error {
+	if len(docs) == 0 {
+		return nil
+	}
+	ids := make([]string, len(docs))
+	for i, doc := range docs {
+		ids[i], _ = doc["id"].(string)
+	}
+	configs, fork, err := h.documentService.ForkDocumentConfigs(ctx, datasetID, ids)
+	if err != nil || !fork {
+		return err
+	}
+	for i, doc := range docs {
+		config := configs[ids[i]]
+		forksettings.ProjectListedMetadata(config)
+		doc["parser_config"] = config
+		if parserID, ok := doc["parser_id"].(string); ok {
+			doc["chunk_method"] = entity.LegacyParserID(parserID)
+		}
+	}
+	return nil
+}
+
 func decodeJSONMap(raw string) map[string]interface{} {
 	if strings.TrimSpace(raw) == "" {
 		return map[string]interface{}{}
@@ -1847,6 +1882,16 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 	if err != nil {
 		common.ErrorWithCode(c, code, err.Error())
 		return
+	}
+	if data != nil {
+		configs, fork, err := h.documentService.ForkDocumentConfigs(ctx, data.DatasetID, []string{data.ID})
+		if err != nil {
+			common.ErrorWithCode(c, common.CodeServerError, "Database operation failed")
+			return
+		}
+		if fork {
+			data.ParserConfig = configs[data.ID]
+		}
 	}
 
 	common.SuccessNoMessage(c, data)

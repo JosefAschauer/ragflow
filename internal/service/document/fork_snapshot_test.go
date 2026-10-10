@@ -1,0 +1,174 @@
+package document
+
+import (
+	"encoding/json"
+	"mime/multipart"
+	"testing"
+
+	"ragflow/internal/common"
+	"ragflow/internal/dao"
+	"ragflow/internal/entity"
+	"ragflow/internal/storage"
+)
+
+const forkProfileText = `{"layout_recognize":"Docling","table_column_mode":"off","w":2.0}`
+
+// insertForkKB inserts a dataset (a canvas-pipeline one, so the parser
+// selection loads no DSL) and, when profileText is set, its fork profile.
+func insertForkKB(t *testing.T, id, profileText string) *entity.Knowledgebase {
+	t.Helper()
+	pipelineID := "pipe-1"
+	kb := &entity.Knowledgebase{ID: id, TenantID: "tenant-1", Name: id, ParserID: "naive", PipelineID: &pipelineID,
+		ParserConfig: entity.JSONMap{"upstream": "column"}}
+	if err := dao.DB.Create(kb).Error; err != nil {
+		t.Fatal(err)
+	}
+	if profileText == "" {
+		return kb
+	}
+	if err := dao.DB.Create(&entity.ForkDatasetProfile{KbID: id, Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dao.DB.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", profileText, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	return kb
+}
+
+func forkRowText(t *testing.T, docID string) (string, bool) {
+	t.Helper()
+	var texts []string
+	if err := dao.DB.Table("fork_document_config").Where("doc_id = ?", docID).Pluck("parser_config", &texts).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(texts) == 0 {
+		return "", false
+	}
+	return texts[0], true
+}
+
+func jsonText(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestUploadsWriteTheForkSnapshot pins Gate F F16/F14 on the upload paths: a
+// fork dataset's new document gets a full snapshot of the dataset's fork
+// config in its insert transaction (the local upload's admitted form keys
+// shallow over it, file_service.py:593), the response answers that snapshot,
+// and the upstream column keeps the upstream config. A dataset without a
+// profile gets no row and answers the upstream column.
+func TestUploadsWriteTheForkSnapshot(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	mockStorage := newFakeUploadStorage()
+	factory := storage.GetStorageFactory()
+	origStorage := factory.GetStorage()
+	factory.SetStorage(mockStorage)
+	t.Cleanup(func() { factory.SetStorage(origStorage) })
+	ctx := t.Context()
+	svc := testDocumentService(t)
+
+	fork := insertForkKB(t, "kb-fork", forkProfileText)
+	fh := makeTestFileHeader(t, "file", "a.pdf", []byte("%PDF-1.4"))
+	got, errs := svc.UploadLocalDocuments(ctx, fork, "user-1", []*multipart.FileHeader{fh}, "", map[string]interface{}{"table_column_mode": "assist"})
+	if len(errs) != 0 || len(got) != 1 {
+		t.Fatalf("upload = %v, %v", got, errs)
+	}
+	wantLocal := `{"layout_recognize":"Docling","table_column_mode":"assist","w":2.0}`
+	docID := got[0]["id"].(string)
+	if text, ok := forkRowText(t, docID); !ok || text != wantLocal {
+		t.Fatalf("local upload row = %q (present %v), want %s", text, ok, wantLocal)
+	}
+	if s := jsonText(t, got[0]["parser_config"]); s != wantLocal {
+		t.Fatalf("local upload response parser_config = %s, want the snapshot %s", s, wantLocal)
+	}
+	var stored entity.Document
+	if err := db.Where("id = ?", docID).First(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.ParserConfig["upstream"] != "column" || stored.ParserConfig["layout_recognize"] != nil {
+		t.Fatalf("upstream document.parser_config = %v, want the upstream config", stored.ParserConfig)
+	}
+
+	empty, code, err := svc.UploadEmptyDocument(ctx, fork, "user-1", "draft.md")
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("empty upload = %d, %v", code, err)
+	}
+	if text, ok := forkRowText(t, empty["id"].(string)); !ok || text != forkProfileText {
+		t.Fatalf("empty upload row = %q (present %v), want the dataset config %s", text, ok, forkProfileText)
+	}
+	if s := jsonText(t, empty["parser_config"]); s != forkProfileText {
+		t.Fatalf("empty upload response parser_config = %s", s)
+	}
+	assertKBDocNum(t, fork.ID, 2)
+
+	plain := insertForkKB(t, "kb-plain", "")
+	other, code, err := svc.UploadEmptyDocument(ctx, plain, "user-1", "draft.md")
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("plain upload = %d, %v", code, err)
+	}
+	if _, ok := forkRowText(t, other["id"].(string)); ok {
+		t.Fatal("a dataset without a fork profile got a fork document row")
+	}
+	if s := jsonText(t, other["parser_config"]); s != `{"upstream":"column"}` {
+		t.Fatalf("plain upload response parser_config = %s, want the upstream column", s)
+	}
+}
+
+// TestInsertDocumentWritesNoDocumentWithoutItsSnapshot pins that a document
+// row and its fork row commit together: when the snapshot cannot be written,
+// neither the document nor the counter bump remains.
+func TestInsertDocumentWritesNoDocumentWithoutItsSnapshot(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	kb := insertForkKB(t, "kb-fork", forkProfileText)
+	if err := db.Migrator().DropTable(&entity.ForkDocumentConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	svc := testDocumentService(t)
+	doc := &entity.Document{ID: "doc-1", KbID: kb.ID, ParserID: "naive", ParserConfig: entity.JSONMap{}, Type: "pdf",
+		CreatedBy: "u", Suffix: "pdf"}
+	if _, err := svc.InsertDocument(t.Context(), doc, nil); err == nil {
+		t.Fatal("InsertDocument succeeded without writing the fork row")
+	}
+	var n int64
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatal("the document row survived a failed snapshot")
+	}
+	assertKBDocNum(t, kb.ID, 0)
+}
+
+// TestForkDocumentConfigsForResponses pins the response projection's source:
+// a fork dataset answers each document's row ({} for a document without one),
+// any other dataset is not projected.
+func TestForkDocumentConfigsForResponses(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertForkKB(t, "kb-fork", forkProfileText)
+	insertForkKB(t, "kb-plain", "")
+	if _, err := dao.NewForkProfileDAO().SnapshotDocumentConfig(t.Context(), db, "doc-1", "kb-fork", nil); err != nil {
+		t.Fatal(err)
+	}
+	svc := testDocumentService(t)
+	configs, fork, err := svc.ForkDocumentConfigs(t.Context(), "kb-fork", []string{"doc-1", "doc-none"})
+	if err != nil || !fork {
+		t.Fatalf("fork dataset = %v, %v", fork, err)
+	}
+	if s := jsonText(t, configs["doc-1"]); s != forkProfileText {
+		t.Fatalf("doc-1 = %s", s)
+	}
+	if c, ok := configs["doc-none"]; !ok || len(c) != 0 {
+		t.Fatalf("document without a row = %#v (present %v), want {}", c, ok)
+	}
+	if configs, fork, err := svc.ForkDocumentConfigs(t.Context(), "kb-plain", []string{"doc-x"}); err != nil || fork || configs != nil {
+		t.Fatalf("plain dataset = %v, %v, %v; want not projected", configs, fork, err)
+	}
+}
