@@ -252,7 +252,7 @@
      "<DV>"
     ]
    },
-   "reason": "fork defect F-Q-13, fixed in the lab: _expand_visual_neighbors fetches neighbours by id without the request's document_ids and appends a neighbour of another document (vcb1 of DVB). The lab's gateway drops that point from the S25 answer (internal/forkquery/gateway.go serveNeighbours), so the expansion skips it: no DVB chunk, total 6, doc_aggs without DVB, and the DV neighbours vc4 and vc5 one RRF rank higher (other similarities). The lab's answer is the worker's ranks recorded from the lab runtime in vision_sidecar/testdata/q1_lab_answers.json (pinned on the worker side by test_canonical_query); the fork's own answer fails the shell's scope check (worker_scope)"
+   "reason": "fork defect F-Q-16, fixed in the lab: _expand_visual_neighbors fetches neighbours by id without the request's document_ids and appends a neighbour of another document (vcb1 of DVB). The lab's gateway drops that point from the S25 answer (internal/forkquery/gateway.go serveNeighbours), so the expansion skips it: no DVB chunk, total 6, doc_aggs without DVB, and the DV neighbours vc4 and vc5 one RRF rank higher (other similarities). The lab's answer is the worker's ranks recorded from the lab runtime in vision_sidecar/testdata/q1_lab_answers.json (pinned on the worker side by test_canonical_query); the fork's own answer fails the shell's scope check (worker_scope)"
   }
  ],
  "routes": [

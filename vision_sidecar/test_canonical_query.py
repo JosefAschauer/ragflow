@@ -836,7 +836,7 @@ class QueryWorkerTests(unittest.TestCase):
         self.assert_scoped()
 
     def test_vg2_cross_document_neighbour_under_document_ids_is_dropped(self):
-        # q1vg_plan.md, F-Q-13: the fork fetches neighbours by id without document_ids (the golden answers a DVB
+        # q1vg_plan.md, F-Q-16: the fork fetches neighbours by id without document_ids (the golden answers a DVB
         # chunk); the lab's gateway drops the by-id answer's points of other documents, so the expansion skips them
         # and the answer is the golden's without the cross-document neighbour.
         golden = self.goldens[VG2_NAME]["response"]["json"]["data"]

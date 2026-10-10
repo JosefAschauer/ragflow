@@ -2776,7 +2776,8 @@ func cloneCanvasOutput(input map[string]any) map[string]any {
 // sys.history: json.dumps(question, ensure_ascii=False) of a dict, str() of
 // anything else. The query was decoded by encoding/json, which keeps neither a
 // dict's key order nor an int apart from a float: keys print sorted, and an
-// integral number prints as the int an integer literal makes.
+// integral number up to 2^53 prints as the int an integer literal makes
+// (exact there); -0.0 and anything larger print as a float.
 func renderUserHistoryValue(value any) string {
 	input := userInputPyValue(value)
 	if _, isDict := input.(*pyvalue.Dict); isDict {
@@ -2790,9 +2791,8 @@ func renderUserHistoryValue(value any) string {
 func userInputPyValue(value any) any {
 	switch typed := value.(type) {
 	case float64:
-		if typed == math.Trunc(typed) && !math.IsInf(typed, 0) {
-			n, _ := new(big.Float).SetFloat64(typed).Int(nil)
-			return n
+		if typed == math.Trunc(typed) && math.Abs(typed) <= 1<<53 && !(typed == 0 && math.Signbit(typed)) {
+			return big.NewInt(int64(typed))
 		}
 		return typed
 	case int:

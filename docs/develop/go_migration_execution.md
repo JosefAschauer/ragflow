@@ -232,7 +232,7 @@ the L14 amendment in the rebase prompt. The API mode serves the fork's `POST /ap
 fork's `login_required` with itsdangerous-exact JWT decoding pinned by lab-runtime goldens); every upstream retrieval
 entry refuses fork-profile datasets by name before any model call; fork-profile chats are refused by name per route.
 The Q1-vg slice is in the route goldens (VG1/VG0 through the worker; VG2 a `lab_fix` deviation: the lab drops the
-cross-document neighbour, F-Q-13) and the delegation carries `VisualGraph`, which gates S24/S25.
+cross-document neighbour, F-Q-16) and the delegation carries `VisualGraph`, which gates S24/S25.
 - **Gate amendment (plan v2 scope, "agent tool" under "refused by name").** Measured in code and tests: the canvas
   Retrieval component returns the refusal as its error, so the run ends with a terminal `error` event that carries
   the text (`TestCanvasRunCarriesTheForkRefusal`); an Agent component whose `Retrieval`/`hybrid_search`/

@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -280,8 +281,8 @@ func TestRestAPIFieldExtraction(t *testing.T) {
 	if len(values) != 1 || values[0] != json.Number("2") {
 		t.Fatalf("meta.count=%v", values)
 	}
-	if got := c.getTypedFieldValue("meta.count", item); got != int64(2) {
-		t.Fatalf("typed meta.count=%v (%T)", got, got)
+	if got, ok := c.getTypedFieldValue("meta.count", item).(*big.Int); !ok || got.Cmp(big.NewInt(2)) != 0 {
+		t.Fatalf("typed meta.count=%v (%T), want the int 2", got, got)
 	}
 	if got := c.getTypedFieldValue("meta.name", item); got != "7" {
 		t.Fatalf("typed meta.name=%v", got)
@@ -428,15 +429,9 @@ func TestRestAPIItemToDocumentIDsAreTheForks(t *testing.T) {
 	}
 }
 
-func TestRestAPIHash128AndStableText(t *testing.T) {
-	if got := restAPIStableText(map[string]any{"a": "x", "b": 1}); got != "{'a': 'x', 'b': 1}" {
-		t.Fatalf("stable text dict=%q", got)
-	}
-	if got := restAPIStableText([]any{"a", 1, true, nil}); got != "['a', 1, True, None]" {
-		t.Fatalf("stable text list=%q", got)
-	}
-	if got := restAPIQuoteString("a'b\n"); got != `'a\'b\n'` {
-		t.Fatalf("quoted string=%q", got)
+func TestRestAPIHash128AndItemRepr(t *testing.T) {
+	if got := restAPIItemRepr(map[string]any{"b": json.Number("1"), "a": "x", "c": []any{"a'b\n", true, nil, json.Number("1234567.5")}}); got != `{'a': 'x', 'b': 1, 'c': ["a'b\n", True, None, 1234567.5]}` {
+		t.Fatalf("item repr=%q", got)
 	}
 	if got := restAPIValueText(json.Number("1.0")); got != "1.0" {
 		t.Fatalf("restAPIValueText float=%q", got)
@@ -450,8 +445,7 @@ func TestRestAPIHash128AndStableText(t *testing.T) {
 }
 
 // str() and json.dumps(ensure_ascii=False) of json.loads values as production's
-// CPython 3.13.11 prints them; the fallback id's stable text keeps its own
-// float form so synced document ids do not change.
+// CPython 3.13.11 prints them.
 func TestRestAPIPythonText(t *testing.T) {
 	for number, want := range map[string]string{
 		"1234567.5": "1234567.5", "123456789012345.5": "123456789012345.5", "1e400": "inf", "-1e400": "-inf",
@@ -478,9 +472,6 @@ func TestRestAPIPythonText(t *testing.T) {
 	want := "{\"<k>\": 1, \"f\": 1234567.5, \"i\": Infinity, \"l\": [1, 2.0, null, true, 1e+16, 0.0001, 0], \"s\": \"<&>\U00002028\U00002029\\b\\f\U0000007f\\u0001\U000000e9\U0001f600\\t\\\"\\\\/\"}"
 	if got := coerceRestAPIToText(value); got != want {
 		t.Errorf("json.dumps = %s, want %s", got, want)
-	}
-	if got := restAPIStableText([]any{json.Number("1234567.5"), 1234567.5}); got != "[1.2345675e+06, 1.2345675e+06]" {
-		t.Errorf("stable text floats = %s", got)
 	}
 }
 

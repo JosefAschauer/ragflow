@@ -2450,10 +2450,12 @@ func TestAgentHistoryRenderingMatchesPythonShapes(t *testing.T) {
 	// queries: json.dumps(ensure_ascii=False) of a dict (", " and ": "), str()
 	// of anything else; the query reaches Go through encoding/json.
 	for query, want := range map[string]string{
-		`{"content": "你好", "count": 2}`:                                `{"content": "你好", "count": 2}`,
-		`{"a": "<` + "\x5cu2028\x5cb" + `>", "b": [1, 2.5, null, -0]}`: `{"a": "<` + "\U00002028\x5cb" + `>", "b": [1, 2.5, null, 0]}`,
-		`3`:                            `3`,
-		`-0`:                           `0`,
+		`{"content": "你好", "count": 2}`:                                  `{"content": "你好", "count": 2}`,
+		`{"a": "<` + "\x5cu2028\x5cb" + `>", "b": [1, 2.5, null, -0.0]}`: `{"a": "<` + "\U00002028\x5cb" + `>", "b": [1, 2.5, null, -0.0]}`,
+		`3`: `3`,
+		// encoding/json makes -0.0 of the int literal -0 too; the fork prints
+		// 0 (recorded, rebase prompt L34).
+		`-0`:                           `-0.0`,
 		`[1, 2.5, "it's", null, true]`: `[1, 2.5, "it's", None, True]`,
 		`null`:                         `None`,
 		`"plain"`:                      `plain`,

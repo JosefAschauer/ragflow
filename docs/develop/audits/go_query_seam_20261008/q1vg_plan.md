@@ -46,7 +46,7 @@ No filter: the ids come from the relation rows' other endpoints.
 | shape | admitted when | request rule | answer rule |
 |---|---|---|---|
 | S24 | delegation has `Vision` (the fork reaches it only after vision candidates); text collection of the delegation | scroll envelope as every scroll (`limit 256`, payload on, no vectors); `must` holds exactly `kb_id`, `knowledge_graph_kwd`, `important_kwd`, `visual_graph_kwd` and exactly one of `from_entity_kwd`/`to_entity_kwd`; the three marker values are pinned (`["relation"]`, `["visually_similar"]`, `["vg1"]`) so the refused GraphRAG shapes S4/S6 (`kb_id, knowledge_graph_kwd[, entities_kwd, visual_graph_kwd]`) stay refused; no `is_empty`, no `must_not`; `kb_id` ⊆ delegated datasets; every name matches `fig:<doc>:<page>:<point>` and, when the delegation names documents, `<doc>` is one of them (the names are the figure names of the request's own vision candidates, which the vision search already restricted to those documents) | every page's points: `kb_id` ⊆ delegated datasets only (relation rows carry no `doc_id`; the delegation's documents are enforced on the names, above, and on S25) |
-| S25 | vision collection of the delegation (`Vision` already implied) | `ids` a non-empty list of uuid strings / unsigned integers, `with_payload true`, `with_vector false`, nothing else | every returned point: `kb_id` ⊆ delegated datasets, else the whole request is refused (`neighbour_scope`); when the delegation names documents, a point of another document (of a delegated dataset) is **removed from the answer** (F-Q-13 fixed in the lab, below); a point without `doc_id` under a restriction refuses |
+| S25 | vision collection of the delegation (`Vision` already implied) | `ids` a non-empty list of uuid strings / unsigned integers, `with_payload true`, `with_vector false`, nothing else | every returned point: `kb_id` ⊆ delegated datasets, else the whole request is refused (`neighbour_scope`); when the delegation names documents, a point of another document (of a delegated dataset) is **removed from the answer** (F-Q-16 fixed in the lab, below); a point without `doc_id` under a restriction refuses |
 
 Continuations of S24 pages follow the existing chain rule unchanged.
 
@@ -61,7 +61,7 @@ siblings: the fetched neighbour is not checked for `available_int` (a disabled v
 checks `vision_context_only_b` and navigation only), and the relation search is correct in **not** applying the
 availability filter (the rows are stored `available_int: 0` by design, `qdrant_conn.py:886-888`).
 
-**Lab choice (main session, 2026-10-09): drop — F-Q-13 fixed in the lab.** The operator's standing rule for fork
+**Lab choice (main session, 2026-10-09): drop — F-Q-16 fixed in the lab.** The operator's standing rule for fork
 defects found in the lab is "fix in the lab, record as deviation, report to production". The fix is the behaviour the
 fork's own code intends (the expansion appends neighbours of the request's candidates; the request excluded the other
 documents): under a document restriction the gateway removes points of other documents from the S25 answer, the
@@ -72,10 +72,10 @@ document restriction (`gateway.go` `serveNeighbours`). The lab answer differs fr
 the cross-document chunks: without them the in-scope neighbours move up in the RRF fusion, so similarities, `total` and
 `doc_aggs` change too; the lab's exact VG2 answer is pinned in `vision_sidecar/testdata/q1_lab_answers.json` and the
 route goldens record VG2 as a lab fix against it. The neighbour slot a dropped neighbour took is not refilled
-(`neighbor_point_ids` chose before the fetch). Production's recommended fix (F-Q-13: filter before choosing) refills
+(`neighbor_point_ids` chose before the fetch). Production's recommended fix (F-Q-16: filter before choosing) refills
 it, so once production applies that fix the two diverge for hits whose top-k neighbours include a cross-document one;
 the lab then takes production's fix by a re-vendor (per-commit operator decision, L1) and the gateway drop becomes a
-no-op. Recorded here and in F-Q-13. Reported to production as F-Q-13
+no-op. Recorded here and in F-Q-16. Reported to production as F-Q-16
 (`../fork_defects_for_production.md`).
 
 ## Interplay with the delegation's `Vision` flag

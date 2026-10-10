@@ -1,7 +1,7 @@
 # Q1-vg — visual-graph neighbour expansion through the read gateway (report, 2026-10-09)
 
 > **Superseded in part (main session, 2026-10-09; review `review_q1vg.md`).** The S25 policy changed from *refuse* to
-> *drop* (F-Q-13 fixed in the lab, `q1vg_plan.md` "Lab choice"): `gateway.go` `serveNeighbours` refuses a point outside
+> *drop* (F-Q-16 fixed in the lab, `q1vg_plan.md` "Lab choice"): `gateway.go` `serveNeighbours` refuses a point outside
 > the delegated datasets and, under a document restriction, removes points of other documents from the answer. Every
 > statement below about VG2 being refused, "Lab choice: refuse", the test `…_is_refused`, mutation m2 (on a
 > `serveChecked` call S25 no longer makes), m8 (run against the renamed test) and open question 2 is superseded:

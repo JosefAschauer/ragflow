@@ -233,7 +233,7 @@ agent's and the main session's; I changed only the `VisualGraph` gates in `shape
 
 `review_q1vg.md`: of its findings only 1 (VG2's lab answer) and the "missing pins" note (S25 numbers) concern the
 route goldens and the gateway tests; both are addressed above. Findings 2-5 (stale "refuse" wording in the Q1-vg
-report/plan/inventory, F-Q-13's production-fix wording, the fake gateway's dead constant, the 11,178 edge count)
+report/plan/inventory, F-Q-16's production-fix wording, the fake gateway's dead constant, the 11,178 edge count)
 are documents and sidecar files outside this slice; not addressed here.
 
 ## Open issues

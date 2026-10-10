@@ -320,5 +320,5 @@
    "total_scope": "candidate_window"
   }
  },
- "description": "The lab's own answers where it deliberately differs from the fork's golden (a fork defect fixed in the lab). Each entry is the query worker's ranks (before the route's key mapping) for the named golden case, captured from the lab runtime with LAB_ANSWERS_PRINT=1 (vision_sidecar/test_canonical_query.py). VG2: F-Q-13, cross-document visual-graph neighbours dropped under document_ids (docs/develop/audits/go_query_seam_20261008/q1vg_plan.md)."
+ "description": "The lab's own answers where it deliberately differs from the fork's golden (a fork defect fixed in the lab). Each entry is the query worker's ranks (before the route's key mapping) for the named golden case, captured from the lab runtime with LAB_ANSWERS_PRINT=1 (vision_sidecar/test_canonical_query.py). VG2: F-Q-16, cross-document visual-graph neighbours dropped under document_ids (docs/develop/audits/go_query_seam_20261008/q1vg_plan.md)."
 }

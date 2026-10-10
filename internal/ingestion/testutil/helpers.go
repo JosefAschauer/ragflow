@@ -19,6 +19,7 @@ package testutil
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ragflow/internal/common"
@@ -43,11 +44,17 @@ func StrPtr(s string) *string {
 // Database Helpers
 // ──────────────────────────────────────────────────────────
 
+// testDBSeq numbers the databases SetupTestDB opens in this process.
+var testDBSeq atomic.Uint64
+
 // SetupTestDB sets up an in-memory SQLite database for testing.
 // It auto-migrates the given tables (or all common tables if none provided).
+// Every call gets its own database: the shared-cache name carries a process
+// sequence number, so a repeated run (-count>1) or a second call in one test
+// never sees an earlier call's rows.
 func SetupTestDB(t *testing.T, tables ...any) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.NewReplacer("/", "_", " ", "_").Replace(t.Name()))
+	dsn := fmt.Sprintf("file:%s_%d?mode=memory&cache=shared", strings.NewReplacer("/", "_", " ", "_").Replace(t.Name()), testDBSeq.Add(1))
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})

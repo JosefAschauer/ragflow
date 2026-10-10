@@ -407,18 +407,16 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 			return code, err
 		}
 	}
-	if present["progress"] && req.Progress != nil {
-		value := pyvalue.FloatRepr(*req.Progress)
-		if input, ok := req.pyInput("progress"); ok {
-			value = pyvalue.Str(input)
-		}
-		if *req.Progress < 0 {
-			return common.CodeDataError, fmt.Errorf("Field: <progress> - Message: <Input should be greater than or equal to 0> - Value: <%s>", ValidationValue(value))
-		}
-		if *req.Progress > 1 {
-			return common.CodeDataError, fmt.Errorf("Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <%s>", ValidationValue(value))
-		}
+	// The fork's route refuses an explicit null name before anything else.
+	if present["name"] && req.Name == nil {
+		return common.CodeDataError, errors.New("Field: <name> - Message: <Input should be a valid string> - Value: <None>")
 	}
+	if err := req.fieldErrors(present); err != nil {
+		return common.CodeDataError, err
+	}
+
+	// validate_document_update_fields: the immutable fields, the name, then
+	// validate_chunk_method.
 	if err := validateImmutableDocumentFields(doc, immutableDocumentFields{
 		chunkNum:            requestField(req.ChunkCount, present["chunk_count"]),
 		chunkNumRequestName: "chunk_count",
@@ -428,24 +426,27 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 	}); err != nil {
 		return common.CodeDataError, err
 	}
-
-	if present["enabled"] {
-		if req.Enabled == nil || (*req.Enabled != 0 && *req.Enabled != 1) {
-			return common.CodeDataError, errors.New("`enabled` value invalid, only accept 0 or 1")
+	if present["name"] {
+		if code, err := s.validateDocumentName(ctx, doc, *req.Name); err != nil {
+			return code, err
 		}
 	}
-
 	if present["chunk_method"] {
-		if req.ChunkMethod == nil || strings.TrimSpace(*req.ChunkMethod) == "" {
-			return common.CodeDataError, errors.New("`chunk_method` (empty string) is not valid")
-		}
-		cm := strings.TrimSpace(*req.ChunkMethod)
-		if !validDocumentChunkMethods[cm] {
-			return common.CodeDataError, fmt.Errorf("Field: <chunk_method> - Message: <`chunk_method` %s doesn't exist> - Value: <%s>", *req.ChunkMethod, ValidationValue(*req.ChunkMethod))
+		// The empty string passes UpdateDocumentReq and is refused here; null
+		// passes both.
+		cm := ""
+		if req.ChunkMethod != nil {
+			if cm = *req.ChunkMethod; cm == "" {
+				return common.CodeDataError, errors.New("`chunk_method` (empty string) is not valid")
+			}
 		}
 		if (doc.Type == "visual" && cm != "picture") || (isPresentationFile(doc.Name) && cm != "presentation") {
 			return common.CodeDataError, errors.New("not supported yet")
 		}
+	}
+
+	if present["enabled"] && req.Enabled == nil {
+		return common.CodeDataError, errors.New("`enabled` value invalid, only accept 0 or 1")
 	}
 
 	if present["parse_type"] || present["parser_id"] || present["pipeline_id"] {
@@ -460,21 +461,6 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 			if (doc.Type == "visual" && parserID != "picture") || (isPresentationFile(doc.Name) && parserID != "presentation") {
 				return common.CodeDataError, errors.New("not supported yet")
 			}
-		}
-	}
-	if present["name"] {
-		// An explicit null name is a type error, not an unset field.
-		if req.Name == nil {
-			return common.CodeDataError, errors.New("Field: <name> - Message: <Input should be a valid string> - Value: <None>")
-		}
-		if code, err := s.validateDocumentName(ctx, doc, *req.Name); err != nil {
-			return code, err
-		}
-	}
-
-	if present["meta_fields"] {
-		if err := validateMetaFields(req.metaFieldsInput()); err != nil {
-			return common.CodeDataError, err
 		}
 	}
 
@@ -561,12 +547,23 @@ func metaFieldScalar(value any) bool {
 const maxRequestDepth = 10000
 
 // UnmarshalJSON decodes the request and keeps each field's JSON text.
+// MetaFields is decoded again from the last exact "meta_fields" text alone,
+// as json.loads keeps it: encoding/json merges every object it matches to the
+// field (a repeated key, a case alias such as "META_FIELDS") into one map, so
+// the stored dict would differ from the one validateMetaFields checks.
 func (r *UpdateDatasetDocumentRequest) UnmarshalJSON(data []byte) error {
 	type plain UpdateDatasetDocumentRequest
 	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
 		return err
 	}
-	return json.Unmarshal(data, &r.inputs)
+	if err := json.Unmarshal(data, &r.inputs); err != nil {
+		return err
+	}
+	r.MetaFields = nil
+	if raw, ok := r.inputs["meta_fields"]; ok {
+		return json.Unmarshal(raw, &r.MetaFields)
+	}
+	return nil
 }
 
 // pyInput is the request's field as json.loads makes it of the JSON text (an
@@ -579,6 +576,60 @@ func (r *UpdateDatasetDocumentRequest) pyInput(field string) (any, bool) {
 	}
 	value, err := pyvalue.JSONLoads(string(raw), maxRequestDepth, pyvalue.SurrogatePass)
 	return value, err == nil
+}
+
+// fieldErrors is UpdateDocumentReq(**req)'s ValidationError as
+// format_validation_error_message answers it: every failing field's line, in
+// the model's field order (chunk_method, enabled, chunk_count, token_count,
+// progress, meta_fields), joined by "\n". A field's constraints run before
+// its validator; the Value is str() of the input. Type errors are the
+// handler's (encoding/json); parser_config is checked there too.
+func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) error {
+	var lines []string
+	add := func(field, message, fallback string) {
+		value := fallback
+		if input, ok := r.pyInput(field); ok {
+			value = pyvalue.Str(input)
+		}
+		lines = append(lines, fmt.Sprintf("Field: <%s> - Message: <%s> - Value: <%s>", field, message, ValidationValue(value)))
+	}
+	const ge0, le1 = "Input should be greater than or equal to 0", "Input should be less than or equal to 1"
+	if present["chunk_method"] && r.ChunkMethod != nil {
+		if cm := *r.ChunkMethod; cm != "" && !validDocumentChunkMethods[cm] {
+			add("chunk_method", fmt.Sprintf("`chunk_method` %s doesn't exist", cm), cm)
+		}
+	}
+	if present["enabled"] && r.Enabled != nil {
+		if *r.Enabled < 0 {
+			add("enabled", ge0, strconv.Itoa(*r.Enabled))
+		} else if *r.Enabled > 1 {
+			add("enabled", le1, strconv.Itoa(*r.Enabled))
+		}
+	}
+	for _, count := range []struct {
+		field string
+		value *int64
+	}{{"chunk_count", r.ChunkCount}, {"token_count", r.TokenCount}} {
+		if present[count.field] && count.value != nil && *count.value < 0 {
+			add(count.field, ge0, strconv.FormatInt(*count.value, 10))
+		}
+	}
+	if present["progress"] && r.Progress != nil {
+		if *r.Progress < 0 {
+			add("progress", ge0, pyvalue.FloatRepr(*r.Progress))
+		} else if *r.Progress > 1 {
+			add("progress", le1, pyvalue.FloatRepr(*r.Progress))
+		}
+	}
+	if present["meta_fields"] {
+		if err := validateMetaFields(r.metaFieldsInput()); err != nil {
+			lines = append(lines, err.Error())
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(lines, "\n"))
 }
 
 // metaFieldsInput is the json.loads value of meta_fields; for a request built
@@ -702,11 +753,12 @@ func (s *DocumentService) toUpdateDatasetDocumentResponse(ctx context.Context, d
 	}, nil
 }
 
-// validDocumentChunkMethods mirrors Python's UpdateDocumentReq chunk_method set.
+// validDocumentChunkMethods is UpdateDocumentReq's chunk_method set
+// (validation_utils.py validate_document_chunk_method).
 var validDocumentChunkMethods = map[string]bool{
 	"naive": true, "manual": true, "qa": true, "table": true, "paper": true,
 	"book": true, "laws": true, "presentation": true, "picture": true,
-	"one": true, "knowledge_graph": true, "email": true, "tag": true,
+	"one": true, "knowledge_graph": true, "email": true, "audio": true, "tag": true,
 }
 
 // ValidationValue is the Value of the fork's format_validation_error_message

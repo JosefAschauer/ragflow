@@ -1192,31 +1192,10 @@ type BulkDeleteChatsRequest struct {
 	ChatID    string   `json:"chat_id,omitempty"`
 }
 
-// checkDuplicateChatIDs
-func checkDuplicateChatIDs(ids []string) ([]string, []string) {
-	idCount := make(map[string]int, len(ids))
-	uniqueIDs := make([]string, 0, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		idCount[id]++
-		if idCount[id] == 1 {
-			uniqueIDs = append(uniqueIDs, id)
-		}
-	}
-
-	duplicateMessages := make([]string, 0)
-	for id, count := range idCount {
-		if count > 1 {
-			duplicateMessages = append(duplicateMessages, fmt.Sprintf("Duplicate chat ids: %s", id))
-		}
-	}
-	return uniqueIDs, duplicateMessages
-}
-
-// BulkDeleteChats soft deletes chats owned by the current user with partial success semantics.
+// BulkDeleteChats soft deletes chats owned by the current user with partial
+// success semantics. The errors are the fork's errors + duplicate_messages
+// (chat_api.py bulk_delete_chats): per-id errors first, then one duplicate
+// message per repeated id in first-occurrence order.
 func (s *ChatService) BulkDeleteChats(ctx context.Context, userID string, req *BulkDeleteChatsRequest) (map[string]interface{}, error) {
 	ids := req.IDs
 	if len(ids) == 0 && req.DeleteAll {
@@ -1232,9 +1211,8 @@ func (s *ChatService) BulkDeleteChats(ctx context.Context, userID string, req *B
 		}
 	}
 
-	uniqueIDs, duplicateMessages := checkDuplicateChatIDs(ids)
+	uniqueIDs, duplicateMessages := CheckDuplicateIDs(ids, "chat")
 	errorsList := make([]string, 0, len(duplicateMessages))
-	errorsList = append(errorsList, duplicateMessages...)
 	successCount := 0
 
 	for _, chatID := range uniqueIDs {
@@ -1250,6 +1228,7 @@ func (s *ChatService) BulkDeleteChats(ctx context.Context, userID string, req *B
 		}
 		successCount++
 	}
+	errorsList = append(errorsList, duplicateMessages...)
 
 	if len(errorsList) == 0 {
 		return map[string]interface{}{"success_count": successCount}, nil

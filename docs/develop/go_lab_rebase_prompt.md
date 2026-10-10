@@ -1231,7 +1231,7 @@ entry; `bash build.sh --go` does).
 - Visual graph: the delegation's `VisualGraph` flag (set by the route when a delegated dataset has
   `visual_graph_enabled` truthy) gates the relation scroll (S24) and the neighbour fetch (S25).
   Under a `document_ids` restriction the gateway drops neighbours of other documents from the S25
-  answer (fork defect F-Q-13, fixed in the lab); the route goldens record VG2 as a `lab_fix`
+  answer (fork defect F-Q-16, fixed in the lab); the route goldens record VG2 as a `lab_fix`
   deviation against `vision_sidecar/testdata/q1_lab_answers.json`.
 - Every upstream retrieval entry refuses fork-profile datasets by name before any model call, after
   its own access check: `dao.ErrForkRetrieval` ("fork datasets are retrieved through POST
@@ -1275,8 +1275,10 @@ entry; `bash build.sh --go` does).
   duplicate key replaces is no refusal (`pyvalue.JSONLoads`, `TestDecodingEdges`). An instance's `api_key` column
   (`storedKey`, `_decode_api_key_config`) is read when the instance row is: not UTF-8 is `model_config` too; it is
   decoded with `pyvalue.SurrogatePass`, since only its key names and the truthiness of `api_key` are read (a lone
-  surrogate in `is_tools` is no stored key), nesting past `maxJSONDepth` is `model_config`, and every other
-  json.loads error makes the text the key itself, as the fork's `except Exception` does (review_round6 A6; `TestStoredColumnNotUTF8`, `TestVisionModelConfig`).
+  surrogate in `is_tools` is no stored key), nesting past `maxJSONDepth` is `model_config` (a lab deviation: the
+  fork's `except Exception` would read such text as the key), and every other json.loads error makes the text the
+  key itself, as the fork's `except Exception` does (review_round6 A6; `TestStoredColumnNotUTF8`,
+  `TestVisionModelConfig`; the depth refusal by `TestStoredKeyRefusesNestingPastTheDepthBound`, review_round6_fixes R5).
 - On a rebase: keep the route registration outside `AuthMiddleware`, the guards at their positions
   (after access checks, before model resolution; the navigation tool's before its nav search), the
   guard fields set by the constructors (`NewDatasetNavigationByTreeWithDefaults` included), the
@@ -1461,8 +1463,12 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   an existing file's mode. The lab writes a new file beside it (`.admin_bootstrap_password.txt.<random>.tmp`,
   `O_WRONLY|O_CREATE|O_EXCL`, 0600), fsyncs it and renames it over the target (`replaceWithPrivateFile`): a symlink
   there is replaced, never followed, and the result is always a fresh 0600 file; a failed step removes the
-  temporary file. After the rename it fsyncs the directory (and its parent when the write created it), so the
-  password file survives a power loss once the superuser row exists; a failed directory sync is logged, the file
+  temporary file. After the rename it fsyncs the directory, and its immediate parent when the write created the
+  directory (only that one level: when `MkdirAll` created several, the higher ones are not synced). The file is
+  durable once that directory sync has returned; the superuser row commits before the file is written, so a power
+  loss between the commit and the directory sync can still lose the file (the next start takes the
+  existing-superuser path and writes no file; recovery: delete the account and start again with
+  `ADMIN_DEFAULT_PASSWORD` set; review_round6_fixes R3). A failed directory sync is logged, the file
   stays. Same path and content as the fork (which does not fsync at all).
 - Lab deviation (fork defect F-ADM-2): user, tenant and owner membership are created in one `dao.DB.Transaction`,
   and a backfilled tenant and its membership in another. The fork saves the user, then the tenant (no transaction),
@@ -1521,20 +1527,36 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   colon after `'ids'`). The handler does not reproduce the fork's order of checks or its raw `getlist("ids")`.
 - `internal/service/agent.go`: `pythonHistoryRepr` (str() of the output canvas.py appends to `sys.history`; the key
   order `pythonOutputKeyPriority` reconstructs stays Go's) and `renderUserHistoryValue` (add_user_input:
-  json.dumps of a dict query with `", "`/`": "`, str() of anything else). The query arrives through encoding/json:
-  dict keys print sorted, and an integral number prints as an int (`3`, `-0` -> `0`), so a float literal with an
-  integral value (`3.0`, `1e16`) prints as an int where the fork prints `3.0`/`1e+16`.
+  json.dumps of a dict query with `", "`/`": "`, str() of anything else). The query arrives through encoding/json
+  (float64; threading the JSON text through `RunAgent`'s callers is not local, so int and float stay
+  indistinguishable): dict keys print sorted; an integral number with abs <= 2^53 (where every integer literal decodes
+  exactly) prints as an int (`3`), so a float literal with an integral value there (`3.0`) prints `3` where the fork
+  prints `3.0`; -0.0 and anything larger print as Python's float repr (`-0.0`, `1e+16`, `6.02e+23`, `1e+300`), so an
+  integer literal `-0` prints `-0.0` (fork `0`) and one above 2^53 prints as a float (`10000000000000000` ->
+  `1e+16`). Review_round6_fixes R2: the unbounded int conversion printed `6.02e23` as 24 digits and `1e300` as 301.
 - `internal/service/document/document_dataset_update.go`: `UpdateDatasetDocumentRequest.UnmarshalJSON` keeps each
   field's JSON text, and the pydantic messages render the field as json.loads makes it (`pyInput`): `progress`
   (`ge=0` and `le=1`, Value `2` for `2`, `2.0` for `2.0`, `10000000000000000`, `1e+16`), `meta_fields` (checked in
   key order; bools are valid, `isinstance(True, int)`; ints and floats as written, `-0` -> `0`). A request built in
   code (no JSON text) renders its Go values. `ValidationValue` is the 128-character Value cut, also used by the
   `chunk_method` message (with the unstripped input, as the fork prints it) and the handler's type-error Value
-  (`internal/handler/document.go`: str() of the json.loads input, `['a', 1, 2.0, None, True]`).
+  (`internal/handler/document.go`: str() of the json.loads input, `['a', 1, 2.0, None, True]`). `MetaFields` is
+  decoded again from the last exact `meta_fields` text, so the stored dict is the validated one (encoding/json
+  merged a repeated key or a case alias such as `META_FIELDS` into one map; review_round6_fixes R1). The field
+  errors are UpdateDocumentReq's ValidationError (`fieldErrors`): every failing field's line in the model's order
+  (`chunk_method` as sent, no strip, `audio` valid; `enabled`, `chunk_count`, `token_count` and `progress` bounds;
+  `meta_fields`), joined by `"\n"`, before the immutable-field guard, the name, then validate_chunk_method's empty
+  string (`null` passes); the explicit null name stays first, as the fork's route checks it (fix round 7).
 - `internal/syncer/connector/rest_api.go`: `restAPIPyValue` makes the json.loads value of a decoded field (a
   `json.Number` integer literal is an int, `-0` is `0`; a map's keys sorted, encoding/json keeps no key order);
   `restAPIValueText` is str() of it, `coerceRestAPIToText` is `_coerce_to_text` (json.dumps of a list or a dict).
-  `restAPIStableText` keeps its own float text: the fallback document id hashes it.
+  The fallback document id hashes `restAPIItemRepr`, repr(item) (fix round 7; `restAPIStableText` with its own
+  float and quote text is gone). The `number` hint is float() (`pyvalue.ParseFloat` for a str: Unicode whitespace
+  and digits, underscores, inf/nan; a bool is 1/0) then `int(num)` for every integral finite value (`*big.Int`,
+  unbounded; it was int64 below 1e15), the `date` hint parses a str after `str.strip()` and a bool as a timestamp,
+  a metadata number is the json.loads int or float (it was int64 for an integral value below 1e15), and the
+  semantic identifier is `pyvalue.Strip` and the first 100 code points, with `_strip_html`'s `\s` as
+  `str.isspace()` (RE2's `\s` is ASCII and lacks `\v`).
 - Ledger note, re-keyed REST documents (11d00069e and review_round6 A1, accepted by the main session 2026-10-10):
   11d00069e's message said only `restAPIStableText` feeds document ids; the configured `id_field` id
   (`hash128("rest_api:" + str(raw_id))`) changed too. Since review_round6 it is the fork's id: str() of the typed
@@ -1546,9 +1568,24 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   documents: the old documents stay as orphans, and a resumed checkpoint answers `ErrSyncResumeInvalid` and
   restarts the window. Production runs the fork and the lab has no REST connectors, so nothing is re-keyed in
   practice. A dict id with more than one key matches the fork's id only when the response lists its keys sorted.
+  Review_round6 also changed, unrecorded until review_round6_fixes R4: (a) a `date`-hinted JSON null reached through
+  `[*]`/`[n]` (a plain null field never reaches the hint) was `None` and is now no value, so such an id falls back to
+  the item hash; (b) a `string`/`date`-hinted list or dict id was the single-quoted stable text and is now repr();
+  (c) a `string`-hinted null list item in a content or metadata field was `None` and is now `""` (`x, None` ->
+  `x, `). Fix round 7 re-keys or re-fingerprints further, all toward the fork's values: every fallback id (no
+  `id_field`, or a null one) whose item holds a non-integral float with 1e6 <= abs < 1e16, a str with `'` or a
+  character repr() escapes (U+2028, …), the text of the item hash is now repr(item); `number`-hinted values that
+  are integral with abs >= 1e15, bools, or strs Go's ParseFloat read differently (`1e400` is now inf, Unicode digits
+  and whitespace); `date`-hinted strs with Unicode whitespace and bools; integral float metadata (`2.0` stays a
+  float) and integer metadata from 1e15; semantic identifiers longer than 100 bytes but not 100 code points, or
+  around which `str.strip()` and `strings.TrimSpace` differ (U+001C..U+001F), or holding non-ASCII whitespace
+  inside markup.
 - On a rebase: an upstream change to these functions must keep the `pyvalue` calls, not bring back a local
   approximation. Pins: `TestPythonStringListRepr`, `TestDatasetServiceListDatasetsRejectsIDAndIDsTogether`,
   `TestDocumentListRefusesIDAndIDsWithTheForksText`, `TestAgentHistoryRenderingMatchesPythonShapes`,
   `TestUpdateDatasetDocumentPythonValueMessages`, `TestUpdateDatasetDocumentTypeErrorValueIsPythonStr`,
   `TestRestAPIPythonText`, `TestRestAPIItemToDocumentIDsAreTheForks` (fork ids probed in ragflow_test),
-  `TestJSONDumpsIsPythonJSONDumps` (each mutation-checked).
+  `TestJSONDumpsIsPythonJSONDumps`, and from fix round 7 `TestAgentHistoryRenderingKeepsLargeAndNegativeZeroFloats`,
+  `TestUpdateDatasetDocumentFieldErrorsAreTheForks`, `TestUpdateDatasetDocumentRequestMetaFieldsIsTheLastExactKey`,
+  `TestRestAPIItemToDocumentIsTheForks` (31 items through the fork's `_item_to_document` in ragflow_test),
+  `TestRestAPIHash128AndItemRepr`, `TestParseFloatIsPythonFloat` (each mutation-checked).

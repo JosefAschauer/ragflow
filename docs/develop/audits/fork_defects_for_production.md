@@ -410,7 +410,9 @@ conversation and are not repeated here.
 - **Lab boundary:** `ext.auto_metadata_config` is refused in Gate F; the body's `auto_metadata_config` path belongs to the
   metadata gate (decided there).
 
-## F-Q-13 — Visual-graph neighbour expansion ignores `document_ids` (2026-10-09)
+## F-Q-16 — Visual-graph neighbour expansion ignores `document_ids` (2026-10-09)
+
+Numbered F-Q-13 until 2026-10-10 (that number is the 401 defect above); records written before then call it F-Q-13.
 
 - **Where:** `rag/nlp/search.py` `Dealer._expand_visual_neighbors` (the relation search carries no `doc_id`, and
   `dataStore.get_points_payloads(neighbor_ids, …)` fetches by id without a filter; the function never receives the

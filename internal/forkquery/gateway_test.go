@@ -1206,7 +1206,7 @@ func TestRetrieveIsCheckedAfterTheRead(t *testing.T) {
 // S25 fetches neighbours by id without a filter: a point outside the
 // delegation's datasets refuses the request; under a document restriction a
 // point of another document is removed from the answer (the fork appends such
-// neighbours across document_ids: F-Q-13, fixed in the lab, q1vg_plan.md).
+// neighbours across document_ids: F-Q-16, fixed in the lab, q1vg_plan.md).
 func TestNeighbourFetchIsCheckedAfterTheRead(t *testing.T) {
 	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
 	point := func(kb, doc string) any {

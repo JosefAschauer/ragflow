@@ -325,7 +325,7 @@ func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delega
 // document of a delegated dataset is removed from the answer, so the fork's
 // expansion skips it as a neighbour it could not fetch. The fork itself fetches
 // by id without a filter and appends such neighbours across the request's
-// document_ids (fork defect F-Q-13, fixed in the lab: q1vg_plan.md).
+// document_ids (fork defect F-Q-16, fixed in the lab: q1vg_plan.md).
 func (g *Gateway) serveNeighbours(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte) {
 	status, header, response, err := g.forward(r.Context(), e, r.Method, path, r.URL.RawQuery, r.Header.Get("Content-Type"), body)
 	if err != nil {

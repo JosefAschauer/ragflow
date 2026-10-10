@@ -1332,12 +1332,14 @@ func convertRestAPITypedValue(value any, hint string) any {
 		}
 		return restAPIValueText(value)
 	case "number":
-		f, ok := restAPIToFloat(value)
+		// num = float(v); int(num) if num.is_integer() else num
+		f, ok := restAPIPyFloat(value)
 		if !ok {
 			return nil
 		}
-		if f == math.Trunc(f) && !math.IsInf(f, 0) && math.Abs(f) < 1e15 {
-			return int64(f)
+		if !math.IsInf(f, 0) && f == math.Trunc(f) {
+			n, _ := new(big.Float).SetFloat64(f).Int(nil)
+			return n
 		}
 		return f
 	case "date":
@@ -1356,10 +1358,17 @@ func convertRestAPITypedValue(value any, hint string) any {
 	}
 }
 
-func restAPIToFloat(value any) (float64, bool) {
+// restAPIPyFloat is float(v) of a decoded value: a float literal as json.loads
+// makes it (out of range: infinity), an integer literal rounded (past the
+// double range: OverflowError), a bool 1 or 0, a str through float()
+// (pyvalue.ParseFloat); ok is false where float() raises.
+func restAPIPyFloat(value any) (float64, bool) {
 	switch typed := value.(type) {
 	case json.Number:
-		f, err := typed.Float64()
+		if f, ok := restAPIJSONFloat(typed); ok {
+			return f, true
+		}
+		f, err := strconv.ParseFloat(typed.String(), 64)
 		return f, err == nil
 	case float64:
 		return typed, true
@@ -1367,9 +1376,13 @@ func restAPIToFloat(value any) (float64, bool) {
 		return float64(typed), true
 	case int64:
 		return float64(typed), true
+	case bool:
+		if typed {
+			return 1, true
+		}
+		return 0, true
 	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
-		return f, err == nil
+		return pyvalue.ParseFloat(typed)
 	default:
 		return 0, false
 	}
@@ -1406,8 +1419,13 @@ func parseRestAPIDatetime(value any) *time.Time {
 		return restAPITimestampFromFloat(float64(typed))
 	case int64:
 		return restAPITimestampFromFloat(float64(typed))
+	case bool: // isinstance(True, int)
+		if typed {
+			return restAPITimestampFromFloat(1)
+		}
+		return restAPITimestampFromFloat(0)
 	case string:
-		text := strings.TrimSpace(typed)
+		text := pyvalue.Strip(typed)
 		if text == "" {
 			return nil
 		}
@@ -1451,10 +1469,10 @@ func (c *RestAPIConnector) itemToDocument(item map[string]any) (SourceDocument, 
 		if v := c.getTypedFieldValue(c.cfg.IDField, item); v != nil {
 			rawID = restAPIValueText(v) // f"rest_api:{raw_id}" is str(raw_id)
 		} else {
-			rawID = restAPIHash128("rest_api_item:" + restAPIStableText(item))
+			rawID = restAPIHash128("rest_api_item:" + restAPIItemRepr(item))
 		}
 	} else {
-		rawID = restAPIHash128("rest_api_item:" + restAPIStableText(item))
+		rawID = restAPIHash128("rest_api_item:" + restAPIItemRepr(item))
 	}
 	docID := restAPIHash128("rest_api:" + rawID)
 
@@ -1494,12 +1512,13 @@ func (c *RestAPIConnector) itemToDocument(item map[string]any) (SourceDocument, 
 	if len(c.cfg.ContentFields) > 0 {
 		sem = restAPIValueText(extractRestAPIField(item, c.cfg.ContentFields[0]))
 	}
+	// .strip()[:100]: str.strip() and the first 100 code points.
 	sem = restAPIStripHTML(sem)
 	sem = strings.ReplaceAll(sem, "\n", " ")
 	sem = strings.ReplaceAll(sem, "\r", " ")
-	sem = strings.TrimSpace(sem)
-	if len(sem) > 100 {
-		sem = sem[:100]
+	sem = pyvalue.Strip(sem)
+	if runes := []rune(sem); len(runes) > 100 {
+		sem = string(runes[:100])
 	}
 	if sem == "" {
 		sem = docID
@@ -1606,90 +1625,12 @@ func restAPIHash128(data string) string {
 	return contentFingerprint([]byte(data))
 }
 
-// restAPIStableText renders a JSON value as deterministic text: single quotes,
-// True/False/None, and matching float formatting. Map keys are sorted to keep
-// the fallback document ID stable across runs.
-func restAPIStableText(value any) string {
-	switch typed := value.(type) {
-	case nil:
-		return "None"
-	case bool:
-		if typed {
-			return "True"
-		}
-		return "False"
-	case string:
-		return restAPIQuoteString(typed)
-	case json.Number:
-		if strings.ContainsAny(typed.String(), ".eE") {
-			if f, err := typed.Float64(); err == nil {
-				return restAPIFloatText(f)
-			}
-		}
-		return typed.String()
-	case int:
-		return strconv.Itoa(typed)
-	case int64:
-		return strconv.FormatInt(typed, 10)
-	case float64:
-		return restAPIFloatText(typed)
-	case []any:
-		parts := make([]string, 0, len(typed))
-		for _, item := range typed {
-			parts = append(parts, restAPIStableText(item))
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	case map[string]any:
-		keys := make([]string, 0, len(typed))
-		for k := range typed {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		parts := make([]string, 0, len(keys))
-		for _, k := range keys {
-			parts = append(parts, restAPIQuoteString(k)+": "+restAPIStableText(typed[k]))
-		}
-		return "{" + strings.Join(parts, ", ") + "}"
-	default:
-		return fmt.Sprint(value)
-	}
-}
-
-// restAPIQuoteString renders a string as a single-quoted literal with the
-// standard backslash escapes; printable non-ASCII characters are kept as-is.
-func restAPIQuoteString(s string) string {
-	var b strings.Builder
-	b.WriteByte('\'')
-	for _, r := range s {
-		switch r {
-		case '\\':
-			b.WriteString(`\\`)
-		case '\'':
-			b.WriteString(`\'`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\f':
-			b.WriteString(`\f`)
-		default:
-			if r < 0x20 || r == 0x7f {
-				if r < 0x100 {
-					b.WriteString(fmt.Sprintf(`\x%02x`, r))
-				} else {
-					b.WriteString(fmt.Sprintf(`\u%04x`, r))
-				}
-			} else {
-				b.WriteRune(r)
-			}
-		}
-	}
-	b.WriteByte('\'')
-	return b.String()
+// restAPIItemRepr is repr(item), which the fork's fallback document id
+// hashes (_item_to_document: hash128(f"rest_api_item:{repr(item)}")). The
+// dict's keys print sorted at every level (encoding/json keeps no key order),
+// so the id equals the fork's when the response lists its keys sorted.
+func restAPIItemRepr(item map[string]any) string {
+	return pyvalue.Repr(restAPIPyValue(item))
 }
 
 // restAPIValueText is str() of a value as json.loads makes it: a str as it is,
@@ -1748,25 +1689,6 @@ func restAPIJSONFloat(n json.Number) (float64, bool) {
 	return f, true
 }
 
-// restAPIFloatText is restAPIStableText's float text. The fallback document
-// id hashes it, so it stays as it is although Python's repr() differs for
-// non-integral floats from 1e6 to 1e16: changing it would re-key synced
-// documents.
-func restAPIFloatText(f float64) string {
-	switch {
-	case math.IsInf(f, 1):
-		return "inf"
-	case math.IsInf(f, -1):
-		return "-inf"
-	case math.IsNaN(f):
-		return "nan"
-	case f == math.Trunc(f) && math.Abs(f) < 1e16:
-		return strconv.FormatFloat(f, 'f', 1, 64)
-	default:
-		return strconv.FormatFloat(f, 'g', -1, 64)
-	}
-}
-
 // coerceRestAPIToText mirrors _coerce_to_text: "" for None, str() of a str, an
 // int, a float or a bool, json.dumps(ensure_ascii=False) of a list or a dict.
 func coerceRestAPIToText(value any) string {
@@ -1785,13 +1707,13 @@ func serializeRestAPIMetadataValue(value any) any {
 	case time.Time:
 		return restAPITimeISO(typed)
 	case json.Number:
-		if f, err := typed.Float64(); err == nil {
-			if f == math.Trunc(f) && !math.IsInf(f, 0) && math.Abs(f) < 1e15 {
-				return int64(f)
-			}
-			return f
+		// json.loads: an integer literal is an int, any other a float.
+		return serializeRestAPIMetadataValue(restAPIPyValue(typed))
+	case *big.Int:
+		if typed.IsInt64() {
+			return typed.Int64()
 		}
-		return typed.String()
+		return typed
 	case int, int64, float64, bool, string:
 		return value
 	default:
@@ -1800,15 +1722,16 @@ func serializeRestAPIMetadataValue(value any) any {
 }
 
 var restAPITagRE = regexp.MustCompile(`<[^>]+>`)
-var restAPIWhitespaceRE = regexp.MustCompile(`\s+`)
 
-// restAPIStripHTML mirrors _strip_html.
+// restAPIStripHTML mirrors _strip_html: re.sub(r"\s+", " ", ...).strip()
+// with Python's \s (str.isspace, pyvalue.IsSpace; RE2's \s is ASCII and
+// lacks \v).
 func restAPIStripHTML(text string) string {
 	if !strings.Contains(text, "<") || !strings.Contains(text, ">") {
 		return text
 	}
 	cleaned := restAPITagRE.ReplaceAllString(text, " ")
-	return strings.TrimSpace(restAPIWhitespaceRE.ReplaceAllString(cleaned, " "))
+	return strings.Join(strings.FieldsFunc(cleaned, pyvalue.IsSpace), " ")
 }
 
 // restAPITimeISO renders a UTC time as an ISO 8601 string, keeping fractional

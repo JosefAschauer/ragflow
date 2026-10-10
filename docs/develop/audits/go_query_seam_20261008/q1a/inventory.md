@@ -324,7 +324,7 @@ values pinned (`relation`, `vg1`, `visually_similar`), exactly one endpoint key,
 `<doc>` among the delegation's documents when it names any, `kb_id` ⊆ delegated; pages checked by `kb_id` only (no
 `doc_id` on relation rows). S25: payload-only ids, no filter; every returned point checked for `kb_id` and, under a
 document restriction, `doc_id` — a point outside the delegated datasets refuses the request (`neighbour_scope`); under
-a document restriction a point of another document is dropped from the answer (F-Q-13 fixed in the lab: the fork appends
+a document restriction a point of another document is dropped from the answer (F-Q-16 fixed in the lab: the fork appends
 cross-document neighbours under `document_ids`, `../q1vg_plan.md`). The refused GraphRAG scrolls S4/S6 keep their
 refusal (value pins).
 

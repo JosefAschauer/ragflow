@@ -521,7 +521,7 @@ class FakeGateway:
                     if vectors is not None:
                         row["vector"] = vectors
                     result.append(row)
-            # Go's S25 answer rule (q1vg_plan.md, F-Q-13 fixed in the lab): under a document restriction, a by-id
+            # Go's S25 answer rule (q1vg_plan.md, F-Q-16 fixed in the lab): under a document restriction, a by-id
             # vision fetch drops the points of other documents from the answer (the fork's expansion then skips
             # them as neighbours it could not fetch). `scope_documents` is the request's document restriction.
             documents = cfg.get("scope_documents")

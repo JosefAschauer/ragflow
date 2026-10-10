@@ -423,7 +423,7 @@ func (s *ChatSessionService) DeleteSessions(ctx context.Context, userID, chatID 
 		}
 	}
 
-	uniqueIDs, duplicateMessages := checkDuplicateChatSessionIDs(sessionIDs)
+	uniqueIDs, duplicateMessages := CheckDuplicateIDs(sessionIDs, "session")
 
 	errorsList := make([]string, 0)
 	successCount := 0
@@ -532,29 +532,6 @@ func (s *ChatSessionService) removeSessionUploadFiles(ctx context.Context, userI
 			}
 		}
 	}
-}
-
-func checkDuplicateChatSessionIDs(ids []string) ([]string, []string) {
-	idCount := make(map[string]int, len(ids))
-	uniqueIDs := make([]string, 0, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		idCount[id]++
-		if idCount[id] == 1 {
-			uniqueIDs = append(uniqueIDs, id)
-		}
-	}
-
-	duplicateMessages := make([]string, 0)
-	for id, count := range idCount {
-		if count > 1 {
-			duplicateMessages = append(duplicateMessages, fmt.Sprintf("Duplicate session ids: %s", id))
-		}
-	}
-	return uniqueIDs, duplicateMessages
 }
 
 // UpdateSession updates one chat session after Python-style field validation.
