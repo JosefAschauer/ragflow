@@ -1,6 +1,7 @@
 // Package pyvalue is the str and int() semantics of production's Python
-// (CPython 3.13) that ports of fork code compare and parse with: str.lower(),
-// str.isspace(), str.strip() and int() of a str.
+// (CPython 3.13) that ports of fork code compare, parse and print with:
+// str.lower(), str.isspace(), str.strip(), str.isprintable() and int() of a
+// str.
 //
 // The character properties come from production's interpreter, not from Go's
 // unicode package: CPython 3.13 is Unicode 15.1.0 and Go's tables are newer,
@@ -41,6 +42,11 @@ func IsSpace(r rune) bool { return inRanges(spaceRanges, r) }
 // IsNumberSpace reports the whitespace int() and float() skip around a
 // literal: str.isspace() except U+001C..U+001F.
 func IsNumberSpace(r rune) bool { return inRanges(numberSpaceRanges, r) }
+
+// IsPrintable is str.isprintable() for one character, the test repr() of a
+// str uses to keep a non-ASCII character or escape it. Surrogates are not
+// printable.
+func IsPrintable(r rune) bool { return inRanges(printableRanges, r) }
 
 // Strip is str.strip() without arguments.
 func Strip(s string) string { return strings.TrimFunc(s, IsSpace) }

@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -419,7 +418,8 @@ func pyRepr(value any) string {
 }
 
 // pyStringRepr is str.__repr__ (unicode_repr): single quotes unless the text
-// holds a single quote and no double quote; printable characters as they are.
+// holds a single quote and no double quote; printable characters
+// (pyvalue.IsPrintable) as they are.
 func pyStringRepr(s string) string {
 	quote := '\''
 	if strings.ContainsRune(s, '\'') && !strings.ContainsRune(s, '"') {
@@ -442,7 +442,7 @@ func pyStringRepr(s string) string {
 			fmt.Fprintf(&b, `\x%02x`, r)
 		case r < 0x7f:
 			b.WriteRune(r)
-		case unicode.IsPrint(r):
+		case pyvalue.IsPrintable(r):
 			b.WriteRune(r)
 		case r <= 0xff:
 			fmt.Fprintf(&b, `\x%02x`, r)

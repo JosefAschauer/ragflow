@@ -461,7 +461,10 @@ func TestPythonForms(t *testing.T) {
 		}
 	}
 	for s, want := range map[string]string{"a": "'a'", "it's": `"it's"`, `it's "x"`: `'it\'s "x"'`, "a\nb\\": `'a\nb\\'`,
-		"\x01\x7f": `'\x01\x7f'`, "é": "'é'", "\u00a0": `'\xa0'`, "\u2028": `'\u2028'`, "😀": "'😀'"} {
+		"\x01\x7f": `'\x01\x7f'`, "é": "'é'", "\u00a0": `'\xa0'`, "\u2028": `'\u2028'`, "😀": "'😀'", "\U000e0001": `'\U000e0001'`,
+		// Not assigned in production's Unicode 15.1 (assigned since 16.0, so
+		// Go's unicode.IsPrint calls them printable): repr() escapes them.
+		"\U00001c89": `'\` + `u1c89'`, "\U00011bf1": `'\U00011bf1'`} {
 		if got := pyStringRepr(s); got != want {
 			t.Errorf("repr(%q) = %s, want %s", s, got, want)
 		}

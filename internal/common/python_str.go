@@ -7,7 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
+
+	"ragflow/internal/pyvalue"
 )
 
 // PythonStr renders a JSON-decoded value the way Python's str() renders the
@@ -122,7 +123,8 @@ func pythonFloatRepr(f float64) string {
 
 // pythonStringRepr quotes like Python's repr(str): single quotes unless the
 // text contains a single quote and no double quote; backslash, the chosen
-// quote and control characters are escaped.
+// quote and characters Python does not print (pyvalue.IsPrintable) are
+// escaped.
 func pythonStringRepr(s string) string {
 	quote := byte('\'')
 	if strings.Contains(s, "'") && !strings.Contains(s, "\"") {
@@ -143,11 +145,11 @@ func pythonStringRepr(s string) string {
 			b.WriteString(`\r`)
 		case r == '\t':
 			b.WriteString(`\t`)
-		case r < 0x100 && !unicode.IsPrint(r):
+		case r < 0x100 && !pyvalue.IsPrintable(r):
 			fmt.Fprintf(&b, `\x%02x`, r)
-		case !unicode.IsPrint(r) && r < 0x10000:
+		case !pyvalue.IsPrintable(r) && r < 0x10000:
 			fmt.Fprintf(&b, `\u%04x`, r)
-		case !unicode.IsPrint(r):
+		case !pyvalue.IsPrintable(r):
 			fmt.Fprintf(&b, `\U%08x`, r)
 		default:
 			b.WriteRune(r)

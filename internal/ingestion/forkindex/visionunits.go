@@ -5,11 +5,12 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/cespare/xxhash/v2"
 	"github.com/google/uuid"
+
+	"ragflow/internal/pyvalue"
 )
 
 // visionChunk is one canonical chunk as far as unit ids go. SourceBlocks is
@@ -192,24 +193,13 @@ func parseChunkSourceBlocks(raw []byte) []parsedBlock {
 	return parsed
 }
 
+// hasNonSpace is the fork's `re.sub(r"\s+", " ", text).strip()` being
+// non-empty: re's \s and str.strip() are both str.isspace().
 func hasNonSpace(s string) bool {
 	for _, r := range pyRunes(s) {
-		if !pyIsSpace(r) {
+		if !pyvalue.IsSpace(r) {
 			return true
 		}
-	}
-	return false
-}
-
-// pyIsSpace is str.isspace for one code point (also what re's \s and
-// str.strip treat as whitespace).
-func pyIsSpace(r rune) bool {
-	switch {
-	case r >= 0x09 && r <= 0x0d, r >= 0x1c && r <= 0x20:
-		return true
-	case r == 0x85, r == 0xa0, r == 0x1680, r >= 0x2000 && r <= 0x200a,
-		r == 0x2028, r == 0x2029, r == 0x202f, r == 0x205f, r == 0x3000:
-		return true
 	}
 	return false
 }
@@ -377,7 +367,7 @@ func pyStringRepr(s string) string {
 			b.WriteString(`\r`)
 		case r == ' ' || (r >= 0x21 && r < 0x7f):
 			b.WriteRune(r)
-		case r < 0x80 || !pyPrintable(r):
+		case r < 0x80 || !pyvalue.IsPrintable(r):
 			switch {
 			case r < 0x100:
 				b.WriteString(`\x` + hexN(uint32(r), 2))
@@ -399,15 +389,6 @@ func hexN(v uint32, n int) string {
 	return strings.Repeat("0", n-len(s)) + s
 }
 
-// pyPrintable is str.isprintable for one code point. Surrogates are never
-// printable; Go's tables follow the Go toolchain's Unicode version.
-func pyPrintable(r rune) bool {
-	if r >= 0xd800 && r <= 0xdfff {
-		return false
-	}
-	return unicode.IsPrint(r)
-}
-
 // pyInt is int(v) for a JSON-loaded value.
 func pyInt(v any) (*big.Int, bool) {
 	switch x := v.(type) {
@@ -425,72 +406,11 @@ func pyInt(v any) (*big.Int, bool) {
 		n, _ := new(big.Float).SetFloat64(math.Trunc(x)).Int(nil)
 		return n, true
 	case string:
-		return pyIntFromString(x)
+		// A lone surrogate (its 3-byte form) is neither whitespace nor a
+		// digit here or in Python: int() refuses the text either way.
+		return pyvalue.ParseInt(x)
 	}
 	return nil, false
-}
-
-// pyIntFromString is int(str): surrounding whitespace, one optional sign,
-// decimal digits (any Unicode Nd) with single underscores between digits.
-func pyIntFromString(s string) (*big.Int, bool) {
-	r := pyRunes(s)
-	for len(r) > 0 && pyIsSpace(r[0]) {
-		r = r[1:]
-	}
-	for len(r) > 0 && pyIsSpace(r[len(r)-1]) {
-		r = r[:len(r)-1]
-	}
-	neg := false
-	if len(r) > 0 && (r[0] == '+' || r[0] == '-') {
-		neg = r[0] == '-'
-		r = r[1:]
-	}
-	if len(r) == 0 {
-		return nil, false
-	}
-	var digits []byte
-	prevDigit := false
-	for i, c := range r {
-		if c == '_' {
-			if !prevDigit || i == len(r)-1 {
-				return nil, false
-			}
-			prevDigit = false
-			continue
-		}
-		d, ok := decimalValue(c)
-		if !ok {
-			return nil, false
-		}
-		digits = append(digits, byte('0'+d))
-		prevDigit = true
-	}
-	if len(digits) > 4300 {
-		return nil, false // int(str) digit limit
-	}
-	n, ok := new(big.Int).SetString(string(digits), 10)
-	if !ok {
-		return nil, false
-	}
-	if neg {
-		n.Neg(n)
-	}
-	return n, true
-}
-
-// decimalValue is unicodedata.decimal for a code point of category Nd.
-func decimalValue(c rune) (int, bool) {
-	if c >= '0' && c <= '9' {
-		return int(c - '0'), true
-	}
-	if c < 0x80 || !unicode.Is(unicode.Nd, c) {
-		return 0, false
-	}
-	start := c
-	for unicode.Is(unicode.Nd, start-1) {
-		start--
-	}
-	return int(c-start) % 10, true
 }
 
 // --- json.loads port: Python's accepted grammar (NaN/Infinity, lone

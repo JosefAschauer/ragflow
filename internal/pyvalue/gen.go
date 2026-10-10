@@ -33,7 +33,8 @@ const dumpPath = "testdata/cpython_unicode151.txt"
 // Case_Ignorable characters before it tests Cased, so the sets str.lower()
 // depends on are Case_Ignorable and Cased-and-not-Case_Ignorable:
 // ('A'+c+SIGMA) ends in a final sigma iff c is ignorable or cased, (c+SIGMA)
-// iff c is cased and not ignorable.
+// iff c is cased and not ignorable. Last, c.isprintable(), checked against the
+// categories CPython treats as not printable.
 const probe = `import sys, unicodedata
 N = 0x110000
 SIGMA, FINAL = chr(0x3a3), chr(0x3c2)
@@ -59,6 +60,10 @@ def int_of(text):
 lower = {c: chr(c).lower() for c in range(N) if chr(c).lower() != chr(c)}
 space = [chr(c).isspace() for c in range(N)]
 int_space = [int_of(chr(c) + "5" + chr(c)) == 5 for c in range(N)]
+printable = [chr(c).isprintable() for c in range(N)]
+NONPRINTABLE = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp", "Zs"}
+for c in range(N):
+    assert printable[c] == (c == 0x20 or unicodedata.category(chr(c)) not in NONPRINTABLE), hex(c)
 digit = [int_of(chr(c)) for c in range(N)]
 for c in range(N):
     assert digit[c] == unicodedata.decimal(chr(c), None), hex(c)
@@ -71,12 +76,12 @@ for c in range(N):
 
 print("# cpython %s unicode %s" % (sys.version.split()[0], unicodedata.unidata_version))
 print("count lower %d" % len(lower))
-for name, flags in (("space", space), ("intspace", int_space), ("ignorable", ignorable), ("cased", cased)):
+for name, flags in (("space", space), ("intspace", int_space), ("ignorable", ignorable), ("cased", cased), ("printable", printable)):
     print("count %s %d" % (name, sum(flags)))
 print("count decimal %d" % sum(d is not None for d in digit))
 for c, low in sorted(lower.items()):
     print("lower %04x %s" % (c, ",".join("%04x" % ord(ch) for ch in low)))
-for name, flags in (("space", space), ("intspace", int_space), ("ignorable", ignorable), ("cased", cased)):
+for name, flags in (("space", space), ("intspace", int_space), ("ignorable", ignorable), ("cased", cased), ("printable", printable)):
     for lo, hi in ranges(flags):
         print("%s %04x %04x" % (name, lo, hi))
 c = 0
@@ -182,6 +187,7 @@ func main() {
 		{"numberSpaceRanges", "intspace", "the whitespace int() skips around a literal"},
 		{"caseIgnorableRanges", "ignorable", "Case_Ignorable as str.lower()'s Final_Sigma test skips it"},
 		{"casedRanges", "cased", "Cased and not Case_Ignorable: the characters str.lower()'s Final_Sigma\n// test finds cased"},
+		{"printableRanges", "printable", "str.isprintable()"},
 	} {
 		if len(sets[s.key]) == 0 {
 			log.Fatalf("dump has no %s ranges", s.key)

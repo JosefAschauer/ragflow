@@ -74,7 +74,8 @@ func loadCPython(t *testing.T) cpython {
 	}
 	// The counts are the probe's own totals, independent of the ranges.
 	for name, n := range map[string]int{"lower": len(py.lower), "decimal": len(py.decimal), "space": len(py.sets["space"]),
-		"intspace": len(py.sets["intspace"]), "ignorable": len(py.sets["ignorable"]), "cased": len(py.sets["cased"])} {
+		"intspace": len(py.sets["intspace"]), "ignorable": len(py.sets["ignorable"]), "cased": len(py.sets["cased"]),
+		"printable": len(py.sets["printable"])} {
 		if py.counts[name] != n || n == 0 {
 			t.Fatalf("dump %s: %d entries, header counts %d", name, n, py.counts[name])
 		}
@@ -89,8 +90,8 @@ func lastRune(s string) rune {
 
 // Every code point a Go string can hold answers as production's CPython
 // (Unicode 15.1.0) does: str.lower() of the character alone and in both
-// Final_Sigma contexts, str.isspace(), int() of the character and the
-// whitespace int() skips around a literal.
+// Final_Sigma contexts, str.isspace(), str.isprintable(), int() of the
+// character and the whitespace int() skips around a literal.
 func TestEveryCodePointIsProductionPython(t *testing.T) {
 	py := loadCPython(t)
 	if !strings.HasSuffix(py.version, "unicode 15.1.0") {
@@ -107,8 +108,11 @@ func TestEveryCodePointIsProductionPython(t *testing.T) {
 		if r >= 0xd800 && r <= 0xdfff {
 			// A Go string cannot hold a surrogate; CPython gives them no
 			// property and no mapping.
-			if _, ok := py.lower[r]; ok || py.sets["space"][r] || py.sets["intspace"][r] || py.sets["ignorable"][r] || py.sets["cased"][r] {
+			if _, ok := py.lower[r]; ok || py.sets["space"][r] || py.sets["intspace"][r] || py.sets["ignorable"][r] || py.sets["cased"][r] || py.sets["printable"][r] {
 				fail("surrogate U+%04X has a property in the dump", r)
+			}
+			if IsPrintable(r) {
+				fail("IsPrintable(surrogate U+%04X) = true", r)
 			}
 			if _, ok := py.decimal[r]; ok {
 				fail("surrogate U+%04X is a digit in the dump", r)
@@ -139,6 +143,9 @@ func TestEveryCodePointIsProductionPython(t *testing.T) {
 		if got := IsNumberSpace(r); got != py.sets["intspace"][r] {
 			fail("IsNumberSpace(U+%04X) = %v", r, got)
 		}
+		if got := IsPrintable(r); got != py.sets["printable"][r] {
+			fail("IsPrintable(U+%04X) = %v", r, got)
+		}
 		wantDigit, isDigit := py.decimal[r]
 		if d, ok := Decimal(r); ok != isDigit || d != wantDigit {
 			fail("Decimal(U+%04X) = %d, %v; want %d, %v", r, d, ok, wantDigit, isDigit)
@@ -156,14 +163,18 @@ func TestEveryCodePointIsProductionPython(t *testing.T) {
 }
 
 // The review's probes of the Unicode gap: U+0295 is cased in 15.1 (Lo in
-// later versions), U+1C89 is unassigned in 15.1 (an uppercase letter later),
-// U+11BF1 is a digit only from 16.0 on (int() raises ValueError).
+// later versions), U+1C89 is unassigned in 15.1 (an uppercase letter later,
+// so not printable), U+11BF1 is a digit only from 16.0 on (int() raises
+// ValueError).
 func TestUnicodeVersionGapProbes(t *testing.T) {
 	if got, want := Lower("\U00000295\U000003a3"), "\U00000295\U000003c2"; got != want {
 		t.Errorf("Lower(U+0295 SIGMA) = %+q, want %+q", got, want)
 	}
 	if got := Lower("\U00001c89"); got != "\U00001c89" {
 		t.Errorf("Lower(U+1C89) = %+q, want it unchanged", got)
+	}
+	if IsPrintable('\U00001c89') {
+		t.Error("IsPrintable(U+1C89) = true, want false")
 	}
 	if n, ok := ParseInt("\U00011bf1"); ok {
 		t.Errorf("ParseInt(U+11BF1) = %v, want ValueError", n)

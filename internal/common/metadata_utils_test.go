@@ -111,6 +111,8 @@ func TestPythonStr(t *testing.T) {
 		{[]any{"a", float64(1), nil}, "['a', 1, None]"},
 		{map[string]any{"b": "x", "a": "it's"}, `{'a': "it's", 'b': 'x'}`},
 		{"line\nbreak", "line\nbreak"}, {[]any{"line\n"}, `['line\n']`},
+		// Unassigned in production's Unicode 15.1, printable to Go's tables.
+		{[]any{"\U00001c89\U00011bf1"}, `['\` + `u1c89\U00011bf1']`},
 		{[]any{"a\u200bb\u0085"}, `['a\u200bb\x85']`},
 	}
 	for _, c := range cases {

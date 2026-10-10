@@ -68,6 +68,29 @@ func TestExpectedVisionUnitsMatchForkFixture(t *testing.T) {
 	}
 }
 
+// int() and repr() of a str answer as production's Python (Unicode 15.1),
+// not as Go's newer tables: int() does not skip U+001C..U+001F and refuses
+// U+11BF1 (a digit only from 16.0 on); repr() escapes U+1C89 (unassigned in
+// 15.1) and a lone surrogate.
+func TestPythonIntAndReprOfStr(t *testing.T) {
+	for in, want := range map[string]string{" 12\t": "12", "\U00000665": "5", "\U0000ff11_0": "10",
+		"\x1c5": "", "5\x1f": "", "\U00011bf1": "", "\xed\xa0\x80": "", "1__0": ""} {
+		n, ok := pyInt(in)
+		switch {
+		case want == "" && ok:
+			t.Errorf("pyInt(%+q) = %v, want ValueError", in, n)
+		case want != "" && (!ok || n.String() != want):
+			t.Errorf("pyInt(%+q) = %v, %v; want %s", in, n, ok, want)
+		}
+	}
+	for in, want := range map[string]string{"\U00001c89": `'\` + `u1c89'`, "\U00011bf1": `'\U00011bf1'`,
+		"\xed\xa0\x80": `'\` + `ud800'`, "\U000000e9\U000000a0": `'` + "\U000000e9" + `\xa0'`} {
+		if got := pyStringRepr(in); got != want {
+			t.Errorf("pyStringRepr(%+q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
 // Structural units exist only for pages inside (fromPage, toPage]: the fork
 // builds them from the rendered pages only, and each id records the chunk,
 // block and page it was derived from.
