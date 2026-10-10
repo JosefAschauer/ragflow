@@ -18,6 +18,8 @@ package dao
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"ragflow/internal/common"
@@ -908,6 +910,69 @@ var errForkSettingsNotBackfilled = errors.New("the fork settings backfill has no
 	"build.sh --run and scripts/restart_ingestor.sh run it before the server modes they start, " +
 	"a server started any other way needs it once")
 
+// errMigrateLockTimeout is the answer of a --migrate that waited
+// migrateLockTimeout for another migrator of the same database.
+var errMigrateLockTimeout = errors.New("timed out waiting for the migrate lock: another `ragflow_server --migrate` " +
+	"is running on this database")
+
+// migrateLockTimeout bounds the wait for another migrator. It is far above a
+// migrate of the lab's data (seconds), so a timeout means a stuck migrator.
+const migrateLockTimeout = 30 * time.Minute
+
+// withMigrateLock runs fn with the database's migrate lock held, so two
+// --migrate processes started together (two containers, a launcher and
+// restart_ingestor.sh) run one after the other: the second one's checks
+// (the tenant_llm columns, the backfill marker, ...) then read what the first
+// one wrote, and it skips the backfill instead of completing a config a
+// server stored in between. The lock is a MySQL named lock,
+// GET_LOCK("ragflow_migrate:<database>", timeout), taken on one pinned
+// connection that fn's handle runs on and that releases it; a migrator that
+// dies drops it with its connection. Named locks are server-wide, hence the
+// database in the name (cut at MySQL's 64 characters). Other dialects (the
+// SQLite unit tests, one process) run fn on db without a lock.
+func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn func(*gorm.DB) error) error {
+	if db.Dialector.Name() != "mysql" {
+		return fn(db)
+	}
+	return db.WithContext(ctx).Connection(func(conn *gorm.DB) error {
+		database := conn.Migrator().CurrentDatabase()
+		if database == "" {
+			return errors.New("take the migrate lock: no database selected")
+		}
+		name := "ragflow_migrate:" + database
+		if len(name) > 64 {
+			name = name[:64]
+		}
+		var acquired sql.NullInt64
+		if err := conn.Raw("SELECT GET_LOCK(?, ?)", name, int64(timeout/time.Second)).Row().Scan(&acquired); err != nil {
+			return fmt.Errorf("take the migrate lock %s: %w", name, err)
+		}
+		if !acquired.Valid {
+			return fmt.Errorf("take the migrate lock %s: GET_LOCK returned NULL", name)
+		}
+		if acquired.Int64 != 1 {
+			return fmt.Errorf("%w (lock %s, waited %s)", errMigrateLockTimeout, name, timeout)
+		}
+		err := fn(conn)
+		var released sql.NullInt64
+		releaseErr := conn.WithContext(context.WithoutCancel(ctx)).Raw("SELECT RELEASE_LOCK(?)", name).Row().Scan(&released)
+		if releaseErr == nil && released.Int64 != 1 {
+			releaseErr = fmt.Errorf("RELEASE_LOCK returned %v", released)
+		}
+		if releaseErr != nil {
+			// Never hand a connection that may still hold the lock back to
+			// the pool: closing it ends the session and the lock.
+			if pinned, ok := conn.Statement.ConnPool.(*sql.Conn); ok {
+				_ = pinned.Raw(func(any) error { return driver.ErrBadConn })
+			}
+			if err == nil {
+				err = fmt.Errorf("release the migrate lock %s: %w", name, releaseErr)
+			}
+		}
+		return err
+	})
+}
+
 // requireForkSettingsBackfill is the server modes' migrate-first check: a
 // database without the backfill marker refuses to start, whether or not it
 // holds fork profiles yet, so no document snapshot copies a profile the
@@ -934,7 +999,9 @@ func requireForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
 // touched. It runs after AutoMigrate, which creates the fork tables, and
 // once: the forkSettingsBackfillMarker row written after the last dataset
 // makes every later migrate skip it, so a config stored afterwards
-// (raptor: {} as sent, llm_id "") is never completed again. A dataset whose
+// (raptor: {} as sent, llm_id "") is never completed again. --migrate runs it
+// under the migrate lock (withMigrateLock), so a migrator that waited for
+// another reads the marker the other wrote and skips. A dataset whose
 // config cannot be completed (its profile or knowledgebase row is gone, its
 // method has no fork defaults, its stored config is not a JSON object) is
 // skipped by name and keeps no new rows. A database without profiles gets

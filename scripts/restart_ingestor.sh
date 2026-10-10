@@ -27,17 +27,18 @@ queue_state() {
 echo "=== before ==="
 queue_state
 
+# The ingestor refuses a database the migrate mode of this build has not run on.
+# Migrate before stopping the old ingestor, so a failed migrate leaves it running,
+# and before the in-flight check, so the migrate's run time cannot outdate it.
+echo "=== migrating ==="
+./bin/ragflow_server --migrate
+
 inflight=$(docker run --rm --network "$NATS_NET" "$NATS_BOX" \
 	nats --server nats:4222 consumer ls RAGFLOW_TASKS 2>/dev/null | grep RAGFLOW_CONSUMER | awk '{print $(NF-2)}' | tr -d '│ ')
 if [ "${inflight:-0}" != "0" ]; then
 	echo "refusing to restart: $inflight message(s) in flight; wait for them to settle" >&2
 	exit 1
 fi
-
-# The ingestor refuses a database the migrate mode of this build has not run on.
-# Migrate before stopping the old ingestor, so a failed migrate leaves it running.
-echo "=== migrating ==="
-./bin/ragflow_server --migrate
 
 echo "=== restarting ingestor ==="
 pkill -f "ragflow_server --ingestor" || true

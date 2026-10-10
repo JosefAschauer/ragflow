@@ -184,8 +184,66 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 	sqlDB.SetMaxOpenConns(databaseConfig.MaxConnections)
 	sqlDB.SetConnMaxLifetime(time.Duration(databaseConfig.StaleTimeout) * time.Second)
 
-	// Auto migrate all dataModels
-	dataModels := []interface{}{
+	if migrateDB {
+		// One migrator at a time (withMigrateLock); a second one waits and then
+		// finds the work, the backfill marker included, already done.
+		if err = withMigrateLock(ctx, DB, migrateLockTimeout, func(conn *gorm.DB) error {
+			return migrateSchema(ctx, conn)
+		}); err != nil {
+			return err
+		}
+	} else {
+		if err = migrateIngestionLogRunIdentity(ctx, DB); err != nil {
+			return err
+		}
+		// Ensure the Go-exclusive runtime tables exist. The manual migrations are
+		// performed by the standalone --migrate action, so a server-mode process
+		// only converges the tables it needs itself.
+		if err = autoMigrateRuntimeModels(ctx, DB); err != nil {
+			return fmt.Errorf("failed to auto-migrate runtime models: %w", err)
+		}
+		if err = requireForkSettingsBackfill(ctx, DB); err != nil {
+			return err
+		}
+	}
+	// Conversation lists filter by dialog and usually order by update time.
+	for _, table := range []string{"conversation", "api_4_conversation"} {
+		indexName := "idx_" + table + "_dialog_updated"
+		if !DB.WithContext(ctx).Migrator().HasIndex(table, indexName) {
+			if err = DB.WithContext(ctx).Exec("CREATE INDEX " + indexName + " ON " + table + " (dialog_id, update_time, id)").Error; err != nil {
+				common.Warn("Failed to create conversation list index", zap.String("table", table), zap.Error(err))
+			}
+		}
+	}
+	// ingestion_task.pipeline_log_id cannot be added by AutoMigrate (see the
+	// helper for why), and every ingestion_task query selects all columns, so a
+	// missing column fails the whole API with Error 1054. Ensure it on both
+	// startup paths rather than trusting AutoMigrate.
+	if err = migrateIngestionTaskPipelineLogID(ctx, DB); err != nil {
+		return err
+	}
+	// Seed built-in agent templates so the Go backend can serve the
+	// "create agent from template" catalogue without relying on Python-side
+	// initialization.
+	if err = SeedCanvasTemplates(ctx, DB); err != nil {
+		common.Warn("Failed to seed canvas templates", zap.Error(err))
+	}
+	common.Info("Database connected and migrated successfully")
+
+	err = models.InitProviderManager("conf/models")
+	if err != nil {
+		common.Fatal("Failed to load model providers", zap.Error(err))
+	}
+
+	modelProviderManager = models.GetProviderManager()
+	common.Info("Model providers loaded successfully")
+
+	return nil
+}
+
+// migrateModels lists every model the migrate mode creates and converges.
+func migrateModels() []interface{} {
+	return []interface{}{
 		&entity.User{},
 		&entity.Tenant{},
 		&entity.UserTenant{},
@@ -247,85 +305,43 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 		&entity.ForkDocumentConfig{},
 		&entity.ForkObjectInventory{},
 	}
+}
 
-	if migrateDB {
-		// Mirror the Python flow, where tools/scripts/run_migrations.sh runs before
-		// the ORM creates and converges the schema: the manual migrations have to see
-		// the legacy tables as they are. Running them after AutoMigrate would let
-		// AutoMigrate rewrite tenant_model.model_type from text to int before the
-		// model_type_merge step can read what the Python migration wrote.
-		if err = RunMigrations(ctx, DB); err != nil {
-			return fmt.Errorf("failed to run manual migrations: %w", err)
-		}
-		if err = migrateIngestionLogRunIdentity(ctx, DB); err != nil {
-			return err
-		}
-
-		common.Info("Migrating database schema...")
-		for _, m := range dataModels {
-			if err = autoMigrateSafely(ctx, DB, m); err != nil {
-				return fmt.Errorf("failed to migrate model %T: %w", m, err)
-			}
-		}
-		common.Info("Database schema migrated successfully")
-
-		// Split the conversation message and reference payloads out of their
-		// parent tables. It has to run after AutoMigrate, which unlike
-		// RunMigrations creates the child tables this backfill writes to.
-		if err = migrateConversationHistory(ctx, DB); err != nil {
-			return fmt.Errorf("failed to migrate conversation history: %w", err)
-		}
-		// The Gate F fork settings backfill writes the fork tables AutoMigrate
-		// has just created.
-		if err = migrateForkSettingsBackfill(ctx, DB); err != nil {
-			return fmt.Errorf("failed to backfill fork settings: %w", err)
-		}
-	} else {
-		if err = migrateIngestionLogRunIdentity(ctx, DB); err != nil {
-			return err
-		}
-		// Ensure the Go-exclusive runtime tables exist. The manual migrations are
-		// performed by the standalone --migrate action, so a server-mode process
-		// only converges the tables it needs itself.
-		if err = autoMigrateRuntimeModels(ctx, DB); err != nil {
-			return fmt.Errorf("failed to auto-migrate runtime models: %w", err)
-		}
-		if err = requireForkSettingsBackfill(ctx, DB); err != nil {
-			return err
-		}
+// migrateSchema is the migrate mode's work: the manual migrations, AutoMigrate
+// of every model, then the data migrations that need the converged schema.
+func migrateSchema(ctx context.Context, db *gorm.DB) error {
+	var err error
+	// Mirror the Python flow, where tools/scripts/run_migrations.sh runs before
+	// the ORM creates and converges the schema: the manual migrations have to see
+	// the legacy tables as they are. Running them after AutoMigrate would let
+	// AutoMigrate rewrite tenant_model.model_type from text to int before the
+	// model_type_merge step can read what the Python migration wrote.
+	if err = RunMigrations(ctx, db); err != nil {
+		return fmt.Errorf("failed to run manual migrations: %w", err)
 	}
-	// Conversation lists filter by dialog and usually order by update time.
-	for _, table := range []string{"conversation", "api_4_conversation"} {
-		indexName := "idx_" + table + "_dialog_updated"
-		if !DB.WithContext(ctx).Migrator().HasIndex(table, indexName) {
-			if err = DB.WithContext(ctx).Exec("CREATE INDEX " + indexName + " ON " + table + " (dialog_id, update_time, id)").Error; err != nil {
-				common.Warn("Failed to create conversation list index", zap.String("table", table), zap.Error(err))
-			}
-		}
-	}
-	// ingestion_task.pipeline_log_id cannot be added by AutoMigrate (see the
-	// helper for why), and every ingestion_task query selects all columns, so a
-	// missing column fails the whole API with Error 1054. Ensure it on both
-	// startup paths rather than trusting AutoMigrate.
-	if err = migrateIngestionTaskPipelineLogID(ctx, DB); err != nil {
+	if err = migrateIngestionLogRunIdentity(ctx, db); err != nil {
 		return err
 	}
-	// Seed built-in agent templates so the Go backend can serve the
-	// "create agent from template" catalogue without relying on Python-side
-	// initialization.
-	if err = SeedCanvasTemplates(ctx, DB); err != nil {
-		common.Warn("Failed to seed canvas templates", zap.Error(err))
+
+	common.Info("Migrating database schema...")
+	for _, m := range migrateModels() {
+		if err = autoMigrateSafely(ctx, db, m); err != nil {
+			return fmt.Errorf("failed to migrate model %T: %w", m, err)
+		}
 	}
-	common.Info("Database connected and migrated successfully")
+	common.Info("Database schema migrated successfully")
 
-	err = models.InitProviderManager("conf/models")
-	if err != nil {
-		common.Fatal("Failed to load model providers", zap.Error(err))
+	// Split the conversation message and reference payloads out of their
+	// parent tables. It has to run after AutoMigrate, which unlike
+	// RunMigrations creates the child tables this backfill writes to.
+	if err = migrateConversationHistory(ctx, db); err != nil {
+		return fmt.Errorf("failed to migrate conversation history: %w", err)
 	}
-
-	modelProviderManager = models.GetProviderManager()
-	common.Info("Model providers loaded successfully")
-
+	// The Gate F fork settings backfill writes the fork tables AutoMigrate
+	// has just created.
+	if err = migrateForkSettingsBackfill(ctx, db); err != nil {
+		return fmt.Errorf("failed to backfill fork settings: %w", err)
+	}
 	return nil
 }
 

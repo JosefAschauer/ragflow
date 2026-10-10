@@ -519,25 +519,39 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   code path creates a partial row (`TestForkDocumentConfigHasOneCreator`, a syntactic scan: entity
   literals, values, `new`, slices, arrays and maps of the entity or its pointer (literal, `make`,
   variable), struct fields, parameters and results of the entity or such a container, type
-  declarations and aliases of either, either as a type argument, and creates or inserts on the
-  table name; a table name built at run time and an inferred type argument are not seen); later
-  writers only merge into existing rows.
+  declarations and aliases of either, either as a written type argument, and creates or inserts on
+  the table name). The scan is a guard, not a proof; it does not see a pointer-type alias used as a
+  container's element (`type P = *entity.ForkDocumentConfig; []P{{…}}`), containers nested more
+  than one level, the bare name `ForkDocumentConfig` inside package `entity`, element literals of a
+  `[]any` filled later through a type assertion, an inferred type argument, or a table name built
+  at run time (review_round10 findings 5-6, fix round 11). Later writers only merge into existing
+  rows.
 - `migrateForkSettingsBackfill` (`--migrate`, after AutoMigrate) completes every profile the same
   way (defaults under the stored values) and writes the missing document snapshots, one
-  transaction per dataset that starts with the profile row `FOR UPDATE` (a concurrent migrator
-  inserts no duplicate). It runs once: the `system_settings` row `fork_settings.backfill`
+  transaction per dataset that starts with the profile row `FOR UPDATE`. It runs once: the
+  `system_settings` row `fork_settings.backfill`
   (`gate-f-d`, the lab's own row, never the shared `mysql_migration.database.version`) is written
   after the last dataset, and every later migrate skips the backfill, so a config stored later
   (`raptor: {}` as sent, `llm_id: ""`) is never completed again. A profile re-imported after it
   stays as production stores it. Datasets it cannot complete (profile or knowledgebase row gone,
   method without fork defaults, stored text not a JSON object) are skipped with a warning.
+- One migrator at a time (review_round10 finding 1, fix round 11): `InitDB(ctx, true)` runs the
+  whole migrate (`migrateSchema`) under the MySQL named lock `ragflow_migrate:<database>`
+  (`withMigrateLock`: `GET_LOCK` on one pinned connection that the migrate runs on and that
+  releases it; 30 minutes, then `errMigrateLockTimeout`). A second `--migrate` started together with
+  the first (two containers, a launcher beside `restart_ingestor.sh`) waits, then reads the
+  first one's schema and backfill row and skips the backfill, so a config a server stored in
+  between stays as stored. A migrator that dies drops the lock with its connection. Other dialects
+  (the SQLite unit tests, one process) run without a lock. Pinned on MySQL by the
+  integration-tier `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` and off MySQL by
+  `TestMigrateLockRunsWithoutALockOffMySQL`.
 - Migrate first: a server mode (`InitDB(ctx, false)`) refuses to start over any database without
   the backfill row, with or without fork profiles (`requireForkSettingsBackfill`; operator option A,
   review_f_d_fix finding 2), so no snapshot copies a profile the backfill has not completed and no
   config a server stored before the first `--migrate` is completed later. `--migrate` writes the
   row on a database without profiles too. `docker/entrypoint-go.sh` (any enabled mode, the
   ingestor included), `docker/launch_backend_service.sh` (any Go mode), `build.sh --run` and
-  `scripts/restart_ingestor.sh` (before it stops the old ingestor) run `--migrate` before the
+  `scripts/restart_ingestor.sh` (before its in-flight check and the stop of the old ingestor) run `--migrate` before the
   server modes they start; `docker/compose.go-app.yml` has no migrate step, so its containers, like
   any directly started server, need a one-off `--migrate` of this build first.
 - Fork parser ids: `entity.LegacyParserID` into the fork ports and fork-facing responses, Go's id
@@ -549,7 +563,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
 - Anchors: `internal/entity/fork_profile.go`, `internal/dao/fork_profile.go`,
   `internal/service/dataset/crud.go` (create, GET and delete), `internal/service/document/document_crud.go`,
   `internal/admin/user_delete.go`, `internal/forksettings/create.go`, `internal/dao/migration.go`
-  (backfill, marker, start check), `internal/dao/database.go` (start check), `internal/dao/locktest/`
+  (backfill, marker, start check, migrate lock), `internal/dao/database.go` (start check, `migrateSchema`), `internal/dao/locktest/`
   (lock-order recorder), `internal/handler/document.go` (list and PATCH projections),
   `internal/service/document/document_dataset_update.go` (PATCH parser ids).
 - Pins: `TestCreateDataset_QdrantEngineWritesForkProfile` (the mutation that always skips the
@@ -559,8 +573,9 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (with `TestForkDocumentConfigCreatorScan`), `TestLinkAndSyncInsertsWriteTheForkSnapshot`,
   `TestForkSettingsBackfill`, `TestForkSettingsBackfillRunsOnce`,
   `TestForkSettingsBackfillSkipsWhatItCannotComplete`, `TestServerStartRequiresTheForkSettingsBackfill`,
-  `TestMigrateOnAnEmptyDatabaseRecordsTheBackfill`, the lock-order pins above. Mutation tables: `audits/go_fork_settings_20261008/f_d_report.md` and
-  the fix round in `review_f_d.md`, fix round 9 in `review_f_d_fix.md`.
+  `TestMigrateOnAnEmptyDatabaseRecordsTheBackfill`, `TestMigrateLockRunsWithoutALockOffMySQL`,
+  `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` (integration), the lock-order pins above. Mutation tables: `audits/go_fork_settings_20261008/f_d_report.md` and
+  the fix round in `review_f_d.md`, fix round 9 in `review_f_d_fix.md`, fix round 11 (migrate lock) in `review_round10.md`.
 
 ## L19 — Fork-profile documents run the fork's own parse path inside upstream's task lifecycle (Gate D2/D3, 2026-10-05)
 

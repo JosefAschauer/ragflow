@@ -442,7 +442,9 @@ Numbered F-Q-13 until 2026-10-10 (that number is the 401 defect above); records 
 - **Effect:** for a `null` id, `DataBaseModel.query` drops the `None` filter (`db_models.py:281-282`), so the
   ownership query matches every session of the chat; `get_by_id(None)` finds nothing and `delete_by_id(None)`
   deletes no row (`id IS NULL`), yet the id counts as deleted and the route answers success (code 0 `True`, or
-  `Partially deleted …` beside other errors). Nothing is deleted.
+  `Partially deleted …` beside other errors). Nothing is deleted. This needs at least one session in the chat:
+  in an empty chat the ownership query returns `[]` (`db_models.py:303-314`), the check takes its not-owned
+  branch (`chat_api.py:1251-1254`) and the route answers `The chat doesn't own the session None`, as the lab does.
 - **Fix in the fork:** refuse a `null` element of `ids` (answer it as not owned) before the lookup.
 - **Lab boundary:** recorded deviation. The lab looks a `null` id up as `None` among this chat's sessions and
   answers `The chat doesn't own the session None` (`internal/service/chat_session.go` `sessionIDsFromValue`);

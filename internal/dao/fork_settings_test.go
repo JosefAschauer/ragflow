@@ -512,6 +512,25 @@ func TestMigrateOnAnEmptyDatabaseRecordsTheBackfill(t *testing.T) {
 	}
 }
 
+// TestMigrateLockRunsWithoutALockOffMySQL pins withMigrateLock's other
+// dialects: SQLite has no named locks and its database here belongs to one
+// test process, so fn runs on the handle it was given. The MySQL lock is
+// pinned by the integration-tier
+// TestConcurrentMigratesRunOneAfterTheOtherOnMySQL.
+func TestMigrateLockRunsWithoutALockOffMySQL(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	var got *gorm.DB
+	if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {
+		got = conn
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got != db {
+		t.Fatalf("fn ran on %p, want the given handle %p", got, db)
+	}
+}
+
 // TestForkSettingsBackfillWithoutForkTables pins that the backfill is a no-op
 // on a database that has no fork tables yet.
 func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {
@@ -534,13 +553,22 @@ func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {
 //     make or new of such a type, no variable of it (var or :=);
 //   - no struct field, parameter or result (named or not) has the entity or
 //     such a container as its type, no type declaration (defined type or
-//     alias) names either, and neither is a type argument, so no other name
-//     can stand for them at a later use; pointers to the entity stay allowed;
+//     alias) names either, and neither is a written type argument; pointers
+//     to the entity stay allowed;
 //   - no create, save or raw statement runs on a chain that names the table
 //     (Table("fork_document_config") or the entity's TableName()), and no SQL
 //     string inserts into it.
 //
-// It is a syntactic scan: a table name built at run time is not seen.
+// It is a syntactic scan, a guard and not a proof. Known limits, each a way
+// to build a partial row it does not see (review_round10 findings 5 and 6,
+// which found none in the tree): an alias or defined type of a pointer to the
+// entity used as a container's element (type P = *entity.ForkDocumentConfig;
+// []P{{DocID: id}}); containers nested more than one level
+// ([][]entity.ForkDocumentConfig, map[string][]entity.ForkDocumentConfig);
+// the bare name ForkDocumentConfig inside package entity; element literals of
+// a []any (models := []any{&entity.ForkDocumentConfig{}}, then filled through
+// a type assertion); an inferred type argument; a table name built at run
+// time.
 func TestForkDocumentConfigHasOneCreator(t *testing.T) {
 	root := filepath.Join("..")
 	allowed := map[string]bool{
