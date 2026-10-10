@@ -18,8 +18,10 @@ package dao
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"ragflow/internal/common"
@@ -28,7 +30,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -583,7 +587,17 @@ func addColumnIfNotExists(ctx context.Context, db *gorm.DB, tableName, columnNam
 		zap.String("table", tableName),
 		zap.String("column", columnName))
 	sql := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", tableName, columnName, columnDef)
-	return db.WithContext(ctx).Exec(sql).Error
+	if err := db.WithContext(ctx).Exec(sql).Error; err != nil && !isDuplicateColumnErr(err) {
+		return err
+	}
+	return nil
+}
+
+// isDuplicateColumnErr reports MySQL's 1060 (ER_DUP_FIELDNAME): a concurrent
+// process added the column between the existence check and the ALTER.
+func isDuplicateColumnErr(err error) bool {
+	var mysqlErr *mysqldriver.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1060
 }
 
 // columnExists reports whether the current database already has the column.
@@ -919,6 +933,19 @@ var errMigrateLockTimeout = errors.New("timed out waiting for the migrate lock: 
 // migrate of the lab's data (seconds), so a timeout means a stuck migrator.
 const migrateLockTimeout = 30 * time.Minute
 
+// migrateLockName is the server-wide lock name of a database's migrate:
+// "ragflow_migrate:<database>", or, when that exceeds MySQL's 64-character
+// limit, the database's SHA-256 in hex (cut to fit), so two long names that
+// share a prefix never share a lock and no character is split.
+func migrateLockName(database string) string {
+	const prefix = "ragflow_migrate:"
+	if name := prefix + database; utf8.RuneCountInString(name) <= 64 {
+		return name
+	}
+	sum := sha256.Sum256([]byte(database))
+	return prefix + hex.EncodeToString(sum[:])[:64-len(prefix)]
+}
+
 // withMigrateLock runs fn with the database's migrate lock held, so two
 // --migrate processes started together (two containers, a launcher and
 // restart_ingestor.sh) run one after the other: the second one's checks
@@ -928,8 +955,8 @@ const migrateLockTimeout = 30 * time.Minute
 // GET_LOCK("ragflow_migrate:<database>", timeout), taken on one pinned
 // connection that fn's handle runs on and that releases it; a migrator that
 // dies drops it with its connection. Named locks are server-wide, hence the
-// database in the name (cut at MySQL's 64 characters). Other dialects (the
-// SQLite unit tests, one process) run fn on db without a lock.
+// database in the name (migrateLockName). Other dialects (the SQLite unit
+// tests, one process) run fn on db without a lock.
 func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn func(*gorm.DB) error) error {
 	if db.Dialector.Name() != "mysql" {
 		return fn(db)
@@ -939,10 +966,7 @@ func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn
 		if database == "" {
 			return errors.New("take the migrate lock: no database selected")
 		}
-		name := "ragflow_migrate:" + database
-		if len(name) > 64 {
-			name = name[:64]
-		}
+		name := migrateLockName(database)
 		var acquired sql.NullInt64
 		if err := conn.Raw("SELECT GET_LOCK(?, ?)", name, int64(timeout/time.Second)).Row().Scan(&acquired); err != nil {
 			return fmt.Errorf("take the migrate lock %s: %w", name, err)

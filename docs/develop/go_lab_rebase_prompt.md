@@ -536,7 +536,10 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   stays as production stores it. Datasets it cannot complete (profile or knowledgebase row gone,
   method without fork defaults, stored text not a JSON object) are skipped with a warning.
 - One migrator at a time (review_round10 finding 1, fix round 11): `InitDB(ctx, true)` runs the
-  whole migrate (`migrateSchema`) under the MySQL named lock `ragflow_migrate:<database>`
+  schema migrate (`migrateSchema`; the `InitDB` tail after it — conversation-list indexes,
+  `migrateIngestionTaskPipelineLogID`, canvas template seeding — runs unlocked, as in server mode, and
+  `addColumnIfNotExists` accepts MySQL 1060) under the MySQL named lock `ragflow_migrate:<database>`
+  (`migrateLockName`: a SHA-256 of the database name when that exceeds 64 characters)
   (`withMigrateLock`: `GET_LOCK` on one pinned connection that the migrate runs on and that
   releases it; 30 minutes, then `errMigrateLockTimeout`). A second `--migrate` started together with
   the first (two containers, a launcher beside `restart_ingestor.sh`) waits, then reads the
