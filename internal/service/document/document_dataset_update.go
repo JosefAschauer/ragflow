@@ -2,9 +2,10 @@ package document
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
+	"math/big"
 	"path/filepath"
 	"ragflow/internal/service"
 	"strconv"
@@ -407,8 +408,15 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 		}
 	}
 	if present["progress"] && req.Progress != nil {
+		value := pyvalue.FloatRepr(*req.Progress)
+		if input, ok := req.pyInput("progress"); ok {
+			value = pyvalue.Str(input)
+		}
+		if *req.Progress < 0 {
+			return common.CodeDataError, fmt.Errorf("Field: <progress> - Message: <Input should be greater than or equal to 0> - Value: <%s>", ValidationValue(value))
+		}
 		if *req.Progress > 1 {
-			return common.CodeDataError, fmt.Errorf("Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <%s>", pyvalue.FloatRepr(*req.Progress))
+			return common.CodeDataError, fmt.Errorf("Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <%s>", ValidationValue(value))
 		}
 	}
 	if err := validateImmutableDocumentFields(doc, immutableDocumentFields{
@@ -433,7 +441,7 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 		}
 		cm := strings.TrimSpace(*req.ChunkMethod)
 		if !validDocumentChunkMethods[cm] {
-			return common.CodeDataError, fmt.Errorf("Field: <chunk_method> - Message: <`chunk_method` %s doesn't exist> - Value: <%s>", cm, cm)
+			return common.CodeDataError, fmt.Errorf("Field: <chunk_method> - Message: <`chunk_method` %s doesn't exist> - Value: <%s>", *req.ChunkMethod, ValidationValue(*req.ChunkMethod))
 		}
 		if (doc.Type == "visual" && cm != "picture") || (isPresentationFile(doc.Name) && cm != "presentation") {
 			return common.CodeDataError, errors.New("not supported yet")
@@ -465,7 +473,7 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 	}
 
 	if present["meta_fields"] {
-		if err := validateMetaFields(req.MetaFields); err != nil {
+		if err := validateMetaFields(req.metaFieldsInput()); err != nil {
 			return common.CodeDataError, err
 		}
 	}
@@ -517,30 +525,74 @@ func isPresentationFile(name *string) bool {
 	return ext == ".ppt" || ext == ".pptx" || ext == ".pages"
 }
 
-func validateMetaFields(meta map[string]any) error {
-	if meta == nil {
-		return nil
+// validateMetaFields is UpdateDocumentReq.validate_document_meta_fields over
+// the json.loads value of meta_fields: in key order, every value a str, an int
+// (a bool included: isinstance(True, int)) or a float, or a list of them.
+func validateMetaFields(meta any) error {
+	dict, ok := meta.(*pyvalue.Dict)
+	if !ok {
+		return nil // None; a non-dict is the handler's type error
 	}
-
-	for _, v := range meta {
-		switch typed := v.(type) {
-		case string, float64, int, int64, float32:
-			continue
-		case []any:
-			for _, item := range typed {
-				switch item.(type) {
-				case string, float64, int, int64, float32:
-					continue
-				default:
-					return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported in list: %s> - Value: <%s>", pyRepr(typed), pydanticInputStr(pyRepr(map[string]interface{}(meta))))
+	for _, key := range dict.Keys() {
+		value, _ := dict.Get(key)
+		if list, isList := value.([]any); isList {
+			for _, item := range list {
+				if !metaFieldScalar(item) {
+					return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported in list: %s> - Value: <%s>", pyvalue.Str(list), ValidationValue(pyvalue.Str(dict)))
 				}
 			}
-		default:
-			return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported: %s> - Value: <%s>", pyRepr(v), pydanticInputStr(pyRepr(map[string]interface{}(meta))))
+		} else if !metaFieldScalar(value) {
+			return fmt.Errorf("Field: <meta_fields> - Message: <The type is not supported: %s> - Value: <%s>", pyvalue.Str(value), ValidationValue(pyvalue.Str(dict)))
 		}
 	}
-
 	return nil
+}
+
+func metaFieldScalar(value any) bool {
+	switch value.(type) {
+	case string, *big.Int, float64, bool:
+		return true
+	}
+	return false
+}
+
+// maxRequestDepth bounds the nesting pyInput decodes; encoding/json, which
+// decoded the request first, refuses deeper text.
+const maxRequestDepth = 10000
+
+// UnmarshalJSON decodes the request and keeps each field's JSON text.
+func (r *UpdateDatasetDocumentRequest) UnmarshalJSON(data []byte) error {
+	type plain UpdateDatasetDocumentRequest
+	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
+		return err
+	}
+	return json.Unmarshal(data, &r.inputs)
+}
+
+// pyInput is the request's field as json.loads makes it of the JSON text (an
+// int or a float as written, a dict in its key order); ok is false for a
+// request that was not decoded from JSON or lacks the field.
+func (r *UpdateDatasetDocumentRequest) pyInput(field string) (any, bool) {
+	raw, ok := r.inputs[field]
+	if !ok {
+		return nil, false
+	}
+	value, err := pyvalue.JSONLoads(string(raw), maxRequestDepth, pyvalue.SurrogatePass)
+	return value, err == nil
+}
+
+// metaFieldsInput is the json.loads value of meta_fields; for a request built
+// in code, of its MetaFields as encoding/json writes them.
+func (r *UpdateDatasetDocumentRequest) metaFieldsInput() any {
+	if value, ok := r.pyInput("meta_fields"); ok {
+		return value
+	}
+	raw, err := json.Marshal(r.MetaFields)
+	if err != nil {
+		return nil
+	}
+	value, _ := pyvalue.JSONLoads(string(raw), maxRequestDepth, pyvalue.SurrogatePass)
+	return value
 }
 
 func (s *DocumentService) updateDocumentNameOnly(ctx context.Context, doc *entity.Document, tenantID, newName string) error {
@@ -657,53 +709,12 @@ var validDocumentChunkMethods = map[string]bool{
 	"one": true, "knowledge_graph": true, "email": true, "tag": true,
 }
 
-// pydanticInputStr is the Value of format_validation_error_message: str() of
-// the input, past 128 characters its first 125 and "...".
-func pydanticInputStr(s string) string {
+// ValidationValue is the Value of the fork's format_validation_error_message
+// ("Field: <f> - Message: <m> - Value: <v>"): str() of the input, past 128
+// characters its first 125 and "...".
+func ValidationValue(s string) string {
 	if utf8.RuneCountInString(s) <= 128 {
 		return s
 	}
 	return string([]rune(s)[:125]) + "..."
-}
-
-// pyRepr renders a decoded JSON value the way Python's repr() does, for
-// pydantic-style "Field: <f> - Message: <m> - Value: <v>" contract messages.
-// encoding/json decodes every JSON number to float64: an integral one below
-// 1e16 prints as the int json.loads makes of an integer literal.
-func pyRepr(v interface{}) string {
-	switch typed := v.(type) {
-	case nil:
-		return "None"
-	case string:
-		return pyvalue.StrRepr(typed)
-	case bool:
-		if typed {
-			return "True"
-		}
-		return "False"
-	case float64:
-		if typed == math.Trunc(typed) && math.Abs(typed) < 1e16 {
-			return strconv.FormatInt(int64(typed), 10)
-		}
-		return pyvalue.FloatRepr(typed)
-	case float32:
-		return pyRepr(float64(typed))
-	case int:
-		return strconv.Itoa(typed)
-	case int64:
-		return strconv.FormatInt(typed, 10)
-	case []interface{}:
-		parts := make([]string, len(typed))
-		for i, item := range typed {
-			parts[i] = pyRepr(item)
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	case map[string]interface{}:
-		parts := make([]string, 0, len(typed))
-		for k, item := range typed {
-			parts = append(parts, pyRepr(k)+": "+pyRepr(item))
-		}
-		return "{" + strings.Join(parts, ", ") + "}"
-	}
-	return fmt.Sprintf("%v", v)
 }

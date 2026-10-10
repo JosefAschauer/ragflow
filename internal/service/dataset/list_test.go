@@ -89,7 +89,8 @@ func TestDatasetServiceListDatasetsRejectsIDAndIDsTogether(t *testing.T) {
 	if code != common.CodeDataError {
 		t.Fatalf("expected data error code, got %d", code)
 	}
-	expected := "should not provide both 'id':kb-1 and 'ids':['kb-1']"
+	// The fork's text (dataset_api_service.py:845): no colon after 'ids'.
+	expected := "Should not provide both 'id':kb-1 and 'ids'['kb-1']"
 	if err.Error() != expected {
 		t.Fatalf("unexpected error: %v", err)
 	}

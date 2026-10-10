@@ -1424,9 +1424,13 @@ func (s *Service) HandleHeartbeat(message *common.BaseMessage) (common.ErrorCode
 	return UpdateServer(message.ServerName, status)
 }
 
+// ownerTenantNameSuffix follows the nickname in a user's own tenant name, with
+// the U+2018 the fork writes (admin/server/auth.py add_tenant_for_admin).
+const ownerTenantNameSuffix = "\U00002018s Kingdom"
+
 // newOwnerTenant builds a user's own tenant with the configured default models.
 func newOwnerTenant(userID, nickname string) *entity.Tenant {
-	tenantName := nickname + "'s Kingdom"
+	tenantName := nickname + ownerTenantNameSuffix
 
 	cfg := server.GetConfig()
 	chatModel := ""

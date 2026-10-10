@@ -163,7 +163,8 @@ func TestBootstrapIdentityFromEnv(t *testing.T) {
 	if err := db.Where("id = ?", user.ID).Take(&tenant).Error; err != nil {
 		t.Fatalf("tenant: %v", err)
 	}
-	if tenant.Name == nil || *tenant.Name != "Ops's Kingdom" {
+	// U+2018, as the fork's add_tenant_for_admin writes it (review_round6 B3).
+	if tenant.Name == nil || *tenant.Name != "Ops\U00002018s Kingdom" {
 		t.Fatalf("tenant name = %v", tenant.Name)
 	}
 }
@@ -437,7 +438,7 @@ func TestBootstrapBackfillsTheConfiguredAdminsTenant(t *testing.T) {
 	if err := db.Where("id = ?", "u1").Take(&tenant).Error; err != nil {
 		t.Fatalf("tenant not backfilled: %v", err)
 	}
-	if tenant.Name == nil || *tenant.Name != "Root's Kingdom" {
+	if tenant.Name == nil || *tenant.Name != "Root\U00002018s Kingdom" {
 		t.Fatalf("tenant name = %v", tenant.Name)
 	}
 	var memberships []entity.UserTenant
@@ -664,6 +665,64 @@ func TestBootstrapPasswordFileFailedReplaceLeavesNoTemporaryFile(t *testing.T) {
 	assertOnlyPasswordFile(t, logsDir)
 }
 
+// The rename is made durable: its directory is synced once the file is in
+// place, and the parent of a logs directory the write created. A failed
+// directory sync leaves the file in place and only logs (review_round6 B1).
+func TestBootstrapPasswordFileSyncsItsDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		existing, failSync bool
+	}{
+		{"existing logs directory", true, false},
+		{"created logs directory", false, false},
+		{"failed directory sync", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, base, logs := setupBootstrapTest(t)
+			logsDir := filepath.Join(base, "logs")
+			path := filepath.Join(logsDir, bootstrapPasswordFileName)
+			if tc.existing {
+				if err := os.MkdirAll(logsDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var synced []string
+			previous := syncBootstrapDir
+			syncBootstrapDir = func(dir string) error {
+				if _, err := os.Stat(path); err != nil {
+					t.Errorf("%s synced before the file is in place: %v", dir, err)
+				}
+				synced = append(synced, dir)
+				if tc.failSync {
+					return errors.New("sync refused")
+				}
+				return syncDir(dir)
+			}
+			t.Cleanup(func() { syncBootstrapDir = previous })
+
+			if err := (&Service{}).Bootstrap(true); err != nil {
+				t.Fatalf("bootstrap: %v", err)
+			}
+			onlySuperuser(t, db)
+			want := []string{logsDir}
+			if !tc.existing {
+				want = append(want, base)
+			}
+			if strings.Join(synced, "|") != strings.Join(want, "|") {
+				t.Errorf("synced %q, want %q", synced, want)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("password file: %v", err)
+			}
+			text := logText(logs)
+			if tc.failSync != strings.Contains(text, "Failed to sync the directory "+logsDir+" of the admin bootstrap password file: sync refused") ||
+				strings.Contains(text, "Failed to write the admin bootstrap password file") {
+				t.Errorf("log:\n%s", text)
+			}
+		})
+	}
+}
+
 // User, tenant and membership are created in one transaction: a failed tenant
 // step leaves no superuser, so the next start creates one and writes its file.
 func TestBootstrapTenantFailureLeavesNoSuperuser(t *testing.T) {
@@ -794,6 +853,15 @@ func TestAdminEnvironmentsListTheSuperuserEmailButNoPassword(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte("general: {}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// server.Init replaces the global configuration that newOwnerTenant reads;
+	// it must not outlive this test (review_round6 B2).
+	before := server.GetConfig()
+	t.Cleanup(func() {
+		if server.GetConfig() != before {
+			t.Error("server.Init's configuration outlives the test")
+		}
+	})
+	t.Cleanup(server.SaveConfig())
 	if err := server.Init(cfg); err != nil {
 		t.Fatalf("server.Init: %v", err)
 	}

@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -140,6 +141,7 @@ func writeBootstrapPasswordFile(password string) string {
 // existing file's mode.
 func replaceWithPrivateFile(path, content string) error {
 	dir := filepath.Dir(path)
+	_, statErr := os.Stat(dir)
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return err
 	}
@@ -160,6 +162,35 @@ func replaceWithPrivateFile(path, content string) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
+		return err
+	}
+	// The rename survives a power loss once the directory is synced (and the
+	// parent of a directory MkdirAll created). The file is in place either
+	// way, so a file system that cannot sync a directory only gets a log line.
+	syncs := []string{dir}
+	if errors.Is(statErr, fs.ErrNotExist) {
+		syncs = append(syncs, filepath.Dir(dir))
+	}
+	for _, d := range syncs {
+		if err := syncBootstrapDir(d); err != nil {
+			logBootstrapError(fmt.Sprintf("Failed to sync the directory %s of the admin bootstrap password file: %v", d, err))
+		}
+	}
+	return nil
+}
+
+// syncBootstrapDir is syncDir; tests replace it.
+var syncBootstrapDir = syncDir
+
+// syncDir fsyncs a directory, so that a rename in it survives a power loss.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	err = d.Sync()
+	if closeErr := d.Close(); err == nil {
+		err = closeErr
 	}
 	return err
 }

@@ -177,6 +177,13 @@ func GetConfig() *config.Config {
 	return globalConfig
 }
 
+// SaveConfig returns a function that restores the global configuration Init
+// replaces; a test that calls Init passes it to t.Cleanup.
+func SaveConfig() (restore func()) {
+	cfg, v := globalConfig, globalViper
+	return func() { globalConfig, globalViper = cfg, v }
+}
+
 func GetAllConfigs() ([]map[string]interface{}, error) {
 	var allConfigs []map[string]interface{}
 

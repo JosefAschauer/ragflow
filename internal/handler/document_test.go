@@ -2146,3 +2146,37 @@ func TestDownloadDocument_ForeignUserRejected(t *testing.T) {
 		t.Fatalf("foreign user must get the same message as a missing document, got %v", resp["message"])
 	}
 }
+
+// The fork's UpdateDocumentReq type error (production's CPython 3.13.11,
+// pydantic 2.12.5): the Value is str() of the json.loads input, cut past 128
+// characters (review_round6 A5).
+func TestUpdateDatasetDocumentTypeErrorValueIsPythonStr(t *testing.T) {
+	long := strings.Repeat("y", 200)
+	for body, want := range map[string]string{
+		`{"chunk_method": 123}`:                       "Field: <chunk_method> - Message: <Input should be a valid string> - Value: <123>",
+		`{"chunk_method": ["a", 1, 2.0, null, true]}`: "Field: <chunk_method> - Message: <Input should be a valid string> - Value: <['a', 1, 2.0, None, True]>",
+		`{"name": ["` + long + `"]}`:                  "Field: <name> - Message: <Input should be a valid string> - Value: <['" + long[:123] + "...>",
+	} {
+		h := &DocumentHandler{documentService: &fakeDocumentService{}}
+		c, w := setupGinContextWithUser("PUT", "/api/v1/datasets/kb-1/documents/doc-1", body)
+		c.Params = gin.Params{{Key: "dataset_id", Value: "kb-1"}, {Key: "document_id", Value: "doc-1"}}
+		h.UpdateDatasetDocument(c)
+		var resp map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp["message"] != want {
+			t.Errorf("%.50s: message %q, want %q", body, resp["message"], want)
+		}
+	}
+}
+
+// The fork's document list refusal of both id and ids (document_api.py:1022):
+// no colon after 'ids', the list as str() prints it (review_round6 A4).
+func TestDocumentListRefusesIDAndIDsWithTheForksText(t *testing.T) {
+	c, _ := setupGinContextWithUser("GET", "/api/v1/datasets/kb-1/documents?id=doc-1&ids=a&ids=it%27s", "")
+	_, msg := parseDocumentListOptions(c, "kb-1")
+	if want := `Should not provide both 'id':doc-1 and 'ids'['a', "it's"]`; msg != want {
+		t.Fatalf("message %q, want %q", msg, want)
+	}
+}

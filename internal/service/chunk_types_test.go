@@ -18,6 +18,7 @@ package service
 
 import (
 	"ragflow/internal/common"
+	"strings"
 	"testing"
 )
 
@@ -298,5 +299,18 @@ func TestGetPageSize_Valid(t *testing.T) {
 	val := 50
 	if got := common.CoalesceInt(&val, 20); got != 50 {
 		t.Errorf("CoalesceInt(&50, 20) = %d, want 50", got)
+	}
+}
+
+// The ids and the messages keep each id's first-occurrence order: a re-parse
+// admits its batch in this order (review_round6, the flaky
+// TestForkReparseRefusesTheWholeBatchFirst).
+func TestCheckDuplicateIDsKeepsFirstOccurrenceOrder(t *testing.T) {
+	unique, messages := CheckDuplicateIDs([]string{"h", "b", "g", "a", "b", "f", "c", "e", "a", "d", "h"}, "document")
+	if got := strings.Join(unique, ","); got != "h,b,g,a,f,c,e,d" {
+		t.Errorf("unique ids %s", got)
+	}
+	if got := strings.Join(messages, "|"); got != "Duplicate document ids: h|Duplicate document ids: b|Duplicate document ids: a" {
+		t.Errorf("messages %s", got)
 	}
 }

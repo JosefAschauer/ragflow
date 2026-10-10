@@ -107,3 +107,23 @@ func TestJSONLoadsDepth(t *testing.T) {
 		}
 	}
 }
+
+// json.dumps(json.loads(text), ensure_ascii=False) as production's CPython
+// 3.13.11 answers (a lone surrogate in its 3-byte surrogatepass form).
+func TestJSONDumpsIsPythonJSONDumps(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"b": 1, "a": [1.5, 1e16, -0, 10000000000000000, 1e400, NaN, -Infinity, null, true, false, 1234567.5], "c": {}, "b": 2}`: `{"b": 2, "a": [1.5, 1e+16, 0, 10000000000000000, Infinity, NaN, -Infinity, null, true, false, 1234567.5], "c": {}}`,
+		`"<&>` + bs + `u2028` + bs + `u2029` + bs + `b` + bs + `f` + bs + `u007f` + bs + `u0001` + bs + `u00e9` + bs + `ud83d` + bs + `ude00` +
+			bs + `t` + bs + `"` + bs + bs + `/` + bs + `u001f"`: `"<&>` + "\U00002028\U00002029" + bs + `b` + bs + `f` + "\x7f" + bs + `u0001` +
+			"\U000000e9\U0001f600" + bs + `t` + bs + `"` + bs + bs + `/` + bs + `u001f"`,
+		`["` + bs + `ud800x", {"` + bs + `udc00": []}]`: `["` + "\xed\xa0\x80" + `x", {"` + "\xed\xb0\x80" + `": []}]`,
+	} {
+		value, err := JSONLoads(text, 8, SurrogatePass)
+		if err != nil {
+			t.Fatalf("json.loads(%.40q): %v", text, err)
+		}
+		if got := JSONDumps(value); got != want {
+			t.Errorf("json.dumps(%.40q) = %q, want %q", text, got, want)
+		}
+	}
+}

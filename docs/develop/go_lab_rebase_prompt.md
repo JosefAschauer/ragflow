@@ -1247,7 +1247,11 @@ entry; `bash build.sh --go` does).
   swallow) through `loadsColumn`: the fork's PyMySQL decodes text columns strictly and raises on them. Raw
   surrogate bytes (`ED A0 80`) are such a column (review_pyjson.md finding 2, 2026-10-10; pinned by
   `TestStoredColumnNotUTF8`). A lone surrogate counts only where json.loads' result keeps it: one a later
-  duplicate key replaces is no refusal (`pyvalue.JSONLoads`, `TestDecodingEdges`).
+  duplicate key replaces is no refusal (`pyvalue.JSONLoads`, `TestDecodingEdges`). An instance's `api_key` column
+  (`storedKey`, `_decode_api_key_config`) is read when the instance row is: not UTF-8 is `model_config` too; it is
+  decoded with `pyvalue.SurrogatePass`, since only its key names and the truthiness of `api_key` are read (a lone
+  surrogate in `is_tools` is no stored key), nesting past `maxJSONDepth` is `model_config`, and every other
+  json.loads error makes the text the key itself, as the fork's `except Exception` does (review_round6 A6; `TestStoredColumnNotUTF8`, `TestVisionModelConfig`).
 - On a rebase: keep the route registration outside `AuthMiddleware`, the guards at their positions
   (after access checks, before model resolution; the navigation tool's before its nav search), the
   guard fields set by the constructors (`NewDatasetNavigationByTreeWithDefaults` included), the
@@ -1432,7 +1436,9 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   an existing file's mode. The lab writes a new file beside it (`.admin_bootstrap_password.txt.<random>.tmp`,
   `O_WRONLY|O_CREATE|O_EXCL`, 0600), fsyncs it and renames it over the target (`replaceWithPrivateFile`): a symlink
   there is replaced, never followed, and the result is always a fresh 0600 file; a failed step removes the
-  temporary file. Same path and content as the fork.
+  temporary file. After the rename it fsyncs the directory (and its parent when the write created it), so the
+  password file survives a power loss once the superuser row exists; a failed directory sync is logged, the file
+  stays. Same path and content as the fork (which does not fsync at all).
 - Lab deviation (fork defect F-ADM-2): user, tenant and owner membership are created in one `dao.DB.Transaction`,
   and a backfilled tenant and its membership in another. The fork saves the user, then the tenant (no transaction),
   so a failed tenant step leaves a superuser whose generated password was never written, and the next start only
@@ -1451,7 +1457,9 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   database error on the tenant lookup refuses the start (the fork's `get_by_id` swallows it and inserts).
 - Every bootstrap error stops the admin server (upstream logged and served on).
 - The bootstrap tenant uses `newOwnerTenant`, shared with `CreateUser` (Go's configured default models and parser
-  list, ASCII `'s Kingdom`), and its owner membership gets an id (upstream inserted an empty primary key).
+  list), and its owner membership gets an id (upstream inserted an empty primary key). Its name is
+  `<nickname>‘s Kingdom` with U+2018, as the fork's `add_tenant_for_admin` and upstream Python wrote it (upstream Go
+  used an ASCII apostrophe, here and in `UserService.Register`; both sites changed, review_round6 B3).
 - `internal/server/config` no longer reads `DEFAULT_SUPERUSER_*` (it held the password in the config of every mode,
   rejected emails `net/mail` refused, and `GetEnvDefaultSuperUserNick` returned the email). Both env listings show
   only `DEFAULT_SUPERUSER_EMAIL`, never a password; the admin listing shows it raw with the default, as the fork's
@@ -1468,27 +1476,54 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   symlink, existing 0644 file), `TestBootstrapPasswordFileFailedReplaceLeavesNoTemporaryFile`,
   `TestBootstrapTenantFailureLeavesNoSuperuser`, `TestBootstrapBackfillFailureLeavesNoTenant`,
   `TestBootstrapRefusesOnATenantLookupError`, `TestBootstrapPasswordComesFromCryptoRand` (a `math/rand` source or
-  call fails it), `TestAdminEnvironmentsListTheSuperuserEmailButNoPassword`. Not pinned: `runAdmin` returning the
-  bootstrap error; the temporary file's `O_EXCL` (its random name cannot be planted in a test) and its `Sync`.
+  call fails it), `TestAdminEnvironmentsListTheSuperuserEmailButNoPassword` (restores `server.Init`'s global
+  configuration with `server.SaveConfig`), `TestBootstrapPasswordFileSyncsItsDirectory` (which directories are
+  synced, after the rename; a failed sync), `TestRegisterNamesTheTenantAsTheForkDoes` (`internal/service`). Not
+  pinned: `runAdmin` returning the bootstrap error; the temporary file's `O_EXCL` (its random name cannot be
+  planted in a test) and its `Sync`; that a directory fsync makes the rename durable (needs a power cut).
 
 ## L34 — Python repr and json.dumps text in upstream Go goes through `internal/pyvalue` (lab fix of upstream Go, 2026-10-10)
 
-Upstream Go hand-wrote Python's `repr()`/`str()`/`json.dumps` in four places, each diverging from production's
-CPython 3.13.11 (review_pyjson.md finding 4). The lab routes them through `pyvalue.StrRepr`/`FloatRepr`
-(byte-identical to CPython for every code point and the probed doubles):
+Upstream Go hand-wrote Python's `repr()`/`str()`/`json.dumps` in several places, each diverging from production's
+CPython 3.13.11 (review_pyjson.md finding 4, review_round6.md A1-A10). The lab builds the json.loads value
+(`pyvalue`'s model: `*big.Int` for an int, `float64`, `*pyvalue.Dict` in key order) and prints it with
+`pyvalue.Str`/`Repr`/`StrRepr`/`FloatRepr`/`JSONDumps` (byte-identical to CPython for every code point and the
+probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default separators):
 
-- `internal/service/dataset/helpers.go` `pythonStringListRepr` (str() of the `ids` list; each item was quoted `'…'` without escapes).
-- `internal/service/agent.go` `pythonHistoryRepr` (str() of the output canvas.py appends to `sys.history`): str
-  and float items (were a five-escape replacer and `fmt.Sprint`); the key order `pythonOutputKeyPriority`
-  reconstructs stays Go's.
-- `internal/service/document/document_dataset_update.go`: the `progress` message's value (`1e+16`, was
-  `10000000000000000.0`), `pyRepr`'s str and non-integral float (an integral float below 1e16 stays the int
-  json.loads makes of an integer literal; was `int64()` of any integral float), and `pydanticInputStr`, pydantic's
-  128-character Value cut.
-- `internal/syncer/connector/rest_api.go`: str() of a float in `coerceRestAPIToText`/`restAPIValueText` and
-  json.dumps(ensure_ascii=False) in `pyJSONDumps` (`pyJSONString`: `<`, `>`, `&`, U+2028/9 raw; `pyJSONFloat`:
-  `NaN`/`Infinity`; a JSON float literal out of range is infinity). `restAPIStableText` keeps its own float text:
-  the fallback document id hashes it, and changing it would re-key synced documents.
+- `internal/service/dataset/helpers.go` `pythonStringListRepr` (str() of the `ids` list) in `ListDatasets`, and
+  `internal/handler/document.go` `parseDocumentListOptions`: both use the fork's text
+  `Should not provide both 'id':{id} and 'ids'{ids}` (`dataset_api_service.py:845`, `document_api.py:1022`; no
+  colon after `'ids'`). The handler does not reproduce the fork's order of checks or its raw `getlist("ids")`.
+- `internal/service/agent.go`: `pythonHistoryRepr` (str() of the output canvas.py appends to `sys.history`; the key
+  order `pythonOutputKeyPriority` reconstructs stays Go's) and `renderUserHistoryValue` (add_user_input:
+  json.dumps of a dict query with `", "`/`": "`, str() of anything else). The query arrives through encoding/json:
+  dict keys print sorted, and an integral number prints as an int (`3`, `-0` -> `0`), so a float literal with an
+  integral value (`3.0`, `1e16`) prints as an int where the fork prints `3.0`/`1e+16`.
+- `internal/service/document/document_dataset_update.go`: `UpdateDatasetDocumentRequest.UnmarshalJSON` keeps each
+  field's JSON text, and the pydantic messages render the field as json.loads makes it (`pyInput`): `progress`
+  (`ge=0` and `le=1`, Value `2` for `2`, `2.0` for `2.0`, `10000000000000000`, `1e+16`), `meta_fields` (checked in
+  key order; bools are valid, `isinstance(True, int)`; ints and floats as written, `-0` -> `0`). A request built in
+  code (no JSON text) renders its Go values. `ValidationValue` is the 128-character Value cut, also used by the
+  `chunk_method` message (with the unstripped input, as the fork prints it) and the handler's type-error Value
+  (`internal/handler/document.go`: str() of the json.loads input, `['a', 1, 2.0, None, True]`).
+- `internal/syncer/connector/rest_api.go`: `restAPIPyValue` makes the json.loads value of a decoded field (a
+  `json.Number` integer literal is an int, `-0` is `0`; a map's keys sorted, encoding/json keeps no key order);
+  `restAPIValueText` is str() of it, `coerceRestAPIToText` is `_coerce_to_text` (json.dumps of a list or a dict).
+  `restAPIStableText` keeps its own float text: the fallback document id hashes it.
+- Ledger note, re-keyed REST documents (11d00069e and review_round6 A1, accepted by the main session 2026-10-10):
+  11d00069e's message said only `restAPIStableText` feeds document ids; the configured `id_field` id
+  (`hash128("rest_api:" + str(raw_id))`) changed too. Since review_round6 it is the fork's id: str() of the typed
+  value, repr() of a list or a dict. Ids that change against the pre-11d00069e lab: a non-integral float id with
+  1e6 <= abs < 1e16 (`1000000.25`, was `1.00000025e+06`), an integer id `-0` (now `0`), every list or dict id (was
+  json.dumps, now the Python repr), and a `string`-hinted wildcard id holding a JSON null (`""`, was `None`). The
+  content fingerprint (`_coerce_to_text` of float, list or dict content fields) and the semantic identifier (str()
+  of the first content field) change with them for such values. The first sync after the upgrade re-keys those
+  documents: the old documents stay as orphans, and a resumed checkpoint answers `ErrSyncResumeInvalid` and
+  restarts the window. Production runs the fork and the lab has no REST connectors, so nothing is re-keyed in
+  practice. A dict id with more than one key matches the fork's id only when the response lists its keys sorted.
 - On a rebase: an upstream change to these functions must keep the `pyvalue` calls, not bring back a local
-  approximation. Pins: `TestPythonStringListRepr`, `TestAgentHistoryRenderingMatchesPythonShapes`,
-  `TestUpdateDatasetDocumentPythonValueMessages`, `TestRestAPIPythonText` (each mutation-checked).
+  approximation. Pins: `TestPythonStringListRepr`, `TestDatasetServiceListDatasetsRejectsIDAndIDsTogether`,
+  `TestDocumentListRefusesIDAndIDsWithTheForksText`, `TestAgentHistoryRenderingMatchesPythonShapes`,
+  `TestUpdateDatasetDocumentPythonValueMessages`, `TestUpdateDatasetDocumentTypeErrorValueIsPythonStr`,
+  `TestRestAPIPythonText`, `TestRestAPIItemToDocumentIDsAreTheForks` (fork ids probed in ragflow_test),
+  `TestJSONDumpsIsPythonJSONDumps` (each mutation-checked).

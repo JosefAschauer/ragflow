@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"strings"
+	"unicode/utf8"
 
 	"ragflow/internal/entity"
 	"ragflow/internal/pyvalue"
@@ -75,25 +76,34 @@ type resolver struct {
 }
 
 // storedKey reports whether a provider instance stores a credential, as
-// _decode_api_key_config reads its api_key column: a non-JSON text is the key
-// itself, {"api_key": k, "is_tools": t} carries k, any other object is an
-// api_key_payload.
-func storedKey(raw string) bool {
+// _decode_api_key_config reads its api_key column: a text json.loads rejects
+// (it catches every error) or a non-object is the key itself,
+// {"api_key": k, "is_tools": t} carries k, any other object is an
+// api_key_payload. Only key names and truthiness are read, so a lone
+// surrogate is kept. A column that is not UTF-8 (the fork's driver raises
+// reading the row) and nesting the lab cannot decode are RefuseModelConfig.
+func storedKey(raw string) (bool, error) {
 	if raw == "" {
-		return false
+		return false, nil
 	}
-	parsed, err := pyvalue.JSONLoads(raw, maxJSONDepth, pyvalue.SurrogateRefuse)
+	if !utf8.ValidString(raw) {
+		return false, refused(RefuseModelConfig)
+	}
+	parsed, err := pyvalue.JSONLoads(raw, maxJSONDepth, pyvalue.SurrogatePass)
+	if errors.Is(err, pyvalue.ErrJSONDepth) {
+		return false, refused(RefuseModelConfig)
+	}
 	obj, ok := parsed.(*pyvalue.Dict)
 	if err != nil || !ok {
-		return true
+		return true, nil
 	}
 	for _, key := range obj.Keys() {
 		if key != "api_key" && key != "is_tools" {
-			return true
+			return true, nil
 		}
 	}
 	key, _ := obj.Get("api_key")
-	return pyvalue.Truthy(key)
+	return pyvalue.Truthy(key), nil
 }
 
 // loadsError classifies a loadsColumn failure at a site where the fork lets
@@ -217,6 +227,10 @@ func (r *resolver) byID(tenantID, modelType, modelID string) (*resolved, error) 
 	if instance == nil {
 		return nil, lookupError("Instance id=" + model.InstanceID + " not found for model id=" + modelID + ".")
 	}
+	keyed, err := storedKey(instance.APIKey)
+	if err != nil {
+		return nil, err
+	}
 	instanceExtra, err := extraObject(instance.Extra)
 	if err != nil {
 		return nil, err
@@ -230,7 +244,7 @@ func (r *resolver) byID(tenantID, modelType, modelID string) (*resolved, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &resolved{cfg: cfg, keyed: storedKey(instance.APIKey)}, nil
+	return &resolved{cfg: cfg, keyed: keyed}, nil
 }
 
 // legacyByID is _get_legacy_model_config_by_id with the type check of
@@ -307,6 +321,12 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 		}
 		instance = active[0]
 	}
+	// The instance row is read here; an api_key column that is not UTF-8
+	// fails that read in the fork.
+	keyed, err := storedKey(instance.APIKey)
+	if err != nil {
+		return nil, err
+	}
 	model, err := r.store.ModelByProviderInstanceTypeName(r.ctx, provider.ID, instance.ID, typeBits[modelType], pure)
 	if err != nil {
 		return nil, err
@@ -358,7 +378,7 @@ func (r *resolver) providerInstance(tenantID, modelType, ref string) (*resolved,
 	if err != nil {
 		return nil, err
 	}
-	return &resolved{cfg: cfg, keyed: storedKey(instance.APIKey)}, nil
+	return &resolved{cfg: cfg, keyed: keyed}, nil
 }
 
 // legacySuffix is get_api_key's mangled llm_name suffix per factory.

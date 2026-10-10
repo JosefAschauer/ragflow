@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/pyvalue"
 	"ragflow/internal/utility"
 	"reflect"
 	"strconv"
@@ -728,7 +729,11 @@ func parseDocumentListOptions(c *gin.Context, datasetID string) (dao.DocumentLis
 	docID := c.Query("id")
 	docIDs := queryValues(c, "ids")
 	if docID != "" && len(docIDs) > 0 {
-		return opts, fmt.Sprintf("should not provide both 'id':%s and 'ids'%v", docID, docIDs)
+		ids := make([]any, len(docIDs))
+		for i, id := range docIDs {
+			ids[i] = id
+		}
+		return opts, fmt.Sprintf("Should not provide both 'id':%s and 'ids'%s", docID, pyvalue.Repr(ids))
 	}
 	if docID != "" {
 		opts.DocIDs = []string{docID}
@@ -1819,18 +1824,13 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 		if errors.As(err, &typeErr) {
 			value := typeErr.Value
 			if rawValue, ok := raw[typeErr.Field]; ok {
-				// Render scalars the way Python's str() does: strings
-				// unquoted, other JSON values verbatim.
-				var scalar interface{}
-				if jsonErr := json.Unmarshal(rawValue, &scalar); jsonErr == nil {
-					if str, isStr := scalar.(string); isStr {
-						value = str
-					} else {
-						value = string(rawValue)
-					}
+				// str() of the input as json.loads makes it (nesting bounded
+				// as encoding/json, which decoded the body first, bounds it).
+				if input, loadErr := pyvalue.JSONLoads(string(rawValue), 10000, pyvalue.SurrogatePass); loadErr == nil {
+					value = pyvalue.Str(input)
 				}
 			}
-			common.ResponseWithCodeData(c, common.CodeDataError, nil, fmt.Sprintf("Field: <%s> - Message: <Input should be a valid %s> - Value: <%s>", typeErr.Field, pythonJSONKindName(typeErr), value))
+			common.ResponseWithCodeData(c, common.CodeDataError, nil, fmt.Sprintf("Field: <%s> - Message: <Input should be a valid %s> - Value: <%s>", typeErr.Field, pythonJSONKindName(typeErr), document.ValidationValue(value)))
 			return
 		}
 		common.ResponseWithCodeData(c, common.CodeDataError, nil, err.Error())

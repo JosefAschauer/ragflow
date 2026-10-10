@@ -2256,42 +2256,69 @@ func TestUpdateDatasetDocumentRejectsZeroImmutableFields(t *testing.T) {
 	}
 }
 
-// The pydantic messages as production's CPython 3.13.11 (pydantic 2.12.5)
-// formats them for the same JSON bodies.
+// The messages of UpdateDocumentReq(**request.json) as production's CPython
+// 3.13.11 (pydantic 2.12.5, ragflow_test) formats them for the same JSON
+// bodies: the Value is str() of the input as json.loads makes it (an int or a
+// float as written, a dict in its key order), cut past 128 characters; bools
+// are valid meta_fields values; progress has ge=0 and le=1.
 func TestUpdateDatasetDocumentPythonValueMessages(t *testing.T) {
-	for _, tc := range []struct {
-		progress float64
-		want     string
-	}{
-		{1e16, "1e+16"},
-		{1234567.5, "1234567.5"},
-		{2.0, "2.0"},
-	} {
+	update := func(t *testing.T, body string) error {
+		t.Helper()
 		db := setupServiceTestDB(t)
 		pushServiceDB(t, db)
 		insertTestKB(t, "kb-1", "tenant-1", 1, 10, 5)
 		insertTestDoc(t, "doc-1", "kb-1", 10, 5)
-		progress := tc.progress
-		_, _, err := testDocumentService(t).UpdateDatasetDocument(t.Context(), "tenant-1", "kb-1", "doc-1",
-			&UpdateDatasetDocumentRequest{Progress: &progress}, map[string]bool{"progress": true})
-		want := "Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <" + tc.want + ">"
-		if err == nil || err.Error() != want {
-			t.Errorf("progress %v: err = %v, want %q", tc.progress, err, want)
-		}
-	}
-
-	long := strings.Repeat("\U000000e9", 200)
-	for body, want := range map[string]string{
-		`{"a": [1, "x\"y", 1234567.5, 1e20, {"k": 1}]}`: `Field: <meta_fields> - Message: <The type is not supported in list: [1, 'x"y', 1234567.5, 1e+20, {'k': 1}]> - Value: <{'a': [1, 'x"y', 1234567.5, 1e+20, {'k': 1}]}>`,
-		`{"z": {"q": "` + "\U000000e9\x5cu0001" + `"}}`: `Field: <meta_fields> - Message: <The type is not supported: {'q': '` + "\U000000e9" + `\x01'}> - Value: <{'z': {'q': '` + "\U000000e9" + `\x01'}}>`,
-		`{"k": ["it's", "` + long + `", null]}`:         `Field: <meta_fields> - Message: <The type is not supported in list: ["it's", '` + long + `', None]> - Value: <{'k': ["it's", '` + strings.Repeat("\U000000e9", 109) + `...>`,
-	} {
-		var meta map[string]any
-		if err := json.Unmarshal([]byte(body), &meta); err != nil {
+		var req UpdateDatasetDocumentRequest
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(body), &req); err != nil {
 			t.Fatal(err)
 		}
-		if err := validateMetaFields(meta); err == nil || err.Error() != want {
-			t.Errorf("meta_fields %.40s: err = %v, want %q", body, err, want)
+		if err := json.Unmarshal([]byte(body), &raw); err != nil {
+			t.Fatal(err)
+		}
+		present := map[string]bool{}
+		for key := range raw {
+			present[key] = true
+		}
+		_, _, err := testDocumentService(t).UpdateDatasetDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &req, present)
+		return err
+	}
+	le := "Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <"
+	ge := "Field: <progress> - Message: <Input should be greater than or equal to 0> - Value: <"
+	long := strings.Repeat("\U000000e9", 200)
+	z20 := "'" + strings.Repeat("z", 20) + "'"
+	for body, want := range map[string]string{
+		`{"progress": 1e16}`:              le + "1e+16>",
+		`{"progress": 10000000000000000}`: le + "10000000000000000>",
+		`{"progress": 1234567.5}`:         le + "1234567.5>",
+		`{"progress": 2.0}`:               le + "2.0>",
+		`{"progress": 2}`:                 le + "2>",
+		`{"progress": -0.5}`:              ge + "-0.5>",
+		`{"progress": -1}`:                ge + "-1>",
+		`{"progress": -1e-320}`:           ge + "-1e-320>",
+		`{"meta_fields": {"a": [1, "x\"y", 1234567.5, 1e20, {"k": 1}]}}`: `Field: <meta_fields> - Message: <The type is not supported in list: [1, 'x"y', 1234567.5, 1e+20, {'k': 1}]> - Value: <{'a': [1, 'x"y', 1234567.5, 1e+20, {'k': 1}]}>`,
+		`{"meta_fields": {"z": {"q": "` + "\U000000e9\x5cu0001" + `"}}}`: `Field: <meta_fields> - Message: <The type is not supported: {'q': '` + "\U000000e9" + `\x01'}> - Value: <{'z': {'q': '` + "\U000000e9" + `\x01'}}>`,
+		`{"meta_fields": {"k": ["it's", "` + long + `", null]}}`:         `Field: <meta_fields> - Message: <The type is not supported in list: ["it's", '` + long + `', None]> - Value: <{'k': ["it's", '` + strings.Repeat("\U000000e9", 109) + `...>`,
+		`{"meta_fields": {"x": [10000000000000000, null]}}`:              `Field: <meta_fields> - Message: <The type is not supported in list: [10000000000000000, None]> - Value: <{'x': [10000000000000000, None]}>`,
+		`{"meta_fields": {"x": [1e16, null]}}`:                           `Field: <meta_fields> - Message: <The type is not supported in list: [1e+16, None]> - Value: <{'x': [1e+16, None]}>`,
+		`{"meta_fields": {"b": null, "a": {"k": 3}}}`:                    `Field: <meta_fields> - Message: <The type is not supported: None> - Value: <{'b': None, 'a': {'k': 3}}>`,
+		`{"meta_fields": {"x": [3, 3.0, -0, {"z": 1}]}}`:                 `Field: <meta_fields> - Message: <The type is not supported in list: [3, 3.0, 0, {'z': 1}]> - Value: <{'x': [3, 3.0, 0, {'z': 1}]}>`,
+		`{"meta_fields": {"x": [` + strings.Repeat(`"`+strings.Repeat("z", 20)+`", `, 8) + `null]}}`: `Field: <meta_fields> - Message: <The type is not supported in list: [` +
+			strings.Repeat(z20+", ", 8) + `None]> - Value: <{'x': [` + strings.Join([]string{z20, z20, z20, z20, z20}, ", ") + `...>`,
+		`{"chunk_method": "` + strings.Repeat("x", 200) + `"}`: "Field: <chunk_method> - Message: <`chunk_method` " + strings.Repeat("x", 200) + " doesn't exist> - Value: <" + strings.Repeat("x", 125) + "...>",
+		`{"progress": -0.0}`:                                     "",
+		`{"meta_fields": {"flag": true}}`:                        "",
+		`{"meta_fields": {"flags": [true, false, 1, 2.5, "x"]}}`: "",
+	} {
+		err := update(t, body)
+		if want == "" {
+			if err != nil && strings.Contains(err.Error(), "Field: <") {
+				t.Errorf("%.60s: err = %v, want no validation error", body, err)
+			}
+			continue
+		}
+		if err == nil || err.Error() != want {
+			t.Errorf("%.60s: err = %v, want %q", body, err, want)
 		}
 	}
 }

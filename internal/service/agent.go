@@ -22,6 +22,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
+	"math/big"
 	"ragflow/internal/service/file"
 	"ragflow/internal/utility"
 	"reflect"
@@ -2770,21 +2772,58 @@ func cloneCanvasOutput(input map[string]any) map[string]any {
 	return output
 }
 
+// renderUserHistoryValue is the text canvas.py's add_user_input appends to
+// sys.history: json.dumps(question, ensure_ascii=False) of a dict, str() of
+// anything else. The query was decoded by encoding/json, which keeps neither a
+// dict's key order nor an int apart from a float: keys print sorted, and an
+// integral number prints as the int an integer literal makes.
 func renderUserHistoryValue(value any) string {
-	switch value := value.(type) {
-	case string:
-		return value
-	case map[string]any:
-		var buf strings.Builder
-		encoder := json.NewEncoder(&buf)
-		encoder.SetEscapeHTML(false)
-		if err := encoder.Encode(value); err != nil {
-			return fmt.Sprint(value)
-		}
-		return strings.TrimSuffix(buf.String(), "\n")
-	default:
-		return pythonHistoryRepr(value)
+	input := userInputPyValue(value)
+	if _, isDict := input.(*pyvalue.Dict); isDict {
+		return pyvalue.JSONDumps(input)
 	}
+	return pyvalue.Str(input)
+}
+
+// userInputPyValue is the json.loads value (pyvalue's model) of a decoded
+// user input.
+func userInputPyValue(value any) any {
+	switch typed := value.(type) {
+	case float64:
+		if typed == math.Trunc(typed) && !math.IsInf(typed, 0) {
+			n, _ := new(big.Float).SetFloat64(typed).Int(nil)
+			return n
+		}
+		return typed
+	case int:
+		return big.NewInt(int64(typed))
+	case int64:
+		return big.NewInt(typed)
+	case []any:
+		items := make([]any, len(typed))
+		for i, item := range typed {
+			items[i] = userInputPyValue(item)
+		}
+		return items
+	case []string:
+		items := make([]any, len(typed))
+		for i, item := range typed {
+			items[i] = item
+		}
+		return items
+	case map[string]any:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		dict := pyvalue.NewDict()
+		for _, key := range keys {
+			dict.Set(key, userInputPyValue(typed[key]))
+		}
+		return dict
+	}
+	return value
 }
 
 func openAICompatPriorHistory(messages []map[string]interface{}) []map[string]any {

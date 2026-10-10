@@ -18,10 +18,44 @@ package service
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/server"
 )
+
+// A registered user's own tenant is named "<nickname>‘s Kingdom" with
+// U+2018, as the fork's user_register writes it (review_round6 B3).
+func TestRegisterNamesTheTenantAsTheForkDoes(t *testing.T) {
+	pushServiceDB(t, setupServiceTestDB(t))
+	if err := dao.DB.AutoMigrate(&entity.TenantLLM{}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(common.EnvEnableRegister, "1")
+	conf := filepath.Join(t.TempDir(), "service_conf.yaml")
+	if err := os.WriteFile(conf, []byte("general: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.SaveConfig())
+	if err := server.Init(conf); err != nil {
+		t.Fatalf("server.Init: %v", err)
+	}
+	user, code, err := NewUserService().Register(t.Context(), &RegisterRequest{Email: "ops@example.com", Password: "plain pw!", Nickname: "Ops"})
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("Register = %v, %v", code, err)
+	}
+	var tenant entity.Tenant
+	if err := dao.DB.Where("id = ?", user.ID).Take(&tenant).Error; err != nil {
+		t.Fatalf("tenant: %v", err)
+	}
+	if tenant.Name == nil || *tenant.Name != "Ops\U00002018s Kingdom" {
+		t.Fatalf("tenant name = %v", tenant.Name)
+	}
+}
 
 // Regression for #14789: GetUserProfile is serialized into user-facing API
 // responses (login/register/oauth/profile). It must never expose the password

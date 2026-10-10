@@ -100,20 +100,24 @@ type StopParsingResponse struct {
 	Message string
 }
 
+// CheckDuplicateIDs is check_duplicate_ids: the ids without repeats and a
+// message per repeated id, both in the order of each id's first occurrence
+// (the fork's list(set(ids)) has no defined order; a batch built from it must
+// not depend on map iteration).
 func CheckDuplicateIDs(docList []string, idType string) ([]string, []string) {
-	uniqueDocIDs := make([]string, 0)
-	duplicateMessages := make([]string, 0)
-	idCount := make(map[string]int)
-
+	idCount := make(map[string]int, len(docList))
+	uniqueDocIDs := make([]string, 0, len(docList))
 	for _, docID := range docList {
-		idCount[docID] += 1
+		idCount[docID]++
+		if idCount[docID] == 1 {
+			uniqueDocIDs = append(uniqueDocIDs, docID)
+		}
 	}
-
-	for id, count := range idCount {
-		if count > 1 {
+	duplicateMessages := make([]string, 0)
+	for _, id := range uniqueDocIDs {
+		if idCount[id] > 1 {
 			duplicateMessages = append(duplicateMessages, fmt.Sprintf("Duplicate %s ids: %s", idType, id))
 		}
-		uniqueDocIDs = append(uniqueDocIDs, id)
 	}
 	return uniqueDocIDs, duplicateMessages
 }

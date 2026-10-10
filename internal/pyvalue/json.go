@@ -2,6 +2,7 @@ package pyvalue
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"math/big"
 	"strconv"
@@ -409,4 +410,100 @@ func (p *jsonParser) str() (any, error) {
 			return nil, ErrJSONSyntax
 		}
 	}
+}
+
+// JSONDumps is json.dumps(value, ensure_ascii=False) of a JSONLoads value with
+// the default separators (", " and ": "): a dict in its key order, a float as
+// repr() with NaN, Infinity and -Infinity by name.
+func JSONDumps(value any) string {
+	var b strings.Builder
+	jsonDumpsTo(&b, value)
+	return b.String()
+}
+
+func jsonDumpsTo(b *strings.Builder, value any) {
+	switch x := value.(type) {
+	case nil:
+		b.WriteString("null")
+	case bool:
+		if x {
+			b.WriteString("true")
+		} else {
+			b.WriteString("false")
+		}
+	case string:
+		jsonString(b, x)
+	case *big.Int:
+		b.WriteString(x.String())
+	case float64:
+		switch {
+		case math.IsNaN(x):
+			b.WriteString("NaN")
+		case math.IsInf(x, 1):
+			b.WriteString("Infinity")
+		case math.IsInf(x, -1):
+			b.WriteString("-Infinity")
+		default:
+			b.WriteString(FloatRepr(x))
+		}
+	case []any:
+		b.WriteByte('[')
+		for i, item := range x {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			jsonDumpsTo(b, item)
+		}
+		b.WriteByte(']')
+	case *Dict:
+		b.WriteByte('{')
+		for i, key := range x.keys {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			jsonString(b, key)
+			b.WriteString(": ")
+			jsonDumpsTo(b, x.vals[key])
+		}
+		b.WriteByte('}')
+	default:
+		b.WriteString(Repr(value))
+	}
+}
+
+// jsonString is json.dumps of a str with ensure_ascii=False
+// (encode_basestring): '"', '\\' and the characters below U+0020 escaped,
+// \n, \r, \t, \b and \f by name; every other character, '<', '>', '&',
+// U+007F, U+2028 and U+2029 included, as it is.
+func jsonString(b *strings.Builder, s string) {
+	b.WriteByte('"')
+	for i := 0; i < len(s); {
+		r, n := decodeRune(s[i:])
+		switch r {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\f':
+			b.WriteString(`\f`)
+		default:
+			if r < 0x20 {
+				fmt.Fprintf(b, `\u%04x`, r)
+			} else if r >= 0xd800 && r <= 0xdfff {
+				b.WriteString(s[i : i+n]) // a lone surrogate keeps its 3-byte form
+			} else {
+				b.WriteRune(r)
+			}
+		}
+		i += n
+	}
+	b.WriteByte('"')
 }

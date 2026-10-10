@@ -361,6 +361,73 @@ func TestRestAPIItemToDocument(t *testing.T) {
 	}
 }
 
+// The document id, semantic identifier and text of float, int and composite
+// fields as the fork's _item_to_document makes them (production's CPython
+// 3.13.11, ragflow_test): the id hashes str(raw_id), repr() for a list or a
+// dict. A dict's keys are sorted here (encoding/json keeps no key order), so
+// only a response whose keys are already sorted gets the fork's id.
+func TestRestAPIItemToDocumentIDsAreTheForks(t *testing.T) {
+	withRestAPITestHooks(t)
+	decode := func(text string) map[string]any {
+		decoder := json.NewDecoder(strings.NewReader(text))
+		decoder.UseNumber()
+		var item map[string]any
+		if err := decoder.Decode(&item); err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	byID := mustRestAPIConnector(t, map[string]any{"url": "https://example.com", "id_field": "id", "content_fields": "id"})
+	for _, tc := range []struct{ item, id, sem string }{
+		{`{"id": 1000000.25, "t": "x"}`, "cb5e4988871f2fb5de3d4565d6c10b6e", "1000000.25"},
+		{`{"id": 1234567.5}`, "b77601427f52d78c53aae69eb7ecedb4", "1234567.5"},
+		{`{"id": 1e16}`, "00de419216cc92836b0dbf8e48821e1f", "1e+16"},
+		{`{"id": 10000000000000000}`, "055f87c2fcea6489bfdf8ea010e68d0d", "10000000000000000"},
+		{`{"id": -0}`, "0cacbd9f2fd5c276bf79fba8cb8fbd4e", "0"},
+		{`{"id": ["it's", 1e16, 1000000.25, {"k": "v"}]}`, "fc6907c48593b08a9dd47bb09fc3121d", `["it's", 1e+16, 1000000.25, {'k': 'v'}]`},
+		{`{"id": {"one": "x\"y"}}`, "9822f80446c5a47ac980b38c4be72ed3", `{'one': 'x"y'}`},
+		{"{\"id\": {\"a\": [2.5, \"<&>\U00002028\", null, true], \"b\": 1}}", "395bf863b26f75afe5bdd83ea42538e8", "{'a': [2.5, ' \x5cu2028', None, True], 'b': 1}"},
+	} {
+		doc, err := byID.itemToDocument(decode(tc.item))
+		if err != nil {
+			t.Fatalf("itemToDocument(%s): %v", tc.item, err)
+		}
+		if doc.SourceID != tc.id || doc.SemanticIdentifier != tc.sem {
+			t.Errorf("itemToDocument(%s) = id %s, sem %q; want %s, %q", tc.item, doc.SourceID, doc.SemanticIdentifier, tc.id, tc.sem)
+		}
+	}
+
+	byContent := mustRestAPIConnector(t, map[string]any{"url": "https://example.com", "id_field": "id", "content_fields": "c"})
+	doc, err := byContent.itemToDocument(decode(`{"id": "a", "c": {"y": [1, 2.0, -0], "z": 1000000.25}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.SourceID != "8790d2997268470f1063361cab450b2e" || doc.SemanticIdentifier != "{'y': [1, 2.0, 0], 'z': 1000000.25}" ||
+		string(doc.Blob) != `{"y": [1, 2.0, 0], "z": 1000000.25}` {
+		t.Errorf("content dict: id %s, sem %q, blob %q", doc.SourceID, doc.SemanticIdentifier, doc.Blob)
+	}
+
+	// The "string" hint makes a JSON null "" (the fork's `"" if v is None else str(v)`).
+	hinted := mustRestAPIConnector(t, map[string]any{"url": "https://example.com", "id_field": "id", "content_fields": "tags[*]",
+		"field_type_hints": map[string]any{"tags[*]": "string"}})
+	doc, err = hinted.itemToDocument(decode(`{"id": "a", "tags": ["x", null, 2.0, {"k": 1}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(doc.Blob) != "x, , 2.0, {'k': 1}" || doc.SemanticIdentifier != "['x', None, 2.0, {'k': 1}]" {
+		t.Errorf("string hint: blob %q, sem %q", doc.Blob, doc.SemanticIdentifier)
+	}
+	hintedID := mustRestAPIConnector(t, map[string]any{"url": "https://example.com", "id_field": "tags[*]", "content_fields": "tags[*]",
+		"field_type_hints": map[string]any{"tags[*]": "string"}})
+	doc, err = hintedID.itemToDocument(decode(`{"tags": ["x", null]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.SourceID != "9af17ab6f0b2dad9d15a414cbaf65dd2" || doc.SemanticIdentifier != "['x', None]" || string(doc.Blob) != "x, " {
+		t.Errorf("string hint id: id %s, sem %q, blob %q", doc.SourceID, doc.SemanticIdentifier, doc.Blob)
+	}
+}
+
 func TestRestAPIHash128AndStableText(t *testing.T) {
 	if got := restAPIStableText(map[string]any{"a": "x", "b": 1}); got != "{'a': 'x', 'b': 1}" {
 		t.Fatalf("stable text dict=%q", got)
@@ -388,7 +455,8 @@ func TestRestAPIHash128AndStableText(t *testing.T) {
 func TestRestAPIPythonText(t *testing.T) {
 	for number, want := range map[string]string{
 		"1234567.5": "1234567.5", "123456789012345.5": "123456789012345.5", "1e400": "inf", "-1e400": "-inf",
-		"1E5": "100000.0", "1e16": "1e+16", "0.00001": "1e-05", "3": "3",
+		"1E5": "100000.0", "1e16": "1e+16", "0.00001": "1e-05", "3": "3", "-0": "0", "-0.0": "-0.0",
+		"10000000000000000": "10000000000000000",
 	} {
 		if got := coerceRestAPIToText(json.Number(number)); got != want {
 			t.Errorf("coerceRestAPIToText(%s) = %q, want %q", number, got, want)
@@ -403,11 +471,11 @@ func TestRestAPIPythonText(t *testing.T) {
 	value := map[string]any{
 		"f":   json.Number("1234567.5"),
 		"i":   json.Number("1e400"),
-		"l":   []any{json.Number("1"), json.Number("2.0"), nil, true, json.Number("1e16"), json.Number("0.0001")},
+		"l":   []any{json.Number("1"), json.Number("2.0"), nil, true, json.Number("1e16"), json.Number("0.0001"), json.Number("-0")},
 		"s":   "<&>\U00002028\U00002029\b\f\x7f\x01\U000000e9\U0001f600\t\"\\/",
 		"<k>": json.Number("1"),
 	}
-	want := "{\"<k>\": 1, \"f\": 1234567.5, \"i\": Infinity, \"l\": [1, 2.0, null, true, 1e+16, 0.0001], \"s\": \"<&>\U00002028\U00002029\\b\\f\U0000007f\\u0001\U000000e9\U0001f600\\t\\\"\\\\/\"}"
+	want := "{\"<k>\": 1, \"f\": 1234567.5, \"i\": Infinity, \"l\": [1, 2.0, null, true, 1e+16, 0.0001, 0], \"s\": \"<&>\U00002028\U00002029\\b\\f\U0000007f\\u0001\U000000e9\U0001f600\\t\\\"\\\\/\"}"
 	if got := coerceRestAPIToText(value); got != want {
 		t.Errorf("json.dumps = %s, want %s", got, want)
 	}

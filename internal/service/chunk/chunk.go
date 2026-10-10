@@ -707,23 +707,6 @@ func (s *ChunkService) StopParsing(ctx context.Context, userID, datasetID string
 	return nil, common.CodeSuccess, nil
 }
 
-func checkDuplicateIDs(documentIDs []string, idTypes string) ([]string, []string) {
-	idCount := make(map[string]int, len(documentIDs))
-	duplicateMessages := make([]string, 0)
-	uniqueDocIDs := make([]string, 0, len(documentIDs))
-
-	for _, id := range documentIDs {
-		idCount[id]++
-	}
-	for id, count := range idCount {
-		if count > 1 {
-			duplicateMessages = append(duplicateMessages, fmt.Sprintf("Duplicate %s ids: %s ", idTypes, id))
-		}
-		uniqueDocIDs = append(uniqueDocIDs, id)
-	}
-	return uniqueDocIDs, duplicateMessages
-}
-
 func (s *ChunkService) accessible(ctx context.Context, datasetID, userID string) bool {
 	if s.accessibleFunc != nil {
 		return s.accessibleFunc(datasetID, userID)
@@ -758,7 +741,7 @@ func (s *ChunkService) Parse(ctx context.Context, userID, datasetID string, req 
 		return nil, common.CodeDataError, fmt.Errorf("dataset not found")
 	}
 
-	docIDs, duplicateMessages := checkDuplicateIDs(req.DocumentIDs, "document")
+	docIDs, duplicateMessages := service.CheckDuplicateIDs(req.DocumentIDs, "document")
 	notFound := make([]string, 0)
 
 	docs, err := s.getDocumentsByIDs(ctx, docIDs)

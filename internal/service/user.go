@@ -162,7 +162,9 @@ func (s *UserService) Register(ctx context.Context, req *RegisterRequest) (*enti
 		IsSuperuser:     &isSuperuser,
 	}
 
-	tenantName := req.Nickname + "'s Kingdom"
+	// U+2018, as the fork writes it (user_api.py user_register,
+	// user_account_service.py create_new_user).
+	tenantName := req.Nickname + "\U00002018s Kingdom"
 
 	llmID := cfg.GetDefaultChatModel().Name
 	if llmID == "" {

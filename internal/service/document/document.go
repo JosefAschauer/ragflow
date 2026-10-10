@@ -18,6 +18,7 @@ package document
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
@@ -138,6 +139,9 @@ type UpdateDatasetDocumentRequest struct {
 	// ParseType indicates pipeline selection mode: 1 = BuiltIn (parser_id),
 	// 2 = Pipeline (pipeline_id). nil means unspecified.
 	ParseType *int `json:"parse_type,omitempty"`
+	// inputs holds each field's JSON text when the request was decoded from
+	// JSON (UnmarshalJSON): the validation messages render it.
+	inputs map[string]json.RawMessage
 }
 
 type UpdateDatasetDocumentResponse struct {

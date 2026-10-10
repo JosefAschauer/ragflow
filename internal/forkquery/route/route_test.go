@@ -588,6 +588,12 @@ func TestVisionModelConfig(t *testing.T) {
 	const vision = "jinaai/jina-embeddings-v4"
 	const undecodable = "the vision model's stored configuration is not decodable"
 	notFound := "Model " + tcmVisionRef + " not found for model vision_retrieval"
+	apiKey := func(text string) func(*entity.TenantModelInstance) *entity.TenantModelInstance {
+		return func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
+			row.APIKey = text
+			return row
+		}
+	}
 	extra := func(text string) func(*entity.TenantModelInstance) *entity.TenantModelInstance {
 		return func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
 			row.Extra = text
@@ -629,6 +635,11 @@ func TestVisionModelConfig(t *testing.T) {
 		// The digit limit is a plain ValueError: not caught as JSONDecodeError (finding 2).
 		{"model extra with a 4301-digit integer", patchStore{modelByName: modelExtra(`{"x": ` + strings.Repeat("1", 4301) + `}`)}, "", undecodable},
 		{"model extra not JSON is {}", patchStore{modelByName: modelExtra(`{`)}, "", ""},
+		// _decode_api_key_config reads only key names and api_key's truthiness:
+		// a lone surrogate elsewhere is no stored key (review_round6 A6).
+		{"instance api_key with a lone surrogate in is_tools", patchStore{instanceByName: apiKey("{\"api_key\": \"\", \"is_tools\": \"\x5cud800\"}")}, "", ""},
+		{"instance api_key with a lone surrogate key", patchStore{instanceByName: apiKey("{\"api_key\": \"\x5cud800\"}")}, RefuseVisionModel, ""},
+		{"instance api_key a payload", patchStore{instanceByName: apiKey(`{"api_key": "", "region": "x"}`)}, RefuseVisionModel, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := newT1(t, "V1 vision")
@@ -807,6 +818,10 @@ func TestStoredColumnNotUTF8(t *testing.T) {
 			row.Extra = with(row.Extra, member)
 			return row
 		}
+		apiKey := func(row *entity.TenantModelInstance) *entity.TenantModelInstance {
+			row.APIKey = `{"api_key": "", "is_tools": "` + bad + `"}`
+			return row
+		}
 		for _, tc := range []struct {
 			name, golden string
 			patch        patchStore
@@ -826,6 +841,8 @@ func TestStoredColumnNotUTF8(t *testing.T) {
 			}}, RefuseProfile},
 			{"embedding instance extra", "T1 text, one dataset", patchStore{instanceByID: instance, instanceByName: instance}, RefuseModelConfig},
 			{"vision instance extra", "V1 vision", patchStore{instanceByName: instance}, RefuseVisionModel},
+			{"embedding instance api_key", "T1 text, one dataset", patchStore{instanceByID: apiKey, instanceByName: apiKey}, RefuseModelConfig},
+			{"vision instance api_key", "V1 vision", patchStore{instanceByName: apiKey}, RefuseVisionModel},
 			{"vision model extra", "V1 vision", patchStore{modelByName: func(row *entity.TenantModel) *entity.TenantModel {
 				if row.ModelName == "jinaai/jina-embeddings-v4" {
 					row.Extra = with(row.Extra, member)

@@ -2446,12 +2446,25 @@ func TestDeleteAgentSessionItem_RejectsIDOR(t *testing.T) {
 }
 
 func TestAgentHistoryRenderingMatchesPythonShapes(t *testing.T) {
-	user := renderUserHistoryValue(map[string]any{
-		"content": "你好",
-		"count":   2,
-	})
-	if user != `{"content":"你好","count":2}` {
-		t.Fatalf("rendered user history = %q", user)
+	// add_user_input's text in production's CPython 3.13.11 for the same JSON
+	// queries: json.dumps(ensure_ascii=False) of a dict (", " and ": "), str()
+	// of anything else; the query reaches Go through encoding/json.
+	for query, want := range map[string]string{
+		`{"content": "你好", "count": 2}`:                                `{"content": "你好", "count": 2}`,
+		`{"a": "<` + "\x5cu2028\x5cb" + `>", "b": [1, 2.5, null, -0]}`: `{"a": "<` + "\U00002028\x5cb" + `>", "b": [1, 2.5, null, 0]}`,
+		`3`:                            `3`,
+		`-0`:                           `0`,
+		`[1, 2.5, "it's", null, true]`: `[1, 2.5, "it's", None, True]`,
+		`null`:                         `None`,
+		`"plain"`:                      `plain`,
+	} {
+		var decoded any
+		if err := json.Unmarshal([]byte(query), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if got := renderUserHistoryValue(decoded); got != want {
+			t.Errorf("rendered user history of %s = %q, want %q", query, got, want)
+		}
 	}
 
 	assistant := pythonHistoryRepr(map[string]any{
