@@ -35,7 +35,7 @@ services:
     command: ["--max-connections=100", "--innodb-buffer-pool-size=512M", "--innodb-io-capacity=100", "--innodb-io-capacity-max=200", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     volumes:
       - type: bind
-        source: /mnt/backup/ragflow-go-lab/mysql
+        source: /home/jo/rf/ragflow-go-lab/mysql
         target: /var/lib/mysql
         bind: {create_host_path: false}
       - type: bind
@@ -60,7 +60,7 @@ services:
     command: ["server", "--console-address", ":9001", "/data"]
     volumes:
       - type: bind
-        source: /mnt/backup/ragflow-go-lab/minio
+        source: /home/jo/rf/ragflow-go-lab/minio
         target: /data
         bind: {create_host_path: false}
       - type: bind
@@ -82,7 +82,7 @@ services:
     command: ["-c", "/etc/nats/go-lab.conf"]
     volumes:
       - type: bind
-        source: /mnt/backup/ragflow-go-lab/nats
+        source: /home/jo/rf/ragflow-go-lab/nats
         target: /data
         bind: {create_host_path: false}
       - type: bind
@@ -109,7 +109,7 @@ services:
       start_period: 10s
     volumes:
       - type: bind
-        source: /mnt/backup/ragflow-go-lab/kvrocks
+        source: /home/jo/rf/ragflow-go-lab/kvrocks
         target: /var/lib/kvrocks
         bind: {create_host_path: false}
       - type: bind

@@ -13,15 +13,15 @@ docker build -f /home/jo/rf/ragflow_go/docker/Dockerfile.go-lab-builder \
 rmdir "$empty_context"
 ```
 
-The build state lives under `/mnt/backup/ragflow-go-lab/build`. The `go-mod`, `go-cache`, `script-cache`, `cpp`, `bin`, `deps`, `native`, `tmp`, and `captures` directories must already exist and be writable by UID 1000. Populate `go-mod` with the required Go modules before the offline build. Seed the image resources into the writable state once; do not overwrite an existing cache without inspecting its versions first:
+The build state lives under `/home/jo/rf/ragflow-go-lab/build`. The `go-mod`, `go-cache`, `script-cache`, `cpp`, `bin`, `deps`, `native`, `tmp`, and `captures` directories must already exist and be writable by UID 1000. Populate `go-mod` with the required Go modules before the offline build. Seed the image resources into the writable state once; do not overwrite an existing cache without inspecting its versions first:
 
 ```bash
 docker run --rm --network none --read-only --user 1000:1000 \
   --cap-drop ALL --security-opt no-new-privileges \
   --device-read-bps /dev/sda:20mb --device-write-bps /dev/sda:10mb \
   --cpus 8 --cpuset-cpus 0-7 --memory 12g --memory-swap 12g --pids-limit 256 \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/deps,dst=/build/deps \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/native,dst=/home/alice/ragflow-native-libs \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/deps,dst=/build/deps \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/native,dst=/home/alice/ragflow-native-libs \
   ragflow-go-lab-builder:local /bin/bash \
   -c 'cp /opt/ragflow_deps/cl100k_base.tiktoken /build/deps/cl100k_base.tiktoken && cp -r /opt/ragflow-native-libs/. /home/alice/ragflow-native-libs/'
 ```
@@ -34,14 +34,14 @@ docker run --rm --network none --read-only --user 1000:1000 \
   --device-read-bps /dev/sda:20mb --device-write-bps /dev/sda:10mb \
   --cpus 8 --cpuset-cpus 0-7 --memory 12g --memory-swap 12g --pids-limit 256 \
   --mount type=bind,src=/home/jo/rf/ragflow_go,dst=/src,readonly \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/go-mod,dst=/build/go-mod \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/go-cache,dst=/build/go-cache \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/script-cache,dst=/src/.cache \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/cpp,dst=/src/internal/binding/cpp/cmake-build-release \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/bin,dst=/src/bin \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/deps/cl100k_base.tiktoken,dst=/src/ragflow_deps/cl100k_base.tiktoken,readonly \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/native,dst=/home/alice/ragflow-native-libs \
-  --mount type=bind,src=/mnt/backup/ragflow-go-lab/build/tmp,dst=/build/tmp \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/go-mod,dst=/build/go-mod \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/go-cache,dst=/build/go-cache \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/script-cache,dst=/src/.cache \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/cpp,dst=/src/internal/binding/cpp/cmake-build-release \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/bin,dst=/src/bin \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/deps/cl100k_base.tiktoken,dst=/src/ragflow_deps/cl100k_base.tiktoken,readonly \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/native,dst=/home/alice/ragflow-native-libs \
+  --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/tmp,dst=/build/tmp \
   -e GOMODCACHE=/build/go-mod -e GOCACHE=/build/go-cache -e TMPDIR=/build/tmp \
   -e 'GOFLAGS=-p=8 -buildvcs=false' -e GOMAXPROCS=8 -e GOPROXY=off -e GOTOOLCHAIN=local \
   -e MODEL_DIR=/opt/ragflow-deepdoc-models \

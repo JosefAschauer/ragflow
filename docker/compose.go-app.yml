@@ -24,7 +24,7 @@ x-app: &app
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
   volumes:
-    - {type: bind, source: /mnt/backup/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/ragflow_go/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/ner.json, target: /ragflow-go/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
