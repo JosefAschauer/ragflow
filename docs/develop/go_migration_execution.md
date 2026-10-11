@@ -160,6 +160,29 @@ local and unpushed.
   Some data may still have been in the page cache from the copy. Telemetry is now off:
   `telemetry_disabled: true` in `config_go/qdrant-go.yaml` (backup `.bak-20261010`), and the log reports
   "Telemetry reporting disabled".
+- Gate F-e deployed (2026-10-11, 00:25 UTC):
+  - Commits: F-e a98fe32e9; fixes a11e3, d6fd7fa50; fix rounds 10–12 42e8e8195, 88db7, a693af09e. Each was tested
+    alone in a clean tree (131 packages ok). Reviews `review_f_e.md`, `review_f_e_fix.md`, `review_f_e_fix2.md`,
+    `review_round10.md`, `review_round11.md`; all SHIP WITH FIXES, the last with no blocker.
+  - Lab config: `fork_sidecar.validate` added (1 worker, queue 8, 30 s, 10 s, 128 MiB) in `config_go/`, outside the
+    repo; backup `.bak-20261011`.
+  - Build: from the d6fd7fa50 tree (LLD 20.1.8, `--help` per mode). Lab MySQL is 8.4.5.
+  - Database: backup `db-backups/ragflow_go-pre-fe-20261011T0018.sql`. `--migrate` ran under the new lock; the lock
+    is free afterwards and the before/after diff is empty, as expected (F-e adds no schema).
+  - Startup: the API serves the validator (`canonical_validate.py`, 64 MB).
+  - Smoke on retrieval and the parser-change refusal: retrieval OK (music 4.3 s, Psychology 4.0 s). The PATCH
+    refusal still answers 102 "stage not admitted" through the fork PATCH; points unchanged.
+  - F-e smoke on a throwaway dataset:
+    - create 0;
+    - `ext` unknown key 101, refused by name;
+    - `parser_config` update stored (chunk_token_num 256; GET `fork_profile` and 28 keys);
+    - upload snapshot 256;
+    - document PATCH 300;
+    - delete 0, and every row of the dataset (kb, profile, document, config, inventory) is gone;
+    - all table counts back to the post-migrate snapshot.
+    Renaming the indexed music document is refused with 102 before any write; its name and file row are unchanged.
+  - Live limitation, by design until the frontend gate: the lab's Go UI cannot create fork datasets or change their
+    chunk method (the fork models reject its `parser_id`/`parse_type`).
 - Gate F-d deployed (evening). Commits: F-d 3f890a105; fix rounds 7–9 3efed5570, d7c126e12, cef5e1, f0b469 (each
   tested alone in a clean tree, 130 packages ok; reviews `review_round6_fixes.md`, `review_round7.md`,
   `review_round8.md`, `review_f_d.md`, `review_f_d_fix.md`, `review_round9.md`, all SHIP WITH FIXES). Fix round 10
