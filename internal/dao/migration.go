@@ -282,7 +282,7 @@ func migrateIngestionTaskPipelineLogID(ctx context.Context, db *gorm.DB) error {
 	if err := db.WithContext(ctx).Exec(
 		"ALTER TABLE ingestion_task ADD COLUMN pipeline_log_id varchar(32) NULL",
 	).Error; err != nil {
-		if strings.Contains(err.Error(), "Error 1060") && strings.Contains(err.Error(), "Duplicate column name") {
+		if isDuplicateColumnErr(err) {
 			return nil
 		}
 		return fmt.Errorf("failed to add ingestion_task.pipeline_log_id: %w", err)
@@ -301,7 +301,7 @@ func migrateIngestionLogRunIdentity(ctx context.Context, db *gorm.DB) error {
 		if !migrator.HasColumn(&entity.PipelineOperationLog{}, "run_count") {
 			if err := db.WithContext(ctx).Exec(
 				"ALTER TABLE pipeline_operation_log ADD COLUMN run_count int NULL",
-			).Error; err != nil && !isDuplicateColumnError(err) {
+			).Error; err != nil && !isDuplicateColumnErr(err) {
 				return fmt.Errorf("add pipeline_operation_log.run_count: %w", err)
 			}
 		}
@@ -314,14 +314,14 @@ func migrateIngestionLogRunIdentity(ctx context.Context, db *gorm.DB) error {
 		if !migrator.HasColumn(&entity.IngestionTaskLog{}, "pipeline_log_id") {
 			if err := db.WithContext(ctx).Exec(
 				"ALTER TABLE ingestion_task_log ADD COLUMN pipeline_log_id varchar(32) NULL",
-			).Error; err != nil && !isDuplicateColumnError(err) {
+			).Error; err != nil && !isDuplicateColumnErr(err) {
 				return fmt.Errorf("add ingestion_task_log.pipeline_log_id: %w", err)
 			}
 		}
 		if !migrator.HasColumn(&entity.IngestionTaskLog{}, "event_type") {
 			if err := db.WithContext(ctx).Exec(
 				"ALTER TABLE ingestion_task_log ADD COLUMN event_type tinyint NOT NULL DEFAULT 4",
-			).Error; err != nil && !isDuplicateColumnError(err) {
+			).Error; err != nil && !isDuplicateColumnErr(err) {
 				return fmt.Errorf("add ingestion_task_log.event_type: %w", err)
 			}
 		}
@@ -345,14 +345,6 @@ func createIngestionLogIndexIfMissing(migrator ingestionLogSchemaMigrator, model
 		return fmt.Errorf("%s: %w", operation, err)
 	}
 	return nil
-}
-
-func isDuplicateColumnError(err error) bool {
-	if err == nil {
-		return false
-	}
-	text := err.Error()
-	return strings.Contains(text, "Error 1060") && strings.Contains(text, "Duplicate column name")
 }
 
 // migrateKnowledgebaseNameUnique adds a case-insensitive unique constraint on
@@ -379,9 +371,8 @@ func migrateKnowledgebaseNameUnique(ctx context.Context, db *gorm.DB) error {
 			ADD COLUMN name_ci VARCHAR(128) GENERATED ALWAYS AS (
 				CASE WHEN status = '1' THEN LOWER(name) ELSE NULL END
 			) VIRTUAL`).Error; err != nil {
-			errStr := err.Error()
-			if strings.Contains(errStr, "Error 1060") && strings.Contains(errStr, "Duplicate column name") {
-				common.Info("Column name_ci already exists, skipping", zap.String("error", errStr))
+			if isDuplicateColumnErr(err) {
+				common.Info("Column name_ci already exists, skipping", zap.Error(err))
 			} else {
 				return fmt.Errorf("failed to add generated column name_ci: %w", err)
 			}

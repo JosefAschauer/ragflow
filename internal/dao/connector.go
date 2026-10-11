@@ -307,12 +307,8 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 
 		if len(documents) > 0 {
 			docIDs := make([]string, 0, len(documents))
-			var tokenNum int64
-			var chunkNum int64
 			for _, document := range documents {
 				docIDs = append(docIDs, document.ID)
-				tokenNum += document.TokenNum
-				chunkNum += document.ChunkNum
 			}
 
 			var mappings []entity.File2Document
@@ -346,18 +342,36 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 				}
 			}
 			// Rebase invariant L18's lock order: document rows, the
-			// knowledgebase row, then the documents' fork configs.
-			if err := tx.WithContext(ctx).Where("id IN ?", docIDs).Delete(&entity.Document{}).Error; err != nil {
+			// knowledgebase row, then the documents' fork configs. The
+			// counters drop only by the rows this transaction locks and
+			// deletes: a single delete committed since the caller's read
+			// already decremented its document (deleteDocRecordWithCounters).
+			var present []entity.Document
+			if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+				Select("id", "token_num", "chunk_num").Where("id IN ?", docIDs).Order("id").
+				Find(&present).Error; err != nil {
 				return err
 			}
-			if err := tx.WithContext(ctx).Model(&entity.Knowledgebase{}).
-				Where("id = ?", kbID).
-				Updates(map[string]interface{}{
-					"doc_num":   gorm.Expr("doc_num - ?", len(docIDs)),
-					"token_num": gorm.Expr("token_num - ?", tokenNum),
-					"chunk_num": gorm.Expr("chunk_num - ?", chunkNum),
-				}).Error; err != nil {
-				return err
+			if len(present) > 0 {
+				presentIDs := make([]string, 0, len(present))
+				var tokenNum, chunkNum int64
+				for _, document := range present {
+					presentIDs = append(presentIDs, document.ID)
+					tokenNum += document.TokenNum
+					chunkNum += document.ChunkNum
+				}
+				if err := tx.WithContext(ctx).Where("id IN ?", presentIDs).Delete(&entity.Document{}).Error; err != nil {
+					return err
+				}
+				if err := tx.WithContext(ctx).Model(&entity.Knowledgebase{}).
+					Where("id = ?", kbID).
+					Updates(map[string]interface{}{
+						"doc_num":   gorm.Expr("doc_num - ?", len(presentIDs)),
+						"token_num": gorm.Expr("token_num - ?", tokenNum),
+						"chunk_num": gorm.Expr("chunk_num - ?", chunkNum),
+					}).Error; err != nil {
+					return err
+				}
 			}
 			if err := NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, docIDs); err != nil {
 				return err

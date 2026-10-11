@@ -48,3 +48,60 @@ func TestRebuildConnectorFollowsTheL18LockOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestRebuildConnectorDecrementsOnlyTheDocumentsItDeletes pins review_round9's
+// note: a single delete of one of the old documents, committed between the
+// service's read and the rebuild, already decremented the knowledgebase
+// counters for it, so the rebuild decrements only for the rows it deletes.
+func TestRebuildConnectorDecrementsOnlyTheDocumentsItDeletes(t *testing.T) {
+	db := setupForkSettingsDB(t)
+	if err := db.AutoMigrate(&entity.Connector{}, &entity.SyncLogs{}, &entity.File{}, &entity.File2Document{}); err != nil {
+		t.Fatal(err)
+	}
+	f := backfillFixture{db: db}
+	f.kb(t, "kb-1", "general", "tenant-1", `{}`)
+	f.doc(t, "doc-1", "kb-1")
+	f.doc(t, "doc-2", "kb-1")
+	counts := map[string][2]int64{"doc-1": {10, 1}, "doc-2": {200, 20}}
+	for id, c := range counts {
+		if err := db.Model(&entity.Document{}).Where("id = ?", id).
+			Updates(map[string]interface{}{"token_num": c[0], "chunk_num": c[1]}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").
+		Updates(map[string]interface{}{"doc_num": 2, "token_num": 210, "chunk_num": 21}).Error; err != nil {
+		t.Fatal(err)
+	}
+	connector := &entity.Connector{ID: "conn-1", TenantID: "tenant-1", Name: "c", Source: "rest_api", InputType: "poll",
+		Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}
+	if err := db.Create(connector).Error; err != nil {
+		t.Fatal(err)
+	}
+	var documents []*entity.Document
+	if err := db.Where("kb_id = ?", "kb-1").Order("id").Find(&documents).Error; err != nil || len(documents) != 2 {
+		t.Fatalf("documents = %d, %v", len(documents), err)
+	}
+
+	// The concurrent single delete of doc-2, with its counters.
+	if err := db.Where("id = ?", "doc-2").Delete(&entity.Document{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").Updates(map[string]interface{}{
+		"doc_num": 1, "token_num": 10, "chunk_num": 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	locks := locktest.Record(t, db)
+	if _, _, err := NewConnectorDAO().RebuildConnector(t.Context(), db, connector, "kb-1", documents); err != nil {
+		t.Fatal(err)
+	}
+	locks.AssertSequence(t, "document", "knowledgebase", "fork_document_config")
+	var kb entity.Knowledgebase
+	if err := db.Where("id = ?", "kb-1").Take(&kb).Error; err != nil {
+		t.Fatal(err)
+	}
+	if kb.DocNum != 0 || kb.TokenNum != 0 || kb.ChunkNum != 0 {
+		t.Fatalf("counters after the rebuild = doc %d, token %d, chunk %d; want 0, 0, 0", kb.DocNum, kb.TokenNum, kb.ChunkNum)
+	}
+}

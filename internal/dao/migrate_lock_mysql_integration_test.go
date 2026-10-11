@@ -36,10 +36,20 @@ func TestConcurrentMigratesRunOneAfterTheOtherOnMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	serverDB, err := server.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Registered before the DROP DATABASE cleanup, so it runs after it.
+	t.Cleanup(func() { _ = serverDB.Close() })
+	// A killed earlier run leaves the database behind.
+	if err := server.Exec("DROP DATABASE IF EXISTS " + database).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := server.Exec("CREATE DATABASE " + database).Error; err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE " + database) })
+	t.Cleanup(func() { server.Exec("DROP DATABASE IF EXISTS " + database) })
 	open := func(maxConns int) *gorm.DB {
 		db, err := gorm.Open(newMigrationAwareDialector(dsn+database+"?charset=utf8mb4&parseTime=True&loc=Local"), config)
 		if err != nil {
@@ -207,10 +217,20 @@ func TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	serverDB, err := server.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Registered before the DROP DATABASE cleanup, so it runs after it.
+	t.Cleanup(func() { _ = serverDB.Close() })
+	// A killed earlier run leaves the database behind.
+	if err := server.Exec("DROP DATABASE IF EXISTS " + database).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := server.Exec("CREATE DATABASE " + database).Error; err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE " + database) })
+	t.Cleanup(func() { server.Exec("DROP DATABASE IF EXISTS " + database) })
 	open := func() *gorm.DB {
 		db, err := gorm.Open(mysql.Open(dsn+database+"?charset=utf8mb4&parseTime=True&loc=Local"), &gorm.Config{TranslateError: config.TranslateError, Logger: config.Logger})
 		if err != nil {
