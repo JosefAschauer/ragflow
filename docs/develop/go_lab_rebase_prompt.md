@@ -557,6 +557,17 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   `scripts/restart_ingestor.sh` (before its in-flight check and the stop of the old ingestor) run `--migrate` before the
   server modes they start; `docker/compose.go-app.yml` has no migrate step, so its containers, like
   any directly started server, need a one-off `--migrate` of this build first.
+- Amended by Gate F-f (vision write-time rules, 2026-10-11): `fork_dataset_profile` gains
+  `settings_generation` (bigint, not null, default 0; Go-only like the table). AutoMigrate adds it
+  in both modes; `migrateForkSettingsGeneration` (`--migrate`, after AutoMigrate) adds it when
+  AutoMigrate left it out, and `requireForkSettingsBackfill` refuses a server start over a profile
+  table without it (`errForkSettingsGenerationMissing`). There is no backfill and the marker is not
+  bumped: 0 is every existing profile's generation. A vision-setting change holds the tenant index
+  lock (Kvrocks `forkindex_ragflow_<tenant_id>`, L26) around its whole transaction; inside it the
+  order is the update's (knowledgebase row, profile row) and then the dataset's
+  `fork_document_config` rows through `UpdateDocumentConfig` (propagation); `document` rows are only
+  read. The Kvrocks lock is taken before any row lock, and no writer waits for it while holding a
+  row lock.
 - Fork parser ids: `entity.LegacyParserID` into the fork ports and fork-facing responses, Go's id
   (`BuiltinParserAliases`) in storage. The document PATCH write path translates a fork document's
   `parser_id` / `chunk_method` into Go's id and compares the stored id the same way, so a re-save
@@ -989,7 +1000,13 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   (replacing a record a failed create left); an existing collection is compared key by key
   (`VisionSettingsMismatch` names the key); an existing collection without a record is refused
   (`ErrVisionSettingsUnrecorded`), never inferred from the incoming range. The column follows the
-  profile's lifecycle (`DeleteByDataset`).
+  profile's lifecycle (`DeleteByDataset`). Gate F-f (2026-10-11): the dataset settings route
+  reconciles the record with every vision-setting change under the same tenant lock, so the record
+  always describes the collection (L31 "Vision write-time rules"); the lock key comes from
+  `forkrun.IndexLockKey(forkrun.TenantCollection(tenant))` on both sides. Every index call, text-only
+  or vision, compares the run's settings generation with the dataset's right after it took the tenant
+  lock and before the gateway exists (`checkSettingsGeneration`, `ErrSettingsChanged`: "dataset vision
+  settings changed during the run; re-run"); an attempt without a reader fails closed.
 - Runtime lease. A range with vision holds the lab-wide Kvrocks lease `fork_vision_runtime`
   (`VisionRuntimeLease`) for its whole index call; the lab shares production's Jina runtime with
   at most one vision range in flight. Order inside `ProcessSidecar.Index`, one cancel context:
@@ -1383,7 +1400,8 @@ entry; `bash build.sh --go` does).
 ## L31 — Fork settings on fork-profile datasets: the fork's validators, the Go ports, refusals before side effects, no partial document rows (Gate F, 2026-10-10)
 
 Plans `audits/go_fork_settings_20261008/gate_f_plan_v2.md` and amendments `_v2_1.md`, `_v2_2.md`, `_v2_3.md`; reports
-`f_b_report.md` (validator worker), `f_c_report.md` (ports), `f_d_report.md` (storage), `f_e_report.md` (routes).
+`f_b_report.md` (validator worker), `f_c_report.md` (ports), `f_d_report.md` (storage), `f_e_report.md` (routes),
+`f_f_report.md` (vision write-time rules, 2026-10-11).
 Storage and lock order are L18's.
 
 - Routing: on the qdrant engine every dataset is fork-profile (L18), so `POST /datasets`, `PUT /datasets/<id>` and
@@ -1419,8 +1437,7 @@ Storage and lock order are L18's.
 - Lab refusals that are not the fork's: a pipeline (F20, the run's admission text); vision references the lab
   resolver cannot run (F13; a resolvable `model@instance@provider` reference stores its `tenant_model` id as the fork
   does); component-scoped `parser_config` keys on `PUT` (interim settings page, F15); the dataset and document
-  `metadata/config` PUTs (V22-2); any `VISION_PARSER_CONFIG_KEYS` change on update until Gate F-f serves the vision
-  write-time rules (diff taken on the request, before the F13 rewrite). The permission change stays owner-only
+  `metadata/config` PUTs (V22-2); the vision write-time rules' refusals (below). The permission change stays owner-only
   (upstream Go). The fork's enrichment backfill trigger is decided and logged by name (no lab queue). A rename of a
   document with points in the tenant text collection is refused before any write (`fork_rename_indexed`; probe
   `qdrant.DocEngine.DocumentChunksIndexed`, a failed probe refuses): the fork rewrites the points' title tokens and
@@ -1438,9 +1455,59 @@ Storage and lock order are L18's.
   submitted delta), so concurrent PATCHes on one document no longer restore each other's old values; `apply_kb`'s
   missing-row refusal runs before the RerunWithDelete clear; `entity.GoParserID` is the one fork-to-storage parser id
   mapping.
-- Not served by F-e: the vision store steps, settings fence and propagation (F-f); the reset internals (F-g; the PATCH
-  resets through the existing plan-before-purge path); `ensure_tenant_model_id_for_params`; GET's
-  `graphrag_effective_limits`.
+- Vision write-time rules (Gate F-f, `f_f_report.md`; `internal/service/dataset/fork_vision_settings.go`). A dataset
+  update whose merged config (after the F13 rewrite) changes any `VISION_PARSER_CONFIG_KEYS` key runs: a first pass of
+  the whole update that answers every refusal and rolls back (`forkVisionPending`); the lab's refusal while a document
+  of the dataset has an active ingestion task (`CountActiveByDatasetID`: CREATED, SCHEDULED, RUNNING, STOPPING;
+  V22-8); a try-acquire of the tenant index lock for `forkrun.SettingsLockWait` (5 s; contention:
+  `fork_vision_settings_busy`); V22-8 again under the lock; the first pass again under the lock (every refusal
+  answers on the state the steps act on); the store steps; a second pass under the lock that
+  re-plans on the locked rows and refuses when the vision decision or the chunk count's zero-ness differs
+  (`fork_vision_settings_concurrent`), then stores the config, the reconciled record, generation + 1 and the
+  propagation in one transaction; a refusal of the second pass after a store step names the steps that ran. Store
+  steps, each decided by `CollectionExists` (absent = done): chunk count 0, an existing per-dataset collection whose
+  record differs from the new settings (or vision off) and no point of the dataset in it (one scroll; the chunk
+  count is written best-effort) → drop it and clear the record; with points it is a populated collection;
+  otherwise the fork's steps (sparse wipe in the per-dataset, then the legacy collection, on a sparse
+  mode/model change of a vision dataset; quantization in place on the per-dataset collection). A failing step
+  refuses with nothing stored (`fork_vision_store`). Record after the steps: cleared without a per-dataset
+  collection; the new settings (`forksettings.VisionAdmission`, the sidecar's `vision_admission` values) when it
+  stays and vision is on; kept when vision stays off (recorded or not); while vision stays on, refused when the
+  collection has no record
+  (`fork_vision_settings_unrecorded`) or holds another model (`fork_vision_settings_model`). A change that leaves
+  vision on with a setting the vision run refuses by name (adaptive scope, sparse mode other than off or
+  sentence_transformers, sparse model other than SPLADE; legacy references are F13's) is refused before it is stored
+  (`fork_vision_settings_unsupported`). Coarse null rule (operator decision 2026-10-11): any vision-key change is
+  refused before any side effect while `enable_vision_rag`, `vision_quantization`, `vision_sparse_mode` or
+  `vision_adaptive_scope` is null or absent in the merged config (`fork_vision_settings_null`, code 102; the message
+  asks to set them explicitly first), because the run's `effective_vision_config` then lets a document's own value
+  decide. Datasets created from the fork's defaults lack `vision_quantization` and `vision_adaptive_scope`, so their
+  first vision-key change must carry both. The one exception is a change that is only F13's
+  `tenant_vision_retrieval_id` rewrite: it runs no store step and keeps the record. Known limits (recorded, not
+  fixed): a document toggled to `enable_vision_rag: true` under a null dataset flag after a save is never judged
+  against the record (its run fails closed with `VisionSettingsMismatch`, review_f_f_fix2 F2). The earlier
+  document-decided vision branch (N1, `AnyDocumentVisionEnabled`) is superseded by the coarse rule and deleted, and
+  with it F3. Propagation: the fork's change-only rule to documents with a fork row, no
+  chunks and progress <= 0 (Go: 0 never run or reset, -1 failed or stopped; the V22-8 refusal keeps running
+  documents, whose progress is also 0, out); a failure refuses the update (the fork logs and goes on; recorded).
+  The ingest request's `enable_vision_rag` (`_run_sync`): a present non-boolean answers the fork's ARGUMENT_ERROR
+  first; a re-parse with delete admits each document with the toggle over its stored config
+  (`PrepareForkReparseWith`, `forkrun.AdmitDocumentsWith`, L32); a boolean is merged into each fork document's row
+  after the admission and before the clear (the fork's `update_by_id` then `_delete_document_indexes_for_reparse`),
+  for a completed document that `run=1` without delete skips, and for the other run values; a fork document without
+  its row refuses before any document changes; the writes follow the request's order. Every index call of a vision
+  range also checks the generation under the vision lease, before `earlySettingsCheck`, and re-reads it when that
+  check finds a mismatch, so a stale range fails with `ErrSettingsChanged`.
+- Not served by F-f: the reset internals (F-g; the PATCH resets through the existing plan-before-purge path);
+  `ensure_tenant_model_id_for_params`; GET's `graphrag_effective_limits`.
+- F-f pins: `internal/service/dataset` (`TestUpdateForkDatasetVision*`, `TestUpdateForkDatasetWithoutVisionChangeTakesNoLock`,
+  `TestVisionFixtureRecordIsTheRunsSnapshot`; integration `TestIntegrationForkVisionStoreStepsOnQdrant`, not run),
+  `internal/forksettings` (`TestVisionAdmission`, `TestCopyConfigIsDeep`), `internal/ingestion/forkrun`
+  (`TestIndexFencesASettingsChange`, `TestIndexFencesAStaleVisionRange`, `TestRunCarriesTheSettingsGeneration`,
+  `TestIndexLockKeyIsTheTenantCollectionLock`),
+  `internal/dao` (`TestForkSettingsGenerationSchemaGate`, `TestForkProfileVisionState`), `internal/service/document`
+  (`TestIngestEnableVisionRAG`), `internal/handler` (`TestDocumentIngestRoutePassesEnableVisionRAGRaw`). Mutation
+  table: `f_f_report.md`.
 - Pins: `internal/service/dataset` (`TestCreateForkDataset*`, `TestUpdateForkDataset*`,
   `TestForkMetadataConfigRoutesAreRefused`, `TestCreateDataset_QdrantEngineWritesForkProfile`,
   `TestGetDatasetAddsTheForkConfig`), `internal/service/document` (`TestForkPatch*`, `TestApplyKBCopiesTheDatasetKeys`,

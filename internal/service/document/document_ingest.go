@@ -34,6 +34,11 @@ func (s *DocumentService) RemoveIngestionTasks(ctx context.Context, tasks []stri
 }
 
 func (s *DocumentService) Ingest(ctx context.Context, userID string, req *IngestDocumentRequest) (common.ErrorCode, error) {
+	// _run_sync's first check (document_api.py:1570-1571).
+	visionToggle, err := ingestVisionToggle(req.EnableVisionRAG)
+	if err != nil {
+		return common.CodeArgumentError, err
+	}
 	run := fmt.Sprint(req.Run)
 
 	docs, err := s.documentDAO.GetByIDs(ctx, dao.DB, req.DocIDs)
@@ -71,6 +76,15 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 		validated = append(validated, validatedDoc{doc, kb})
 		validatedIDs = append(validatedIDs, docID)
 	}
+	// A fork document without its fork row cannot take enable_vision_rag:
+	// refused before any document of the request changes.
+	if visionToggle != nil {
+		for _, vd := range validated {
+			if err := checkForkDocumentRow(ctx, vd.doc, "enable_vision_rag"); err != nil {
+				return common.CodeDataError, err
+			}
+		}
+	}
 
 	// Start parsing: filter out in-flight documents (RUNNING, SCHEDULED,
 	// CREATED, STOPPING) so active parses continue undisturbed, and skip
@@ -85,7 +99,15 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 			}
 		}
 
+		// ordered keeps the request's order of the documents started and of
+		// the completed ones that only take the toggle, so the writes happen
+		// in the fork's loop order (review_f_f_fix N4).
+		type ingestStep struct {
+			validatedDoc
+			toggleOnly bool
+		}
 		toStart := make([]validatedDoc, 0, len(validated))
+		ordered := make([]ingestStep, 0, len(validated))
 		for _, vd := range validated {
 			task := taskMap[vd.doc.ID]
 			if task != nil && common.IsActiveTaskStatus(task.Status) {
@@ -94,20 +116,26 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 			}
 			if !req.Delete && task != nil && task.Status == common.COMPLETED {
 				common.Debug(fmt.Sprintf("skip document %s ingestion, already completed and delete is false", vd.doc.ID))
+				// The fork's loop stores enable_vision_rag for such a document
+				// too (_run_sync writes it before deciding anything else).
+				if visionToggle != nil {
+					ordered = append(ordered, ingestStep{validatedDoc: vd, toggleOnly: true})
+				}
 				continue
 			}
 			toStart = append(toStart, vd)
+			ordered = append(ordered, ingestStep{validatedDoc: vd})
 		}
 
 		if skipped := len(validated) - len(toStart); skipped > 0 {
 			common.Info(fmt.Sprintf("batch ingest: requested %d, started %d, skipped %d", len(validated), len(toStart), skipped))
 		}
 
-		if len(toStart) == 0 {
+		if len(ordered) == 0 {
 			return common.CodeSuccess, nil
 		}
 
-		opts := StartParseOptions{ApplyKB: req.ApplyKB, RerunWithDelete: req.Delete}
+		opts := StartParseOptions{ApplyKB: req.ApplyKB, RerunWithDelete: req.Delete, EnableVisionRAG: visionToggle}
 		if req.Delete {
 			// A re-parse with delete takes one guard over the batch's fork-profile
 			// documents and admits them all before the first clear (rebase
@@ -118,7 +146,11 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 				docs = append(docs, vd.doc)
 				kbs[vd.kb.ID] = vd.kb
 			}
-			guard, admission, err := s.PrepareForkReparse(ctx, docs, kbs)
+			var overlay map[string]any
+			if visionToggle != nil {
+				overlay = map[string]any{"enable_vision_rag": *visionToggle}
+			}
+			guard, admission, err := s.PrepareForkReparseWith(ctx, docs, kbs, overlay)
 			if err != nil {
 				if errors.Is(err, forkrun.ErrNotAdmitted) {
 					return common.CodeDataError, err
@@ -129,9 +161,15 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 			ctx = forkrun.WithGuard(ctx, guard)
 			opts.Admission = admission
 		}
-		for _, vd := range toStart {
-			doc := vd.doc
-			kb := vd.kb
+		for _, step := range ordered {
+			doc := step.doc
+			kb := step.kb
+			if step.toggleOnly {
+				if err := applyForkVisionToggle(ctx, doc, *visionToggle); err != nil {
+					return common.CodeExceptionError, err
+				}
+				continue
+			}
 			if err = s.StartParseDocuments(ctx, doc, kb, userID, opts); err != nil {
 				common.Error(fmt.Sprintf("go side, doc %s, start parse", doc.ID), err)
 				return common.CodeExceptionError, err
@@ -164,6 +202,11 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 				common.Error(fmt.Sprintf("go side, doc %s, UpdateByID failed", doc.ID), err)
 				return common.CodeExceptionError, err
 			}
+			if visionToggle != nil {
+				if err := applyForkVisionToggle(ctx, doc, *visionToggle); err != nil {
+					return common.CodeExceptionError, err
+				}
+			}
 			continue
 		}
 
@@ -181,6 +224,12 @@ func (s *DocumentService) Ingest(ctx context.Context, userID string, req *Ingest
 		}); err != nil {
 			common.Error(fmt.Sprintf("go side, doc %s, UpdateByID failed", doc.ID), err)
 			return common.CodeExceptionError, err
+		}
+		// The fork stores enable_vision_rag whatever `run` is.
+		if visionToggle != nil {
+			if err := applyForkVisionToggle(ctx, doc, *visionToggle); err != nil {
+				return common.CodeExceptionError, err
+			}
 		}
 	}
 

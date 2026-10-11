@@ -1001,7 +1001,10 @@ func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn
 // database without the backfill marker refuses to start, whether or not it
 // holds fork profiles yet, so no document snapshot copies a profile the
 // backfill has not completed, and the backfill runs once, from --migrate,
-// before any server mode can store a config it would later complete.
+// before any server mode can store a config it would later complete. A
+// fork_dataset_profile without the settings_generation column (Gate F F-f;
+// no backfill: 0 is every existing profile's generation) refuses too, so no
+// run or settings change works without the fence.
 func requireForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
 	done, err := forkSettingsBackfilled(ctx, db)
 	if err != nil {
@@ -1010,6 +1013,35 @@ func requireForkSettingsBackfill(ctx context.Context, db *gorm.DB) error {
 	if !done {
 		return errForkSettingsNotBackfilled
 	}
+	migrator := db.WithContext(ctx).Migrator()
+	if migrator.HasTable(&entity.ForkDatasetProfile{}) && !migrator.HasColumn(&entity.ForkDatasetProfile{}, "settings_generation") {
+		return errForkSettingsGenerationMissing
+	}
+	return nil
+}
+
+// errForkSettingsGenerationMissing refuses a server start over a
+// fork_dataset_profile without the settings_generation column.
+var errForkSettingsGenerationMissing = errors.New("fork_dataset_profile has no settings_generation column: " +
+	"run `ragflow_server --migrate` of this build first")
+
+// migrateForkSettingsGeneration adds fork_dataset_profile.settings_generation
+// (Gate F F-f) when AutoMigrate left it out: AutoMigrate reaches a new column
+// only once every earlier one converged and autoMigrateSafely swallows some
+// failures on the way (migrateIngestionTaskPipelineLogID has the same
+// reason). The column is Go-only (the table is Go-owned, L18); 0 is the
+// right start for every existing profile, so there is no backfill.
+func migrateForkSettingsGeneration(ctx context.Context, db *gorm.DB) error {
+	migrator := db.WithContext(ctx).Migrator()
+	if !migrator.HasTable(&entity.ForkDatasetProfile{}) || migrator.HasColumn(&entity.ForkDatasetProfile{}, "settings_generation") {
+		return nil
+	}
+	if err := db.WithContext(ctx).Exec(
+		"ALTER TABLE fork_dataset_profile ADD COLUMN settings_generation bigint NOT NULL DEFAULT 0",
+	).Error; err != nil && !isDuplicateColumnErr(err) {
+		return fmt.Errorf("failed to add fork_dataset_profile.settings_generation: %w", err)
+	}
+	common.Info("Added fork_dataset_profile.settings_generation")
 	return nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -156,6 +157,16 @@ func refuseCustomPipeline(doc *entity.Document) error {
 // (pool, deadline, records, storage) is returned as itself. Either way nothing
 // has changed.
 func AdmitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, docs []*entity.Document) (*Admission, error) {
+	return AdmitDocumentsWith(ctx, kb, tenant, docs, nil)
+}
+
+// AdmitDocumentsWith is AdmitDocuments judging each document's config with
+// overlay's keys set over it: the keys the request will write into the
+// document's fork row before its clear (the ingest request's
+// enable_vision_rag), so the admission judges the configuration the run will
+// read (rebase invariant L32).
+func AdmitDocumentsWith(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, docs []*entity.Document,
+	overlay map[string]any) (*Admission, error) {
 	if kb == nil || tenant == nil {
 		return nil, errors.New("fork profile: admission needs the dataset and its tenant")
 	}
@@ -193,7 +204,7 @@ func AdmitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 			return nil, fmt.Errorf("fork profile: document config of %s: %w", doc.ID, err)
 		}
 		judged = append(judged, doc)
-		records = append(records, admitDocument(Input{Doc: doc, KB: kb, Tenant: tenant}, profile, docConfig))
+		records = append(records, admitDocument(Input{Doc: doc, KB: kb, Tenant: tenant}, profile, docConfig, overlay))
 	}
 
 	admitted := make(map[string]bool, len(judged))
@@ -238,8 +249,14 @@ func AdmitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 
 // admitDocument is one document's admit-frame entry: the records plan mode
 // receives for the same document (planRecords, planConfigs), without the source.
-func admitDocument(in Input, profile *entity.ForkDatasetProfile, docConfig *entity.ForkDocumentConfig) visioncanonical.AdmitDocument {
+func admitDocument(in Input, profile *entity.ForkDatasetProfile, docConfig *entity.ForkDocumentConfig, overlay map[string]any) visioncanonical.AdmitDocument {
 	parserConfig, kbParserConfig := planConfigs(profile, docConfig)
+	if len(overlay) > 0 {
+		overlaid := make(map[string]any, len(parserConfig)+len(overlay))
+		maps.Copy(overlaid, parserConfig)
+		maps.Copy(overlaid, overlay)
+		parserConfig = overlaid
+	}
 	doc, kbConfig, chunking := planRecords(in, parserConfig, kbParserConfig)
 	return visioncanonical.AdmitDocument{Scope: visioncanonical.AdmitScope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID},
 		Doc: doc, KBParserConfig: kbConfig, ChunkingConfig: chunking}

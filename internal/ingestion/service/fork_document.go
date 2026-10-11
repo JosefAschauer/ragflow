@@ -98,7 +98,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 			CollectionLock: func(collection string) forkrun.Lock {
 				// Contention waits up to a whole index call instead of failing the
 				// document (the lock covers the call; D5 narrows it to schema steps).
-				return kvrocks.Get().NewLock("forkindex_"+collection, "", 5*time.Minute, forkrun.IndexBudget)
+				return kvrocks.Get().NewLock(forkrun.IndexLockKey(collection), "", 5*time.Minute, forkrun.IndexBudget)
 			},
 			VisionLock: func() forkrun.Lock {
 				return kvrocks.Get().NewLock(forkrun.VisionRuntimeLease, "", 5*time.Minute, forkrun.VisionWait)

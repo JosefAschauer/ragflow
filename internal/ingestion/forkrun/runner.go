@@ -59,6 +59,11 @@ type IndexAttempt struct {
 	Vision *VisionAttempt
 	// Chat is nil for a range that builds no TOC.
 	Chat *ChatAttempt
+	// SettingsGeneration is the dataset's settings generation the run read
+	// with its configuration; CurrentGeneration reads the current one. The
+	// index call compares them under the tenant lock (ErrSettingsChanged).
+	SettingsGeneration int64
+	CurrentGeneration  func(ctx context.Context) (int64, error)
 }
 
 // ChatAttempt is what the gateway admits of a range's TOC step: the tenant
@@ -114,6 +119,9 @@ type Store interface {
 	// (nil when none were recorded) and RecordVisionSettings stores a snapshot.
 	VisionSettings(ctx context.Context, kbID string) (map[string]string, error)
 	RecordVisionSettings(ctx context.Context, kbID string, snapshot map[string]string) error
+	// SettingsGeneration re-reads the dataset's settings generation (the
+	// index calls' settings fence).
+	SettingsGeneration(ctx context.Context, kbID string) (int64, error)
 	SourceBytes(ctx context.Context, doc *entity.Document) ([]byte, error)
 	// DocumentStatus re-reads the document's status ("1" enabled, "0" disabled).
 	DocumentStatus(ctx context.Context, docID string) (string, error)
@@ -290,7 +298,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 		if progress != nil {
 			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks", rng.FromPage+1, rng.ToPage, len(chunks.Chunks)))
 		}
-		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat)
+		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration)
 		if err != nil {
 			return nil, fmt.Errorf("fork profile: range %d-%d: %w", rng.FromPage, rng.ToPage, err)
 		}
@@ -507,7 +515,7 @@ func cacheReport(in Input, rangeTaskID string, result *visioncanonical.IndexResu
 
 func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical.Scope, src visioncanonical.Source, task map[string]any,
 	taskID string, rng visioncanonical.PlanRange, canonical *visioncanonical.Result, modelConfig visioncanonical.IndexModelConfig,
-	vision *visionRun, chat *visioncanonical.ChatModelConfig) (*visioncanonical.IndexResult, error) {
+	vision *visionRun, chat *visioncanonical.ChatModelConfig, generation int64) (*visioncanonical.IndexResult, error) {
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return nil, err
@@ -522,12 +530,15 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 	for _, object := range canonical.Objects {
 		objects = append(objects, [2]string{object.Bucket, object.Key})
 	}
-	collection := "ragflow_" + scope.TenantID
+	collection := TenantCollection(scope.TenantID)
 	request := visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "index-" + taskID, Scope: scope,
 		Profile: visioncanonical.Profile, Task: taskJSON, Chunks: canonical.Chunks, Collection: collection,
 		ModelConfig: modelConfig, EmbeddingBatchSize: r.EmbeddingBatchSize, DocBulkSize: r.DocBulkSize}
 	attempt := IndexAttempt{Collection: collection, KBID: scope.KBID, DocID: scope.DocID,
-		TaskID: taskID, DocEnabled: docEnabled, Status: status, Chunks: canonical.Chunks, Objects: objects}
+		TaskID: taskID, DocEnabled: docEnabled, Status: status, Chunks: canonical.Chunks, Objects: objects,
+		SettingsGeneration: generation, CurrentGeneration: func(ctx context.Context) (int64, error) {
+			return r.Store.SettingsGeneration(ctx, scope.KBID)
+		}}
 	if vision != nil {
 		// A range with vision carries the source, the objects the sidecar may
 		// read and the vision model, all three or none.

@@ -79,6 +79,58 @@ func (ForkProfileDAO) SetVisionSettings(ctx context.Context, db *gorm.DB, kbID s
 	return nil
 }
 
+// SettingsGeneration returns the dataset's settings generation (Gate F F-f
+// fence). A dataset without a fork profile is an error.
+func (ForkProfileDAO) SettingsGeneration(ctx context.Context, db *gorm.DB, kbID string) (int64, error) {
+	var values []int64
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Where("kb_id = ?", kbID).Limit(1).
+		Pluck("settings_generation", &values).Error; err != nil {
+		return 0, err
+	}
+	if len(values) == 0 {
+		return 0, fmt.Errorf("dataset %s has no fork profile", kbID)
+	}
+	return values[0], nil
+}
+
+// VisionState is the recorded vision settings and the settings generation of
+// a dataset, as the settings route reads them inside UpdateConfig's
+// transaction (the profile row is already held FOR UPDATE there).
+type VisionState struct {
+	Record     map[string]string
+	Generation int64
+}
+
+// ReadVisionState reads the dataset's VisionState on db (the caller's
+// transaction). A dataset without a fork profile is an error.
+func (d ForkProfileDAO) ReadVisionState(ctx context.Context, db *gorm.DB, kbID string) (VisionState, error) {
+	record, err := d.GetVisionSettings(ctx, db, kbID)
+	if err != nil {
+		return VisionState{}, err
+	}
+	generation, err := d.SettingsGeneration(ctx, db, kbID)
+	if err != nil {
+		return VisionState{}, err
+	}
+	return VisionState{Record: record, Generation: generation}, nil
+}
+
+// WriteVisionState stores the dataset's recorded vision settings (nil
+// clears the record) and its settings generation on db, the settings
+// route's UpdateConfig transaction, which holds the profile row FOR UPDATE
+// (the row exists: UpdateConfig refuses a dataset without one).
+func (ForkProfileDAO) WriteVisionState(ctx context.Context, db *gorm.DB, kbID string, state VisionState) error {
+	var record entity.JSONMap
+	if len(state.Record) > 0 {
+		record = make(entity.JSONMap, len(state.Record))
+		for key, value := range state.Record {
+			record[key] = value
+		}
+	}
+	return db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).Where("kb_id = ?", kbID).
+		Updates(map[string]any{"vision_settings": record, "settings_generation": state.Generation}).Error
+}
+
 // GetDocumentConfig returns a document's fork parser_config overrides, or nil.
 func (ForkProfileDAO) GetDocumentConfig(ctx context.Context, db *gorm.DB, docID string) (*entity.ForkDocumentConfig, error) {
 	var row entity.ForkDocumentConfig

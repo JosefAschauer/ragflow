@@ -470,7 +470,7 @@ func TestChatEndpointAppliesTheChatMode(t *testing.T) {
 func TestProcessSidecarWiresTheLLMCacheRoute(t *testing.T) {
 	p := &ProcessSidecar{QdrantURL: "http://qdrant.invalid", HTTPClient: http.DefaultClient, State: noState{}, Tasks: noTasks{}}
 	cache := newMemLLMCache()
-	attempt := IndexAttempt{Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+	attempt := IndexAttempt{CurrentGeneration: noSettingsChange, Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []json.RawMessage{json.RawMessage(`{"id":"89ec5e71634ee480"}`)},
 		Chat:   &ChatAttempt{Model: forkindex.ChatModel{Name: "chat-model", Mode: "cloud", InputLimit: maxIndexRequest}, Get: cache.Get, Set: cache.Set}}
 	gateway, err := p.newGateway(attempt, func() bool { return false })

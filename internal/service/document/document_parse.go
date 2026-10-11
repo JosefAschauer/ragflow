@@ -95,6 +95,15 @@ func (s *DocumentService) StartParseDocuments(ctx context.Context, doc *entity.D
 			return err
 		}
 	}
+	// The fork writes enable_vision_rag with the run fields before it deletes
+	// the prior output (_run_sync: update_by_id, then
+	// _delete_document_indexes_for_reparse); the request's admission already
+	// judged the document with it (PrepareForkReparse's overlay).
+	if opts.EnableVisionRAG != nil {
+		if err := applyForkVisionToggle(ctx, doc, *opts.EnableVisionRAG); err != nil {
+			return err
+		}
+	}
 	if opts.RerunWithDelete {
 		if err := s.clearParseResults(ctx, doc, kb.TenantID, &reparseClear{admission: opts.Admission, beforePurge: opts.BeforePurge}); err != nil {
 			return err

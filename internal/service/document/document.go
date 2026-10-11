@@ -232,6 +232,9 @@ type IngestDocumentRequest struct {
 	Run     interface{} `json:"run" binding:"required"`
 	Delete  bool        `json:"delete"`
 	ApplyKB bool        `json:"apply_kb"`
+	// EnableVisionRAG is the fork's per-document vision toggle, kept raw so a
+	// value that is not a boolean answers the fork's own refusal.
+	EnableVisionRAG json.RawMessage `json:"enable_vision_rag,omitempty" swaggertype:"boolean"`
 }
 
 // StartParseOptions controls StartParseDocuments behavior.
@@ -239,6 +242,9 @@ type StartParseOptions struct {
 	// ApplyKB merges the knowledge base's parser_config (llm_id, metadata)
 	// into the document before parsing.
 	ApplyKB bool
+	// EnableVisionRAG, when set, is written into a fork-profile document's
+	// config before parsing (the ingest request's enable_vision_rag).
+	EnableVisionRAG *bool
 	// RerunWithDelete clears prior chunks/tasks/counters before reparsing.
 	RerunWithDelete bool
 	// Admission is the request's re-parse token (PrepareForkReparse): the clear

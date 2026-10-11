@@ -520,3 +520,35 @@ Numbered F-Q-13 until 2026-10-10 (that number is the 401 defect above); records 
 - **Lab boundary:** fixed in the lab (two `dao.DB.Transaction` blocks in `internal/admin/bootstrap.go`), pinned by
   `TestBootstrapTenantFailureLeavesNoSuperuser` and `TestBootstrapBackfillFailureLeavesNoTenant`, recorded deviation
   in L33.
+
+## F-SET-16 — A failed vision store step on dataset update is logged and the new settings are saved anyway (2026-10-11)
+
+- **Where:** `api/apps/services/dataset_api_service.py:666-680` (sparse-vector wipe: each collection's
+  `delete_sparse_vectors_by_kb` in its own `try/except` that only logs) and `:705-716` (`set_vision_quantization` in a
+  `try/except` that only logs); the update is stored afterwards (`:792`).
+- **Effect:** when Qdrant refuses or is unreachable, the dataset's stored vision settings no longer describe its vision
+  collection: after a failed wipe the old sparse model's vectors stay beside the new model's, after a failed
+  quantization change the collection keeps the old mode while the settings report the new one. Nothing tells the user;
+  a retry with the same settings is no change and never repeats the step.
+- **Fix in the fork:** treat a store-step failure on an existing collection as a failed update (answer an error, store
+  nothing), as the steps are idempotent; keep "collection absent" as done.
+- **Lab boundary:** Gate F-f refuses the update by name (`fork_vision_store`) and stores nothing; recorded deviation
+  (`gate_f_plan_v2_3.md` F5/V22-6).
+
+## F-SET-17 — A vision-setting change is not applied to an existing collection when the dataset has no chunks or vision is off (2026-10-11)
+
+- **Where:** `api/apps/services/dataset_api_service.py:652-731`: the sparse wipe and the quantization change run only
+  when the stored config has vision on (`if old_vision:`), and a model change on a dataset without chunks has no store
+  step at all; `rag/utils/qdrant_conn.py:1032-1071` (`create_vision_idx`) then reuses an existing vision collection
+  when both multivectors exist, without comparing vector sizes or quantization.
+- **Effect:** a dataset whose documents were all deleted (chunk count 0) but whose per-dataset vision collection
+  remains, or whose settings were changed while vision was off, keeps a collection built for the old model or
+  quantization; the next vision ingest writes into it as if it matched the new settings (a vector of another size is
+  refused by Qdrant mid-ingest; a quantization mismatch is silent). Mechanism VERIFIED in source; no production
+  dataset was probed for this state.
+- **Fix in the fork:** on a change of model, sparse settings or quantization, drop an existing collection that holds no
+  chunk of the dataset (or compare the collection's schema with the settings at `create_vision_idx` and refuse a
+  mismatch).
+- **Lab boundary:** Gate F-f drops an existing per-dataset collection when the dataset has no chunks and its recorded
+  settings differ from the new ones (or vision is turned off), and reconciles `fork_dataset_profile.vision_settings`
+  with every change; the gateway refuses a range whose settings differ from the record (L26).

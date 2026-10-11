@@ -332,7 +332,11 @@ temporary and is dealt with later).** Each entry is refused by name today and ne
   (plan-mode refusals, `vision_sidecar/canonical_plan.py`).
 - Parser/layout pairs other than `naive`/`general` with DeepDOC/Docling on a PDF (`parser:*`).
 - Vision: non-PDF (`vision:non_pdf`), adaptive scope, legacy or reference-only models, other sparse modes
-  and models; vision settings changes on existing collections; chunk edits on vision documents.
+  and models (refused at run time and, since Gate F-f, on the settings update too:
+  `fork_vision_settings_unsupported`); vision settings changes on an existing collection that cannot follow
+  them (Gate F-f serves the rest): a collection without recorded settings
+  (`fork_vision_settings_unrecorded`) or one holding another model's vectors while the dataset has chunks
+  (`fork_vision_settings_model`); chunk edits on vision documents.
 - Dataset-scope structures and the fork's dataset-level task types (`run_index` graph/raptor/mindmap).
 - Upstream agents (canvases) over fork-profile datasets: a canvas run whose Retrieval component or Agent retrieval
   tool reads a fork-profile dataset ends with the named refusal (Gate Q1, L30) instead of running; the fork's agents

@@ -407,22 +407,80 @@ func applyForkKB(ctx context.Context, doc *entity.Document) error {
 // start runs it before the clear; applyForkKB still refuses a row that went
 // missing in between.
 func checkForkKB(ctx context.Context, doc *entity.Document) error {
+	return checkForkDocumentRow(ctx, doc, "apply_kb")
+}
+
+// checkForkDocumentRow refuses, before any write, a document of a
+// fork-profile dataset without its fork_document_config row, which the
+// ingest request's key (apply_kb, enable_vision_rag) would write into.
+func checkForkDocumentRow(ctx context.Context, doc *entity.Document, key string) error {
 	profiles := dao.NewForkProfileDAO()
 	_, _, fork, err := profiles.ProfileConfig(ctx, dao.DB, doc.KbID)
 	if err != nil {
-		return fmt.Errorf("apply_kb: read the fork config of dataset %s: %w", doc.KbID, err)
+		return fmt.Errorf("%s: read the fork config of dataset %s: %w", key, doc.KbID, err)
 	}
 	if !fork {
 		return nil
 	}
 	configs, err := profiles.DocumentConfigs(ctx, dao.DB, doc.KbID, []string{doc.ID})
 	if err != nil {
-		return fmt.Errorf("apply_kb: %w", err)
+		return fmt.Errorf("%s: %w", key, err)
 	}
 	if _, ok := configs[doc.ID]; !ok {
-		return fmt.Errorf("apply_kb: %w: %s", dao.ErrNoDocumentConfig, doc.ID)
+		return fmt.Errorf("%s: %w: %s", key, dao.ErrNoDocumentConfig, doc.ID)
 	}
 	return nil
+}
+
+// errIngestVisionToggle is _run_sync's answer to a present enable_vision_rag
+// that is not a boolean (document_api.py:1570-1571, ARGUMENT_ERROR).
+var errIngestVisionToggle = errors.New(`"enable_vision_rag" must be a boolean.`)
+
+// ingestVisionToggle reads the ingest request's enable_vision_rag: nil when
+// the key is absent, errIngestVisionToggle for any value but a JSON boolean
+// (null included, as the fork's isinstance check).
+func ingestVisionToggle(raw json.RawMessage) (*bool, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, errIngestVisionToggle
+	}
+	toggle, ok := value.(bool)
+	if !ok {
+		return nil, errIngestVisionToggle
+	}
+	return &toggle, nil
+}
+
+// applyForkVisionToggle is the ingest request's enable_vision_rag for a
+// fork-profile document (_run_sync, document_api.py:1627-1630: the
+// document's parser_config gets the key, whatever `run` is): the value is
+// merged into the document's fork row (profile read, then the row locked,
+// L18). A document of a dataset without a fork profile is left as upstream
+// Go leaves it; a fork document without its row is refused by name. The
+// run's effective vision config then reads it as the fork's does (a
+// document-level false opts out; a true never enables vision on a dataset
+// without it).
+func applyForkVisionToggle(ctx context.Context, doc *entity.Document, enabled bool) error {
+	profiles := dao.NewForkProfileDAO()
+	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		_, _, fork, err := profiles.ProfileConfig(ctx, tx, doc.KbID)
+		if err != nil {
+			return fmt.Errorf("enable_vision_rag: read the fork config of dataset %s: %w", doc.KbID, err)
+		}
+		if !fork {
+			return nil
+		}
+		_, err = profiles.UpdateDocumentConfig(ctx, tx, doc.ID, func(_ *gorm.DB, stored map[string]any) (map[string]any, bool, error) {
+			return forksettings.ApplyConfigWrite(stored, forksettings.ConfigWrite{Config: map[string]any{"enable_vision_rag": enabled}})
+		})
+		if err != nil {
+			return fmt.Errorf("enable_vision_rag: %w", err)
+		}
+		return nil
+	})
 }
 
 // copyConfig is a deep copy of a decoded config (number tokens kept).

@@ -353,7 +353,8 @@ func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 // that write nothing: the settings page's component-scoped keys before the
 // validator; the fork's message (101); the empty request; the fork's
 // permission message; the pipeline (F20); the fork's vision guard with
-// chunks; the lab's vision refusal until F-f; and a name taken.
+// chunks; and a name taken. The vision write-time rules' refusals are
+// TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect's.
 func TestUpdateForkDatasetRefusesBeforeWriting(t *testing.T) {
 	for name, c := range map[string]struct {
 		stored, body string
@@ -373,8 +374,6 @@ func TestUpdateForkDatasetRefusesBeforeWriting(t *testing.T) {
 		"pipeline":          {answer: updateAnswer(`{"pipeline_id":"0123456789abcdef0123456789abcdef"}`, `{}`), code: common.CodeDataError, message: "custom pipelines are refused"},
 		"vision flip with chunks": {stored: `{"enable_vision_rag":false}`, chunks: 3, answer: updateAnswer(`{"parser_config":{"enable_vision_rag":true}}`, `{}`),
 			code: common.CodeDataError, message: "Cannot enable vision RAG when the dataset already contains 3 chunk(s)."},
-		"vision change before F-f": {stored: `{"enable_vision_rag":false}`, answer: updateAnswer(`{"parser_config":{"vision_page_dpi":200}}`, `{}`),
-			code: common.CodeDataError, message: "(vision_page_dpi) is not served yet"},
 		"name taken": {answer: updateAnswer(`{"name":"other"}`, `{}`), code: common.CodeDataError, message: "Dataset name 'other' already exists"},
 		// The profile write inside UpdateConfig succeeds first; the later
 		// name refusal must roll it back (one transaction).
@@ -542,8 +541,8 @@ func TestUpdateForkDatasetEchoedForkIDIsNoChange(t *testing.T) {
 // TestUpdateForkDatasetReverifiesTheVisionReference pins F13 on the update
 // path: a parser_config change of a vision dataset re-verifies the stored
 // reference with the owner tenant's models, the fork's rewrite stores its
-// tenant_model id (not counted as a vision-setting change: the diff is taken
-// on the request, before the rewrite), a reference that no longer resolves is
+// tenant_model id (a change of tenant_vision_retrieval_id, so it takes the
+// vision write-time rules, F-f), a reference that no longer resolves is
 // refused by name, and a legacy reference is refused (nothing written).
 func TestUpdateForkDatasetReverifiesTheVisionReference(t *testing.T) {
 	previous := forkVisionModelID
@@ -567,13 +566,18 @@ func TestUpdateForkDatasetReverifiesTheVisionReference(t *testing.T) {
 			asked = nil
 			stored := fullForkConfig(t, map[string]any{"enable_vision_rag": true, "vision_retrieval_id": c.ref})
 			svc, _ := forkUpdateFixture(t, stored, 4)
+			// The rewrite changes tenant_vision_retrieval_id, a vision key: the
+			// change takes the vision write-time rules (no collection exists).
+			fakes := installVisionFakes(t)
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"chunk_token_num":256}}`, `{}`)}})
 			_, err := svc.UpdateForkDataset(t.Context(), "kb-f", "tenant-1", nil, []byte(`{}`))
 			after, _ := forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
 			if c.message == "" {
+				// Every pass verifies the reference: the first one and its re-run
+				// under the lock roll back, the third commits.
 				if err != nil || after["tenant_vision_retrieval_id"] != "tm-1" || after["chunk_token_num"] != json.Number("256") ||
-					len(asked) != 1 || asked[0] != "tenant-1 "+c.ref {
-					t.Fatalf("PUT = %v; config %v; asked %v", err, after, asked)
+					len(asked) != 3 || asked[0] != "tenant-1 "+c.ref || asked[1] != asked[0] || asked[2] != asked[0] || len(fakes.tenants) != 1 {
+					t.Fatalf("PUT = %v; config %v; asked %v; locks %v", err, after, asked, fakes.tenants)
 				}
 				return
 			}

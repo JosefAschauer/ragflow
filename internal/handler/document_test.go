@@ -1073,6 +1073,33 @@ func TestDocumentIngestRoutePassesPythonBodyToService(t *testing.T) {
 	}
 }
 
+// TestDocumentIngestRoutePassesEnableVisionRAGRaw pins the handler side of
+// the ingest request's enable_vision_rag (Gate F F-f): the value reaches the
+// service unparsed, whatever its JSON type, so the service answers the fork's
+// own refusal (101) for a non-boolean instead of a binding error; an absent
+// key arrives empty.
+func TestDocumentIngestRoutePassesEnableVisionRAGRaw(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"doc_ids":["doc-1"],"run":1,"enable_vision_rag":"yes"}`: `"yes"`,
+		`{"doc_ids":["doc-1"],"run":1,"enable_vision_rag":null}`:  `null`,
+		`{"doc_ids":["doc-1"],"run":1,"enable_vision_rag":false}`: `false`,
+		`{"doc_ids":["doc-1"],"run":1}`:                           ``,
+	} {
+		fake := &fakeDocumentService{}
+		r := setupDocumentIngestRoute("user-1", fake)
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/api/v1/documents/ingest", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || fake.ingestReq == nil {
+			t.Fatalf("%s: status %d, request %v: %s", body, w.Code, fake.ingestReq, w.Body.String())
+		}
+		if got := string(fake.ingestReq.EnableVisionRAG); got != want {
+			t.Fatalf("%s: enable_vision_rag reached the service as %q, want %q", body, got, want)
+		}
+	}
+}
+
 func TestDocumentHandlerIngestPropagatesServiceErrorCode(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

@@ -20,9 +20,17 @@ type ForkDatasetProfile struct {
 	// VisionSettings is the create-time snapshot of the vision settings that
 	// change the dataset's vision collection (quantization, sparse mode and
 	// model, vision_retrieval_id), written by the gateway just before the
-	// collection is created and checked before every vision write. It is empty
-	// until the first vision collection exists, and removed with the profile.
+	// collection is created and checked before every vision write; the
+	// settings route reconciles it with every vision-setting change, so it
+	// always describes the collection (Gate F F-f). It is empty while the
+	// dataset has no vision collection, and removed with the profile.
 	VisionSettings JSONMap `gorm:"column:vision_settings;type:longtext" json:"vision_settings"`
+	// SettingsGeneration counts the dataset's vision-setting changes: the
+	// settings route increments it with every change of a
+	// VISION_PARSER_CONFIG_KEYS key, under the tenant index lock, and a run's
+	// index calls compare it with the value the run read with its
+	// configuration (Gate F F-f fence).
+	SettingsGeneration int64 `gorm:"column:settings_generation;not null;default:0" json:"settings_generation"`
 	BaseModel
 }
 

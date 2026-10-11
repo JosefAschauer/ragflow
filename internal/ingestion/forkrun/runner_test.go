@@ -123,7 +123,15 @@ type fakeStore struct {
 	docConfig *entity.ForkDocumentConfig
 	// order records the ledger write and (through orderedPurger) the purge.
 	order []string
+	// generations are the settings generations SettingsGeneration answers in
+	// turn (the profile's when exhausted); generationReads counts the calls.
+	generations     []int64
+	generationReads int
 }
+
+// noSettingsChange is an index attempt's settings fence for tests that do
+// not exercise it: generation 0, the zero attempt's.
+func noSettingsChange(context.Context) (int64, error) { return 0, nil }
 
 func (s *fakeStore) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
 	return s.profile, nil
@@ -171,6 +179,21 @@ func (s *fakeStore) RecordVisionSettings(_ context.Context, kbID string, snapsho
 	s.settings = snapshot
 	s.recorded = append(s.recorded, snapshot)
 	return nil
+}
+func (s *fakeStore) SettingsGeneration(_ context.Context, kbID string) (int64, error) {
+	if kbID != "trial-kb" {
+		return 0, fmt.Errorf("unexpected dataset %s", kbID)
+	}
+	s.generationReads++
+	if len(s.generations) > 0 {
+		g := s.generations[0]
+		s.generations = s.generations[1:]
+		return g, nil
+	}
+	if s.profile == nil {
+		return 0, nil
+	}
+	return s.profile.SettingsGeneration, nil
 }
 func (s *fakeStore) DocumentStatus(context.Context, string) (string, error) {
 	if len(s.statuses) == 0 {

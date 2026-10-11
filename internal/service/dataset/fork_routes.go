@@ -318,11 +318,16 @@ func componentScopedSettings(body []byte) bool {
 // (UpdateDatasetReq, path id injected), then update_dataset's order
 // (dataset_api_service.py:564-813) with every refusal before any write (lab
 // F-SET-9): ext and auto_metadata_config, the pipeline refusal (F20), the
-// parent_child flattening and merge, the fork's vision guard, the lab's
-// vision refusal until Gate F-f, the chunk-method block, the vision
-// selection (F13); then the knowledgebase row (locked first), the fork config
+// parent_child flattening and merge, the fork's vision guard, the
+// chunk-method block, the vision selection (F13), the lab's run-parity
+// vision refusal; then the knowledgebase row (locked first), the fork config
 // (UpdateConfig) and the columns in one transaction (rebase invariant L18
-// lock order).
+// lock order). A change of a VISION_PARSER_CONFIG_KEYS key takes the vision
+// write-time rules (Gate F F-f, updateForkDatasetVision): the first pass
+// answers every refusal and rolls back, the tenant index lock is
+// try-acquired, the store steps run, and a second pass re-plans on the
+// locked rows and commits the config with the reconciled vision record, the
+// new settings generation and the propagation to unparsed documents.
 func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error) {
 	if componentScopedSettings(body) {
 		return nil, forkRefusal(common.CodeDataError, errForkSettingsPage)
@@ -335,12 +340,28 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 	if len(req) == 0 && len(ext) == 0 {
 		return nil, forkRefusal(common.CodeDataError, "no properties were modified")
 	}
+	data, err := d.updateForkDatasetPass(ctx, datasetID, tenantID, req, ext, nil)
+	var pending *forkVisionPending
+	if errors.As(err, &pending) {
+		return d.updateForkDatasetVision(ctx, datasetID, tenantID, req, ext, pending)
+	}
+	return data, err
+}
 
+// updateForkDatasetPass runs the update in one transaction. Without held it
+// is the update of a dataset whose vision settings do not change; when the
+// request changes one it rolls back after every refusal has answered and
+// returns *forkVisionPending. With held (the tenant index lock, the store
+// steps done) the vision decision is re-planned on the locked config and
+// must equal the one the steps were planned for.
+func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, tenantID string, req, ext map[string]any,
+	held *forkVisionHeld) (map[string]interface{}, error) {
 	var updated *entity.Knowledgebase
 	var linked []*dao.ConnectorDatasetListItem
 	var scheduledTaskIDs []string
 	var pagerank *datasetPagerankUpdate
 	var routeErr *validate.RouteError
+	var pending *forkVisionPending
 	refuse := func(r *validate.RouteError) error {
 		routeErr = r
 		return r
@@ -353,7 +374,7 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 			}
 			return refuse(forkRefusal(common.CodeDataError, fmt.Sprintf("User '%s' lacks permission for dataset '%s'", tenantID, datasetID)))
 		}
-		work := req
+		work := forksettings.CopyConfig(req)
 		if err := forksettings.ApplyDatasetExt(work, ext); err != nil {
 			return refuse(validate.Failure(err))
 		}
@@ -363,14 +384,30 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 		if forkTruthy(work["pipeline_id"]) {
 			return refuse(forkRefusal(common.CodeDataError, ErrForkPipeline.Error()))
 		}
-		configErr := dao.NewForkProfileDAO().UpdateConfig(ctx, tx, kb.ID, func(_ *gorm.DB, stored map[string]any) (map[string]any, error) {
-			if r := planForkDatasetConfig(ctx, work, stored, kb); r != nil {
+		configErr := dao.NewForkProfileDAO().UpdateConfig(ctx, tx, kb.ID, func(tx *gorm.DB, stored map[string]any) (map[string]any, error) {
+			guard, r := planForkDatasetConfig(ctx, work, stored, kb)
+			if r != nil {
 				return nil, refuse(r)
 			}
-			if next, ok := work["parser_config"].(map[string]any); ok {
+			next := stored
+			if config, ok := work["parser_config"].(map[string]any); ok {
+				next = config
+			}
+			change, r := decideForkVision(stored, next, guard)
+			if r != nil {
+				return nil, refuse(r)
+			}
+			if change == nil {
 				return next, nil
 			}
-			return stored, nil
+			if held == nil {
+				pending = &forkVisionPending{kbID: kb.ID, tenantID: kb.TenantID, change: change}
+				return next, nil
+			}
+			if r := held.applyInTx(ctx, tx, kb, stored, next, change); r != nil {
+				return nil, refuse(r)
+			}
+			return next, nil
 		})
 		if configErr != nil {
 			if routeErr != nil {
@@ -481,6 +518,10 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 				return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))
 			}
 		}
+		if pending != nil {
+			// Every refusal has answered; nothing of this pass is kept.
+			return pending
+		}
 		updated = &entity.Knowledgebase{}
 		if err := tx.Where("id = ?", kb.ID).First(updated).Error; err != nil {
 			return refuse(forkRefusal(common.CodeDataError, "Dataset updated failed"))
@@ -493,6 +534,9 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 	if err != nil {
 		if routeErr != nil {
 			return nil, routeErr
+		}
+		if signal := (*forkVisionPending)(nil); errors.As(err, &signal) {
+			return nil, signal
 		}
 		return nil, forkRefusal(common.CodeDataError, "Database operation failed")
 	}
@@ -512,44 +556,38 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 
 // planForkDatasetConfig runs update_dataset's config blocks on work (the
 // validated request after ext) against the stored fork config, in place, and
-// answers the first refusal: the parent_child flattening and merge, the
-// fork's vision guard (its own messages), the lab's refusal of any
-// VISION_PARSER_CONFIG_KEYS change until Gate F-f (store steps, settings
-// fence and propagation are F-f's), the chunk-method block (the echoed fork
-// id of the stored Go id is no change, G-N2), and the vision selection on the
-// resulting config (F13, the owner tenant's models).
-func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb *entity.Knowledgebase) *validate.RouteError {
+// answers the fork's vision guard plan or the first refusal: the
+// parent_child flattening and merge, the fork's vision guard (its own
+// messages), the chunk-method block (the echoed fork id of the stored Go id
+// is no change, G-N2), and the vision selection on the resulting config
+// (F13, the owner tenant's models).
+func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb *entity.Knowledgebase) (*forksettings.VisionGuardPlan, *validate.RouteError) {
 	if err := forksettings.DatasetParserConfigBlock(work, stored); err != nil {
-		return validate.Failure(err)
+		return nil, validate.Failure(err)
 	}
 	guard, err := forksettings.PlanVisionGuard(work, stored, kb.ChunkNum)
 	if err != nil {
-		return validate.Failure(err)
+		return nil, validate.Failure(err)
 	}
 	if guard.Refusal != "" {
-		return forkRefusal(common.CodeDataError, guard.Refusal)
+		return nil, forkRefusal(common.CodeDataError, guard.Refusal)
 	}
 	storedParserID := entity.LegacyParserID(kb.ParserID)
 	if err := forksettings.DatasetChunkMethodBlock(work, storedParserID, stored, forksettings.ProductionEnv()); err != nil {
-		return forkConfigError(err, forkString(work["parser_id"]))
+		return nil, forkConfigError(err, forkString(work["parser_id"]))
 	}
 	next, ok := work["parser_config"].(map[string]any)
 	if !ok {
-		return nil
-	}
-	if changed := forksettings.VisionKeysChanged(stored, next); len(changed) > 0 {
-		return forkRefusal(common.CodeDataError, fmt.Sprintf(
-			"changing the vision settings of a fork-profile dataset (%s) is not served yet: Gate F-f adds the write-time vision rules (lab refusal fork_vision_settings)",
-			strings.Join(changed, ", ")))
+		return guard, nil
 	}
 	message, err := verifyForkVisionSelection(ctx, kb.TenantID, next)
 	if err != nil {
-		return validate.Failure(err)
+		return nil, validate.Failure(err)
 	}
 	if message != "" {
-		return forkRefusal(common.CodeDataError, message)
+		return nil, forkRefusal(common.CodeDataError, message)
 	}
-	return nil
+	return guard, nil
 }
 
 // forkConnectorLinks reads the validated connectors list (a list of objects,

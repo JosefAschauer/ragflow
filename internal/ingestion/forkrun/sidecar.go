@@ -96,6 +96,28 @@ func (e *VisionSettingsMismatch) Error() string {
 	return fmt.Sprintf("fork profile: vision setting %s is %q, the dataset's vision collection was created with %q", e.Key, e.Requested, e.Recorded)
 }
 
+// TenantCollection is the tenant's text collection ("ragflow_<tenant_id>",
+// the fork's index_name), which every index call of the tenant writes.
+func TenantCollection(tenantID string) string { return "ragflow_" + tenantID }
+
+// IndexLockKey is the Kvrocks key of the lock an index call holds for its
+// collection, forkindex_<collection> (rebase invariant L26); every index call
+// of a tenant holds forkindex_ragflow_<tenant_id>. The dataset settings route
+// try-acquires the same key before a vision-setting change (Gate F F-f).
+func IndexLockKey(collection string) string { return "forkindex_" + collection }
+
+// SettingsLockWait bounds the settings route's try-acquire of the tenant's
+// index lock: a holder is an index call that may run for IndexBudget, so the
+// route refuses by name instead of waiting for it.
+const SettingsLockWait = 5 * time.Second
+
+// ErrSettingsChanged fails a run whose dataset's vision settings changed
+// after the run read its configuration: every index call compares the
+// settings generation the run started with against the dataset's current one
+// under the tenant lock, before the gateway exists (Gate F F-f, plan v2.2
+// "Fence").
+var ErrSettingsChanged = errors.New("dataset vision settings changed during the run; re-run")
+
 // ProcessSidecar runs the sidecar as a local child process per call (operator
 // decision 2026-10-04: Python is bundled in the app image). Index calls serve
 // a forkindex gateway on a loopback port for the call's duration.
@@ -155,8 +177,23 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		defer releaseVision()
 		runCtx = leased
 		// Under the lease (a waiting range touches nothing) and before the
-		// tenant lock, any write or any render.
+		// tenant lock, any write or any render. A run whose settings changed
+		// after it read them fails as such, not as the mismatch its stale
+		// settings would meet; the fence is checked again under the tenant
+		// lock.
+		if err := checkSettingsGeneration(runCtx, attempt); err != nil {
+			return nil, leaseError(runCtx, err)
+		}
 		if err := p.earlySettingsCheck(runCtx, vision); err != nil {
+			// A change committed after the check above shows as a mismatch:
+			// read the generation again and report it as the settings change
+			// it is (review_f_f_fix N5).
+			var mismatch *VisionSettingsMismatch
+			if errors.As(err, &mismatch) {
+				if fence := checkSettingsGeneration(runCtx, attempt); errors.Is(fence, ErrSettingsChanged) {
+					return nil, fence
+				}
+			}
 			return nil, err
 		}
 	}
@@ -165,6 +202,11 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		return nil, fmt.Errorf("collection lock: %w", err)
 	}
 	defer release()
+	// The settings fence: under the tenant lock a settings change cannot
+	// commit, so a generation equal to the run's holds for the whole call.
+	if err := checkSettingsGeneration(held, attempt); err != nil {
+		return nil, leaseError(held, err)
+	}
 
 	gateway, err := p.newGateway(attempt, func() bool { return held.Err() != nil })
 	if err != nil {
@@ -241,6 +283,22 @@ func (p *ProcessSidecar) Index(ctx context.Context, request visioncanonical.Inde
 		return nil, errors.Join(callErr, fmt.Errorf("compensate: %w", compErr))
 	}
 	return nil, callErr
+}
+
+// checkSettingsGeneration compares the run's settings generation with the
+// dataset's current one. An attempt without a reader fails closed.
+func checkSettingsGeneration(ctx context.Context, attempt IndexAttempt) error {
+	if attempt.CurrentGeneration == nil {
+		return errors.New("index: the attempt carries no settings fence")
+	}
+	current, err := attempt.CurrentGeneration(ctx)
+	if err != nil {
+		return fmt.Errorf("settings fence: %w", err)
+	}
+	if current != attempt.SettingsGeneration {
+		return ErrSettingsChanged
+	}
+	return nil
 }
 
 // ErrTOCMismatch reports an index result whose TOC chunk is not the one point

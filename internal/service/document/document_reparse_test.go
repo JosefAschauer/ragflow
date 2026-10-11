@@ -97,11 +97,16 @@ type reparsePurger struct {
 	log     *reparseLog
 	docs    []string
 	ctxErrs []error
+	// onPurge, when set, runs as each purge starts.
+	onPurge func(docID string)
 }
 
 func (p *reparsePurger) PurgeDocument(ctx context.Context, _, _, docID string) error {
 	p.docs = append(p.docs, docID)
 	p.ctxErrs = append(p.ctxErrs, ctx.Err())
+	if p.onPurge != nil {
+		p.onPurge(docID)
+	}
 	p.log.add("purge " + docID)
 	return nil
 }

@@ -83,6 +83,10 @@ func (s SQLStore) VisionSettings(ctx context.Context, kbID string) (map[string]s
 	return dao.NewForkProfileDAO().GetVisionSettings(ctx, s.DB, kbID)
 }
 
+func (s SQLStore) SettingsGeneration(ctx context.Context, kbID string) (int64, error) {
+	return dao.NewForkProfileDAO().SettingsGeneration(ctx, s.DB, kbID)
+}
+
 func (s SQLStore) RecordVisionSettings(ctx context.Context, kbID string, snapshot map[string]string) error {
 	return dao.NewForkProfileDAO().SetVisionSettings(ctx, s.DB, kbID, snapshot)
 }

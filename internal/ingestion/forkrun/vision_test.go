@@ -539,7 +539,7 @@ func visionIndexInputs(tenant string) (visioncanonical.IndexRequest, IndexAttemp
 		Source: &source, ObjectKeys: [][2]string{},
 		VisionModelConfig: &visioncanonical.VisionModelConfig{Ref: "jina@default@HuggingFace", LLMFactory: "HuggingFace", LLMName: "jina",
 			ModelType: visioncanonical.VisionModelType, APIBase: "http://egress:1", MaxTokens: 1, Profile: &profile}}
-	attempt := IndexAttempt{Collection: collection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+	attempt := IndexAttempt{CurrentGeneration: noSettingsChange, Collection: collection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []json.RawMessage{row},
 		Vision: &VisionAttempt{Collection: collection + "_kb1_vision", FromPage: 1, ToPage: 3, Settings: visionSettings().Map(),
 			PutObject: func(context.Context, string, string, []byte) error { return nil },

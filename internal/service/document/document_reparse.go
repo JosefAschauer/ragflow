@@ -23,6 +23,15 @@ import (
 // change nothing. A request without a fork-profile document gets the no-op
 // guard and a nil admission.
 func (s *DocumentService) PrepareForkReparse(ctx context.Context, docs []*entity.Document, kbs map[string]*entity.Knowledgebase) (*forkrun.Guard, *forkrun.Admission, error) {
+	return s.PrepareForkReparseWith(ctx, docs, kbs, nil)
+}
+
+// PrepareForkReparseWith is PrepareForkReparse with overlay: the keys the
+// request writes into each document's fork row before its clear (the ingest
+// request's enable_vision_rag), which the admission judges over the stored
+// config (forkrun.AdmitDocumentsWith).
+func (s *DocumentService) PrepareForkReparseWith(ctx context.Context, docs []*entity.Document, kbs map[string]*entity.Knowledgebase,
+	overlay map[string]any) (*forkrun.Guard, *forkrun.Admission, error) {
 	ids := make([]string, 0, len(docs))
 	for _, doc := range docs {
 		ids = append(ids, doc.ID)
@@ -31,7 +40,7 @@ func (s *DocumentService) PrepareForkReparse(ctx context.Context, docs []*entity
 	if err != nil {
 		return nil, nil, err
 	}
-	admission, err := admitGuarded(ctx, guard, docs, kbs)
+	admission, err := admitGuarded(ctx, guard, docs, kbs, overlay)
 	if err != nil {
 		guard.Release()
 		return nil, nil, err
@@ -42,7 +51,8 @@ func (s *DocumentService) PrepareForkReparse(ctx context.Context, docs []*entity
 // admitGuarded admits the documents guard holds, one forkrun.AdmitDocuments
 // call per dataset, all under one deadline; refusals of every dataset are
 // collected into one error.
-func admitGuarded(ctx context.Context, guard *forkrun.Guard, docs []*entity.Document, kbs map[string]*entity.Knowledgebase) (*forkrun.Admission, error) {
+func admitGuarded(ctx context.Context, guard *forkrun.Guard, docs []*entity.Document, kbs map[string]*entity.Knowledgebase,
+	overlay map[string]any) (*forkrun.Admission, error) {
 	var datasets []string
 	groups := map[string][]*entity.Document{}
 	seen := map[string]bool{}
@@ -72,7 +82,7 @@ func admitGuarded(ctx context.Context, guard *forkrun.Guard, docs []*entity.Docu
 		if err != nil || tenant == nil {
 			return nil, fmt.Errorf("fork profile: tenant of dataset %s: %v", kbID, err)
 		}
-		admitted, err := forkrun.AdmitDocuments(actx, kb, tenant, groups[kbID])
+		admitted, err := forkrun.AdmitDocumentsWith(actx, kb, tenant, groups[kbID], overlay)
 		var refusal *forkrun.RefusalError
 		switch {
 		case errors.As(err, &refusal):

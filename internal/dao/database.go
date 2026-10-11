@@ -337,6 +337,9 @@ func migrateSchema(ctx context.Context, db *gorm.DB) error {
 	if err = migrateConversationHistory(ctx, db); err != nil {
 		return fmt.Errorf("failed to migrate conversation history: %w", err)
 	}
+	if err = migrateForkSettingsGeneration(ctx, db); err != nil {
+		return err
+	}
 	// The Gate F fork settings backfill writes the fork tables AutoMigrate
 	// has just created.
 	if err = migrateForkSettingsBackfill(ctx, db); err != nil {
