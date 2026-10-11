@@ -402,9 +402,17 @@ conversation and are not repeated here.
   in `create_with_name` (`knowledgebase_service.py:499`) these win over `get_parser_config`'s environment defaults
   (`VISION_SPARSE_MODE=sentence_transformers`, `VISION_SPARSE_MODEL=naver/splade-v3-distilbert`). A body without
   `parser_config` gets the environment defaults.
+- **Mechanism:** `validation_utils.py:115` dumps with `model_dump(by_alias=True, exclude_unset=False)`, which emits the
+  `ParserConfig` defaults `vision_sparse_mode="off"` and `vision_sparse_model_id=None` (`validation_utils.py:595-596`);
+  `get_parser_config` deep-merges them over the environment defaults (`api_utils.py:454-455`), and `deep_merge` lets
+  `None` override (`api_utils.py:735-743`); `create_with_name` stores the result (`knowledgebase_service.py:499`).
 - **Effect:** two datasets created through the same route get different sparse vision settings depending on whether the
-  client sent any `parser_config` key (the UI's create dialog does); such a dataset has hybrid sparse vision retrieval
-  off unless someone turns it on.
+  client sent any `parser_config` key; such a dataset has hybrid sparse vision retrieval off unless someone turns it
+  on. The fork UI's create dialog sends no `parser_config`: it submits `name`, `parseType`, `embedding_model` and the
+  chunk method (or `pipeline_id`) (`web/src/pages/datasets/dataset-creating-dialog.tsx:104-109`), passed unchanged
+  through `pages/datasets/hooks.ts:34` and `hooks/use-knowledge-request.ts:355` to `kbService.createKb`. UI-created
+  datasets therefore get the environment defaults; only API clients that send a `parser_config` (or a caller not
+  identified) are affected.
 - **Evidence:** Gate F-e real-worker integration run (`f_e_report.md` lines 48-50; the lab reproduces both outcomes).
   Production, read-only (2026-10-10, active datasets): 13 with `sentence_transformers`/`naver/splade-v3-distilbert`,
   2 with mode `off` and no model (vision off), 1 with mode `off` but a model and vision on, 9 without the keys. Which

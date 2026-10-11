@@ -88,3 +88,22 @@ Scope:
 **SHIP WITH FIXES.** Finding 1 must be fixed before the rename path counts as "refused before any write". Findings 2-5
 are corrections to the record, the production-defect entry and the scope of a test pin. Codex's verdict was also
 SHIP WITH FIXES (finding 1 at Medium; it did not raise 2-4 and raised 5 as a test limitation).
+
+## Fix round 2 (2026-10-11)
+
+Each finding was re-checked against the tree and the fork (read only) before acting.
+
+| # | Outcome | Pin | Mutation |
+|---|---|---|---|
+| 1 | Fixed. `updateDocumentNameOnly` is split: it still runs `checkRename` and then `applyDocumentRename(…, sqlOnly)`, so `document_crud.go:149` and the upstream PATCH keep the in-function check. The fork PATCH runs `checkRename` once, before `meta_fields`, keeps its answer, and calls `applyDocumentRename` with it, so no probe runs after a write. | `TestForkPatchRenameOnQdrant`: "no collection" expects one `exists`, "no points" one `exists`+`scroll`; new case "indexed after the probe" (the stub answers points on every scroll after the first, `metadataSvc` set, body with `meta_fields`): the PATCH succeeds, renames document and file, writes the config and the metadata record, with exactly one probe in the full request list. | M1 second probe after `meta_fields` (`updateDocumentNameOnly` at the rename): KILLED (no collection, no points, indexed after the probe, the last refusing 102 after the metadata write, the reviewed scenario). M2 probe answer dropped (`sqlOnly` false): KILLED (3 cases). M3 no preflight: KILLED (all 5 cases). M4 wrapper without the check: KILLED (`TestRenameFailsClosedWithoutTheProbe`). |
+| 2 | Fixed. F-SET-15 "Effect" now says the fork UI's create dialog sends no `parser_config` (`dataset-creating-dialog.tsx:104-109` → `hooks.ts:34` → `use-knowledge-request.ts:355` → `kbService.createKb`), so UI-created datasets get the environment defaults and only API clients sending a `parser_config` (or a caller not identified) are affected. A "Mechanism" bullet keeps `validation_utils.py:115`, `:595-596`, `api_utils.py:454-455`, `:735-743` and `knowledgebase_service.py:499` (all re-read). The "route not established" sentence stays. Production counts not re-probed. | record | n/a |
+| 3 | Fixed. f_e_report item 4 is "Fork defect F-SET-15 (recorded in `fork_defects_for_production.md`)"; its conditional UI sentence now cites finding 2. | record | n/a |
+| 4 | Recorded in deviation 14, L31 and the COVERAGE.md `DocumentChunksIndexed` row, narrowed after re-reading the fork: `update_document_name_only` calls `update` only when `index_exist` is true (`document_api_service.py:65-71`), so with no collection the fork's rename is SQL-only and matches the lab; the fence, schema ensures, `text_lexical` vector check and readiness check (`qdrant_conn.py:1586-1600`) run after the SQL rename when the collection exists but holds no point of the document, so on a fenced or unmigrated collection the fork fails after renaming while the lab succeeds. The finding's "even without a collection" does not hold at this call site. No code change. | record | n/a |
+| 5 | Record narrowed (review_round11 "Fix round 12" row 1: the unit pin covers the `isDuplicateColumnErr` predicate only) and a call-site pin added, since the `builder-test-mysql.sh` pattern made it cheap: `TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL` (integration tier, `migrate_lock_mysql_integration_test.go`, own throwaway database on the throwaway MySQL) registers a test-only GORM raw callback that runs the same `ALTER` on another connection just before `addColumnIfNotExists`' own, so the real server answers 1060 between the check and the `ALTER`. No production seam. | `TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL` | M5 `&& !isDuplicateColumnErr(err)` removed: KILLED (`Error 1060 (42S21)`). |
+
+Tests: `builder-test.sh ./internal/service/document/... ./internal/dao/... ./internal/engine/qdrant/... -count=1` ok;
+`builder-test-mysql.sh ./internal/dao/... -count=1` ok; vet (`builder-vet.sh`, document and dao; `-tags integration`
+dao) 0; gofmt clean. Mutation logs and backups: `scratchpad/fefix2/`.
+
+Open: the probe-to-rename window on the fork PATCH is unchanged (a run that writes its first points after the single
+probe keeps the old title in those points; deviation 14 "Window"); a name-only PATCH still takes no run lease.

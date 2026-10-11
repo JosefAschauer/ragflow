@@ -43,15 +43,14 @@ reviewed by gpt-6.1-sol yet. No lab write, restart or deploy.
    stores its `tenant_model` id (the fork's rewrite; inert for runs, which read the reference). If the owner tenant
    cannot resolve the reference in the lab, the save is refused by name.
 
-4. **Candidate fork defect F-SET-14 (for the main session; `fork_defects_for_production.md` is not edited here).**
+4. **Fork defect F-SET-15 (recorded in `fork_defects_for_production.md`, F-SET-15).**
    The integration tier against the real validator shows that the fork's create stores two different sparse
    defaults: a body **with** any `parser_config` gets the model's full `ParserConfig` dump (`exclude_unset=False`,
    `dataset_api.py:148`), whose `vision_sparse_mode: "off"` and `vision_sparse_model_id: null` win over
    `get_parser_config`'s environment defaults in `create_with_name` (`knowledgebase_service.py:499`); a body
    **without** `parser_config` gets `sentence_transformers` / `naver/splade-v3-distilbert` (production's env, plan
-   F12). The lab reproduces both exactly (it runs the fork's model). If the fork UI's create sends a
-   `parser_config`, production's UI-created datasets have sparse off unless set explicitly; a read-only probe of
-   production profiles would settle it before deciding.
+   F12). The lab reproduces both exactly (it runs the fork's model). The fork UI's create dialog sends no
+   `parser_config` (review_f_e_fix finding 2), so only API clients that send one are affected.
 5. The dataset fork branch is live in production wiring: `cmd/ragflow_server.go:1086` builds the handler with
    `NewDatasetsHandler`, which sets `forkDatasetRoutes`.
 
@@ -149,7 +148,15 @@ reviewed by gpt-6.1-sol yet. No lab write, restart or deploy.
     write on qdrant too) and, on the fork PATCH, before `meta_fields`. The fork's rename touches no vision or legacy
     tenant-wide vision collection, so neither does the lab. Window: points written by a run that finishes between the
     probe and the SQL rename keep the old name (the run read it at start, as in the fork). Serving the rename needs a
-    sidecar/gateway mutation (later gate).
+    sidecar/gateway mutation (later gate). The fork PATCH probes once and the rename applies that answer
+    (`applyDocumentRename`), so no second probe can refuse after `meta_fields` is written (review_f_e_fix finding 1).
+    Not parity when the collection exists but holds no point of the document: the fork still calls `update`
+    (`document_api_service.py:65-71`), which, after the SQL rename and outside its `try`, raises while the
+    text-lexical maintenance fence is active (`_assert_text_lexical_writable`), runs `_ensure_sparse_schema` and
+    `_ensure_text_indexes` (collection writes), raises when the collection has no `text_lexical` vector, and checks
+    readiness (`_assert_text_lexical_ready`) (`qdrant_conn.py:1586-1600`). On a fenced or unmigrated collection the
+    fork's PATCH therefore fails after renaming; the lab renames and answers success and runs no schema ensure. With
+    no collection the fork skips `update` (`index_exist`), as the lab does.
 15. **The PATCH's config write re-plans under the row lock (fix round, finding 4).** `ConfigWrite` carries the
     submitted delta; `ApplyConfigWrite`, called by `UpdateDocumentConfig` with the locked row, re-derives the fork's
     merge (merge, enrichment-override reset, template-group normalisation) from that row. The reset and enrichment

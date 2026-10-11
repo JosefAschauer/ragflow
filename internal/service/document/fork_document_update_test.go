@@ -404,14 +404,19 @@ func TestForkPatchRenamesAndToggles(t *testing.T) {
 }
 
 // renameQdrant is a stub Qdrant behind the real adapter: the collection's
-// existence, the rename probe's scroll points, or a failing server. Every
-// request is recorded, so a payload write would show.
+// existence, the rename probe's scroll points, or a failing server. Points
+// in later, when set, answer every scroll after the first (a run indexing
+// the document between two probes). The tenant's metadata collection is
+// absent and accepts its creation and point writes. Every request is
+// recorded, so a payload write would show.
 type renameQdrant struct {
 	mu     sync.Mutex
 	exists bool
 	points []any
+	later  []any
 	down   bool
 	calls  []string
+	scroll int
 }
 
 func (q *renameQdrant) engine(t *testing.T) *qdrant.DocEngine {
@@ -428,7 +433,16 @@ func (q *renameQdrant) engine(t *testing.T) *qdrant.DocEngine {
 		case r.Method == http.MethodGet && r.URL.Path == "/collections/ragflow_tenant-1/exists":
 			result = map[string]any{"exists": q.exists}
 		case r.Method == http.MethodPost && r.URL.Path == "/collections/ragflow_tenant-1/points/scroll":
-			result = map[string]any{"points": q.points, "next_page_offset": nil}
+			q.scroll++
+			points := q.points
+			if q.later != nil && q.scroll > 1 {
+				points = q.later
+			}
+			result = map[string]any{"points": points, "next_page_offset": nil}
+		case r.Method == http.MethodGet && r.URL.Path == "/collections/ragflow_doc_meta_tenant-1/exists":
+			result = map[string]any{"exists": false}
+		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/collections/ragflow_doc_meta_tenant-1"):
+			result = true
 		default:
 			http.Error(w, "unexpected", http.StatusInternalServerError)
 			return
@@ -443,25 +457,34 @@ func (q *renameQdrant) engine(t *testing.T) *qdrant.DocEngine {
 	return qdrant.NewDocEngine(client, func(context.Context, string) error { return nil })
 }
 
-// TestForkPatchRenameOnQdrant pins review_f_e finding 1 with the real qdrant
-// adapter: the fork renames SQL only when the tenant text collection is
-// missing or holds no point of the document (document_api_service.py:54-70),
+// TestForkPatchRenameOnQdrant pins the fork PATCH's rename with the real
+// qdrant adapter: the fork renames SQL only when the tenant text collection
+// is missing or holds no point of the document (document_api_service.py:54-70),
 // which the lab serves; a document with indexed chunks (the fork rewrites
 // their title tokens and text-lexical vectors) and a failed probe are
 // refused before any write: the document and file names stay, nothing else
-// of the PATCH runs, and no payload reaches Qdrant.
+// of the PATCH runs, and no payload reaches Qdrant. The PATCH probes once,
+// before meta_fields, and the rename applies that answer: when a second
+// probe would find points (a run indexing between them), the metadata write
+// is not followed by a refusal (review_f_e_fix finding 1).
 func TestForkPatchRenameOnQdrant(t *testing.T) {
 	indexed := []any{map[string]any{"id": 1, "payload": map[string]any{"id": "c1", "kb_id": "kb-1", "doc_id": "doc-1"}}}
 	probe := []string{"GET /collections/ragflow_tenant-1/exists", "POST /collections/ragflow_tenant-1/points/scroll"}
+	metaExists := "GET /collections/ragflow_doc_meta_tenant-1/exists"
 	for name, c := range map[string]struct {
 		q       *renameQdrant
 		refusal string
+		meta    bool
 		calls   []string
 	}{
-		"no collection":   {q: &renameQdrant{}, calls: []string{probe[0], probe[0]}},
-		"no points":       {q: &renameQdrant{exists: true}, calls: append(append([]string{}, probe...), probe...)},
+		"no collection":   {q: &renameQdrant{}, calls: probe[:1]},
+		"no points":       {q: &renameQdrant{exists: true}, calls: probe},
 		"indexed chunks":  {q: &renameQdrant{exists: true, points: indexed}, refusal: "fork_rename_indexed", calls: probe},
 		"engine refusing": {q: &renameQdrant{down: true}, refusal: "check the document's indexed chunks", calls: probe[:1]},
+		"indexed after the probe": {q: &renameQdrant{exists: true, later: indexed}, meta: true, calls: append(append([]string{}, probe...),
+			metaExists, metaExists, metaExists, metaExists, "PUT /collections/ragflow_doc_meta_tenant-1",
+			metaExists, metaExists, metaExists, "PUT /collections/ragflow_doc_meta_tenant-1",
+			"PUT /collections/ragflow_doc_meta_tenant-1/points", metaExists)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := forkPatchFixture(t, `{"chunk_token_num":7}`)
@@ -476,10 +499,10 @@ func TestForkPatchRenameOnQdrant(t *testing.T) {
 				}
 			}
 			body := `{"name":"renamed.pdf","parser_config":{"chunk_token_num":9}}`
-			if c.refusal != "" {
+			if c.refusal != "" || c.meta {
 				// meta_fields runs before the rename on the fork's path: with a
-				// metadata service on the same Qdrant its write would show as a
-				// request, so the refusal must come before it.
+				// metadata service on the same Qdrant its write shows as a
+				// request, so a refusal must come before it.
 				f.svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), f.svc.docEngine)
 				body = `{"name":"renamed.pdf","meta_fields":{"author":"x"},"parser_config":{"chunk_token_num":9}}`
 			}

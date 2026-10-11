@@ -157,10 +157,16 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 
 	// The rename's refusal (indexed chunks the lab cannot rename, a failed
 	// probe) comes before meta_fields, the name and the config (F-SET-10).
+	// The rename below applies this one check's answer: a second check after
+	// the meta_fields write could refuse with the metadata already replaced.
+	var rename *string
+	renameSQLOnly := false
 	if name, ok := reqBody["name"].(string); ok && name != ptrString(doc.Name) {
-		if _, err := s.checkRename(ctx, doc, kb.TenantID); err != nil {
+		sqlOnly, err := s.checkRename(ctx, doc, kb.TenantID)
+		if err != nil {
 			return nil, forkDocumentRefusal(err.Error())
 		}
+		rename, renameSQLOnly = &name, sqlOnly
 	}
 	if _, ok := reqBody["meta_fields"]; ok {
 		var meta map[string]any
@@ -173,8 +179,8 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 			return nil, forkDocumentRefusal(err.Error())
 		}
 	}
-	if name, ok := reqBody["name"].(string); ok && name != ptrString(doc.Name) {
-		if err := s.updateDocumentNameOnly(ctx, doc, kb.TenantID, name); err != nil {
+	if rename != nil {
+		if err := s.applyDocumentRename(ctx, doc, kb.TenantID, *rename, renameSQLOnly); err != nil {
 			return nil, forkDocumentRefusal(err.Error())
 		}
 	}

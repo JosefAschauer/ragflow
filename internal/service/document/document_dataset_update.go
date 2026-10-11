@@ -864,11 +864,20 @@ func (s *DocumentService) checkRename(ctx context.Context, doc *entity.Document,
 	return true, nil
 }
 
+// updateDocumentNameOnly checks the rename and applies it.
 func (s *DocumentService) updateDocumentNameOnly(ctx context.Context, doc *entity.Document, tenantID, newName string) error {
 	sqlOnly, err := s.checkRename(ctx, doc, tenantID)
 	if err != nil {
 		return err
 	}
+	return s.applyDocumentRename(ctx, doc, tenantID, newName, sqlOnly)
+}
+
+// applyDocumentRename renames the document and its file, and the chunks
+// unless checkRename answered sqlOnly. A caller that writes between the
+// check and the rename passes the check's answer, so no second check can
+// refuse after that write.
+func (s *DocumentService) applyDocumentRename(ctx context.Context, doc *entity.Document, tenantID, newName string, sqlOnly bool) error {
 	if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{"name": newName}); err != nil {
 		return errors.New("database error (Document rename)")
 	}

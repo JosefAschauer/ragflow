@@ -105,7 +105,7 @@ FIXES (finding 1 at Medium, not adopted; see its Status cell).
 
 | # | Outcome | Pin | Mutation |
 |---|---|---|---|
-| 1 | Fixed. `addColumnIfNotExists` accepts MySQL 1060 (`isDuplicateColumnErr`), so a second migrator that reaches the unlocked `InitDB` tail after the first added `canvas_template.parser_ids` seeds normally. Records narrowed: L18 and review_round10 "Fix round 11" row 1 now say `migrateSchema` runs under the lock and the tail runs unlocked. | `TestAddColumnAcceptsAConcurrentlyAddedColumn` | 1060 → 1062: KILLED |
+| 1 | Fixed. `addColumnIfNotExists` accepts MySQL 1060 (`isDuplicateColumnErr`), so a second migrator that reaches the unlocked `InitDB` tail after the first added `canvas_template.parser_ids` seeds normally. Records narrowed: L18 and review_round10 "Fix round 11" row 1 now say `migrateSchema` runs under the lock and the tail runs unlocked. | `TestAddColumnAcceptsAConcurrentlyAddedColumn` pins the `isDuplicateColumnErr` predicate only, not its use in `addColumnIfNotExists`; the call site is pinned by the MySQL-tier `TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL` (added in review_f_e_fix "Fix round 2") | 1060 → 1062: KILLED (predicate); `&& !isDuplicateColumnErr(err)` removed: KILLED by the MySQL-tier pin only |
 | 2 | Fixed. `migrateLockName`: `ragflow_migrate:<database>` while it fits MySQL's 64 characters, else the prefix plus the database's SHA-256 hex cut to fit (no shared prefix, no split character). | `TestMigrateLockNameFitsAndNeverSharesAPrefix` | byte cut restored: KILLED |
 
 Tests: `builder-test.sh ./internal/dao/...` ok; `builder-test-mysql.sh ./internal/dao/...` ok (5.2 s, incl. the concurrent-migrate pin); vet 0; gofmt clean.

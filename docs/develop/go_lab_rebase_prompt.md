@@ -1425,9 +1425,13 @@ Storage and lock order are L18's.
   document with points in the tenant text collection is refused before any write (`fork_rename_indexed`; probe
   `qdrant.DocEngine.DocumentChunksIndexed`, a failed probe refuses): the fork rewrites the points' title tokens and
   rebuilds their `text_lexical` vectors, which Go cannot compute (L4, L17). Without points (or without the collection)
-  the rename is the fork's SQL-only rename. The probe sits in `updateDocumentNameOnly`, so every rename caller on qdrant
-  refuses before its SQL write; the fork PATCH also runs it before `meta_fields`. The rename touches no vision or
-  legacy tenant-wide vision collection (the fork's does not either).
+  the lab renames in SQL only. With no collection that is the fork's rename (`index_exist` skips `update`); with a
+  collection but no point of the document the fork still runs `update`'s text-lexical fence, schema ensures, vector
+  and readiness checks after its SQL rename (`qdrant_conn.py:1586-1600`), so on a fenced or unmigrated collection the
+  fork fails after renaming while the lab succeeds (recorded deviation, f_e_report deviation 14). The probe sits in
+  `updateDocumentNameOnly`, so every rename caller on qdrant refuses before its SQL write; the fork PATCH runs it once
+  before `meta_fields` and applies that answer (`applyDocumentRename`), never probing after a write. The rename
+  touches no vision or legacy tenant-wide vision collection (the fork's does not either).
 - Fix round (review_f_e): dataset update columns `avatar`, `description`, `language` are written by key presence, an
   explicit null writes NULL (body and ext); the fork PATCH takes the raw path ids (before Go's trimming); the PATCH's
   config write re-derives the fork's merge from the row `UpdateDocumentConfig` locks (`ConfigWrite` carries the
