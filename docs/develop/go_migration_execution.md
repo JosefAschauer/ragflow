@@ -154,7 +154,15 @@ and unpushed.
   default-absent quantization/adaptive scope refused 102 by name, the same change with every run key set stored
   (generation 1), all rows gone after delete, snapshots identical.
 - Lab infra: golabinfra follows the SSD move (6daf38f3e); the `/dev/sda` IO limits are removed on purpose
-  (operator: no IO cap; 673b65b5c).
+  (operator: no IO cap; 673b65b5c). `qdrant-go` memory cap 4 → 12 GiB (operator; c037621bf).
+- Low round (3051d3254, review SHIP): MySQL test pools closed; one 1060 classifier; RebuildConnector decrements
+  only the documents it deletes.
+- Gate F-g (7f10d84e6; reviews `review_f_g.md`, `_fix.md`, `_fix2.md`, all fixed; accepted limits in L31) deployed:
+  build from the 7f10d tree (LLD 20.1.8, `--help` per mode), backup `db-backups/ragflow_go-pre-fg-20261011T1144.sql`,
+  `--migrate` with no schema change (tables, counts, profiles, configs, settings identical), api/ingestor/admin
+  recreated. Smoke: retrieval warm music 3.5 s, Psychology 3.3 s, TCM 9.0 s (28.4 s cold for music after the
+  restart); PATCH refusal 102 with points unchanged; the F-e throwaway smoke unchanged; snapshots identical after.
+  The reset's admitted path runs live in F-h.
 
 **Checkpoint 2026-10-10 — lab test data (music, Psychology) imported; lab redeployed; acceptance.** All commits
 local and unpushed.
