@@ -133,8 +133,9 @@ func validatePrivateDir(path string) error {
 // checkBudget requires 100 GiB free for lab data growth and 30 GiB free for the
 // host on the root filesystem. When the data directory lives on the root
 // filesystem both reserves come out of the same free space, so it needs their
-// sum. Eight GiB infrastructure + existing four GiB Qdrant leaves eight GiB of
-// the 16 GiB RAM reserve for the host. Memory-swap equals memory on each service.
+// sum. The 16 GiB available-RAM floor covers the eight GiB infrastructure and
+// leaves eight GiB for the host; Qdrant's 12 GiB cap is mostly reclaimable
+// memory-mapped vector files. Memory-swap equals memory on each service.
 func checkBudget(dataFree, rootFree, availableRAM uint64, sharedFilesystem bool) error {
 	const gib = uint64(1 << 30)
 	dataReserve, rootReserve := 100*gib, 30*gib

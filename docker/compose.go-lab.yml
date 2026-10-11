@@ -23,17 +23,10 @@ services:
           create_host_path: false
     networks:
       - qdrant-go-private
-    mem_limit: 4g
-    memswap_limit: 4g
+    mem_limit: 12g
+    memswap_limit: 12g
     cpus: 2.0
     pids_limit: 256
-    blkio_config:
-      device_read_bps:
-        - path: /dev/sda
-          rate: 20mb
-      device_write_bps:
-        - path: /dev/sda
-          rate: 10mb
     logging:
       driver: json-file
       options:
