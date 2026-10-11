@@ -12,13 +12,6 @@ x-limits: &limits
     options:
       max-size: "10m"
       max-file: "3"
-  blkio_config:
-    device_read_bps:
-      - path: /dev/sda
-        rate: 20mb
-    device_write_bps:
-      - path: /dev/sda
-        rate: 10mb
 
 services:
   mysql-go:

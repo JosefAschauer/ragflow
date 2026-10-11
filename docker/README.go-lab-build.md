@@ -18,7 +18,6 @@ The build state lives under `/home/jo/rf/ragflow-go-lab/build`. The `go-mod`, `g
 ```bash
 docker run --rm --network none --read-only --user 1000:1000 \
   --cap-drop ALL --security-opt no-new-privileges \
-  --device-read-bps /dev/sda:20mb --device-write-bps /dev/sda:10mb \
   --cpus 8 --cpuset-cpus 0-7 --memory 12g --memory-swap 12g --pids-limit 256 \
   --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/deps,dst=/build/deps \
   --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/native,dst=/home/alice/ragflow-native-libs \
@@ -31,7 +30,6 @@ Run the build with the repository mounted read-only. The nested mounts provide t
 ```bash
 docker run --rm --network none --read-only --user 1000:1000 \
   --cap-drop ALL --security-opt no-new-privileges \
-  --device-read-bps /dev/sda:20mb --device-write-bps /dev/sda:10mb \
   --cpus 8 --cpuset-cpus 0-7 --memory 12g --memory-swap 12g --pids-limit 256 \
   --mount type=bind,src=/home/jo/rf/ragflow_go,dst=/src,readonly \
   --mount type=bind,src=/home/jo/rf/ragflow-go-lab/build/go-mod,dst=/build/go-mod \

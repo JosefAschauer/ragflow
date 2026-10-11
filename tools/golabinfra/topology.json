@@ -9,20 +9,6 @@
   },
   "services": {
     "kvrocks-go": {
-      "blkio_config": {
-        "device_read_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "20971520"
-          }
-        ],
-        "device_write_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "10485760"
-          }
-        ]
-      },
       "cpus": 2,
       "command": [
         "-c",
@@ -90,20 +76,6 @@
       ]
     },
     "minio-go": {
-      "blkio_config": {
-        "device_read_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "20971520"
-          }
-        ],
-        "device_write_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "10485760"
-          }
-        ]
-      },
       "cpus": 2,
       "command": [
         "server",
@@ -162,20 +134,6 @@
       ]
     },
     "mysql-go": {
-      "blkio_config": {
-        "device_read_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "20971520"
-          }
-        ],
-        "device_write_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "10485760"
-          }
-        ]
-      },
       "cpus": 2,
       "command": [
         "--max-connections=100",
@@ -238,20 +196,6 @@
       ]
     },
     "nats-go": {
-      "blkio_config": {
-        "device_read_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "20971520"
-          }
-        ],
-        "device_write_bps": [
-          {
-            "Path": "/dev/sda",
-            "Rate": "10485760"
-          }
-        ]
-      },
       "cpus": 1,
       "command": [
         "-c",
@@ -296,20 +240,6 @@
     }
   },
   "x-limits": {
-    "blkio_config": {
-      "device_read_bps": [
-        {
-          "path": "/dev/sda",
-          "rate": "20mb"
-        }
-      ],
-      "device_write_bps": [
-        {
-          "path": "/dev/sda",
-          "rate": "10mb"
-        }
-      ]
-    },
     "logging": {
       "driver": "json-file",
       "options": {

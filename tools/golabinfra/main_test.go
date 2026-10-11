@@ -172,7 +172,7 @@ func TestIsolationPolicy(t *testing.T) {
 		"swap":                 func(m, s map[string]any) { s["memswap_limit"] = "6442450944" },
 		"memory override":      func(m, s map[string]any) { s["mem_limit"] = "17179869184" },
 		"cpu override":         func(m, s map[string]any) { s["cpus"] = float64(20) },
-		"no IO limit":          func(m, s map[string]any) { delete(s, "blkio_config") },
+		"IO limit":             func(m, s map[string]any) { s["blkio_config"] = map[string]any{} },
 		"pull automatically":   func(m, s map[string]any) { s["pull_policy"] = "always" },
 		"floating image":       func(m, s map[string]any) { s["image"] = "mysql:8.4" },
 		"unapproved digest":    func(m, s map[string]any) { s["image"] = "mysql@sha256:" + strings.Repeat("b", 64) },
