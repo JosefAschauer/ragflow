@@ -1,0 +1,5 @@
+retr-sv-o1.json API chunks 30 sparse-leg candidates 40 API chunks among them 30 | API top-5 sparse-leg ranks [1, 6, 4, 2, 3] | top-1 a6de44d8bf897425 
+The associated mundane position can be determined
+  sparse-leg top-3: [('a6de44d8bf897425', 23.479), ('3d80e9144b13dce5', 22.267), ('8bd4edd3cebada4b', 21.832)]
+retr-name-a.json API chunks 30 sparse-leg candidates 0 API chunks among them 0 | API top-5 sparse-leg ranks [None, None, None, None, None] | top-1 da98618836a451e9 . The solid dots on it mark its proportional divis
+  sparse-leg top-3: []

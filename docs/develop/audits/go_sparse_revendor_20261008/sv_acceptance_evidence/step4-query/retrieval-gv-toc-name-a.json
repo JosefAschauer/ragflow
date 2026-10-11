@@ -1,0 +1,287 @@
+{
+ "request": {
+  "question": "Regiomontanus and Campanus house division",
+  "dataset_ids": [
+   "f5d64f18ddb24174a3838129f807ef4f"
+  ]
+ },
+ "answer": {
+  "http": 200,
+  "code": 0,
+  "message": null
+ },
+ "total": 43,
+ "seconds": 0.2,
+ "chunks": [
+  {
+   "id": "da98618836a451e9",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.5,
+   "vector_similarity": 0.5,
+   "term_similarity": 0.5,
+   "content": ". The solid dots on it mark its proportional division. The house boundaries are position circles and therefore straight lines passing through these division poi"
+  },
+  {
+   "id": "a0f6bd8ebb373cef",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.33333334,
+   "vector_similarity": 0.33333334,
+   "term_similarity": 0.33333334,
+   "content": "\nIn this method, the Prime Vertical - the circle passing through Zenit and East point of the Horizon - is used for measuring the mundane position. The uniquely "
+  },
+  {
+   "id": "b95628eb54638d61",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.25,
+   "vector_similarity": 0.25,
+   "term_similarity": 0.25,
+   "content": ". in the invisible part of the sky).The most important of these properties for our considerations is the identification of the position circles with the straigh"
+  },
+  {
+   "id": "5b95ad068fcb7d4a",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.2,
+   "vector_similarity": 0.2,
+   "term_similarity": 0.2,
+   "content": "\nRegimontanus was consequent enough to base not only the house system but also the calculation of directions on position circles. This shows that he had identif"
+  },
+  {
+   "id": "a34336f94845dd39",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.16666667,
+   "vector_similarity": 0.16666667,
+   "term_similarity": 0.16666667,
+   "content": "\nThe associated mundane position can be determined for an arbitrary point of the sphere as follows: Find the position circle passing through this point, and int"
+  },
+  {
+   "id": "17267f1d7facebb8",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.14285715,
+   "vector_similarity": 0.14285715,
+   "term_similarity": 0.14285715,
+   "content": "\nSimilarly, he postulates for directions that the Significator always has to obtain the polar elevation of the birth place. 40\nThe fixed idea of Koch was that m"
+  },
+  {
+   "id": "262de8654ce38640",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.125,
+   "vector_similarity": 0.125,
+   "term_similarity": 0.125,
+   "content": "It is interesting to notice that - after the purely geometrical method of Campanus , which is classified by Regiomontanus as 'imaginary', the Regiomontanus meth"
+  },
+  {
+   "id": "758375b6679b8379",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.11111111,
+   "vector_similarity": 0.11111111,
+   "term_similarity": 0.11111111,
+   "content": "\n5 Spherical House Systems\n5.1 The projection method\nTo illustrate some important spherical house systems, we will use the venerable stereographic projection wh"
+  },
+  {
+   "id": "4f62139739d5bf9f",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.1,
+   "vector_similarity": 0.1,
+   "term_similarity": 0.1,
+   "content": "\nThe development went on from the Ascendant to the four Kentra , a division into four quadrants of 90 ◦ each, and in the first centuries C.E., astrology arrived"
+  },
+  {
+   "id": "a5c41e5007df94da",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.09090909,
+   "vector_similarity": 0.09090909,
+   "term_similarity": 0.09090909,
+   "content": "\nIn all cases, the lines of mundane position would be the semicircles of fixed ecliptical longitude, which, as was argued in Consequence 2, cannot be the base f"
+  },
+  {
+   "id": "44089f6f212a77ee",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.083333336,
+   "vector_similarity": 0.083333336,
+   "term_similarity": 0.083333336,
+   "content": "\n[22], p.18) dates to about 20 C.E. It shows a circular Horoscope diagram, arranged like a modern Horoscope scheme with the ascending sign Taurus to the left, t"
+  },
+  {
+   "id": "85120a37bd1805fa",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.07692308,
+   "vector_similarity": 0.07692308,
+   "term_similarity": 0.07692308,
+   "content": "\n3 PTOLEMY\nLater astrologers 7 have tried to harmonize these statements by introducing the so-called mundane aspects . But it seems more plausible to me that Pt"
+  },
+  {
+   "id": "e21c128934da1b26",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.071428575,
+   "vector_similarity": 0.071428575,
+   "term_similarity": 0.071428575,
+   "content": "\nthe direction problem is solved by computing the mundane position of the first planet, and then determining the angle by which the sphere has to be rotated unt"
+  },
+  {
+   "id": "766c8d30b4e76ac0",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.0625,
+   "vector_similarity": 0.0625,
+   "term_similarity": 0.0625,
+   "content": ". This seems to be the main criticism of Regiomontanus who decided to skate over this method, ' because it is against the minds of the ancients, and futile, bec"
+  },
+  {
+   "id": "a8529565862d4709",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.05882353,
+   "vector_similarity": 0.05882353,
+   "term_similarity": 0.05882353,
+   "content": "\nThis consequence has been written out in this detail, since it rules out many historical attempts of domification as non-spherical, insufficient for building a"
+  },
+  {
+   "id": "2a654a5dd31602c8",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.055555556,
+   "vector_similarity": 0.055555556,
+   "term_similarity": 0.055555556,
+   "content": ". It had been established by Bouch´ e-Leclerq in his Astrologie greque with many examples[3] that the counted houses and the counted 'lots' (like the Lot of For"
+  },
+  {
+   "id": "6576ec5b6e2f9ec5",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.05263158,
+   "vector_similarity": 0.05263158,
+   "term_similarity": 0.05263158,
+   "content": "\n2.2 The equal houses\nThe equal houses start with the Ascendant which is determined as usual as intersection point of the Horizon with the Ecliptic. The cusps o"
+  },
+  {
+   "id": "4e9532a6adaeab2c",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.05,
+   "vector_similarity": 0.05,
+   "term_similarity": 0.05,
+   "content": "\nI think, there is a number of reasons for this.\nLack of mathematical understanding.First of all, of course, the understanding of the celestial geometry had to "
+  },
+  {
+   "id": "07d0a0c34adb9c52",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.04761905,
+   "vector_similarity": 0.04761905,
+   "term_similarity": 0.04761905,
+   "content": "\nOn Dividing the Sky Preliminary version!\nFinal version in preparation!\nR¨ udiger Plantiko\n31st July 2004\nAbstract\nAn abundant amount of astrological house syst"
+  },
+  {
+   "id": "c58168b89a6892de",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.04347826,
+   "vector_similarity": 0.04347826,
+   "term_similarity": 0.04347826,
+   "content": "\nFigure 6: Parts related to the mundane position curve\nThere is a common nomenclature for different geometrical parts which are connected with a concept of mund"
+  },
+  {
+   "id": "aeb655d1ef2f9932",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.041666668,
+   "vector_similarity": 0.041666668,
+   "term_similarity": 0.041666668,
+   "content": "\nfor all τ . This implies that the mundane position in fact depends only on the meridional distance α -t rather than on α and t independently.\nIn the course of "
+  },
+  {
+   "id": "944e39bbc6fdd288",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.04,
+   "vector_similarity": 0.04,
+   "term_similarity": 0.04,
+   "content": "\nFigure 13 shows the daily arcs of the visible celestial hemisphere in an Azimut/Altitude diagram. The dashed curves refer to the motion of points in the circum"
+  },
+  {
+   "id": "8ad789ece7bf2434",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.03846154,
+   "vector_similarity": 0.03846154,
+   "term_similarity": 0.03846154,
+   "content": "\nAt the time when the astrology renaissance reached Germany, in the first decades of the 20th century, and astrology was propagated by the publications of Karl "
+  },
+  {
+   "id": "6ea8c82f1e46e250",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.037037037,
+   "vector_similarity": 0.037037037,
+   "term_similarity": 0.037037037,
+   "content": "\nMax Caspar. Johannes Kepler . Kohlhammer, Stuttgart, 2nd edition, 1950.\nRolf Dammann. Der Musikbegriff im deutschen Barock . Am Volk Verlag, K¨ oln, 1967.\nRalp"
+  },
+  {
+   "id": "d8d693e2ba8da7ab",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.035714287,
+   "vector_similarity": 0.035714287,
+   "term_similarity": 0.035714287,
+   "content": "\nAlready Regiomontanus extracted this definition from the text: 13\nDirigere non est aliud quam movere spheram donec locus secundus traducitur ad situm primi.\nDi"
+  },
+  {
+   "id": "bd1c86decbd5ad77",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.033333335,
+   "vector_similarity": 0.033333335,
+   "term_similarity": 0.033333335,
+   "content": "\npossible, if not even necessary, to base mundane position on harmonic proportions too. For the part of directions, this was already afforded by Ptolemy . The w"
+  },
+  {
+   "id": "6e7571baec91f4a7",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.032258064,
+   "vector_similarity": 0.032258064,
+   "term_similarity": 0.032258064,
+   "content": ". Finally, there is, as we already know, a meridional distance ( MD ) of a star from its culmination, and an oblique meridional distance ( OMD ), defined as dis"
+  },
+  {
+   "id": "f421996a952691a4",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.03125,
+   "vector_similarity": 0.03125,
+   "term_similarity": 0.03125,
+   "content": "\nHe admitted the use of these great circles as approximation of the mundane position curve, but he vehemently refused the usage of position circles for house co"
+  },
+  {
+   "id": "eda50698d3dd4412",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.030303031,
+   "vector_similarity": 0.030303031,
+   "term_similarity": 0.030303031,
+   "content": ". Another point P may have a different mundane position - but, by the rotation of the sphere, it will eventually reach the mundane position of S . As the figure"
+  },
+  {
+   "id": "22fc5d5b06f2c35d",
+   "dataset_id": "f5d64f18ddb24174a3838129f807ef4f",
+   "document_id": "0df73316d3e1453e91dd0abbc14f8f2d",
+   "similarity": 0.029411765,
+   "vector_similarity": 0.029411765,
+   "term_similarity": 0.029411765,
+   "content": "First of all, we want to restrict the problem to those points of the sphere that, additional to culmination, are subject to rising and setting at the given loca"
+  }
+ ]
+}

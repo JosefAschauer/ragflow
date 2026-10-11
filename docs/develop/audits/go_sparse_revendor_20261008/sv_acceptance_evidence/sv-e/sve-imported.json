@@ -1,0 +1,35 @@
+{
+ "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+ "datasets": {
+  "fb3d6b9e7c4811f1b87fb7e4956d8186": {
+   "points": 3311,
+   "toc": 0,
+   "sparse_nonempty": 3311,
+   "sparse_empty": 0,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 3311,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "119fa2d4b2a511f181271de208d4ec14": {
+   "points": 16119,
+   "toc": 0,
+   "sparse_nonempty": 16119,
+   "sparse_empty": 0,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 16119,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "415b04a62bad11f1b4cf95d41b044d0b": {
+   "points": 355876,
+   "toc": 0,
+   "sparse_nonempty": 41750,
+   "sparse_empty": 314126,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 355876,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  }
+ }
+}

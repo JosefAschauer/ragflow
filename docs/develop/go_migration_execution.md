@@ -187,8 +187,16 @@ and unpushed.
   app image), backup `db-backups/ragflow_go-pre-svcd-20261011T1715.sql`, `--migrate` no change (snapshots identical),
   api/ingestor/admin recreated; retrieval smoke all three (cold: Psychology 5.8 s, TCM 13.5 s). Between the sidecar
   edit and the deploy, fork parses would have been refused (`envelope_fields`); none ran. Lab datasets ingested
-  before keep empty text sparse vectors until re-parsed (SV-e). Acceptance (Gate T 2, vector oracle, production
-  comparison, query acceptance 4) open.
+  before keep empty text sparse vectors until re-parsed (SV-e). Acceptance below.
+- Gate SV acceptance + SV-e (`go_sparse_revendor_20261008/sv_acceptance_report.md`, review SHIP WITH FIXES, fixed;
+  backup `db-backups/ragflow_go-pre-svacc-20261011T1748.sql`): Gate T acceptance 2 under the triple EQUAL x3 (every
+  text point's `sparse` non-empty and exact, TOC included; strict stub 0 misses); vector oracle EQUAL for `sparse`
+  and `text_lexical` on O1 English+TOC 45/45, Riemann German 20/20 (under English 20/20 differ), O2 Docling 58/58;
+  production comparison (Feinberg, music, parsed 2026-10-11) 7/7 and 7/7; query acceptance 4 PASS (sparse leg 40
+  candidates vs 0 pre-SV; API top-1 = sparse rank 1). SV-e: imported data carries production's vectors; the 24
+  lab-ingested pre-SV datasets (615 points, empty `sparse`) feed no later gate: re-parse none, keep or delete on the
+  operator's go. Fork-defect candidate F-Q-18 (`--verify` refuses unstamped new points). Harness
+  `vision_sidecar/harness/sv_vector_oracle.py`, `sv_lab_api.py`. Gate SV closed.
 
 **Checkpoint 2026-10-10 — lab test data (music, Psychology) imported; lab redeployed; acceptance.** All commits
 local and unpushed.

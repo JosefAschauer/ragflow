@@ -1,0 +1,7 @@
+7de9979ae80845d9acaaba18951c4268	0	0	0	0	0	0	1	0 | text_points=0 vision_collection=absent | minio_entries=0
+3ffcbc28a4ef42d8bec83628963bd9fe	0	0	0	0	0	0	1	0 | text_points=0 vision_collection=absent | minio_entries=0
+fd0226ec88614392b188ea677bae8e35	0	0	0	0	0	0	1	0 | text_points=0 vision_collection=absent | minio_entries=0
+ed33622a602741e094d982dd2602b569	0	0	0	0	0	0	1	0 | text_points=0 vision_collection=absent | minio_entries=0
+7a5c095a287d40c3b9e0b66f147fdc64	0	0	0	0	0	0	0	0 | text_points=0 vision_collection=absent | minio_entries=0
+849c428e1e444c1d8f52ba9375080a1e	0	0	0	0	0	0	0	0 | text_points=0 vision_collection=absent | minio_entries=0
+9a9a34e5a0c54aca9154a5acdce11119	0	0	0	0	0	0	0	0 | text_points=0 vision_collection=absent | minio_entries=0

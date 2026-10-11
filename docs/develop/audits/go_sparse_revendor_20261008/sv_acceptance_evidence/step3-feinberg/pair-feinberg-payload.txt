@@ -1,0 +1,3 @@
+payload fields differing over 7 pairs: {"create_time": 7, "create_timestamp_flt": 7, "doc_id": 7, "id": 7, "img_id": 7, "kb_id": 7}
+docnm_kwd prod: Der unergründliche Feinberg (von Ekaterina Klyuchnikova).pdf | lab: Der unergründliche Feinberg (von Ekaterina Klyuchnikova).pdf
+ordinal (chunk_order_int) pairs: [(None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None)]

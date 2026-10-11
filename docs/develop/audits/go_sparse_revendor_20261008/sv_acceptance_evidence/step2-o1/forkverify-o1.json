@@ -1,0 +1,12 @@
+{
+ "collection": "ragflow_b6d5c4fe0e4445399d07b8102c27d857",
+ "doc_id": "de4b8373e8ff470988ad1e37b07d0be3",
+ "counts": {
+  "total": 45,
+  "pending": 45
+ },
+ "verify_error": [
+  "RuntimeError",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857: 45 points remain pending"
+ ]
+}

@@ -1,0 +1,4 @@
+id	kb_id	run	progress	chunk_num	process_begin_at	parser_id
+2da6d50f6f558afdc8d579ed4f43da8e	fb3d6b9e7c4811f1b87fb7e4956d8186	3	1	7	2026-10-11 04:06:37	naive
+id	language
+fb3d6b9e7c4811f1b87fb7e4956d8186	English

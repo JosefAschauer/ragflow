@@ -1,0 +1,29 @@
+{
+ "ok": true,
+ "totals": {
+  "points_a": 7,
+  "points_b": 7,
+  "ordinary_a": 7,
+  "ordinary_b": 7,
+  "paired": 7,
+  "unpaired": {
+   "a": 0,
+   "b": 0
+  },
+  "sparse": {
+   "both_present": 7,
+   "equal": 7,
+   "differs": 0,
+   "absent_a": 0,
+   "absent_b": 0
+  },
+  "text_lexical": {
+   "both_present": 7,
+   "equal": 7,
+   "differs": 0,
+   "absent_a": 0,
+   "absent_b": 0
+  }
+ },
+ "differs": []
+}

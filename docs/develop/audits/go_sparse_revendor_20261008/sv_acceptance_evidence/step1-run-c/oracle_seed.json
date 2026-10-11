@@ -1,0 +1,176 @@
+{
+ "chat_base_url": "http://chat-stub:18090/v1",
+ "chat_stub": {
+  "run": "oracle-sv-c",
+  "spec": {
+   "fixtures": [
+    "o1-toc-vision"
+   ],
+   "mode": "strict"
+  },
+  "url": "http://chat-stub:18090"
+ },
+ "doc_id": "1fe8e580e74f4137991062a03afff917",
+ "doc_name": "Dividing the Sky -- Rudiger Plantiko -- d4c9a21d66f6b5843b19fa943e483da3 -- Anna\u2019s Archive.pdf",
+ "doc_parser_config": {
+  "artifact_enrichment_enabled": false,
+  "auto_keywords": 0,
+  "auto_questions": 0,
+  "children_delimiter": "",
+  "chunk_token_num": 513,
+  "delimiter": "\n",
+  "enable_children": false,
+  "enable_metadata": false,
+  "enable_vision_rag": true,
+  "entity_types": [],
+  "graphrag": {
+   "batch_chunk_token_size": 4096,
+   "build_subgraph_min_timeout_seconds": 600,
+   "build_subgraph_timeout_per_chunk_seconds": 300,
+   "community_timeout_seconds": 1800,
+   "entity_types": [
+    "organization",
+    "person",
+    "geo",
+    "event",
+    "category"
+   ],
+   "lock_acquire_timeout_seconds": 600,
+   "merge_timeout_seconds": 180,
+   "method": "light",
+   "resolution_timeout_seconds": 1800,
+   "retry_attempts": 2,
+   "retry_backoff_max_seconds": 60.0,
+   "retry_backoff_seconds": 2.0,
+   "use_graphrag": false
+  },
+  "html4excel": false,
+  "image_context_size": 60,
+  "image_table_context_window": 60,
+  "layout_recognize": "Docling",
+  "metadata": [],
+  "mineru_formula_enable": true,
+  "mineru_lang": "English",
+  "mineru_parse_method": "auto",
+  "mineru_table_enable": true,
+  "pages": [
+   [
+    1,
+    13
+   ]
+  ],
+  "parent_child": {
+   "children_delimiter": "\n",
+   "use_parent_child": false
+  },
+  "raptor": {
+   "clustering_ratio": 0.5,
+   "clustering_threshold": 0.1,
+   "max_cluster": 64,
+   "max_token": 256,
+   "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+   "random_seed": 0,
+   "use_raptor": false
+  },
+  "table_context_size": 60,
+  "task_page_size": 121,
+  "tenant_vision_retrieval_id": null,
+  "toc_extraction": true,
+  "topn_tags": 3,
+  "vision_answer_expansion": false,
+  "vision_autocrop": true,
+  "vision_autocrop_threshold": 0.95,
+  "vision_batch_size": 8,
+  "vision_candidate_k": 128,
+  "vision_global_prefetch_k": 512,
+  "vision_iou_threshold": 0.3,
+  "vision_page_dpi": 144,
+  "vision_patch_percentile": 75,
+  "vision_pool_max_rows": 32,
+  "vision_pool_strategy": "auto",
+  "vision_quantization": "int8",
+  "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "vision_rrf_k": 60,
+  "vision_rrf_weights": "0.25,0.10,0.65",
+  "vision_score_threshold": 0.0,
+  "vision_search_stages": 2,
+  "vision_sparse_mode": "sentence_transformers",
+  "vision_sparse_model_id": "naver/splade-v3-distilbert",
+  "vision_sparse_topk": 24,
+  "vision_token_pool": "none",
+  "vision_topk": 20,
+  "vision_use_toolkit": true,
+  "visual_graph_enabled": false
+ },
+ "f2d_id": "8b83cf7c2b4648e997a6f9da17b473c7",
+ "file_id": "5b376e7d19054b57bbe2241ef6427f1f",
+ "from_page": 0,
+ "generation": "de7b618934fdb1742a48abdd5b5cd15b",
+ "ingestion_task_id": "1f18251b812f8b538211a4aa2a9d8e0b",
+ "instance_name": "jina-runtime",
+ "kb_embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+ "kb_folder_id": "bf446159f75346c9b6b3d04288a2d3b1",
+ "kb_id": "9a9a34e5a0c54aca9154a5acdce11119",
+ "kb_name": "oracle",
+ "kb_parser_config": {
+  "artifact_enrichment_enabled": false,
+  "enable_vision_rag": true,
+  "graphrag": {
+   "use_graphrag": false
+  },
+  "raptor": {
+   "use_raptor": false
+  },
+  "toc_extraction": true,
+  "vision_answer_expansion": false,
+  "vision_autocrop": true,
+  "vision_autocrop_threshold": 0.95,
+  "vision_batch_size": 8,
+  "vision_candidate_k": 128,
+  "vision_global_prefetch_k": 512,
+  "vision_iou_threshold": 0.3,
+  "vision_page_dpi": 144,
+  "vision_patch_percentile": 75,
+  "vision_pool_max_rows": 32,
+  "vision_pool_strategy": "auto",
+  "vision_quantization": "int8",
+  "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "vision_rrf_k": 60,
+  "vision_rrf_weights": "0.25,0.10,0.65",
+  "vision_score_threshold": 0.0,
+  "vision_search_stages": 2,
+  "vision_sparse_mode": "sentence_transformers",
+  "vision_sparse_model_id": "naver/splade-v3-distilbert",
+  "vision_sparse_topk": 24,
+  "vision_token_pool": "none",
+  "vision_topk": 20,
+  "vision_use_toolkit": true,
+  "visual_graph_enabled": false
+ },
+ "language": "English",
+ "location": "Dividing the Sky -- Rudiger Plantiko -- d4c9a21d66f6b5843b19fa943e483da3 -- Anna\u2019s Archive.pdf",
+ "model_base_url": "http://model-egress:18080",
+ "models_json": "/oracle-in/models.json",
+ "ordinal": 0,
+ "parser_id": "naive",
+ "pdf": "/oracle-in/source.pdf",
+ "ranges": [
+  {
+   "from_page": 0,
+   "to_page": 12
+  }
+ ],
+ "tenant": {
+  "asr_id": "",
+  "embd_id": "",
+  "img2txt_id": "",
+  "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "rerank_id": "",
+  "vision_rerank_id": "",
+  "vision_retrieval_id": ""
+ },
+ "tenant_id": "b6d5c4fe0e4445399d07b8102c27d857",
+ "to_page": 0,
+ "user_id": "e257ece91aa1476a8283160f86dd17e4",
+ "user_tenant_id": "52fb28fd7119472fb58b1d57d08586a5"
+}

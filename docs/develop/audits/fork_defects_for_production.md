@@ -498,6 +498,22 @@ Numbered F-Q-13 until 2026-10-10 (that number is the 401 defect above); records 
   `'True'`, `1.5` as `'1.5'`). The constant query `SELECT '7e2b'=7, '7abc'=7, '7'=7` (`0 1 1`, rf-mysql-1) is
   true of MySQL, but the ORM never issues such a comparison.
 
+## F-Q-18 — `migrate_text_sparse_space.py --verify` fails on every document parsed after the migration (2026-10-11)
+
+- **Where:** `rag/utils/text_sparse_migration.py` `TextSparseSpaceMigrator.verify` refuses while any point in scope
+  lacks the migration stamp `sparse_space_int`; inv-171 ingestion never writes that stamp (production's own
+  2026-10-11 Feinberg points carry none). The script scopes through fork SQL (`successful_document_ids` reads
+  `document.run`).
+- **Effect:** after the migration, `--verify` fails with "N points remain pending" as soon as one new document is
+  parsed, although its vectors are correct (lab, Gate SV acceptance: the O1 document's 45 points are pending 45 and
+  equal to the encoder 45/45). The check cannot tell a correct new point from an unmigrated one.
+- **Evidence:** `docs/develop/audits/go_sparse_revendor_20261008/sv_acceptance_report.md` step 2,
+  `sv_acceptance_evidence/step2-o1/forkverify-o1.json`.
+- **Fix in the fork:** stamp `sparse_space_int` at ingest, or have `verify` re-encode and compare unstamped points
+  instead of refusing them.
+- **Lab boundary:** the lab does not run the script; Gate SV's vector oracle (`vision_sidecar/harness/sv_vector_oracle.py`)
+  is the check.
+
 ## F-ADM-1 — The admin bootstrap password file is written through a symlink and keeps an existing file's mode (2026-10-10)
 
 - **Where:** `admin/server/auth.py:189` (`_write_bootstrap_password_file`, ragflow_p1 `84dca6173`, last changed in

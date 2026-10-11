@@ -1,0 +1,63 @@
+{
+ "artifact_enrichment_enabled": false,
+ "auto_keywords": 0,
+ "auto_questions": 0,
+ "built_in_metadata": [],
+ "children_delimiter": "",
+ "chunk_token_num": 512,
+ "delimiter": "\n",
+ "enable_children": false,
+ "enable_metadata": false,
+ "enable_vision_rag": true,
+ "graphrag": {
+  "use_graphrag": false
+ },
+ "html4excel": false,
+ "image_context_size": 0,
+ "image_table_context_window": 0,
+ "layout_recognize": "DeepDOC",
+ "metadata": {
+  "additionalProperties": false,
+  "properties": {},
+  "type": "object"
+ },
+ "mineru_formula_enable": true,
+ "mineru_lang": "English",
+ "mineru_parse_method": "auto",
+ "mineru_table_enable": true,
+ "overlapped_percent": 0,
+ "parent_child": {
+  "children_delimiter": "\n",
+  "use_parent_child": false
+ },
+ "raptor": {
+  "use_raptor": false
+ },
+ "table_context_size": 0,
+ "toc_extraction": false,
+ "topn_tags": 3,
+ "vision_adaptive_scope": false,
+ "vision_answer_expansion": false,
+ "vision_autocrop": true,
+ "vision_autocrop_threshold": 0.95,
+ "vision_batch_size": 8,
+ "vision_candidate_k": 128,
+ "vision_global_prefetch_k": 512,
+ "vision_iou_threshold": 0.3,
+ "vision_page_dpi": 144,
+ "vision_patch_percentile": 75,
+ "vision_pool_max_rows": 32,
+ "vision_pool_strategy": "auto",
+ "vision_quantization": "none",
+ "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+ "vision_rrf_k": 60,
+ "vision_rrf_weights": "0.25,0.10,0.65",
+ "vision_score_threshold": 0.0,
+ "vision_search_stages": 2,
+ "vision_sparse_mode": "sentence_transformers",
+ "vision_sparse_model_id": "naver/splade-v3-distilbert",
+ "vision_sparse_topk": 24,
+ "vision_token_pool": "none",
+ "vision_topk": 20,
+ "vision_use_toolkit": true
+}

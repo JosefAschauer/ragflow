@@ -1,0 +1,9 @@
+# read-only production probes, 2026-10-11T18:42:34Z
+## ragflow_test executor processes (start time, cmd)
+Thu Oct  8 17:09:42 2026 python3 rag/svr/task_executor.py -i f0a582c519bf_0 -t common
+Thu Oct  8 17:09:43 2026 python3 rag/svr/task_executor.py -i f0a582c519bf_0 -t graphrag
+## MAX_CONCURRENT_TASKS (environment of the common executor process)
+MAX_CONCURRENT_TASKS=2
+## ragflow_p1 HEAD, d0cfeec38 ancestor?
+a2d347baf
+d0cfeec38 is an ancestor of HEAD

@@ -1,0 +1,245 @@
+{
+ "collection": "ragflow_b6d5c4fe0e4445399d07b8102c27d857",
+ "datasets": {
+  "59a5111b0fd241bab3521730c5964c30": {
+   "points": 3,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 3,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 3,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "7d0cbf635a6f480282b32e16be80ce78": {
+   "points": 0,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 0,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 0,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "8d0d624bd93e41dda138c4dc4873c03b": {
+   "points": 1,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 1,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 1,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "6f3b5791a7da480ba5e92d3005268ba0": {
+   "points": 44,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 44,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 44,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "fa0389b973804e22b6d9a593b37acf3b": {
+   "points": 49,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 49,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 49,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "0a8d6dc7dec54dd28db943e3848561ba": {
+   "points": 39,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 39,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 39,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "274cb2ad7aa845309505d9466aface9c": {
+   "points": 58,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 58,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 58,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "b12a22d148b74a929e3202f5989ff22e": {
+   "points": 0,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 0,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 0,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "f5ffb54b88e14bd5bf6b6bcc4d0551a0": {
+   "points": 39,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 39,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 39,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "9f8a94dbc1e6482e91c22e76b8e700cb": {
+   "points": 23,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 23,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 23,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "556143a3c88448c38f59de71c8000e62": {
+   "points": 22,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 22,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 22,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "17ba796baf8645e88ee2798c1a63ae2d": {
+   "points": 15,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 15,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 15,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "a23e8bffb6184957b7a96696d1bdd321": {
+   "points": 6,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 6,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 6,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "9bed36853e9e462e9930f03acfabb8a5": {
+   "points": 9,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 9,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 9,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "199eae841d3548c080fc1c8c3241e6c3": {
+   "points": 6,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 6,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 6,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "0633edd5058048f686596e859af9863d": {
+   "points": 45,
+   "toc": 1,
+   "sparse_nonempty": 0,
+   "sparse_empty": 45,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 45,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "0b74f64f66274443bc6d81bad1b176bb": {
+   "points": 46,
+   "toc": 2,
+   "sparse_nonempty": 0,
+   "sparse_empty": 46,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 46,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "422e48731cfb4148ba85978176e21bd7": {
+   "points": 16,
+   "toc": 1,
+   "sparse_nonempty": 0,
+   "sparse_empty": 16,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 16,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "8e0efbbf76074fde82c956244e11889a": {
+   "points": 0,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 0,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 0,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "5c600804a59e4f4ebda5b0bfb7820dbe": {
+   "points": 45,
+   "toc": 1,
+   "sparse_nonempty": 0,
+   "sparse_empty": 45,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 45,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "eb22f83758aa41c7af650e11ebd79789": {
+   "points": 44,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 44,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 44,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "4961b25245cc415f87a5deb3984dfee6": {
+   "points": 44,
+   "toc": 0,
+   "sparse_nonempty": 0,
+   "sparse_empty": 44,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 44,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "f5d64f18ddb24174a3838129f807ef4f": {
+   "points": 45,
+   "toc": 1,
+   "sparse_nonempty": 0,
+   "sparse_empty": 45,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 45,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  },
+  "9c8e27a328a74ace83910698a9679bf5": {
+   "points": 16,
+   "toc": 1,
+   "sparse_nonempty": 0,
+   "sparse_empty": 16,
+   "sparse_absent": 0,
+   "text_lexical_nonempty": 16,
+   "text_lexical_empty": 0,
+   "text_lexical_absent": 0
+  }
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "collections": {
+  "config_differs": [],
+  "ok": true,
+  "only_a": [],
+  "only_b": []
+ },
+ "ignored_payload_fields": [
+  "create_time",
+  "create_timestamp_flt"
+ ],
+ "objects": {
+  "a": 46,
+  "b": 46,
+  "bytes_differ": [],
+  "ok": true,
+  "only_a": [],
+  "only_b": [],
+  "phase_differs": []
+ },
+ "ok": true,
+ "sparse": "exact",
+ "text_points": {
+  "ok": true,
+  "only_a": [],
+  "only_b": [],
+  "payload_mismatch": [],
+  "payload_mismatch_count": 0,
+  "points_a": 46,
+  "points_b": 46,
+  "vectors": {
+   "checked": 138,
+   "kinds": {
+    "dense": 46,
+    "sparse": 92
+   },
+   "mismatch": []
+  }
+ },
+ "vision_points": {}
+}
