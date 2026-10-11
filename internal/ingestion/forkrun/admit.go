@@ -2,6 +2,7 @@ package forkrun
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -167,6 +168,58 @@ func AdmitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entit
 // read (rebase invariant L32).
 func AdmitDocumentsWith(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, docs []*entity.Document,
 	overlay map[string]any) (*Admission, error) {
+	return admitDocuments(ctx, kb, tenant, docs, func(stored map[string]any) (map[string]any, error) {
+		if len(overlay) == 0 {
+			return stored, nil
+		}
+		overlaid := make(map[string]any, len(stored)+len(overlay))
+		maps.Copy(overlaid, stored)
+		maps.Copy(overlaid, overlay)
+		return overlaid, nil
+	})
+}
+
+// AdmitDocumentAs is AdmitDocuments for one document judged with
+// parserConfig in place of its stored fork row: the whole configuration the
+// request leaves on the row before the re-parse (the document PATCH's config
+// after its writes, Gate F F-g), so a key the request removes is judged
+// absent. The configuration is judged in the value model the run reads it
+// in: a JSON round trip into entity.JSONMap, as the row's write and read make
+// it (a written 2.0 reads as 2). A nil parserConfig is an error.
+func AdmitDocumentAs(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, doc *entity.Document,
+	parserConfig map[string]any) (*Admission, error) {
+	if parserConfig == nil {
+		return nil, errors.New("fork profile: admission of the would-be document got no configuration")
+	}
+	stored, err := RunConfig(parserConfig)
+	if err != nil {
+		return nil, fmt.Errorf("fork profile: would-be configuration of %s: %w", doc.ID, err)
+	}
+	return admitDocuments(ctx, kb, tenant, []*entity.Document{doc}, func(map[string]any) (map[string]any, error) {
+		return stored, nil
+	})
+}
+
+// RunConfig is parserConfig in the value model a run reads a stored fork
+// row in: a JSON round trip into entity.JSONMap (a json.Number 2.0 becomes
+// the float 2). Two configurations are the same to a run exactly when their
+// RunConfig values are deeply equal.
+func RunConfig(parserConfig map[string]any) (map[string]any, error) {
+	raw, err := json.Marshal(parserConfig)
+	if err != nil {
+		return nil, err
+	}
+	var stored entity.JSONMap
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return nil, err
+	}
+	return map[string]any(stored), nil
+}
+
+// admitDocuments is the admission with configOf choosing each document's
+// parser_config from its stored one (planConfigs).
+func admitDocuments(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, docs []*entity.Document,
+	configOf func(stored map[string]any) (map[string]any, error)) (*Admission, error) {
 	if kb == nil || tenant == nil {
 		return nil, errors.New("fork profile: admission needs the dataset and its tenant")
 	}
@@ -203,8 +256,12 @@ func AdmitDocumentsWith(ctx context.Context, kb *entity.Knowledgebase, tenant *e
 		if err != nil {
 			return nil, fmt.Errorf("fork profile: document config of %s: %w", doc.ID, err)
 		}
+		parserConfig, kbParserConfig := planConfigs(profile, docConfig)
+		if parserConfig, err = configOf(parserConfig); err != nil {
+			return nil, err
+		}
 		judged = append(judged, doc)
-		records = append(records, admitDocument(Input{Doc: doc, KB: kb, Tenant: tenant}, profile, docConfig, overlay))
+		records = append(records, admitDocument(Input{Doc: doc, KB: kb, Tenant: tenant}, parserConfig, kbParserConfig))
 	}
 
 	admitted := make(map[string]bool, len(judged))
@@ -248,15 +305,9 @@ func AdmitDocumentsWith(ctx context.Context, kb *entity.Knowledgebase, tenant *e
 }
 
 // admitDocument is one document's admit-frame entry: the records plan mode
-// receives for the same document (planRecords, planConfigs), without the source.
-func admitDocument(in Input, profile *entity.ForkDatasetProfile, docConfig *entity.ForkDocumentConfig, overlay map[string]any) visioncanonical.AdmitDocument {
-	parserConfig, kbParserConfig := planConfigs(profile, docConfig)
-	if len(overlay) > 0 {
-		overlaid := make(map[string]any, len(parserConfig)+len(overlay))
-		maps.Copy(overlaid, parserConfig)
-		maps.Copy(overlaid, overlay)
-		parserConfig = overlaid
-	}
+// receives for the same document (planRecords over the judged planConfigs),
+// without the source.
+func admitDocument(in Input, parserConfig, kbParserConfig map[string]any) visioncanonical.AdmitDocument {
 	doc, kbConfig, chunking := planRecords(in, parserConfig, kbParserConfig)
 	return visioncanonical.AdmitDocument{Scope: visioncanonical.AdmitScope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID},
 		Doc: doc, KBParserConfig: kbConfig, ChunkingConfig: chunking}

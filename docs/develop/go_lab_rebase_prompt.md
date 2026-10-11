@@ -1498,8 +1498,43 @@ Storage and lock order are L18's.
   its row refuses before any document changes; the writes follow the request's order. Every index call of a vision
   range also checks the generation under the vision lease, before `earlySettingsCheck`, and re-reads it when that
   check finds a mismatch, so a stale range fails with `ErrSettingsChanged`.
-- Not served by F-f: the reset internals (F-g; the PATCH resets through the existing plan-before-purge path);
-  `ensure_tenant_model_id_for_params`; GET's `graphrag_effective_limits`.
+- Reset internals (Gate F-g, `f_g_report.md`; `forkPatchEffects` in
+  `internal/service/document/fork_document_update.go`, plan v2 F6). `CheckReset` (in `Precheck`, before any write)
+  takes the run lease, answers the fork's prior-parse refusal (V22-8 set) and admits the would-be document: new
+  parser, pipeline and name, and `DocumentPlan.Config`, the row's `parser_config` after all of the PATCH's writes
+  (`ApplyConfigWrite` folded over the stored row), judged in place of the stored row (`forkrun.AdmitDocumentAs`,
+  JSON round trip into the run's value model; a key `parser_config_reset_keys` removes is judged absent). `Reset`,
+  under that lease and only after `CheckReset` passed (else `errResetUnchecked`), first re-admits the configuration
+  the run will read (the row now, with the PATCH's remaining writes folded over it) when it differs in the run's value
+  model (`forkrun.RunConfig`) from the one admitted, because a concurrent config-only PATCH (no lease) may have
+  written in between; a refusal is an error before the purge (`recheckWritten`). Residual (recorded, review_f_g_fix
+  finding 2): the re-read takes no lock against a config-only PATCH (which takes no lease), so one landing between
+  the re-read and `Guard.Purge` is still purged unadmitted; the next parse admits the document again before its own
+  purge (L32). Then `Guard.Purge` (text, vision,
+  objects, metadata, ledger) and `resetForkDocument`, both after the purge on the guard's lease context
+  (`Guard.Context`: a lost lease stops them): `resetDocumentTasks` reads the latest task row until none is left,
+  supersedes a CREATED/SCHEDULED row before it goes (`SupersedeUnstartedTask` stops it under its row lock and
+  cancels the log bound to the row it stopped, on a context detached from the lease once the stop committed; a
+  status conflict re-reads; at most 8 rounds, then a named error), purges a
+  COMPLETED/FAILED/STOPPED row's cached state and deletes it only while it still has that status, and fails closed on
+  RUNNING/STOPPING (a lost Kvrocks lease, or a writer that bypasses it); the run derives UNSTART (Go has no
+  `document.run`). Then one transaction, document row `FOR UPDATE` then knowledgebase (L18): `progress` 0,
+  `progress_msg` "", the new parser (Go's id) and pipeline, and the counters released from the locked row whatever
+  `token_num` is (`releaseDocumentCounters`, the fork's `release_reparse_counters`; a second reset of one PATCH
+  releases nothing). `clearParseResults` uses the same `resetDocumentTasks` and lease context. The
+  CheckReset-passes-then-reset-refuses race is closed: `Reset` answers no refusal; a parse request that queues the
+  document before the task step's last read (`IngestDocuments` takes no lease; the lease keeps its task from
+  RUNNING, L24) is superseded, never deleted with its run log open; one queued after that read keeps its task and
+  runs after the lease is released. A failure inside `Reset` (store, database) comes after the PATCH's
+  writes and is answered as an error; after a successful purge it leaves the output gone with the row's run and
+  counters as they were and the config written, which a re-parse with delete repairs (recorded, f_g_report
+  deviation 2). The upstream PATCH keeps
+  `resetDocumentForReparse`. F-g pins: `internal/service/document` (`TestForkPatchReset*`,
+  `TestForkPatchTwoResetsReleaseOnce`, `TestForkPatchAdmitsTheWouldBeConfiguration`,
+  `TestForkPatchReadmitsAConcurrentlyWrittenConfiguration`, `TestForkReset*`, `TestClearParseResultsStopsWithALostLease`),
+  `internal/forksettings` (`TestPlanConfigIsTheConfigAfterEveryWrite`), `internal/ingestion/forkrun`
+  (`TestAdmitDocumentAsNeedsAConfiguration`). Mutation table: `f_g_report.md`.
+- Not served by F-f/F-g: `ensure_tenant_model_id_for_params`; GET's `graphrag_effective_limits`.
 - F-f pins: `internal/service/dataset` (`TestUpdateForkDatasetVision*`, `TestUpdateForkDatasetWithoutVisionChangeTakesNoLock`,
   `TestVisionFixtureRecordIsTheRunsSnapshot`; integration `TestIntegrationForkVisionStoreStepsOnQdrant`, not run),
   `internal/forksettings` (`TestVisionAdmission`, `TestCopyConfigIsDeep`), `internal/ingestion/forkrun`
@@ -1546,7 +1581,8 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   its models resolved (and before the zero-range "Nothing to parse" end, as the fork does).
 - A document PATCH that resets the parser (E5) admits the would-be document (new parser, pipeline and name; the
   configuration the run would use) under its guard before any field is written; a refusal changes nothing (operator
-  decision 2026-10-09).
+  decision 2026-10-09). The fork PATCH judges the configuration after its own writes (`DocumentPlan.Config` through
+  `forkrun.AdmitDocumentAs`, Gate F-g, L31), not the stored row.
 - Delete-only paths never admit. Non-fork datasets never reach the worker.
 - Configuration: `fork_sidecar.admit` (workers 1, queue 8, startup budget 81 s, call timeout 10 s, RSS bound
   2,240 MiB; measurements.md M4). An absent block means no workers: `forkrun.Admitters` keeps its default and every

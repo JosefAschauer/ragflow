@@ -117,6 +117,8 @@ type reparseAdmitCall struct {
 	deadline time.Time
 	ctx      context.Context
 	records  []map[string]any
+	// raw are the records' doc frames as sent.
+	raw []json.RawMessage
 }
 
 // reparseAdmitter is the admission worker: it admits every document unless
@@ -142,6 +144,7 @@ func (a *reparseAdmitter) Admit(ctx context.Context, req visioncanonical.AdmitRe
 		call.docs = append(call.docs, d.Scope.DocID)
 		call.held = append(call.held, a.locks.isHeld(d.Scope.DocID))
 		call.records = append(call.records, record)
+		call.raw = append(call.raw, d.Doc)
 	}
 	a.calls = append(a.calls, call)
 	a.log.add("admit " + strings.Join(call.docs, "+"))

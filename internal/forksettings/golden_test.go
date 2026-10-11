@@ -339,6 +339,8 @@ type docRecorder struct {
 	row     DocumentRow
 	refuses bool
 	refusal Refusal
+	// checked are the configurations CheckReset was given.
+	checked []map[string]any
 }
 
 func (r *docRecorder) resetCall(rs Reset, refused bool) map[string]any {
@@ -355,7 +357,8 @@ func (r *docRecorder) resetCall(rs Reset, refused bool) map[string]any {
 	return call
 }
 
-func (r *docRecorder) CheckReset(rs Reset) (*Refusal, error) {
+func (r *docRecorder) CheckReset(rs Reset, config map[string]any) (*Refusal, error) {
+	r.checked = append(r.checked, config)
 	if !r.refuses {
 		return nil, nil
 	}

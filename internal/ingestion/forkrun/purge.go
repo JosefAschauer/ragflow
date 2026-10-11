@@ -383,6 +383,17 @@ func (g *Guard) Purge() error {
 	return nil
 }
 
+// Context is the context the guard's work runs on: cancelled when a lease it
+// holds is lost or it is released, so writes the caller makes under the
+// guard after its purge stop with the lease. A guard that holds no lease (the
+// no-op guard of a dataset without a fork profile) returns ctx.
+func (g *Guard) Context(ctx context.Context) context.Context {
+	if g == nil || g.ctx == nil {
+		return ctx
+	}
+	return g.ctx
+}
+
 // Release gives the leases back; a no-op guard and a second call do nothing.
 func (g *Guard) Release() {
 	if g.release != nil {

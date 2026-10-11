@@ -363,18 +363,72 @@ func (s *IngestionTaskService) SupersedeUnstartedTask(ctx context.Context, taskI
 	}
 	switch task.Status {
 	case common.CREATED, common.SCHEDULED:
-		stopped, err := s.transition(ctx, taskID, common.STOPPED)
+		stopped, err := s.stopUnstartedTask(ctx, taskID, task.Status)
 		if err != nil {
 			return err
 		}
-		s.advanceOpenLog(ctx, stopped, dao.OpenPipelineOperationStatuses(), string(entity.TaskStatusCancel))
-		s.recordRunTerminal(ctx, stopped, "Task superseded by a new parse request.")
+		// The stop has committed: its run log is cancelled even when ctx ends
+		// now (a lost lease), so no STOPPED row keeps an open log.
+		logCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), supersedeLogTimeout)
+		defer cancel()
+		s.advanceOpenLog(logCtx, stopped, dao.OpenPipelineOperationStatuses(), string(entity.TaskStatusCancel))
+		s.recordRunTerminal(logCtx, stopped, "Task superseded by a new parse request.")
 		return nil
 	case common.RUNNING, common.STOPPING:
 		return fmt.Errorf("task %s is %s and cannot be superseded", taskID, task.Status)
 	default:
 		return nil
 	}
+}
+
+// supersedeLogTimeout bounds the supersede's two run-log writes after its
+// stop (the log advance and the terminal-event insert); RecordTerminal's own
+// fold and trim detach separately.
+const supersedeLogTimeout = 15 * time.Second
+
+// stopUnstartedTask moves the task from CREATED or SCHEDULED (whichever it
+// has under the lock; status is the caller's read, reported on a conflict) to
+// STOPPED under its row lock and returns the row as it was stopped, with the
+// run log bound to it then: ensureRunIdentity binds a log under the same row
+// lock and refuses a terminal row, so no log is bound after the stop and the
+// one returned is the stopped run's. A row no longer unstarted is a conflict;
+// a missing row is common.ErrTaskNotFound.
+func (s *IngestionTaskService) stopUnstartedTask(ctx context.Context, taskID, status string) (*entity.IngestionTask, error) {
+	var stopped *entity.IngestionTask
+	conflict := ""
+	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		locked, err := s.ingestionTaskDAO.GetByIDForUpdate(ctx, tx, taskID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return common.ErrTaskNotFound
+		}
+		if err != nil {
+			return err
+		}
+		// Either unstarted status is stopped as it is now (a CREATED task
+		// may have been published, SCHEDULED, since the caller's read).
+		if locked.Status != common.CREATED && locked.Status != common.SCHEDULED {
+			conflict = locked.Status
+			return nil
+		}
+		updated, err := s.ingestionTaskDAO.UpdateStatusIfCurrent(ctx, tx, taskID, []string{locked.Status}, common.STOPPED)
+		if err != nil {
+			return err
+		}
+		if !updated {
+			conflict = locked.Status
+			return nil
+		}
+		locked.Status = common.STOPPED
+		stopped = locked
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if stopped == nil {
+		return nil, &TaskStatusConflictError{TaskID: taskID, ExpectedFrom: status, AttemptedTo: common.STOPPED, ActualCurrent: conflict}
+	}
+	return stopped, nil
 }
 
 func (s *IngestionTaskService) MarkCompleted(ctx context.Context, taskID string) error {

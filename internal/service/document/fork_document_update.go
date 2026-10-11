@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -16,6 +17,7 @@ import (
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // The fork's document PATCH on fork-profile datasets (Gate F slice F-e,
@@ -145,6 +147,11 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 	}
 
 	effects := &forkPatchEffects{s: s, ctx: ctx, kb: kb, doc: doc}
+	for _, step := range plan.Steps {
+		if step.Kind == forksettings.StepWriteConfig {
+			effects.writes = append(effects.writes, step.Write)
+		}
+	}
 	defer effects.release()
 	if name, ok := reqBody["name"].(string); ok {
 		effects.name = &name
@@ -240,10 +247,12 @@ func ptrString(s *string) string {
 }
 
 // forkPatchEffects are a fork PATCH's side effects (forksettings.
-// DocumentEffects). The reset path is the existing plan-before-purge one: the
-// document's run lease (forkrun.GuardForkDocuments), the fork's prior-parse
-// refusal, the admission of the would-be document (L32), the guard's purge
-// and resetDocumentForReparse. F-g refines the reset itself (plan v2 F6).
+// DocumentEffects). The reset path (Gate F F-g, plan v2 F6): CheckReset takes
+// the document's run lease (forkrun.GuardForkDocuments), answers the fork's
+// prior-parse refusal and admits the would-be document (L32) before any write;
+// Reset, under that lease, purges the fork output (Guard.Purge) and resets the
+// document (resetForkDocument). Every refusal is CheckReset's: once the lease
+// is held Reset answers no refusal, only a failure.
 type forkPatchEffects struct {
 	s       *DocumentService
 	ctx     context.Context
@@ -252,6 +261,14 @@ type forkPatchEffects struct {
 	name    *string
 	guard   *forkrun.Guard
 	checked bool
+	// wouldBe and judged are the document and configuration (run value
+	// model) CheckReset admitted; nil when the guard holds no fork document.
+	wouldBe *entity.Document
+	judged  map[string]any
+	// writes are the plan's config writes in order; written counts those
+	// WriteParserConfig has made.
+	writes  []forksettings.ConfigWrite
+	written int
 }
 
 func (e *forkPatchEffects) release() {
@@ -262,8 +279,9 @@ func (e *forkPatchEffects) release() {
 
 // CheckReset takes the run lease (held until the PATCH ends), refuses an
 // in-flight prior parse with the fork's message and admits the document as
-// it will be re-parsed (new parser, pipeline and name), before any write.
-func (e *forkPatchEffects) CheckReset(r forksettings.Reset) (*forksettings.Refusal, error) {
+// it will be re-parsed (new parser, pipeline and name, and config, the
+// plan's parser_config after all its writes), before any write.
+func (e *forkPatchEffects) CheckReset(r forksettings.Reset, config map[string]any) (*forksettings.Refusal, error) {
 	if e.checked {
 		return nil, nil
 	}
@@ -294,28 +312,80 @@ func (e *forkPatchEffects) CheckReset(r forksettings.Reset) (*forksettings.Refus
 			name := *e.name
 			wouldBe.Name = &name
 		}
-		if err := e.s.admitForkReparse(e.ctx, &wouldBe); err != nil {
+		if err := e.s.admitForkReparseAs(e.ctx, &wouldBe, config); err != nil {
 			return &forksettings.Refusal{Code: common.CodeDataError, Message: err.Error()}, nil
 		}
+		judged, err := forkrun.RunConfig(config)
+		if err != nil {
+			return nil, err
+		}
+		e.wouldBe, e.judged = &wouldBe, judged
 	}
 	e.checked = true
 	return nil, nil
 }
 
-// Reset purges the document's fork output under the held lease and resets it
-// for a reparse (the row re-read, so a second reset of one PATCH sees the
-// first one's counters).
-func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, error) {
-	if e.guard == nil {
-		if refusal, err := e.CheckReset(r); refusal != nil || err != nil {
-			return refusal, err
+// recheckWritten admits the configuration the run will read, as the row now
+// stands with the PATCH's remaining writes folded over it, when it differs
+// from the one CheckReset admitted: a concurrent config-only PATCH of the
+// document (no reset, so no lease) may have written between the plan's read
+// and this PATCH's write, which merges over it. Both sides are compared in
+// the run's value model (forkrun.RunConfig). A refusal is answered as an
+// error before the purge: the config is written, nothing is purged
+// (f_g_report deviation 2's class).
+func (e *forkPatchEffects) recheckWritten(ctx context.Context) error {
+	if e.wouldBe == nil {
+		return nil
+	}
+	config, err := forkDocumentConfig(ctx, e.doc.KbID, e.doc.ID)
+	if err != nil {
+		return err
+	}
+	for _, w := range e.writes[e.written:] {
+		after, written, err := forksettings.ApplyConfigWrite(config, w)
+		if err != nil {
+			return err
+		}
+		if written {
+			config = after
 		}
 	}
-	if err := e.guard.Purge(); err != nil {
+	row, err := forkrun.RunConfig(config)
+	if err != nil {
+		return err
+	}
+	if reflect.DeepEqual(row, e.judged) {
+		return nil
+	}
+	if err := e.s.admitForkReparseAs(ctx, e.wouldBe, config); err != nil {
+		return fmt.Errorf("the document's configuration changed concurrently and is not admitted; nothing was purged: %w", err)
+	}
+	e.judged = row
+	return nil
+}
+
+// errResetUnchecked is a Reset without its CheckReset: the plan runs
+// Precheck before any step, so it is a programming error, answered before
+// anything changes.
+var errResetUnchecked = errors.New("document reset without its precheck (run lease and admission)")
+
+// Reset purges the document's fork output under the lease CheckReset took
+// and resets the document for a re-parse (resetForkDocument). It answers no
+// refusal: everything that refuses is CheckReset's, before the PATCH wrote
+// anything (lab F-SET-10). Before the purge it re-admits the row's config
+// when a concurrent writer changed it (recheckWritten). A failure here comes
+// after the PATCH's writes and is answered as an error; every step is
+// idempotent, so a re-parse with delete, or the next reset, completes it.
+func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, error) {
+	if e.guard == nil || !e.checked {
+		return nil, errResetUnchecked
+	}
+	// Everything under the lease runs on its context: a lost lease stops it.
+	leaseCtx := e.guard.Context(e.ctx)
+	if err := e.recheckWritten(leaseCtx); err != nil {
 		return nil, err
 	}
-	current, err := e.s.documentDAO.GetByID(e.ctx, dao.DB, e.doc.ID)
-	if err != nil {
+	if err := e.guard.Purge(); err != nil {
 		return nil, err
 	}
 	var parserID *string
@@ -323,7 +393,59 @@ func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, e
 		id := entity.GoParserID(*r.ParserID)
 		parserID = &id
 	}
-	return nil, e.s.resetDocumentForReparse(e.ctx, current, e.kb.TenantID, parserID, r.PipelineID)
+	return nil, e.s.resetForkDocument(leaseCtx, e.doc.ID, e.doc.KbID, parserID, r.PipelineID)
+}
+
+// resetForkDocument is the rest of reset_document_for_reparse
+// (document_api_service.py:108-177) for a fork-profile document whose fork
+// output the caller purged under its run lease (Gate F F-g, plan v2 F6):
+//
+//   - the ingestion task row is reset so the document's run derives UNSTART
+//     (Go has no document.run column; forkRunStatus and docRunFromTasks read
+//     the latest task) by resetDocumentTasks: a queued row is superseded
+//     before it goes, a settled row is deleted only while it is still
+//     settled, and every row is re-read until none is left, so a parse request
+//     that queues the document before the step's last read (IngestDocuments
+//     takes no lease; the lease keeps its task from RUNNING, L24) is
+//     superseded, never deleted with its run log left open; one queued after
+//     that read keeps its row and runs once the lease is released. A RUNNING or
+//     STOPPING row (a lost lease, or a writer that bypasses it) fails the
+//     reset (fail closed; the purge is the one step before it). The caller
+//     runs this on the guard's lease context, so a lost lease stops it;
+//   - one transaction on the document row (locked first, then the
+//     knowledgebase row: L18): progress 0, progress_msg "", the new parser
+//     and pipeline when given, and the counters released unconditionally
+//     (release_reparse_counters: the locked row's committed token, chunk and
+//     duration counts, whatever token_num is).
+//
+// The text, vision, object, metadata and ledger cleanup the fork does in this
+// function is Guard.Purge (L23), which runs before.
+func (s *DocumentService) resetForkDocument(ctx context.Context, docID, kbID string, parserID, pipelineID *string) error {
+	if err := s.resetDocumentTasks(ctx, docID); err != nil {
+		return err
+	}
+
+	updates := map[string]any{"progress": 0, "progress_msg": ""}
+	if parserID != nil {
+		updates["parser_id"] = *parserID
+	}
+	if pipelineID != nil {
+		updates["pipeline_id"] = *pipelineID
+	}
+	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row entity.Document
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND kb_id = ?", docID, kbID).
+			First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.New("document not found")
+			}
+			return err
+		}
+		if err := tx.Model(&entity.Document{}).Where("id = ?", docID).Updates(updates).Error; err != nil {
+			return err
+		}
+		return releaseDocumentCounters(tx, docID, kbID)
+	})
 }
 
 // WriteParserConfig merges the write into the document's existing fork row
@@ -333,6 +455,9 @@ func (e *forkPatchEffects) WriteParserConfig(w forksettings.ConfigWrite) error {
 		func(_ *gorm.DB, stored map[string]any) (map[string]any, bool, error) {
 			return forksettings.ApplyConfigWrite(stored, w)
 		})
+	if err == nil {
+		e.written++
+	}
 	return err
 }
 

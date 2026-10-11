@@ -319,13 +319,19 @@ type DocumentPlan struct {
 	OCROverrideChanged   bool
 	TemplateGroupChanged bool
 	Steps                []Step
+	// Config is the document's parser_config after every config write of
+	// Steps (the stored config when there is none): the configuration a
+	// re-parse after the PATCH reads, which the reset's admission judges
+	// (rebase invariant L32). nil on a plan that refuses.
+	Config map[string]any
 }
 
 // DocumentEffects are the side effects a DocumentPlan runs.
 type DocumentEffects interface {
-	// CheckReset answers the reset's refusal (an active prior parse) without
-	// side effects.
-	CheckReset(Reset) (*Refusal, error)
+	// CheckReset answers the reset's refusal (an active prior parse, the
+	// admission of the document as it will be re-parsed with config, the
+	// plan's Config) without side effects.
+	CheckReset(r Reset, config map[string]any) (*Refusal, error)
 	// Reset resets the document for a reparse, or answers its refusal.
 	Reset(Reset) (*Refusal, error)
 	// WriteParserConfig stores ApplyConfigWrite(stored, w) on the row.
@@ -345,7 +351,7 @@ func (p *DocumentPlan) Precheck(effects DocumentEffects) (*Refusal, error) {
 	}
 	for _, s := range p.Steps {
 		if s.Kind == StepReset {
-			return effects.CheckReset(s.Reset)
+			return effects.CheckReset(s.Reset, p.Config)
 		}
 	}
 	return nil, nil
@@ -384,8 +390,44 @@ func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 // it (UpdateDocumentReq accepted it); it is changed in place as the fork
 // changes `req`. stored is the row's parser_config. A switch to `audio`
 // without parser_config is ErrAudioDefaults before any step (lab F-SET-11).
-// A failed docsNamed lookup is returned as the error.
+// A failed docsNamed lookup is returned as the error. A plan without a
+// refusal carries Config, the row's parser_config after all its writes.
 func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]any, env Env,
+	docsNamed DocsNamed) (*DocumentPlan, error) {
+	plan, err := planDocumentPatch(body, doc, stored, env, docsNamed)
+	if err != nil || plan.Refusal != nil {
+		return plan, err
+	}
+	if plan.Config, err = plan.configAfterWrites(stored); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// configAfterWrites folds the plan's config writes, in their order, over a
+// copy of stored with ApplyConfigWrite (the write UpdateDocumentConfig makes):
+// the parser_config a re-parse after the PATCH reads. stored is not changed.
+func (p *DocumentPlan) configAfterWrites(stored map[string]any) (map[string]any, error) {
+	config := copyObject(stored)
+	if config == nil {
+		config = map[string]any{}
+	}
+	for _, s := range p.Steps {
+		if s.Kind != StepWriteConfig {
+			continue
+		}
+		after, written, err := ApplyConfigWrite(config, s.Write)
+		if err != nil {
+			return nil, err
+		}
+		if written {
+			config = after
+		}
+	}
+	return config, nil
+}
+
+func planDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]any, env Env,
 	docsNamed DocsNamed) (*DocumentPlan, error) {
 	NormalizeLegacyRaptorConfig(body)
 	// UpdateDocumentReq.parser_config is a (truthy) model exactly when the

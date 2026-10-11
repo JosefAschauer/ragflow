@@ -178,6 +178,26 @@ func (s *DocumentService) clearDocumentParseResults(ctx context.Context, doc *en
 // lease its clear holds, with its own admission deadline: the slot of a caller
 // whose token does not admit it (the connector sync, a token gap).
 func (s *DocumentService) admitForkReparse(ctx context.Context, doc *entity.Document) error {
+	return s.admitForkDocument(ctx, doc, func(actx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant) error {
+		_, err := forkrun.AdmitDocuments(actx, kb, tenant, []*entity.Document{doc})
+		return err
+	})
+}
+
+// admitForkReparseAs is admitForkReparse judging doc with parserConfig in
+// place of its stored fork row (forkrun.AdmitDocumentAs): the document PATCH
+// admits the document as it will be after its writes (Gate F F-g).
+func (s *DocumentService) admitForkReparseAs(ctx context.Context, doc *entity.Document, parserConfig map[string]any) error {
+	return s.admitForkDocument(ctx, doc, func(actx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant) error {
+		_, err := forkrun.AdmitDocumentAs(actx, kb, tenant, doc, parserConfig)
+		return err
+	})
+}
+
+// admitForkDocument runs admit for doc's dataset and tenant within one
+// admission deadline.
+func (s *DocumentService) admitForkDocument(ctx context.Context, doc *entity.Document,
+	admit func(context.Context, *entity.Knowledgebase, *entity.Tenant) error) error {
 	actx, cancel := context.WithTimeout(ctx, forkrun.AdmitBudget)
 	defer cancel()
 	kb, err := s.kbDAO.GetByID(actx, dao.DB, doc.KbID)
@@ -188,7 +208,7 @@ func (s *DocumentService) admitForkReparse(ctx context.Context, doc *entity.Docu
 	if err != nil || tenant == nil {
 		return fmt.Errorf("tenant of document %s: %v", doc.ID, err)
 	}
-	if _, err := forkrun.AdmitDocuments(actx, kb, tenant, []*entity.Document{doc}); err != nil {
+	if err := admit(actx, kb, tenant); err != nil {
 		return err
 	}
 	return actx.Err()
@@ -208,7 +228,6 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 	if err != nil {
 		return fmt.Errorf("get ingestion task for document %s: %w", doc.ID, err)
 	}
-	taskExisted := task != nil
 	if task != nil && (task.Status == common.RUNNING || task.Status == common.STOPPING) {
 		return fmt.Errorf("document %s ingestion task is %s; stop it and wait for a terminal state before re-parsing", doc.ID, task.Status)
 	}
@@ -241,33 +260,13 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 	if err := forkGuard.Purge(); err != nil {
 		return err
 	}
-	if task != nil {
-		if task.Status == common.CREATED || task.Status == common.SCHEDULED {
-			if err := s.ingestionTaskSvc.SupersedeUnstartedTask(ctx, task.ID); err != nil {
-				return fmt.Errorf("supersede queued ingestion task for document %s: %w", doc.ID, err)
-			}
-			task.Status = common.STOPPED
-		}
-		taskExisted = true
-	}
-	if task != nil {
-		if err := s.purgeTaskStateForCleanup(ctx, task.ID); err != nil {
-			return fmt.Errorf("purge task state for document %s: %w", doc.ID, err)
-		}
-	}
-
-	// Delete terminal, CREATED, and SCHEDULED ingestion tasks atomically, leaving
-	// RUNNING/STOPPING tasks untouched so the check-then-delete window
-	// between GetByDocumentID and the delete cannot delete a task that just
-	// transitioned to RUNNING. In that case, do not clear its parse results.
-	deleted, err := s.ingestionTaskDAO.DeleteIfTerminal(ctx, dao.DB, doc.ID)
-	if err != nil {
+	// The rest runs on the guard's lease context: a lost lease stops it
+	// (a fork document's run may start once the lease is gone).
+	leaseCtx := forkGuard.Context(ctx)
+	if err := s.resetDocumentTasks(leaseCtx, doc.ID); err != nil {
 		return err
 	}
-	if taskExisted && deleted == 0 {
-		return fmt.Errorf("document %s ingestion task started running; stop it before re-parsing", doc.ID)
-	}
-	if err := s.clearDocumentAndKBCountersForRerun(doc.ID, doc.KbID); err != nil {
+	if err := s.clearDocumentAndKBCountersForRerun(leaseCtx, doc.ID, doc.KbID); err != nil {
 		return err
 	}
 
@@ -308,47 +307,100 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 	return nil
 }
 
-func (s *DocumentService) clearDocumentAndKBCountersForRerun(docID, kbID string) error {
-	return dao.DB.Transaction(func(tx *gorm.DB) error {
-		var current entity.Document
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND kb_id = ?", docID, kbID).
-			First(&current).Error; err != nil {
-			return err
-		}
-
-		if current.TokenNum == 0 && current.ChunkNum == 0 && current.ProcessDuration == 0 {
-			return nil
-		}
-
-		result := tx.Model(&entity.Document{}).
-			Where("id = ? AND kb_id = ?", docID, kbID).
-			Updates(map[string]interface{}{
-				"token_num":        0,
-				"chunk_num":        0,
-				"process_duration": 0,
-			})
-		if result.Error != nil {
-			return result.Error
-		}
-		if current.TokenNum == 0 && current.ChunkNum == 0 {
-			return nil
-		}
-
-		result = tx.Model(&entity.Knowledgebase{}).
-			Where("id = ?", kbID).
-			Updates(map[string]interface{}{
-				"token_num": gorm.Expr("token_num - ?", current.TokenNum),
-				"chunk_num": gorm.Expr("chunk_num - ?", current.ChunkNum),
-			})
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return fmt.Errorf("knowledgebase not found")
-		}
-		return nil
+func (s *DocumentService) clearDocumentAndKBCountersForRerun(ctx context.Context, docID, kbID string) error {
+	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return releaseDocumentCounters(tx, docID, kbID)
 	})
+}
+
+// maxTaskResetRounds bounds resetDocumentTasks' re-reads: each round follows
+// a concurrent change of the document's task row.
+const maxTaskResetRounds = 8
+
+// resetDocumentTasks resets a document's ingestion task rows so its run
+// derives UNSTART, never deleting a row it has not seen settle: it reads the
+// latest row; a CREATED or SCHEDULED row is superseded first (its run log
+// cancelled; a status conflict re-reads); a COMPLETED, FAILED or STOPPED row
+// has its cached state purged and is deleted only while it still has that
+// status (a row re-queued in between is read again); it stops when no row is
+// left. A RUNNING or STOPPING row fails it (the task started running).
+func (s *DocumentService) resetDocumentTasks(ctx context.Context, docID string) error {
+	for round := 0; round < maxTaskResetRounds; round++ {
+		task, err := s.ingestionTaskDAO.GetByDocumentID(ctx, dao.DB, docID)
+		if err != nil {
+			return fmt.Errorf("get ingestion task for document %s: %w", docID, err)
+		}
+		if task == nil {
+			return nil
+		}
+		switch task.Status {
+		case common.CREATED, common.SCHEDULED:
+			if err := s.ingestionTaskSvc.SupersedeUnstartedTask(ctx, task.ID); err != nil {
+				current, readErr := s.ingestionTaskDAO.GetByDocumentID(ctx, dao.DB, docID)
+				if readErr == nil && (current == nil || current.ID != task.ID || current.Status != task.Status) {
+					continue
+				}
+				return fmt.Errorf("supersede queued ingestion task for document %s: %w", docID, err)
+			}
+		case common.COMPLETED, common.FAILED, common.STOPPED:
+			if err := s.purgeTaskStateForCleanup(ctx, task.ID); err != nil {
+				return fmt.Errorf("purge task state for document %s: %w", docID, err)
+			}
+			if err := dao.DB.WithContext(ctx).Where("id = ? AND status = ?", task.ID, task.Status).
+				Delete(&entity.IngestionTask{}).Error; err != nil {
+				return fmt.Errorf("reset ingestion task of document %s: %w", docID, err)
+			}
+		default:
+			return fmt.Errorf("document %s ingestion task started running (%s); stop it before re-parsing", docID, task.Status)
+		}
+	}
+	return fmt.Errorf("document %s ingestion task keeps changing; retry", docID)
+}
+
+// releaseDocumentCounters is release_reparse_counters
+// (document_counter_service.py) inside tx: the document row is re-read
+// FOR UPDATE and its token, chunk and duration counters are released whatever
+// their values (nothing when all are zero), the dataset's totals lowered by the
+// row's committed token and chunk counts.
+func releaseDocumentCounters(tx *gorm.DB, docID, kbID string) error {
+	var current entity.Document
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND kb_id = ?", docID, kbID).
+		First(&current).Error; err != nil {
+		return err
+	}
+
+	if current.TokenNum == 0 && current.ChunkNum == 0 && current.ProcessDuration == 0 {
+		return nil
+	}
+
+	result := tx.Model(&entity.Document{}).
+		Where("id = ? AND kb_id = ?", docID, kbID).
+		Updates(map[string]interface{}{
+			"token_num":        0,
+			"chunk_num":        0,
+			"process_duration": 0,
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if current.TokenNum == 0 && current.ChunkNum == 0 {
+		return nil
+	}
+
+	result = tx.Model(&entity.Knowledgebase{}).
+		Where("id = ?", kbID).
+		Updates(map[string]interface{}{
+			"token_num": gorm.Expr("token_num - ?", current.TokenNum),
+			"chunk_num": gorm.Expr("chunk_num - ?", current.ChunkNum),
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("knowledgebase not found")
+	}
+	return nil
 }
 
 func (s *DocumentService) clearKBChunkNumWhenRerun(doc *entity.Document) error {
