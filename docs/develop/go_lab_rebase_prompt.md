@@ -312,6 +312,28 @@ these files, re-vendor them; the trial below re-proves the seam.
   - the isolated trial `docs/develop/audits/go_applier_20261003/index_trial.py` with
     `verify_index_readback.py`.
 
+SV-a amendment (Gate SV, 2026-10-11): the tokenizer language. The fork's tokenizer language is process
+state that its parser sets while chunking (`chunk_builder.py:111` `lang=ctx.language` → `rag/app/naive.py`
+`tokenize*(…, language=lang)` → `rag/nlp/__init__.py:427, 1123`); the refactored executor never sets it, and
+nothing between chunking (`task_handler.py:960`) and the TOC insert (`:1067`) does. Index mode chunks in
+another process, so it has one adapter, `canonical_index.set_task_language(ctx, modules["rag_tokenizer"])` (the tokenizer module comes from `load_index_modules`) =
+`rag_tokenizer.tokenizer.set_language(ctx.language)`, called once in `index()` before `embed_chunks`. The
+text sparse attach, the insert's `text_lexical`, the TOC thread and the vision step's unit `content_ltks`
+(vendored `task_executor.py:816, 855, 1315`; production's process holds the same language at
+`task_handler.py:1044`) then tokenise in the task's language. A
+language without a stemmer, or none (`TaskContext` default "Chinese"), keeps the process state, as in the
+fork; a fresh index process is English (F-Q-15). Query mode needs no adapter: the fork's query path never
+sets the language, so queries are stemmed in English (F-Q-14). Keep the adapter the sidecar's only setter.
+If the fork moves the language out of process state (F-Q-15's fix), re-vendor and drop the adapter.
+- Pins: `vision_sidecar/test_canonical_index_language.py` (`SetterTests`: the adapter is the sidecar's
+  only `set_language`, the vendored setters are exactly the parsers' and the legacy executor's, and the
+  refactored executor calls `rag.nlp.tokenize` only in artifact enrichment; lab-runtime `LanguageAdapterTests`:
+  German rows tokenised by the fork's own `rag.nlp.tokenize`, then a fresh process runs `index()`; the
+  language is German when `embed_chunks` starts and at insert, and the `sparse` and `text_lexical` vectors
+  of the fork's own `_make_point` equal the German encodings and differ from the English ones); and
+  `vision_sidecar/test_canonical_query.py` `test_the_query_tokenises_in_english_whatever_the_datasets_language`
+  with its negative control `QueryLanguageMutationTests`.
+
 ## L14 — Model egress is a single-destination raw TCP forwarder (operator decision, 2026-10-03)
 
 `docker/compose.go-egress.yml` runs one static forwarder (`tools/golabegress`). It joins the

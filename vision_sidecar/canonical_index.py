@@ -719,6 +719,20 @@ def install_chat_resolver(request, task_handler):
     task_handler.resolve_model_config = chat_model_lookup(request)
 
 
+def set_task_language(ctx, rag_tokenizer):
+    """The tokenizer language the fork's process holds when it embeds this task (Gate SV-a, L13).
+
+    The fork's refactored executor never calls set_language itself: chunking sets it, through
+    chunk_builder.py:111 (`lang=ctx.language`) -> rag/app/naive.py tokenize*(..., language=lang) ->
+    rag/nlp/__init__.py:427 (and :1123), and nothing between chunking (task_handler.py:960) and the
+    TOC insert (:1067) sets it again. Index mode runs in a fresh process after chunking ran in another
+    one, so it sets the same value once, before embed_chunks: the text sparse vector (embed_chunks), the
+    insert's text_lexical vector and the TOC thread then tokenise as the fork's process does. A language
+    without a stemmer, or an absent one (TaskContext's default "Chinese"), keeps the process's state, as
+    in the fork; in a fresh index process that state is the tokenizer's English default."""
+    rag_tokenizer.tokenizer.set_language(ctx.language)
+
+
 async def index(request, binary=None):
     """Embed, create the collection and insert, in the fork worker's order; then,
     for a range with vision, the fork's vision step (task_handler.py:1023-1054); and for a
@@ -752,6 +766,7 @@ async def index(request, binary=None):
         if not chunks:
             # The fork skips embedding and insertion when no chunk was built.
             return {"token_count": 0, "vector_size": 0, "chunk_count": 0, "embedding_events": []}
+        set_task_language(ctx, modules["rag_tokenizer"])
         toc_thread = None
         try:
             model_config = dict(request["model_config"], api_key=model_key(), model_type="embedding")
@@ -876,7 +891,7 @@ def endpoints(request):
 
 
 __all__ = ["SCHEMA", "INDEX_MAX_INPUT", "read_index_request", "index", "serialize_index_result", "endpoints",
-           "install_model_construction",
+           "install_model_construction", "set_task_language",
            "install_adapters", "install_vision_adapters", "install_chat_adapters", "install_chat_resolver", "chat_model_lookup",
            "chat_model_key", "toc_requested", "LLMCacheAdapters", "cache_frame", "vision_decision", "vision_engine", "qdrant_connection",
            "EmbeddingEvents", "Gateway", "Storage", "ProgressRecorder", "sys"]

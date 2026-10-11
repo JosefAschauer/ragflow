@@ -5,6 +5,7 @@ model is called), against an in-process fake read gateway on loopback (harness/q
 diffed against testdata/q1_retrieval_goldens.json (the vendored route's answers in the same world), request bodies
 against the shapes of the Q1-a inventory (docs/develop/audits/go_query_seam_20261008/q1a/inventory.md S1-S23) and
 the scroll continuation of q1a/continuation.md."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -84,6 +85,33 @@ def sparse_terms_any(digest):
     for prefetch in digest.get("prefetch", []):
         sparse_terms_any(prefetch)
     return digest
+
+
+def sparse_query_indices(records):
+    """The token-sparse leg's indices of the first hybrid text query (S2's sparse prefetch)."""
+    for record in records:
+        if record["kind"] != "query" or fg.collection_kind(record["collection"]) != "text":
+            continue
+        for prefetch in record["body"].get("prefetch") or []:
+            if prefetch.get("using") == "sparse":
+                return set(prefetch["query"]["indices"])
+    return None
+
+
+def token_sparse_index(token):
+    """TokenSparseEmbeddingModel._token_to_index in production's 2**32 space (QDRANT_SETTINGS)."""
+    return int.from_bytes(hashlib.blake2b(token.encode(), digest_size=8).digest(), "big") % 2 ** 32
+
+
+# Gate SV-a (N3, F-Q-14): ASCII German words whose German stems differ from the English ones.
+GERMAN_QUESTION = "Kinder spielten"
+ENGLISH_STEMS, GERMAN_STEMS = ("kinder", "spielten"), ("kind", "spielt")
+
+
+def german_dataset_question(port, rid):
+    frame = retrieve(port, rid, [fg.KB1], question=GERMAN_QUESTION)
+    frame["kbs"][0]["language"] = "German"
+    return frame
 
 
 def shape_of(record):
@@ -555,6 +583,9 @@ def configure_with_mutation(settings, search, conn, storage, qdrant):
         settings.STORAGE_IMPL = None
     if "mutate:retriever" in FLAGS:
         settings.retriever = None
+    if "mutate:language" in FLAGS:
+        from rag.nlp import rag_tokenizer
+        rag_tokenizer.tokenizer.set_language("German")
 
 
 cq.configure = configure_with_mutation
@@ -737,6 +768,17 @@ class QueryWorkerTests(unittest.TestCase):
     def test_t4_rerank_and_t6_paging(self):
         self.assert_golden("T4 rerank", self.ask([fg.KB1], rerank=True))
         self.assert_golden("T6 page 2, page_size 2", self.ask([fg.KB1], page=2, size=2))
+
+    def test_the_query_tokenises_in_english_whatever_the_datasets_language(self):
+        # Gate SV-a (N3): the fork's query path never sets the tokenizer language, so a German dataset is
+        # queried with the English stemmer (F-Q-14, dormant in production); the worker sets none either.
+        frame = german_dataset_question(self.gateway.port, self.rid())
+        answer = self.worker.ask(frame, TOKEN_A, ())
+        self.assertEqual((answer["type"], answer["request_id"]), ("result", frame["request_id"]))
+        indices = sparse_query_indices(self.gateway.recorded())
+        self.assertIsNotNone(indices)
+        self.assertLessEqual({token_sparse_index(t) for t in ENGLISH_STEMS}, indices)
+        self.assertFalse({token_sparse_index(t) for t in GERMAN_STEMS} & indices)
 
     def test_t7_zero_hit_retry(self):
         answer = self.ask([fg.KB1], cfg={"zero_text": 99})
@@ -1048,6 +1090,19 @@ class SettingsMutationTests(SingleWorker):
         answer = worker.ask(retrieve(gateway.port, "m1", [fg.KB1]), TOKEN_A, ())
         self.assertEqual(answer["ok"], False)
         self.assertEqual(answer["error"]["type"], "builtins.AttributeError")
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class QueryLanguageMutationTests(SingleWorker):
+    """The negative control of the English-query pin: a worker whose tokenizer is set to German stems the
+    same question in German, so the pin's observation sees a setter on the query path."""
+
+    def test_a_german_tokenizer_changes_the_sparse_query(self):
+        gateway, worker = self.run_worker("mutate:language")
+        worker.ask(german_dataset_question(gateway.port, "m1"), TOKEN_A, ())
+        indices = sparse_query_indices(gateway.recorded())
+        self.assertLessEqual({token_sparse_index(t) for t in GERMAN_STEMS}, indices)
+        self.assertFalse({token_sparse_index(t) for t in ENGLISH_STEMS} & indices)
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")

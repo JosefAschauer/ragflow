@@ -367,9 +367,13 @@ conversation and are not repeated here.
 - **Where:** `rag/app/naive.py:1182` tokenises `title_tks` before the first `set_language` of the task (it inherits the
   previous task's language); `migrate_text_sparse_space.py` (`--recreate-missing`, `--verify`) and the `text_lexical`
   migration never set it (always English); the executor runs `MAX_CONCURRENT_TASKS` (2 in production) tasks on one
-  shared tokenizer (suspected interference).
+  shared tokenizer (suspected interference). Added 2026-10-11 (Gate SV-a): `set_language` changes nothing for a
+  language without a Snowball stemmer (infinity `rag_tokenizer.py` `set_language`: Chinese, Japanese, Korean and every
+  language outside `_SNOWBALL_LANGUAGE_MAP`), and `naive.chunk` maps an empty language to "Chinese" (`naive.py:1162`),
+  so such a task stems its ASCII words in the previous task's language.
 - **Effect:** non-English documents can get title tokens, migrated vectors and (under concurrency) chunk tokens in the
-  wrong language. Dormant while all datasets are English.
+  wrong language. A Chinese task after a German task stems its ASCII words in German (sparse, `text_lexical` and
+  full-text terms). Dormant while all datasets are English.
 - **Fix in the fork:** pass the language explicitly to tokenisation instead of mutating a process-global tokenizer.
 
 ## F-SET-12 — Resetting a document's enrichment override to "inherit" is never saved (2026-10-08)

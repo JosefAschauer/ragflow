@@ -410,7 +410,9 @@ def load_index_modules():
                       ("post_processor", "rag.svr.task_executor_refactor.post_processor"),
                       ("llm_service", "api.db.services.llm_service"),
                       ("qdrant_conn", "rag.utils.qdrant_conn"),
-                      ("text_lexical_migration", "rag.utils.text_lexical_migration")):
+                      ("text_lexical_migration", "rag.utils.text_lexical_migration"),
+                      # The tokenizer whose language index mode sets before embedding (set_task_language).
+                      ("rag_tokenizer", "rag.nlp.rag_tokenizer")):
         module = importlib.import_module(name)
         if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR):
             raise BoundaryError("executor_origin")

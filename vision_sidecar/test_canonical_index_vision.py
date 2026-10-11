@@ -338,6 +338,7 @@ def stub_fork():
             self.tenant_id, self.kb_id, self.doc_id = task["tenant_id"], task["kb_id"], task["doc_id"]
             self.parser_id = task.get("parser_id", "")
             self.parser_config = task.get("parser_config") or {}
+            self.language = task.get("language", "Chinese")  # TaskContext.language
             import functools
             self.progress_cb = functools.partial(callbacks.progress, task["id"], task.get("from_page", 0),
                                                  task.get("to_page", -1))
@@ -441,7 +442,9 @@ def stub_fork():
         task_context=SimpleNamespace(TaskContext=Ctx, TaskLimiters=lambda **kw: kw, TaskCallbacks=lambda **kw: SimpleNamespace(**kw)),
         recording_context=SimpleNamespace(get_recording_context=lambda: None),
         chunk_service=SimpleNamespace(ChunkService=Chunks), embedding_service=SimpleNamespace(EmbeddingService=Embedding),
-        llm_service=SimpleNamespace(LLMBundle=Bundle))
+        llm_service=SimpleNamespace(LLMBundle=Bundle),
+        rag_tokenizer=SimpleNamespace(tokenizer=SimpleNamespace(
+            set_language=lambda language: log.seen.setdefault("languages", []).append((language, list(log.events))))))
     vision_rag = SimpleNamespace(
         is_vision_enabled=lambda pc: bool(pc.get("enable_vision_rag")),
         vision_sparse_mode=lambda pc: str(pc.get("vision_sparse_mode") or "off").strip().lower(),

@@ -57,7 +57,11 @@ Following gates remain required: durable single-writer application, real persist
 Same entrypoint; the request's `schema` selects the mode. Index mode runs the fork worker's live
 order after chunking: `EmbeddingService.embed_chunks`, then `QdrantConnection.create_idx`, then
 `ChunkService.insert_chunks` (`task_handler._run_standard_chunking_impl`). The fork code is
-unchanged.
+unchanged. Before embedding, `set_task_language` sets the tokenizer language to the task's
+`language` (Gate SV-a, L13). The fork's process holds that language after chunking, so the text sparse
+vector, `text_lexical`, the TOC step and the vision step's unit `content_ltks` (vendored
+`task_executor.py:816, 855, 1315`) tokenise in it. A language without a stemmer keeps the fresh
+process's English.
 
 **Request** (all fields required, strict).
 - Identity and scope: `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`,
