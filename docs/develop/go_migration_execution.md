@@ -130,6 +130,32 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-11 — TCM imported (all three datasets); Gate F-f committed and deployed.** All commits local
+and unpushed.
+- Export prod4 (production read-only, production TCM idle since 04:00 UTC, no unfinished task): pinned tree of
+  b18cd988f, all three datasets, PASSED in 1 h 28 min, 25 GB, 69,928 objects, manifest sha256 `f725a3d5…0f71f`.
+  TCM: 41,750 text, 49,996 vision, 314,126 visual-graph points. The production credential copy was deleted after.
+- Rollback of prod3d (targets refreshed: only container hostnames and the MySQL IP changed; backup
+  `db-backups/ragflow_go-pre-labdata-20261011T0834.sql`): 215 journaled writes undone; marker row kept.
+- Import prod4 (pinned tree b18cd): PASSED in 85 min. Vision digests equal the export's; text collection 375,306
+  points; 69,928 objects match; 70,062 SQL rows. Lab `qdrant-go` stayed at 0.3 GiB anon memory, the rest mapped
+  files; the 4 GiB cap was hit 60k+ times (page reclaim, no OOM): TCM vision queries may be slow under that cap.
+- Identity redone (admin password reset, login, API token; `identity.py` needs the vision site-packages for
+  `cryptography`). Retrieval smoke on all three: music 5.3 s, Psychology 4.0 s, TCM 10.6 s (13.0 s cold).
+- Gate F-f (84f5ffd36; reviews `review_f_f.md`, `_fix.md`, `_fix2.md`, `_fix3.md`, the last fixed). The null-key
+  handling did not converge in three rounds; operator chose one coarse fail-closed rule (any vision-key change is
+  refused while a run-deciding key is null or unset, except F13's rewrite alone with vision on). Unit tier 136
+  packages ok; the Qdrant integration test passes on the lab.
+- F-f deploy: build from the 84f5f tree (LLD 20.1.8, `--help` per mode); backup
+  `db-backups/ragflow_go-pre-ff-20261011T1003.sql`; `--migrate` added only `fork_dataset_profile.
+  settings_generation` (bigint, default 0, 27 rows at 0), lock free afterwards, counts/profiles/document
+  configs/settings unchanged; api, ingestor, admin recreated together. Smoke: retrieval on all three; PATCH refusal
+  102 with points unchanged (682/929); the F-e throwaway smoke unchanged; F-f throwaway: a vision key with
+  default-absent quantization/adaptive scope refused 102 by name, the same change with every run key set stored
+  (generation 1), all rows gone after delete, snapshots identical.
+- Lab infra: golabinfra follows the SSD move (6daf38f3e); the `/dev/sda` IO limits are removed on purpose
+  (operator: no IO cap; 673b65b5c).
+
 **Checkpoint 2026-10-10 — lab test data (music, Psychology) imported; lab redeployed; acceptance.** All commits
 local and unpushed.
 - Export: two full runs (prod3b, prod3c) refused at the after-snapshot, correctly: production re-parsed a selected
