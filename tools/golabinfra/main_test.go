@@ -7,9 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 )
 
 func validModel(t *testing.T) map[string]any {
@@ -39,6 +37,22 @@ func TestActualOfflineCompose(t *testing.T) {
 	}
 	if _, err := validateCompose(data); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The host checks and the frozen bind sources must name the same data root.
+func TestDataBindsUnderDataDir(t *testing.T) {
+	services := validModel(t)["services"].(map[string]any)
+	for name, target := range map[string]string{"mysql": "/var/lib/mysql", "minio": "/data", "nats": "/data", "kvrocks": "/var/lib/kvrocks"} {
+		found := false
+		for _, volume := range services[name+"-go"].(map[string]any)["volumes"].([]any) {
+			if volume.(map[string]any)["target"] == target {
+				found = volume.(map[string]any)["source"] == filepath.Join(dataDir, name)
+			}
+		}
+		if !found {
+			t.Fatalf("%s data bind is not %s", name, filepath.Join(dataDir, name))
+		}
 	}
 }
 
@@ -99,7 +113,7 @@ func TestGenerateFreshPrivateConfigs(t *testing.T) {
 	}
 	for _, name := range []string{"mysql-password", "mysql-root-password", "minio-password", "kvrocks-password", "clickhouse-password"} {
 		path := filepath.Join(dest, "secrets/infra", name)
-		if err := validatePath(path, true, false, false); err != nil {
+		if err := validatePath(path, true, false); err != nil {
 			t.Fatal(err)
 		}
 		value, err := os.ReadFile(path)
@@ -287,13 +301,13 @@ func TestKvrocksHealthcheckShell(t *testing.T) {
 func TestRequiredPaths(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "private")
-	if err := validatePath(file, true, false, false); err == nil {
+	if err := validatePath(file, true, false); err == nil {
 		t.Fatal("missing file accepted")
 	}
 	if err := writeExclusive(file, []byte("test-value\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(file, true, false, false); err != nil {
+	if err := validatePath(file, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeExclusive(file, []byte("replacement")); err == nil {
@@ -302,7 +316,7 @@ func TestRequiredPaths(t *testing.T) {
 	if err := os.Chmod(file, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(file, true, false, false); err == nil {
+	if err := validatePath(file, true, false); err == nil {
 		t.Fatal("public credential file accepted")
 	}
 	if err := os.Chmod(file, 0600); err != nil {
@@ -312,80 +326,36 @@ func TestRequiredPaths(t *testing.T) {
 	if err := os.Symlink(file, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(link, true, false, false); err == nil {
+	if err := validatePath(link, true, false); err == nil {
 		t.Fatal("symlink accepted")
 	}
 	parent := filepath.Join(dir, "parent")
 	if err := os.Symlink(dir, parent); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(filepath.Join(parent, "private"), true, false, false); err == nil {
+	if err := validatePath(filepath.Join(parent, "private"), true, false); err == nil {
 		t.Fatal("symlink ancestor accepted")
 	}
 	empty := filepath.Join(dir, "empty")
 	if err := os.WriteFile(empty, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(empty, true, false, false); err == nil {
+	if err := validatePath(empty, true, false); err == nil {
 		t.Fatal("empty credential accepted")
 	}
-	if err := validatePath(file, false, true, false); err == nil {
+	if err := validatePath(file, false, true); err == nil {
 		t.Fatal("file accepted as data directory")
 	}
 	hardlink := filepath.Join(dir, "hardlink")
 	if err := os.Link(file, hardlink); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(file, true, false, false); err == nil {
+	if err := validatePath(file, true, false); err == nil {
 		t.Fatal("hardlinked private file accepted")
 	}
 }
 
-// Synthetic metadata exercises the exact mount without touching /mnt/backup.
-type backupMountInfo struct {
-	mode os.FileMode
-	stat any
-}
-
-func (i backupMountInfo) Name() string       { return "backup" }
-func (i backupMountInfo) Size() int64        { return 1 }
-func (i backupMountInfo) Mode() os.FileMode  { return i.mode }
-func (i backupMountInfo) ModTime() time.Time { return time.Time{} }
-func (i backupMountInfo) IsDir() bool        { return i.mode.IsDir() }
-func (i backupMountInfo) Sys() any           { return i.stat }
-
-func TestAcknowledgedBackupMount(t *testing.T) {
-	info := backupMountInfo{os.ModeDir | 0777, &syscall.Stat_t{Uid: 0}}
-	if !isAcknowledgedBackupMount(dataDir+"/mysql", "/mnt/backup", info, true) {
-		t.Fatal("acknowledged exact root-owned real backup directory rejected")
-	}
-	for _, tc := range []struct {
-		name, path, ancestor string
-		info                 backupMountInfo
-		acknowledged         bool
-	}{
-		{"default strict", dataDir + "/mysql", "/mnt/backup", info, false},
-		{"other ancestor", dataDir + "/mysql", "/mnt", info, true},
-		{"child directory", dataDir + "/mysql", dataDir, info, true},
-		{"mount as target", "/mnt/backup", "/mnt/backup", info, true},
-		{"other backup child", "/mnt/backup/other/mysql", "/mnt/backup", info, true},
-		{"similar lab name", dataDir + "-other/mysql", "/mnt/backup", info, true},
-		{"unclean path", dataDir + "/../other/mysql", "/mnt/backup", info, true},
-		{"foreign owner", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeDir | 0777, &syscall.Stat_t{Uid: 1000}}, true},
-		{"unknown owner", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeDir | 0777, nil}, true},
-		{"symlink", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeSymlink | 0777, &syscall.Stat_t{Uid: 0}}, true},
-		{"regular file", dataDir + "/mysql", "/mnt/backup", backupMountInfo{0777, &syscall.Stat_t{Uid: 0}}, true},
-		{"other writable mode", dataDir + "/mysql", "/mnt/backup", backupMountInfo{os.ModeDir | 0757, &syscall.Stat_t{Uid: 0}}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if isAcknowledgedBackupMount(tc.path, tc.ancestor, tc.info, tc.acknowledged) {
-				t.Fatal("unapproved exception accepted")
-			}
-		})
-	}
-}
-
-func TestAcknowledgmentPreservesPathProtection(t *testing.T) {
+func TestDataPathProtection(t *testing.T) {
 	parent := filepath.Join(t.TempDir(), "parent")
 	child := filepath.Join(parent, "child")
 	if err := os.MkdirAll(child, 0700); err != nil {
@@ -394,7 +364,7 @@ func TestAcknowledgmentPreservesPathProtection(t *testing.T) {
 	if err := os.Chmod(parent, 0777); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(child, false, true, true); err == nil {
+	if err := validatePath(child, false, true); err == nil {
 		t.Fatal("arbitrary world-writable ancestor accepted")
 	}
 	if err := os.Chmod(parent, 0700); err != nil {
@@ -403,10 +373,13 @@ func TestAcknowledgmentPreservesPathProtection(t *testing.T) {
 	if err := os.Chmod(child, 0777); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(child, false, true, true); err == nil {
+	if err := validatePath(child, false, true); err == nil {
 		t.Fatal("world-writable child accepted")
 	}
 	if err := os.Chmod(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePath(child, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(filepath.Join(child, "nested"), 0700); err != nil {
@@ -416,18 +389,18 @@ func TestAcknowledgmentPreservesPathProtection(t *testing.T) {
 	if err := os.Symlink(child, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(link, false, true, true); err == nil {
-		t.Fatal("symlink accepted with acknowledgment")
+	if err := validatePath(link, false, true); err == nil {
+		t.Fatal("symlink accepted")
 	}
-	if err := validatePath(filepath.Join(link, "nested"), false, true, true); err == nil {
-		t.Fatal("symlink ancestor accepted with acknowledgment")
+	if err := validatePath(filepath.Join(link, "nested"), false, true); err == nil {
+		t.Fatal("symlink ancestor accepted")
 	}
 	file := filepath.Join(parent, "private")
 	if err := os.WriteFile(file, []byte("synthetic\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePath(file, true, false, true); err == nil {
-		t.Fatal("public private file accepted with acknowledgment")
+	if err := validatePath(file, true, false); err == nil {
+		t.Fatal("public private file accepted")
 	}
 }
 
@@ -499,15 +472,21 @@ func TestRenderFailureCreatesNoOutputs(t *testing.T) {
 
 func TestBudget(t *testing.T) {
 	const gib = uint64(1 << 30)
-	if err := checkBudget(100*gib, 30*gib, 16*gib, true); err != nil {
+	if err := checkBudget(100*gib, 30*gib, 16*gib, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkBudget(130*gib, 130*gib, 16*gib, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, facts := range []struct {
 		data, root, ram uint64
-		separate        bool
-	}{{99, 30, 16, true}, {100, 29, 16, true}, {100, 30, 15, true}, {100, 30, 16, false}} {
-		if err := checkBudget(facts.data*gib, facts.root*gib, facts.ram*gib, facts.separate); err == nil {
-			t.Fatal("insufficient budget accepted")
+		shared          bool
+	}{
+		{99, 30, 16, false}, {100, 29, 16, false}, {100, 30, 15, false},
+		{129, 129, 16, true}, {130, 130, 15, true}, {100, 30, 16, true},
+	} {
+		if err := checkBudget(facts.data*gib, facts.root*gib, facts.ram*gib, facts.shared); err == nil {
+			t.Fatalf("insufficient budget accepted: %+v", facts)
 		}
 	}
 }

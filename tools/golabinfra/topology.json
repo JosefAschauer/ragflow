@@ -63,7 +63,7 @@
       "volumes": [
         {
           "type": "bind",
-          "source": "/mnt/backup/ragflow-go-lab/kvrocks",
+          "source": "/home/jo/rf/ragflow-go-lab/kvrocks",
           "target": "/var/lib/kvrocks",
           "bind": {
             "create_host_path": false
@@ -135,7 +135,7 @@
       "volumes": [
         {
           "type": "bind",
-          "source": "/mnt/backup/ragflow-go-lab/minio",
+          "source": "/home/jo/rf/ragflow-go-lab/minio",
           "target": "/data",
           "bind": {
             "create_host_path": false
@@ -211,7 +211,7 @@
       "volumes": [
         {
           "type": "bind",
-          "source": "/mnt/backup/ragflow-go-lab/mysql",
+          "source": "/home/jo/rf/ragflow-go-lab/mysql",
           "target": "/var/lib/mysql",
           "bind": {
             "create_host_path": false
@@ -277,7 +277,7 @@
       "volumes": [
         {
           "type": "bind",
-          "source": "/mnt/backup/ragflow-go-lab/nats",
+          "source": "/home/jo/rf/ragflow-go-lab/nats",
           "target": "/data",
           "bind": {
             "create_host_path": false

@@ -22,7 +22,7 @@ import (
 )
 
 const configDir = "/home/jo/rf/config_go"
-const dataDir = "/mnt/backup/ragflow-go-lab"
+const dataDir = "/home/jo/rf/ragflow-go-lab"
 const networkName = "ragflow-go-lab_qdrant-go-private"
 
 // topology is a frozen effective Compose policy. Changing it requires review;
@@ -71,8 +71,7 @@ func validateCompose(data []byte) (map[string]string, error) {
 
 // Check every ancestor rather than only the final component. No symlinks,
 // world-writable directories, special files, or unreadable empty private files.
-// Only data-directory checks can acknowledge the exact shared backup ancestor.
-func validatePath(path string, private, directory, acknowledgeSharedBackupMount bool) error {
+func validatePath(path string, private, directory bool) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return errors.New("mount path must be absolute and clean")
 	}
@@ -87,8 +86,7 @@ func validatePath(path string, private, directory, acknowledgeSharedBackupMount 
 		if current != path && !info.IsDir() {
 			return errors.New("mount ancestor is not a directory")
 		}
-		if current != "/tmp" && info.Mode().Perm()&0002 != 0 &&
-			!(directory && !private && isAcknowledgedBackupMount(path, current, info, acknowledgeSharedBackupMount)) {
+		if current != "/tmp" && info.Mode().Perm()&0002 != 0 {
 			return fmt.Errorf("world-writable path forbidden: %s", current)
 		}
 		if current == path {
@@ -113,14 +111,6 @@ func validatePath(path string, private, directory, acknowledgeSharedBackupMount 
 	return nil
 }
 
-func isAcknowledgedBackupMount(path, current string, info os.FileInfo, acknowledged bool) bool {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	return acknowledged && current == "/mnt/backup" &&
-		strings.HasPrefix(path, dataDir+"/") && filepath.Clean(path) == path &&
-		info.IsDir() && info.Mode()&os.ModeSymlink == 0 &&
-		info.Mode().Perm() == 0777 && ok && stat.Uid == 0
-}
-
 func checkPrivateDir(info os.FileInfo, uid int) error {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !info.IsDir() || !ok || int(stat.Uid) != uid || info.Mode().Perm() != 0700 {
@@ -130,7 +120,7 @@ func checkPrivateDir(info os.FileInfo, uid int) error {
 }
 
 func validatePrivateDir(path string) error {
-	if err := validatePath(path, false, true, false); err != nil {
+	if err := validatePath(path, false, true); err != nil {
 		return err
 	}
 	info, err := os.Lstat(path)
@@ -140,19 +130,26 @@ func validatePrivateDir(path string) error {
 	return checkPrivateDir(info, os.Getuid())
 }
 
-func checkBudget(dataFree, rootFree, availableRAM uint64, separate bool) error {
+// checkBudget requires 100 GiB free for lab data growth and 30 GiB free for the
+// host on the root filesystem. When the data directory lives on the root
+// filesystem both reserves come out of the same free space, so it needs their
+// sum. Eight GiB infrastructure + existing four GiB Qdrant leaves eight GiB of
+// the 16 GiB RAM reserve for the host. Memory-swap equals memory on each service.
+func checkBudget(dataFree, rootFree, availableRAM uint64, sharedFilesystem bool) error {
 	const gib = uint64(1 << 30)
-	// Eight GiB infrastructure + existing four GiB Qdrant; leave eight GiB
-	// available for the host. Memory-swap equals memory on each service.
-	if !separate || dataFree < 100*gib || rootFree < 30*gib || availableRAM < 16*gib {
-		return errors.New("budget requires separate data filesystem, 100 GiB data/30 GiB root reserves and 16 GiB available RAM")
+	dataReserve, rootReserve := 100*gib, 30*gib
+	if sharedFilesystem {
+		dataReserve += rootReserve
+	}
+	if dataFree < dataReserve || rootFree < rootReserve || availableRAM < 16*gib {
+		return errors.New("budget requires 100 GiB data and 30 GiB root reserves (130 GiB when they share a filesystem) and 16 GiB available RAM")
 	}
 	return nil
 }
 
-func validateHost(acknowledgeSharedBackupMount bool) error {
+func validateHost() error {
 	for _, name := range []string{"mysql", "minio", "nats", "kvrocks"} {
-		if err := validatePath(filepath.Join(dataDir, name), false, true, acknowledgeSharedBackupMount); err != nil {
+		if err := validatePath(filepath.Join(dataDir, name), false, true); err != nil {
 			return err
 		}
 		if syscall.Access(filepath.Join(dataDir, name), 2) != nil {
@@ -160,16 +157,16 @@ func validateHost(acknowledgeSharedBackupMount bool) error {
 		}
 	}
 	for _, name := range []string{"mysql-password", "mysql-root-password", "minio-user", "minio-password", "kvrocks-password", "kvrocks-go.conf"} {
-		if err := validatePath(configDir+"/secrets/infra/"+name, true, false, false); err != nil {
+		if err := validatePath(configDir+"/secrets/infra/"+name, true, false); err != nil {
 			return err
 		}
 	}
 	for _, name := range []string{"service_conf.go-lab.yaml", "images.go-stack.env"} {
-		if err := validatePath(configDir+"/"+name, true, false, false); err != nil {
+		if err := validatePath(configDir+"/"+name, true, false); err != nil {
 			return err
 		}
 	}
-	if err := validatePath(configDir+"/nats-go.conf", false, false, false); err != nil {
+	if err := validatePath(configDir+"/nats-go.conf", false, false); err != nil {
 		return err
 	}
 	for _, path := range []string{configDir + "/secrets", configDir + "/secrets/infra"} {
@@ -189,7 +186,7 @@ func validateHost(acknowledgeSharedBackupMount bool) error {
 	for _, name := range []string{"mysql", "minio", "nats", "kvrocks"} {
 		info, err := os.Stat(filepath.Join(dataDir, name))
 		if err != nil || info.Sys().(*syscall.Stat_t).Dev != dataInfo.Sys().(*syscall.Stat_t).Dev {
-			return errors.New("data child must be on the approved backup filesystem")
+			return errors.New("data child must be on the lab data directory's filesystem")
 		}
 	}
 	mem, err := os.ReadFile("/proc/meminfo")
@@ -207,7 +204,7 @@ func validateHost(acknowledgeSharedBackupMount bool) error {
 	if dataFS.Flags&1 != 0 {
 		return errors.New("data filesystem is read-only")
 	}
-	return checkBudget(dataFS.Bavail*uint64(dataFS.Bsize), rootFS.Bavail*uint64(rootFS.Bsize), available, dataInfo.Sys().(*syscall.Stat_t).Dev != rootInfo.Sys().(*syscall.Stat_t).Dev)
+	return checkBudget(dataFS.Bavail*uint64(dataFS.Bsize), rootFS.Bavail*uint64(rootFS.Bsize), available, dataInfo.Sys().(*syscall.Stat_t).Dev == rootInfo.Sys().(*syscall.Stat_t).Dev)
 }
 
 func dockerOutput(args ...string) ([]byte, error) {
@@ -282,7 +279,7 @@ func validateImagePins(data []byte, images map[string]string) error {
 // fresh infrastructure secrets, never reads or copies model credential files, and
 // refuses to replace existing output. Partial outputs require explicit review.
 func generatePrivate(repo, destDir string) error {
-	if err := validatePath(destDir, false, true, false); err != nil {
+	if err := validatePath(destDir, false, true); err != nil {
 		return err
 	}
 	secrets := destDir + "/secrets/infra"
@@ -421,7 +418,6 @@ func run(args []string) error {
 	flags := flag.NewFlagSet("golabinfra", flag.ContinueOnError)
 	input := flags.String("compose-json", "", "effective standalone Compose JSON")
 	configOnly := flags.Bool("config-only", false, "topology only; no host or Docker checks")
-	acknowledgeSharedBackupMount := flags.Bool("acknowledge-shared-backup-mount", false, "accept root-owned real /mnt/backup mode 0777 for lab data ancestors only")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -436,14 +432,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if *acknowledgeSharedBackupMount {
-		fmt.Fprintln(os.Stderr, "WARNING: acknowledging shared root-owned /mnt/backup mode 0777; local users can rename or replace lab data directories. Child paths and private paths remain strict; mount permissions are unchanged.")
-	}
 	if *configOnly {
 		fmt.Println("CONFIG PASS: topology only; host, images, private files and runtime remain unchecked")
 		return nil
 	}
-	if err := validateHost(*acknowledgeSharedBackupMount); err != nil {
+	if err := validateHost(); err != nil {
 		return err
 	}
 	pins, err := os.ReadFile(configDir + "/images.go-stack.env")
