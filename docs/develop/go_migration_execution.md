@@ -177,6 +177,18 @@ and unpushed.
   `pre-fh-20261011T1324`, `pre-fh2-20261011T1355`); run 2 asserted by the driver (19 steps PASS); the driver was
   tightened after run 2 (unexercised). Parity note: the fork list's `run` key is not restored on the fork document
   list (Go returns `ingestion_status`). No defect.
+- Gate SV-a (b5f37a200, review SHIP, 3 Lows fixed): index mode sets the tokenizer language to the task's before
+  embedding (production's refactored-executor state after chunking); queries stay English; German pins
+  mutation-checked; F-Q-15 extended. Live through the read-only `vision_sidecar/` mount, no build needed.
+- Gate SV-c + SV-d (2b805864a; reviews `review_sv_cd.md` SHIP WITH FIXES, fix round SHIP): text sparse at ingest
+  (one Go source `fork_sidecar.qdrant_text_sparse` = production's token/4294967296/multilingual, other values refused
+  at load; sent in the index request and the query start frame); TOC sparse admitted by shape; plan v2.1 item 4's
+  "differs from the source row" withdrawn. Deployed: build from the 2b805 tree (LLD 20.1.8, `--help` per mode in the
+  app image), backup `db-backups/ragflow_go-pre-svcd-20261011T1715.sql`, `--migrate` no change (snapshots identical),
+  api/ingestor/admin recreated; retrieval smoke all three (cold: Psychology 5.8 s, TCM 13.5 s). Between the sidecar
+  edit and the deploy, fork parses would have been refused (`envelope_fields`); none ran. Lab datasets ingested
+  before keep empty text sparse vectors until re-parsed (SV-e). Acceptance (Gate T 2, vector oracle, production
+  comparison, query acceptance 4) open.
 
 **Checkpoint 2026-10-10 — lab test data (music, Psychology) imported; lab redeployed; acceptance.** All commits
 local and unpushed.

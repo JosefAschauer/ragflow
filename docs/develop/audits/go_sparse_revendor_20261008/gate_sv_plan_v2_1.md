@@ -11,6 +11,8 @@ Applies on top of `gate_sv_plan_v2.md`; review `review_gate_sv_plan_v2.md` (SHIP
   the encoder's minimum weight (pinned from the vendored `TokenSparseEmbeddingModel`); and not equal to the source row's
   sparse vector — the gateway keeps, per admitted canonical digest, the source rows' sparse vectors
   (`tocState.canonical` becomes digest → sparse vectors).
+  *Withdrawn 2026-10-11 (SV-c+SV-d review): the "not equal to the source row's" part; a correct re-encoding can equal
+  it (same token multiset; an inherited `question_kwd`). Shape only; see L28 and `sv_cd_report.md` "Review round 1".*
 - **N2 — language anchor on production's path.** Production runs the refactored executor (`TE_RUN_MODE` unset,
   `task_executor.py:3279-3283`); `task_executor_refactor/*` never calls `set_language`; the only setter is the parser
   (`chunk_builder.py:111` `lang=ctx.language` → `rag/app/*` → `rag/nlp/__init__.py:427, 1123`), and nothing on the embed,
