@@ -586,7 +586,8 @@ func TestForkIndexTOCHelperProcess(t *testing.T) {
 	}
 	const rowID = "89ec5e71634ee480"
 	storage := func(id string) string { s, _ := qdrant.StorageID(id); return fmt.Sprint(s) }
-	source := map[string]any{"id": storage(rowID), "vector": map[string]any{"dense": []any{0.1, 0.2}},
+	source := map[string]any{"id": storage(rowID), "vector": map[string]any{"dense": []any{0.1, 0.2},
+		"sparse": map[string]any{"indices": []any{7}, "values": []any{1.6931471805599454}}},
 		"payload": map[string]any{"id": rowID, "kb_id": request.Scope.KBID, "doc_id": request.Scope.DocID, "available_int": 1,
 			"page_num_int": []any{1}, "top_int": []any{1}, "content_with_weight": "text"}}
 	if !put(source) {
@@ -595,7 +596,9 @@ func TestForkIndexTOCHelperProcess(t *testing.T) {
 	content := `[{"level":"1","title":"Text","ids":["` + rowID + `"]}]`
 	id := forkindex.TOCChunkID(content, request.Scope.DocID)
 	if mode != "no-point" && mode != "no-point-no-report" {
-		toc := map[string]any{"id": storage(id), "vector": source["vector"], "payload": map[string]any{"id": id, "kb_id": request.Scope.KBID,
+		// The fork re-encodes the TOC row's sparse vector from its content (invariant 171).
+		vector := map[string]any{"dense": []any{0.1, 0.2}, "sparse": map[string]any{"indices": []any{3, 9}, "values": []any{1.6931471805599454, 2.09861228866811}}}
+		toc := map[string]any{"id": storage(id), "vector": vector, "payload": map[string]any{"id": id, "kb_id": request.Scope.KBID,
 			"doc_id": request.Scope.DocID, "available_int": 0, "page_num_int": []any{100000000}, "top_int": []any{1}, "toc_kwd": "toc",
 			"content_with_weight": content}}
 		if !put(toc) {

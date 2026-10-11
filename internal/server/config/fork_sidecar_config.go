@@ -33,7 +33,28 @@ type ForkSidecarConfig struct {
 	// Validate runs the fork's request models (fork-validate.v1) for the
 	// settings routes of fork-profile datasets, when Workers > 0.
 	Validate ForkValidateConfig
+	// QdrantTextSparse is the fork's text sparse triple, sent in every index
+	// request and in the query workers' start frame: the one source of both.
+	QdrantTextSparse ForkQdrantTextSparse
 }
+
+// ForkQdrantTextSparse is fork_sidecar.qdrant_text_sparse: the keys of the
+// fork's settings.QDRANT that decide its text sparse vector (sparse_vector.py
+// _sparse_config) and its text index tokenizer (qdrant_conn.py
+// _text_index_tokenizer). Only production's values are admitted, here at start-up
+// as by the sidecar's validator (canonical_bootstrap.read_settings); absent keys
+// take them (defaultForkQdrantTextSparse).
+type ForkQdrantTextSparse struct {
+	SparseModel        string
+	SparseVocabSize    int64
+	TextIndexTokenizer string
+}
+
+// defaultForkQdrantTextSparse is production's triple: the qdrant section of the
+// running fork's service_conf.yaml (ragflow_test /ragflow/conf/service_conf.yaml
+// lines 51-53, rendered from docker/service_conf.yaml.template).
+var defaultForkQdrantTextSparse = ForkQdrantTextSparse{SparseModel: "token", SparseVocabSize: 1 << 32,
+	TextIndexTokenizer: "multilingual"}
 
 // ForkQueryConfig is fork_sidecar.query: the fork's retrieval route and its
 // query workers (vision_sidecar/QUERY.md). Absent keys take the defaults below;
@@ -159,7 +180,7 @@ const (
 func (f ForkSidecarConfig) Enabled() bool { return f.Python != "" && f.Dir != "" }
 
 func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
-	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub}
+	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub, QdrantTextSparse: defaultForkQdrantTextSparse}
 	if !v.IsSet("fork_sidecar") {
 		return nil
 	}
@@ -199,7 +220,65 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		return fmt.Errorf("fork_sidecar.validate: workers %d needs fork_sidecar.python and fork_sidecar.dir", validate.Workers)
 	}
 	c.forkSidecar.Validate = validate
+	sparse, err := parseForkQdrantTextSparse(sub.Get("qdrant_text_sparse"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.qdrant_text_sparse: %w", err)
+	}
+	c.forkSidecar.QdrantTextSparse = sparse
 	return nil
+}
+
+// parseForkQdrantTextSparse reads fork_sidecar.qdrant_text_sparse strictly:
+// unknown keys, wrong types and any value other than production's fail
+// start-up (the sidecar would refuse every index request and the query
+// workers' start); absent keys keep production's values.
+func parseForkQdrantTextSparse(raw any) (ForkQdrantTextSparse, error) {
+	t := defaultForkQdrantTextSparse
+	if raw == nil {
+		return t, nil
+	}
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return t, fmt.Errorf("must be a mapping")
+	}
+	keys := make([]string, 0, len(block))
+	for key := range block {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := block[key]
+		var err error
+		switch key {
+		case "sparse_model":
+			t.SparseModel, err = configString(value)
+		case "sparse_vocab_size":
+			var n int
+			if n, err = configInt(value, 1); err == nil {
+				t.SparseVocabSize = int64(n)
+			}
+		case "text_index_tokenizer":
+			t.TextIndexTokenizer, err = configString(value)
+		default:
+			err = fmt.Errorf("unknown key")
+		}
+		if err != nil {
+			return t, fmt.Errorf("%s: %w", key, err)
+		}
+	}
+	if t != defaultForkQdrantTextSparse {
+		return t, fmt.Errorf("must be production's triple (sparse_model %q, sparse_vocab_size %d, text_index_tokenizer %q), the only one the sidecar admits",
+			defaultForkQdrantTextSparse.SparseModel, defaultForkQdrantTextSparse.SparseVocabSize, defaultForkQdrantTextSparse.TextIndexTokenizer)
+	}
+	return t, nil
+}
+
+func configString(value any) (string, error) {
+	text, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("%v is not a string", value)
+	}
+	return text, nil
 }
 
 // parseForkValidate reads fork_sidecar.validate strictly, with admit's keys

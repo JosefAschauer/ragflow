@@ -178,12 +178,24 @@ LOADED = b.executed()
 from api.db.services.tenant_llm_service import TenantLLMService
 MODEL_INSTANCE = TenantLLMService.__dict__["model_instance"]
 
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
+from rag.utils.sparse_vector import TokenSparseEmbeddingModel, sparse_source_text
+
 async def embed_chunks(self, chunks, model, parser_config):
     for chunk in chunks:
         seed = int(chunk["id"][:4], 16) / 65535.0
         chunk["q_4_vec"] = [seed, 0.25, 0.125, 0.0625]
+    # The real embed_chunks ends with the fork's text sparse attach (invariant 171), under the triple the
+    # request carries; only the dense model is a stand-in.
+    EmbeddingUtils.attach_sparse_vectors(chunks)
     return 11, 4
 embedding_service.EmbeddingService.embed_chunks = embed_chunks
+ENCODER = TokenSparseEmbeddingModel(vocab_size=2 ** 32)
+
+def encoded(chunk):
+    # The fork's encoder over the row as stored (what --verify recomputes), in the process's language.
+    vector = ENCODER.encode([sparse_source_text(chunk)])[0][0]
+    return {"indices": list(vector.indices), "values": list(vector.values)}
 
 CACHE = {}
 REAL_QDRANT_CONNECTION = ci.qdrant_connection
@@ -285,6 +297,7 @@ def one(spec):
     except BaseException as caught:
         error = [type(caught).__name__, str(caught), c.failure_code(caught)]
     serialized = ci.serialize_index_result(parsed, outcome, []).decode() if outcome is not None else None
+    LOG["encoded"] = {chunk["id"]: encoded(chunk) for batch in LOG["inserts"] for chunk in batch}
     return {"name": spec["name"], "outcome": outcome, "error": error, "log": LOG, "seconds": time.time() - started,
             "serialized": serialized,
             "executed": b.executed(), "after": local.get("after") and eval(local["after"], globals(), local)}
@@ -330,6 +343,8 @@ def source_rows(run):
 
 
 OVERRIDES = ("id", "toc_kwd", "content_with_weight", "available_int", "page_num_int")
+# The TOC row's text sparse vector is re-encoded from its own content (task_handler.py:1341, invariant 171).
+SPARSE = "q_sparse_vec"
 FIXTURE_IDS = ["c6163a4d964b96cb", "97a93bfefbb78339", "187fe7313bf02aa3", "2da3d5afb38f6e70", "35dcb9ab767ad275",
                "dcfbdb6d1031ea8b"]
 
@@ -596,10 +611,19 @@ class LabTocTests(unittest.TestCase):
         self.assertEqual(toc["id"], xxhash.xxh64((content + "docling_outline").encode("utf-8", "surrogatepass")).hexdigest())
         self.assertEqual((toc["toc_kwd"], toc["available_int"], toc["page_num_int"]), ("toc", 0, [100000000]))
         source = source_rows(run)[source_id]
-        self.assertEqual({k: v for k, v in toc.items() if k not in OVERRIDES + ("source_region_provenance",)},
-                         {k: v for k, v in source.items() if k not in OVERRIDES})
+        self.assertEqual({k: v for k, v in toc.items() if k not in OVERRIDES + (SPARSE, "source_region_provenance")},
+                         {k: v for k, v in source.items() if k not in OVERRIDES + (SPARSE,)})
         self.assertEqual(toc["q_4_vec"], source["q_4_vec"])
+        self.assert_sparse_reencoded(run, toc)
         return toc
+
+    def assert_sparse_reencoded(self, run, toc):
+        """Every stored row, the TOC's included, carries the encoder's non-empty vector for its own sparse source
+        text (the TOC's re-encoded from its content, task_handler.py:1341). It is not compared with the source
+        row's: a correct re-encoding may equal it."""
+        for chunk in [toc] + list(source_rows(run).values()):
+            self.assertTrue(chunk[SPARSE]["indices"], chunk["id"])
+            self.assertEqual(chunk[SPARSE], run["log"]["encoded"][chunk["id"]], chunk["id"])
 
     def test_toc_is_built_by_the_forks_step_and_inserted_after_the_text(self):
         run = self.runs["happy"]
@@ -666,7 +690,9 @@ class LabTocTests(unittest.TestCase):
         self.assertIsNotNone(toc)
         source = source_rows(tie)["c6163a4d964b96cb"]
         self.assertEqual(toc["q_4_vec"], source["q_4_vec"])
-        self.assertEqual({k: v for k, v in toc.items() if k not in OVERRIDES}, {k: v for k, v in source.items() if k not in OVERRIDES})
+        self.assertEqual({k: v for k, v in toc.items() if k not in OVERRIDES + (SPARSE,)},
+                         {k: v for k, v in source.items() if k not in OVERRIDES + (SPARSE,)})
+        self.assert_sparse_reencoded(tie, toc)
         # a missing page_num_int/top_int sorts as 0 and the TOC is still built
         self.assertIsNone(self.runs["nokeys"]["error"])
         self.assertEqual(toc_of(self.runs["nokeys"])["q_4_vec"], source_rows(self.runs["nokeys"])["dcfbdb6d1031ea8b"]["q_4_vec"])

@@ -136,7 +136,7 @@ func testConfig(t *testing.T, env ...string) Config {
 	}
 	return Config{Executable: self, Env: append([]string{"FAKE_QUERY_WORKER=worker"}, env...), Dir: t.TempDir(),
 		Start: Start{GatewayURL: "http://127.0.0.1:9384", Allow: []Endpoint{{"127.0.0.1", 9384}, {"model-egress", 8080}},
-			Qdrant: ProductionQdrant},
+			Qdrant: QdrantSettings{SparseModel: "token", SparseVocabSize: 1 << 32, TextIndexTokenizer: "multilingual"}},
 		Workers: 1, StartupBudget: 10 * time.Second, MaxRSSBytes: 1 << 40, RSSInterval: 20 * time.Millisecond,
 		StopGrace: time.Second, RestartBackoff: 20 * time.Millisecond, MaxRestartBackoff: 100 * time.Millisecond}
 }

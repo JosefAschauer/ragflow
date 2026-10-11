@@ -42,16 +42,20 @@ type Endpoint struct {
 
 func (e Endpoint) MarshalJSON() ([]byte, error) { return json.Marshal([]any{e.Host, e.Port}) }
 
-// QdrantSettings is the start frame's text sparse triple (production's
-// service_conf.yaml qdrant keys; the worker admits exactly these values).
+// QdrantSettings is the fork's text sparse triple (fork_sidecar.qdrant_text_sparse,
+// production's service_conf.yaml qdrant keys; the sidecar admits exactly those values).
 type QdrantSettings struct {
 	SparseModel        string `json:"sparse_model"`
 	SparseVocabSize    int64  `json:"sparse_vocab_size"`
 	TextIndexTokenizer string `json:"text_index_tokenizer"`
 }
 
-// ProductionQdrant is production's triple (service_conf.yaml:51-53).
-var ProductionQdrant = QdrantSettings{SparseModel: "token", SparseVocabSize: 1 << 32, TextIndexTokenizer: "multilingual"}
+// Settings are the fork settings a sidecar mode sets before it runs the fork:
+// the "settings" of the query start frame and of the index request, read by
+// one validator (canonical_bootstrap.read_settings).
+type Settings struct {
+	Qdrant QdrantSettings `json:"qdrant"`
+}
 
 // Contract is what differs between worker kinds on the shared frames: the
 // start frame, the protocol the ready frame announces, and the worker's stderr
@@ -77,7 +81,7 @@ type Start struct {
 
 func (s Start) Frame() ([]byte, error) {
 	return json.Marshal(map[string]any{"type": "start", "gateway_url": s.GatewayURL, "allow": s.Allow,
-		"settings": map[string]any{"qdrant": s.Qdrant}})
+		"settings": Settings{Qdrant: s.Qdrant}})
 }
 
 func (Start) Protocol() string { return QueryProtocol }

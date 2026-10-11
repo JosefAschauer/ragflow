@@ -214,9 +214,16 @@ conversation and are not repeated here.
 - **Fix in the fork:** attach `encode_sparse(build_sparse_text(title, content))` in the refactored
   `EmbeddingService.embed_chunks` exactly as the legacy `embedding()` does, with a test on the refactored
   path; then re-run the migration's `--recreate-missing` for documents parsed since the switch.
-- **Lab boundary:** the lab's index mode keeps `settings.QDRANT.sparse_model` empty and so writes no text
-  sparse vector — the same rows the refactored executor writes. The query seam must still run with
-  `sparse_model: token` to rank like production. Re-vendor the fix when it lands (L1/L13).
+- **Lab boundary (until 2026-10-11):** the lab's index mode kept `settings.QDRANT.sparse_model` empty and so
+  wrote no text sparse vector — the same rows the refactored executor wrote. The query seam ran with
+  `sparse_model: token` to rank like production.
+- **Status: fixed.** In the fork by `d0cfeec38` (invariant 171: every refactored-executor writer attaches the
+  text sparse vector; production runs it since the 2026-10-08 08:32 executor restart, review N5 of
+  `go_sparse_revendor_20261008/review_gate_sv_plan_v2.md`). In the lab by Gate SV: re-vendored in SV-b
+  (`0c32b2550`), and since SV-c+SV-d (`go_sparse_revendor_20261008/sv_cd_report.md`) index mode runs with
+  production's triple for the whole call, so lab ingestion writes the fork's text sparse vectors (the TOC
+  row's re-encoded, admitted by the gateway's shape rule, L28). Datasets ingested before the deploy keep empty
+  vectors until re-parsed (SV-e).
 
 ## F-OCR-1 — English books are OCR'd as Arabic by the image-script override (2026-10-08)
 

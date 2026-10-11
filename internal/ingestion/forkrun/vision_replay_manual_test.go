@@ -22,6 +22,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/server"
@@ -404,6 +405,7 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 		LLMCache:           kvrocksLLMCache{},
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},
 		EmbeddingBatchSize: 16, DocBulkSize: 4,
+		QdrantTextSparse: worker.QdrantSettings(sidecar.QdrantTextSparse),
 	}
 
 	// The run identity the oracle used, so the lab's ledger ids (and every field derived from them) equal

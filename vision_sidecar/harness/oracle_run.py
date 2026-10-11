@@ -291,10 +291,11 @@ def main():
                             "MINIO": {k: v for k, v in settings.MINIO.items() if k not in ("user", "password")},
                             "DOC_BULK_SIZE": settings.DOC_BULK_SIZE, "EMBEDDING_BATCH_SIZE": settings.EMBEDDING_BATCH_SIZE,
                             "PARALLEL_DEVICES": settings.PARALLEL_DEVICES}
-    # The lab's index mode sees QDRANT = {} with DOC_ENGINE_QDRANT forced true, and refuses a sparse_model:
-    # the recording must not switch text sparse vectors on either.
-    assert settings.DOC_ENGINE_QDRANT and not settings.QDRANT.get("sparse_model"), settings.QDRANT
-    assert set(settings.QDRANT) == set(oracle_common.QDRANT_CONF), settings.QDRANT
+    # The lab's index mode runs with DOC_ENGINE_QDRANT true and production's text sparse triple (Gate SV-c): the
+    # recording uses the same one constant.
+    import canonical_bootstrap
+    assert oracle_common.QDRANT_TEXT_SPARSE == canonical_bootstrap.QDRANT_TEXT_SPARSE
+    assert settings.DOC_ENGINE_QDRANT and settings.QDRANT == oracle_common.QDRANT_CONF, settings.QDRANT
     import torch
     evidence["threads"] = {"torch": torch.get_num_threads(), **{k: os.environ[k] for k in
                            ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}}

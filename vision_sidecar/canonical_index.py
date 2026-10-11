@@ -8,7 +8,6 @@ text-lexical migration state and the task checkpoint reach Go the same way.
 Nothing here writes a datastore directly.
 """
 import asyncio
-import contextlib
 import copy
 import json
 import logging
@@ -35,7 +34,7 @@ CHAT_KEY_PLACEHOLDER = "lab-chat-stub-no-key"
 INDEX_MAX_INPUT = (MAX_SOURCE + 2) // 3 * 4 + MAX_OUTPUT + 8 * 1024 * 1024
 VISION_FIELDS = ("source", "object_keys", "vision_model_config")
 REQUEST_FIELDS = ("schema", "request_id", "scope", "profile", "task", "chunks", "collection",
-                  "model_config", "embedding_batch_size", "doc_bulk_size", "gateway_url",
+                  "model_config", "embedding_batch_size", "doc_bulk_size", "gateway_url", "settings",
                   "chat_model_config") + VISION_FIELDS
 MODEL_FIELDS = {"llm_factory", "llm_name", "model_type", "api_base", "max_tokens"}
 MODEL_OPTIONAL = {"profile", "runtime_model_name", "is_tools"}
@@ -235,6 +234,8 @@ def read_index_request(blob):
     gateway = urlsplit(request["gateway_url"])
     if gateway.scheme != "http" or not gateway.hostname or gateway.path not in ("", "/"):
         raise BoundaryError("gateway_url")
+    from canonical_bootstrap import read_settings
+    read_settings(request["settings"])
     _read_chat_config(request)
     return request, _read_vision_inputs(request)
 
@@ -508,19 +509,16 @@ def install_vision_adapters(request, executor, tenant_llm_service):
     tenant_llm_service.increase_usage_by_id = staticmethod(deny_usage_accounting)
 
 
-@contextlib.contextmanager
-def vision_engine(settings):
-    """DOC_ENGINE_QDRANT is the vision step's only engine switch
-    (task_executor.py resolve_vision_runtime); it is true only around that step,
-    so the text path never sees the flip, and the text sparse config stays off."""
-    if (settings.QDRANT or {}).get("sparse_model"):
-        raise BoundaryError("qdrant_sparse_config")
-    previous = settings.DOC_ENGINE_QDRANT
+def set_engine_settings(settings, qdrant):
+    """The fork's engine settings for the whole index call (Gate SV-c, L13, L25), as production's executor process
+    holds them after init_settings(): DOC_ENGINE_QDRANT true and settings.QDRANT the text sparse triple the request
+    carries (read_settings admitted exactly production's). Their readers on the index path:
+    sparse_vector._sparse_config (the text sparse vector embed_chunks and the TOC row attach),
+    qdrant_conn._text_index_tokenizer (create_idx's text index; "multilingual", its default when unset) and the vision
+    step's resolve_vision_runtime. QdrantConnection.__init__ (the other settings.QDRANT reader) never runs:
+    qdrant_connection builds the connection without its constructor."""
     settings.DOC_ENGINE_QDRANT = True
-    try:
-        yield
-    finally:
-        settings.DOC_ENGINE_QDRANT = previous
+    settings.QDRANT = dict(qdrant)
 
 
 def install_model_construction(tenant_llm_service, tenant_langfuse_service):
@@ -746,6 +744,7 @@ async def index(request, binary=None):
     vision = vision_decision(request, executor, vision_rag)
     gateway = Gateway(request["gateway_url"])
     credits = install_adapters(request, gateway)
+    set_engine_settings(settings, request["settings"]["qdrant"])
     cache = None
     if request["chat_model_config"] is not None:
         from rag.graphrag import utils as graphrag_utils
@@ -801,15 +800,14 @@ async def index(request, binary=None):
             if vision is not None:
                 from api.db.services.tenant_llm_service import TenantLLMService
                 install_vision_adapters(request, executor, TenantLLMService)
-                with vision_engine(settings):
-                    try:
-                        # The same chunks object the text insert mutated, and the same task dict.
-                        await executor.run_vision_sidecar(
-                            ctx.raw_task, binary, chunks, ctx.progress_cb, task_tenant_id=ctx.tenant_id,
-                            task_dataset_id=ctx.kb_id, task_doc_id=ctx.doc_id, inserted_text_chunks=True)
-                    except Exception as error:
-                        ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
-                        raise
+                try:
+                    # The same chunks object the text insert mutated, and the same task dict.
+                    await executor.run_vision_sidecar(
+                        ctx.raw_task, binary, chunks, ctx.progress_cb, task_tenant_id=ctx.tenant_id,
+                        task_dataset_id=ctx.kb_id, task_doc_id=ctx.doc_id, inserted_text_chunks=True)
+                except Exception as error:
+                    ctx.progress_cb(-1, msg=f"Vision indexing failed: {error}")
+                    raise
                 recorder.check()
             # task_handler.py:1061-1066: awaited after the text insert and the vision step; an
             # exception of the TOC build (an unresolvable chat model, a denied side effect, the
@@ -893,5 +891,5 @@ def endpoints(request):
 __all__ = ["SCHEMA", "INDEX_MAX_INPUT", "read_index_request", "index", "serialize_index_result", "endpoints",
            "install_model_construction", "set_task_language",
            "install_adapters", "install_vision_adapters", "install_chat_adapters", "install_chat_resolver", "chat_model_lookup",
-           "chat_model_key", "toc_requested", "LLMCacheAdapters", "cache_frame", "vision_decision", "vision_engine", "qdrant_connection",
+           "chat_model_key", "toc_requested", "LLMCacheAdapters", "cache_frame", "vision_decision", "set_engine_settings", "qdrant_connection",
            "EmbeddingEvents", "Gateway", "Storage", "ProgressRecorder", "sys"]

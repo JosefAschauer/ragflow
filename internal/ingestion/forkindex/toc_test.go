@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -140,7 +143,7 @@ func textPoint(id string, mutate func(map[string]any)) map[string]any {
 	storage, _ := storageString(id)
 	point := map[string]any{"id": storage, "vector": map[string]any{
 		"dense":        []any{0.25, 0.5, 0.125},
-		"sparse":       map[string]any{"indices": []any{1, 5}, "values": []any{0.5, 0.25}},
+		"sparse":       map[string]any{"indices": []any{1, 5}, "values": []any{1.6931471805599454, 2.09861228866811}},
 		"text_lexical": map[string]any{"indices": []any{7, 9}, "values": []any{1.5, 2.5}},
 	}, "payload": map[string]any{"id": id, "kb_id": "kb1", "doc_id": tocDoc, "available_int": 1,
 		"content_with_weight": "Closing words", "page_num_int": []any{3}, "top_int": []any{72}, "position_int": []any{[]any{3, 10, 20, 70, 80}},
@@ -172,8 +175,15 @@ func stringsToAny(values []string) []any {
 	return out
 }
 
+// tocSparse is a TOC point's re-encoded sparse vector in the encoder's shape
+// (different from every textPoint's): indices ascending up to 2**32-1, weights
+// from the minimum 1 + log1p(1) up.
+func tocSparse() map[string]any {
+	return map[string]any{"indices": []any{3, 8, 4294967295}, "values": []any{1.6931471805599454, 2.09861228866811, 1.6931471805599454}}
+}
+
 // tocPointFor builds the fork's TOC point: the source point deep-copied with
-// the five overrides.
+// the five overrides and its sparse vector re-encoded (tocSparse).
 func tocPointFor(t *testing.T, source map[string]any, content string, mutate func(map[string]any)) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(source)
@@ -190,6 +200,7 @@ func tocPointFor(t *testing.T, source map[string]any, content string, mutate fun
 	payload := point["payload"].(map[string]any)
 	payload["id"], payload["toc_kwd"], payload["content_with_weight"] = id, "toc", content
 	payload["available_int"], payload["page_num_int"] = 0, []any{100000000}
+	point["vector"].(map[string]any)["sparse"] = tocSparse()
 	if mutate != nil {
 		mutate(point)
 	}
@@ -300,9 +311,23 @@ func TestTOCPointRefusals(t *testing.T) {
 		"extra field":                 {func(p map[string]any) { payloadOf(p)["extra_kwd"] = "x" }, "equals no admitted canonical row"},
 		"missing field":               {func(p map[string]any) { delete(payloadOf(p), "docnm_kwd") }, "equals no admitted canonical row"},
 		"differing dense vector":      {func(p map[string]any) { p["vector"].(map[string]any)["dense"] = []any{0.25, 0.5, 0.0} }, "equals no admitted canonical row"},
-		"differing sparse vector": {func(p map[string]any) {
-			p["vector"].(map[string]any)["sparse"] = map[string]any{"indices": []any{1}, "values": []any{0.5}}
-		}, "equals no admitted canonical row"},
+		"sparse empty":                {setSparse(map[string]any{"indices": []any{}, "values": []any{}}), "empty"},
+		"sparse missing":              {func(p map[string]any) { delete(p["vector"].(map[string]any), "sparse") }, "{indices, values}"},
+		"sparse null":                 {setSparse(nil), "{indices, values}"},
+		"sparse extra key":            {setSparse(map[string]any{"indices": []any{3}, "values": []any{2.0}, "x": 1}), "{indices, values}"},
+		"sparse without values":       {setSparse(map[string]any{"indices": []any{3}}), "one length"},
+		"sparse lengths differ":       {setSparse(map[string]any{"indices": []any{3, 4}, "values": []any{2.0}}), "one length"},
+		"sparse indices unsorted":     {setSparse(map[string]any{"indices": []any{8, 3}, "values": []any{2.0, 2.0}}), "strictly ascending"},
+		"sparse index repeated":       {setSparse(map[string]any{"indices": []any{3, 3}, "values": []any{2.0, 2.0}}), "strictly ascending"},
+		"sparse index 2**32":          {setSparse(map[string]any{"indices": []any{4294967296}, "values": []any{2.0}}), "[0, 2**32)"},
+		"sparse index negative":       {setSparse(map[string]any{"indices": []any{-1}, "values": []any{2.0}}), "[0, 2**32)"},
+		"sparse index a float":        {setSparse(map[string]any{"indices": []any{3.5}, "values": []any{2.0}}), "[0, 2**32)"},
+		"sparse index a string":       {setSparse(map[string]any{"indices": []any{"3"}, "values": []any{2.0}}), "not an integer"},
+		"sparse weight below the minimum": {setSparse(map[string]any{"indices": []any{3},
+			"values": []any{math.Nextafter(1.6931471805599454, 0)}}), "finite weight"},
+		"sparse weight 1":               {setSparse(map[string]any{"indices": []any{3}, "values": []any{1.0}}), "finite weight"},
+		"sparse weight negative":        {setSparse(map[string]any{"indices": []any{3}, "values": []any{-2.0}}), "finite weight"},
+		"sparse weight a string":        {setSparse(map[string]any{"indices": []any{3}, "values": []any{"2.0"}}), "not a number"},
 		"differing text_lexical vector": {func(p map[string]any) { delete(p["vector"].(map[string]any), "text_lexical") }, "equals no admitted canonical row"},
 		"extra vector":                  {func(p map[string]any) { p["vector"].(map[string]any)["late"] = []any{1.0} }, "equals no admitted canonical row"},
 		"another row's payload": {func(p map[string]any) {
@@ -367,6 +392,33 @@ func TestTOCPointRefusals(t *testing.T) {
 				t.Fatalf("a refused TOC point was journalled: %v", journal)
 			}
 		})
+	}
+}
+
+// setSparse replaces the TOC point's sparse vector.
+func setSparse(sparse any) func(map[string]any) {
+	return func(p map[string]any) { p["vector"].(map[string]any)["sparse"] = sparse }
+}
+
+// The TOC's sparse vector is the fork's re-encoding of its content
+// (task_handler.py:1341): it is excluded from the canonical-row equality and
+// admitted by shape only. A correct re-encoding may equal its source row's (the
+// same token multiset, or a row whose sparse text is its questions), so a
+// well-shaped vector equal to the source's is admitted; exactness is the
+// sidecar's pin and the vector oracle's.
+func TestTOCSparseIsAdmittedByShapeEvenWhenEqualToItsSourceRows(t *testing.T) {
+	source := textPoint(tocSource, nil)
+	inherited := source["vector"].(map[string]any)["sparse"]
+	for name, sparse := range map[string]any{"equal to the source row's": inherited, "re-encoded": tocSparse(),
+		"equal to another row's": map[string]any{"indices": []any{0, 9}, "values": []any{1.6931471805599454, 3.5}}} {
+		h := tocHarness(t)
+		if code := h.upsertText(t, tocPointFor(t, source, tocContent(tocSource), setSparse(sparse))); code != 200 {
+			t.Fatalf("%s: a well-shaped TOC sparse vector refused: %v", name, h.gateway.Refusal())
+		}
+	}
+	// The minimum weight itself is admitted (tocSparse carries it); the encoder writes it for one token.
+	if tocSparseMinWeight != 1+math.Log1p(1) {
+		t.Fatalf("tocSparseMinWeight %v is not 1 + log1p(1)", tocSparseMinWeight)
 	}
 }
 
@@ -842,6 +894,45 @@ func TestGatewayAdmitsTheForksOwnTOCUpserts(t *testing.T) {
 			t.Fatalf("%s: TOC body carries the stamp = %v, want %v", run, got, want)
 		}
 	}
+	// The recording ran under the text sparse triple: every text row and the TOC
+	// carry a non-empty sparse vector, and the smallest weight the encoder wrote
+	// is the gateway's minimum (a single token counted once).
+	for _, run := range []string{"happy", "unstamped", "stamped"} {
+		var points []map[string]any
+		for _, body := range forkBodies(t, run) {
+			parsed, err := StrictJSON([]byte(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, point := range parsed.(map[string]any)["points"].([]any) {
+				points = append(points, point.(map[string]any))
+			}
+		}
+		minimum, rows := math.Inf(1), 0
+		var toc map[string]any
+		for _, point := range points {
+			sparse := point["vector"].(map[string]any)["sparse"].(map[string]any)
+			values := sparse["values"].([]any)
+			if len(values) == 0 {
+				t.Fatalf("%s: point %v has an empty sparse vector", run, payloadOf(point)["id"])
+			}
+			for _, value := range values {
+				weight, _ := strconv.ParseFloat(value.(json.Number).String(), 64)
+				minimum = math.Min(minimum, weight)
+			}
+			if payloadOf(point)["toc_kwd"] == tocKwd {
+				toc = point
+			} else {
+				rows++
+			}
+		}
+		if toc == nil || rows != 6 {
+			t.Fatalf("%s: TOC %v, %d text rows", run, toc != nil, rows)
+		}
+		if minimum != tocSparseMinWeight {
+			t.Fatalf("%s: smallest recorded weight %v, gateway minimum %v", run, minimum, tocSparseMinWeight)
+		}
+	}
 }
 
 // The same recorded bodies, edited the way a faulty sidecar could, are refused.
@@ -870,6 +961,9 @@ func TestGatewayRefusesEditedForkTOCUpserts(t *testing.T) {
 		"the title":              func(b string) string { return strings.Replace(b, `Introduction`, `Introductions`, 1) },
 		"the id (content kept)":  func(b string) string { return strings.ReplaceAll(b, forkTOCID, "0123456789abcdef") },
 		"an extra payload field": func(b string) string { return strings.Replace(b, `"toc_kwd":"toc"`, `"toc_kwd":"toc","x":1`, 1) },
+		"the sparse vector emptied": func(b string) string {
+			return regexp.MustCompile(`"sparse":\{"indices":\[[^\]]*\],"values":\[[^\]]*\]\}`).ReplaceAllString(b, `"sparse":{"indices":[],"values":[]}`)
+		},
 	}
 	for name, edit := range edits {
 		t.Run(name, func(t *testing.T) {

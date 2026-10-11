@@ -99,7 +99,7 @@ def sparse_query_indices(records):
 
 
 def token_sparse_index(token):
-    """TokenSparseEmbeddingModel._token_to_index in production's 2**32 space (QDRANT_SETTINGS)."""
+    """TokenSparseEmbeddingModel._token_to_index in production's 2**32 space (canonical_bootstrap.QDRANT_TEXT_SPARSE)."""
     return int.from_bytes(hashlib.blake2b(token.encode(), digest_size=8).digest(), "big") % 2 ** 32
 
 
@@ -170,7 +170,7 @@ def retrieve(port, rid, kbs, token=TOKEN_A, documents=None, vision=False, rerank
 
 def start_frame(port, **changes):
     frame = {"type": "start", "gateway_url": "http://127.0.0.1:%d" % port, "allow": [["127.0.0.1", port]],
-             "settings": {"qdrant": dict(cq.QDRANT_SETTINGS)}}
+             "settings": {"qdrant": dict(bootstrap.QDRANT_TEXT_SPARSE)}}
     frame.update(changes)
     return frame
 
@@ -223,7 +223,7 @@ class StartFrameTests(unittest.TestCase):
     def test_valid(self):
         start = cq.read_start(start_frame(9384, allow=[["127.0.0.1", 9384], ["jina-egress", 8080]]))
         self.assertEqual(start, {"gateway_url": "http://127.0.0.1:9384", "allow": [("127.0.0.1", 9384), ("jina-egress", 8080)],
-                                 "qdrant": cq.QDRANT_SETTINGS})
+                                 "qdrant": bootstrap.QDRANT_TEXT_SPARSE})
 
     def test_refusals(self):
         cases = [
@@ -238,9 +238,9 @@ class StartFrameTests(unittest.TestCase):
             (dict(allow=[["127.0.0.1", 1]]), "gateway_endpoint"),
             (dict(settings={}), "envelope_fields"),
             (dict(settings={"qdrant": {}}), "qdrant_settings"),
-            (dict(settings={"qdrant": dict(cq.QDRANT_SETTINGS, sparse_model="bm25")}), "qdrant_settings"),
-            (dict(settings={"qdrant": dict(cq.QDRANT_SETTINGS, sparse_vocab_size=float(2 ** 32))}), "qdrant_settings"),
-            (dict(settings={"qdrant": dict(cq.QDRANT_SETTINGS, extra=1)}), "qdrant_settings"),
+            (dict(settings={"qdrant": dict(bootstrap.QDRANT_TEXT_SPARSE, sparse_model="bm25")}), "qdrant_settings"),
+            (dict(settings={"qdrant": dict(bootstrap.QDRANT_TEXT_SPARSE, sparse_vocab_size=float(2 ** 32))}), "qdrant_settings"),
+            (dict(settings={"qdrant": dict(bootstrap.QDRANT_TEXT_SPARSE, extra=1)}), "qdrant_settings"),
         ]
         for changes, code in cases:
             with self.subTest(changes=changes), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
@@ -417,7 +417,7 @@ class ErrorFrameTests(unittest.TestCase):
                                    kg_retriever="stale", docStoreConn=None)
         search = SimpleNamespace(Dealer=lambda conn: ("Dealer", conn))
         storage = object()
-        cq.configure(settings, search, "conn", storage, cq.QDRANT_SETTINGS)
+        cq.configure(settings, search, "conn", storage, bootstrap.QDRANT_TEXT_SPARSE)
         self.assertIs(settings.DOC_ENGINE_QDRANT, True)
         self.assertEqual(settings.QDRANT, {"sparse_model": "token", "sparse_vocab_size": 4294967296,
                                            "text_index_tokenizer": "multilingual"})

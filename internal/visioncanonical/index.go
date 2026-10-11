@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"ragflow/internal/forkquery/worker"
 )
 
 // IndexSchema selects the sidecar's index mode: the fork's embed, create_idx
@@ -82,6 +84,8 @@ const maxChatOptionalRunes = 512
 // otherwise (the sidecar refuses a mix): Source is the PDF exactly as a
 // canonical request carries it ({name, sha256, bytes_b64}), ObjectKeys
 // the range's canonical objects the sidecar may read (non-nil, possibly empty).
+// Settings carry the fork's text sparse triple (fork_sidecar.qdrant_text_sparse),
+// which index mode sets for the whole call.
 type IndexRequest struct {
 	Schema             string             `json:"schema"`
 	RequestID          string             `json:"request_id"`
@@ -94,6 +98,7 @@ type IndexRequest struct {
 	EmbeddingBatchSize int                `json:"embedding_batch_size"`
 	DocBulkSize        int                `json:"doc_bulk_size"`
 	GatewayURL         string             `json:"gateway_url"`
+	Settings           worker.Settings    `json:"settings"`
 	Source             *Source            `json:"source"`
 	ObjectKeys         [][2]string        `json:"object_keys"`
 	VisionModelConfig  *VisionModelConfig `json:"vision_model_config"`

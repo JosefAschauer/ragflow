@@ -24,6 +24,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
 )
@@ -159,6 +160,9 @@ type Runner struct {
 	// EmbeddingBatchSize and DocBulkSize are the fork's EMBEDDING_BATCH_SIZE
 	// and DOC_BULK_SIZE (production 16 and 4).
 	EmbeddingBatchSize, DocBulkSize int
+	// QdrantTextSparse is fork_sidecar.qdrant_text_sparse, the text sparse
+	// triple every index request carries (index mode sets it for the whole call).
+	QdrantTextSparse worker.QdrantSettings
 	// ChatMode is fork_sidecar.chat_model ("stub" or "cloud") and ChatStubURL
 	// fork_sidecar.chat_stub_url. They decide the chat endpoint and the cache
 	// namespace of a document with TOC; LLMCache is that cache's store.
@@ -533,7 +537,8 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 	collection := TenantCollection(scope.TenantID)
 	request := visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "index-" + taskID, Scope: scope,
 		Profile: visioncanonical.Profile, Task: taskJSON, Chunks: canonical.Chunks, Collection: collection,
-		ModelConfig: modelConfig, EmbeddingBatchSize: r.EmbeddingBatchSize, DocBulkSize: r.DocBulkSize}
+		ModelConfig: modelConfig, EmbeddingBatchSize: r.EmbeddingBatchSize, DocBulkSize: r.DocBulkSize,
+		Settings: worker.Settings{Qdrant: r.QdrantTextSparse}}
 	attempt := IndexAttempt{Collection: collection, KBID: scope.KBID, DocID: scope.DocID,
 		TaskID: taskID, DocEnabled: docEnabled, Status: status, Chunks: canonical.Chunks, Objects: objects,
 		SettingsGeneration: generation, CurrentGeneration: func(ctx context.Context) (int64, error) {

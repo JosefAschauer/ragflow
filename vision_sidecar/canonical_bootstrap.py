@@ -14,7 +14,7 @@ import threading
 from types import SimpleNamespace
 from typing import Any
 
-from canonical import BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_SOURCE, SideEffectDenied, deny
+from canonical import BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_SOURCE, SideEffectDenied, deny, fields
 
 # The pinned image's venv uses this interpreter. This is image-owned stdlib,
 # not a mounted home directory; neither its parent nor other versions are allowed.
@@ -376,6 +376,24 @@ def load_chunk_service(request, capture, metadata, progress):
             recording_context=recording_context.get_recording_context())
         return await chunk_service.ChunkService(context).build_chunks(binary)
     return build, provenance
+
+
+# The fork's text sparse triple (settings.QDRANT sparse_model, sparse_vocab_size, text_index_tokenizer): production's
+# service_conf.yaml qdrant keys (ragflow_test /ragflow/conf/service_conf.yaml:51-53). Go sends it from
+# fork_sidecar.qdrant_text_sparse in the query start frame and in every index request; both modes admit exactly
+# these values through read_settings, and set them as settings.QDRANT with DOC_ENGINE_QDRANT true.
+QDRANT_TEXT_SPARSE = {"sparse_model": "token", "sparse_vocab_size": 2 ** 32, "text_index_tokenizer": "multilingual"}
+
+
+def read_settings(settings):
+    """The "settings" object of a query start frame or an index request: exactly {"qdrant": QDRANT_TEXT_SPARSE},
+    every value of its exact type. Returns a copy of the triple."""
+    fields(settings, ("qdrant",))
+    qdrant = settings["qdrant"]
+    if not isinstance(qdrant, dict) or set(qdrant) != set(QDRANT_TEXT_SPARSE) or any(
+            type(qdrant[key]) is not type(value) or qdrant[key] != value for key, value in QDRANT_TEXT_SPARSE.items()):
+        raise BoundaryError("qdrant_settings")
+    return dict(qdrant)
 
 
 def load_index_modules():

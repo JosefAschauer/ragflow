@@ -237,6 +237,13 @@
  "embedding_batch_size": 16,
  "doc_bulk_size": 4,
  "gateway_url": "http://gateway:8080",
+ "settings": {
+  "qdrant": {
+   "sparse_model": "token",
+   "sparse_vocab_size": 4294967296,
+   "text_index_tokenizer": "multilingual"
+  }
+ },
  "source": {
   "name": "outline-fixture.pdf",
   "sha256": "ed41915c09594a9cfbd60c7094cde97444d46c73277d2d84947f73edfc251742",

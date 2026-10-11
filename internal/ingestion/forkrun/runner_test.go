@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/utility"
 	"ragflow/internal/visioncanonical"
 )
@@ -275,11 +276,16 @@ func testInput() Input {
 	}
 }
 
+// productionTextSparse is fork_sidecar.qdrant_text_sparse's default
+// (production's triple), the value the real runner sends.
+var productionTextSparse = worker.QdrantSettings{SparseModel: "token", SparseVocabSize: 1 << 32, TextIndexTokenizer: "multilingual"}
+
 // testRunner is a runner at the current vendor's provenance
 // (vision_sidecar/manifest.json source_head and sha256); its fake sidecar
 // returns the recorded result without checking it.
 func testRunner(sidecar *fakeSidecar, store *fakeStore, purger *fakePurger) *Runner {
 	return &Runner{Sidecar: sidecar, Store: store, Purger: purger, Models: &fakeModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
+		QdrantTextSparse: productionTextSparse,
 		Provenance: visioncanonical.Provenance{ForkCommit: "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb",
 			ManifestSHA256: "2b505a549674094e20db97bb4ec00ffaba81f13536f845b49f5be3ea7946a8a6"}}
 }

@@ -241,6 +241,13 @@
  "embedding_batch_size": 16,
  "doc_bulk_size": 4,
  "gateway_url": "http://gateway:8080",
+ "settings": {
+  "qdrant": {
+   "sparse_model": "token",
+   "sparse_vocab_size": 4294967296,
+   "text_index_tokenizer": "multilingual"
+  }
+ },
  "source": null,
  "object_keys": null,
  "vision_model_config": null,

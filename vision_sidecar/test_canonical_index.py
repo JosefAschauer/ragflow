@@ -9,6 +9,7 @@ import threading
 import unittest
 
 import canonical as c
+import canonical_bootstrap as cb
 import canonical_index as ci
 
 
@@ -21,11 +22,83 @@ def request():
                 chat_model_config=None,
                 model_config=dict(llm_factory="HuggingFace", llm_name="jinaai/jina-embeddings-v4",
                                   model_type="embedding", api_base="http://model-egress:18080", max_tokens=4096),
-                embedding_batch_size=16, doc_bulk_size=4, gateway_url="http://forkindex:18090")
+                embedding_batch_size=16, doc_bulk_size=4, gateway_url="http://forkindex:18090",
+                settings={"qdrant": dict(cb.QDRANT_TEXT_SPARSE)})
+
+
+# Production's text sparse triple, spelled out (ragflow_test /ragflow/conf/service_conf.yaml:51-53).
+PRODUCTION_TRIPLE = {"sparse_model": "token", "sparse_vocab_size": 4294967296, "text_index_tokenizer": "multilingual"}
+
+
+def settings_refusals():
+    """Every "settings" value both modes refuse (Gate SV-c): anything but exactly {"qdrant": production's triple}."""
+    triple = PRODUCTION_TRIPLE
+    other = [dict(triple, sparse_model=value) for value in ("", "builtin", "bm25", "Token", " token")]
+    other += [dict(triple, sparse_vocab_size=value) for value in (2 ** 31, 2 ** 32 + 1, float(2 ** 32), "4294967296", True)]
+    other += [dict(triple, text_index_tokenizer=value) for value in ("word", "prefix", "whitespace", "Multilingual", None)]
+    other += [{k: v for k, v in triple.items() if k != key} for key in triple] + [dict(triple, extra=1), {}, None, []]
+    return [({}, "envelope_fields"), (None, "envelope_fields"), ({"qdrant": dict(triple), "extra": 1}, "envelope_fields"),
+            ({"QDRANT": dict(triple)}, "envelope_fields")] + [({"qdrant": value}, "qdrant_settings") for value in other]
 
 
 def encode(value):
     return json.dumps(value).encode()
+
+
+class TextSparseSettingsTests(unittest.TestCase):
+    """One constant and one validator for the triple, used by index mode and query mode (Gate SV-c)."""
+
+    def test_the_constant_is_productions_triple(self):
+        self.assertEqual(cb.QDRANT_TEXT_SPARSE, PRODUCTION_TRIPLE)
+        self.assertEqual({k: type(v) for k, v in cb.QDRANT_TEXT_SPARSE.items()},
+                         {"sparse_model": str, "sparse_vocab_size": int, "text_index_tokenizer": str})
+
+    def test_go_sends_the_triple_in_the_index_request(self):
+        # The Go runner's request (fork_sidecar.qdrant_text_sparse defaults, written by forkrun's golden tests).
+        for name in ("go_toc_index_request.json", "go_vision_index_request.json"):
+            golden = json.loads((Path(__file__).resolve().parent / "testdata" / name).read_text(encoding="utf-8"))
+            self.assertEqual(golden["settings"], {"qdrant": PRODUCTION_TRIPLE}, name)
+
+    def test_index_mode_admits_only_the_triple(self):
+        parsed, _ = ci.read_index_request(encode(request()))
+        self.assertEqual(parsed["settings"], {"qdrant": PRODUCTION_TRIPLE})
+        for value, code in settings_refusals():
+            req = request()
+            req["settings"] = value
+            with self.subTest(settings=value), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                ci.read_index_request(encode(req))
+        req = request()
+        del req["settings"]
+        with self.assertRaisesRegex(c.BoundaryError, "^envelope_fields$"):
+            ci.read_index_request(encode(req))
+
+    def test_query_mode_admits_only_the_triple(self):
+        import canonical_query as cq
+        frame = {"type": "start", "gateway_url": "http://127.0.0.1:9384", "allow": [["127.0.0.1", 9384]]}
+        self.assertEqual(cq.read_start(dict(frame, settings={"qdrant": dict(PRODUCTION_TRIPLE)}))["qdrant"], PRODUCTION_TRIPLE)
+        for value, code in settings_refusals():
+            with self.subTest(settings=value), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                cq.read_start(dict(frame, settings=value))
+
+    def test_both_modes_call_the_one_validator(self):
+        import canonical_query as cq
+        calls = []
+        original = cb.read_settings
+
+        def recording(value):
+            calls.append(value)
+            return original(value)
+        cb.read_settings = recording
+        try:
+            ci.read_index_request(encode(request()))
+            cq.read_start({"type": "start", "gateway_url": "http://127.0.0.1:9384", "allow": [["127.0.0.1", 9384]],
+                           "settings": {"qdrant": dict(PRODUCTION_TRIPLE)}})
+        finally:
+            cb.read_settings = original
+        self.assertEqual(calls, [{"qdrant": PRODUCTION_TRIPLE}] * 2)
+        source = "\n".join((Path(__file__).resolve().parent / name).read_text(encoding="utf-8")
+                           for name in ("canonical_index.py", "canonical_query.py"))
+        self.assertNotIn("sparse_vocab_size", source)
 
 
 class IndexBoundaryTests(unittest.TestCase):

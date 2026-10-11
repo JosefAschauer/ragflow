@@ -38,7 +38,8 @@ frames at most 64 MiB.
 - `gateway_url`: `http`, host and port only (no path). The gateway's `host:port` must be in `allow`.
 - `allow`: 1–16 distinct `[host, port]`: the gateway and the model endpoints the requests will name.
 - `settings.qdrant`: exactly production's text sparse triple (`service_conf.yaml` qdrant keys); anything else is
-  refused (`qdrant_settings`).
+  refused (`qdrant_settings`). Go sends it from `fork_sidecar.qdrant_text_sparse`, the source of index mode's
+  `settings` too; both are checked by one validator (`canonical_bootstrap.read_settings`, Gate SV-c).
 
 ### ready (worker → parent, once)
 

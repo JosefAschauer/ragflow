@@ -23,16 +23,31 @@ import (
 // The fork's TOC chunk (task_handler.py _build_toc, inserted by
 // post_processor.insert_toc_chunk) is a copy of one row of the range's chunks
 // with five fields overridden (the row it picks is the last after a stable sort
-// by page and top; the gateway does not repeat that sort). The gateway cannot
-// know the TOC's text (the chat model wrote it), so it admits the point by what
-// it can verify: the id recomputes from the content, the five overrides have the
-// fork's values, everything else equals the digest of a canonical point this
-// attempt already had admitted, and the content only names this attempt's
-// chunks. At most one distinct TOC id is admitted per attempt.
+// by page and top; the gateway does not repeat that sort) and its text sparse
+// vector re-encoded from the new content (task_handler.py:1341,
+// EmbeddingUtils.attach_sparse_vectors). The gateway cannot know the TOC's text
+// (the chat model wrote it), so it admits the point by what it can verify: the
+// id recomputes from the content, the five overrides have the fork's values,
+// everything else but the sparse vector equals the digest of a canonical point
+// this attempt already had admitted, the sparse vector has the encoder's shape,
+// and the content only names this attempt's chunks. Its value is not compared
+// with the source row's: a correct re-encoding can equal it (the same token
+// multiset; a row whose sparse text is its questions), so equality proves
+// nothing; exactness is the sidecar pin's and the vector oracle's. At most one
+// distinct TOC id is admitted per attempt. The gateway does not re-encode: the
+// encoder needs the fork's whole tokenizer (rebase invariant L13).
 
 const (
 	tocKwd     = "toc"
 	tocPageNum = "100000000"
+	// tocSparseMinWeight is the smallest weight the fork's text sparse encoder
+	// writes: one token counted once, 1.0 + math.log1p(1)
+	// (rag/utils/sparse_vector.py TokenSparseEmbeddingModel._encode_text).
+	// Colliding tokens only add to it.
+	tocSparseMinWeight = 1.6931471805599454
+	// tocSparseVocabSize bounds the indices: the encoder hashes into
+	// [0, sparse_vocab_size), production's 2**32 (the triple the sidecar admits).
+	tocSparseVocabSize = 1 << 32
 )
 
 // tocOverrides are the payload fields the fork sets on the copy
@@ -57,7 +72,8 @@ func TOCChunkID(content, docID string) string {
 type tocState struct {
 	// canonical holds the digest of every canonical text point the attempt had
 	// admitted: payload without the five overrides and the provenance stamp,
-	// plus all vectors. The TOC point must equal one of them under the same digest.
+	// plus every vector but sparse. The TOC point must equal one of them under
+	// the same digest.
 	canonical map[[sha256.Size]byte]struct{}
 	// regions are the ordinary region vision units admitted so far: their
 	// normalised positions and source_region_provenance. A stamp is a function of
@@ -118,8 +134,9 @@ func (ev *tocEvidence) recordCanonical(point map[string]any) {
 
 // tocDigest is the sha256 of a canonical serialisation of the point's payload,
 // without the five TOC overrides and the provenance stamp (which lives on the
-// fork's in-memory row only, never on a stored text point), and of all its
-// vectors. False when the point has no payload object.
+// fork's in-memory row only, never on a stored text point), and of its vectors
+// without the sparse vector (the TOC row's is re-encoded). False when the point
+// has no payload object.
 func tocDigest(point map[string]any) ([sha256.Size]byte, bool) {
 	payload, ok := point["payload"].(map[string]any)
 	if !ok {
@@ -133,12 +150,72 @@ func tocDigest(point map[string]any) ([sha256.Size]byte, bool) {
 	for _, key := range tocOverrides {
 		delete(rest, key)
 	}
+	vectors := point["vector"]
+	if named, ok := vectors.(map[string]any); ok {
+		others := make(map[string]any, len(named))
+		for name, value := range named {
+			if name != sparseVector {
+				others[name] = value
+			}
+		}
+		vectors = others
+	}
 	h := sha256.New()
 	writeCanonical(h, rest, false)
-	writeCanonical(h, point["vector"], true)
+	writeCanonical(h, vectors, true)
 	var digest [sha256.Size]byte
 	copy(digest[:], h.Sum(nil))
 	return digest, true
+}
+
+// checkTOCSparse admits the shape of the fork's text sparse encoding
+// (TokenSparseEmbeddingModel._encode_text, written by _make_point as
+// {"indices", "values"}): non-empty, the two lists of one length, indices
+// integers in [0, 2**32) strictly ascending, values finite and at least the
+// encoder's minimum weight. The TOC's sparse source text is never empty (its
+// content is a non-empty JSON list, checkTOCContent), so an empty vector means
+// the encoder did not run.
+func checkTOCSparse(point map[string]any) error {
+	named, ok := point["vector"].(map[string]any)
+	if !ok {
+		return errors.New("TOC point: no named vectors")
+	}
+	sparse, err := StrictObject(named[sparseVector], "indices", "values")
+	if err != nil {
+		return errors.New("TOC point: sparse vector is not {indices, values}")
+	}
+	indices, okIndices := sparse["indices"].([]any)
+	values, okValues := sparse["values"].([]any)
+	if !okIndices || !okValues || len(indices) != len(values) {
+		return errors.New("TOC point: sparse indices and values are not two lists of one length")
+	}
+	if len(indices) == 0 {
+		return errors.New("TOC point: sparse vector is empty (not re-encoded)")
+	}
+	previous := int64(-1)
+	for i := range indices {
+		n, ok := indices[i].(json.Number)
+		if !ok {
+			return errors.New("TOC point: sparse index is not an integer")
+		}
+		index, err := strconv.ParseUint(n.String(), 10, 64)
+		if err != nil || index >= tocSparseVocabSize {
+			return errors.New("TOC point: sparse index is not an integer in [0, 2**32)")
+		}
+		if int64(index) <= previous {
+			return errors.New("TOC point: sparse indices are not strictly ascending")
+		}
+		previous = int64(index)
+		w, ok := values[i].(json.Number)
+		if !ok {
+			return errors.New("TOC point: sparse value is not a number")
+		}
+		weight, err := strconv.ParseFloat(w.String(), 64)
+		if err != nil || math.IsInf(weight, 0) || math.IsNaN(weight) || weight < tocSparseMinWeight {
+			return errors.New("TOC point: sparse value is not a finite weight of at least 1 + log1p(1)")
+		}
+	}
+	return nil
 }
 
 // writeCanonical writes an unambiguous, key-ordered serialisation of a decoded
@@ -376,6 +453,9 @@ func (g *Gateway) checkTOCPoint(point map[string]any, ev *tocEvidence) error {
 	if err := g.checkTOCContent(content); err != nil {
 		return err
 	}
+	if err := checkTOCSparse(point); err != nil {
+		return err
+	}
 	digest, ok := tocDigest(point)
 	if !ok {
 		return errors.New("TOC point: no payload")
@@ -384,7 +464,7 @@ func (g *Gateway) checkTOCPoint(point map[string]any, ev *tocEvidence) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !g.hasCanonicalDigest(digest, ev) {
-		return errors.New("TOC point: equals no admitted canonical row of this attempt beyond the five overrides")
+		return errors.New("TOC point: equals no admitted canonical row of this attempt beyond the five overrides and the sparse vector")
 	}
 	if stamp, present := payload[provenanceKey]; present {
 		if !validProvenance(stamp) {

@@ -193,7 +193,7 @@ func TestManualRecordTheIndexedRun(t *testing.T) {
 			Args: []string{"-B", filepath.Join(dir, "canonical.py")}, Dir: dir, Env: strings.Fields(os.Getenv("FORKRUN_SIDECAR_ENV"))},
 			Limits: ProcessLimits()}}
 		runner := &Runner{Sidecar: sidecar, Store: &recordingStore{in: in, sidecar: sidecar, source: source}, Purger: noPurge{},
-			Models: recordModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4,
+			Models: recordModels{}, EmbeddingBatchSize: 16, DocBulkSize: 4, QdrantTextSparse: productionTextSparse,
 			Provenance: visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])}}
 		if in.Doc.Size != int64(len(source)) {
 			t.Fatalf("source has %d bytes, the document row %d", len(source), in.Doc.Size)

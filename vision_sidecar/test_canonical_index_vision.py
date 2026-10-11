@@ -350,6 +350,7 @@ def stub_fork():
         async def insert_chunks(self, task_id, tenant, kb, chunks, append_task_chunk_ids=False):
             if append_task_chunk_ids:
                 log.events.append("toc-insert")
+                log.seen["engine_at_toc_insert"] = (settings.DOC_ENGINE_QDRANT, settings.QDRANT)
                 log.seen["toc_inserted"] = chunks
                 log.seen["toc_service"] = self
                 if log.script.toc_insert_progress is not None:
@@ -409,6 +410,7 @@ def stub_fork():
 
         async def embed_chunks(self, chunks, model, parser_config):
             log.events.append("embed")
+            log.seen["engine_at_embed"] = (settings.DOC_ENGINE_QDRANT, settings.QDRANT)
             if log.script.embed_raises:
                 raise log.script.embed_raises
             return 11, 4
@@ -422,7 +424,7 @@ def stub_fork():
         log.events.append("vision")
         log.seen.update(vision_task=task, vision_binary=binary, vision_chunks=chunks, vision_progress=progress,
                         vision_ids=(task_tenant_id, task_dataset_id, task_doc_id), inserted_flag=inserted_text_chunks,
-                        engine_during=settings.DOC_ENGINE_QDRANT, chunks_had_vectors=all("q_4_vec" in k for k in chunks))
+                        engine_during=(settings.DOC_ENGINE_QDRANT, settings.QDRANT), chunks_had_vectors=all("q_4_vec" in k for k in chunks))
         if log.script.vision_progress is not None:
             progress(log.script.vision_progress, msg="vision trouble")
         if log.script.vision_raises:
@@ -504,13 +506,20 @@ class IndexFlowTests(unittest.TestCase):
         self.assertIs(log.seen["inserted_flag"], True)
         self.assertEqual(outcome["chunk_count"], 1)
 
-    def test_engine_flag_is_true_only_around_the_vision_call(self):
-        log, settings, outcome, error, _ = run_index(vision_request(), PDF)
-        self.assertIs(log.seen["engine_during"], True)
-        self.assertIs(settings.DOC_ENGINE_QDRANT, False)
-        self.assertEqual(settings.QDRANT, {})
+    def test_engine_settings_hold_for_the_whole_call(self):
+        # Gate SV-c (L25): DOC_ENGINE_QDRANT and the request's text sparse triple are set once, before the
+        # embedding step, and hold through the insert, the vision step and the TOC insert (no per-step flip).
+        triple = {"sparse_model": "token", "sparse_vocab_size": 2 ** 32, "text_index_tokenizer": "multilingual"}
+        log, settings, outcome, error, parsed = run_index(vision_request(), PDF)
+        self.assertIsNone(error)
+        self.assertEqual(log.seen["engine_at_embed"], (True, triple))
+        self.assertEqual(log.seen["engine_during"], (True, triple))
+        self.assertEqual((settings.DOC_ENGINE_QDRANT, settings.QDRANT), (True, triple))
+        # a copy: the fork's settings never alias the request
+        self.assertIsNot(settings.QDRANT, parsed["settings"]["qdrant"])
         log, settings, _, error, _ = run_index(vision_request(), PDF, vision_raises=RuntimeError("boom"))
-        self.assertIs(settings.DOC_ENGINE_QDRANT, False)
+        self.assertIsNotNone(error)
+        self.assertEqual(log.seen["engine_at_embed"], (True, triple))
 
     def test_credit_recorded_by_the_fork_reaches_the_result(self):
         log, _, outcome, error, _ = run_index(request(), None)
@@ -733,18 +742,14 @@ class AdapterTests(unittest.TestCase):
             llm.TenantLLMService.increase_usage_by_id(7, 100)
         self.assertNotEqual(original_sparse, executor.get_vision_sparse_model)
 
-    def test_vision_engine_flag_restores_and_never_enables_text_sparse(self):
+    def test_engine_settings_set_the_flag_and_a_copy_of_the_triple(self):
         settings = SimpleNamespace(DOC_ENGINE_QDRANT=False, QDRANT={})
-        with ci.vision_engine(settings):
-            self.assertTrue(settings.DOC_ENGINE_QDRANT)
-        self.assertFalse(settings.DOC_ENGINE_QDRANT)
-        with self.assertRaises(KeyError), ci.vision_engine(settings):
-            raise KeyError("x")
-        self.assertFalse(settings.DOC_ENGINE_QDRANT)
-        settings.QDRANT = {"sparse_model": "token"}
-        with self.assertRaisesRegex(c.BoundaryError, "^qdrant_sparse_config$"), ci.vision_engine(settings):
-            pass
-        self.assertFalse(settings.DOC_ENGINE_QDRANT)
+        triple = {"sparse_model": "token", "sparse_vocab_size": 2 ** 32, "text_index_tokenizer": "multilingual"}
+        ci.set_engine_settings(settings, triple)
+        self.assertIs(settings.DOC_ENGINE_QDRANT, True)
+        self.assertEqual(settings.QDRANT, triple)
+        self.assertIsNot(settings.QDRANT, triple)
+        self.assertFalse(hasattr(ci, "vision_engine"))
 
 
 LAB_PREAMBLE = """
@@ -779,15 +784,19 @@ class LabRuntimeTests(unittest.TestCase):
         script = """
 ci.install_adapters(req, Gateway())
 assert ci.vision_decision(req, executor, vision_rag)["vision_retrieval_id"] == request["vision_model_config"]["ref"]
-# Settings: the flag flips only around the vision step; text sparse stays off.
-from rag.utils.sparse_vector import get_sparse_embedding_model
+# Settings: index mode sets the engine flag and the text sparse triple for the whole call (Gate SV-c).
+from rag.utils.sparse_vector import TokenSparseEmbeddingModel, get_sparse_embedding_model
+from qdrant_client import models as qmodels
 assert settings.QDRANT == {} and settings.DOC_ENGINE_QDRANT is False
+assert get_sparse_embedding_model() is None
+ci.set_engine_settings(settings, req["settings"]["qdrant"])
+text_sparse = get_sparse_embedding_model()
+assert isinstance(text_sparse, TokenSparseEmbeddingModel) and text_sparse.vocab_size == 2 ** 32, text_sparse
+# create_idx's text index keeps the tokenizer it had with no settings (the default, multilingual).
+assert ci.qdrant_connection("http://127.0.0.1:1")._text_index_tokenizer() == qmodels.TokenizerType.MULTILINGUAL
 ci.install_vision_adapters(req, executor, TenantLLMService)
-with ci.vision_engine(settings):
-    assert settings.DOC_ENGINE_QDRANT is True
-    assert get_sparse_embedding_model() is None, "text sparse vectors switched on"
-    model, sparse = asyncio.run(executor.resolve_vision_runtime(req["task"]))
-assert settings.DOC_ENGINE_QDRANT is False and settings.QDRANT == {}
+model, sparse = asyncio.run(executor.resolve_vision_runtime(req["task"]))
+assert settings.DOC_ENGINE_QDRANT is True
 assert sparse is None
 assert model.mdl.remote_runtime is not None, "vision model fell to the local hub-download branch"
 assert model.model_config["model_type"] == "vision_retrieval" and "id" not in model.model_config
@@ -905,11 +914,11 @@ ci.install_adapters(req, Gateway())
 ci.install_vision_adapters(req, executor, TenantLLMService)
 recorder = ci.ProgressRecorder()
 chunks = [dict(id="c1", doc_id="doc", kb_id="kb", content_with_weight="t", page_num_int=[1])]
+ci.set_engine_settings(settings, req["settings"]["qdrant"])
 try:
-    with ci.vision_engine(settings):
-        asyncio.run(executor.run_vision_sidecar(req["task"], b"not a pdf", chunks,
-            lambda *a, **k: recorder.progress("task", 0, 10, *a, **k), task_tenant_id="tenant",
-            task_dataset_id="kb", task_doc_id="doc", inserted_text_chunks=True))
+    asyncio.run(executor.run_vision_sidecar(req["task"], b"not a pdf", chunks,
+        lambda *a, **k: recorder.progress("task", 0, 10, *a, **k), task_tenant_id="tenant",
+        task_dataset_id="kb", task_doc_id="doc", inserted_text_chunks=True))
     raise SystemExit("no error")
 except c.SideEffectDenied as denied:
     raise SystemExit("error replaced by %s" % denied)

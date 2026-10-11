@@ -334,6 +334,32 @@ If the fork moves the language out of process state (F-Q-15's fix), re-vendor an
   `vision_sidecar/test_canonical_query.py` `test_the_query_tokenises_in_english_whatever_the_datasets_language`
   with its negative control `QueryLanguageMutationTests`.
 
+SV-c amendment (Gate SV, 2026-10-11): the text sparse config. Index mode writes the fork's text sparse vector
+(invariant 171's attach in `embed_chunks` and on the TOC row) because it runs with production's engine settings
+for the whole call: `canonical_index.set_engine_settings` sets `settings.DOC_ENGINE_QDRANT = True` and
+`settings.QDRANT` to a copy of the request's triple once in `index()`, before embedding. One source: Go's
+`fork_sidecar.qdrant_text_sparse` (`config.ForkQdrantTextSparse`; only production's values load, absent keys take them,
+`sparse_model: token`, `sparse_vocab_size: 4294967296`, `text_index_tokenizer: multilingual`, the running
+fork's `service_conf.yaml:51-53`) is sent as `settings.qdrant` in every index request
+(`forkrun.Runner.QdrantTextSparse`, set in `fork_document.go`) and in the query workers' start frame
+(`cmd/fork_retrieval.go`); `worker.ProductionQdrant` is gone. One Python constant and validator
+(`canonical_bootstrap.QDRANT_TEXT_SPARSE`, `read_settings`) check both frames and refuse any other value
+(`qdrant_settings`). The other readers of these settings on the index path change nothing:
+`_text_index_tokenizer` was already `multilingual` by default, `QdrantConnection.__init__` never runs (the
+connection is built with `__new__`), and the vision step's `resolve_vision_runtime` saw the flag before. Never
+port the encoder (`TokenSparseEmbeddingModel`) to Go: it needs the fork's whole tokenizer and this adapter's
+language. If the fork changes the triple's defaults or adds a reader, change the constant, the Go default
+and the goldens together.
+- Pins: `test_canonical_index.py` `TextSparseSettingsTests` (the constant is production's; the Go goldens
+  `go_toc_index_request.json`/`go_vision_index_request.json` carry it; both modes refuse every other value;
+  both call the one validator); `test_canonical_index_vision.py` `test_engine_settings_hold_for_the_whole_call`
+  (set before `embed_chunks`, unchanged through the vision step) and the lab-runtime
+  `test_adapters_on_the_real_fork` (`get_sparse_embedding_model()` is `TokenSparseEmbeddingModel` in the
+  2**32 space, the text index stays `multilingual`); `test_canonical_index_toc.py` `assert_sparse_reencoded`
+  (every stored row's `q_sparse_vec` is the encoder's for its own source text); `test_canonical_index_language.py`
+  (the attach observed on the real config path); Go `TestForkQdrantTextSparseConfig`,
+  `TestTOCIndexRequestIsWhatTheSidecarReads`, `TestVisionIndexRequestIsWhatTheSidecarReads`.
+
 ## L14 — Model egress is a single-destination raw TCP forwarder (operator decision, 2026-10-03)
 
 `docker/compose.go-egress.yml` runs one static forwarder (`tools/golabegress`). It joins the
@@ -963,14 +989,15 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   from the request, adds `api_key` from the key file), `get_model_config_by_id` and
   `increase_usage_by_id` (denied), `get_vision_sparse_model` (narrowed to SPLADE),
   `cleanup_partial_document_index` (returns; Go owns cleanup), `STORAGE_IMPL.get/put` (the gateway's
-  `/objects/get`/`/objects/put`), `settings.DOC_ENGINE_QDRANT` (true only around the vision step),
-  the progress recorder. `settings.QDRANT.sparse_model` stays `{}`.
+  `/objects/get`/`/objects/put`), the progress recorder. The engine settings are not a vision adapter:
+  since Gate SV-c `settings.DOC_ENGINE_QDRANT` is true and `settings.QDRANT` is the text sparse triple for
+  the whole index call (L13), so the vision step sees the same flag as before and nothing flips per step.
 - Go owns cleanup and cancellation: the gateway journal compensates the attempt (both
   collections and the objects it put); the runner's purge owns earlier ranges.
 - Anchors:
   - `vision_sidecar/canonical_plan.py` (`vision_admission`, `effective_vision_config`,
     `serialize_plan_result`), `canonical_index.py` (`vision_decision`, `install_vision_adapters`,
-    `Storage`, `vision_engine`, `INDEX_MAX_INPUT`);
+    `Storage`, `set_engine_settings`, `INDEX_MAX_INPUT`);
   - `internal/visioncanonical/plan.go` (`VisionSettings`, `validVisionSettings`, `planEnvelope`),
     `index.go` (`VisionModelConfig`, `validVisionFields`);
   - `internal/ingestion/forkrun/runner.go` (`visionRun`, `visionAttempt`, `indexRange`),
@@ -1208,14 +1235,25 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   with a chat model, the gateway records one 32-byte sha256 digest of a canonical serialisation of the
   payload without the five overridden fields (and without `source_region_provenance`, which lives on the
   fork's in-memory row only and never on a stored text point, so the digest excludes it on both sides)
-  plus all its vectors (exact float bytes, sparse indices and values). The gateway bounds the TOC point to
+  plus all its vectors but `sparse` (exact float bytes; sparse indices and values of `text_lexical`). Gate SV-d
+  (2026-10-11): the fork re-encodes the TOC row's text sparse vector from its own content
+  (`task_handler.py:1341`, invariant 171), so the TOC point's `sparse` is admitted by shape only:
+  `{indices, values}`, non-empty, one length, indices integers in [0, 2**32) strictly ascending, values
+  finite and at least the encoder's minimum weight `1 + log1p(1)` = 1.6931471805599454
+  (`TokenSparseEmbeddingModel._encode_text`; pinned against the smallest weight in `fork_toc_upserts.json`).
+  The gateway does not re-encode (L13); exact equality to the encoder is pinned by the sidecar
+  (`test_canonical_index_toc.py` `assert_sparse_reencoded`) and the vector oracle. It is not compared with the
+  source row's `sparse`: a correct re-encoding can equal it (the same token multiset; a row whose sparse
+  source text is its inherited `question_kwd`), so equality would refuse correct TOCs and inequality would
+  prove nothing (plan v2.1 item 4's "not equal" clause withdrawn after the SV-c/d review;
+  `TestTOCSparseIsAdmittedByShapeEvenWhenEqualToItsSourceRows`). The gateway bounds the TOC point to
   the attempt's own canonical rows; it does not repeat the fork's sort, and the fork's choice of the
   sorted-last row is proven by Gate T acceptance 2 (the stub oracle replay compares the TOC point exactly) and the sidecar test `test_canonical_index_toc.py` on the vendored `_build_toc`, not by the gateway and not by `fork_toc_upserts.json` (a capture of the lab's own vendored client).
   It admits exactly one distinct TOC id: `id == xxh64((content + doc_id).encode("utf-8",
   "surrogatepass"))` (JSON strings keep lone surrogates as WTF-8, so the port is pinned against ids
   the fork computed, a lone-surrogate title included), `toc_kwd == "toc"`, `available_int == 0`,
-  `page_num_int == [100000000]`, the same digest (the five overrides removed) as one of the attempt's
-  admitted canonical points, content a nonempty JSON list of `{level, title}` entries whose optional
+  `page_num_int == [100000000]`, the same digest (the five overrides and `sparse` removed) as one of the
+  attempt's admitted canonical points, a `sparse` vector of the encoder's shape, content a nonempty JSON list of `{level, title}` entries whose optional
   `ids` are canonical ids of the attempt. The provenance may be present or absent (F-T-2); present, it
   has the fork's shape and equals every admitted ordinary region unit with the same positions (a stamp is
   a function of the positions). A byte-identical re-upsert of the admitted point (the fork's insert
@@ -1254,6 +1292,7 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   `TestRefusedBodiesLeaveNoTOCEvidence`, `TestRefusedVisionBodyRecordsNoRegionStamp`,
   `TestTOCProvenanceMayBePresentOrAbsentButNeverOffShape`,
   `TestTOCProvenanceEqualsTheSourceChunksRegionUnit`, `TestTOCPointWithALoneSurrogateTitle`,
+  `TestTOCSparseIsAdmittedByShapeEvenWhenEqualToItsSourceRows` (SV-d; `TestTOCPointRefusals` `sparse *` cases),
   `TestGatewayAdmitsTheForksOwnTOCUpserts`, `TestGatewayRefusesEditedForkTOCUpserts`,
   `TestValidateIndexResultTOC`, `TestValidateIndexResultCredit`,
   `TestValidateIndexResultAcceptsTheSidecarsTOCResult`, `TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint`,

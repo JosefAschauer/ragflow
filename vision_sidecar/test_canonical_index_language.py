@@ -17,10 +17,8 @@ words are ASCII German words whose German stems differ from the English stemmer'
 re-stem differently, which is what `text_lexical` sees). `title_tks` stays English: naive.py:1182 tokenises
 it before the first setter (F-Q-15), and the fixture does the same.
 
-Until SV-c index mode has no text sparse config, so `attach_sparse_vectors` returns at `model is None`; the
-index process here gives `embedding_utils` the encoder production's triple selects
-(`TokenSparseEmbeddingModel`, 2**32 space) to observe the attach in the task's language. SV-c makes that
-configuration the index call's own and adds the vector oracle over lab points.
+The attach runs on the real path: index() sets the request's text sparse triple for the whole call (Gate SV-c),
+so `get_sparse_embedding_model` selects `TokenSparseEmbeddingModel` (2**32 space) itself.
 """
 import hashlib
 import json
@@ -88,10 +86,8 @@ print("RESULT:" + json.dumps({"rows": rows, "expected": expected}))
 # (fixed dense vectors), the gateway, and the store (whose insert builds the fork's own points).
 INDEX = COMMON + r"""
 import numpy as np
-from rag.svr.task_executor_refactor import embedding_service, embedding_utils
+from rag.svr.task_executor_refactor import embedding_service
 LOADED_STATE = rag_tokenizer.tokenize(CFG["probe"])
-# SV-c's text sparse configuration, given to the attach directly (index mode has none until SV-c).
-embedding_utils.get_sparse_embedding_model = lambda: TokenSparseEmbeddingModel()
 
 class Bundle:
     max_length = 8192

@@ -19,6 +19,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
+	forkworker "ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
@@ -114,6 +115,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},
 		EmbeddingBatchSize: 16,
 		DocBulkSize:        4,
+		QdrantTextSparse:   forkworker.QdrantSettings(sidecar.QdrantTextSparse),
 	}, nil
 }
 

@@ -28,8 +28,6 @@ MAX_FRAME = 16 * 1024 * 1024
 MAX_ALLOW = 16
 MAX_KBS = 1024
 MAX_DOCUMENTS = 10000
-# Production's service_conf.yaml qdrant keys (ragflow_test, lines 51-53); query mode admits exactly these.
-QDRANT_SETTINGS = {"sparse_model": "token", "sparse_vocab_size": 2 ** 32, "text_index_tokenizer": "multilingual"}
 TOKEN_HEADER = "X-Lab-Token"
 REFUSAL_HEADER = "X-Lab-Refusal"
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{16,512}")
@@ -150,13 +148,8 @@ def read_start(frame):
         pairs.append(tuple(pair))
     if gateway_pair not in pairs:
         raise BoundaryError("gateway_endpoint")
-    settings = frame["settings"]
-    fields(settings, ("qdrant",))
-    qdrant = settings["qdrant"]
-    if not isinstance(qdrant, dict) or set(qdrant) != set(QDRANT_SETTINGS) or any(
-            type(qdrant[key]) is not type(value) or qdrant[key] != value for key, value in QDRANT_SETTINGS.items()):
-        raise BoundaryError("qdrant_settings")
-    return {"gateway_url": url.rstrip("/"), "allow": pairs, "qdrant": dict(qdrant)}
+    from canonical_bootstrap import read_settings
+    return {"gateway_url": url.rstrip("/"), "allow": pairs, "qdrant": read_settings(frame["settings"])}
 
 
 # ---------------------------------------------------------------- request frame

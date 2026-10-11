@@ -225,3 +225,47 @@ func TestParseForkValidateConfig(t *testing.T) {
 		t.Error("workers without python/dir admitted")
 	}
 }
+
+// fork_sidecar.qdrant_text_sparse defaults to production's triple (the running
+// fork's service_conf.yaml qdrant section: sparse_model 'token',
+// sparse_vocab_size 4294967296, text_index_tokenizer 'multilingual'), whether
+// the section or the block is absent; production's values may be spelled out;
+// an unknown key, a wrong type or any other value fails start-up (the sidecar
+// admits only these).
+func TestForkQdrantTextSparseConfig(t *testing.T) {
+	production := ForkQdrantTextSparse{SparseModel: "token", SparseVocabSize: 4294967296, TextIndexTokenizer: "multilingual"}
+	for name, settings := range map[string]map[string]any{
+		"no section": {},
+		"no block":   {"fork_sidecar": map[string]any{"python": "/p", "dir": "/d"}},
+		"empty block": {"fork_sidecar": map[string]any{"python": "/p", "dir": "/d",
+			"qdrant_text_sparse": map[string]any{}}},
+		"spelled out": {"fork_sidecar": map[string]any{"python": "/p", "dir": "/d",
+			"qdrant_text_sparse": map[string]any{"sparse_model": "token", "sparse_vocab_size": 4294967296, "text_index_tokenizer": "multilingual"}}},
+	} {
+		if got := parseForkSidecar(t, settings).QdrantTextSparse; got != production {
+			t.Errorf("%s: %+v, want %+v", name, got, production)
+		}
+	}
+	for name, block := range map[string]any{
+		"not a mapping":   "token",
+		"unknown key":     map[string]any{"sparse_modle": "token"},
+		"model not text":  map[string]any{"sparse_model": 1},
+		"size not int":    map[string]any{"sparse_vocab_size": "4294967296"},
+		"size zero":       map[string]any{"sparse_vocab_size": 0},
+		"tokenizer bool":  map[string]any{"text_index_tokenizer": true},
+		"size float text": map[string]any{"sparse_vocab_size": 4294967296.0},
+		"other model":     map[string]any{"sparse_model": "builtin"},
+		"model empty":     map[string]any{"sparse_model": ""},
+		"model cased":     map[string]any{"sparse_model": "Token"},
+		"other size":      map[string]any{"sparse_vocab_size": 1024},
+		"size 2**32+1":    map[string]any{"sparse_vocab_size": 4294967297},
+		"other tokenizer": map[string]any{"text_index_tokenizer": "word"},
+		"tokenizer cased": map[string]any{"text_index_tokenizer": "Multilingual"},
+	} {
+		v := viper.New()
+		v.Set("fork_sidecar", map[string]any{"python": "/p", "dir": "/d", "qdrant_text_sparse": block})
+		if err := (&Config{}).parseForkSidecarConfig(v); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

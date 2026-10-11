@@ -23,10 +23,12 @@ IN_DIR = Path("/oracle-in")
 OUT_DIR = Path("/oracle-out")
 VENDOR = Path("/sidecar/vendor")
 
-# The lab's own service conf (config_go/service_conf.go-lab.yaml) names these
-# qdrant keys and no sparse_model (vision_sidecar/canonical_index.vision_engine
-# refuses a configured sparse_model). Only the destination differs.
-QDRANT_CONF = {"host": "oracle-qdrant", "http_port": 6333, "timeout": 60}
+# The lab's own service conf (config_go/service_conf.go-lab.yaml) names the
+# connection keys; index mode sets production's text sparse triple for the whole
+# call (canonical_bootstrap.QDRANT_TEXT_SPARSE, Gate SV-c), so the recording runs
+# with it too. Only the destination differs.
+QDRANT_TEXT_SPARSE = {"sparse_model": "token", "sparse_vocab_size": 2 ** 32, "text_index_tokenizer": "multilingual"}
+QDRANT_CONF = {"host": "oracle-qdrant", "http_port": 6333, "timeout": 60, **QDRANT_TEXT_SPARSE}
 # The lab's minio section: single default bucket, no prefix.
 MINIO_BUCKET = "ragflow-go"
 

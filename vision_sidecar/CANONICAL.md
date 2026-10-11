@@ -77,6 +77,13 @@ process's English.
 - `embedding_batch_size` and `doc_bulk_size`: production's `EMBEDDING_BATCH_SIZE=16` and
   `DOC_BULK_SIZE=4`.
 - `gateway_url`.
+- `settings` (Gate SV-c): exactly `{"qdrant": {"sparse_model": "token", "sparse_vocab_size": 4294967296,
+  "text_index_tokenizer": "multilingual"}}`, production's text sparse triple, which Go sends from
+  `fork_sidecar.qdrant_text_sparse` (defaults = those values; Go refuses any other at start-up). Any other value is `qdrant_settings` (a
+  wrong envelope `envelope_fields`), checked by the one validator query mode's start frame uses
+  (`canonical_bootstrap.read_settings`, constant `QDRANT_TEXT_SPARSE`). `index()` sets
+  `settings.DOC_ENGINE_QDRANT = True` and `settings.QDRANT` to a copy of the triple once, before embedding,
+  for the whole call (`set_engine_settings`), as production's executor holds them after `init_settings()`.
 - `chat_model_config` (Gate T): `null`, or exactly for the ranges the fork builds a TOC chunk for
   (`task_handler.py:1003`, decided again from the task: `parser_id.lower() == "naive"` and a
   truthy `parser_config.toc_extraction`; a mismatch is `toc_inputs`). Required keys `ref` (equal to
@@ -127,7 +134,9 @@ process's English.
   (`install_chat_resolver`, applied by `index()` for a request with a chat model, in
   `task_handler`'s namespace); every other lookup denies.
 - **TOC step** (a request with a `chat_model_config`; `task_handler.py:1002-1004` and
-  — Go admits a TOC point that copies any admitted canonical row; only the oracle replay
+  — Go admits a TOC point that copies any admitted canonical row except for its `sparse` vector, which
+  must have the encoder's shape (Gate SV-d, L28; not compared with that row's: a correct re-encoding may equal
+  it); only the oracle replay
   (Gate T acceptance 2) proves it is the fork's sorted-last row —
   `1061-1066`). `index()` loads `task_handler` and `post_processor` with the other fork modules
   and, after embedding, starts the fork's own `TaskHandler._build_toc(ctx, chunks, progress_cb)`
@@ -175,8 +184,13 @@ process's English.
   and is compensated), then counts the chunk: +1 chunk, +0 tokens, in the document's absolute
   counts.
 
-The fork's model-sparse vector stays empty on this live path, and `text_lexical` is computed by
-`_make_point`. Zero chunks means no embedding and no insert, as in the fork. The fork's
+The text sparse vector (`q_sparse_vec`, Qdrant's `sparse`) is the fork's own: `embed_chunks` attaches it
+(invariant 171) under the request's triple, and the TOC row's is re-encoded from its own content
+(`task_handler.py:1341`); `text_lexical` is computed by `_make_point`. The settings' other readers on this
+path: `_text_index_tokenizer` (create_idx's text index; `multilingual`, also its default when unset, so the
+collection schema is unchanged) and the vision step's `resolve_vision_runtime` (the engine flag); the
+other `settings.QDRANT` reader, `QdrantConnection.__init__`, never runs (the connection is built with
+`__new__`). Zero chunks means no embedding and no insert, as in the fork. The fork's
 create-before-chunking order and its `encode(["ok"])` vector-size probe are a known difference:
 the collection is created after embedding, with the observed vector size.
 
