@@ -163,6 +163,20 @@ and unpushed.
   recreated. Smoke: retrieval warm music 3.5 s, Psychology 3.3 s, TCM 9.0 s (28.4 s cold for music after the
   restart); PATCH refusal 102 with points unchanged; the F-e throwaway smoke unchanged; snapshots identical after.
   The reset's admitted path runs live in F-h.
+- Gate F-h acceptance through the API (`f_h_report.md`, evidence `f_h_evidence/`, driver
+  `vision_sidecar/harness/f_h_acceptance.py`; plan review and two diff reviews by gpt-6.1-sol, all findings fixed): operator
+  approved ingest-time encodes in the lab ("it will become the future prod"). Throwaway fork dataset as the
+  ingest-check tenant, O1 pages 1–13 twice (A, B), Docling + vision + TOC (strict chat stub `o1-toc-vision`, 11/11
+  hits, 0 misses, multiset equal to Gate T run (c), both parses). During A's run: `ocr_override` PATCH 102 lease-busy,
+  quantization PUT 102 `fork_vision_settings_running`, nothing changed. Plan request = stored config by a composite
+  (ledger digest recomputed from the stored row, recorded `vision_settings`, generation, `update_time`); no full
+  observable exists. Quantization int8 → binary with A indexed: same point count, vectors binary, generation 0 → 1,
+  B's unparsed config propagated. B parsed and retrieved (21 chunks, all B, no chat call). A's `ocr_override` PATCH
+  after the run: reset observables all hold, B untouched. Dataset delete: no rows, points, collection or objects
+  left except B's `ingestion_task` and run-log rows (upstream Go tables; not a fork parity gap). Two runs (backups
+  `pre-fh-20261011T1324`, `pre-fh2-20261011T1355`); run 2 asserted by the driver (19 steps PASS); the driver was
+  tightened after run 2 (unexercised). Parity note: the fork list's `run` key is not restored on the fork document
+  list (Go returns `ingestion_status`). No defect.
 
 **Checkpoint 2026-10-10 — lab test data (music, Psychology) imported; lab redeployed; acceptance.** All commits
 local and unpushed.

@@ -1,0 +1,12 @@
+doc_id	update_time	MD5(parser_config)
+b63e332a00fc4afdb02f1a2d3eeaf982	1791725378045	177c1cf262650eaf4d85c652d8348b04
+eb55117021a24ca3ab41aefca2a71c68	1791725378058	177c1cf262650eaf4d85c652d8348b04
+update_time	settings_generation	MD5(parser_config)	vision_settings
+1791725342066	0	177c1cf262650eaf4d85c652d8348b04	NULL
+chunk_num	token_num	doc_num
+0	0	2
+id	status	update_time
+675072a983dc4e698a9f013988a570fc	RUNNING	1791725518547
+id	progress	chunk_num	token_num
+b63e332a00fc4afdb02f1a2d3eeaf982	0	0	0
+eb55117021a24ca3ab41aefca2a71c68	0	0	0

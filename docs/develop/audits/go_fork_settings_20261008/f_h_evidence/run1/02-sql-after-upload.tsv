@@ -1,0 +1,8 @@
+id	name	parser_id	size	content_hash	progress	chunk_num	token_num	create_time	update_time
+b63e332a00fc4afdb02f1a2d3eeaf982	Dividing the Sky -- Rudiger Plantiko -- d4c9a21d66f6b5843b19fa943e483da3 -- Anna’s Archive.pdf	general	412076	006dc5bf75e176919cafe55e5aa26dbf	0	0	0	1791725378025	1791725378025
+eb55117021a24ca3ab41aefca2a71c68	Dividing the Sky -- Rudiger Plantiko -- d4c9a21d66f6b5843b19fa943e483da3 -- Anna’s Archive(1).pdf	general	412076	006dc5bf75e176919cafe55e5aa26dbf	0	0	0	1791725378058	1791725378058
+doc_id	update_time
+b63e332a00fc4afdb02f1a2d3eeaf982	1791725378045
+eb55117021a24ca3ab41aefca2a71c68	1791725378058
+kb_id	update_time	settings_generation	vision_settings
+1d4ca154bcd44aebaafc1cddffe2c0eb	1791725342066	0	NULL

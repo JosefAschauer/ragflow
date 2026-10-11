@@ -1,0 +1,16 @@
+doc_id	update_time	MD5(parser_config)	ocr_override
+b63e332a00fc4afdb02f1a2d3eeaf982	1791725947116	55e237099f0b4ff8a61cdbc7d68bd3d6	{"scan_policy": "force"}
+eb55117021a24ca3ab41aefca2a71c68	1791725744625	c831633060a935502d5c7e732540ac96	null
+chunk_num	token_num	doc_num
+16	4624	2
+id	document_id	status
+0858db886f294662ad1131d0a4c8e49b	eb55117021a24ca3ab41aefca2a71c68	COMPLETED
+id	progress	progress_msg	chunk_num	token_num	process_duration
+b63e332a00fc4afdb02f1a2d3eeaf982	0		0	0	0
+eb55117021a24ca3ab41aefca2a71c68	1	NULL	16	4624	130.395615368
+doc_id	from_page	to_page	progress	digest
+eb55117021a24ca3ab41aefca2a71c68	0	12	1	eda4a699497008b1
+doc_id	COUNT(*)
+eb55117021a24ca3ab41aefca2a71c68	32
+settings_generation	vision_settings
+1	{"vision_quantization":"binary","vision_retrieval_id":"jinaai/jina-embeddings-v4@jina-runtime@HuggingFace","vision_sparse_mode":"sentence_transformers","vision_sparse_model_id":"naver/splade-v3-distilbert"}

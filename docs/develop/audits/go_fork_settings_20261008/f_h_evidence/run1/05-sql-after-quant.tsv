@@ -1,0 +1,7 @@
+doc_id	update_time	MD5(parser_config)	q
+b63e332a00fc4afdb02f1a2d3eeaf982	1791725378045	177c1cf262650eaf4d85c652d8348b04	"int8"
+eb55117021a24ca3ab41aefca2a71c68	1791725744625	c831633060a935502d5c7e732540ac96	"binary"
+update_time	settings_generation	q	vision_settings
+1791725744625	1	"binary"	{"vision_quantization":"binary","vision_retrieval_id":"jinaai/jina-embeddings-v4@jina-runtime@HuggingFace","vision_sparse_mode":"sentence_transformers","vision_sparse_model_id":"naver/splade-v3-distilbert"}
+chunk_num	token_num
+16	4624

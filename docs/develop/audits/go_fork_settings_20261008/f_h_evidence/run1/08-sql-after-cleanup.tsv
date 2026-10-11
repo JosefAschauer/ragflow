@@ -1,0 +1,14 @@
+knowledgebase	COUNT(*)
+knowledgebase	0
+document	0
+file2document	0
+file	0
+fork_dataset_profile	0
+fork_document_config	0
+fork_object_inventory	0
+task (ledger)	0
+ingestion_task	1
+id	document_id	status
+0858db886f294662ad1131d0a4c8e49b	eb55117021a24ca3ab41aefca2a71c68	COMPLETED
+active
+0

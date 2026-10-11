@@ -1,0 +1,133 @@
+{
+ "chunking_keys_differing": [
+  "ocr",
+  "ocr_override",
+  "tag_kb_ids"
+ ],
+ "differ": {
+  "graphrag": {
+   "lab": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_idle_timeout_seconds": 0,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community": false,
+    "community_timeout_seconds": 1800,
+    "entity_extract_context_window_tokens": 0,
+    "entity_extract_dense_source_token_budget": 2048,
+    "entity_extract_description_consolidation_mode": "llm",
+    "entity_extract_max_completion_tokens": 4096,
+    "entity_extract_max_concurrent_requests": 4,
+    "entity_extract_max_gleanings": 2,
+    "entity_extract_max_parallel_documents": 0,
+    "entity_extract_max_prompt_tokens": 24576,
+    "entity_extract_max_requests_per_minute": 0,
+    "entity_extract_pre_admission_split_mode": "off",
+    "entity_extract_prompt_profile": "legacy",
+    "entity_extract_request_timeout_seconds": 300,
+    "entity_extract_stream": false,
+    "entity_extract_system_prompt_prefix": "",
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "provider_outage_timeout_seconds": 21600,
+    "provider_probe_initial_seconds": 30.0,
+    "provider_probe_max_seconds": 300.0,
+    "provider_probe_timeout_seconds": 30,
+    "resolution": false,
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": false
+   },
+   "run_c": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": false
+   }
+  },
+  "raptor": {
+   "lab": {
+    "auto_disable_for_structured_data": true,
+    "clustering_method": "gmm",
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "ext": {},
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "scope": "file",
+    "tree_builder": "raptor",
+    "use_raptor": false
+   },
+   "run_c": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": false
+   }
+  },
+  "tenant_vision_retrieval_id": {
+   "lab": "371717c02542458ca50210d9aa19a190",
+   "run_c": null
+  }
+ },
+ "only_in_lab": {
+  "compilation_template_group_id": [],
+  "filename_embd_weight": 0.1,
+  "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "ocr": {
+   "languages": [],
+   "mode": "auto",
+   "scan_policy": "auto"
+  },
+  "ocr_override": null,
+  "symbol_domain": null,
+  "table_column_mode": null,
+  "table_column_names": null,
+  "table_column_roles": null,
+  "tag_kb_ids": [],
+  "vision_adaptive_scope": false,
+  "visual_graph_adjacency_radius": null,
+  "visual_graph_align_k": null,
+  "visual_graph_cluster_size": null,
+  "visual_graph_clusters": null,
+  "visual_graph_harvest": null,
+  "visual_graph_knn_k": null,
+  "visual_graph_neighbor_k": null,
+  "visual_graph_scope": null,
+  "visual_graph_text_k": null,
+  "visual_graph_text_vision_budget": null
+ },
+ "only_in_run_c": {
+  "entity_types": []
+ }
+}

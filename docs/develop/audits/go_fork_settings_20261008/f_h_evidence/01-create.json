@@ -1,0 +1,777 @@
+{
+ "answer": {
+  "code": 0,
+  "http": 200,
+  "message": null
+ },
+ "checks": [
+  {
+   "check": "source is gv-toc-c's O1 (size, sha256, xxh128 = content_hash)",
+   "detail": {
+    "bytes": 412076,
+    "http": 200,
+    "sha256": "7486eb7efedd07de3f18cb147053502d60f102310dc0dfc68b26361feea2e7c1",
+    "xxh128": "006dc5bf75e176919cafe55e5aa26dbf"
+   },
+   "ok": true
+  },
+  {
+   "check": "create answers code 0 with an id",
+   "detail": {
+    "code": 0,
+    "http": 200,
+    "message": null
+   },
+   "ok": true
+  },
+  {
+   "check": "GET carries every vision run key as created",
+   "detail": {
+    "enable_vision_rag": true,
+    "vision_adaptive_scope": false,
+    "vision_quantization": "int8",
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert"
+   },
+   "ok": true
+  }
+ ],
+ "data": {
+  "chunk_count": 0,
+  "chunk_method": "naive",
+  "create_time": 1791726963050,
+  "created_by": "b6d5c4fe0e4445399d07b8102c27d857",
+  "document_count": 0,
+  "embedding_model": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "fork_parser_config": {
+   "artifact_enrichment_enabled": false,
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 513,
+   "compilation_template_group_id": [],
+   "delimiter": "\n",
+   "enable_children": false,
+   "enable_metadata": false,
+   "enable_vision_rag": true,
+   "filename_embd_weight": 0.1,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_idle_timeout_seconds": 0,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community": false,
+    "community_timeout_seconds": 1800,
+    "entity_extract_context_window_tokens": 0,
+    "entity_extract_dense_source_token_budget": 2048,
+    "entity_extract_description_consolidation_mode": "llm",
+    "entity_extract_max_completion_tokens": 4096,
+    "entity_extract_max_concurrent_requests": 4,
+    "entity_extract_max_gleanings": 2,
+    "entity_extract_max_parallel_documents": 0,
+    "entity_extract_max_prompt_tokens": 24576,
+    "entity_extract_max_requests_per_minute": 0,
+    "entity_extract_pre_admission_split_mode": "off",
+    "entity_extract_prompt_profile": "legacy",
+    "entity_extract_request_timeout_seconds": 300,
+    "entity_extract_stream": false,
+    "entity_extract_system_prompt_prefix": "",
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "provider_outage_timeout_seconds": 21600,
+    "provider_probe_initial_seconds": 30.0,
+    "provider_probe_max_seconds": 300.0,
+    "provider_probe_timeout_seconds": 30,
+    "resolution": false,
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": false
+   },
+   "html4excel": false,
+   "image_context_size": 60,
+   "image_table_context_window": 60,
+   "layout_recognize": "Docling",
+   "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+   "metadata": [],
+   "mineru_formula_enable": true,
+   "mineru_lang": "English",
+   "mineru_parse_method": "auto",
+   "mineru_table_enable": true,
+   "ocr": {
+    "languages": [],
+    "mode": "auto",
+    "scan_policy": "auto"
+   },
+   "ocr_override": null,
+   "pages": [
+    [
+     1,
+     13
+    ]
+   ],
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "auto_disable_for_structured_data": true,
+    "clustering_method": "gmm",
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "ext": {},
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "scope": "file",
+    "tree_builder": "raptor",
+    "use_raptor": false
+   },
+   "symbol_domain": null,
+   "table_column_mode": null,
+   "table_column_names": null,
+   "table_column_roles": null,
+   "table_context_size": 60,
+   "tag_kb_ids": [],
+   "task_page_size": 121,
+   "tenant_vision_retrieval_id": "371717c02542458ca50210d9aa19a190",
+   "toc_extraction": true,
+   "topn_tags": 3,
+   "vision_adaptive_scope": false,
+   "vision_answer_expansion": false,
+   "vision_autocrop": true,
+   "vision_autocrop_threshold": 0.95,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_global_prefetch_k": 512,
+   "vision_iou_threshold": 0.3,
+   "vision_page_dpi": 144,
+   "vision_patch_percentile": 75,
+   "vision_pool_max_rows": 32,
+   "vision_pool_strategy": "auto",
+   "vision_quantization": "int8",
+   "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_score_threshold": 0.0,
+   "vision_search_stages": 2,
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_token_pool": "none",
+   "vision_topk": 20,
+   "vision_use_toolkit": true,
+   "visual_graph_adjacency_radius": null,
+   "visual_graph_align_k": null,
+   "visual_graph_cluster_size": null,
+   "visual_graph_clusters": null,
+   "visual_graph_enabled": false,
+   "visual_graph_harvest": null,
+   "visual_graph_knn_k": null,
+   "visual_graph_neighbor_k": null,
+   "visual_graph_scope": null,
+   "visual_graph_text_k": null,
+   "visual_graph_text_vision_budget": null
+  },
+  "fork_profile": "fork-python-v1",
+  "id": "2659d2b53dd74bd193079a08d99803a3",
+  "language": "English",
+  "name": "f-h-acceptance-1791726963",
+  "pagerank": 0,
+  "parser_config": {
+   "Extractor:AutoExtractDefault": {
+    "keywords": {
+     "top_n": 0
+    },
+    "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+    "metadata": {
+     "built_in_metadata": [],
+     "enabled": false,
+     "metadata": []
+    },
+    "questions": {
+     "top_n": 0
+    },
+    "summary": {
+     "enabled": false
+    },
+    "tags": {
+     "tag_file_id": "",
+     "top_n": 0
+    }
+   },
+   "File": {},
+   "GeneralChunker:SixApplesFall": {
+    "children_delimiters": [],
+    "chunk_token_size": 512,
+    "delimiters": [
+     "\n",
+     "!",
+     "?",
+     ";",
+     "。",
+     "；",
+     "！",
+     "？"
+    ],
+    "image_context_size": 0,
+    "overlapped_percent": 0,
+    "table_context_size": 0
+   },
+   "Parser:HipSignsRhyme": {
+    "doc": {
+     "output_format": "json",
+     "preprocess": [
+      "main_content"
+     ],
+     "suffix": [
+      "doc"
+     ]
+    },
+    "docx": {
+     "flatten_media_to_text": false,
+     "output_format": "json",
+     "preprocess": [
+      "main_content"
+     ],
+     "suffix": [
+      "docx"
+     ],
+     "vlm": {}
+    },
+    "html": {
+     "output_format": "json",
+     "preprocess": [
+      "main_content"
+     ],
+     "suffix": [
+      "htm",
+      "html"
+     ]
+    },
+    "markdown": {
+     "flatten_media_to_text": false,
+     "output_format": "json",
+     "preprocess": [
+      "main_content"
+     ],
+     "suffix": [
+      "md",
+      "markdown",
+      "mdx"
+     ],
+     "vlm": {}
+    },
+    "pdf": {
+     "flatten_media_to_text": false,
+     "output_format": "json",
+     "pages": [
+      [
+       1,
+       100000
+      ]
+     ],
+     "parse_method": "DeepDOC",
+     "preprocess": [
+      "main_content"
+     ],
+     "suffix": [
+      "pdf"
+     ],
+     "vlm": {}
+    },
+    "spreadsheet": {
+     "flatten_media_to_text": false,
+     "output_format": "json",
+     "parse_method": "DeepDOC",
+     "preprocess": [
+      "main_content"
+     ],
+     "suffix": [
+      "xls",
+      "xlsx",
+      "csv"
+     ],
+     "vlm": {}
+    },
+    "text&code": {
+     "output_format": "json",
+     "preprocess": [
+      "main_content"
+     ],
+     "suffix": [
+      "txt",
+      "py",
+      "js",
+      "java",
+      "c",
+      "cpp",
+      "h",
+      "php",
+      "go",
+      "ts",
+      "sh",
+      "cs",
+      "kt",
+      "sql"
+     ]
+    }
+   },
+   "Tokenizer:LegalReadersDecide": {
+    "fields": "text",
+    "filename_embd_weight": 0.1,
+    "search_method": [
+     "embedding",
+     "full_text"
+    ]
+   },
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   }
+  },
+  "parser_id": "general",
+  "permission": "me",
+  "similarity_threshold": 0.2,
+  "tenant_id": "b6d5c4fe0e4445399d07b8102c27d857",
+  "token_num": 0,
+  "update_time": 1791726963050,
+  "vector_similarity_weight": 0.3
+ },
+ "fetch": {
+  "bytes": 412076,
+  "http": 200,
+  "sha256": "7486eb7efedd07de3f18cb147053502d60f102310dc0dfc68b26361feea2e7c1",
+  "xxh128": "006dc5bf75e176919cafe55e5aa26dbf"
+ },
+ "get": {
+  "answer": {
+   "code": 0,
+   "http": 200,
+   "message": null
+  },
+  "data": {
+   "chunk_count": 0,
+   "chunk_method": "naive",
+   "connectors": [],
+   "create_time": 1791726963050,
+   "created_by": "b6d5c4fe0e4445399d07b8102c27d857",
+   "document_count": 0,
+   "embedding_model": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+   "fork_parser_config": {
+    "artifact_enrichment_enabled": false,
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 513,
+    "compilation_template_group_id": [],
+    "delimiter": "\n",
+    "enable_children": false,
+    "enable_metadata": false,
+    "enable_vision_rag": true,
+    "filename_embd_weight": 0.1,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_idle_timeout_seconds": 0,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community": false,
+     "community_timeout_seconds": 1800,
+     "entity_extract_context_window_tokens": 0,
+     "entity_extract_dense_source_token_budget": 2048,
+     "entity_extract_description_consolidation_mode": "llm",
+     "entity_extract_max_completion_tokens": 4096,
+     "entity_extract_max_concurrent_requests": 4,
+     "entity_extract_max_gleanings": 2,
+     "entity_extract_max_parallel_documents": 0,
+     "entity_extract_max_prompt_tokens": 24576,
+     "entity_extract_max_requests_per_minute": 0,
+     "entity_extract_pre_admission_split_mode": "off",
+     "entity_extract_prompt_profile": "legacy",
+     "entity_extract_request_timeout_seconds": 300,
+     "entity_extract_stream": false,
+     "entity_extract_system_prompt_prefix": "",
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "provider_outage_timeout_seconds": 21600,
+     "provider_probe_initial_seconds": 30.0,
+     "provider_probe_max_seconds": 300.0,
+     "provider_probe_timeout_seconds": 30,
+     "resolution": false,
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": false
+    },
+    "html4excel": false,
+    "image_context_size": 60,
+    "image_table_context_window": 60,
+    "layout_recognize": "Docling",
+    "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+    "metadata": [],
+    "mineru_formula_enable": true,
+    "mineru_lang": "English",
+    "mineru_parse_method": "auto",
+    "mineru_table_enable": true,
+    "ocr": {
+     "languages": [],
+     "mode": "auto",
+     "scan_policy": "auto"
+    },
+    "ocr_override": null,
+    "pages": [
+     [
+      1,
+      13
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "auto_disable_for_structured_data": true,
+     "clustering_method": "gmm",
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "ext": {},
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "scope": "file",
+     "tree_builder": "raptor",
+     "use_raptor": false
+    },
+    "symbol_domain": null,
+    "table_column_mode": null,
+    "table_column_names": null,
+    "table_column_roles": null,
+    "table_context_size": 60,
+    "tag_kb_ids": [],
+    "task_page_size": 121,
+    "tenant_vision_retrieval_id": "371717c02542458ca50210d9aa19a190",
+    "toc_extraction": true,
+    "topn_tags": 3,
+    "vision_adaptive_scope": false,
+    "vision_answer_expansion": false,
+    "vision_autocrop": true,
+    "vision_autocrop_threshold": 0.95,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_global_prefetch_k": 512,
+    "vision_iou_threshold": 0.3,
+    "vision_page_dpi": 144,
+    "vision_patch_percentile": 75,
+    "vision_pool_max_rows": 32,
+    "vision_pool_strategy": "auto",
+    "vision_quantization": "int8",
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_score_threshold": 0.0,
+    "vision_search_stages": 2,
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_token_pool": "none",
+    "vision_topk": 20,
+    "vision_use_toolkit": true,
+    "visual_graph_adjacency_radius": null,
+    "visual_graph_align_k": null,
+    "visual_graph_cluster_size": null,
+    "visual_graph_clusters": null,
+    "visual_graph_enabled": false,
+    "visual_graph_harvest": null,
+    "visual_graph_knn_k": null,
+    "visual_graph_neighbor_k": null,
+    "visual_graph_scope": null,
+    "visual_graph_text_k": null,
+    "visual_graph_text_vision_budget": null
+   },
+   "fork_profile": "fork-python-v1",
+   "id": "2659d2b53dd74bd193079a08d99803a3",
+   "language": "English",
+   "name": "f-h-acceptance-1791726963",
+   "pagerank": 0,
+   "parser_config": {
+    "Extractor:AutoExtractDefault": {
+     "keywords": {
+      "top_n": 0
+     },
+     "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+     "metadata": {
+      "built_in_metadata": [],
+      "enabled": false,
+      "metadata": []
+     },
+     "questions": {
+      "top_n": 0
+     },
+     "summary": {
+      "enabled": false
+     },
+     "tags": {
+      "tag_file_id": "",
+      "top_n": 0
+     }
+    },
+    "File": {},
+    "GeneralChunker:SixApplesFall": {
+     "children_delimiters": [],
+     "chunk_token_size": 512,
+     "delimiters": [
+      "\n",
+      "!",
+      "?",
+      ";",
+      "。",
+      "；",
+      "！",
+      "？"
+     ],
+     "image_context_size": 0,
+     "overlapped_percent": 0,
+     "table_context_size": 0
+    },
+    "Parser:HipSignsRhyme": {
+     "doc": {
+      "output_format": "json",
+      "preprocess": [
+       "main_content"
+      ],
+      "suffix": [
+       "doc"
+      ]
+     },
+     "docx": {
+      "flatten_media_to_text": false,
+      "output_format": "json",
+      "preprocess": [
+       "main_content"
+      ],
+      "suffix": [
+       "docx"
+      ],
+      "vlm": {}
+     },
+     "html": {
+      "output_format": "json",
+      "preprocess": [
+       "main_content"
+      ],
+      "suffix": [
+       "htm",
+       "html"
+      ]
+     },
+     "markdown": {
+      "flatten_media_to_text": false,
+      "output_format": "json",
+      "preprocess": [
+       "main_content"
+      ],
+      "suffix": [
+       "md",
+       "markdown",
+       "mdx"
+      ],
+      "vlm": {}
+     },
+     "pdf": {
+      "flatten_media_to_text": false,
+      "output_format": "json",
+      "pages": [
+       [
+        1,
+        100000
+       ]
+      ],
+      "parse_method": "DeepDOC",
+      "preprocess": [
+       "main_content"
+      ],
+      "suffix": [
+       "pdf"
+      ],
+      "vlm": {}
+     },
+     "spreadsheet": {
+      "flatten_media_to_text": false,
+      "output_format": "json",
+      "parse_method": "DeepDOC",
+      "preprocess": [
+       "main_content"
+      ],
+      "suffix": [
+       "xls",
+       "xlsx",
+       "csv"
+      ],
+      "vlm": {}
+     },
+     "text&code": {
+      "output_format": "json",
+      "preprocess": [
+       "main_content"
+      ],
+      "suffix": [
+       "txt",
+       "py",
+       "js",
+       "java",
+       "c",
+       "cpp",
+       "h",
+       "php",
+       "go",
+       "ts",
+       "sh",
+       "cs",
+       "kt",
+       "sql"
+      ]
+     }
+    },
+    "Tokenizer:LegalReadersDecide": {
+     "fields": "text",
+     "filename_embd_weight": 0.1,
+     "search_method": [
+      "embedding",
+      "full_text"
+     ]
+    },
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    }
+   },
+   "parser_id": "general",
+   "permission": "me",
+   "similarity_threshold": 0.2,
+   "size": 0,
+   "tenant_id": "b6d5c4fe0e4445399d07b8102c27d857",
+   "token_num": 0,
+   "update_time": 1791726963050,
+   "vector_similarity_weight": 0.3
+  }
+ },
+ "request": {
+  "chunk_method": "naive",
+  "embedding_model": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "language": "English",
+  "name": "f-h-acceptance-1791726963",
+  "parser_config": {
+   "artifact_enrichment_enabled": false,
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 513,
+   "delimiter": "\n",
+   "enable_children": false,
+   "enable_metadata": false,
+   "enable_vision_rag": true,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": false
+   },
+   "html4excel": false,
+   "image_context_size": 60,
+   "image_table_context_window": 60,
+   "layout_recognize": "Docling",
+   "metadata": [],
+   "mineru_formula_enable": true,
+   "mineru_lang": "English",
+   "mineru_parse_method": "auto",
+   "mineru_table_enable": true,
+   "pages": [
+    [
+     1,
+     13
+    ]
+   ],
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": false
+   },
+   "table_context_size": 60,
+   "task_page_size": 121,
+   "tenant_vision_retrieval_id": null,
+   "toc_extraction": true,
+   "topn_tags": 3,
+   "vision_adaptive_scope": false,
+   "vision_answer_expansion": false,
+   "vision_autocrop": true,
+   "vision_autocrop_threshold": 0.95,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_global_prefetch_k": 512,
+   "vision_iou_threshold": 0.3,
+   "vision_page_dpi": 144,
+   "vision_patch_percentile": 75,
+   "vision_pool_max_rows": 32,
+   "vision_pool_strategy": "auto",
+   "vision_quantization": "int8",
+   "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_score_threshold": 0.0,
+   "vision_search_stages": 2,
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_token_pool": "none",
+   "vision_topk": 20,
+   "vision_use_toolkit": true,
+   "visual_graph_enabled": false
+  }
+ },
+ "step": "01-create",
+ "verdict": "PASS"
+}

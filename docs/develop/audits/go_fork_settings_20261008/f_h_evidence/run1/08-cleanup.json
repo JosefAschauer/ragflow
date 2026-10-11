@@ -1,0 +1,27 @@
+{
+ "answer": {
+  "code": 0,
+  "http": 200,
+  "message": null
+ },
+ "data": {
+  "errors": [],
+  "success_count": 1
+ },
+ "leftovers": {
+  "dataset_get": {
+   "code": 102,
+   "http": 200,
+   "message": "user 'b6d5c4fe0e4445399d07b8102c27d857' lacks permission for dataset '1d4ca154bcd44aebaafc1cddffe2c0eb'"
+  },
+  "text_points_A": 0,
+  "text_points_B": 0,
+  "text_points_of_dataset": 0,
+  "vision_collection_http": 404
+ },
+ "request": {
+  "ids": [
+   "1d4ca154bcd44aebaafc1cddffe2c0eb"
+  ]
+ }
+}

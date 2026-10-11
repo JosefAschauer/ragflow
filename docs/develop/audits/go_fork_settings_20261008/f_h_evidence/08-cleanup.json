@@ -1,0 +1,68 @@
+{
+ "answer": {
+  "code": 0,
+  "http": 200,
+  "message": null
+ },
+ "checks": [
+  {
+   "check": "DELETE answers code 0, one dataset deleted",
+   "detail": {
+    "errors": [],
+    "success_count": 1
+   },
+   "ok": true
+  },
+  {
+   "check": "no text point of the dataset, A or B",
+   "detail": {
+    "dataset_get": {
+     "code": 102,
+     "http": 200,
+     "message": "user 'b6d5c4fe0e4445399d07b8102c27d857' lacks permission for dataset '2659d2b53dd74bd193079a08d99803a3'"
+    },
+    "text_points_A": 0,
+    "text_points_B": 0,
+    "text_points_of_dataset": 0,
+    "vision_collection_http": 404
+   },
+   "ok": true
+  },
+  {
+   "check": "vision collection dropped (404)",
+   "detail": 404,
+   "ok": true
+  },
+  {
+   "check": "dataset no longer readable",
+   "detail": {
+    "code": 102,
+    "http": 200,
+    "message": "user 'b6d5c4fe0e4445399d07b8102c27d857' lacks permission for dataset '2659d2b53dd74bd193079a08d99803a3'"
+   },
+   "ok": true
+  }
+ ],
+ "data": {
+  "errors": [],
+  "success_count": 1
+ },
+ "leftovers": {
+  "dataset_get": {
+   "code": 102,
+   "http": 200,
+   "message": "user 'b6d5c4fe0e4445399d07b8102c27d857' lacks permission for dataset '2659d2b53dd74bd193079a08d99803a3'"
+  },
+  "text_points_A": 0,
+  "text_points_B": 0,
+  "text_points_of_dataset": 0,
+  "vision_collection_http": 404
+ },
+ "request": {
+  "ids": [
+   "2659d2b53dd74bd193079a08d99803a3"
+  ]
+ },
+ "step": "08-cleanup",
+ "verdict": "PASS"
+}

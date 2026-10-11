@@ -1,0 +1,554 @@
+{
+ "after": {
+  "configs": {
+   "2b43474aa5cd497587b8d2da3bf84f98": {
+    "md5": "55e237099f0b4ff8a61cdbc7d68bd3d6",
+    "update_time": "1791727290608"
+   },
+   "d94670f33a734bc38b6d05f86ad37898": {
+    "md5": "c831633060a935502d5c7e732540ac96",
+    "update_time": "1791727147132"
+   }
+  },
+  "docs": {
+   "2b43474aa5cd497587b8d2da3bf84f98": {
+    "chunk_num": "0",
+    "progress": "0",
+    "token_num": "0"
+   },
+   "d94670f33a734bc38b6d05f86ad37898": {
+    "chunk_num": "16",
+    "progress": "1",
+    "token_num": "4624"
+   }
+  },
+  "ingestion_tasks": [
+   {
+    "document_id": "d94670f33a734bc38b6d05f86ad37898",
+    "id": "202efc6f0d4f4a768befefe3a57191cc",
+    "status": "COMPLETED"
+   }
+  ],
+  "inventory": {
+   "d94670f33a734bc38b6d05f86ad37898": 32
+  },
+  "kb": {
+   "chunk_num": 16,
+   "doc_num": 2,
+   "token_num": 4624
+  },
+  "ledger": [
+   {
+    "digest": "43dd1ce8e49522db",
+    "doc_id": "d94670f33a734bc38b6d05f86ad37898",
+    "from_page": 0,
+    "progress": 1.0,
+    "to_page": 12
+   }
+  ],
+  "profile": {
+   "generation": 1,
+   "md5": "c831633060a935502d5c7e732540ac96",
+   "parser_config": {
+    "artifact_enrichment_enabled": false,
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 513,
+    "compilation_template_group_id": [],
+    "delimiter": "\n",
+    "enable_children": false,
+    "enable_metadata": false,
+    "enable_vision_rag": true,
+    "filename_embd_weight": 0.1,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_idle_timeout_seconds": 0,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community": false,
+     "community_timeout_seconds": 1800,
+     "entity_extract_context_window_tokens": 0,
+     "entity_extract_dense_source_token_budget": 2048,
+     "entity_extract_description_consolidation_mode": "llm",
+     "entity_extract_max_completion_tokens": 4096,
+     "entity_extract_max_concurrent_requests": 4,
+     "entity_extract_max_gleanings": 2,
+     "entity_extract_max_parallel_documents": 0,
+     "entity_extract_max_prompt_tokens": 24576,
+     "entity_extract_max_requests_per_minute": 0,
+     "entity_extract_pre_admission_split_mode": "off",
+     "entity_extract_prompt_profile": "legacy",
+     "entity_extract_request_timeout_seconds": 300,
+     "entity_extract_stream": false,
+     "entity_extract_system_prompt_prefix": "",
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "provider_outage_timeout_seconds": 21600,
+     "provider_probe_initial_seconds": 30.0,
+     "provider_probe_max_seconds": 300.0,
+     "provider_probe_timeout_seconds": 30,
+     "resolution": false,
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": false
+    },
+    "html4excel": false,
+    "image_context_size": 60,
+    "image_table_context_window": 60,
+    "layout_recognize": "Docling",
+    "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+    "metadata": [],
+    "mineru_formula_enable": true,
+    "mineru_lang": "English",
+    "mineru_parse_method": "auto",
+    "mineru_table_enable": true,
+    "ocr": {
+     "languages": [],
+     "mode": "auto",
+     "scan_policy": "auto"
+    },
+    "ocr_override": null,
+    "pages": [
+     [
+      1,
+      13
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "auto_disable_for_structured_data": true,
+     "clustering_method": "gmm",
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "ext": {},
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "scope": "file",
+     "tree_builder": "raptor",
+     "use_raptor": false
+    },
+    "symbol_domain": null,
+    "table_column_mode": null,
+    "table_column_names": null,
+    "table_column_roles": null,
+    "table_context_size": 60,
+    "tag_kb_ids": [],
+    "task_page_size": 121,
+    "tenant_vision_retrieval_id": "371717c02542458ca50210d9aa19a190",
+    "toc_extraction": true,
+    "topn_tags": 3,
+    "vision_adaptive_scope": false,
+    "vision_answer_expansion": false,
+    "vision_autocrop": true,
+    "vision_autocrop_threshold": 0.95,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_global_prefetch_k": 512,
+    "vision_iou_threshold": 0.3,
+    "vision_page_dpi": 144,
+    "vision_patch_percentile": 75,
+    "vision_pool_max_rows": 32,
+    "vision_pool_strategy": "auto",
+    "vision_quantization": "binary",
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_score_threshold": 0.0,
+    "vision_search_stages": 2,
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_token_pool": "none",
+    "vision_topk": 20,
+    "vision_use_toolkit": true,
+    "visual_graph_adjacency_radius": null,
+    "visual_graph_align_k": null,
+    "visual_graph_cluster_size": null,
+    "visual_graph_clusters": null,
+    "visual_graph_enabled": false,
+    "visual_graph_harvest": null,
+    "visual_graph_knn_k": null,
+    "visual_graph_neighbor_k": null,
+    "visual_graph_scope": null,
+    "visual_graph_text_k": null,
+    "visual_graph_text_vision_budget": null
+   },
+   "update_time": "1791727147133",
+   "vision_settings": {
+    "vision_quantization": "binary",
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert"
+   }
+  }
+ },
+ "before": {
+  "configs": {
+   "2b43474aa5cd497587b8d2da3bf84f98": {
+    "md5": "177c1cf262650eaf4d85c652d8348b04",
+    "update_time": "1791726963534"
+   },
+   "d94670f33a734bc38b6d05f86ad37898": {
+    "md5": "c831633060a935502d5c7e732540ac96",
+    "update_time": "1791727147132"
+   }
+  },
+  "docs": {
+   "2b43474aa5cd497587b8d2da3bf84f98": {
+    "chunk_num": "16",
+    "progress": "1",
+    "token_num": "4624"
+   },
+   "d94670f33a734bc38b6d05f86ad37898": {
+    "chunk_num": "16",
+    "progress": "1",
+    "token_num": "4624"
+   }
+  },
+  "ingestion_tasks": [
+   {
+    "document_id": "d94670f33a734bc38b6d05f86ad37898",
+    "id": "202efc6f0d4f4a768befefe3a57191cc",
+    "status": "COMPLETED"
+   },
+   {
+    "document_id": "2b43474aa5cd497587b8d2da3bf84f98",
+    "id": "a86afa7ded734610b1f7f035e4c1d5b6",
+    "status": "COMPLETED"
+   }
+  ],
+  "inventory": {
+   "2b43474aa5cd497587b8d2da3bf84f98": 32,
+   "d94670f33a734bc38b6d05f86ad37898": 32
+  },
+  "kb": {
+   "chunk_num": 32,
+   "doc_num": 2,
+   "token_num": 9248
+  },
+  "ledger": [
+   {
+    "digest": "6ab3398fab7d4d6e",
+    "doc_id": "2b43474aa5cd497587b8d2da3bf84f98",
+    "from_page": 0,
+    "progress": 1.0,
+    "to_page": 12
+   },
+   {
+    "digest": "43dd1ce8e49522db",
+    "doc_id": "d94670f33a734bc38b6d05f86ad37898",
+    "from_page": 0,
+    "progress": 1.0,
+    "to_page": 12
+   }
+  ],
+  "profile": {
+   "generation": 1,
+   "md5": "c831633060a935502d5c7e732540ac96",
+   "parser_config": {
+    "artifact_enrichment_enabled": false,
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 513,
+    "compilation_template_group_id": [],
+    "delimiter": "\n",
+    "enable_children": false,
+    "enable_metadata": false,
+    "enable_vision_rag": true,
+    "filename_embd_weight": 0.1,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_idle_timeout_seconds": 0,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community": false,
+     "community_timeout_seconds": 1800,
+     "entity_extract_context_window_tokens": 0,
+     "entity_extract_dense_source_token_budget": 2048,
+     "entity_extract_description_consolidation_mode": "llm",
+     "entity_extract_max_completion_tokens": 4096,
+     "entity_extract_max_concurrent_requests": 4,
+     "entity_extract_max_gleanings": 2,
+     "entity_extract_max_parallel_documents": 0,
+     "entity_extract_max_prompt_tokens": 24576,
+     "entity_extract_max_requests_per_minute": 0,
+     "entity_extract_pre_admission_split_mode": "off",
+     "entity_extract_prompt_profile": "legacy",
+     "entity_extract_request_timeout_seconds": 300,
+     "entity_extract_stream": false,
+     "entity_extract_system_prompt_prefix": "",
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "provider_outage_timeout_seconds": 21600,
+     "provider_probe_initial_seconds": 30.0,
+     "provider_probe_max_seconds": 300.0,
+     "provider_probe_timeout_seconds": 30,
+     "resolution": false,
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": false
+    },
+    "html4excel": false,
+    "image_context_size": 60,
+    "image_table_context_window": 60,
+    "layout_recognize": "Docling",
+    "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+    "metadata": [],
+    "mineru_formula_enable": true,
+    "mineru_lang": "English",
+    "mineru_parse_method": "auto",
+    "mineru_table_enable": true,
+    "ocr": {
+     "languages": [],
+     "mode": "auto",
+     "scan_policy": "auto"
+    },
+    "ocr_override": null,
+    "pages": [
+     [
+      1,
+      13
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "auto_disable_for_structured_data": true,
+     "clustering_method": "gmm",
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "ext": {},
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "scope": "file",
+     "tree_builder": "raptor",
+     "use_raptor": false
+    },
+    "symbol_domain": null,
+    "table_column_mode": null,
+    "table_column_names": null,
+    "table_column_roles": null,
+    "table_context_size": 60,
+    "tag_kb_ids": [],
+    "task_page_size": 121,
+    "tenant_vision_retrieval_id": "371717c02542458ca50210d9aa19a190",
+    "toc_extraction": true,
+    "topn_tags": 3,
+    "vision_adaptive_scope": false,
+    "vision_answer_expansion": false,
+    "vision_autocrop": true,
+    "vision_autocrop_threshold": 0.95,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_global_prefetch_k": 512,
+    "vision_iou_threshold": 0.3,
+    "vision_page_dpi": 144,
+    "vision_patch_percentile": 75,
+    "vision_pool_max_rows": 32,
+    "vision_pool_strategy": "auto",
+    "vision_quantization": "binary",
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_score_threshold": 0.0,
+    "vision_search_stages": 2,
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_token_pool": "none",
+    "vision_topk": 20,
+    "vision_use_toolkit": true,
+    "visual_graph_adjacency_radius": null,
+    "visual_graph_align_k": null,
+    "visual_graph_cluster_size": null,
+    "visual_graph_clusters": null,
+    "visual_graph_enabled": false,
+    "visual_graph_harvest": null,
+    "visual_graph_knn_k": null,
+    "visual_graph_neighbor_k": null,
+    "visual_graph_scope": null,
+    "visual_graph_text_k": null,
+    "visual_graph_text_vision_budget": null
+   },
+   "update_time": "1791727147133",
+   "vision_settings": {
+    "vision_quantization": "binary",
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert"
+   }
+  }
+ },
+ "checks": [
+  {
+   "check": "A: no ingestion_task row",
+   "detail": [
+    {
+     "document_id": "d94670f33a734bc38b6d05f86ad37898",
+     "id": "202efc6f0d4f4a768befefe3a57191cc",
+     "status": "COMPLETED"
+    }
+   ],
+   "ok": true
+  },
+  {
+   "check": "A: no ledger row",
+   "detail": [
+    {
+     "digest": "43dd1ce8e49522db",
+     "doc_id": "d94670f33a734bc38b6d05f86ad37898",
+     "from_page": 0,
+     "progress": 1.0,
+     "to_page": 12
+    }
+   ],
+   "ok": true
+  },
+  {
+   "check": "A: no inventory row",
+   "detail": {
+    "d94670f33a734bc38b6d05f86ad37898": 32
+   },
+   "ok": true
+  },
+  {
+   "check": "A: progress 0, counters 0",
+   "detail": {
+    "chunk_num": "0",
+    "progress": "0",
+    "token_num": "0"
+   },
+   "ok": true
+  },
+  {
+   "check": "A: override stored",
+   "detail": null,
+   "ok": true
+  },
+  {
+   "check": "B: config, ledger, inventory, task untouched",
+   "detail": null,
+   "ok": true
+  },
+  {
+   "check": "settings_generation and vision_settings unchanged",
+   "detail": null,
+   "ok": true
+  },
+  {
+   "check": "MinIO: exactly B's inventoried objects plus the two source PDFs",
+   "detail": {
+    "extra": [],
+    "missing": []
+   },
+   "ok": true
+  }
+ ],
+ "inventory_B": [
+  "05d820039bf01449",
+  "099040539016bee4",
+  "0db8eaa810463fc4",
+  "23a7e41ec984a0c5",
+  "266ac7522e684ec7",
+  "2c25ec12e30c0a16",
+  "2d77988dfae748db",
+  "3e1dd1d7782da8f8",
+  "3e1dd1d7782da8f8.display.v1",
+  "40ba97724345b93c",
+  "43ff11d978892657",
+  "4b66ba31193d9495",
+  "4cdc03209a027b7c",
+  "4ed0f12e921ce103",
+  "510e699cd6143d2d",
+  "5f6c8394bf63b7c6",
+  "9e8f35fe0c77c89c",
+  "9f908f47d04a1618",
+  "aa7fcedeeccb647a",
+  "ab65a7a7aa2c186a",
+  "bd59d7b4580d0863",
+  "c0117bf89a6343fc",
+  "c3afa0959fb36e82",
+  "c7ec000ddb92f9e5",
+  "d2a9c3c74baf6956",
+  "d38b382384f70181",
+  "e42920d62a1b7f7c",
+  "e8394cdfa67a4ac5",
+  "ebe64bd45bf9610f",
+  "f040e7a7544ed6ac",
+  "f1b1d0743c715e9a",
+  "fd9ff58f39fa8c15"
+ ],
+ "minio": {
+  "exit": 0,
+  "names": [
+   "05d820039bf01449",
+   "099040539016bee4",
+   "0db8eaa810463fc4",
+   "23a7e41ec984a0c5",
+   "266ac7522e684ec7",
+   "2c25ec12e30c0a16",
+   "2d77988dfae748db",
+   "3e1dd1d7782da8f8",
+   "3e1dd1d7782da8f8.display.v1",
+   "40ba97724345b93c",
+   "43ff11d978892657",
+   "4b66ba31193d9495",
+   "4cdc03209a027b7c",
+   "4ed0f12e921ce103",
+   "510e699cd6143d2d",
+   "5f6c8394bf63b7c6",
+   "9e8f35fe0c77c89c",
+   "9f908f47d04a1618",
+   "Dividing the Sky -- Rudiger Plantiko -- d4c9a21d66f6b5843b19fa943e483da3 -- Anna’s Archive(1).pdf",
+   "Dividing the Sky -- Rudiger Plantiko -- d4c9a21d66f6b5843b19fa943e483da3 -- Anna’s Archive.pdf",
+   "aa7fcedeeccb647a",
+   "ab65a7a7aa2c186a",
+   "bd59d7b4580d0863",
+   "c0117bf89a6343fc",
+   "c3afa0959fb36e82",
+   "c7ec000ddb92f9e5",
+   "d2a9c3c74baf6956",
+   "d38b382384f70181",
+   "e42920d62a1b7f7c",
+   "e8394cdfa67a4ac5",
+   "ebe64bd45bf9610f",
+   "f040e7a7544ed6ac",
+   "f1b1d0743c715e9a",
+   "fd9ff58f39fa8c15"
+  ],
+  "stderr": ""
+ },
+ "step": "07-reset-sql",
+ "verdict": "PASS"
+}

@@ -1,0 +1,4 @@
+profiles identical
+docconfigs identical
+settings identical
+tables identical

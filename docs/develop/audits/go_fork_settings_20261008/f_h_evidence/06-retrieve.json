@@ -1,0 +1,289 @@
+{
+ "answer": {
+  "code": 0,
+  "http": 200,
+  "message": null
+ },
+ "checks": [
+  {
+   "check": "retrieval answers code 0 with chunks",
+   "detail": {
+    "code": 0,
+    "http": 200,
+    "message": null
+   },
+   "ok": true
+  },
+  {
+   "check": "every chunk is B's",
+   "detail": [
+    "d94670f33a734bc38b6d05f86ad37898"
+   ],
+   "ok": true
+  },
+  {
+   "check": "vision branch contributes",
+   "detail": 16,
+   "ok": true
+  }
+ ],
+ "chunk_keys": [
+  "artifact_boundary_json",
+  "artifact_group_id",
+  "artifact_group_region_ids",
+  "artifact_label",
+  "artifact_relation",
+  "artifact_relation_ver",
+  "cited_content_with_weight",
+  "content",
+  "content_ltks",
+  "dataset_id",
+  "display_image_id",
+  "display_positions",
+  "doc_type_kwd",
+  "document_id",
+  "document_keyword",
+  "grounded_bbox",
+  "id",
+  "image_id",
+  "important_keywords",
+  "modality",
+  "mom_id",
+  "page_num",
+  "positions",
+  "similarity",
+  "source_branch",
+  "source_chunk_ids_kwd",
+  "source_pdf_sha256",
+  "source_region_provenance",
+  "term_similarity",
+  "vector_similarity",
+  "vision_hit",
+  "vision_scope"
+ ],
+ "chunks": [
+  {
+   "content": "\nOn Dividing the Sky Preliminary version!\nFinal version in preparation!\nR¨ udiger Plantiko\n31st July 2004\nAbstract\nAn ab",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "4ed0f12e921ce103",
+   "modality": "text",
+   "similarity": 0.01614928929221962,
+   "source_branch": "vision+text",
+   "vision_hit": true,
+   "vision_scope": "page"
+  },
+  {
+   "content": "\n2.2 The equal houses\nThe equal houses start with the Ascendant which is determined as usual as intersection point of th",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "ab65a7a7aa2c186a",
+   "modality": "text",
+   "similarity": 0.016065028161802355,
+   "source_branch": "vision+text",
+   "vision_hit": true,
+   "vision_scope": "page"
+  },
+  {
+   "content": "First of all, we want to restrict the problem to those points of the sphere that, additional to culmination, are subject",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "2c25ec12e30c0a16",
+   "modality": "text",
+   "similarity": 0.015433186036690255,
+   "source_branch": "vision+text",
+   "vision_hit": true,
+   "vision_scope": "page"
+  },
+  {
+   "content": "\n3 PTOLEMY\nLater astrologers 7 have tried to harmonize these statements by introducing the so-called mundane aspects . B",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "099040539016bee4",
+   "modality": "text",
+   "similarity": 0.015165226929932813,
+   "source_branch": "vision+text",
+   "vision_hit": true,
+   "vision_scope": "page"
+  },
+  {
+   "content": "\nThis consequence has been written out in this detail, since it rules out many historical attempts of domification as no",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "40ba97724345b93c",
+   "modality": "text",
+   "similarity": 0.014048481711525191,
+   "source_branch": "vision+text",
+   "vision_hit": true,
+   "vision_scope": "page"
+  },
+  {
+   "content": "\n3.3 Directions\nLet's come back to the chapter III.10 On the Length of Life of Ptolemy . It gives a complicated algorith",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "e42920d62a1b7f7c",
+   "modality": "text",
+   "similarity": 0.013726254965691586,
+   "source_branch": "vision+text",
+   "vision_hit": true,
+   "vision_scope": "page"
+  },
+  {
+   "content": "For the Arabian astrologers, note that an early representant of that epoch as Messahalah uses the counted houses simulta",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "c0117bf89a6343fc",
+   "modality": "vision",
+   "similarity": 0.011795594262295083,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "Figure 2: Ecliptical house divisions (example).",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "4cdc03209a027b7c",
+   "modality": "vision",
+   "similarity": 0.011515151515151515,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "First of all, we want to restrict the problem to those points of the sphere that, additional to culmination, are subject",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "2c25ec12e30c0a16",
+   "modality": "vision",
+   "similarity": 0.011034825870646766,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "Figure 1: Horoscope from P. Oxy. 235 (about 20 CE).",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "4ed0f12e921ce103",
+   "modality": "vision",
+   "similarity": 0.010947712418300655,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": ". It had been established by Bouch´ e-Leclerq in his Astrologie greque with many examples[3] that the counted houses and",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "266ac7522e684ec7",
+   "modality": "vision",
+   "similarity": 0.010848214285714286,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": ". A concept of mundane position is a family of maps µ Φ; t : D Φ → [0 ◦ , 360 ◦ [ , such thatD Φ := { ( α, δ ) ∈ S : | δ",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "c3afa0959fb36e82",
+   "modality": "vision",
+   "similarity": 0.010736079328756675,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "Figure 4: Mundane Position",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "aa7fcedeeccb647a",
+   "modality": "vision",
+   "similarity": 0.010524792591163418,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "Figure 3: The domain D Φ",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "aa7fcedeeccb647a",
+   "modality": "vision",
+   "similarity": 0.010255460940392447,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "D Φ := { ( α, δ ) ∈ S : | δ | < 90 ◦ -| Φ |}",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "e42920d62a1b7f7c",
+   "modality": "vision",
+   "similarity": 0.010192234488009136,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "µ Φ; t + τ ( α, δ ) = µ Φ; t ( α + τ, δ )",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "e42920d62a1b7f7c",
+   "modality": "vision",
+   "similarity": 0.009981203007518797,
+   "source_branch": "vision",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "\nOn Dividing the Sky Preliminary version!\nFinal version in preparation!\nR¨ udiger Plantiko\n31st July 2004\nAbstract\nAn ab",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "510e699cd6143d2d",
+   "modality": "text",
+   "similarity": 0.004098360655737705,
+   "source_branch": "text",
+   "vision_hit": null,
+   "vision_scope": ""
+  },
+  {
+   "content": "For the Arabian astrologers, note that an early representant of that epoch as Messahalah uses the counted houses simulta",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "c0117bf89a6343fc",
+   "modality": "text",
+   "similarity": 0.004032258064516129,
+   "source_branch": "text",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": ". It had been established by Bouch´ e-Leclerq in his Astrologie greque with many examples[3] that the counted houses and",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "266ac7522e684ec7",
+   "modality": "text",
+   "similarity": 0.003787878787878788,
+   "source_branch": "text",
+   "vision_hit": null,
+   "vision_scope": "region"
+  },
+  {
+   "content": "\nfor all τ . This implies that the mundane position in fact depends only on the meridional distance α -t rather than on ",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "9f908f47d04a1618",
+   "modality": "text",
+   "similarity": 0.0037313432835820895,
+   "source_branch": "text",
+   "vision_hit": null,
+   "vision_scope": ""
+  },
+  {
+   "content": "\nThis consequence has been written out in this detail, since it rules out many historical attempts of domification as no",
+   "document_id": "d94670f33a734bc38b6d05f86ad37898",
+   "id": "05d820039bf01449",
+   "modality": "text",
+   "similarity": 0.003676470588235294,
+   "source_branch": "text",
+   "vision_hit": null,
+   "vision_scope": ""
+  }
+ ],
+ "request": {
+  "dataset_ids": [
+   "2659d2b53dd74bd193079a08d99803a3"
+  ],
+  "document_ids": [
+   "d94670f33a734bc38b6d05f86ad37898"
+  ],
+  "question": "Dividing the sky houses"
+ },
+ "seconds": 0.3175485134124756,
+ "step": "06-retrieve",
+ "total": 21,
+ "verdict": "PASS"
+}
