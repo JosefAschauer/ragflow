@@ -1,0 +1,25 @@
+{
+ "statements": [
+  "UPDATE `tenant_model_instance` SET extra = '{\"base_url\":\"http://q1e-model:18101\"}' WHERE id = '290fe40f604311f1a650e1f56dd3f4e6'",
+  "INSERT INTO `tenant_model_provider` (`create_time`, `create_date`, `update_time`, `update_date`, `id`, `provider_name`, `tenant_id`) VALUES (1791805520181, '2026-10-12 11:45:20.181', 1791805520181, '2026-10-12 11:45:20.181', 'ae0b1eb01e3649a99802faaf88e35351', 'VLLM', '18ae692a25c011f0b40b0242ac140007')",
+  "INSERT INTO `tenant_model_instance` (`create_time`, `create_date`, `update_time`, `update_date`, `id`, `instance_name`, `provider_id`, `api_key`, `status`, `extra`) VALUES (1791805520181, '2026-10-12 11:45:20.181', 1791805520181, '2026-10-12 11:45:20.181', '9b7a6ea659064a81ae006a2cd6be5dd8', 'q1e-reranker', 'ae0b1eb01e3649a99802faaf88e35351', '', 'active', '{\"base_url\":\"http://q1e-model:18102\"}')",
+  "INSERT INTO `tenant_model` (`create_time`, `create_date`, `update_time`, `update_date`, `id`, `model_name`, `provider_id`, `instance_id`, `model_type`, `status`, `extra`) VALUES (1791805520181, '2026-10-12 11:45:20.181', 1791805520181, '2026-10-12 11:45:20.181', '02b839c630c74cd2bb9c37829bdc5253', 'jinaai/jina-reranker-m0___VLLM', 'ae0b1eb01e3649a99802faaf88e35351', '9b7a6ea659064a81ae006a2cd6be5dd8', 16, 'active', '{\"max_tokens\":3096,\"runtime_model_name\":\"jinaai/jina-reranker-m0\"}')",
+  "DELETE FROM `tenant_model` WHERE id IN ('02b839c630c74cd2bb9c37829bdc5253')",
+  "DELETE FROM `tenant_model_instance` WHERE id IN ('9b7a6ea659064a81ae006a2cd6be5dd8')",
+  "DELETE FROM `tenant_model_provider` WHERE id IN ('ae0b1eb01e3649a99802faaf88e35351')",
+  "UPDATE `tenant_model_instance` SET extra = '{\"base_url\":\"http://model-egress:18080\"}' WHERE id = '290fe40f604311f1a650e1f56dd3f4e6'"
+ ],
+ "served_from_written_rows": {
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "runtime_model_name": "jinaai/jina-reranker-m0",
+  "max_tokens": 3096,
+  "needs_key": false,
+  "api_base": "http://q1e-model:18102"
+ },
+ "default_extra_in_window": "{\"base_url\":\"http://q1e-model:18101\"}",
+ "default_restored_equals_before": true,
+ "inserted_left_after_undo": "0",
+ "rolled_back": true
+}
+after rollback equals before: True ; new ids absent: True

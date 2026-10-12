@@ -1,0 +1,1 @@
+{"err": "", "label": "P1", "out": "{\"check\":\"prod_idle\",\"at\":\"2026-10-12T13:13:43Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}", "rc": 0}

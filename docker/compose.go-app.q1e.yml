@@ -2,7 +2,7 @@
 # q1e-model (docker/compose.go-egress.yml, profile q1e) is its only peer. admin shares the api's network namespace
 # (network_mode: service:api) and gains the same reach. The ingestor and its index sidecar never join it.
 # The api (:9380) and admin (:9381) listen on 0.0.0.0, so q1e-model reaches them on this network (declared in L14;
-# probed by docs/develop/audits/go_query_seam_20261008/q1e1/l14_probes.sh up, which then probes from the real api).
+# probed from the real api by vision_sidecar/harness/q1e_l14_window_probes.sh up during the window).
 # Combine ONLY with docker/compose.go-app.yml, and only while the q1e profile is up (the network is external):
 #   docker compose -p ragflow-go-app -f docker/compose.go-app.yml -f docker/compose.go-app.q1e.yml \
 #     up -d --no-deps --pull never --force-recreate api admin

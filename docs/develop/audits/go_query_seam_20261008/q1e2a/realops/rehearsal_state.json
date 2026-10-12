@@ -1,0 +1,19 @@
+{
+ "addresses": {
+  "ragflow-go-egress-q1e-model-1": {
+   "ragflow-go-lab_q1e": "172.26.0.2",
+   "ragflow-go-lab_q1e-egress": "172.25.0.3"
+  },
+  "ragflow-go-egress-q1e-embed-egress-1": {
+   "ragflow-go-lab_q1e-egress": "172.25.0.4",
+   "rf_ragflow-network": "172.18.0.19"
+  },
+  "ragflow-go-egress-q1e-rerank-egress-1": {
+   "ragflow-go-lab_q1e-egress": "172.25.0.2",
+   "rf_ragflow-network": "172.18.0.18"
+  },
+  "ragflow-go-egress-q1e-lab-proxy-1": {
+   "ragflow-go-lab_qdrant-go-private": "172.20.0.9"
+  }
+ }
+}

@@ -32,6 +32,11 @@ networks:
   q1e-egress:
     name: ragflow-go-lab_q1e-egress
     internal: true
+  # The lab's private Qdrant network (docker/compose.go-lab.yml; internal). Only q1e-lab-proxy (profile q1e) joins it
+  # from this project. External: this project never creates or removes it.
+  qdrant-go-private:
+    name: ragflow-go-lab_qdrant-go-private
+    external: true
 
 services:
   jina-egress:
@@ -112,16 +117,20 @@ services:
       cloud-chat-uplink: {}
 
   # ---- Gate Q1 slice Q1-e (profile q1e; plan docs/develop/audits/go_query_seam_20261008/q1e_plan_v2*.md) ----
-  # Lifecycle (every step explicit; never `down` this project: it would remove jina-egress too):
+  # Lifecycle (every step explicit; never `down` this project: it would remove jina-egress too). The oracle window
+  # script vision_sidecar/harness/q1e_lab_window.sh enter|leave runs these steps journaled (plan q1e2_plan_v2*.md):
   #   up:    mkdir -p -m 2775 .runtime/q1e/stores (group 1000);
   #          docker compose -p ragflow-go-egress -f docker/compose.go-egress.yml --profile q1e up -d \
-  #            q1e-embed-egress q1e-rerank-egress q1e-model
-  #   api:   join the api to ragflow-go-lab_q1e only for an oracle window (docker/compose.go-app.q1e.yml);
-  #   stop:  the api leaves ragflow-go-lab_q1e first, then
+  #            q1e-embed-egress q1e-rerank-egress q1e-model q1e-lab-proxy
+  #   api:   join the api to ragflow-go-lab_q1e only for an oracle window (docker/compose.go-app.q1e.yml), with the
+  #          window conf (qdrant.host q1e-lab-proxy; query.endpoints + q1e-model:18101, q1e-model:18102);
+  #   stop:  the api leaves ragflow-go-lab_q1e first (recreated without the override, conf restored), then
   #          docker compose -p ragflow-go-egress -f docker/compose.go-egress.yml --profile q1e rm -sf \
-  #            q1e-model q1e-embed-egress q1e-rerank-egress
+  #            q1e-model q1e-embed-egress q1e-rerank-egress q1e-lab-proxy
   #          docker network rm ragflow-go-lab_q1e ragflow-go-lab_q1e-egress
-  #   probes: the L14 Q1-e probes with the profile up and again after the stop.
+  #          (ragflow-go-lab_qdrant-go-private is external and stays.)
+  #   probes: the L14 Q1-e probes (vision_sidecar/harness/q1e_l14_window_probes.sh up|down) with the profile up and
+  #          again after the stop.
   # Two single-destination raw TCP forwarders, the same hardening as jina-egress. Only q1e-model reaches them.
   q1e-embed-egress:
     profiles: ["q1e"]
@@ -223,3 +232,39 @@ services:
       q1e:
         aliases: [q1e-model]
       q1e-egress: {}
+
+  # The lab side's Qdrant record/replay proxy (vision_sidecar/harness/q1e_qdrant_proxy.py), oracle window only (plan
+  # q1e2_plan_v2_2.md B1; rebase invariant L14 Q1-e amendment). It joins only the external
+  # ragflow-go-lab_qdrant-go-private, listens on :6333 (alias q1e-lab-proxy, which the window conf names as
+  # qdrant.host) and forwards admitted reads to qdrant-go:6333; index and create calls are answered canned, every
+  # other route is refused. Control on 127.0.0.1:18299 inside the container only (`docker exec ...
+  # q1e_qdrant_proxy.py ctl --control 18299 ...`). Starts with every class off. Hardening as q1e-model.
+  q1e-lab-proxy:
+    profiles: ["q1e"]
+    image: ragflow-go-lab-app:local
+    pull_policy: never
+    restart: "no"
+    read_only: true
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,size=64m,mode=1777
+    entrypoint: ["/usr/bin/python3", "-B", "/q1e/q1e_qdrant_proxy.py", "serve",
+                 "--listen", "0.0.0.0:6333", "--upstream", "http://qdrant-go:6333",
+                 "--control", "18299", "--stores", "/stores"]
+    logging:
+      driver: json-file
+      options: {max-size: "50m", max-file: "5"}
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/q1e_qdrant_proxy.py, target: /q1e/q1e_qdrant_proxy.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/q1e_common.py, target: /q1e/q1e_common.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/egress_probe.py, target: /q1e/egress_probe.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/q1e/stores, target: /stores, bind: {create_host_path: false}}
+    networks:
+      qdrant-go-private:
+        aliases: [q1e-lab-proxy]

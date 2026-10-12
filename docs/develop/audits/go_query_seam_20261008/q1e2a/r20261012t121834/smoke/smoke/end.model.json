@@ -1,0 +1,82 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 2,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "smoke",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 2,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 5.607,
+  "entries": {
+   "SMOKEM.r20261012t121834": 2
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "0b78c21bce3fc87d3deaa3468819274cd21245341b7f13f4651bdde8209993f9",
+    "latency_ms": 166,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/embed",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   },
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "774c05340362574018ac78141f25c9ec246433e4644d28653e0039b9b31c6c97",
+    "latency_ms": 49,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/pooling",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   }
+  ],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": []
+ }
+}

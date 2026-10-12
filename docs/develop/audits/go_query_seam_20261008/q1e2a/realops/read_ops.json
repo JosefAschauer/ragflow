@@ -1,0 +1,101 @@
+{
+ "containers": {
+  "ragflow-go-app-admin-1": {
+   "network_mode": "container:4c74442571494634565957033a78520de394d15834d243a06ac86b982759c594",
+   "networks": {},
+   "status": "running"
+  },
+  "ragflow-go-app-api-1": {
+   "network_mode": "ragflow-go-lab_qdrant-go-private",
+   "networks": {
+    "ragflow-go-lab_model-egress": "172.23.0.2",
+    "ragflow-go-lab_qdrant-go-private": "172.20.0.8"
+   },
+   "status": "running"
+  },
+  "ragflow-go-app-ingestor-1": {
+   "network_mode": "ragflow-go-lab_chat-stub",
+   "networks": {
+    "ragflow-go-lab_chat-stub": "172.24.0.3",
+    "ragflow-go-lab_model-egress": "172.23.0.4",
+    "ragflow-go-lab_qdrant-go-private": "172.20.0.7"
+   },
+   "status": "running"
+  },
+  "ragflow-go-egress-jina-egress-1": {
+   "network_mode": "ragflow-go-lab_model-egress",
+   "networks": {
+    "ragflow-go-lab_model-egress": "172.23.0.3",
+    "rf_ragflow-network": "172.18.0.16"
+   },
+   "status": "running"
+  }
+ },
+ "default_instance": {
+  "api_key": "",
+  "create_date": "2026-06-04 18:28:19.000000",
+  "create_time": 1780597699317,
+  "extra": "{\"base_url\":\"http://model-egress:18080\"}",
+  "id": "290fe40f604311f1a650e1f56dd3f4e6",
+  "instance_name": "default",
+  "provider_id": "290df49c604311f184c8e1f56dd3f4e6",
+  "status": "active",
+  "update_date": "2026-06-04 18:28:19.000000",
+  "update_time": 1780597699317
+ },
+ "digest_seconds": 1.7,
+ "minio": {
+  "bytes": 2202955004,
+  "objects": 70642,
+  "sha256": "90c88db0013dc7d9a6a15f33f563d246e0732cfd64f3dedc47960bf690dab70f"
+ },
+ "planned_lab_served": {
+  "api_base": "http://q1e-model:18102",
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "max_tokens": 3096,
+  "needs_key": false,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ },
+ "pre_p1_diffs": {
+  "needs_key": {
+   "lab": false,
+   "production": true
+  }
+ },
+ "qdrant": {
+  "ragflow_18ae692a25c011f0b40b0242ac140007": 375306,
+  "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 3165,
+  "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 49996,
+  "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 4202,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857": 615,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision": 27,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision": 10,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision": 21,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision": 36,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision": 18,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision": 10,
+  "ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007": 63,
+  "ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857": 1,
+  "ragflow_trial-tenant": 6
+ },
+ "row98_fork_config": {
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "max_tokens": 3096,
+  "needs_key": true,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ },
+ "row98_meta": {
+  "model_type": "rerank",
+  "status": "1",
+  "tenant_id": "18ae692a25c011f0b40b0242ac140007"
+ },
+ "tables": 57,
+ "task_statuses": {
+  "COMPLETED": 112,
+  "FAILED": 8,
+  "STOPPED": 2
+ },
+ "vllm_provider": null
+}

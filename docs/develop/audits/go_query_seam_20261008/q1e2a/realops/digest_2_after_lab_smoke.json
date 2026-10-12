@@ -1,0 +1,253 @@
+{
+ "minio": {
+  "bytes": 2202955004,
+  "objects": 70642,
+  "sha256": "90c88db0013dc7d9a6a15f33f563d246e0732cfd64f3dedc47960bf690dab70f"
+ },
+ "qdrant": {
+  "ragflow_18ae692a25c011f0b40b0242ac140007": 375306,
+  "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 3165,
+  "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 49996,
+  "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 4202,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857": 615,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision": 27,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision": 10,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision": 21,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision": 36,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision": 18,
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision": 10,
+  "ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007": 63,
+  "ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857": 1,
+  "ragflow_trial-tenant": 6
+ },
+ "tables": {
+  "api_4_conversation": [
+   0,
+   "0"
+  ],
+  "api_4_conversation_message": [
+   0,
+   "0"
+  ],
+  "api_4_conversation_reference": [
+   0,
+   "0"
+  ],
+  "api_token": [
+   2,
+   "2887787006"
+  ],
+  "canvas_template": [
+   0,
+   "0"
+  ],
+  "chat_channel": [
+   0,
+   "0"
+  ],
+  "compilation_template": [
+   0,
+   "0"
+  ],
+  "compilation_template_group": [
+   0,
+   "0"
+  ],
+  "connector": [
+   0,
+   "0"
+  ],
+  "connector2kb": [
+   0,
+   "0"
+  ],
+  "conversation": [
+   0,
+   "0"
+  ],
+  "conversation_message": [
+   0,
+   "0"
+  ],
+  "conversation_reference": [
+   0,
+   "0"
+  ],
+  "dialog": [
+   0,
+   "0"
+  ],
+  "document": [
+   116,
+   "3581238984"
+  ],
+  "evaluation_cases": [
+   0,
+   "0"
+  ],
+  "evaluation_datasets": [
+   0,
+   "0"
+  ],
+  "evaluation_results": [
+   0,
+   "0"
+  ],
+  "evaluation_runs": [
+   0,
+   "0"
+  ],
+  "file": [
+   147,
+   "3216404046"
+  ],
+  "file2document": [
+   116,
+   "1422801006"
+  ],
+  "file_commit": [
+   0,
+   "0"
+  ],
+  "file_commit_item": [
+   0,
+   "0"
+  ],
+  "fork_dataset_profile": [
+   27,
+   "1563020424"
+  ],
+  "fork_document_config": [
+   116,
+   "2134177341"
+  ],
+  "fork_object_inventory": [
+   70478,
+   "2208655924"
+  ],
+  "ingestion_task": [
+   122,
+   "289413601"
+  ],
+  "ingestion_task_log": [
+   802,
+   "382098795"
+  ],
+  "invitation_code": [
+   0,
+   "0"
+  ],
+  "knowledge_compile_docs": [
+   0,
+   "0"
+  ],
+  "knowledgebase": [
+   27,
+   "3087970885"
+  ],
+  "license": [
+   0,
+   "0"
+  ],
+  "llm": [
+   0,
+   "0"
+  ],
+  "llm_factories": [
+   0,
+   "0"
+  ],
+  "mcp_server": [
+   0,
+   "0"
+  ],
+  "memory": [
+   0,
+   "0"
+  ],
+  "memory_task": [
+   0,
+   "0"
+  ],
+  "pipeline_operation_log": [
+   153,
+   "520134974"
+  ],
+  "search": [
+   0,
+   "0"
+  ],
+  "skill_search_configs": [
+   0,
+   "0"
+  ],
+  "sync_logs": [
+   0,
+   "0"
+  ],
+  "system_settings": [
+   4,
+   "1039144611"
+  ],
+  "task": [
+   33,
+   "3202770537"
+  ],
+  "tenant": [
+   3,
+   "3483659780"
+  ],
+  "tenant_langfuse": [
+   0,
+   "0"
+  ],
+  "tenant_llm": [
+   0,
+   "0"
+  ],
+  "tenant_model": [
+   3,
+   "1580316339"
+  ],
+  "tenant_model_group": [
+   0,
+   "0"
+  ],
+  "tenant_model_group_mapping": [
+   0,
+   "0"
+  ],
+  "tenant_model_instance": [
+   3,
+   "186173566"
+  ],
+  "tenant_model_provider": [
+   3,
+   "172401290"
+  ],
+  "time_records": [
+   0,
+   "0"
+  ],
+  "user": [
+   3,
+   "1262019390"
+  ],
+  "user_canvas": [
+   0,
+   "0"
+  ],
+  "user_canvas_version": [
+   0,
+   "0"
+  ],
+  "user_tenant": [
+   3,
+   "2955194436"
+  ],
+  "wiki_document_dirty": [
+   0,
+   "0"
+  ]
+ }
+}

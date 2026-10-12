@@ -1,0 +1,31 @@
+{
+ "deviation_needs_key": {
+  "lab": false,
+  "production": true
+ },
+ "diffs": {},
+ "ids": {
+  "instance": "328eb838b16446f6ab11f6c20d767c2c",
+  "model": "f15c9f2027ce445ab8f83edffe29053b",
+  "provider": "3d232bfbb6dd4f0c9cb05ea651c80ddd"
+ },
+ "ref": "jinaai/jina-reranker-m0___VLLM@q1e-reranker@VLLM",
+ "row98": {
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "max_tokens": 3096,
+  "model_type": "rerank",
+  "needs_key": true,
+  "runtime_model_name": "jinaai/jina-reranker-m0",
+  "status": "1",
+  "tenant_id": "18ae692a25c011f0b40b0242ac140007"
+ },
+ "served": {
+  "api_base": "http://q1e-model:18102",
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "max_tokens": 3096,
+  "needs_key": false,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ }
+}

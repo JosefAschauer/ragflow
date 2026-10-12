@@ -423,13 +423,48 @@ it is stopped and its networks removed:
   `model-egress:18080` as before;
 - from `q1e-model`: only the two forwarders reachable, plus the api's `:9380` and admin's `:9381` while the api is on
   `ragflow-go-lab_q1e` (declared above);
-- Q1-e2 re-runs `l14_probes.sh up` with the override applied. The real api and admin are then on `q1e`, and the
-  script probes from inside the api container instead of its stand-in probe container, and probes the api's q1e IP
-  at `:9380`/`:9381` from `q1e-model`. Q1-e1's api-side probe used the stand-in on the same networks, which is
-  interim evidence only.
+- in the Q1-e2 oracle window the probes run from `vision_sidecar/harness/q1e_l14_window_probes.sh` (Q1-e2 amendment
+  below): from inside the real api on `q1e`, and from `q1e-model` against the api's q1e IP at `:9380`/`:9381`.
+  Q1-e1's api-side probe used a stand-in on the same networks, which is interim evidence only.
 
 Host processes reach every Docker bridge IP, internal networks included (measured for `q1e-model`, `qdrant-go`
 and the chat stub). The production harness's socket allowlist is what keeps it on `127.0.0.1`.
+
+Q1-e2 amendment (Gate Q1 slice Q1-e2a, plan `q1e2_plan_v2.md` + `_v2_1` + `_v2_2`): the oracle window is run by
+`vision_sidecar/harness/q1e_lab_window.sh enter|leave|status` (journaled in
+`/home/jo/rf/ragflow-go-lab/q1e-window/state.json`; the final leave list L1–L10 of `q1e2_plan_v2_2.md`):
+- profile `q1e` gains `q1e-lab-proxy` (`vision_sidecar/harness/q1e_qdrant_proxy.py`, oracle window only). It joins
+  only the external `ragflow-go-lab_qdrant-go-private` (alias `q1e-lab-proxy`), listens on `:6333` and forwards the
+  admitted reads to `qdrant-go:6333`; its control is on `127.0.0.1:18299` inside the container. Hardening as
+  `q1e-model`. The window conf sets `qdrant.host: q1e-lab-proxy` (port unchanged) next to the two query endpoints, so
+  the api's Qdrant traffic passes the proxy; the ingestor is stopped for the whole window;
+- the window's provider-instance changes: the dataset tenant's `default` instance points at `q1e-model:18101`; a
+  `VLLM` provider (reused if present), an instance `q1e-reranker` (`base_url http://q1e-model:18102`, empty
+  `api_key`) and a `tenant_model` `jinaai/jina-reranker-m0___VLLM` (rerank, `extra` = production row 98's
+  `max_tokens` and `runtime_model_name`) are added; every before-row and insert id is journaled first and restored at
+  leave. `enter` refuses unless the lab's served reranker equals the fork config of production row 98
+  (`llm_factory`, `llm_name`, `runtime_model_name`, `max_tokens`). `needs_key` is not compared (operator ruling
+  2026-10-12, a recorded deviation): row 98 stores a placeholder key, so the fork's `needs_key` is true while the lab
+  instance has none; store keys never include headers, and both values are recorded in `pre_p1_check.json`;
+- probes (`vision_sidecar/harness/q1e_l14_window_probes.sh up|down <state.json>`, every lab address read with
+  `docker inspect` at run time):
+  - up, from the real api: `q1e-model:18101/18102`, `q1e-lab-proxy:6333` and `model-egress:18080` reachable; the
+    servers' control ports, both forwarders, production hosts, published ports at every Docker gateway and the
+    internet blocked;
+  - up, from `q1e-model`: only the two forwarders plus the api's `:9380`/admin's `:9381` on `ragflow-go-lab_q1e`;
+    `model-egress`, `qdrant-go`, `q1e-lab-proxy`, the lab stores, the chat stub, production and the internet blocked;
+  - up, from `q1e-lab-proxy`: its `qdrant-go-private` peers reachable as declared (`qdrant-go`, `mysql-go`,
+    `kvrocks-go`, `minio-go`, `nats-go`, `ragflow-api:9380/9381`); `q1e-model` and the forwarders (names and
+    addresses), the jina-egress forwarder, production and the internet blocked;
+  - up, from a **stand-in container** on exactly the ingestor's networks (`qdrant-go-private`, `model-egress`,
+    `chat-stub`), because the ingestor is stopped: `model-egress:18080`, `chat-stub:18090` and `q1e-lab-proxy:6333`
+    reachable (declared: the proxy sits on the ingestor's `lab` network); `q1e-model` and both forwarders blocked;
+  - down (after leave L1–L7): no q1e network left; the real api and the real ingestor (the stand-in when the
+    ingestor did not run) block the former `q1e-lab-proxy`, `q1e-model` and forwarder addresses recorded in
+    `state.json`, and the q1e names; `model-egress:18080` reachable;
+- leave removes both q1e networks (`docker network rm ragflow-go-lab_q1e ragflow-go-lab_q1e-egress`) only after the
+  api is recreated without `docker/compose.go-app.q1e.yml` (L3) and the four q1e services are removed (L4);
+  `ragflow-go-lab_qdrant-go-private` is external to the egress project and stays. `jina-egress` keeps running.
 
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 

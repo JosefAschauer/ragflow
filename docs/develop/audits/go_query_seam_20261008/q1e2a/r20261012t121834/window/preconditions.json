@@ -1,0 +1,28 @@
+{
+ "planned_rerank": {
+  "api_base": "http://q1e-model:18102",
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "max_tokens": 3096,
+  "needs_key": false,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ },
+ "problems": [],
+ "prod_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-12T12:18:34Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+ "prod_idle_rc": 0,
+ "row98": {
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "max_tokens": 3096,
+  "model_type": "rerank",
+  "needs_key": true,
+  "runtime_model_name": "jinaai/jina-reranker-m0",
+  "status": "1",
+  "tenant_id": "18ae692a25c011f0b40b0242ac140007"
+ },
+ "statuses": {
+  "COMPLETED": 112,
+  "FAILED": 8,
+  "STOPPED": 2
+ }
+}

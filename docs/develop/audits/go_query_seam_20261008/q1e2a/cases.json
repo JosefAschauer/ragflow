@@ -1,0 +1,180 @@
+{
+ "cases": [
+  {
+   "id": "psy-q1-r0",
+   "lab": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Das Unbewusste und die psychoanalytische Praxis",
+    "rerank_candidates_count": 64,
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "prod": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Das Unbewusste und die psychoanalytische Praxis",
+    "rerank_candidates_count": 64,
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "question": "Das Unbewusste und die psychoanalytische Praxis",
+   "rerank": false
+  },
+  {
+   "id": "psy-q1-r1",
+   "lab": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Das Unbewusste und die psychoanalytische Praxis",
+    "rerank_candidates_count": 64,
+    "rerank_id": "jinaai/jina-reranker-m0___VLLM@q1e-reranker@VLLM",
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "prod": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Das Unbewusste und die psychoanalytische Praxis",
+    "rerank_candidates_count": 64,
+    "rerank_id": "98",
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "question": "Das Unbewusste und die psychoanalytische Praxis",
+   "rerank": true
+  },
+  {
+   "id": "psy-q2-r0",
+   "lab": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Erich Fromm Gesamtausgabe",
+    "rerank_candidates_count": 64,
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "prod": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Erich Fromm Gesamtausgabe",
+    "rerank_candidates_count": 64,
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "question": "Erich Fromm Gesamtausgabe",
+   "rerank": false
+  },
+  {
+   "id": "psy-q2-r1",
+   "lab": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Erich Fromm Gesamtausgabe",
+    "rerank_candidates_count": 64,
+    "rerank_id": "jinaai/jina-reranker-m0___VLLM@q1e-reranker@VLLM",
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "prod": {
+    "dataset_ids": [
+     "119fa2d4b2a511f181271de208d4ec14"
+    ],
+    "highlight": false,
+    "page": 1,
+    "page_size": 10,
+    "question": "Erich Fromm Gesamtausgabe",
+    "rerank_candidates_count": 64,
+    "rerank_id": "98",
+    "similarity_threshold": 0.2,
+    "top_k": 1024,
+    "vector_similarity_weight": 0.3
+   },
+   "question": "Erich Fromm Gesamtausgabe",
+   "rerank": true
+  }
+ ],
+ "dataset": "119fa2d4b2a511f181271de208d4ec14",
+ "dialog": {
+  "candidates": 1,
+  "id": "eae1f4a2b2af11f181271de208d4ec14",
+  "meta_data_filter": "{}",
+  "name": "psychology",
+  "rerank_candidates_count": 64,
+  "rerank_id": "",
+  "similarity_threshold": 0.2,
+  "tenant_rerank_id": "NULL",
+  "top_k": 1024,
+  "top_n": 20,
+  "vector_similarity_weight": 0.3
+ },
+ "overrides": {
+  "highlight": "false (override)",
+  "meta_data_filter": "absent (dialog {})",
+  "page": "1 (override)",
+  "page_size": "10 (override; dialog top_n 20)",
+  "rerank_id": "injected on rerank-on cases (dialog rerank_id ''): lab jinaai/jina-reranker-m0___VLLM@q1e-reranker@VLLM, production 98",
+  "top_k": "dialog top_k verbatim; the endpoint's top_k sets knn_top_k, the dialog path uses it as top (v2.1 N5 override label)"
+ },
+ "provenance": {
+  "feedback_lines": 132,
+  "feedback_path": "/ragflow_data/evaluation/eval_citation_feedback.jsonl",
+  "feedback_read": true,
+  "gold_questions_for_psychology": 0,
+  "gold_set_dir": "/ragflow_data/evaluation/gold_sets",
+  "managed_file_present": false,
+  "points_read": 16119,
+  "rule": "The fixed heading rule (recorded in the report): documents in ascending doc_id order; in each, the text points\n    in ascending (page_num_int[0], top_int[0], point id) order; the first markdown heading line (`#`..`######`) whose\n    text has at least two words is that document's question; the first `count` documents that have one."
+ },
+ "questions": [
+  {
+   "doc_id": "591a391cb32c11f181271de208d4ec14",
+   "page": 1,
+   "point_id": "89deb783-f788-5215-89dd-97f353689f5f",
+   "question": "Das Unbewusste und die psychoanalytische Praxis",
+   "source": "heading_rule"
+  },
+  {
+   "doc_id": "597b0f58b32c11f181271de208d4ec14",
+   "page": 1,
+   "point_id": "f0175b51-7f6b-548d-9fde-7b49660eb762",
+   "question": "Erich Fromm Gesamtausgabe",
+   "source": "heading_rule"
+  }
+ ]
+}
