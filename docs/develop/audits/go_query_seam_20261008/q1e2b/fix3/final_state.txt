@@ -1,0 +1,12 @@
+at 2026-10-12T20:07:08Z
+fb1828b7c74dcacdd7de9fab3927a2cd82c66c7b6170a1faf06077b5e907094c  /home/jo/rf/config_go/service_conf.go-lab.yaml
+640 jo:jo inode 44046078
+state.json (/home/jo/rf/ragflow-go-lab/q1e-window/state.json): absent
+q1e containers: 0
+q1e networks: 0
+q1e host processes: 0 (ps, grep self-match excluded)
+q1e listening ports (16333 16399 18111 18112 18198): 0
+ragflow-go-app-admin-1 Up 6 hours
+ragflow-go-app-api-1 Up 6 hours
+ragflow-go-app-ingestor-1 Up 6 hours
+ragflow-go-egress-jina-egress-1 Up 6 days

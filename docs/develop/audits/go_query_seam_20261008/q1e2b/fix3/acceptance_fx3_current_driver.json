@@ -1,0 +1,125 @@
+{
+ "acceptance": {
+  "all_pass": false,
+  "process_refusals_zero": {
+   "pass": false,
+   "phases": [
+    "p2_fx3",
+    "p4_fx3"
+   ],
+   "reason": "the phase predates the process guard",
+   "status": "vacuous"
+  },
+  "ro_refused_zero": {
+   "pass": true,
+   "refused": {
+    "p2_fx3": 0,
+    "p4_fx3": 0
+   },
+   "status": "pass"
+  },
+  "socket_refusals_only_from_probes": {
+   "harness": {
+    "p2_fx3": {},
+    "p4_fx3": {}
+   },
+   "pass": false,
+   "probes_missing": [
+    "process/fork_exec_alias",
+    "process/fork_exec_direct",
+    "process/leftover_token",
+    "process/reimport_dunder",
+    "process/reimport_imp_spec",
+    "process/reimport_import_module",
+    "process/reimport_spec",
+    "process/uname_env",
+    "process/uname_executable",
+    "process/uname_planted",
+    "process/uname_preexec_fn"
+   ],
+   "reason": "the probe set predates the current guard",
+   "status": "vacuous"
+  },
+  "sql_refused_zero": {
+   "admitted": {
+    "p2_fx3": 62,
+    "p4_fx3": 62
+   },
+   "pass": true,
+   "read_only_checked": {
+    "p2_fx3": 1,
+    "p4_fx3": 1
+   },
+   "refused": {
+    "p2_fx3": {},
+    "p4_fx3": {}
+   },
+   "status": "pass"
+  },
+  "storage_get_head_only": {
+   "ops": {
+    "p2_fx3": {
+     "storage.get": 42,
+     "storage.http.GET": 43
+    },
+    "p4_fx3": {
+     "storage.get": 42,
+     "storage.http.GET": 43
+    }
+   },
+   "other": {
+    "p2_fx3": [],
+    "p4_fx3": []
+   },
+   "pass": true,
+   "status": "pass"
+  },
+  "usage_sites_only_313_332": {
+   "calls": 4,
+   "pass": true,
+   "sites": [
+    "llm_service.py:313"
+   ],
+   "status": "pass"
+  },
+  "zero_forwarded_writes": {
+   "entries_checked": 108,
+   "missing": [],
+   "pass": true,
+   "status": "pass",
+   "stores": [
+    "PFX3.r20261012t142057",
+    "T4PFX3.r20261012t142057"
+   ],
+   "writes": []
+  }
+ },
+ "label": "FX3",
+ "layout": {
+  "phases": {
+   "p2_fx3": {
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix1/prodrun/p2_fx3/result.p2_fx3.json",
+    "startup": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix1/prodrun/p2_fx3/startup/ready.json",
+    "wrap": null
+   },
+   "p4_fx3": {
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix1/prodrun/p4_fx3/result.p4_fx3.json",
+    "startup": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix1/prodrun/p4_fx3/startup/ready.json",
+    "wrap": null
+   }
+  },
+  "probes": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix1/prodrun/probes/sockets.json",
+  "ro_only": {},
+  "stores": [
+   [
+    "PFX3.r20261012t142057",
+    true
+   ],
+   [
+    "T4PFX3.r20261012t142057",
+    true
+   ]
+  ]
+ },
+ "run": "r20261012t142057"
+}

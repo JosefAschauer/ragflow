@@ -1,0 +1,102 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 1,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 4,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "psy-q1-r1",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 1,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 2,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 2.603,
+  "entries": {
+   "RFX4.r20261012t142057": 1
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "320d695fb7d85398f191e89d73daefdd67472de3ba8ee646c3acda339afd924d",
+    "latency_ms": 0,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/embed",
+    "query": "",
+    "source": "replay:M.r20261012t142057",
+    "status": 200
+   },
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "ae3b7cc5ad67bc95c61599a4b25b871de51a86a424f31e373a742c7264491d9d",
+    "latency_ms": 0,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/pooling",
+    "query": "",
+    "source": "replay:M.r20261012t142057",
+    "status": 200
+   },
+   {
+    "endpoint": "rerank",
+    "failure": null,
+    "key": "030a0b4fe0dbcfe51b9ed52eb141ef6d97906c03855a8dc5ea19e540da246022",
+    "latency_ms": 658,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/score",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   }
+  ],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": [
+   {
+    "key": "73ded82f2c858a51baf9f0f2bfa6a15e3a905cb221318910ac2a68107976e305",
+    "left": 1,
+    "method": "POST",
+    "path": "/score",
+    "store": "M.r20261012t142057"
+   }
+  ]
+ }
+}

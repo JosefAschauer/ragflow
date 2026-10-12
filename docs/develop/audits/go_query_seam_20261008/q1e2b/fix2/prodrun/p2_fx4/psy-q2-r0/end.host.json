@@ -1,0 +1,82 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 1,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 6,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "psy-q2-r0",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 0,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 2,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 1.655,
+  "entries": {
+   "RFX4.r20261012t142057": 0
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "f50cf1ce2f762b559dbdcec433854feb815ee826ff8a0a23f5d20e1bb778e3e1",
+    "latency_ms": 0,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/embed",
+    "query": "",
+    "source": "replay:M.r20261012t142057",
+    "status": 200
+   },
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "37ec963e49bdde467b6bf9f7df89db31ab8b7769f57733850df9e8d83027fcb2",
+    "latency_ms": 0,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/pooling",
+    "query": "",
+    "source": "replay:M.r20261012t142057",
+    "status": 200
+   }
+  ],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": []
+ }
+}

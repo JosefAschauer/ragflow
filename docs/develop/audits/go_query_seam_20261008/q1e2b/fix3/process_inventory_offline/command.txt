@@ -1,0 +1,7 @@
+Offline (no production, no lab service), fix round 3: the fix-2 inventory_guarded.py unchanged (isolate() now installs
+the fix-3 guard: Popen._execute_child token clearing, _imp.create_builtin/create_dynamic wrappers, the import-event
+refusal, the fork_exec layout/preexec_fn/callable checks), run exactly as fix1/process_inventory_offline/command.txt
+describes (lab image, --network none, the harness mounts, fix1/prodrun/p2_fx2/harness_conf.yaml on stdin).
+Result (inventory_guarded.json): all 19 imports ok; process.admitted 4 (uname -p x1, /sbin/ldconfig -p x3), 0 refused.
+probe_offline.json: Harness.command() with --network host replaced by --network none, --probe-sockets: 23 results,
+all refused by the guard (8 socket, 15 process), probe_ok true.

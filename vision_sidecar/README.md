@@ -171,12 +171,14 @@ docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0
   test_canonical test_canonical_index test_canonical_plan test_canonical_admit test_canonical_validate \
   test_vendor test_vendored_inv171 test_canonical_index_vision test_canonical_index_chat test_canonical_index_toc \
   test_chat_stub test_retrieval_goldens test_canonical_query test_auth_goldens test_form_goldens \
-  test_fork_settings_golden test_q1e_servers test_q1e_driver test_q1e_window
+  test_fork_settings_golden test_q1e_servers test_q1e_driver test_q1e_window test_q1e_prod
 ```
 
 `test_q1e_driver` and `test_q1e_window` (Gate Q1 slice Q1-e2a) also run on the host interpreter, which the driver and
 the window script use (`python3 -B -m unittest test_q1e_driver test_q1e_window`); their mutation check is
-`python3 -B harness/q1e2_mutation_check.py`.
+`python3 -B harness/q1e2_mutation_check.py`. `test_q1e_prod` (Q1-e2b: the production harness's adapters and the
+driver's production-side phases and gates) runs on the host the same way; its mutation check is
+`python3 -B harness/q1e2b_mutation_check.py`.
 
 ## Source and reproducibility
 

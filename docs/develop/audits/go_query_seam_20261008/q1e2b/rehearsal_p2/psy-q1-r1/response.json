@@ -1,0 +1,583 @@
+{
+ "adapter_logs": {
+  "model": [
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "embedding",
+    "to": "http://127.0.0.1:18111"
+   },
+   {
+    "from": "http://jina-reranker-m0:8000",
+    "id": 98,
+    "llm_name": "jinaai/jina-reranker-m0___VLLM",
+    "model_type": "rerank",
+    "to": "http://127.0.0.1:18112"
+   },
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "vision_retrieval",
+    "to": "http://127.0.0.1:18111"
+   }
+  ],
+  "storage": [
+   {
+    "args": [],
+    "op": "get",
+    "result": 179803,
+    "seconds": 0.018
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 66623,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 73122,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 59720,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 64095,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 58377,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 65582,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 83929,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 63913,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 78586,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 67764,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 95653,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 46596,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 75680,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 62308,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 73723,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 44871,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 55703,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 54819,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 55956,
+    "seconds": 0.001
+   }
+  ],
+  "usage": [
+   {
+    "model_id": 98,
+    "site": "llm_service.py:313",
+    "used_tokens": 39551
+   }
+  ]
+ },
+ "adapters": {
+  "langfuse.filter_by_tenant": 3,
+  "model.rewritten.embed": 2,
+  "model.rewritten.rerank": 1,
+  "socket.admitted.connect": 17,
+  "socket.admitted.resolve": 17,
+  "sql.admitted": 16,
+  "storage.get": 20,
+  "storage.http.GET": 21,
+  "usage.calls": 1
+ },
+ "body": {
+  "code": 0,
+  "data": {
+   "aggregation_scope": "candidate_window",
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n# Das Unbewusste und die psychoanalytische Praxis\n(Dealing with the Unconscious in Psychotherapeutic Practice)\nErich Fromm\n(1992g [1959])\nAls E-Book herausgegeben und kommentiert von Rainer Funk\nAus dem Amerikanischen von Rainer Funk.\nDer 1959 am William Alanson White Institute in New York gehaltene Vortrag wurde erstmals in deutscher Übersetzung von Rainer Funk 1992 unter dem Titel Das Unbewusste und die psychoanalytische Praxis in Band 7 der „Schriften aus dem Nachlass“, der den Titel Gesellschaft und Seele. Sozialpsychologie und psychoanalytische Praxis trägt, beim Beltz Verlag in Weinheim veröffentlicht. Reprint als Heyne Sachbuch 1995 beim Heyne Taschenbuchverlag in München. Überarbeitet fand der Beitrag 1999 Aufnahme in Band XII der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag), S. 201-236. – Die Erstpublikation der Vorträge in der englischen Originalsprache unter dem Titel Dealing with the Unconscious in Psychotherapeutic Practice erfolgte 2010 in E. Fromm, Beyond Freud: From Individual to Social Psychoanalysis, S. 83-122, bei der American Mental Health Foundation, New York.\nDie E-Book-Ausgabe der einzelnen Beiträge dieses Sammelbandes orientiert sich an der Textfassung in Band XII der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, S. 201-236.\nDie Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.\nCopyright © 1992 by The Estate of Erich Fromm; Copyright © als E-Book 2015 by The Estate of Erich Fromm. Copyright © Edition Erich Fromm 2015 by Rainer Funk.\n### Inhalt\nDas Unbewusste und die psychoanalytische Praxis\n1. Das ganzheitliche Verständnis des Unbewussten",
+     "content_ltks": "da unbewusst und die psychoanalytisch praxi deal with the unconsci in psychotherapeut practic erich fromm 1992g 1959 al e book herausgegeben und kommentiert von rainer funk au dem amerikanischen von rainer funk der 1959 am william alanson white institut in new york gehalten vortrag wurd erstmal in deutscher ü bersetzung von rainer funk 1992 unter dem titel da unbewusst und die psychoanalytisch praxi in band 7 der schriften au dem nachlass der den titel gesellschaft und seel sozialpsychologi und psychoanalytisch praxi tr ä gt beim beltz verlag in weinheim ver ö ffentlicht reprint al heyn sachbuch 1995 beim heyn taschenbuchverlag in m ü nchen ü berarbeitet fand der beitrag 1999 aufnahm in band xii der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag s 201 236 die erstpublik der vortr ä ge in der englischen originalsprach unter dem titel deal with the unconsci in psychotherapeut practic erfolgt 2010 in e fromm beyond freud from individu to social psychoanalysi s 83 122 bei der american mental health foundat new york die e book ausgab der einzelnen beitr ä ge diesi sammelband orientiert sich an der textfassung in band xii der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 s 201 236 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder copyright 1992 by the estat of erich fromm copyright al e book 2015 by the estat of erich fromm copyright edit erich fromm 2015 by rainer funk inhalt da unbewusst und die psychoanalytisch praxi 1 da ganzheitlich verst ä ndnis de unbewussten",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "591a391cb32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub",
+     "id": "18b916d6a432da3c",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.7399082568807339,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7399082568807339,
+     "vector_similarity": 0.7399082568807339,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nFromm, E., 1992g [1959]: Das Unbewusste und die psychoanalytische Praxis (Dealing with the Unconscious in Psychotherapeutic Practice), GA XII, S. 201-236.\nFunk, R. (Hg.), 2009: Erich Fromm als Therapeut. Einblicke in seine psychoanalytische Praxis aus Sicht seiner Schüler, Gießen (Psychosozial-Verlag).\nGlover, E., 1955: The Technic of Psychoanalysis, New York 1955 (International Universities Press).\nKoestler, A., 1940: Darkness at Noon. London (Jonathan Cape Ltd); deutsch: Sonnenfinsternis, Zürich (Atlantis-Verlag) 1946; Wien (Europa-Verlag) 2001.\nMarx, K., MEGA: Karl Marx und Friedrich Engels, Historisch-kritische Gesamtausgabe (= MEGA). Werke – Schriften – Briefe, im Auftrag des Marx-Engels-Lenin-Instituts Moskau hg. von V. Adoratskij; 1. Abteilung: Sämtliche Werke und Schriften mit Ausnahme des Kapital, 6 Bände, zitiert: 1, 1 bis 6; 2. Abteilung: Das Kapital mit Vorarbeiten; 3. Abteilung: Briefwechsel; 4. Abteilung: Generalregister, Berlin 1932.\n[1] [Anmerkung des Herausgebers: Die unter dem Titel Das Unbewusste und die psychoanalytische Praxis (1992g) veröffentlichten drei Vorlesungen aus dem Jahr 1959 zählen zu den wichtigsten Dokumenten, die über Fromms therapeutische Beziehung und seinen Umgang mit dem Unbewussten in der Psychotherapie Auskunft geben. Für drei von vier Vorlesungen, die er 1959 am William Alanson White Institute in New York hielt, haben sich Transkripte im Nachlass finden lassen. Die erste der im April und Mai 1959 gehaltenen Vorlesungen liegt nicht als Transkript vor, hat sich inhaltlich aber mit dem neuen Verständnis des Unbewussten und des gesellschaftlich bedingten Filters befasst, wie Fromm dies in Psychoanalyse und Zen-Buddhismus (1960a, GA VI, S. 320-328) ausgeführt hat. Die hier abgedruckte zweite, dritte und vierte Vorlesung vermitteln einen sehr guten Einblick in Fromms besonderen Umgang mit den Patienten und sein in vielen Hinsichten völlig anderes Verständnis von psychoanalytischer Praxis. Zur den sonstigen Schriften Fromms, die sich mit der Frage der sogenannten therapeutischen „Technik“ und mit der therapeutischen Praxis beschäftigen vgl. die Anmerkungen des Herausgebers zum posthum veröffentlichten Beitrag Therapeutische Aspekte der Psychoanalyse (1991d, GA XII, S. 261) sowie den Sammelband Erich Fromm als Therapeut. Frühere Schüler erinnern sich an seine Praxis der Psychoanalyse (R. Funk (Hg.), 2009).]",
+     "content_ltks": "fromm e 1992g 1959 da unbewusst und die psychoanalytisch praxi deal with the unconsci in psychotherapeut practic ga xii s 201 236 funk r hg 2009 erich fromm al therapeut einblick in sein psychoanalytisch praxi au sicht seiner sch ü ler gie ß en psychosozi verlag glover e 1955 the technic of psychoanalysi new york 1955 intern univers press koestler a 1940 dark at noon london jonathan cape ltd deutsch sonnenfinsterni z ü rich atlanti verlag 1946 wien europa verlag 2001 marx k mega karl marx und friedrich engel historisch kritisch gesamtausgab mega werk schriften brief im auftrag de marx engel lenin institut moskau hg von v adoratskij 1 abteilung s ä mtlich werk und schriften mit ausnahm de kapit 6 b ä nde zitiert 11 bi 6 2 abteilung da kapit mit vorarbeiten 3 abteilung briefwechsel 4 abteilung generalregist berlin 1932 1 anmerkung de herausgeb die unter dem titel da unbewusst und die psychoanalytisch praxi 1992g ver ö ffentlichten drei vorlesungen au dem jahr 1959 z ä hlen zu den wichtigsten dokumenten die ü ber fromm therapeutisch beziehung und seinen umgang mit dem unbewussten in der psychotherapi auskunft geben f ü r drei von vier vorlesungen die er 1959 am william alanson white institut in new york hielt haben sich transkript im nachlass finden lassen die erst der im april und mai 1959 gehaltenen vorlesungen liegt nicht al transkript vor hat sich inhaltlich aber mit dem neuen verst ä ndnis de unbewussten und de gesellschaftlich bedingten filter befasst wie fromm dy in psychoanalys und zen buddhismus 1960a ga vi s 320 328 ausgef ü hrt hat die hier abgedruckt zweit dritt und viert vorlesung vermitteln einen sehr guten einblick in fromm besonderen umgang mit den patienten und sein in vielen hinsichten v ö llig ander verst ä ndnis von psychoanalytisch praxi zur den sonstigen schriften fromm die sich mit der frage der sogenannten therapeutischen technik und mit der therapeutischen praxi besch ä ftigen vgl die anmerkungen de herausgeb zum posthum ver ö ffentlichten beitrag therapeutisch aspekt der psychoanalys 1991d ga xii s 261 sowi den sammelband erich fromm al therapeut fr ü here sch ü ler erinnern sich an sein praxi der psychoanalys r funk hg 2009",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "591a391cb32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub",
+     "id": "e2976be0e023f10f",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       49,
+       48,
+       48,
+       48,
+       48
+      ]
+     ],
+     "similarity": 0.7281318685791098,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7281318685791098,
+     "vector_similarity": 0.7281318685791098,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nUm zusammenzufassen: Die analytische Beziehung ist eine besondere Art der Kommunikation, die sich auf eine wechselseitige Freiheit und Spontaneität gründet. Der freie Einfall ist eines ihrer wichtigsten Werkzeuge. Dieser muss allerdings gepflegt, gefördert und stimuliert sowie davor bewahrt werden, zu einem sterilen Ritual zu verkommen.\n### Das Unbewusste und die psychoanalytische Praxis\n(Dealing with the Unconscious in Psychotherapeutic Practice)\n(1992g [1959])[13]\nAus dem Amerikanischen von Rainer Funk.\nInhalt\n1. Das ganzheitliche Verständnis des Unbewussten\na) Das Unbewusste ist der ganze Mensch\nb) Individuelle und gesellschaftliche Verdrängung\nc) Die Unbewusstheit des Erlebens\nd) Die Fähigkeit zu paradoxem Erleben\n2. Entfremdung als besondere Form der Unbewusstheit\na) Das psychologische Verständnis von Entfremdung\nb) Entfremdung in der psychoanalytischen Praxis\nc) Fanatismus als Phänomen der Entfremdung\nd) Entfremdetes und authentisches Selbsterleben\ne) Von der Angst und ihren gesellschaftlichen Kompensationsversuchen\n3. Konsequenzen für die therapeutische Beziehung\na) Was Psychoanalyse nicht ist\nb) Voraussetzungen für das Verstehen eines Patienten\nc) Das Bezogensein aus der Mitte\nd) Ganzheitliches Erleben in der therapeutischen Beziehung\ne) Das Verstehen des Patienten in seiner Ganzheit\nf) Das Verstehen des gesellschaftlichen Unbewussten\n4. Aspekte der therapeutischen Arbeit\na) Die Einschätzung der Veränderungsmöglichkeiten des Patienten\nb) Über Grenzen von Psychoanalytikern\nc) Faktoren und Wirkungen des therapeutischen Prozesses\n#### 1. Das ganzheitliche Verständnis des Unbewussten\n##### a) Das Unbewusste ist der ganze Mensch\nGebraucht man den Begriff „Verdrängung“, wie er gewöhnlich bei Freud und in der psychoanalytischen Literatur benützt wird, dann denkt man in erster Linie an etwas, das bewusst war und dann verdrängt wurde.[14] Nach meinem Verständnis bezeichnet das Unbewusste sowohl etwas, das einmal bewusst war, als auch etwas, dessen wir noch nie gewahr wurden. Deshalb wäre es wohl angebrachter, statt von Verdrängung von Dissoziation zu sprechen, weil man mit Dissoziation beiden Aspekten besser gerecht wird: dem, dessen wir einmal bewusst waren, und dem, dessen wir noch nie gewahr wurden. Allerdings bringt der Begriff „Dissoziation“ [im Unterschied zum Begriff „Verdrängung“] nicht mehr so gut zum Ausdruck, dass etwas zurückgedrängt wird.",
+     "content_ltks": "um zusammenzufassen die analytisch beziehung ist ein besonder art der kommunik die sich auf ein wechselseitig freiheit und spontaneit ä t gr ü ndet der freie einfal ist ein ihrer wichtigsten werkzeug dieser mus allerd gepflegt gef ö rdert und stimuliert sowi davor bewahrt werden zu einem sterilen ritual zu verkommen da unbewusst und die psychoanalytisch praxi deal with the unconsci in psychotherapeut practic 1992g 1959 13 au dem amerikanischen von rainer funk inhalt 1 da ganzheitlich verst ä ndnis de unbewussten a da unbewusst ist der ganz mensch b individuell und gesellschaftlich verdr ä ngung c die unbewusstheit de erleben d die f ä higkeit zu paradoxem erleben 2 entfremdung al besonder form der unbewusstheit a da psychologisch verst ä ndnis von entfremdung b entfremdung in der psychoanalytischen praxi c fanatismus al ph ä nomen der entfremdung d entfremdet und authentisch selbsterleben e von der angst und ihren gesellschaftlichen kompensationsversuchen 3 konsequenzen f ü r die therapeutisch beziehung a wa psychoanalys nicht ist b voraussetzungen f ü r da verstehen ein patienten c da bezogensein au der mitt d ganzheitlich erleben in der therapeutischen beziehung e da verstehen de patienten in seiner ganzheit f da verstehen de gesellschaftlichen unbewussten 4 aspekt der therapeutischen arbeit a die einsch ä tzung der ver ä nderungsm ö glichkeiten de patienten b ü ber grenzen von psychoanalytikern c faktoren und wirkungen de therapeutischen prozess 1 da ganzheitlich verst ä ndnis de unbewussten a da unbewusst ist der ganz mensch gebraucht man den begriff verdr ä ngung wie er gew ö hnlich bei freud und in der psychoanalytischen literatur ben ü tzt wird dann denkt man in erster lini an etwa da bewusst war und dann verdr ä ngt wurd 14 nach meinem verst ä ndnis bezeichnet da unbewusst sowohl etwa da einmal bewusst war al auch etwa dessen wir noch nie gewahr wurden deshalb w ä re e wohl angebracht statt von verdr ä ngung von dissozi zu sprechen weil man mit dissozi beiden aspekten besser gerecht wird dem dessen wir einmal bewusst waren und dem dessen wir noch nie gewahr wurden allerd bringt der begriff dissozi im unterschi zum begriff verdr ä ngung nicht mehr so gut zum ausdruck das etwa zur ü ckgedr ä ngt wird",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "09a214c4d6d09cc3",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       7322,
+       7321,
+       7321,
+       7321,
+       7321
+      ]
+     ],
+     "similarity": 0.7165268476768979,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7165268476768979,
+     "vector_similarity": 0.7165268476768979,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n[13] [Anmerkung des Herausgebers: Der 1959 am William Alanson White Institute in New York gehaltene Vortrag wurde erstmals in deutscher Übersetzung von Rainer Funk 1992 unter dem Titel Das Unbewusste und die psychoanalytische Praxis in Band 7 der „Schriften aus dem Nachlass“, der den Titel Gesellschaft und Seele. Sozialpsychologie und psychoanalytische Praxis trägt, beim Beltz Verlag in Weinheim veröffentlicht. Reprint als Heyne Sachbuch 1995 beim Heyne Taschenbuchverlag in München. Überarbeitet fand der Beitrag 1999 Aufnahme in Band XII der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag), S. 201-236. - Die Erstpublikation der Vorträge in der englischen Originalsprache unter dem Titel Dealing with the Unconscious in Psychotherapeutic Practice erfolgte 2010 in E. Fromm, Beyond Freud: From Individual to Social Psychoanalysis, S. 83-122, bei der American Mental Health Foundation, New York. - Die E-Book-Ausgabe der einzelnen Beiträge dieses Sammelbandes orientiert sich an der Textfassung in Band XII der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, S. 201-236. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.\nCopyright © 1992 by The Estate of Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[14] [Anmerkung des Herausgebers: Die unter dem Titel Das Unbewusste und die psychoanalytische Praxis veröffentlichten drei Vorlesungen aus dem Jahr 1959 zählen zu den wichtigsten Dokumenten, die über Fromms therapeutische Beziehung und seinen Umgang mit dem Unbewussten in der Psychotherapie Auskunft geben. Für drei von vier Vorlesungen, die er 1959 am William Alanson White Institute in New York hielt, haben sich Transkripte im Nachlass finden lassen. Die erste der im April und Mai 1959 gehaltenen Vorlesungen liegt nicht als Transkript vor, hat sich inhaltlich aber mit dem neuen Verständnis des Unbewussten und des gesellschaftlich bedingten Filters befasst, wie Fromm dies in Psychoanalyse und Zen-Buddhismus (1960a, GA VI, S. 320-328) ausgeführt hat. Die hier abgedruckte zweite, dritte und vierte Vorlesung vermitteln einen sehr guten Einblick in Fromms besonderen Umgang mit den Patienten und sein in vielen Hinsichten völlig anderes Verständnis von psychoanalytischer Praxis. Zur den sonstigen Schriften Fromms, die sich mit der Frage der sogenannten therapeutischen „Technik“ und mit der therapeutischen Praxis beschäftigen vgl. die Anmerkungen des Herausgebers zum posthum veröffentlichten Beitrag Therapeutische Aspekte der Psychoanalyse (1991d, GA XII, S. 261) sowie den Sammelband Erich Fromm als Therapeut. Frühere Schüler erinnern sich an seine Praxis der Psychoanalyse (R. Funk (Hg.), 2009).]",
+     "content_ltks": "13 anmerkung de herausgeb der 1959 am william alanson white institut in new york gehalten vortrag wurd erstmal in deutscher ü bersetzung von rainer funk 1992 unter dem titel da unbewusst und die psychoanalytisch praxi in band 7 der schriften au dem nachlass der den titel gesellschaft und seel sozialpsychologi und psychoanalytisch praxi tr ä gt beim beltz verlag in weinheim ver ö ffentlicht reprint al heyn sachbuch 1995 beim heyn taschenbuchverlag in m ü nchen ü berarbeitet fand der beitrag 1999 aufnahm in band xii der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag s 201 236 die erstpublik der vortr ä ge in der englischen originalsprach unter dem titel deal with the unconsci in psychotherapeut practic erfolgt 2010 in e fromm beyond freud from individu to social psychoanalysi s 83 122 bei der american mental health foundat new york die e book ausgab der einzelnen beitr ä ge diesi sammelband orientiert sich an der textfassung in band xii der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 s 201 236 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder copyright 1992 by the estat of erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 14 anmerkung de herausgeb die unter dem titel da unbewusst und die psychoanalytisch praxi ver ö ffentlichten drei vorlesungen au dem jahr 1959 z ä hlen zu den wichtigsten dokumenten die ü ber fromm therapeutisch beziehung und seinen umgang mit dem unbewussten in der psychotherapi auskunft geben f ü r drei von vier vorlesungen die er 1959 am william alanson white institut in new york hielt haben sich transkript im nachlass finden lassen die erst der im april und mai 1959 gehaltenen vorlesungen liegt nicht al transkript vor hat sich inhaltlich aber mit dem neuen verst ä ndnis de unbewussten und de gesellschaftlich bedingten filter befasst wie fromm dy in psychoanalys und zen buddhismus 1960a ga vi s 320 328 ausgef ü hrt hat die hier abgedruckt zweit dritt und viert vorlesung vermitteln einen sehr guten einblick in fromm besonderen umgang mit den patienten und sein in vielen hinsichten v ö llig ander verst ä ndnis von psychoanalytisch praxi zur den sonstigen schriften fromm die sich mit der frage der sogenannten therapeutischen technik und mit der therapeutischen praxi besch ä ftigen vgl die anmerkungen de herausgeb zum posthum ver ö ffentlichten beitrag therapeutisch aspekt der psychoanalys 1991d ga xii s 261 sowi den sammelband erich fromm al therapeut fr ü here sch ü ler erinnern sich an sein praxi der psychoanalys r funk hg 2009",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "452837cde1452b54",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       7603,
+       7602,
+       7602,
+       7602,
+       7602
+      ]
+     ],
+     "similarity": 0.7086600131732066,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7086600131732066,
+     "vector_similarity": 0.7086600131732066,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n[185] [Anmerkung des Herausgebers: Vgl. hierzu ausführlicher Haben oder Sein (1976a, GA II, S. 288-291) sowie den Abschnitt „Zweierlei Haben“ in Vom Haben zum Sein (1989a, GA XII, S. 465-476).]\n[186] [Anmerkung des Herausgebers: vgl. hierzu vor allem Märchen, Mythen, Träume (1951a, GA IX, S. 273-293).]\n[187] [Anmerkung des Herausgebers: Vgl. hierzu vor allem den Abschnitt „Die atheistische Religiosität“ in Meister Eckhart und Karl Marx: Die reale Utopie der Orientierung am Sein (1992s, GA XII, S. 522-526).]\n[188] [Anmerkung des Herausgebers: Erich Fromm greift in seiner Rezeption des Gottesbegriffs von Meister Eckhart vor allem auf die Arbeiten von G. Stephenson, 1954, und S. Ueda, 1965, zurück; vgl. hierzu auch V. Frederking, 1994 und D. Mieth, 2015.]\n# Psychotherapie und Lebenskunst\nInhalt\nDie gesellschaftliche Bedingtheit der psychoanalytischen Therapie\nDas Wesen der Träume\nAnmerkungen zum Problem der Freien Assoziation\nDas Unbewusste und die psychoanalytische Praxis\n1. Das ganzheitliche Verständnis des Unbewussten\na) Das Unbewusste ist der ganze Mensch\nb) Individuelle und gesellschaftliche Verdrängung\nc) Die Unbewusstheit des Erlebens\nd) Die Fähigkeit zu paradoxem Erleben\n2. Entfremdung als besondere Form der Unbewusstheit\na) Das psychologische Verständnis von Entfremdung\nb) Entfremdung in der psychoanalytischen Praxis\nc) Fanatismus als Phänomen der Entfremdung\nd) Entfremdetes und authentisches Selbsterleben\ne) Von der Angst und ihren gesellschaftlichen Kompensationsversuchen",
+     "content_ltks": "185 anmerkung de herausgeb vgl hierzu ausf ü hrlicher haben oder sein 1976a ga ii s 288 291 sowi den abschnitt zweierlei haben in vom haben zum sein 1989a ga xii s 465 476 186 anmerkung de herausgeb vgl hierzu vor allem m ä rchen mythen tr ä ume 1951a ga ix s 273 293 187 anmerkung de herausgeb vgl hierzu vor allem den abschnitt die atheistisch religiosit ä t in meister eckhart und karl marx die real utopi der orientierung am sein 1992s ga xii s 522 526 188 anmerkung de herausgeb erich fromm greift in seiner rezept de gottesbegriff von meister eckhart vor allem auf die arbeiten von g stephenson 1954 und s ueda 1965 zur ü ck vgl hierzu auch v frederk 1994 und d mieth 2015 psychotherapi und lebenskunst inhalt die gesellschaftlich bedingtheit der psychoanalytischen therapi da wesen der tr ä ume anmerkungen zum problem der freien assozi da unbewusst und die psychoanalytisch praxi 1 da ganzheitlich verst ä ndnis de unbewussten a da unbewusst ist der ganz mensch b individuell und gesellschaftlich verdr ä ngung c die unbewusstheit de erleben d die f ä higkeit zu paradoxem erleben 2 entfremdung al besonder form der unbewusstheit a da psychologisch verst ä ndnis von entfremdung b entfremdung in der psychoanalytischen praxi c fanatismus al ph ä nomen der entfremdung d entfremdet und authentisch selbsterleben e von der angst und ihren gesellschaftlichen kompensationsversuchen",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "348183f52412fed1",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       7262,
+       7261,
+       7261,
+       7261,
+       7261
+      ]
+     ],
+     "similarity": 0.6855422171841543,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.6855422171841543,
+     "vector_similarity": 0.6855422171841543,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDas Undenkbare, das Unsagbare, das Unaussprechliche (1978b)\n#### Psychotherapie und Lebenskunst\nDie gesellschaftliche Bedingtheit der psychoanalytischen Therapie (1935a)\nDas Wesen der Träume (1949a)\nAnmerkungen zum Problem der Freien Assoziation (1955d)\nDas Unbewusste und die psychoanalytische Praxis (1992g [1959])\nZum Verständnis von seelischer Gesundheit (1991f [1962])\nWirkfaktoren der psychoanalytischen Behandlung (1991c [1964])\nSexualität und sexuelle Perversionen (1990g [1969])\nDer Traum ist die Sprache des universalen Menschen (1972a)\nVorwort in Luban-Plozza „Praxis der Balint-Gruppen“ (1974e)\nTherapeutische Aspekte der Psychoanalyse (1991d [1974])\n#### Religion und Humanismus\nZur Tagung der Agudas-Jisroel-Jugendorganisation (1918a)\nNachruf auf Adolf Lissauer (1918b)\nVerbindung Jüdischer Studenten „Achduth“, Frankfurt am Main (1919a)\nTraditionelles Judentum und Zionismus (1920a)\nDie Amsterdamer Weltkonferenz des Misrachi (1920b)\nZum Misrachi Delegiertentag (1920c)\nEin prinzipielles Wort zur Erziehungsfrage (1922a)\nRabbiner Nobel als Führer der Jugend (1922b)\nWohin führt der Weg? (1922d)\nBrief an den außerordentlichen Kartell-Tag des Kartells Jüdischer Verbindungen (KJV). (1923a)\nDer Sabbat (1927a)\nDie Entwicklung des Christusdogmas. Eine psychoanalytische Studie zur sozialpsychologischen Funktion der Religion (1930a)\nDie männliche Schöpfung (1994c [1933])\nGlaube als Charakterzug (1942b)\nDie prophetische Auffassung vom Frieden (1960d)",
+     "content_ltks": "da undenkbar da unsagbar da unaussprechlich 1978b psychotherapi und lebenskunst die gesellschaftlich bedingtheit der psychoanalytischen therapi 1935a da wesen der tr ä ume 1949a anmerkungen zum problem der freien assozi 1955d da unbewusst und die psychoanalytisch praxi 1992g 1959 zum verst ä ndnis von seelisch gesundheit 1991f 1962 wirkfaktoren der psychoanalytischen behandlung 1991c 1964 sexualit ä t und sexuell perversionen 1990g 1969 der traum ist die sprach de universalen menschen 1972a vorwort in luban plozza praxi der balint gruppen 1974e therapeutisch aspekt der psychoanalys 1991d 1974 religion und humanismus zur tagung der aguda jisroel jugendorganis 1918a nachruf auf adolf lissauer 1918b verbindung j ü discher studenten achduth frankfurt am main 1919a traditionell judentum und zionismus 1920a die amsterdam weltkonferenz de misrachi 1920b zum misrachi delegiertentag 1920c ein prinzipiell wort zur erziehungsfrag 1922a rabbin nobel al f ü hrer der jugend 1922b wohin f ü hrt der weg 1922d brief an den au ß erordentlichen kartel tag de kartel j ü discher verbindungen kjv 1923a der sabbat 1927a die entwicklung de christusdogma ein psychoanalytisch studi zur sozialpsychologischen funktion der religion 1930a die m ä nnlich sch ö pfung 1994c 1933 glaub al charakterzug 1942b die prophetisch auffassung vom frieden 1960d",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "995570a4024084a7",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       13,
+       12,
+       12,
+       12,
+       12
+      ]
+     ],
+     "similarity": 0.6330774642774046,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.6330774642774046,
+     "vector_similarity": 0.6330774642774046,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDer Ödipuskomplex. Bemerkungen zum „Fall des kleinen Hans“ (1966k)\nDie Faszination der Gewalt und die Liebe zum Leben (1967e)\nQuellen menschlicher Destruktivität (1968e)\nÜber meinen psychoanalytischen Ansatz (1990d [1969])\nDie Notwendigkeit der Revision der Psychoanalyse (1990e [1969])\nDie dialektische Revision der Psychoanalyse (1990f [1969])\nDie Krise der Psychoanalyse (1970c)\nFreuds Modell des Menschen und seine gesellschaftlichen Determinanten (1970d)\nÜber die Ursprünge der Aggression (1983c [1971])\nKornrad Lorenz hat nicht recht (1972c)\nPsychologie für Nichtpsychologen (1974a)\nRache des ungelebten Lebens. Erich Fromm über Katastrophenfilme (1975g)\nDie Bedeutung der Psychoanalyse für die Zukunft (1992h [1975])\nAggression. Warum ist der Mensch destruktiv? (1976e)\nDer Terrorismus von Baader und Meinhof (1977h)\nDas Undenkbare, das Unsagbare, das Unaussprechliche (1978b)\n#### Artikel zur Psychotherapie und Lebenskunst\nDie gesellschaftliche Bedingtheit der psychoanalytischen Therapie (1935a)\nDas Wesen der Träume (1949a)\nAnmerkungen zum Problem der Freien Assoziation (1955d)\nDas Unbewusste und die psychoanalytische Praxis (1992g [1959])\nZum Verständnis von seelischer Gesundheit (1991f [1962])\nWirkfaktoren der psychoanalytischen Behandlung (1991c [1964])\nSexualität und sexuelle Perversionen (1990g [1969])\nDer Traum ist die Sprache des universalen Menschen (1972a)\nVorwort in Luban-Plozza „Praxis der Balint-Gruppen“ (1974e)\nTherapeutische Aspekte der Psychoanalyse (1991d [1974])\n#### Artikel zur Religion zum Humanismus",
+     "content_ltks": "der ö dipuskomplex bemerkungen zum fall de kleinen han 1966k die faszin der gewalt und die lieb zum leben 1967e quellen menschlich destruktivit ä t 1968e ü ber meinen psychoanalytischen ansatz 1990d 1969 die notwendigkeit der revis der psychoanalys 1990e 1969 die dialektisch revis der psychoanalys 1990f 1969 die krise der psychoanalys 1970c freud model de menschen und sein gesellschaftlichen determinanten 1970d ü ber die urspr ü nge der aggress 1983c 1971 kornrad lorenz hat nicht recht 1972c psychologi f ü r nichtpsychologen 1974a rach de ungelebten leben erich fromm ü ber katastrophenfilm 1975g die bedeutung der psychoanalys f ü r die zukunft 1992h 1975 aggress warum ist der mensch destruktiv 1976e der terrorismus von baader und meinhof 1977h da undenkbar da unsagbar da unaussprechlich 1978b artikel zur psychotherapi und lebenskunst die gesellschaftlich bedingtheit der psychoanalytischen therapi 1935a da wesen der tr ä ume 1949a anmerkungen zum problem der freien assozi 1955d da unbewusst und die psychoanalytisch praxi 1992g 1959 zum verst ä ndnis von seelisch gesundheit 1991f 1962 wirkfaktoren der psychoanalytischen behandlung 1991c 1964 sexualit ä t und sexuell perversionen 1990g 1969 der traum ist die sprach de universalen menschen 1972a vorwort in luban plozza praxi der balint gruppen 1974e therapeutisch aspekt der psychoanalys 1991d 1974 artikel zur religion zum humanismus",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "893085b8bb5421a6",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       86,
+       85,
+       85,
+       85,
+       85
+      ]
+     ],
+     "similarity": 0.623602742126959,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.623602742126959,
+     "vector_similarity": 0.623602742126959,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nÜber das während des Seminars besprochene Fallbeispiel (Christiane) hat der Leiter des Seminars, Bernard Landis, einen eigenen Beitrag publiziert (B. Landis, 1981). Zur Sicherung der Anonymität wurden Namen, Orte und Berufe bei der Fallbesprechung für die Veröffentlichung geändert.\nEs gibt gute Gründe, warum Fromm kein Lehrbuch der psychoanalytischen Therapie geschrieben und auch keine eigene therapeutische Schule gegründet hat. Das Besondere seiner therapeutischen Beziehung lässt sich nämlich nicht in einer „psychoanalytischen Technik“ fassen. Fromm fordert den ganzen Einsatz der eigenen Persönlichkeit und einen produktiv orientierten Charakter des Psychoanalytikers und der Psychoanalytikerin. Nur zu leicht verführt eine ausgefeilte psychoanalytische „Technik“ dazu, sich mit seinem „Know how“ des Therapierens als Mensch hinter störungsspezifischen Manualen verstecken zu können. Deshalb sind die Ausführungen in Therapeutische Aspekte der Psychoanalyse auch kein Ersatz für ein Lehrbuch zur psychoanalytischen Technik (vgl. M. Bacciagaluppi, 1989).\nAm deutlichsten kommt die Frommsche Sicht der therapeutischen Beziehung und des therapeutischen Raums in drei Vorträgen zum Ausdruck, die er 1959 am William Alanson White Institute in New York gehalten hat und die ich unter dem Titel Das Unbewusste und die psychoanalytische Praxis (1992g, GA XII, S. 201-236) posthum veröffentlicht habe. Was zählt ist keine „Technik“, sondern ein „center-to-center“- oder „core-to-core“-Bezogensein (vgl. R. Biancoli, 2006d) und die Fähigkeit zu einer „direkten“ Begegnung (vgl. R. Funk, 2009l).\nAn weiteren Publikationen Fromms zu klinischen Fragen - jenseits der hier vorliegenden - sind zu nennen neben dem Buch Märchen, Mythen, Träume (1951a, GA IX, S. 169-309) eine Zusammenfassung seines Verständnisses des Träumens und der Traumdeutung in Das Wesen der Träume (1949a, GA IX, S. 161-168), die Anmerkungen zum Problem der Freien Assoziation (1955d, GA XII, S. 195-200), das Kapitel „Bewusstsein, Verdrängung und Aufhebung der Verdrängung“ in Psychoanalyse und Zen-Buddhismus (1960a, GA VI, S. 320-233, der Beitrag Der Ödipuskomplex. Bemerkungen zum „Fall des kleinen Hans“ (1966k, GA VIII, S. 143-151); außerdem der Abschnitt „Zur Revision der psychoanalytischen Therapie“ in Die dialektische Revision der Psychoanalyse (1990f, GA XII, S. 64-71) und der Beitrag Wirkfaktoren der psychoanalytischen Behandlung (1991c, GA XII, S. 237-257).",
+     "content_ltks": "ü ber da w ä hrend de seminar besprochen fallbeispiel christian hat der leiter de seminar bernard landi einen eigenen beitrag publiziert b landi 1981 zur sicherung der anonymit ä t wurden namen ort und beruf bei der fallbesprechung f ü r die ver ö ffentlichung ge ä ndert e gibt gute gr ü nde warum fromm kein lehrbuch der psychoanalytischen therapi geschrieben und auch kein eigen therapeutisch schule gegr ü ndet hat da besonder seiner therapeutischen beziehung l ä sst sich n ä mlich nicht in einer psychoanalytischen technik fassen fromm fordert den ganzen einsatz der eigenen per ö nlichkeit und einen produktiv orientierten charakt de psychoanalytik und der psychoanalytikerin nur zu leicht verf ü hrt ein ausgefeilt psychoanalytisch technik dazu sich mit seinem know how de therapieren al mensch hinter st ö rungsspezifischen manualen verstecken zu k ö nnen deshalb sind die ausf ü hrungen in therapeutisch aspekt der psychoanalys auch kein ersatz f ü r ein lehrbuch zur psychoanalytischen technik vgl m bacciagaluppi 1989 am deutlichsten kommt die frommsch sicht der therapeutischen beziehung und de therapeutischen raum in drei vortr ä gen zum ausdruck die er 1959 am william alanson white institut in new york gehalten hat und die ich unter dem titel da unbewusst und die psychoanalytisch praxi 1992g ga xii s 201 236 posthum ver ö ffentlicht habe wa z ä hlt ist kein technik sondern ein center to center oder core to core bezogensein vgl r biancoli 2006d und die f ä higkeit zu einer direkten begegnung vgl r funk 2009l an weiteren publikationen fromm zu klinischen fragen jenseit der hier vorliegenden sind zu nennen neben dem buch m ä rchen mythen tr ä ume 1951a ga ix s 169 309 ein zusammenfassung sein verst ä ndniss de tr ä umen und der traumdeutung in da wesen der tr ä ume 1949a ga ix s 161 168 die anmerkungen zum problem der freien assozi 1955d ga xii s 195 200 da kapitel bewusstsein verdr ä ngung und aufhebung der verdr ä ngung in psychoanalys und zen buddhismus 1960a ga vi s 320 233 der beitrag der ö dipuskomplex bemerkungen zum fall de kleinen han 1966k ga viii s 143 151 au ß erdem der abschnitt zur revis der psychoanalytischen therapi in die dialektisch revis der psychoanalys 1990f ga xii s 64 71 und der beitrag wirkfaktoren der psychoanalytischen behandlung 1991c ga xii s 237 257",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "64b6854fffb50acd",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       7618,
+       7617,
+       7617,
+       7617,
+       7617
+      ]
+     ],
+     "similarity": 0.61559038945797,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.61559038945797,
+     "vector_similarity": 0.61559038945797,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\na) Das Unbewusste ist der ganze Mensch\nb) Individuelle und gesellschaftliche Verdrängung\nc) Die Unbewusstheit des Erlebens\nd) Die Fähigkeit zu paradoxem Erleben\n2. Entfremdung als besondere Form der Unbewusstheit\na) Das psychologische Verständnis von Entfremdung\nb) Entfremdung in der psychoanalytischen Praxis\nc) Fanatismus als Phänomen der Entfremdung\nd) Entfremdetes und authentisches Selbsterleben\ne) Von der Angst und ihren gesellschaftlichen Kompensationsversuchen\n3. Konsequenzen für die therapeutische Beziehung\na) Was Psychoanalyse nicht ist\nb) Voraussetzungen für das Verstehen eines Patienten\nc) Das Bezogensein aus der Mitte\nd) Ganzheitliches Erleben in der therapeutischen Beziehung\ne) Das Verstehen des Patienten in seiner Ganzheit\nf) Das Verstehen des gesellschaftlichen Unbewussten\n4. Aspekte der therapeutischen Arbeit\na) Die Einschätzung der Veränderungsmöglichkeiten des Patienten\nb) Über Grenzen von Psychoanalytikern\nc) Faktoren und Wirkungen des therapeutischen Prozesses\nLiteraturverzeichnis\nDer Autor\nDer Herausgeber\nImpressum\n### 1. Das ganzheitliche Verständnis des Unbewussten\n#### a) Das Unbewusste ist der ganze Mensch\nGebraucht man den Begriff „Verdrängung“, wie er gewöhnlich bei Freud und in der psychoanalytischen Literatur benützt wird, dann denkt man in erster Linie an etwas, das bewusst war und dann verdrängt wurde.[1] Nach meinem Verständnis bezeichnet das Unbewusste sowohl etwas, das einmal bewusst war, als auch etwas, dessen wir noch nie gewahr wurden. Deshalb wäre es wohl angebrachter, statt von Verdrängung von Dissoziation zu sprechen, weil man mit Dissoziation beiden Aspekten besser gerecht wird: dem, dessen wir einmal bewusst waren, und dem, dessen wir noch nie gewahr wurden. Allerdings bringt der Begriff „Dissoziation“ [im Unterschied zum Begriff „Verdrängung“] nicht mehr so gut zum Ausdruck, dass etwas zurückgedrängt wird.",
+     "content_ltks": "a da unbewusst ist der ganz mensch b individuell und gesellschaftlich verdr ä ngung c die unbewusstheit de erleben d die f ä higkeit zu paradoxem erleben 2 entfremdung al besonder form der unbewusstheit a da psychologisch verst ä ndnis von entfremdung b entfremdung in der psychoanalytischen praxi c fanatismus al ph ä nomen der entfremdung d entfremdet und authentisch selbsterleben e von der angst und ihren gesellschaftlichen kompensationsversuchen 3 konsequenzen f ü r die therapeutisch beziehung a wa psychoanalys nicht ist b voraussetzungen f ü r da verstehen ein patienten c da bezogensein au der mitt d ganzheitlich erleben in der therapeutischen beziehung e da verstehen de patienten in seiner ganzheit f da verstehen de gesellschaftlichen unbewussten 4 aspekt der therapeutischen arbeit a die einsch ä tzung der ver ä nderungsm ö glichkeiten de patienten b ü ber grenzen von psychoanalytikern c faktoren und wirkungen de therapeutischen prozess literaturverzeichni der autor der herausgeb impressum 1 da ganzheitlich verst ä ndnis de unbewussten a da unbewusst ist der ganz mensch gebraucht man den begriff verdr ä ngung wie er gew ö hnlich bei freud und in der psychoanalytischen literatur ben ü tzt wird dann denkt man in erster lini an etwa da bewusst war und dann verdr ä ngt wurd 1 nach meinem verst ä ndnis bezeichnet da unbewusst sowohl etwa da einmal bewusst war al auch etwa dessen wir noch nie gewahr wurden deshalb w ä re e wohl angebracht statt von verdr ä ngung von dissozi zu sprechen weil man mit dissozi beiden aspekten besser gerecht wird dem dessen wir einmal bewusst waren und dem dessen wir noch nie gewahr wurden allerd bringt der begriff dissozi im unterschi zum begriff verdr ä ngung nicht mehr so gut zum ausdruck das etwa zur ü ckgedr ä ngt wird",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "591a391cb32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub",
+     "id": "f612ff09150ddce2",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "similarity": 0.6151100310787262,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.6151100310787262,
+     "vector_similarity": 0.6151100310787262,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDas charakteristischste Element in der Methode der Psychoanalyse ist zweifellos ihre Bemühung, das Unbewusste bewusst zu machen - oder mit Freuds Worten, das Es in das Ich zu verwandeln. Das ist jedoch keineswegs so einfach und klar, wie es in dieser Formulierung klingt. Es erheben sich sofort die Fragen: Was ist das Unbewusste? Was ist das Bewusstsein? Was ist Verdrängung? Wie wird das Unbewusste bewusst? Und wenn das geschieht, welche Wirkung hat es?\nZunächst müssen wir bedenken, dass die Ausdrücke bewusst und unbewusst in verschiedenen Bedeutungen verwendet werden. In einer bestimmten Bedeutung, die man funktionell nennen könnte, bezeichnen „bewusst“ und „unbewusst“ einen subjektiven Zustand innerhalb des Individuums. Wenn man sagt, jemand sei sich dieses oder jenes psychischen Gehaltes bewusst, bedeutet es, dass er von Affekten, Wünschen, Urteilen usw. weiß. „Unbewusst“, im gleichen Sinne verwendet, bezeichnet eine geistige Verfassung, in der der Mensch von seinen inneren Erfahrungen nicht weiß; wenn er sich überhaupt keiner Empfindungen, einschließlich der sensorischen, bewusst wäre, wäre er genau wie ein Mensch, der bewusstlos ist. Wenn man sagt, der Mensch sei sich gewisser Affekte usw. bewusst, bedeutet das, er sei, soweit es sich um diese Affekte handelt, bei Bewusstsein; wenn man sagt, gewisse Affekte seien unbewusst, bedeutet es, er sei bewusstlos, soweit es sich um diese Affekte handelt. Wir müssen bedenken, dass „unbewusst“ nicht das Fehlen jeglicher Impulse, Gefühle, Begierden, Angst usw. bedeutet, sondern nur, dass das Bewusstsein dieser Impulse fehlt.\nGanz verschieden von der funktionellen Bedeutung der Bezeichnungen „bewusst“ und „unbewusst“, die soeben beschrieben wurde, ist eine andere Anwendung, die bestimmte Örtlichkeiten im Menschen und gewisse, mit diesen Örtlichkeiten verbundene Inhalte bezeichnet. Das ist im allgemeinen der Fall, wenn man die Hauptwörter [VI-321] „Bewusstsein“ und „Unbewusstes“ verwendet. Hier ist das „Bewusstsein“ ein Teil der Persönlichkeit mit bestimmten Inhalten, und das „Unbewusste“ ist ein anderer Teil der Persönlichkeit mit anderen bestimmten Inhalten. Nach Freuds Auffassung ist das Unbewusste im wesentlichen der Sitz der Irrationalität. Nach Jungs Anschauung hingegen scheint die Bedeutung fast umgekehrt zu sein; für ihn ist das Unbewusste im wesentlichen der Sitz der tiefsten Quellen der Weisheit, während das Bewusstsein der intellektuelle Teil der Persönlichkeit ist. In dieser Sicht des Bewusstseins und des Unbewussten wird das letztere mit dem Keller eines Hauses verglichen, in dem alles angehäuft ist, was weiter oben im Gebäude keinen Platz hat; Freuds Keller enthält in der Hauptsache die Laster des Menschen, Jungs Keller hauptsächlich seine Weisheit.",
+     "content_ltks": "da charakteristischst element in der method der psychoanalys ist zweifello ihr bem ü hung da unbewusst bewusst zu machen oder mit freud worten da e in da ich zu verwandeln da ist jedoch keinesweg so einfach und klar wie e in dieser formulierung klingt e erheben sich sofort die fragen wa ist da unbewusst wa ist da bewusstsein wa ist verdr ä ngung wie wird da unbewusst bewusst und wenn da geschieht welch wirkung hat e zun ä chst m ü ssen wir bedenken das die ausdr ü cke bewusst und unbewusst in verschiedenen bedeutungen verwendet werden in einer bestimmten bedeutung die man funktionel nennen k ö nnte bezeichnen bewusst und unbewusst einen subjektiven zustand innerhalb de individuum wenn man sagt jemand sei sich diesi oder jene psychischen gehalt bewusst bedeutet e das er von affekten w ü nschen urteilen usw wei ß unbewusst im gleichen sinn verwendet bezeichnet ein geistig verfassung in der der mensch von seinen inneren erfahrungen nicht wei ß wenn er sich ü berhaupt keiner empfindungen einschli ß lich der sensorischen bewusst w ä re w ä re er genau wie ein mensch der bewusstlo ist wenn man sagt der mensch sei sich gewiss affekt usw bewusst bedeutet da er sei soweit e sich um dies affekt handelt bei bewusstsein wenn man sagt gewiss affekt seien unbewusst bedeutet e er sei bewusstlo soweit e sich um dies affekt handelt wir m ü ssen bedenken das unbewusst nicht da fehlen jeglich impuls gef ü hle begierden angst usw bedeutet sondern nur das da bewusstsein dieser impuls fehlt ganz verschieden von der funktionellen bedeutung der bezeichnungen bewusst und unbewusst die soeben beschrieben wurd ist ein ander anwendung die bestimmt ö rtlichkeiten im menschen und gewiss mit diesen ö rtlichkeiten verbunden inhalt bezeichnet da ist im allgemeinen der fall wenn man die hauptw ö rter vi 321 bewusstsein und unbewusst verwendet hier ist da bewusstsein ein teil der per ö nlichkeit mit bestimmten inhalten und da unbewusst ist ein ander teil der per ö nlichkeit mit anderen bestimmten inhalten nach freud auffassung ist da unbewusst im wesentlichen der sitz der irrationalit ä t nach jung anschauung hingegen scheint die bedeutung fast umgekehrt zu sein f ü r ihn ist da unbewusst im wesentlichen der sitz der tiefsten quellen der weisheit w ä hrend da bewusstsein der intellektuell teil der per ö nlichkeit ist in dieser sicht de bewusstsein und de unbewussten wird da letzter mit dem keller ein haus verglichen in dem all angeh ä uft ist wa weiter oben im geb ä ude keinen platz hat freud keller enth ä lt in der hauptsach die laster de menschen jung keller haupt ä chlich sein weisheit",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "d4832b50072db2f6",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1558,
+       1557,
+       1557,
+       1557,
+       1557
+      ]
+     ],
+     "similarity": 0.6101260644481454,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.6101260644481454,
+     "vector_similarity": 0.6101260644481454,
+     "vision_scope": ""
+    }
+   ],
+   "doc_aggs": [
+    {
+     "count": 46,
+     "doc_id": "597b0f58b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub"
+    },
+    {
+     "count": 18,
+     "doc_id": "5960f780b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf"
+    },
+    {
+     "count": 13,
+     "doc_id": "e3fd735ab32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf"
+    },
+    {
+     "count": 9,
+     "doc_id": "bf6b490eb2a511f181271de208d4ec14",
+     "doc_name": "Samtliche Werke - Freud, Sigmund.epub"
+    },
+    {
+     "count": 7,
+     "doc_id": "591a391cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub"
+    },
+    {
+     "count": 7,
+     "doc_id": "e4e98538b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf"
+    },
+    {
+     "count": 6,
+     "doc_id": "cb1c4dbab32d11f181271de208d4ec14",
+     "doc_name": "Grundformen der Angst_ Eine tie - Riemann, Fritz.pdf"
+    },
+    {
+     "count": 1,
+     "doc_id": "59b37ceeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Wege aus einer kranken Gesellschaft (1195)/Wege aus einer kranken Gesellsc - Fromm, Erich.epub"
+    }
+   ],
+   "total": 107,
+   "total_relation": "gte",
+   "total_scope": "candidate_window"
+  }
+ },
+ "case": null,
+ "http": 200,
+ "seconds": 2.396
+}

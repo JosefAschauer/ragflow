@@ -1,0 +1,39 @@
+{
+ "absent_in_production": [],
+ "mirrored": {
+  "DOC_ENGINE": "qdrant",
+  "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
+  "MAX_CONCURRENT_CHATS": "32",
+  "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": "32",
+  "MAX_CONCURRENT_TASKS": "2",
+  "MAX_CONTENT_LENGTH": "1000000000",
+  "SANDBOX_ENABLED": "1",
+  "VISION_RETRIEVAL_FACTORY": "HuggingFace",
+  "VISION_RETRIEVAL_MODEL": "vidore/colqwen2.5-v0.2",
+  "VISION_SPARSE_MODE": "sentence_transformers",
+  "VISION_SPARSE_MODEL": "naver/splade-v3-distilbert"
+ },
+ "names_read_by_vendor_and_set_in_production": {
+  "DEFAULT_SUPERUSER_EMAIL": "not mirrored: personal data; not on the retrieval route",
+  "DEVICE": "not mirrored: isolation sets cpu, as the lab worker's (canonical_bootstrap.isolate)",
+  "DOC_ENGINE": "mirror",
+  "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "mirror",
+  "EVAL_CITATION_FEEDBACK_PATH": "not mirrored: a path into production's filesystem; not on the retrieval route",
+  "GOLD_SET_DIR": "not mirrored: a path into production's filesystem; not on the retrieval route",
+  "HF_API_KEY": "not mirrored: a secret",
+  "HF_ENDPOINT": "not mirrored: isolation runs offline on the lab HF cache",
+  "HF_TOKEN": "not mirrored: a secret",
+  "MAX_CONCURRENT_CHATS": "mirror",
+  "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK": "mirror",
+  "MAX_CONCURRENT_TASKS": "mirror",
+  "MAX_CONTENT_LENGTH": "mirror",
+  "RAGFLOW_CONFIG": "not mirrored: the harness conf (built from production's, hosts/ports rewritten)",
+  "RAGFLOW_SYMBOL_MAP_PATHS": "not mirrored: operator symbol-map paths in production's filesystem; neither the lab worker nor the harness can read them (recorded deviation)",
+  "SANDBOX_ENABLED": "mirror",
+  "VISION_RETRIEVAL_FACTORY": "mirror",
+  "VISION_RETRIEVAL_MODEL": "mirror",
+  "VISION_SPARSE_MODE": "mirror",
+  "VISION_SPARSE_MODEL": "mirror"
+ },
+ "server_pid": "57"
+}

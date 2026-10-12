@@ -1,0 +1,1 @@
+{"python": "3.13.11", "os.POSIX_SPAWN_CLOSEFROM": false, "subprocess._HAVE_POSIX_SPAWN_CLOSEFROM": false, "subprocess._USE_POSIX_SPAWN": true, "subprocess._fork_exec": true, "which uname": "/usr/bin/uname", "realpath /sbin/ldconfig": "/usr/sbin/ldconfig", "/sbin/ldconfig head": "#!/bin/sh"}

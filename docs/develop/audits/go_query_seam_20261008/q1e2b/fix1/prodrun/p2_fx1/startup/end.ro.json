@@ -1,0 +1,57 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 0,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "startup",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 0,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 10.089,
+  "entries": {
+   "PFX1.r20261012t142057": 0
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": []
+ }
+}

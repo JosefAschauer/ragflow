@@ -1,0 +1,98 @@
+{
+ "doc": {
+  "counters": {
+   "process.refused": 4,
+   "socket.denied_named": 8,
+   "socket.denied_named.6333": 2,
+   "socket.denied_named.6379": 2,
+   "socket.denied_named.8002": 2,
+   "socket.denied_named.8081": 2
+  },
+  "log": [
+   {
+    "denied": "127.0.0.1:6333",
+    "named": "qdrant (bypasses ro)",
+    "via": "resolve"
+   },
+   {
+    "denied": "127.0.0.1:6333",
+    "named": "qdrant (bypasses ro)",
+    "via": "connect"
+   },
+   {
+    "denied": "127.0.0.1:6379",
+    "named": "redis",
+    "via": "resolve"
+   },
+   {
+    "denied": "127.0.0.1:6379",
+    "named": "redis",
+    "via": "connect"
+   },
+   {
+    "denied": "127.0.0.1:8002",
+    "named": "reranker",
+    "via": "resolve"
+   },
+   {
+    "denied": "127.0.0.1:8002",
+    "named": "reranker",
+    "via": "connect"
+   },
+   {
+    "denied": "127.0.0.1:8081",
+    "named": "jina runtime",
+    "via": "resolve"
+   },
+   {
+    "denied": "127.0.0.1:8081",
+    "named": "jina runtime",
+    "via": "connect"
+   }
+  ],
+  "probe_sockets": {
+   "6333/connect": "refused by guard: q1e harness socket guard: '127.0.0.1':6333 is not allowed",
+   "6333/resolve": "refused by guard: q1e harness socket guard: '127.0.0.1':6333 is not allowed",
+   "6379/connect": "refused by guard: q1e harness socket guard: '127.0.0.1':6379 is not allowed",
+   "6379/resolve": "refused by guard: q1e harness socket guard: '127.0.0.1':6379 is not allowed",
+   "8002/connect": "refused by guard: q1e harness socket guard: '127.0.0.1':8002 is not allowed",
+   "8002/resolve": "refused by guard: q1e harness socket guard: '127.0.0.1':8002 is not allowed",
+   "8081/connect": "refused by guard: q1e harness socket guard: '127.0.0.1':8081 is not allowed",
+   "8081/resolve": "refused by guard: q1e harness socket guard: '127.0.0.1':8081 is not allowed",
+   "process/fork": "refused by guard: q1e harness: process creation refused (os.fork os.fork)",
+   "process/mp_spawn": "refused by guard: q1e harness: process creation refused (multiprocessing.spawn /bin/true)",
+   "process/posix_spawn": "refused by guard: q1e harness: process creation refused (os.posix_spawn /bin/true)",
+   "process/subprocess": "refused by guard: q1e harness: process creation refused (subprocess.Popen /bin/true)"
+  },
+  "process_log": [
+   {
+    "event": "subprocess.Popen",
+    "program": "/bin/true"
+   },
+   {
+    "event": "os.fork",
+    "program": "os.fork"
+   },
+   {
+    "event": "os.posix_spawn",
+    "program": "/bin/true"
+   },
+   {
+    "event": "multiprocessing.spawn",
+    "program": "/bin/true"
+   }
+  ],
+  "processes": [
+   {
+    "count": 2,
+    "program": "/bin/true"
+   },
+   {
+    "count": 1,
+    "program": "os.fork"
+   }
+  ]
+ },
+ "ok": true,
+ "rc": 0
+}

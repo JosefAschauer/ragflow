@@ -1,0 +1,57 @@
+{
+ "at": "2026-10-12T14:17:35Z",
+ "idle": {
+  "err": "",
+  "label": "proof-before",
+  "out": "{\"check\":\"prod_idle\",\"at\":\"2026-10-12T14:17:35Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "rc": 0
+ },
+ "proof": {
+  "qdrant_counts": {
+   "ragflow_18ae692a25c011f0b40b0242ac140007": 541890,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 3165,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 49996,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 4202
+  },
+  "redis_secret_key": {
+   "exists": "1",
+   "rc": 0,
+   "type": "string"
+  },
+  "tables": {
+   "dialog": {
+    "bit_xor_crc32": "2730715734",
+    "columns": 26,
+    "count": 22
+   },
+   "document": {
+    "bit_xor_crc32": "4277433775",
+    "columns": 28,
+    "count": 11229
+   },
+   "file": {
+    "bit_xor_crc32": "2064936282",
+    "columns": 13,
+    "count": 11263
+   },
+   "knowledgebase": {
+    "bit_xor_crc32": "2455500587",
+    "columns": 47,
+    "count": 25
+   },
+   "task": {
+    "bit_xor_crc32": "3755884328",
+    "columns": 18,
+    "count": 5961
+   },
+   "tenant_llm": {
+    "bit_xor_crc32": "1751132448",
+    "columns": 16,
+    "count": 101
+   }
+  },
+  "tenant_llm_rows": 101,
+  "tenant_llm_usage_sha256": "d6a90c67d20f9bc9e8c0c063b6fbc5dc34eda2d9efe0e37b65a33849a4025990"
+ },
+ "which": "before"
+}

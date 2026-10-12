@@ -1,0 +1,923 @@
+{
+ "aborted": null,
+ "acceptance": {
+  "psy-q1-r0": {
+   "case_failures": [],
+   "occurrence_non2xx": []
+  },
+  "psy-q1-r1": {
+   "case_failures": [],
+   "occurrence_non2xx": []
+  },
+  "psy-q2-r0": {
+   "case_failures": [],
+   "occurrence_non2xx": []
+  },
+  "psy-q2-r1": {
+   "case_failures": [],
+   "occurrence_non2xx": []
+  }
+ },
+ "cases": {
+  "psy-q1-r0": {
+   "api": {
+    "chunks": 10,
+    "code": 0,
+    "http": 200,
+    "seconds": 6.673
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "ro": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 2,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "RREH.r20261012t131053": 0
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "ro": {
+     "counts": {
+      "canned": 1,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 12,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "PREH.r20261012t131053": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q1-r1": {
+   "api": {
+    "chunks": 10,
+    "code": 0,
+    "http": 200,
+    "seconds": 2.396
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "ro": {
+     "counts": {
+      "canned": 1,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 14,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 1,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "RREH.r20261012t131053": 1
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "ro": {
+     "counts": {
+      "canned": 1,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 12,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "PREH.r20261012t131053": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q2-r0": {
+   "api": {
+    "chunks": 10,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.484
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 1,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 4,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "ro": {
+     "counts": {
+      "canned": 2,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 26,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "RREH.r20261012t131053": 0
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "ro": {
+     "counts": {
+      "canned": 1,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 12,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "PREH.r20261012t131053": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q2-r1": {
+   "api": {
+    "chunks": 10,
+    "code": 0,
+    "http": 200,
+    "seconds": 2.076
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 1,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 6,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "ro": {
+     "counts": {
+      "canned": 3,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 38,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 1,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "RREH.r20261012t131053": 1
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "ro": {
+     "counts": {
+      "canned": 1,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 12,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "PREH.r20261012t131053": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  }
+ },
+ "harness_scrubbed": 0,
+ "harness_stats": {
+  "logs": {
+   "model": [
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "embedding",
+     "to": "http://127.0.0.1:18111"
+    },
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "vision_retrieval",
+     "to": "http://127.0.0.1:18111"
+    },
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "embedding",
+     "to": "http://127.0.0.1:18111"
+    },
+    {
+     "from": "http://jina-reranker-m0:8000",
+     "id": 98,
+     "llm_name": "jinaai/jina-reranker-m0___VLLM",
+     "model_type": "rerank",
+     "to": "http://127.0.0.1:18112"
+    },
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "vision_retrieval",
+     "to": "http://127.0.0.1:18111"
+    },
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "embedding",
+     "to": "http://127.0.0.1:18111"
+    },
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "vision_retrieval",
+     "to": "http://127.0.0.1:18111"
+    },
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "embedding",
+     "to": "http://127.0.0.1:18111"
+    },
+    {
+     "from": "http://jina-reranker-m0:8000",
+     "id": 98,
+     "llm_name": "jinaai/jina-reranker-m0___VLLM",
+     "model_type": "rerank",
+     "to": "http://127.0.0.1:18112"
+    },
+    {
+     "from": "http://jina-hf-runtime:8080",
+     "id": null,
+     "llm_name": "jinaai/jina-embeddings-v4",
+     "model_type": "vision_retrieval",
+     "to": "http://127.0.0.1:18111"
+    }
+   ],
+   "redis": [
+    {
+     "call": "is_alive",
+     "key": null
+    },
+    {
+     "call": "is_alive",
+     "key": null
+    },
+    {
+     "call": "get_or_create_secret_key",
+     "key": "ragflow:system:secret_key"
+    }
+   ],
+   "storage": [
+    {
+     "args": [],
+     "op": "get",
+     "result": 179803,
+     "seconds": 0.018
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 66623,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 73122,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 59720,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 64095,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 58377,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 65582,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 83929,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 63913,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 78586,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 67764,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 95653,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 46596,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 75680,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 62308,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 73723,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 44871,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 55703,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 54819,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 55956,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 48159,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 5393,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 80253,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 44546,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 18369,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 50340,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 29016,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 7642,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 52694,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 40795,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 36388,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 25334,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 40975,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 34465,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 30218,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 41848,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 148240,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 42292,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 29045,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 39410,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 194865,
+     "seconds": 0.001
+    },
+    {
+     "args": [],
+     "op": "get",
+     "result": 194865,
+     "seconds": 0.001
+    }
+   ],
+   "usage": [
+    {
+     "model_id": 98,
+     "site": "llm_service.py:313",
+     "used_tokens": 39551
+    },
+    {
+     "model_id": 98,
+     "site": "llm_service.py:313",
+     "used_tokens": 38145
+    }
+   ]
+  },
+  "stats": {
+   "langfuse.filter_by_tenant": 10,
+   "model.rewritten.embed": 8,
+   "model.rewritten.rerank": 2,
+   "redis.calls": 3,
+   "socket.admitted.connect": 66,
+   "socket.admitted.resolve": 66,
+   "sql.admitted": 62,
+   "sql.read_only_checked": 1,
+   "storage.get": 42,
+   "storage.http.GET": 43,
+   "usage.calls": 2
+  }
+ },
+ "ok": true,
+ "phase": "p2reh",
+ "refusals": {},
+ "run_failures": [],
+ "settle": {
+  "host": {
+   "counts": {
+    "counts": {
+     "canned": 0,
+     "client_gone": 0,
+     "closing": 0,
+     "control_error": 0,
+     "control_refused": 0,
+     "end_busy": 0,
+     "forwarded": 2,
+     "internal": 0,
+     "no_upstream": 0,
+     "outside_window": 0,
+     "past_count": 0,
+     "refused": 0,
+     "replayed": 8,
+     "slow": 0,
+     "timeout_candidate": 0,
+     "unknown": 0,
+     "upstream_error": 0
+    },
+    "late": {}
+   },
+   "late": {}
+  },
+  "ro": {
+   "counts": {
+    "counts": {
+     "canned": 4,
+     "client_gone": 0,
+     "closing": 0,
+     "control_error": 0,
+     "control_refused": 0,
+     "end_busy": 0,
+     "forwarded": 50,
+     "internal": 0,
+     "no_upstream": 0,
+     "outside_window": 0,
+     "past_count": 0,
+     "refused": 0,
+     "replayed": 0,
+     "slow": 0,
+     "timeout_candidate": 0,
+     "unknown": 0,
+     "upstream_error": 0
+    },
+    "late": {}
+   },
+   "late": {}
+  }
+ },
+ "startup": {
+  "failures": [],
+  "occurrence_non2xx": [],
+  "process": {
+   "counts": {
+    "canned": 0,
+    "client_gone": 0,
+    "closing": 0,
+    "control_error": 0,
+    "control_refused": 0,
+    "end_busy": 0,
+    "forwarded": 2,
+    "internal": 0,
+    "no_upstream": 0,
+    "outside_window": 0,
+    "past_count": 0,
+    "refused": 0,
+    "replayed": 0,
+    "slow": 0,
+    "timeout_candidate": 0,
+    "unknown": 0,
+    "upstream_error": 0
+   },
+   "late": {}
+  }
+ },
+ "stopped": {
+  "host": 0,
+  "ro": 0
+ }
+}

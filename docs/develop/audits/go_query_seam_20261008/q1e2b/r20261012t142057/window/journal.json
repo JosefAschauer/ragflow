@@ -1,0 +1,43 @@
+{
+ "before_rows": {
+  "tenant_model_instance": {
+   "290fe40f604311f1a650e1f56dd3f4e6": {
+    "api_key": "",
+    "create_date": "2026-06-04 18:28:19.000000",
+    "create_time": 1780597699317,
+    "extra": "{\"base_url\":\"http://model-egress:18080\"}",
+    "id": "290fe40f604311f1a650e1f56dd3f4e6",
+    "instance_name": "default",
+    "provider_id": "290df49c604311f184c8e1f56dd3f4e6",
+    "status": "active",
+    "update_date": "2026-06-04 18:28:19.000000",
+    "update_time": 1780597699317
+   }
+  }
+ },
+ "inserts": [
+  {
+   "id": "cbe751364bf74f46b38405294ef351ff",
+   "table": "tenant_model_provider"
+  },
+  {
+   "id": "8d585beff7b641d48c8cb9b3b5cab668",
+   "table": "tenant_model_instance"
+  },
+  {
+   "id": "da8e72180b5b4170ad89167ef201f700",
+   "table": "tenant_model"
+  }
+ ],
+ "reused_provider": null,
+ "run": "r20261012t142057",
+ "updates": [
+  {
+   "column": "extra",
+   "id": "290fe40f604311f1a650e1f56dd3f4e6",
+   "new": "{\"base_url\":\"http://q1e-model:18101\"}",
+   "table": "tenant_model_instance"
+  }
+ ],
+ "written": "2026-10-12T14:21:08Z"
+}

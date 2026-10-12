@@ -1,0 +1,14 @@
+{
+ "dataset_ids": [
+  "119fa2d4b2a511f181271de208d4ec14"
+ ],
+ "highlight": false,
+ "page": 1,
+ "page_size": 10,
+ "question": "Das Unbewusste und die psychoanalytische Praxis",
+ "rerank_candidates_count": 64,
+ "rerank_id": "98",
+ "similarity_threshold": 0.2,
+ "top_k": 1024,
+ "vector_similarity_weight": 0.3
+}

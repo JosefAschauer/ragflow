@@ -1,0 +1,1042 @@
+{
+ "adapter_logs": {
+  "model": [
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "embedding",
+    "to": "http://127.0.0.1:18111"
+   },
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "vision_retrieval",
+    "to": "http://127.0.0.1:18111"
+   }
+  ]
+ },
+ "adapters": {
+  "langfuse.filter_by_tenant": 2,
+  "model.rewritten.embed": 2,
+  "socket.admitted.connect": 15,
+  "socket.admitted.resolve": 15,
+  "sql.admitted": 14
+ },
+ "body": {
+  "code": 0,
+  "data": {
+   "aggregation_scope": "candidate_window",
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n255\nattitude,  we know  that  there  is too  much  libido,  and  that  the excess must  have been  taken  from  somewhere  else  where,  consequently,  there  is  too  little.  From  this  point  of  view  psychoanalysis  is a method  which helps us to  discover those  places  or functions where there is too little  libido,  and  to restore the balance. Thus the symptoms of a neurosis must be regarded  as exaggerated  functions  over-invested with libido. 3 The  energy used for  this purpose  has been  taken  from  somewhere else, and  it  is the  task of the  psychoanalyst to discover  the  place  it  was taken from  or where it  was never  applied.\nThe question  has  to  be  reversed  in  the  case  of  those  syndromes characterized mainly by lack of libido,  for instance apathetic states. Here we have to ask, where did  the  libido go?  The patient  gives us the  impression  of having  no  libido,  and  there are  many doctors  who  take him  at  his face  value. Such  doctors have a primitive  way of thinking,  like  a  savage who, seeing  an eclipse of the sun, believes that the sun  has been  swallowed and killed.  But  the  sun  is only  hidden,  and  so  it  is with  these patients. The  libido is there, but  it is not visible and is inaccessible to  the  patient  himself.  Superficially,  we  have  here  a  lack  of libido. It  is the  task of psychoanalysis  to search out  that  hidden place  where  the  libido  dwells  and  where  the  patient  himself cannot get at it. The  hidden  place is the \"non-conscious,\" which we may also call the \"unconscious\" without attributing to it any mystical significance.\nUNCONSCIOUS  FANTASY  SYSTEMS\n256 Psychoanalysis  has  taught  us  that  there  are  non-conscious psychological  systems which,  by  analogy  with  conscious  fantasies, can be described  as unconscious fantasy systems. In  states of neurotic  apathy  these  unconscious  fantasy  systems are  the  objects of libido. We are  fully  aware that when we speak of unconscious  fantasy-systems we are speaking  only  figuratively.  By this we mean  no  more  than  that  we accept as a  necessary postulate the conception of psychic entities  outside consciousness. Experience teaches us, we might say daily, that there are non-conscious",
+     "content_ltks": "255 attitud we know that there is too much libido and that the excess must have been taken from somewher els where consequ there is too littl from this point of view psychoanalysi is a method which help u to discov those place or function where there is too littl libido and to restor the balanc thus the symptom of a neurosi must be regard a exagger function over invest with libido 3 the energi use for this purpos ha been taken from somewher els and it is the task of the psychoanalyst to discov the place it wa taken from or where it wa never appli the question ha to be revers in the case of those syndrom character main by lack of libido for instanc apathet state here we have to ask where did the libido go the patient give u the impress of have no libido and there are mani doctor who take him at his face valu such doctor have a primit way of think like a savag who see an eclips of the sun belief that the sun ha been swallow and kill but the sun is onli hidden and so it is with these patient the libido is there but it is not visibl and is inaccess to the patient himself superfici we have here a lack of libido it is the task of psychoanalysi to search out that hidden place where the libido dwell and where the patient himself can not get at it the hidden place is the non conscious which we may also call the unconsci without attribut to it ani mystic signific unconsci fantasi system 256 psychoanalysi ha taught u that there are non conscious psycholog system which by analog with conscious fantasi can be describ a unconsci fantasi system in state of neurot apathi these unconsci fantasi system are the object of libido we are fulli awar that when we speak of unconsci fantasi system we are speak onli figur by this we mean no more than that we accept a a necessari postul the concept of psychic entiti outsid conscious experi teach u we might say daili that there are non conscious",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "e4e98538b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf",
+     "expansion_image_id": "119fa2d4b2a511f181271de208d4ec14-57fdc8e1a88ec3ba",
+     "expansion_positions": [
+      [
+       54,
+       37,
+       51,
+       168,
+       177
+      ],
+      [
+       54,
+       54,
+       336,
+       53,
+       165
+      ],
+      [
+       54,
+       53,
+       335,
+       168,
+       338
+      ],
+      [
+       54,
+       53,
+       190,
+       365,
+       372
+      ],
+      [
+       54,
+       36,
+       334,
+       386,
+       487
+      ]
+     ],
+     "expansion_scope": "region",
+     "expansion_source_chunk_ids": [
+      "57fdc8e1a88ec3ba"
+     ],
+     "grounded_bbox": [],
+     "id": "57fdc8e1a88ec3ba",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-43bc16af86affdc2",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "page_num": [
+      54
+     ],
+     "positions": [
+      [
+       54,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.012704918032786887,
+     "source_branch": "vision+text",
+     "source_chunk_ids_kwd": [
+      "57fdc8e1a88ec3ba"
+     ],
+     "source_pdf_sha256": "6475209a36f28bc388cd2598ba03a3cd94a5588888b0c6d1da50489e1a73409b",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.012704918032786887,
+     "vector_similarity": 0.012704918032786887,
+     "vision_hit": true,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nimmense educational value.\nCHAPTER IX\nON SOME CRUCIAL POINTS IN PSYCHOANALYSIS 1\nCORRESPONDENCE BETWEEN DR. JUNG AND DR. LOY APPEARING IN \" PSYCHOTHERAPEUTISCHE ZEITFRAGEN.\" PUBLISHED BY DR. LOY, SANATORIUM L'ABRI, TERRITET-MONTREUX, SWITZERLAND, 1914.\nI\nFrom Dr. Loy.\n12th January, 1918.\nWHAT you said at our last conversation was extraordinarily stimulating. I was expecting you to throw light upon the interpretation of my own and my patients' dreams from the standpoint of Freud's \" Interpretation of Dreams.\" Instead, you put before me an entirely new conception : the dream as a means of re-establishing the moral equipoise, fashioned in the realm below the threshold of consciousness. That indeed is a fruitful conception. But still more fruitful appears to me your other suggestion. You regard the problems of psychoanalysis as much deeper than I had ever thought : it is no longer merely a question of getting rid of troublesome pathological symptoms ; the analysed person gets to understand not his anxiety-experiences alone, but his whole self most completely, and by means of this understanding he can build up and fashion his whole life anew. But he himself must be the builder, the Analyst onlj furnishes him with the necessary tools.\nTo begin with, I would ask you to consider what justification there is for the original procedure of Breuer and Freud, now entirely given up both by Freud himself and by you, but practised by Frank, for instance, as his only method : I mean \" the abreaction of the inhibited effects 1 Translated by Mrs. Edith Eder.\n}",
+     "content_ltks": "immens educ valu chapter ix on some crucial point in psychoanalysi 1 correspond between dr jung and dr loy appear in psychotherapeutisch zeitfragen publish by dr loy sanatorium l abri territet montreux switzerland 1914 i from dr loy 12th januari 1918 what you said at our last convers wa extraordinarili stimul i wa expect you to throw light upon the interpret of my own and my patient dream from the standpoint of freud s interpret of dream instead you put befor me an entir new concept the dream a a mean of re establish the moral equipois fashion in the realm below the threshold of conscious that inde is a fruit concept but still more fruit appear to me your other suggest you regard the problem of psychoanalysi a much deeper than i had ever thought it is no longer mere a question of get rid of troublesom patholog symptom the analys person get to understand not his anxieti experi alon but his whole self most complet and by mean of this understand he can build up and fashion his whole life anew but he himself must be the builder the analyst onlj furnish him with the necessari tool to begin with i would ask you to consid what justif there is for the origin procedur of breuer and freud now entir given up both by freud himself and by you but practis by frank for instanc a his onli method i mean the abreact of the inhibit effect 1 translat by mr edith eder",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "grounded_bbox": [],
+     "id": "7b069a9531493428",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-fb1141b26a0c61f1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      269
+     ],
+     "positions": [
+      [
+       269,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.010483870967741936,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "7b069a9531493428"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 432,
+      "kind": "ocr",
+      "source_images": 2,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.010483870967741936,
+     "vector_similarity": 0.010483870967741936,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nThere is no doubt that some even scientific persons have a certain fear of whither the study of the unconscious may lead. These fearful persons should be reminded that they possess an unconscious in spite of themselves, and that they share it in common with every human being. It is an extension of the individual. To study it is to deepen the self. All new discoveries have at one stage been called dangerous, and all new philosophies have been deemed heresies. It is as though we would once more consign radium to its dust-heaps, lest some day the new radiancy should overpower mankind. Indeed this particular thing has proved at once most dangerous and most precious. Man must learn to use his treasure, and in using it to submit to its own laws, which can only become known when it is handled and in-\nvestigated.\nThose who read this book with the attention it requires, will find they gain an impression of many new truths. The second edition is issued towards the end of the third year of the great European war, at a time when much we have valued and held sacred is in the melting-pot. But we believe that out of the crucible new forms will arise. The study of psychoanalysis produces something of the effect of a war in the indeed, we need to make conscious this war in the\npsyche ;\ninner things of the mind and soul if we would be delivered in the future from war in the external world. There is a parallelism between individual and international neurosis. In the pain of the upheaval, one recognises the birth-pangs of newer, and let us hope, truer thought, and more natural adaptations. We need a renewal of our philosophy of life to replace much that has perished in the general cataclysm, and it is because I see in the analytical psychology, which grows out of a scientific study of the unconscious, the germs of such a new construction, that I have gathered the following essays together. The translation is the work of various hands, the names of the different translators being given in a footnote at the beginning of each essay ; for the editing I am responsible. The essays are, as far as possible, printed in chronological order, and those readers who are sufficiently interested will be able to discern in them the gradual development of Dr. Jung's present position in psychoanalysis.\nCONSTANCE E. LONG.\n2, HAKLBY PLAGE, W.\nJune, 1917.\nDigitized for Microsoft Corporation by the Internet Archive in 2007. i From University of Toronto. May be used for non-commercial, personal, research, or educational purposes, or any fair use. May not be indexed in a commercial service.",
+     "content_ltks": "there is no doubt that some even scientif person have a certain fear of whither the studi of the unconsci may lead these fear person should be remind that they possess an unconsci in spite of themselv and that they share it in common with everi human be it is an extens of the individu to studi it is to deepen the self all new discoveri have at one stage been call danger and all new philosophi have been deem heresi it is a though we would onc more consign radium to it dust heap lest some day the new radianc should overpow mankind inde this particular thing ha prove at onc most danger and most precious man must learn to use his treasur and in use it to submit to it own law which can onli becom known when it is handl and in vestig those who read this book with the attent it requir will find they gain an impress of mani new truth the second edit is issu toward the end of the third year of the great european war at a time when much we have valu and held sacr is in the melt pot but we believ that out of the crucibl new form will aris the studi of psychoanalysi produc someth of the effect of a war in the inde we need to make conscious this war in the psych inner thing of the mind and soul if we would be deliv in the futur from war in the extern world there is a parallel between individu and intern neurosi in the pain of the upheav one recognis the birth pang of newer and let u hope truer thought and more natur adapt we need a renew of our philosophi of life to replac much that ha perish in the general cataclysm and it is becaus i see in the analyt psycholog which grow out of a scientif studi of the unconsci the germ of such a new construct that i have gather the follow essay togeth the translat is the work of various hand the name of the differ translat be given in a footnot at the begin of each essay for the edit i am respons the essay are a far a possibl print in chronolog order and those reader who are suffici interest will be abl to discern in them the gradual develop of dr jung s present posit in psychoanalysi constanc e long 2 haklbi plage w june 1917 digit for microsoft corpor by the internet archiv in 2007 i from univers of toronto may be use for non commerci person research or educ purpos or ani fair use may not be index in a commerci servic",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "c9d33efbc7ed520a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-c9d33efbc7ed520a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      6
+     ],
+     "positions": [
+      [
+       6,
+       36,
+       315,
+       243,
+       414
+      ],
+      [
+       6,
+       37,
+       83,
+       422,
+       427
+      ],
+      [
+       6,
+       37,
+       315,
+       430,
+       525
+      ],
+      [
+       6,
+       39,
+       73,
+       520,
+       526
+      ],
+      [
+       7,
+       41,
+       316,
+       58,
+       263
+      ],
+      [
+       7,
+       183,
+       300,
+       273,
+       281
+      ],
+      [
+       7,
+       57,
+       138,
+       297,
+       305
+      ],
+      [
+       7,
+       77,
+       116,
+       309,
+       314
+      ],
+      [
+       8,
+       63,
+       288,
+       244,
+       317
+      ]
+     ],
+     "similarity": 0.010317460317460317,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "c9d33efbc7ed520a"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 1950,
+      "kind": "ocr",
+      "source_images": 18,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.010317460317460317,
+     "vector_similarity": 0.010317460317460317,
+     "vision_region_chunk_id_kwd": "c9d33efbc7ed520a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n255\nattitude,  we know  that  there  is too  much  libido,  and  that  the excess must  have been  taken  from  somewhere  else  where,  consequently,  there  is  too  little.  From  this  point  of  view  psychoanalysis  is a method  which helps us to  discover those  places  or functions where there is too little  libido,  and  to restore the balance. Thus the symptoms of a neurosis must be regarded  as exaggerated  functions  over-invested with libido. 3 The  energy used for  this purpose  has been  taken  from  somewhere else, and  it  is the  task of the  psychoanalyst to discover  the  place  it  was taken from  or where it  was never  applied.\nThe question  has  to  be  reversed  in  the  case  of  those  syndromes characterized mainly by lack of libido,  for instance apathetic states. Here we have to ask, where did  the  libido go?  The patient  gives us the  impression  of having  no  libido,  and  there are  many doctors  who  take him  at  his face  value. Such  doctors have a primitive  way of thinking,  like  a  savage who, seeing  an eclipse of the sun, believes that the sun  has been  swallowed and killed.  But  the  sun  is only  hidden,  and  so  it  is with  these patients. The  libido is there, but  it is not visible and is inaccessible to  the  patient  himself.  Superficially,  we  have  here  a  lack  of libido. It  is the  task of psychoanalysis  to search out  that  hidden place  where  the  libido  dwells  and  where  the  patient  himself cannot get at it. The  hidden  place is the \"non-conscious,\" which we may also call the \"unconscious\" without attributing to it any mystical significance.\nUNCONSCIOUS  FANTASY  SYSTEMS\n256 Psychoanalysis  has  taught  us  that  there  are  non-conscious psychological  systems which,  by  analogy  with  conscious  fantasies, can be described  as unconscious fantasy systems. In  states of neurotic  apathy  these  unconscious  fantasy  systems are  the  objects of libido. We are  fully  aware that when we speak of unconscious  fantasy-systems we are speaking  only  figuratively.  By this we mean  no  more  than  that  we accept as a  necessary postulate the conception of psychic entities  outside consciousness. Experience teaches us, we might say daily, that there are non-conscious",
+     "content_ltks": "255 attitud we know that there is too much libido and that the excess must have been taken from somewher els where consequ there is too littl from this point of view psychoanalysi is a method which help u to discov those place or function where there is too littl libido and to restor the balanc thus the symptom of a neurosi must be regard a exagger function over invest with libido 3 the energi use for this purpos ha been taken from somewher els and it is the task of the psychoanalyst to discov the place it wa taken from or where it wa never appli the question ha to be revers in the case of those syndrom character main by lack of libido for instanc apathet state here we have to ask where did the libido go the patient give u the impress of have no libido and there are mani doctor who take him at his face valu such doctor have a primit way of think like a savag who see an eclips of the sun belief that the sun ha been swallow and kill but the sun is onli hidden and so it is with these patient the libido is there but it is not visibl and is inaccess to the patient himself superfici we have here a lack of libido it is the task of psychoanalysi to search out that hidden place where the libido dwell and where the patient himself can not get at it the hidden place is the non conscious which we may also call the unconsci without attribut to it ani mystic signific unconsci fantasi system 256 psychoanalysi ha taught u that there are non conscious psycholog system which by analog with conscious fantasi can be describ a unconsci fantasi system in state of neurot apathi these unconsci fantasi system are the object of libido we are fulli awar that when we speak of unconsci fantasi system we are speak onli figur by this we mean no more than that we accept a a necessari postul the concept of psychic entiti outsid conscious experi teach u we might say daili that there are non conscious",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e4e98538b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf",
+     "id": "57fdc8e1a88ec3ba",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-57fdc8e1a88ec3ba",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      54
+     ],
+     "positions": [
+      [
+       54,
+       37,
+       51,
+       168,
+       177
+      ],
+      [
+       54,
+       54,
+       336,
+       53,
+       165
+      ],
+      [
+       54,
+       53,
+       335,
+       168,
+       338
+      ],
+      [
+       54,
+       53,
+       190,
+       365,
+       372
+      ],
+      [
+       54,
+       36,
+       334,
+       386,
+       487
+      ]
+     ],
+     "similarity": 0.01015625,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "57fdc8e1a88ec3ba"
+     ],
+     "source_pdf_sha256": "6475209a36f28bc388cd2598ba03a3cd94a5588888b0c6d1da50489e1a73409b",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.01015625,
+     "vector_similarity": 0.01015625,
+     "vision_region_chunk_id_kwd": "57fdc8e1a88ec3ba",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nIt was necessary to make this general statement in order to elucidate the idea of the \" erotic conflict \" in analytical psychology, for it is the key to the conception of neurosis. We can now proceed to consider the psychoanalytic technique. Obviously the main problem is, how to arrive by the shortest and best path at a knowledge of the patient's \"unconscious.\" The method first used was hypnotism, the patient being questioned, on the production of spontaneous phantasies observed while in a state of hypnotic concentration. This method is still occasionally used, but in comparison with the present technique is primitive and frequently unsatisfactory. A second method, evolved by the Psychiatric Clinic, Zurich, was the so-called association method, 1 which is chiefly of theoretic, experimental value. Its result is an extensive, though superficial orientation, concerning the unconscious conflict (\"complex\"). 2 The more penetrating method is that of dream-analysis whose discovery belongs to Sigmund Freud. 3\nOf the dream it can be said that \" the stone which the builders rejected has become the head of the corner.\" It is only in modern times that the dream (that fleeting and seemingly insignificant product of the soul), has met with such complete contempt. Formerly it was esteemed, as a harbinger of fate, a warning or a consolation, a messenger of the gods. Now we use it as a messenger of the unconscious ; it must disclose to us the secrets which our unconscious self enviously hides from our consciousness, and it does so with astonishing\ncompleteness.\nOn analytical investigation it becomes plain that the dream, as we remember it, is only a fa$ade which conceals the contents within the house. But if, observing certain technical rules, we get the dreamer to talk about the details of his dream, it soon appears that his free associations group themselves in certain directions and round certain topics. These appear to be of personal significance, and have a meaning which at first sight would not be suspected. Careful comparison shows that they are in close and subtle symbolic connection with the dream-fa?ade. 4 This particular complex of ideas in which all the threads of the dream unite, is the conflict for which we are seeking ; is its particular form at the moment, conditioned by the immediate circumstances. What is painful and incompatible is in this way so covered up or split that we can call it a wish-fulfilment ; but we must add that the\nimmediately wishes fulfilled in the dream do not seem at first sight to be our wishes, but rather the very opposite. For instance, a daughter loves her mother tenderly, but she dreams that her mother is dead ; this causes her great grief. Such dreams, where apparently there is no trace of any wish-fulfilment are innumerable, and are a constant stumbling-block to our learned critics, for incredible dictu they still cannot grasp the simple distinction between the manifest and the latent content of the dream. We must guard against such an error ; the conflict dealt with in the dream is an unconscious one, and equally so also is the manner of its solution. Our dreamer has, as a matter of fact, the wish to get away from her mother expressed in the language of the unconscious, she wants her mother to die. Now we know that a certain section of the unconscious contains all our lost memories, and also all those infantile impulses that cannot find any application in adult life a series, that is, of ruthless childish desires. We may say that for the most part the unconscious bears an infantile stamp ; like the child's simple wish : \" Daddy, when Mummie is dead, will you marry me?\" In a dream that infantile expression of a wish is the substitute for a recent wish to marry, which is painful to the dreamer for reasons still undiscovered. This thought, or rather the seriousness of its corresponding intention, is said to be \"repressed into the unconscious \" and must there necessarily express itself in an infantile way, for the material which is at the disposal of the unconscious consists chiefly of infantile memories. As the latest researches of the Zurich school have shown, 1 these are not only infantile memories but also \" racial \" memories, extending far beyond the limits of individual existence.",
+     "content_ltks": "it wa necessari to make this general statement in order to elucid the idea of the erot conflict in analyt psycholog for it is the key to the concept of neurosi we can now proceed to consid the psychoanalyt techniqu obvious the main problem is how to arriv by the shortest and best path at a knowledg of the patient s unconsci the method first use wa hypnot the patient be question on the product of spontan phantasi observ while in a state of hypnot concentr this method is still occasion use but in comparison with the present techniqu is primit and frequent unsatisfactori a second method evolv by the psychiatr clinic zurich wa the so call associ method 1 which is chiefli of theoret experiment valu it result is an extens though superfici orient concern the unconsci conflict complex 2 the more penetr method is that of dream analysi whose discoveri belong to sigmund freud 3 of the dream it can be said that the stone which the builder reject ha becom the head of the corner it is onli in modern time that the dream that fleet and seem insignific product of the soul ha met with such complet contempt former it wa esteem a a harbing of fate a warn or a consol a messeng of the god now we use it a a messeng of the unconsci it must disclos to u the secret which our unconsci self envious hide from our conscious and it doe so with astonish complet on analyt investig it becom plain that the dream a we rememb it is onli a fa ade which conceal the content within the hous but if observ certain technic rule we get the dreamer to talk about the detail of his dream it soon appear that his free associ group themselv in certain direct and round certain topic these appear to be of person signific and have a mean which at first sight would not be suspect care comparison show that they are in close and subtl symbol connect with the dream fa ade 4 this particular complex of idea in which all the thread of the dream unit is the conflict for which we are seek is it particular form at the moment condit by the immedi circumst what is pain and incompat is in this way so cover up or split that we can call it a wish fulfil but we must add that the immedi wish fulfil in the dream do not seem at first sight to be our wish but rather the veri opposit for instanc a daughter love her mother tender but she dream that her mother is dead this caus her great grief such dream where appar there is no trace of ani wish fulfil are innumer and are a constant stumbl block to our learn critic for incred dictu they still can not grasp the simpl distinct between the manifest and the latent content of the dream we must guard against such an error the conflict dealt with in the dream is an unconsci one and equal so also is the manner of it solut our dreamer ha a a matter of fact the wish to get away from her mother express in the languag of the unconsci she want her mother to die now we know that a certain section of the unconsci contain all our lost memori and also all those infantil impuls that can not find ani applic in adult life a seri that is of ruthless childish desir we may say that for the most part the unconsci bear an infantil stamp like the child s simpl wish daddi when mummi is dead will you marri me in a dream that infantil express of a wish is the substitut for a recent wish to marri which is pain to the dreamer for reason still undiscov this thought or rather the serious of it correspond intent is said to be repress into the unconsci and must there necessarili express itself in an infantil way for the materi which is at the dispos of the unconsci consist chiefli of infantil memori a the latest research of the zurich school have shown 1 these are not onli infantil memori but also racial memori extend far beyond the limit of individu exist",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "e08a32e9ddff3b9c",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-e08a32e9ddff3b9c",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      406
+     ],
+     "positions": [
+      [
+       406,
+       44,
+       324,
+       380,
+       526
+      ],
+      [
+       407,
+       34,
+       310,
+       114,
+       225
+      ],
+      [
+       407,
+       35,
+       95,
+       232,
+       237
+      ],
+      [
+       407,
+       34,
+       310,
+       241,
+       420
+      ],
+      [
+       407,
+       192,
+       247,
+       416,
+       422
+      ]
+     ],
+     "similarity": 0.01,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "e08a32e9ddff3b9c"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 1872,
+      "kind": "ocr",
+      "source_images": 10,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.01,
+     "vector_similarity": 0.01,
+     "vision_region_chunk_id_kwd": "e08a32e9ddff3b9c",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nfirst  conscious  and  only  recognized  afterwards  through their associations. 1 It  should  be added  that not  all parts of the  dream have  a  recognizable  quality  from  which  their  conscious  character  can  be  deduced;  they  are  often,  and  indeed  mostly,  unrecognizable at first. Only afterwards  does it occur to us that we have  consciously  experienced  this  or  that  part  of  the  dream. From  this standpoint alone we may regard  the dream  as a  product  of unconscious  origin.\n3 2 5 The  technique  for  exploring  the  unconscious origin  is  the one I have just mentioned, used as a matter of course long before Freud  by every dream-investigator. We simply try to  remember where  the  parts  of  the  dream  came  from.  The  psychoanalytic technique  of  dream  elucidation  is  based  on  this  very  simple principle. It  is a fact  that  certain  parts of the dream  are  derived from  our  waking  life,  from  events which, on  account  of  their obvious  unimportance,  would  have  fallen  into  oblivion  and were already on the way to becoming definitely  unconscious.  It is  just  these  parts  that  are  the  effects  of  \"unconscious  ideas.\" Exception  has been  taken  to  this expression  too.  Naturally we do not  take things nearly so concretely, not  to say ponderously, as  our  critics.  Certainly  this  expression  is  nothing  more  than conscious symbolism-we were never in any doubt on that  point. But  it  is perfectly clear and  serves very well as a sign for  an  unknown  psychic fact.  As I  have said  before, we have no  alternative  but  to  conceive  the  unconscious by  analogy with  the  conscious.  We  do  not  pretend  that  we understand  a  thing  merely because we have invented  a sonorous and all-but-incomprehensible name  for  it.\nTHE  METHOD  OF  DREAM-ANALYSIS\n326 The principle  of  psychoanalytic elucidation is,  therefore, extraordinarily  simple and  has actually been  known  for a  long time.  The  subsequent procedure follows  logically  along the",
+     "content_ltks": "first conscious and onli recogn afterward through their associ 1 it should be ad that not all part of the dream have a recogniz qualiti from which their conscious charact can be deduc they are often and inde most unrecogniz at first onli afterward doe it occur to u that we have conscious experienc this or that part of the dream from this standpoint alon we may regard the dream a a product of unconsci origin 32 5 the techniqu for explor the unconsci origin is the one i have just mention use a a matter of cours long befor freud by everi dream investig we simpli tri to rememb where the part of the dream came from the psychoanalyt techniqu of dream elucid is base on this veri simpl principl it is a fact that certain part of the dream are deriv from our wake life from event which on account of their obvious unimport would have fallen into oblivion and were alreadi on the way to becom definit unconsci it is just these part that are the effect of unconsci idea except ha been taken to this express too natur we do not take thing near so concret not to say ponder a our critic certain this express is noth more than conscious symbol we were never in ani doubt on that point but it is perfect clear and serf veri well a a sign for an unknown psychic fact a i have said befor we have no altern but to conceiv the unconsci by analog with the conscious we do not pretend that we understand a thing mere becaus we have invent a sonor and all but incomprehens name for it the method of dream analysi 326 the principl of psychoanalyt elucid is therefor extraordinarili simpl and ha actual been known for a long time the subsequ procedur follow logic along the",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e4e98538b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf",
+     "id": "f67419f10e82295a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-f67419f10e82295a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      85
+     ],
+     "positions": [
+      [
+       85,
+       54,
+       337,
+       54,
+       143
+      ],
+      [
+       85,
+       37,
+       337,
+       144,
+       372
+      ],
+      [
+       85,
+       54,
+       200,
+       400,
+       407
+      ],
+      [
+       85,
+       37,
+       337,
+       421,
+       453
+      ]
+     ],
+     "similarity": 0.00984848484848485,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "f67419f10e82295a"
+     ],
+     "source_pdf_sha256": "6475209a36f28bc388cd2598ba03a3cd94a5588888b0c6d1da50489e1a73409b",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.00984848484848485,
+     "vector_similarity": 0.00984848484848485,
+     "vision_region_chunk_id_kwd": "f67419f10e82295a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n$,%\nof time; a watchful eye should at least be kept upon the reactions of the unconscious, that is to say, upon the dreams : these indicate like a barometer the onesidedness of our attitude. 1 Therefore, I consider it necessary, in contrast to some other analysts, for the patient after analysis to remain in contact with the unconscious, if he would avoid a relapse. That is why I am convinced that the real end of analysis is reached when the patient has acquired adequate knowledge of the method to remain in contact with the unconscious, and sufficient psychological knowledge to be able to understand approximately his ever-changing life-line ; otherwise he is not in a position to follow the direction of the libido currents in the unconscious, and thereby to gain conscious support in the devolopment of his individuality. Every serious case of in order to maintain the cure.\nneurosis needs this weapon\nIn this sense analysis is not a method that is a medical monopoly, but rather an art or technique or science of psychological life, which he who has been cured must continue to foster, for the sake of his own welfare and that of his environment. If he understands this aright he will not pose as a psycho-analytical prophet nor as a public reformer, but truly understanding the common weal, he will first himself reap the benefit of the self-knowledge acquired in his treatment, and then he will let the example of his life work what good it can, rather than indulge in aggressive talk and missionary propaganda.\nSUMMAEY.\nPsychological Material must be divided into CONSCIOUS and UNCONSCIOUS Contents.\nThe conscious contents are partly personal, in so far as their universal validity is not recognised ; and partly impersonal, that is, collective, in so far as their universal validity ;\nis recognised.\nThe unconscious contents are partly personal, in so far as they concern solely repressed materials of a personal nature, that have once been relatively conscious and whose universal validity is therefore not recognised when they are made conscious ; partly impersonal, in so far as the materials concerned are recognised as impersonal and of purely universal validity, of whose earlier even relative consciousness we have no means of proof.\nB. the Persona.\nThe Composition oj\nThe conscious personal contents constitute the conscious personality, the conscious ego.\nThe unconscious personal contents constitute the self, the unconscious or subconscious\nego.\nThe conscious and unconscious contents of a personal nature constitute the\npersona.\nC. The Composition of the Collective Psyche.",
+     "content_ltks": "of time a watch eye should at least be kept upon the reaction of the unconsci that is to say upon the dream these indic like a baromet the onesided of our attitud 1 therefor i consid it necessari in contrast to some other analyst for the patient after analysi to remain in contact with the unconsci if he would avoid a relaps that is whi i am convinc that the real end of analysi is reach when the patient ha acquir adequ knowledg of the method to remain in contact with the unconsci and suffici psycholog knowledg to be abl to understand approxim his ever chang life line otherwis he is not in a posit to follow the direct of the libido current in the unconsci and therebi to gain conscious support in the devolop of his individu everi serious case of in order to maintain the cure neurosi need this weapon in this sens analysi is not a method that is a medic monopoli but rather an art or techniqu or scienc of psycholog life which he who ha been cure must continu to foster for the sake of his own welfar and that of his environ if he understand this aright he will not pose a a psycho analyt prophet nor a a public reform but truli understand the common weal he will first himself reap the benefit of the self knowledg acquir in his treatment and then he will let the exampl of his life work what good it can rather than indulg in aggress talk and missionari propaganda summaey psycholog materi must be divid into conscious and unconsci content the conscious content are part person in so far a their univers valid is not recognis and part imperson that is collect in so far a their univers valid is recognis the unconsci content are part person in so far a they concern sole repress materi of a person natur that have onc been relat conscious and whose univers valid is therefor not recognis when they are made conscious part imperson in so far a the materi concern are recognis a imperson and of pure univers valid of whose earlier even relat conscious we have no mean of proof b the persona the composit oj the conscious person content constitut the conscious person the conscious ego the unconsci person content constitut the self the unconsci or subconsci ego the conscious and unconsci content of a person natur constitut the persona c the composit of the collect psych",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "866f34110760f042",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-866f34110760f042",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      505
+     ],
+     "positions": [
+      [
+       505,
+       70,
+       79,
+       0,
+       4
+      ],
+      [
+       505,
+       49,
+       324,
+       48,
+       226
+      ],
+      [
+       505,
+       49,
+       167,
+       221,
+       228
+      ],
+      [
+       505,
+       49,
+       324,
+       232,
+       327
+      ],
+      [
+       506,
+       153,
+       193,
+       122,
+       128
+      ],
+      [
+       506,
+       47,
+       299,
+       141,
+       159
+      ],
+      [
+       506,
+       34,
+       312,
+       171,
+       215
+      ],
+      [
+       506,
+       33,
+       92,
+       211,
+       217
+      ],
+      [
+       506,
+       33,
+       312,
+       221,
+       317
+      ],
+      [
+       506,
+       94,
+       252,
+       342,
+       348
+      ],
+      [
+       506,
+       110,
+       194,
+       342,
+       350
+      ],
+      [
+       506,
+       33,
+       312,
+       360,
+       382
+      ],
+      [
+       506,
+       33,
+       312,
+       385,
+       405
+      ],
+      [
+       506,
+       181,
+       197,
+       401,
+       406
+      ],
+      [
+       506,
+       33,
+       311,
+       410,
+       430
+      ],
+      [
+       506,
+       131,
+       167,
+       426,
+       431
+      ],
+      [
+       506,
+       75,
+       270,
+       456,
+       464
+      ]
+     ],
+     "similarity": 0.009701492537313432,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "866f34110760f042"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 2130,
+      "kind": "ocr",
+      "source_images": 34,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009701492537313432,
+     "vector_similarity": 0.009701492537313432,
+     "vision_region_chunk_id_kwd": "866f34110760f042",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nVI.\nFrom Dr. Jung.\nllth February,\n1913.\nThe idea of the relativity of \" Truth \" has been current for ages, but whether true or not, it does not stand in the way of anything save the beliefs of dogma and authority.\nYou ask me, or indeed tell me what psychoanalysis is. Before considering your views, permit me first to try and mark out the territory and definition of psychoanalysis. Psychoanalysis is primarily just a method but a method complying with all the rigorous demands insisted upon to-day by the conception \" method.\" Let it be made plain at once that psychoanalysis is not an anamnesis, as those who know everything without learning are pleased to believe. It is essentially a method for the exploration of the unconscious associations, into which no question of the conscious self enters. Again, it is not a kind of examination of the nature of an intelligence test, though this mistake is common in certain circles. It is no cathartic method, abreacting real and phantastic \"traumata,\" with or without hypnosis. Psychoanalysis is a method ivhich makes possible the analytic reduction of the psychic content to its simplest expression, and the discovery of the line of least resistance in the development of a harmonious personality. In neurosis, straightforward direction of life's energies is lacking, because opposing tendencies traverse and\n|\nq\n7\nhinder psychological adaptation. Psychoanalysis, so far as our present knowledge of it goes, thus appears to be simply a rational nerve-therapy.\nFor the technical application of psychoanalysis no programme can be formulated. There are only general principles, and, for the individual case, working rules. (Here let me refer you to Freud's work in volume I. of the Internationale Zeitschrift fiir Arztliche Psychoanalyse.) My one working rule is to conduct the analysis as .a perfectly ordinary, sensible conversation, and to avoid all appearance\nof medical magic.\nThe leading principle of the psychoanalytic technique is to analyse the psychic material which offers itself then and there. Every interference on the part of the analyst, with the object of inducing the analysis to follow some systematic course, is a gross mistake in technique. So-called chance is the law and the order :\nof psychoanalysis.\nNaturally in the beginning of the analysis the anamnesis and the diagnosis come first. The subsequent analytic process develops quite differently in every case. To give rules is well-nigh impossible. All one can say is that very frequently, quite at the beginning, a series of resistances have to be overcome, resistances against both method and man. Patients having no idea of psychoanalysis must first be given some understanding of the method. In those who already know something of it there are very often many misconceptions to set right, and frequently one has to deal also with many reproaches cast by scientific criticism. In either case the misconceptions rest upon arbitrary interpretations, superficiality, or complete ignorance of the facts.",
+     "content_ltks": "vi from dr jung llth februari 1913 the idea of the relat of truth ha been current for age but whether true or not it doe not stand in the way of anyth save the belief of dogma and author you ask me or inde tell me what psychoanalysi is befor consid your view permit me first to tri and mark out the territori and definit of psychoanalysi psychoanalysi is primarili just a method but a method compli with all the rigor demand insist upon to day by the concept method let it be made plain at onc that psychoanalysi is not an anamnesi a those who know everyth without learn are pleas to believ it is essenti a method for the explor of the unconsci associ into which no question of the conscious self enter again it is not a kind of examin of the natur of an intellig test though this mistak is common in certain circl it is no cathart method abreact real and phantast trauma with or without hypnosi psychoanalysi is a method ivhich make possibl the analyt reduct of the psychic content to it simplest express and the discoveri of the line of least resist in the develop of a harmoni person in neurosi straightforward direct of life s energi is lack becaus oppos tendenc travers and q 7 hinder psycholog adapt psychoanalysi so far a our present knowledg of it go thus appear to be simpli a ration nerv therapi for the technic applic of psychoanalysi no programm can be formul there are onli general principl and for the individu case work rule here let me refer you to freud s work in volum i of the international zeitschrift fiir arztlich psychoanalys my one work rule is to conduct the analysi a a perfect ordinari sensibl convers and to avoid all appear of medic magic the lead principl of the psychoanalyt techniqu is to analys the psychic materi which offer itself then and there everi interfer on the part of the analyst with the object of induc the analysi to follow some systemat cours is a gross mistak in techniqu so call chanc is the law and the order of psychoanalysi natur in the begin of the analysi the anamnesi and the diagnosi come first the subsequ analyt process develop quit differ in everi case to give rule is well nigh imposs all one can say is that veri frequent quit at the begin a seri of resist have to be overcom resist against both method and man patient have no idea of psychoanalysi must first be given some understand of the method in those who alreadi know someth of it there are veri often mani misconcept to set right and frequent one ha to deal also with mani reproach cast by scientif critic in either case the misconcept rest upon arbitrari interpret superfici or complet ignor of the fact",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "e0a35481245911ad",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-e0a35481245911ad",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      290
+     ],
+     "positions": [
+      [
+       290,
+       180,
+       194,
+       207,
+       213
+      ],
+      [
+       290,
+       154,
+       218,
+       224,
+       232
+      ],
+      [
+       290,
+       244,
+       297,
+       236,
+       242
+      ],
+      [
+       290,
+       301,
+       317,
+       236,
+       240
+      ],
+      [
+       290,
+       48,
+       326,
+       248,
+       285
+      ],
+      [
+       290,
+       48,
+       328,
+       288,
+       521
+      ],
+      [
+       290,
+       335,
+       337,
+       514,
+       521
+      ],
+      [
+       290,
+       337,
+       340,
+       443,
+       451
+      ],
+      [
+       290,
+       340,
+       343,
+       448,
+       452
+      ],
+      [
+       291,
+       29,
+       304,
+       57,
+       89
+      ],
+      [
+       291,
+       29,
+       305,
+       93,
+       174
+      ],
+      [
+       291,
+       30,
+       107,
+       180,
+       187
+      ],
+      [
+       291,
+       29,
+       305,
+       191,
+       258
+      ],
+      [
+       291,
+       71,
+       146,
+       255,
+       260
+      ],
+      [
+       291,
+       29,
+       305,
+       265,
+       419
+      ]
+     ],
+     "similarity": 0.009558823529411765,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "e0a35481245911ad"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 2561,
+      "kind": "ocr",
+      "source_images": 30,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009558823529411765,
+     "vector_similarity": 0.009558823529411765,
+     "vision_region_chunk_id_kwd": "e0a35481245911ad",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nThe  reason  is simple.  An  engineer  who  has  built  a  bridge and  calculated  its  load  needs  no  further  proof  of  its  holding\n3 22\ncapacity.  But  a  sceptical  layman,  who  has  no  notion  how  a bridge is built, or what is the  strength  of the  material  used, will demand  quite  different  proofs of  its  holding  capacity,  since  he can have no confidence in it. It  is chiefly  the profound  ignorance of  our  opponents about  what we are doing  that  screws their  demands  up  to  such  a  pitch.  In  the  second  place,  there  are  the countless  theoretical  misunderstandings:  it  is impossible  for  us to  know them  all and  to clear  them  up.  Just  as we find in  our patients  new  and  ever  more  astounding  misconceptions  about the  ways  and  aims  of  psychoanalysis, so  our  critics  display  an inexhaustible ingenuity in misunderstanding. You can see from our discussion  of  the  concept  of  the  unconscious  just  what kind  of  false  philosophical  assumptions can  vitiate  understanding  of  our  terminology.  Obviously a  person  who  thinks  of  the unconscious as an  absolute entity is bound  to require  proofs of a totally different  kind, utterly beyond our  power to give, as our opponents  in  fact  do.  Had  we  to  offer  proof  of  immortality, mountains of proofs of the  weightiest nature  would  have  to  be furnished,  very different  from  what would  be required  to  demonstrate  the  existence of plasmodia  in  a  malaria  patient.  Metaphysical  expectations  still  bedevil  scientific thinking far  too much for the problems of psychoanalysis  to be seen in their own frame  of reference.",
+     "content_ltks": "the reason is simpl an engin who ha built a bridg and calcul it load need no further proof of it hold 3 22 capac but a sceptic layman who ha no notion how a bridg is built or what is the strength of the materi use will demand quit differ proof of it hold capac sinc he can have no confid in it it is chiefli the profound ignor of our oppon about what we are do that screw their demand up to such a pitch in the second place there are the countless theoret misunderstand it is imposs for u to know them all and to clear them up just a we find in our patient new and ever more astound misconcept about the way and aim of psychoanalysi so our critic display an inexhaust ingenu in misunderstand you can see from our discuss of the concept of the unconsci just what kind of fals philosoph assumpt can vitiat understand of our terminolog obvious a person who think of the unconsci a an absolut entiti is bound to requir proof of a total differ kind utter beyond our power to give a our oppon in fact do had we to offer proof of immort mountain of proof of the weightiest natur would have to be furnish veri differ from what would be requir to demonstr the exist of plasmodium in a malaria patient metaphys expect still bedevil scientif think far too much for the problem of psychoanalysi to be seen in their own frame of refer",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e4e98538b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf",
+     "id": "04c008f4675c86c1",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-04c008f4675c86c1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      82
+     ],
+     "positions": [
+      [
+       82,
+       55,
+       337,
+       490,
+       510
+      ],
+      [
+       83,
+       36,
+       47,
+       313,
+       325
+      ],
+      [
+       83,
+       53,
+       337,
+       52,
+       314
+      ]
+     ],
+     "similarity": 0.009420289855072464,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "04c008f4675c86c1"
+     ],
+     "source_pdf_sha256": "6475209a36f28bc388cd2598ba03a3cd94a5588888b0c6d1da50489e1a73409b",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009420289855072464,
+     "vector_similarity": 0.009420289855072464,
+     "vision_region_chunk_id_kwd": "04c008f4675c86c1",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nhe really\nThe question is : what at this moment is the natural direction of the\ngrowth of this individual ?\nThis question cannot be settled by any philosophy, religion or good advice, but solely by an unprejudiced review of the psychological germs of life which have resulted from the natural co-operation of the conscious and unconscious on the one hand, and of the individual and the collective on the other. One person looks for them in the conscious, and another in the unconscious. But the conscious is only one side, and the unconscious is only the other. For it should never be forgotten that dreams are compensatory or complementary to consciousness. Were this not the case, we should be obliged to regard dreams as a source of knowledge superior to the conscious. This view would undoubtedly carry us back to the mentality of the augur, and we should have to accept all the consequences of such a superstitious attitude, unless, indeed, we look upon dreams as valueless, as does the vulgar mind.\nWe find the unifying function that we are seeking, in the phantasies in which everything that has any effectual determination is present. But phantasies have a bad reputation among psychologists. The psycho-analytical theories hitherto obtaining have treated them accordingly. For both Freud and Adler the phantasy is nothing but a so-called \" symbolic \" disguise of what both investigators suppose to be the primary propensities and aims. But in opposition to these views it should be emphasised not for theoretical but for essentially practical reasons that the phantasy may indeed be thus jausally explained and depreciated, but that it nevertheless s the creative soil for everything that has ever brought levelopment to humanity. The phantasy as a psychological unction has a peculiar non-reducible value of its own, whose roots are in both the conscious and the unconscious contents, and in what is collective as well as in what is individual.\nBut whence comes the bad reputation of the phantasy ? It owes that reputation chiefly to the circumstance that it ought not to be taken literally. It is worthless if understood concretistically. If we understand semiotically, as Freud does, it is interesting from the scientific standpoint. But if it be understood hermcncutically, as an actual symbol, it provides us with the cue that we need in order to develop our life in\nharmony with ourselves.\nFor the significance of a symbol is not that it is a disguised indication of something that is generally known, 1 but that it is an endeavour to elucidate by analogy what is as yet completely unknown and only in process of formation. 2 The phantasy represents to us that which is just developing under the form of a more or less apposite analogy. By analytical reduction to something universally known, we destroy the actual value of the symbol ; but it is appropriate to its value and meaning to give it an hermeneutical interpretation.",
+     "content_ltks": "he realli the question is what at this moment is the natur direct of the growth of this individu this question can not be settl by ani philosophi religion or good advic but sole by an unprejud review of the psycholog germ of life which have result from the natur co oper of the conscious and unconsci on the one hand and of the individu and the collect on the other one person look for them in the conscious and anoth in the unconsci but the conscious is onli one side and the unconsci is onli the other for it should never be forgotten that dream are compensatori or complementari to conscious were this not the case we should be oblig to regard dream a a sourc of knowledg superior to the conscious this view would undoubt carri u back to the mental of the augur and we should have to accept all the consequ of such a superstiti attitud unless inde we look upon dream a valueless a doe the vulgar mind we find the unifi function that we are seek in the phantasi in which everyth that ha ani effectu determin is present but phantasi have a bad reput among psychologist the psycho analyt theori hitherto obtain have treat them accord for both freud and adler the phantasi is noth but a so call symbol disguis of what both investig suppos to be the primari propens and aim but in opposit to these view it should be emphasis not for theoret but for essenti practic reason that the phantasi may inde be thus jausal explain and depreci but that it nevertheless s the creativ soil for everyth that ha ever brought levelop to human the phantasi a a psycholog unction ha a peculiar non reduc valu of it own whose root are in both the conscious and the unconsci content and in what is collect a well a in what is individu but whenc come the bad reput of the phantasi it owe that reput chiefli to the circumst that it ought not to be taken liter it is worthless if understood concretist if we understand semiot a freud doe it is interest from the scientif standpoint but if it be understood hermcncut a an actual symbol it provid u with the cue that we need in order to develop our life in harmoni with ourselv for the signific of a symbol is not that it is a disguis indic of someth that is general known 1 but that it is an endeavour to elucid by analog what is a yet complet unknown and onli in process of format 2 the phantasi repres to u that which is just develop under the form of a more or less apposit analog by analyt reduct to someth univers known we destroy the actual valu of the symbol but it is appropri to it valu and mean to give it an hermeneut interpret",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "4750ce3f18e7baad",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-4750ce3f18e7baad",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      501
+     ],
+     "positions": [
+      [
+       501,
+       42,
+       80,
+       305,
+       313
+      ],
+      [
+       501,
+       42,
+       318,
+       316,
+       335
+      ],
+      [
+       501,
+       113,
+       228,
+       331,
+       337
+      ],
+      [
+       501,
+       43,
+       319,
+       342,
+       522
+      ],
+      [
+       502,
+       36,
+       315,
+       51,
+       247
+      ],
+      [
+       502,
+       37,
+       315,
+       253,
+       336
+      ],
+      [
+       502,
+       37,
+       146,
+       341,
+       349
+      ],
+      [
+       502,
+       37,
+       315,
+       353,
+       461
+      ]
+     ],
+     "similarity": 0.009285714285714286,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "4750ce3f18e7baad"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 2476,
+      "kind": "ocr",
+      "source_images": 16,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009285714285714286,
+     "vector_similarity": 0.009285714285714286,
+     "vision_region_chunk_id_kwd": "4750ce3f18e7baad",
+     "vision_scope": "region"
+    }
+   ],
+   "doc_aggs": [
+    {
+     "count": 46,
+     "doc_id": "597b0f58b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub"
+    },
+    {
+     "count": 18,
+     "doc_id": "5960f780b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf"
+    },
+    {
+     "count": 13,
+     "doc_id": "e3fd735ab32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf"
+    },
+    {
+     "count": 9,
+     "doc_id": "bf6b490eb2a511f181271de208d4ec14",
+     "doc_name": "Samtliche Werke - Freud, Sigmund.epub"
+    },
+    {
+     "count": 7,
+     "doc_id": "e4e98538b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf"
+    },
+    {
+     "count": 7,
+     "doc_id": "591a391cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub"
+    },
+    {
+     "count": 6,
+     "doc_id": "cb1c4dbab32d11f181271de208d4ec14",
+     "doc_name": "Grundformen der Angst_ Eine tie - Riemann, Fritz.pdf"
+    },
+    {
+     "count": 1,
+     "doc_id": "59b37ceeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Wege aus einer kranken Gesellschaft (1195)/Wege aus einer kranken Gesellsc - Fromm, Erich.epub"
+    }
+   ],
+   "total": 107,
+   "total_relation": "gte",
+   "total_scope": "candidate_window"
+  }
+ },
+ "case": null,
+ "http": 200,
+ "seconds": 6.673
+}

@@ -1,0 +1,90 @@
+{
+ "acceptance": {
+  "all_pass": true,
+  "process_refusals_zero": {
+   "harness": {
+    "p2_fx4": {}
+   },
+   "pass": true,
+   "status": "pass"
+  },
+  "ro_refused_zero": {
+   "pass": true,
+   "refused": {
+    "p2_fx4": 0
+   },
+   "status": "pass"
+  },
+  "socket_refusals_only_from_probes": {
+   "harness": {
+    "p2_fx4": {}
+   },
+   "pass": true,
+   "probes_ok": true,
+   "status": "pass"
+  },
+  "sql_refused_zero": {
+   "admitted": {
+    "p2_fx4": 62
+   },
+   "pass": true,
+   "read_only_checked": {
+    "p2_fx4": 1
+   },
+   "refused": {
+    "p2_fx4": {}
+   },
+   "status": "pass"
+  },
+  "storage_get_head_only": {
+   "ops": {
+    "p2_fx4": {
+     "storage.get": 42,
+     "storage.http.GET": 43
+    }
+   },
+   "other": {
+    "p2_fx4": []
+   },
+   "pass": true,
+   "status": "pass"
+  },
+  "usage_sites_only_313_332": {
+   "calls": 2,
+   "pass": true,
+   "sites": [
+    "llm_service.py:313"
+   ],
+   "status": "pass"
+  },
+  "zero_forwarded_writes": {
+   "entries_checked": 54,
+   "missing": [],
+   "pass": true,
+   "status": "pass",
+   "stores": [
+    "PFX4.r20261012t142057"
+   ],
+   "writes": []
+  }
+ },
+ "label": "FX4",
+ "layout": {
+  "phases": {
+   "p2_fx4": {
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix2/prodrun/p2_fx4/result.p2_fx4.json",
+    "startup": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix2/prodrun/p2_fx4/startup/ready.json",
+    "wrap": null
+   }
+  },
+  "probes": "docs/develop/audits/go_query_seam_20261008/q1e2b/fix2/prodrun/probes/sockets.json",
+  "ro_only": {},
+  "stores": [
+   [
+    "PFX4.r20261012t142057",
+    true
+   ]
+  ]
+ },
+ "run": "r20261012t142057"
+}

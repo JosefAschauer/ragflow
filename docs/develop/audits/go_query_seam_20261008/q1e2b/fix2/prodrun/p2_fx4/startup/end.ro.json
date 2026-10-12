@@ -1,0 +1,82 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 2,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "startup",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 2,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 30.197,
+  "entries": {
+   "PFX4.r20261012t142057": 2
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [
+   {
+    "endpoint": "",
+    "failure": null,
+    "key": "05c939a76c74d3d4c9f804f66af76fe5af62ea5887c501848cb7cc7b210fe182",
+    "latency_ms": 0,
+    "method": "GET",
+    "occurrence": 1,
+    "path": "/collections",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   },
+   {
+    "endpoint": "",
+    "failure": null,
+    "key": "3e70ed31803af7938a42dac30af3fd0385c318c52ae388c3ed3bd9904d864e4c",
+    "latency_ms": 0,
+    "method": "GET",
+    "occurrence": 1,
+    "path": "/",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   }
+  ],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": []
+ }
+}

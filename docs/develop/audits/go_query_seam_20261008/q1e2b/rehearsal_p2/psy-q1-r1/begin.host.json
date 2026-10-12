@@ -1,0 +1,48 @@
+{
+ "ack": "psy-q1-r1",
+ "config": {
+  "embedding": {
+   "exact": false,
+   "fallback": null,
+   "mode": "replay",
+   "read": "M.r20261012t131053",
+   "write": null
+  },
+  "rerank": {
+   "exact": false,
+   "fallback": null,
+   "mode": "record-on-miss",
+   "read": "M.r20261012t131053",
+   "write": "RREH.r20261012t131053"
+  },
+  "visual": {
+   "exact": false,
+   "fallback": null,
+   "mode": "replay",
+   "read": "M.r20261012t131053",
+   "write": null
+  }
+ },
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 0,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 2,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ }
+}

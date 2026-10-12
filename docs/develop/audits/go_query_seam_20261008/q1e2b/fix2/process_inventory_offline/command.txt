@@ -1,0 +1,6 @@
+Offline (no production, no lab service), fix round 2: the fix-1 inventory_guarded.py with the new isolate() return
+value ((counters, guard record)), run exactly as fix1/process_inventory_offline/command.txt describes (lab image,
+--network none, the harness mounts, fix1/prodrun/p2_fx2/harness_conf.yaml on stdin).
+Result (inventory_guarded.json): every import ok; process.admitted 4 (uname -p x1, /sbin/ldconfig -p x3), each one
+audited at subprocess.Popen and created through the fork_exec wrapper from the resolved program (/usr/bin/uname,
+/sbin/ldconfig); 0 refused. On 3.13 subprocess calls its _fork_exec alias, so this also shows the alias is rebound.

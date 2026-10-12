@@ -1,0 +1,34 @@
+{
+ "ack": "psy-q1-r1",
+ "config": {
+  "qdrant": {
+   "exact": true,
+   "fallback": null,
+   "mode": "record",
+   "read": null,
+   "write": "XP.r20261012t142057"
+  }
+ },
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 5,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "aborted": "DriverAbort: harness q1e-prod-harness-r20261012t142057-p2fx1 not ready: null",
+ "acceptance": {},
+ "harness_stdout_secret_hits": 0,
+ "label": "FX1",
+ "ok": false,
+ "phase": "p2fx1",
+ "reads": [
+  "M.r20261012t142057"
+ ],
+ "refusals": {},
+ "run": "r20261012t142057",
+ "stopped": {
+  "host": 0,
+  "ro": 0
+ },
+ "writes": [
+  "PFX1.r20261012t142057",
+  "RFX1.r20261012t142057"
+ ]
+}

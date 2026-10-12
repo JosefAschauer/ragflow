@@ -1,0 +1,82 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 4,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "psy-q2-r1",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 2,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 1.2,
+  "entries": {
+   "D.r20261012t142057": 2
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [
+   {
+    "endpoint": "rerank",
+    "failure": null,
+    "key": "8457a656a2ee77e99a3f62250dffd571344b533a455aa7760aa9e7ab0a79e9a8",
+    "latency_ms": 553,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/score",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   },
+   {
+    "endpoint": "rerank",
+    "failure": null,
+    "key": "8457a656a2ee77e99a3f62250dffd571344b533a455aa7760aa9e7ab0a79e9a8",
+    "latency_ms": 553,
+    "method": "POST",
+    "occurrence": 2,
+    "path": "/score",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   }
+  ],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": []
+ }
+}

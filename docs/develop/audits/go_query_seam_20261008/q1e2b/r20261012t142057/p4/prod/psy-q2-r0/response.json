@@ -1,0 +1,1187 @@
+{
+ "adapter_logs": {
+  "model": [
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "embedding",
+    "to": "http://127.0.0.1:18111"
+   },
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "vision_retrieval",
+    "to": "http://127.0.0.1:18111"
+   }
+  ]
+ },
+ "adapters": {
+  "langfuse.filter_by_tenant": 2,
+  "model.rewritten.embed": 2,
+  "socket.admitted.connect": 15,
+  "socket.admitted.resolve": 15,
+  "sql.admitted": 14
+ },
+ "body": {
+  "code": 0,
+  "data": {
+   "aggregation_scope": "candidate_window",
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nE.  F.\n1  Die  Sigel »(1941 a )« etc. beziehen sich auf  die Zitationsweise  in den Gesamt­ ausgaben von Erich Fromm und Sigmund Freud.",
+     "content_ltks": "e f1 die sigel 1941 a etc beziehen sich auf die zitationsweis in den gesamt ausgaben von erich fromm und sigmund freud",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "41b7d28ffb006895",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-49f70bd8bebd8918",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      12
+     ],
+     "positions": [
+      [
+       12,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.012295081967213116,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "41b7d28ffb006895"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.012295081967213116,
+     "vector_similarity": 0.012295081967213116,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nE.  F.\n1  Die  Sigel »(1941 a )« etc. beziehen sich auf  die Zitationsweise  in den Gesamt­ ausgaben von Erich Fromm und Sigmund Freud.",
+     "content_ltks": "e f1 die sigel 1941 a etc beziehen sich auf die zitationsweis in den gesamt ausgaben von erich fromm und sigmund freud",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "41b7d28ffb006895",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-41b7d28ffb006895",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      12
+     ],
+     "positions": [
+      [
+       12,
+       254,
+       276,
+       148,
+       157
+      ],
+      [
+       12,
+       20,
+       275,
+       195,
+       213
+      ]
+     ],
+     "similarity": 0.012096774193548388,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "41b7d28ffb006895"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.012096774193548388,
+     "vector_similarity": 0.012096774193548388,
+     "vision_region_chunk_id_kwd": "41b7d28ffb006895",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "fb452ca3cb8b5389",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-75b6d09b2d02d396",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.011706349206349206,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "fb452ca3cb8b5389",
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011706349206349206,
+     "vector_similarity": 0.011706349206349206,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-06b96710b811685a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       16,
+       135,
+       66,
+       121
+      ],
+      [
+       1,
+       17,
+       87,
+       140,
+       192
+      ],
+      [
+       1,
+       17,
+       132,
+       248,
+       266
+      ],
+      [
+       1,
+       44,
+       149,
+       284,
+       293
+      ],
+      [
+       2,
+       203,
+       308,
+       47,
+       55
+      ],
+      [
+       2,
+       138,
+       299,
+       68,
+       132
+      ],
+      [
+       2,
+       137,
+       307,
+       137,
+       244
+      ],
+      [
+       2,
+       177,
+       286,
+       289,
+       300
+      ],
+      [
+       3,
+       156,
+       276,
+       91,
+       104
+      ],
+      [
+       4,
+       21,
+       131,
+       44,
+       165
+      ],
+      [
+       4,
+       21,
+       120,
+       177,
+       290
+      ],
+      [
+       4,
+       21,
+       77,
+       302,
+       318
+      ],
+      [
+       4,
+       22,
+       102,
+       330,
+       347
+      ],
+      [
+       4,
+       22,
+       68,
+       353,
+       360
+      ],
+      [
+       4,
+       22,
+       141,
+       363,
+       379
+      ],
+      [
+       4,
+       21,
+       84,
+       382,
+       389
+      ],
+      [
+       4,
+       22,
+       107,
+       392,
+       398
+      ],
+      [
+       4,
+       22,
+       71,
+       401,
+       408
+      ],
+      [
+       4,
+       29,
+       131,
+       411,
+       427
+      ],
+      [
+       4,
+       29,
+       96,
+       430,
+       437
+      ],
+      [
+       4,
+       29,
+       143,
+       440,
+       446
+      ],
+      [
+       4,
+       29,
+       97,
+       449,
+       456
+      ],
+      [
+       5,
+       19,
+       83,
+       43,
+       79
+      ],
+      [
+       5,
+       159,
+       256,
+       43,
+       79
+      ],
+      [
+       5,
+       159,
+       207,
+       94,
+       127
+      ],
+      [
+       9,
+       56,
+       240,
+       137,
+       248
+      ]
+     ],
+     "similarity": 0.011351351351351352,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 302,
+      "kind": "unknown",
+      "source_images": 2,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011351351351351352,
+     "vector_similarity": 0.011351351351351352,
+     "vision_region_chunk_id_kwd": "06b96710b811685a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-947d4b6af37c6ba1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      5
+     ],
+     "positions": [
+      [
+       5,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.011181818181818183,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011181818181818183,
+     "vector_similarity": 0.011181818181818183,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-7a5d091f694952fd",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      4
+     ],
+     "positions": [
+      [
+       4,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.010987394957983194,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.010987394957983194,
+     "vector_similarity": 0.010987394957983194,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n-Gottes 42f., 90--94\n-und Liebe 36, 38-43,58,60, 71 f., 90f.\nErziehung 136f.\n-und Manipulation 136f.\n-und Wissensvermittlung 129\nEthik 90f.\n-der Fairneß 142-145\n-kapitalistische 142-145\nEva 18, 44, 68\nExistenz des Menschen und Liebe 17-20\nFairneß 118, 142\n-und Liebe 143-145\nFairneß-Ethik 142-145\nFamilie 23, 28, 77, 94,114,132,141\nFerenczi,  Sandor 103\nForest,  Izette de 103\nFrau, Gleichberechtigung der- 25 f.\nFreiheit 32, 39, 72\n-politische 95\nFremdenliebe 59f., 64, 72\nFreud,  Sigmund 10, 46-50, 55, 69, 83, 90f., 94\n-Liebe nach- 70, 73, 101-104, 106\n-Libidotheorie- 47-49, 70\n-Materialismus- 103f., 106\n-Patriarchatismus- 47, 106\n-Sexualität nach- 47-49, 66, 101 bis  104\nFreude 33-35, 73-75, 115\nFrigidität 34, 101\nFromm, Erich 10, 31, 33, 98, 145\nFürsorge 73, 107\n-und Liebe 36-38, 43, 58, 60f., 63, 71f.\nGalilei,  Galileo 134\nGeben, Liebe als- 33-36, 51 f., 63, 72f.\nGebot der Nächstenliebe 142f.\nGeburt 17, 19, 49f., 52\nfür Körper 125, 128\nder Liebe 9, 13f., 68, 71 Gehorsam 54,77-80, 93, 131 Geisteskrankheit 130  f.",
+     "content_ltks": "gott 42f 90 94 und lieb 36 38 43 58 60 71 f 90f erziehung 136f und manipul 136f und wissensvermittlung 129 ethik 90f der fairn ß 142 145 kapitalistisch 142 145 eva 18 44 68 existenz de menschen und lieb 17 20 fairn ß 118 142 und lieb 143 145 fairn ß ethik 142 145 famili 23 28 77 94 114 132 141 ferenczi sandor 103 forest izett de 103 frau gleichberechtigung der 25 f freiheit 32 39 72 politisch 95 fremdenlieb 59f 64 72 freud sigmund 10 46 50 55 69 83 90f 94 lieb nach 70 73 101 104 106 libidotheori 47 49 70 materialismus 103f 106 patriarchatismus 47 106 sexualit ä t nach 47 49 66 101 bi 104 freud 33 35 73 75 115 frigidit ä t 34 101 fromm erich 10 31 33 98 145 f ü rsorg 73 107 und lieb 36 38 43 58 60f 63 71f galilei galileo 134 geben lieb al 33 36 51 f 63 72f gebot der n ä chstenlieb 142f geburt 17 19 49f 52 f ü r k ö rper 125 128 der lieb 9 13f 68 71 gehorsam 54 77 80 93 131 geisteskrankheit 130 f",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "8d103baa59242259",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-8d103baa59242259",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      155
+     ],
+     "positions": [
+      [
+       155,
+       17,
+       92,
+       419,
+       426
+      ],
+      [
+       155,
+       150,
+       273,
+       43,
+       59
+      ],
+      [
+       155,
+       150,
+       208,
+       61,
+       68
+      ],
+      [
+       155,
+       150,
+       242,
+       70,
+       77
+      ],
+      [
+       155,
+       150,
+       257,
+       80,
+       87
+      ],
+      [
+       155,
+       150,
+       187,
+       89,
+       96
+      ],
+      [
+       155,
+       150,
+       232,
+       99,
+       105
+      ],
+      [
+       155,
+       150,
+       241,
+       108,
+       115
+      ],
+      [
+       155,
+       151,
+       202,
+       117,
+       124
+      ],
+      [
+       155,
+       150,
+       267,
+       126,
+       142
+      ],
+      [
+       155,
+       150,
+       210,
+       154,
+       160
+      ],
+      [
+       155,
+       150,
+       227,
+       163,
+       170
+      ],
+      [
+       155,
+       150,
+       232,
+       172,
+       179
+      ],
+      [
+       155,
+       150,
+       273,
+       181,
+       188
+      ],
+      [
+       155,
+       151,
+       224,
+       191,
+       198
+      ],
+      [
+       155,
+       151,
+       220,
+       200,
+       207
+      ],
+      [
+       155,
+       150,
+       273,
+       209,
+       216
+      ],
+      [
+       155,
+       150,
+       215,
+       218,
+       225
+      ],
+      [
+       155,
+       150,
+       203,
+       227,
+       234
+      ],
+      [
+       155,
+       150,
+       240,
+       236,
+       243
+      ],
+      [
+       155,
+       151,
+       274,
+       245,
+       261
+      ],
+      [
+       155,
+       150,
+       274,
+       263,
+       270
+      ],
+      [
+       155,
+       150,
+       250,
+       273,
+       279
+      ],
+      [
+       155,
+       150,
+       252,
+       282,
+       289
+      ],
+      [
+       155,
+       150,
+       251,
+       291,
+       298
+      ],
+      [
+       155,
+       150,
+       271,
+       300,
+       316
+      ],
+      [
+       155,
+       150,
+       242,
+       319,
+       326
+      ],
+      [
+       155,
+       150,
+       210,
+       328,
+       335
+      ],
+      [
+       155,
+       150,
+       266,
+       337,
+       344
+      ],
+      [
+       155,
+       150,
+       210,
+       346,
+       353
+      ],
+      [
+       155,
+       149,
+       274,
+       355,
+       371
+      ],
+      [
+       155,
+       150,
+       218,
+       383,
+       390
+      ],
+      [
+       155,
+       149,
+       273,
+       392,
+       408
+      ],
+      [
+       155,
+       149,
+       257,
+       411,
+       417
+      ],
+      [
+       155,
+       149,
+       230,
+       420,
+       427
+      ],
+      [
+       156,
+       21,
+       101,
+       62,
+       69
+      ],
+      [
+       156,
+       21,
+       125,
+       71,
+       97
+      ]
+     ],
+     "similarity": 0.010601503759398497,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "8d103baa59242259"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.010601503759398497,
+     "vector_similarity": 0.010601503759398497,
+     "vision_region_chunk_id_kwd": "8d103baa59242259",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "",
+     "content_ltks": "",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "598877d8b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Marchen, Mythen, Traume_ Eine Einfuh (48)/Marchen, Mythen, Traume_ Eine E - Fromm, Erich.pdf",
+     "id": "423bd9378b3958c6",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-423bd9378b3958c6",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       56,
+       211,
+       259,
+       497
+      ]
+     ],
+     "similarity": 0.01015625,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "423bd9378b3958c6"
+     ],
+     "source_pdf_sha256": "85cbdc1476e2458a13d051bb471fd0cebb52f6040126bb68b181bb88e11eaaa1",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "ocr",
+      "source_images": 1,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.01015625,
+     "vector_similarity": 0.01015625,
+     "vision_region_chunk_id_kwd": "423bd9378b3958c6",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n-, 194  7a: Man for Himself. An Inquiry into  the  Psychology of Ethics, New York 1947 (Rinehart & Co.);\ndeutsch: Psychoanalyse und Ethik, Zürich 1954 (Diana Verlag); Stuttgart 1979 (Deutsche Verlags-Anstalt); GA Band li, Stuttgart 1980 (Deutsche Verlags-Anstalt).\n-, 1955a: The Sane Society, New York 1955 (Rinehart and Winston, Inc.); deutsch: Der moderne Mensch und seine Zukunft.  Eine sozialpsychologi­ sche Untersuchung, Frankfurt/Köln 1960 (Europäische Verlagsanstalt);\nin neuer Übersetzung: Wege aus einer kranken Gesellschaft, GA Band IV, Stuttgart 1980 (Deutsche Verlags-Anstalt).\nHeraklit, 1953: Fragmente, in: W. Capelle (Hrsg.), Die Vorsokratiker, Stutt­ gart  1953 (Aifred Kröner Verlag).\nHerrigel, E., 1960: Zen in der Kunst des Bogenschießens, 9. Auflage, Mün­ chen-Planegg 1960 (0. W. Barth Verlag); eng!.: Zen in the Art  of  Archery, New York 1953 (Pantheon).\nHuxley,A., 1946: Brave New World, London 1946 (The Vanguard Library); deutsch: Schöne neue Welt, Frankfurt/Harnburg 1955 (S. Fischer Verlag).\nLao-tse: Tao-te-king, Das heilige Buch vom Weg und von der Tugend, Ober-· setzung,  Einleitung  und  Anmerkungen  von  Günther  Debon,  Stuttgart 1967 (Philipp  Reclam  jun.).\nMaimonides, M., 1972: Führer der  Unschlüssigen, Übersetzung  und Kom­ mentar von Adolf Weiss, mit einer Einleitung von Johann Maier, Band I (Erstes Buch), Band li (Zweites und Drittes Buch), Harnburg 1972 (Ver­ lag Felix Meiner).\nMarcuse, H., 1955: The Social lmplications of  Freudian  »Revisionism«, in: Dissent, New York 1 (Summer 1955), S. 221-240; deutsch (leicht verän­ dert): Epilog: Kritik des neofreudianischen Revisionismus, in:  H. Marcuse, Triebstruktur und Gesellschaft. Ein philosophischer Beitrag zu  Sigmund Freud, Frankfurt 1970, S.  234-269 (Suhrkamp Verlag).",
+     "content_ltks": "194 7a man for himself an inquiri into the psycholog of ethic new york 1947 rinehart co deutsch psychoanalys und ethik z ü rich 1954 diana verlag stuttgart 1979 deutsch verlag anstalt ga band li stuttgart 1980 deutsch verlag anstalt 1955a the sane societi new york 1955 rinehart and winston inc deutsch der modern mensch und sein zukunft ein sozialpsycholog sche untersuchung frankfurt k ö ln 1960 europ ä isch verlagsanstalt in neuer ü bersetzung wege au einer kranken gesellschaft ga band iv stuttgart 1980 deutsch verlag anstalt heraklit 1953 fragment in w capell hrsg die vorsokratik stutt gart 1953 aifr kr ö ner verlag herrigel e 1960 zen in der kunst de bogenschi ß en 9 auflag m ü n chen planegg 1960 0 w barth verlag eng zen in the art of archeri new york 1953 pantheon huxley a 1946 brave new world london 1946 the vanguard librari deutsch sch ö ne neue welt frankfurt harnburg 1955 s fischer verlag lao tse tao te king da heilig buch vom weg und von der tugend ober setzung einleitung und anmerkungen von gü nther debon stuttgart 1967 philipp reclam jun maimonid m 1972 f ü hrer der unschl ü ssigen ü bersetzung und kom mentar von adolf weiss mit einer einleitung von johann maier band i erst buch band li zweit und dritt buch harnburg 1972 ver lag felix meiner marcus h 1955 the social lmplicat of freudian revision in dissent new york 1 summer 1955 s 221 240 deutsch leicht ver ä n dert epilog kritik de neofreudianischen revisionismus in h marcus triebstruktur und gesellschaft ein philosophisch beitrag zu sigmund freud frankfurt 1970 s 234 269 suhrkamp verlag",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "fe71aa5599bdee0f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-fe71aa5599bdee0f",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      152
+     ],
+     "positions": [
+      [
+       152,
+       23,
+       279,
+       358,
+       375
+      ],
+      [
+       152,
+       32,
+       280,
+       377,
+       402
+      ],
+      [
+       152,
+       23,
+       280,
+       404,
+       430
+      ],
+      [
+       153,
+       27,
+       274,
+       43,
+       60
+      ],
+      [
+       153,
+       18,
+       272,
+       61,
+       77
+      ],
+      [
+       153,
+       18,
+       274,
+       80,
+       105
+      ],
+      [
+       153,
+       18,
+       274,
+       107,
+       124
+      ],
+      [
+       153,
+       18,
+       276,
+       126,
+       152
+      ],
+      [
+       153,
+       18,
+       275,
+       154,
+       188
+      ],
+      [
+       153,
+       18,
+       274,
+       190,
+       234
+      ]
+     ],
+     "similarity": 0.009701492537313432,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "fe71aa5599bdee0f"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009701492537313432,
+     "vector_similarity": 0.009701492537313432,
+     "vision_region_chunk_id_kwd": "fe71aa5599bdee0f",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nMarx, K., 1971: Die Frühschriften, hrsg. von Siegfried Landshut (  =  Kröners Taschenausgabe 209), Stuttgart 1971 (Aifred Kröner Verlag).\nMeister Eckhart, 1934: Schriften, herausgegeben von HermanBüttner, Jena 1934 (Eugen Diederichs Verlag).\nNicholson, R. A., 1950: Rümi, London 1950 (Allen and Unwin Ltd.).\nNietzsche, F., 1910: Zur Genealogie der Moral, in:  ders., Nietzsches Werke, 1. Abteilung, Band VII, Leipzig 1910 (Aifred Kröner Verlag).\nQuint, J.,  1977: Meister Eckhart.  Deutsche Predigten und Traktate, heraus­ gegeben und übersetzt von Josef Quint, 4.  Auflage, München 1977 (Carl Hanser Verlag).\nSpinoza: Die Ethik. Schriften und Briefe, herausgegeben von Friedrich Bü­ low, Stuttgart 1966 (Aifred Kröner Verlag).\nSullivan, H. S.,  1953: Interpersonal Theory of Psychiatry, New  York  1953 (Norton).\nTillich, P., 1955: Review ofErichFromm, The Sane Society, in: Pastoral Psy­ chology, New York 6 (1955), S.  13-16.\nWeil, S.,  1952: Gravity and Grace, New York 1952 (G. P. Putnam's Sons); deutsch: Schwerkraft und Gnade, 2.  Auflage, München  1954 (Kösel).\nZimmer, H., 1973: Philosophie und Religion Indiens, Frankfurt 1973 (Suhr­ kamp Taschenbuch Verlag); eng!.: Philosophies of  lndia, New York 1951 (Pantheon Books).\nRegister\nund Liebe 36, 38f., 43, 58, 71 f. -\nund Liebe  18f., 21f., 27,  36, 61, 101,111\nund Bedürfnis nach Einssein 27f.",
+     "content_ltks": "marx k 1971 die fr ü hschriften hrsg von siegfri landshut kr ö ner taschenausgab 209 stuttgart 1971 aifr kr ö ner verlag meister eckhart 1934 schriften herausgegeben von hermanb ü ttner jena 1934 eugen diederich verlag nicholson r a 1950 r ü mi london 1950 allen and unwin ltd nietzsch f 1910 zur genealogi der moral in der nietzsch werk 1 abteilung band vii leipzig 1910 aifr kr ö ner verlag quint j 1977 meister eckhart deutsch predigten und traktat heraus gegeben und ü bersetzt von josef quint 4 auflag m ü nchen 1977 carl hanser verlag spinoza die ethik schriften und brief herausgegeben von friedrich b ü low stuttgart 1966 aifr kr ö ner verlag sullivan h s 1953 interperson theori of psychiatri new york 1953 norton tillich p 1955 review oferichfromm the sane societi in pastor psi cholog new york 6 1955 s 13 16 weil s 1952 graviti and grace new york 1952 g p putnam s son deutsch schwerkraft und gnade 2 auflag m ü nchen 1954 k ö sel zimmer h 1973 philosophi und religion indien frankfurt 1973 suhr kamp taschenbuch verlag eng philosophi of lndia new york 1951 pantheon book regist und lieb 36 38f 43 58 71 f und lieb 18f 21f 27 36 61 101 111 und bed ü rfnis nach einssein 27f",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "8c5bd4b612abedb1",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-8c5bd4b612abedb1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      153
+     ],
+     "positions": [
+      [
+       153,
+       18,
+       274,
+       237,
+       253
+      ],
+      [
+       153,
+       18,
+       275,
+       255,
+       271
+      ],
+      [
+       153,
+       19,
+       257,
+       273,
+       280
+      ],
+      [
+       153,
+       18,
+       274,
+       282,
+       299
+      ],
+      [
+       153,
+       18,
+       273,
+       300,
+       326
+      ],
+      [
+       153,
+       18,
+       271,
+       328,
+       344
+      ],
+      [
+       153,
+       17,
+       273,
+       346,
+       362
+      ],
+      [
+       153,
+       17,
+       271,
+       364,
+       380
+      ],
+      [
+       153,
+       17,
+       273,
+       382,
+       399
+      ],
+      [
+       153,
+       17,
+       272,
+       401,
+       426
+      ],
+      [
+       154,
+       132,
+       166,
+       52,
+       60
+      ],
+      [
+       154,
+       20,
+       156,
+       108,
+       115
+      ],
+      [
+       154,
+       21,
+       145,
+       172,
+       189
+      ],
+      [
+       154,
+       21,
+       145,
+       200,
+       207
+      ]
+     ],
+     "similarity": 0.009420289855072464,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "8c5bd4b612abedb1"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009420289855072464,
+     "vector_similarity": 0.009420289855072464,
+     "vision_region_chunk_id_kwd": "8c5bd4b612abedb1",
+     "vision_scope": "region"
+    }
+   ],
+   "doc_aggs": [
+    {
+     "count": 56,
+     "doc_id": "597b0f58b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub"
+    },
+    {
+     "count": 29,
+     "doc_id": "5960f780b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf"
+    },
+    {
+     "count": 5,
+     "doc_id": "9689a5b2b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf"
+    },
+    {
+     "count": 3,
+     "doc_id": "59b37ceeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Wege aus einer kranken Gesellschaft (1195)/Wege aus einer kranken Gesellsc - Fromm, Erich.epub"
+    },
+    {
+     "count": 3,
+     "doc_id": "5921fa1cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Furcht vor der Freiheit (362)/Die Furcht vor der Freiheit - Fromm, Erich.pdf"
+    },
+    {
+     "count": 2,
+     "doc_id": "598653aeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Mann und Frau_ Man - Woman (1282)/Mann und Frau_ Man - Woman - Fromm, Erich.epub"
+    },
+    {
+     "count": 1,
+     "doc_id": "598877d8b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Marchen, Mythen, Traume_ Eine Einfuh (48)/Marchen, Mythen, Traume_ Eine E - Fromm, Erich.pdf"
+    },
+    {
+     "count": 1,
+     "doc_id": "59a90f16b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Sexualitat und Charakter. Psychoana (1287)/Sexualitat und Charakter. Psych - Fromm, Erich.epub"
+    },
+    {
+     "count": 1,
+     "doc_id": "591a391cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub"
+    }
+   ],
+   "total": 101,
+   "total_relation": "gte",
+   "total_scope": "candidate_window"
+  }
+ },
+ "case": null,
+ "http": 200,
+ "seconds": 0.321
+}

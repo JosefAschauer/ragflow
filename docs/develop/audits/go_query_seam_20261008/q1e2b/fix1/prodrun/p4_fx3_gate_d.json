@@ -1,0 +1,22 @@
+{
+ "psy-q1-r0": {
+  "vs_lab_P4_equal": true,
+  "vs_original_prod_P4_equal": true,
+  "diffs": []
+ },
+ "psy-q1-r1": {
+  "vs_lab_P4_equal": true,
+  "vs_original_prod_P4_equal": true,
+  "diffs": []
+ },
+ "psy-q2-r0": {
+  "vs_lab_P4_equal": true,
+  "vs_original_prod_P4_equal": true,
+  "diffs": []
+ },
+ "psy-q2-r1": {
+  "vs_lab_P4_equal": true,
+  "vs_original_prod_P4_equal": true,
+  "diffs": []
+ }
+}

@@ -1,0 +1,19 @@
+Offline (no production, no lab service): the lab image with --network none, the harness's mounts, the secret-free
+harness conf of p2_fx2 on stdin; the script passed with -c (a file path would be read by torch's import-time
+traceback capture and denied by canonical_bootstrap).
+
+docker run --rm -i --pull never --network none --user 0:1000 --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --tmpfs /tmp -w /sidecar --entrypoint /lab-python/bin/python \
+  -v vision_sidecar:/sidecar:ro -v .runtime/vision/python:/lab-python:ro \
+  -v .runtime/vision/site-packages:/lab-python/lib/python3.13/site-packages:ro -v .runtime/vision/assets:/lab-assets:ro \
+  -v vision_sidecar/vendor/rag/prompts:/lab-assets/rag/prompts:ro -v .runtime/vision/rag-res:/lab-assets/rag/res:ro \
+  -v vision_sidecar/vendor/conf:/lab-assets/conf:ro -v .runtime/vision/nltk-data:/lab-assets/ragflow_deps/nltk_data:ro \
+  -v .runtime/vision/hf-cache:/lab-hf:ro ragflow-go-lab-app:local -B -c "$(cat <script>)" < p2_fx2/harness_conf.yaml
+
+inventory_cb_only.py   canonical_bootstrap.isolate("query") only (records, never refuses); common.settings.init_settings
+                       replaced by a no-op and REDIS_CONN by InertRedis so the whole import path (api.apps with its
+                       route modules, the retrieval core's lazy imports) completes offline
+inventory_guarded.py   the same import path under q1e_prod_retrieval.isolate([]) (socket guard + process guard)
+Result: the import path spawns exactly `uname -p` x1 (platform, via azure.identity's user agent) and
+`/sbin/ldconfig -p` x3 (ctypes.util.find_library: trio, torch); under the guard all 4 are admitted, 0 refused,
+every import ok.

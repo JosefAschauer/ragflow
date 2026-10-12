@@ -1,0 +1,13 @@
+{
+ "equal": false,
+ "http": 200,
+ "seconds": 1.142,
+ "sha256": [
+  "d30d470f973506cbd2d0df3042a56a736864f2cfd8a129e9a84d3bea8c76515b",
+  "d070e1d60b8fd37c1b39e15f40f5e328fe4974ea9cf666cc831eefdf139bca37"
+ ],
+ "statuses": [
+  200,
+  200
+ ]
+}

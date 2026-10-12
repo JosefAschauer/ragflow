@@ -466,6 +466,48 @@ Q1-e2 amendment (Gate Q1 slice Q1-e2a, plan `q1e2_plan_v2.md` + `_v2_1` + `_v2_2
   api is recreated without `docker/compose.go-app.q1e.yml` (L3) and the four q1e services are removed (L4);
   `ragflow-go-lab_qdrant-go-private` is external to the egress project and stays. `jina-egress` keeps running.
 
+Q1-e2b amendment (production side of the oracle, plan `q1e2_plan_v2.md` "Production harness (Q1-e2b)"; driver
+`vision_sidecar/harness/q1e_driver.py p2|p3|p4|probe-rerank`): nothing on the lab networks changes. Per phase the
+driver starts and stops two host processes bound to `127.0.0.1` only:
+- `ro` (`q1e_qdrant_proxy.py`, data `127.0.0.1:16333`, control `127.0.0.1:16399`), upstream production Qdrant
+  `127.0.0.1:6333`; the admit rule forwards reads only and answers the index/create calls canned;
+- `q1e-model-host` (`q1e_model_server.py`, data `127.0.0.1:18111`/`18112`, control `127.0.0.1:18198`): no embedding
+  upstream (replay only); its only upstream is the reranker's published `127.0.0.1:8002` (P2 record-on-miss and the
+  rerank determinism probe).
+The production harness (`q1e_prod_retrieval.py`) runs in the lab image with `--network host`, read-only, no
+capabilities, `no-new-privileges`, the sidecar and lab runtime mounted read-only. Its socket guard admits only
+`127.0.0.1:{16333, 3306, 9000, 18111, 18112}`; the named denials (6379, 6333, 8081, 8002) and every other address are
+refused in-process before the socket call (`canonical_bootstrap`'s query-mode audit hook is the backstop). These guards
+bind the harness's Python process only, hence a process guard, which is enforced at the Python level only and is
+best-effort against the unmodified vendored code, not against code written to evade it:
+- an audit hook refuses every process-creation event (subprocess, os.system, posix_spawn, fork, forkpty, exec, spawn)
+  except a `subprocess.Popen` of exactly `uname -p` (no env) or `/sbin/ldconfig -p` (ctypes' fixed env
+  `LC_ALL=C LANG=C`), cwd unset, executable unset or argv[0]: the standard library's own probes on the vendored import
+  path (`platform`, `ctypes.util.find_library`; measured offline);
+- that admission sets a one-shot per-thread token, which `subprocess.Popen._execute_child` clears on every exit (a
+  Popen failing after its audit event leaves none); `_posixsubprocess.fork_exec` and every module binding of it (3.13's
+  `subprocess._fork_exec`) are replaced by a wrapper that refuses a call without the token, with keyword arguments or
+  another argument count than the runtime's layout (3.13: 23), with a `preexec_fn` or any other callable argument, or
+  with another argv, cwd or env; it refuses an executable list whose existing candidates do not resolve to the program
+  resolved at install (`/usr/bin/uname`, `/sbin/ldconfig`, recorded as `process_guard` in the ready frame), and execs
+  that program alone; each child it creates counts as `process.admitted`;
+- re-creating `_posixsubprocess` or `_imp` (a fresh instance would carry the original `fork_exec`/`create_builtin`) is
+  refused at the `import` audit event and in `_imp.create_builtin`/`create_dynamic`, through which
+  `importlib.import_module`, `module_from_spec` and `__import__` create a builtin module;
+- multiprocessing's `spawnv_passfds` is a refusal; `process.refused` is a refusal counter, and the negative probes try
+  each route (including a direct and an aliased fork_exec, an env, another executable, a planted PATH symlink, a
+  `preexec_fn`, a direct fork_exec after a Popen that failed past its audit event, and four module re-creations).
+Not enforced: process creation by native code (ctypes, C extensions calling fork/exec/system directly), the children
+of the two admitted probes (`/sbin/ldconfig` is a shell script in the image), and references to an original reached
+before install or through the guard object itself (gc, the wrapper's attributes); Python audit hooks are not a
+sandbox. Any further Python-level route a review finds is recorded as a limit of this guard (operator, 2026-10-12).
+The ldconfig admission depends on the lab runtime lacking `os.POSIX_SPAWN_CLOSEFROM` (3.13.11: absent); with it,
+subprocess would take `os.posix_spawn`, which is refused, and the start-up would fail closed (pinned by a test run in
+the lab runtime). MySQL is a READ ONLY session behind a SELECT-only statement guard,
+MinIO admits get/obj_exist (HTTP GET/HEAD) only, Redis is inert, usage writes are recorded no-ops; credentials (the
+MySQL password and the MinIO user and password) travel on the harness's stdin only, never in its conf. P3's lab side uses a helper in the
+api's network namespace (`--network container:ragflow-go-app-api-1`), so no container joins `qdrant-go-private`.
+
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 
 `internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go

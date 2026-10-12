@@ -1,0 +1,46 @@
+{
+ "dropped_secret_keys": [
+  "mysql.password",
+  "minio.password",
+  "minio.access_key",
+  "minio.secret_key",
+  "es.password",
+  "os.password",
+  "oceanbase.config.password",
+  "seekdb.config.password",
+  "redis.password",
+  "kvrocks.password",
+  "user_default_llm.api_key",
+  "user_default_llm.default_models.chat_model.api_key",
+  "user_default_llm.default_models.embedding_model.api_key",
+  "user_default_llm.default_models.image2text_model.api_key"
+ ],
+ "kept_qdrant": {
+  "grpc_port": 6334,
+  "https": false,
+  "prefer_grpc": false,
+  "sparse_model": "token",
+  "sparse_vocab_size": 4294967296,
+  "text_index_tokenizer": "multilingual",
+  "timeout": 10
+ },
+ "rewritten": {
+  "minio.host": {
+   "from": "minio:9000",
+   "to": "127.0.0.1:9000"
+  },
+  "mysql.host": {
+   "from": "mysql",
+   "to": "127.0.0.1"
+  },
+  "qdrant.host": {
+   "from": "qdrant",
+   "to": "127.0.0.1"
+  },
+  "qdrant.http_port": {
+   "from": 6333,
+   "to": 16333
+  }
+ },
+ "unchanged_keys": 62
+}

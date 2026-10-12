@@ -1,0 +1,118 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 20,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "psy-q2-r1",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 5,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 1.219,
+  "entries": {
+   "XP.r20261012t142057": 5
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [
+   {
+    "endpoint": "",
+    "failure": null,
+    "key": "f7c5621398b87a3c8e42955f2a30d6a340347c0356ef0aefd6fa2023bba6735b",
+    "latency_ms": 1023,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   },
+   {
+    "endpoint": "",
+    "failure": null,
+    "key": "bc56b24b7929e1db0f01235710658b3f3eb199488335b2f5317f6297d067fc87",
+    "latency_ms": 57,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   },
+   {
+    "endpoint": "",
+    "failure": null,
+    "key": "717dc51eb3dbb2e676befe5e570b9edc299b2e4fe1906839c51bd330ace1dd3d",
+    "latency_ms": 34,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   },
+   {
+    "endpoint": "",
+    "failure": null,
+    "key": "5573eb8e86a9667774fa03f4b6cae89a45ec90734c2954443c325dfec54b1edf",
+    "latency_ms": 26,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   },
+   {
+    "endpoint": "",
+    "failure": null,
+    "key": "6334462892daea09de641c3962807d3600f69f3a6c6d60ff0b24c8bcf8d5c43c",
+    "latency_ms": 23,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+    "query": "",
+    "source": "upstream",
+    "status": 200
+   }
+  ],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": []
+ }
+}

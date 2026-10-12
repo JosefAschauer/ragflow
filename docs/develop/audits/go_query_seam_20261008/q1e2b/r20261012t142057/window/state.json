@@ -1,0 +1,743 @@
+{
+ "addresses": {
+  "ragflow-go-egress-q1e-embed-egress-1": {
+   "ragflow-go-lab_q1e-egress": "172.25.0.2",
+   "rf_ragflow-network": "172.18.0.18"
+  },
+  "ragflow-go-egress-q1e-lab-proxy-1": {
+   "ragflow-go-lab_qdrant-go-private": "172.20.0.7"
+  },
+  "ragflow-go-egress-q1e-model-1": {
+   "ragflow-go-lab_q1e": "172.26.0.2",
+   "ragflow-go-lab_q1e-egress": "172.25.0.4"
+  },
+  "ragflow-go-egress-q1e-rerank-egress-1": {
+   "ragflow-go-lab_q1e-egress": "172.25.0.3",
+   "rf_ragflow-network": "172.18.0.19"
+  }
+ },
+ "app_image": "sha256:ebdc7a26ff2c89b9e4b03f93cb5725973deda55756e89cf133fe937d065ca855",
+ "conf": {
+  "gid": 1000,
+  "inode": 44046078,
+  "mode": 416,
+  "sha256": "fb1828b7c74dcacdd7de9fab3927a2cd82c66c7b6170a1faf06077b5e907094c",
+  "uid": 1000,
+  "window_sha256": "af1ad2bafb8ceed913dd2cc620903af4d206651dddd81559919ac07b9d54e7a2"
+ },
+ "containers": {
+  "ragflow-go-app-admin-1": {
+   "image": "sha256:ebdc7a26ff2c89b9e4b03f93cb5725973deda55756e89cf133fe937d065ca855",
+   "status": "running"
+  },
+  "ragflow-go-app-api-1": {
+   "image": "sha256:ebdc7a26ff2c89b9e4b03f93cb5725973deda55756e89cf133fe937d065ca855",
+   "status": "running"
+  },
+  "ragflow-go-app-ingestor-1": {
+   "image": "sha256:ebdc7a26ff2c89b9e4b03f93cb5725973deda55756e89cf133fe937d065ca855",
+   "status": "running"
+  },
+  "ragflow-go-egress-jina-egress-1": {
+   "image": "sha256:2607caa9805847fac4de202017bb1b830deb09f4c07dc9964a0157abbc604577",
+   "status": "running"
+  }
+ },
+ "created": "2026-10-12T14:21:04Z",
+ "d_after": {
+  "minio": {
+   "bytes": 2202955004,
+   "objects": 70642,
+   "sha256": "90c88db0013dc7d9a6a15f33f563d246e0732cfd64f3dedc47960bf690dab70f"
+  },
+  "qdrant": {
+   "ragflow_18ae692a25c011f0b40b0242ac140007": 375306,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 3165,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 49996,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 4202,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857": 615,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision": 27,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision": 10,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision": 21,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision": 36,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision": 18,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision": 10,
+   "ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007": 63,
+   "ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857": 1,
+   "ragflow_trial-tenant": 6
+  },
+  "tables": {
+   "api_4_conversation": [
+    0,
+    "0"
+   ],
+   "api_4_conversation_message": [
+    0,
+    "0"
+   ],
+   "api_4_conversation_reference": [
+    0,
+    "0"
+   ],
+   "api_token": [
+    2,
+    "2887787006"
+   ],
+   "canvas_template": [
+    0,
+    "0"
+   ],
+   "chat_channel": [
+    0,
+    "0"
+   ],
+   "compilation_template": [
+    0,
+    "0"
+   ],
+   "compilation_template_group": [
+    0,
+    "0"
+   ],
+   "connector": [
+    0,
+    "0"
+   ],
+   "connector2kb": [
+    0,
+    "0"
+   ],
+   "conversation": [
+    0,
+    "0"
+   ],
+   "conversation_message": [
+    0,
+    "0"
+   ],
+   "conversation_reference": [
+    0,
+    "0"
+   ],
+   "dialog": [
+    0,
+    "0"
+   ],
+   "document": [
+    116,
+    "3581238984"
+   ],
+   "evaluation_cases": [
+    0,
+    "0"
+   ],
+   "evaluation_datasets": [
+    0,
+    "0"
+   ],
+   "evaluation_results": [
+    0,
+    "0"
+   ],
+   "evaluation_runs": [
+    0,
+    "0"
+   ],
+   "file": [
+    147,
+    "3216404046"
+   ],
+   "file2document": [
+    116,
+    "1422801006"
+   ],
+   "file_commit": [
+    0,
+    "0"
+   ],
+   "file_commit_item": [
+    0,
+    "0"
+   ],
+   "fork_dataset_profile": [
+    27,
+    "1563020424"
+   ],
+   "fork_document_config": [
+    116,
+    "2134177341"
+   ],
+   "fork_object_inventory": [
+    70478,
+    "2208655924"
+   ],
+   "ingestion_task": [
+    122,
+    "289413601"
+   ],
+   "ingestion_task_log": [
+    802,
+    "382098795"
+   ],
+   "invitation_code": [
+    0,
+    "0"
+   ],
+   "knowledge_compile_docs": [
+    0,
+    "0"
+   ],
+   "knowledgebase": [
+    27,
+    "3087970885"
+   ],
+   "license": [
+    0,
+    "0"
+   ],
+   "llm": [
+    0,
+    "0"
+   ],
+   "llm_factories": [
+    0,
+    "0"
+   ],
+   "mcp_server": [
+    0,
+    "0"
+   ],
+   "memory": [
+    0,
+    "0"
+   ],
+   "memory_task": [
+    0,
+    "0"
+   ],
+   "pipeline_operation_log": [
+    153,
+    "520134974"
+   ],
+   "search": [
+    0,
+    "0"
+   ],
+   "skill_search_configs": [
+    0,
+    "0"
+   ],
+   "sync_logs": [
+    0,
+    "0"
+   ],
+   "system_settings": [
+    4,
+    "1039144611"
+   ],
+   "task": [
+    33,
+    "3202770537"
+   ],
+   "tenant": [
+    3,
+    "3483659780"
+   ],
+   "tenant_langfuse": [
+    0,
+    "0"
+   ],
+   "tenant_llm": [
+    0,
+    "0"
+   ],
+   "tenant_model": [
+    3,
+    "1580316339"
+   ],
+   "tenant_model_group": [
+    0,
+    "0"
+   ],
+   "tenant_model_group_mapping": [
+    0,
+    "0"
+   ],
+   "tenant_model_instance": [
+    3,
+    "186173566"
+   ],
+   "tenant_model_provider": [
+    3,
+    "172401290"
+   ],
+   "time_records": [
+    0,
+    "0"
+   ],
+   "user": [
+    3,
+    "1262019390"
+   ],
+   "user_canvas": [
+    0,
+    "0"
+   ],
+   "user_canvas_version": [
+    0,
+    "0"
+   ],
+   "user_tenant": [
+    3,
+    "2955194436"
+   ],
+   "wiki_document_dirty": [
+    0,
+    "0"
+   ]
+  }
+ },
+ "d_before": {
+  "minio": {
+   "bytes": 2202955004,
+   "objects": 70642,
+   "sha256": "90c88db0013dc7d9a6a15f33f563d246e0732cfd64f3dedc47960bf690dab70f"
+  },
+  "qdrant": {
+   "ragflow_18ae692a25c011f0b40b0242ac140007": 375306,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 3165,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 49996,
+   "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 4202,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857": 615,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision": 27,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision": 10,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision": 21,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision": 36,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision": 18,
+   "ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision": 10,
+   "ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007": 63,
+   "ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857": 1,
+   "ragflow_trial-tenant": 6
+  },
+  "tables": {
+   "api_4_conversation": [
+    0,
+    "0"
+   ],
+   "api_4_conversation_message": [
+    0,
+    "0"
+   ],
+   "api_4_conversation_reference": [
+    0,
+    "0"
+   ],
+   "api_token": [
+    2,
+    "2887787006"
+   ],
+   "canvas_template": [
+    0,
+    "0"
+   ],
+   "chat_channel": [
+    0,
+    "0"
+   ],
+   "compilation_template": [
+    0,
+    "0"
+   ],
+   "compilation_template_group": [
+    0,
+    "0"
+   ],
+   "connector": [
+    0,
+    "0"
+   ],
+   "connector2kb": [
+    0,
+    "0"
+   ],
+   "conversation": [
+    0,
+    "0"
+   ],
+   "conversation_message": [
+    0,
+    "0"
+   ],
+   "conversation_reference": [
+    0,
+    "0"
+   ],
+   "dialog": [
+    0,
+    "0"
+   ],
+   "document": [
+    116,
+    "3581238984"
+   ],
+   "evaluation_cases": [
+    0,
+    "0"
+   ],
+   "evaluation_datasets": [
+    0,
+    "0"
+   ],
+   "evaluation_results": [
+    0,
+    "0"
+   ],
+   "evaluation_runs": [
+    0,
+    "0"
+   ],
+   "file": [
+    147,
+    "3216404046"
+   ],
+   "file2document": [
+    116,
+    "1422801006"
+   ],
+   "file_commit": [
+    0,
+    "0"
+   ],
+   "file_commit_item": [
+    0,
+    "0"
+   ],
+   "fork_dataset_profile": [
+    27,
+    "1563020424"
+   ],
+   "fork_document_config": [
+    116,
+    "2134177341"
+   ],
+   "fork_object_inventory": [
+    70478,
+    "2208655924"
+   ],
+   "ingestion_task": [
+    122,
+    "289413601"
+   ],
+   "ingestion_task_log": [
+    802,
+    "382098795"
+   ],
+   "invitation_code": [
+    0,
+    "0"
+   ],
+   "knowledge_compile_docs": [
+    0,
+    "0"
+   ],
+   "knowledgebase": [
+    27,
+    "3087970885"
+   ],
+   "license": [
+    0,
+    "0"
+   ],
+   "llm": [
+    0,
+    "0"
+   ],
+   "llm_factories": [
+    0,
+    "0"
+   ],
+   "mcp_server": [
+    0,
+    "0"
+   ],
+   "memory": [
+    0,
+    "0"
+   ],
+   "memory_task": [
+    0,
+    "0"
+   ],
+   "pipeline_operation_log": [
+    153,
+    "520134974"
+   ],
+   "search": [
+    0,
+    "0"
+   ],
+   "skill_search_configs": [
+    0,
+    "0"
+   ],
+   "sync_logs": [
+    0,
+    "0"
+   ],
+   "system_settings": [
+    4,
+    "1039144611"
+   ],
+   "task": [
+    33,
+    "3202770537"
+   ],
+   "tenant": [
+    3,
+    "3483659780"
+   ],
+   "tenant_langfuse": [
+    0,
+    "0"
+   ],
+   "tenant_llm": [
+    0,
+    "0"
+   ],
+   "tenant_model": [
+    3,
+    "1580316339"
+   ],
+   "tenant_model_group": [
+    0,
+    "0"
+   ],
+   "tenant_model_group_mapping": [
+    0,
+    "0"
+   ],
+   "tenant_model_instance": [
+    3,
+    "186173566"
+   ],
+   "tenant_model_provider": [
+    3,
+    "172401290"
+   ],
+   "time_records": [
+    0,
+    "0"
+   ],
+   "user": [
+    3,
+    "1262019390"
+   ],
+   "user_canvas": [
+    0,
+    "0"
+   ],
+   "user_canvas_version": [
+    0,
+    "0"
+   ],
+   "user_tenant": [
+    3,
+    "2955194436"
+   ],
+   "wiki_document_dirty": [
+    0,
+    "0"
+   ]
+  }
+ },
+ "dump": {
+  "bytes": 20755394,
+  "path": "/mnt/backup/ragflow-go-lab/db-backups/ragflow_go-pre-q1e-r20261012t142057.sql",
+  "sha256": "833bdd393769ddb9e6b2e244d310587170ecdcf263663da6177132d4a0c02625"
+ },
+ "entered": true,
+ "ingestor_was_running": true,
+ "log": [
+  {
+   "done": "2026-10-12T14:21:04Z",
+   "prod_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-12T14:21:04Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+   "started": "2026-10-12T14:21:04Z",
+   "statuses": {
+    "COMPLETED": 112,
+    "FAILED": 8,
+    "STOPPED": 2
+   },
+   "step": "preconditions"
+  },
+  {
+   "done": "2026-10-12T14:21:05Z",
+   "started": "2026-10-12T14:21:04Z",
+   "statuses_after_stop": {
+    "COMPLETED": 112,
+    "FAILED": 8,
+    "STOPPED": 2
+   },
+   "step": "ingestor_stop",
+   "was_running": true
+  },
+  {
+   "done": "2026-10-12T14:21:08Z",
+   "dump": "/mnt/backup/ragflow-go-lab/db-backups/ragflow_go-pre-q1e-r20261012t142057.sql",
+   "started": "2026-10-12T14:21:05Z",
+   "step": "d_before"
+  },
+  {
+   "backup": "/home/jo/rf/config_go/service_conf.go-lab.yaml.bak-r20261012t142057-q1e",
+   "done": "2026-10-12T14:21:08Z",
+   "started": "2026-10-12T14:21:08Z",
+   "step": "conf_backup"
+  },
+  {
+   "done": "2026-10-12T14:21:08Z",
+   "started": "2026-10-12T14:21:08Z",
+   "step": "conf_change"
+  },
+  {
+   "done": "2026-10-12T14:21:08Z",
+   "ids": {
+    "instance": "8d585beff7b641d48c8cb9b3b5cab668",
+    "model": "da8e72180b5b4170ad89167ef201f700",
+    "provider": "cbe751364bf74f46b38405294ef351ff"
+   },
+   "started": "2026-10-12T14:21:08Z",
+   "step": "db_change"
+  },
+  {
+   "addresses": {
+    "ragflow-go-egress-q1e-embed-egress-1": {
+     "ragflow-go-lab_q1e-egress": "172.25.0.2",
+     "rf_ragflow-network": "172.18.0.18"
+    },
+    "ragflow-go-egress-q1e-lab-proxy-1": {
+     "ragflow-go-lab_qdrant-go-private": "172.20.0.7"
+    },
+    "ragflow-go-egress-q1e-model-1": {
+     "ragflow-go-lab_q1e": "172.26.0.2",
+     "ragflow-go-lab_q1e-egress": "172.25.0.4"
+    },
+    "ragflow-go-egress-q1e-rerank-egress-1": {
+     "ragflow-go-lab_q1e-egress": "172.25.0.3",
+     "rf_ragflow-network": "172.18.0.19"
+    }
+   },
+   "done": "2026-10-12T14:21:09Z",
+   "started": "2026-10-12T14:21:08Z",
+   "step": "profile_start"
+  },
+  {
+   "api_networks": {
+    "ragflow-go-lab_model-egress": "172.23.0.2",
+    "ragflow-go-lab_q1e": "172.26.0.3",
+    "ragflow-go-lab_qdrant-go-private": "172.20.0.8"
+   },
+   "done": "2026-10-12T14:21:17Z",
+   "started": "2026-10-12T14:21:09Z",
+   "step": "api_recreate"
+  },
+  {
+   "done": "2026-10-12T14:23:24Z",
+   "started": "2026-10-12T14:21:17Z",
+   "step": "probes_up"
+  },
+  {
+   "done": "2026-10-12T14:23:48Z",
+   "started": "2026-10-12T14:23:24Z",
+   "step": "smoke",
+   "stores": [
+    "SMOKEL.r20261012t142057",
+    "SMOKEM.r20261012t142057"
+   ]
+  },
+  {
+   "deleted": [
+    "cbe751364bf74f46b38405294ef351ff",
+    "8d585beff7b641d48c8cb9b3b5cab668",
+    "da8e72180b5b4170ad89167ef201f700"
+   ],
+   "done": "2026-10-12T14:28:33Z",
+   "restored": [
+    "290fe40f604311f1a650e1f56dd3f4e6"
+   ],
+   "started": "2026-10-12T14:28:33Z",
+   "step": "L1"
+  },
+  {
+   "done": "2026-10-12T14:28:33Z",
+   "restored_sha256": "fb1828b7c74dcacdd7de9fab3927a2cd82c66c7b6170a1faf06077b5e907094c",
+   "started": "2026-10-12T14:28:33Z",
+   "step": "L2"
+  },
+  {
+   "done": "2026-10-12T14:28:41Z",
+   "started": "2026-10-12T14:28:33Z",
+   "step": "L3"
+  },
+  {
+   "done": "2026-10-12T14:28:42Z",
+   "removed": [
+    "ragflow-go-egress-q1e-model-1",
+    "ragflow-go-egress-q1e-embed-egress-1",
+    "ragflow-go-egress-q1e-rerank-egress-1",
+    "ragflow-go-egress-q1e-lab-proxy-1"
+   ],
+   "started": "2026-10-12T14:28:41Z",
+   "step": "L4"
+  },
+  {
+   "done": "2026-10-12T14:28:43Z",
+   "removed": [
+    "ragflow-go-lab_q1e",
+    "ragflow-go-lab_q1e-egress"
+   ],
+   "started": "2026-10-12T14:28:42Z",
+   "step": "L5"
+  },
+  {
+   "done": "2026-10-12T14:28:44Z",
+   "equal": true,
+   "restopped_ingestor": false,
+   "started": "2026-10-12T14:28:43Z",
+   "step": "L6"
+  },
+  {
+   "done": "2026-10-12T14:28:45Z",
+   "started": "2026-10-12T14:28:44Z",
+   "step": "L7"
+  },
+  {
+   "api_networks": [
+    "ragflow-go-lab_model-egress",
+    "ragflow-go-lab_qdrant-go-private"
+   ],
+   "done": "2026-10-12T14:29:55Z",
+   "started": "2026-10-12T14:28:45Z",
+   "step": "L8"
+  },
+  {
+   "done": "2026-10-12T14:30:17Z",
+   "started": "2026-10-12T14:29:55Z",
+   "step": "L9"
+  },
+  {
+   "done": "2026-10-12T14:30:17Z",
+   "started": "2026-10-12T14:30:17Z",
+   "step": "L10"
+  }
+ ],
+ "row98": {
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0___VLLM",
+  "max_tokens": 3096,
+  "model_type": "rerank",
+  "needs_key": true,
+  "runtime_model_name": "jinaai/jina-reranker-m0",
+  "status": "1",
+  "tenant_id": "18ae692a25c011f0b40b0242ac140007"
+ },
+ "run": "r20261012t142057"
+}

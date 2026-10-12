@@ -1,0 +1,1017 @@
+{
+ "deviations": [
+  {
+   "evidence": [
+    {
+     "case": "psy-q1-r0",
+     "holds": true,
+     "lab_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     },
+     "prod_canned_index_puts": [
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+     ],
+     "prod_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     }
+    },
+    {
+     "case": "psy-q1-r1",
+     "holds": true,
+     "lab_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     },
+     "prod_canned_index_puts": [
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+     ],
+     "prod_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     }
+    },
+    {
+     "case": "psy-q2-r0",
+     "holds": true,
+     "lab_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     },
+     "prod_canned_index_puts": [
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+     ],
+     "prod_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     }
+    },
+    {
+     "case": "psy-q2-r1",
+     "holds": true,
+     "lab_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     },
+     "prod_canned_index_puts": [
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+     ],
+     "prod_collection_info_gets": {
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+      "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+     }
+    }
+   ],
+   "row": "index exchange (production PUT .../index canned by ro; the lab gateway sends a collection-info GET)",
+   "status": "asserted"
+  },
+  {
+   "evidence": "gate (a) per route `query`: every points/query body equal (scroll bodies are built from the preceding live answers and are reported under gate (a))",
+   "row": "no query-body rewrite by the gateway",
+   "status": "asserted"
+  },
+  {
+   "harness_usage_calls": 2,
+   "harness_usage_sites": [
+    "llm_service.py:313"
+   ],
+   "lab": "window D_after == D_before (leave L6)",
+   "row": "usage writes (production would write; the harness records; the lab writes none)",
+   "status": "recorded"
+  },
+  {
+   "reason": "no document_ids case in the dry run (TCM document_ids block deferred to Q1-e3)",
+   "row": "F-Q-16 (S25 answers under document_ids)",
+   "status": "unexercised"
+  },
+  {
+   "reason": "not among the 4 dry-run cases",
+   "row": "legacy rerank_id refusal row",
+   "status": "unexercised"
+  },
+  {
+   "reason": "not among the 4 dry-run cases",
+   "row": "by-name refusals (Q1-d goldens)",
+   "status": "unexercised"
+  },
+  {
+   "reason": "one vision model on Psychology",
+   "row": "F-Q-4 (mirrored)",
+   "status": "unexercised"
+  },
+  {
+   "reason": "row 98 placeholder key: production needs_key true, lab false; dropped from the pre-P1 check",
+   "row": "reranker needs_key (operator ruling 2026-10-12)",
+   "status": "recorded"
+  },
+  {
+   "flags": {
+    "psy-q1-r0": [
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 0,
+      "p2": 1
+     },
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 1,
+      "p2": 0
+     }
+    ],
+    "psy-q1-r1": [
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 0,
+      "p2": 1
+     },
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 1,
+      "p2": 0
+     }
+    ],
+    "psy-q2-r0": [
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 1,
+      "p2": 0
+     },
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 0,
+      "p2": 1
+     }
+    ],
+    "psy-q2-r1": [
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 1,
+      "p2": 0
+     },
+     {
+      "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+      "flag": "count",
+      "p1": 0,
+      "p2": 1
+     }
+    ]
+   },
+   "row": "Qdrant client timeout 10 s (production) vs 60 s (lab worker), V3",
+   "status": "flagged"
+  }
+ ],
+ "drift": {
+  "exact_not_gated": [
+   {
+    "case": "psy-q1-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "drift",
+    "id_overlap": 987,
+    "lab_points": 1024,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 1024,
+    "reason": "ids or scores differ",
+    "stage": "text_sparse"
+   },
+   {
+    "case": "psy-q1-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "drift",
+    "id_overlap": 987,
+    "lab_points": 1024,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 1024,
+    "reason": "ids or scores differ",
+    "stage": "text_sparse"
+   },
+   {
+    "case": "psy-q2-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "drift",
+    "id_overlap": 976,
+    "lab_points": 1024,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 1024,
+    "reason": "ids or scores differ",
+    "stage": "text_sparse"
+   },
+   {
+    "case": "psy-q2-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "drift",
+    "id_overlap": 976,
+    "lab_points": 1024,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 1024,
+    "reason": "ids or scores differ",
+    "stage": "text_sparse"
+   }
+  ],
+  "recall_live_vs_exact": {
+   "psy-q1-r0": {
+    "lab": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ],
+    "prod": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ]
+   },
+   "psy-q1-r1": {
+    "lab": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ],
+    "prod": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ]
+   },
+   "psy-q2-r0": {
+    "lab": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ],
+    "prod": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ]
+   },
+   "psy-q2-r1": {
+    "lab": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ],
+    "prod": [
+     {
+      "k": 20,
+      "recall": 1.0,
+      "stage": "vision_dense_expr_maxsim"
+     },
+     {
+      "k": 24,
+      "recall": 1.0,
+      "stage": "vision_sparse"
+     }
+    ]
+   }
+  },
+  "rerank_live_R_vs_M": {
+   "psy-q1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   }
+  },
+  "text_live": {
+   "psy-q1-r0": [
+    {
+     "lab": 1024,
+     "overlap@10": 9,
+     "overlap@100": 97,
+     "prod": 1024,
+     "same_body": true,
+     "top1_equal": true
+    }
+   ],
+   "psy-q1-r1": [
+    {
+     "lab": 1024,
+     "overlap@10": 9,
+     "overlap@100": 97,
+     "prod": 1024,
+     "same_body": true,
+     "top1_equal": true
+    }
+   ],
+   "psy-q2-r0": [
+    {
+     "lab": 1024,
+     "overlap@10": 10,
+     "overlap@100": 99,
+     "prod": 1024,
+     "same_body": true,
+     "top1_equal": true
+    }
+   ],
+   "psy-q2-r1": [
+    {
+     "lab": 1024,
+     "overlap@10": 10,
+     "overlap@100": 99,
+     "prod": 1024,
+     "same_body": true,
+     "top1_equal": true
+    }
+   ]
+  }
+ },
+ "gates": {
+  "a_encode": [
+   {
+    "M": {
+     "embedding": 1,
+     "visual": 1
+    },
+    "case": "psy-q1-r0",
+    "equal": true,
+    "exercised": 2,
+    "misses": [],
+    "outcome": "passed",
+    "replayed": {
+     "embedding": 1,
+     "visual": 1
+    }
+   },
+   {
+    "M": {
+     "embedding": 1,
+     "visual": 1
+    },
+    "case": "psy-q1-r1",
+    "equal": true,
+    "exercised": 2,
+    "misses": [],
+    "outcome": "passed",
+    "replayed": {
+     "embedding": 1,
+     "visual": 1
+    }
+   },
+   {
+    "M": {
+     "embedding": 1,
+     "visual": 1
+    },
+    "case": "psy-q2-r0",
+    "equal": true,
+    "exercised": 2,
+    "misses": [],
+    "outcome": "passed",
+    "replayed": {
+     "embedding": 1,
+     "visual": 1
+    }
+   },
+   {
+    "M": {
+     "embedding": 1,
+     "visual": 1
+    },
+    "case": "psy-q2-r1",
+    "equal": true,
+    "exercised": 2,
+    "misses": [],
+    "outcome": "passed",
+    "replayed": {
+     "embedding": 1,
+     "visual": 1
+    }
+   }
+  ],
+  "a_qdrant": [
+   {
+    "case": "psy-q1-r0",
+    "differ_only_in_match_any_order": true,
+    "equal": false,
+    "exercised": 8,
+    "lab": 4,
+    "only_lab": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "only_prod": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "outcome": "failed",
+    "per_route": {
+     "by_id": null,
+     "query": true,
+     "scroll": false
+    },
+    "prod": 4
+   },
+   {
+    "case": "psy-q1-r1",
+    "differ_only_in_match_any_order": true,
+    "equal": false,
+    "exercised": 8,
+    "lab": 4,
+    "only_lab": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "only_prod": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "outcome": "failed",
+    "per_route": {
+     "by_id": null,
+     "query": true,
+     "scroll": false
+    },
+    "prod": 4
+   },
+   {
+    "case": "psy-q2-r0",
+    "differ_only_in_match_any_order": false,
+    "equal": false,
+    "exercised": 8,
+    "lab": 4,
+    "only_lab": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "only_prod": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "outcome": "failed",
+    "per_route": {
+     "by_id": null,
+     "query": true,
+     "scroll": false
+    },
+    "prod": 4
+   },
+   {
+    "case": "psy-q2-r1",
+    "differ_only_in_match_any_order": false,
+    "equal": false,
+    "exercised": 8,
+    "lab": 4,
+    "only_lab": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "only_prod": [
+     {
+      "count": 1,
+      "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+     }
+    ],
+    "outcome": "failed",
+    "per_route": {
+     "by_id": null,
+     "query": true,
+     "scroll": false
+    },
+    "prod": 4
+   }
+  ],
+  "b": [
+   {
+    "case": "psy-q1-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "b",
+    "id_overlap": 1024,
+    "lab_points": 1024,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 1024,
+    "stage": "text_dense"
+   },
+   {
+    "case": "psy-q1-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 128,
+    "lab_points": 128,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 128,
+    "stage": "vision_dense_expr_stage1"
+   },
+   {
+    "case": "psy-q1-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 20,
+    "lab_points": 20,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 20,
+    "stage": "vision_dense_expr_maxsim"
+   },
+   {
+    "case": "psy-q1-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "b",
+    "id_overlap": 1024,
+    "lab_points": 1024,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 1024,
+    "stage": "text_dense"
+   },
+   {
+    "case": "psy-q1-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 128,
+    "lab_points": 128,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 128,
+    "stage": "vision_dense_expr_stage1"
+   },
+   {
+    "case": "psy-q1-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 20,
+    "lab_points": 20,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 20,
+    "stage": "vision_dense_expr_maxsim"
+   },
+   {
+    "case": "psy-q2-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "b",
+    "id_overlap": 1024,
+    "lab_points": 1024,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 1024,
+    "stage": "text_dense"
+   },
+   {
+    "case": "psy-q2-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 128,
+    "lab_points": 128,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 128,
+    "stage": "vision_dense_expr_stage1"
+   },
+   {
+    "case": "psy-q2-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 20,
+    "lab_points": 20,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 20,
+    "stage": "vision_dense_expr_maxsim"
+   },
+   {
+    "case": "psy-q2-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "gate": "b",
+    "id_overlap": 1024,
+    "lab_points": 1024,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 1024,
+    "stage": "text_dense"
+   },
+   {
+    "case": "psy-q2-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 128,
+    "lab_points": 128,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 128,
+    "stage": "vision_dense_expr_stage1"
+   },
+   {
+    "case": "psy-q2-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "b",
+    "id_overlap": 20,
+    "lab_points": 20,
+    "max_abs_score_diff": 0.0,
+    "outcome": "passed",
+    "prod_points": 20,
+    "stage": "vision_dense_expr_maxsim"
+   }
+  ],
+  "c": [
+   {
+    "case": "psy-q1-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "c",
+    "id_overlap": 24,
+    "lab_points": 24,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 24,
+    "reason": "ids or scores differ",
+    "stage": "vision_sparse"
+   },
+   {
+    "case": "psy-q1-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "c",
+    "id_overlap": 24,
+    "lab_points": 24,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 24,
+    "reason": "ids or scores differ",
+    "stage": "vision_sparse"
+   },
+   {
+    "case": "psy-q2-r0",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "c",
+    "id_overlap": 23,
+    "lab_points": 24,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 24,
+    "reason": "ids or scores differ",
+    "stage": "vision_sparse"
+   },
+   {
+    "case": "psy-q2-r1",
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "gate": "c",
+    "id_overlap": 23,
+    "lab_points": 24,
+    "max_abs_score_diff": null,
+    "outcome": "failed",
+    "prod_points": 24,
+    "reason": "ids or scores differ",
+    "stage": "vision_sparse"
+   }
+  ],
+  "d": [
+   {
+    "case": "psy-q1-r0",
+    "chunks": [
+     10,
+     10
+    ],
+    "diffs": [],
+    "equal": true,
+    "exercised": true,
+    "other_chunk_field_diffs": {},
+    "outcome": "passed"
+   },
+   {
+    "case": "psy-q1-r1",
+    "chunks": [
+     10,
+     10
+    ],
+    "diffs": [],
+    "equal": true,
+    "exercised": true,
+    "other_chunk_field_diffs": {},
+    "outcome": "passed"
+   },
+   {
+    "case": "psy-q2-r0",
+    "chunks": [
+     10,
+     10
+    ],
+    "diffs": [],
+    "equal": true,
+    "exercised": true,
+    "other_chunk_field_diffs": {},
+    "outcome": "passed"
+   },
+   {
+    "case": "psy-q2-r1",
+    "chunks": [
+     10,
+     10
+    ],
+    "diffs": [],
+    "equal": true,
+    "exercised": true,
+    "other_chunk_field_diffs": {},
+    "outcome": "passed"
+   }
+  ],
+  "rerank_transcript_d": [
+   {
+    "case": "psy-q1-r1",
+    "equal": true,
+    "lab": 1,
+    "outcome": "passed",
+    "prod": 1
+   },
+   {
+    "case": "psy-q2-r1",
+    "equal": true,
+    "lab": 1,
+    "outcome": "passed",
+    "prod": 1
+   }
+  ]
+ },
+ "p4_ok": true,
+ "proof_set": {
+  "before_equals_after": true,
+  "harness_refusals": {
+   "p2": {},
+   "p4": {}
+  },
+  "probes": true,
+  "ro_counters": {
+   "p2": {
+    "canned": 4,
+    "client_gone": 0,
+    "closing": 0,
+    "control_error": 0,
+    "control_refused": 0,
+    "end_busy": 0,
+    "forwarded": 50,
+    "internal": 0,
+    "no_upstream": 0,
+    "outside_window": 0,
+    "past_count": 0,
+    "refused": 0,
+    "replayed": 0,
+    "slow": 0,
+    "timeout_candidate": 0,
+    "unknown": 0,
+    "upstream_error": 0
+   },
+   "p3": {
+    "canned": 0,
+    "client_gone": 0,
+    "closing": 0,
+    "control_error": 0,
+    "control_refused": 0,
+    "end_busy": 0,
+    "forwarded": 20,
+    "internal": 0,
+    "no_upstream": 0,
+    "outside_window": 0,
+    "past_count": 0,
+    "refused": 0,
+    "replayed": 0,
+    "slow": 0,
+    "timeout_candidate": 0,
+    "unknown": 0,
+    "upstream_error": 0
+   },
+   "p4": {
+    "canned": 4,
+    "client_gone": 0,
+    "closing": 0,
+    "control_error": 0,
+    "control_refused": 0,
+    "end_busy": 0,
+    "forwarded": 0,
+    "internal": 0,
+    "no_upstream": 0,
+    "outside_window": 0,
+    "past_count": 0,
+    "refused": 0,
+    "replayed": 50,
+    "slow": 0,
+    "timeout_candidate": 0,
+    "unknown": 0,
+    "upstream_error": 0
+   }
+  },
+  "storage_ops": {
+   "p2": {
+    "storage.get": 42,
+    "storage.http.GET": 43
+   },
+   "p4": {
+    "storage.get": 42,
+    "storage.http.GET": 43
+   }
+  }
+ },
+ "rerank_determinism": {
+  "clean": true,
+  "note": "live rerank scores are drift unless the probe is clean",
+  "probe": {
+   "psy-q1-r1": {
+    "bytes_equal": false,
+    "equal_to_M": true,
+    "max_abs_diff": 0.0,
+    "scores_equal": true,
+    "sent_twice": true,
+    "statuses": [
+     200,
+     200
+    ]
+   },
+   "psy-q2-r1": {
+    "bytes_equal": false,
+    "equal_to_M": true,
+    "max_abs_diff": 0.0,
+    "scores_equal": true,
+    "sent_twice": true,
+    "statuses": [
+     200,
+     200
+    ]
+   }
+  }
+ },
+ "run": "r20261012t142057",
+ "summary": {
+  "a_encode": {
+   "exercised": 4,
+   "failed": 0,
+   "passed": 4,
+   "unexercised": 0
+  },
+  "a_qdrant": {
+   "exercised": 4,
+   "failed": 4,
+   "passed": 0,
+   "unexercised": 0
+  },
+  "b": {
+   "exercised": 12,
+   "failed": 0,
+   "passed": 12,
+   "unexercised": 0,
+   "unexercised_structures": [
+    "vision_3stage_global",
+    "vision_3stage_maxsim",
+    "vision_3stage_pooled",
+    "vision_maxsim_bare",
+    "vision_pooled_maxsim",
+    "vision_pooled_stage1"
+   ]
+  },
+  "c": {
+   "exercised": 4,
+   "failed": 4,
+   "passed": 0,
+   "unexercised": 0,
+   "unexercised_structures": [
+    "vision_sparse_sibling"
+   ]
+  },
+  "d": {
+   "exercised": 4,
+   "failed": 0,
+   "passed": 4,
+   "unexercised": 0
+  },
+  "rerank_transcript_d": {
+   "exercised": 2,
+   "failed": 0,
+   "passed": 2,
+   "unexercised": 0
+  }
+ },
+ "v3_flags": {
+  "psy-q1-r0": [
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 0,
+    "p2": 1
+   },
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 1,
+    "p2": 0
+   }
+  ],
+  "psy-q1-r1": [
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 0,
+    "p2": 1
+   },
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 1,
+    "p2": 0
+   }
+  ],
+  "psy-q2-r0": [
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 1,
+    "p2": 0
+   },
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 0,
+    "p2": 1
+   }
+  ],
+  "psy-q2-r1": [
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 1,
+    "p2": 0
+   },
+   {
+    "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "flag": "count",
+    "p1": 0,
+    "p2": 1
+   }
+  ]
+ }
+}

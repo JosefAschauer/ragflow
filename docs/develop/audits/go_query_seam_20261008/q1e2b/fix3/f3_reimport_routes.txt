@@ -1,0 +1,49 @@
+F3 route survey (host, no guard installed; fork_exec replaced by the string WRAP to see which routes hand back the original). Script:
+import sys, importlib, importlib.util, _imp
+import _posixsubprocess as P
+orig = P.fork_exec
+print(sys.version.split()[0], "builtin:", "_posixsubprocess" in sys.builtin_module_names, getattr(P, "__file__", None))
+ev = []
+def hook(e, a):
+    if e in ("import",) or e.startswith("_imp") or "import" in e: ev.append((e, a[0] if a else None))
+sys.addaudithook(hook)
+P.fork_exec = "WRAP"
+# route 1: del + import_module
+del sys.modules["_posixsubprocess"]; m1 = importlib.import_module("_posixsubprocess"); print("r1 fresh", m1 is not P, m1.fork_exec is orig, m1.fork_exec == orig, ev[-3:]); ev.clear()
+sys.modules["_posixsubprocess"] = P
+# route 2: module_from_spec
+spec = importlib.util.find_spec("_posixsubprocess"); print("spec", spec.loader, spec.origin)
+m2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(m2); print("r2", m2.fork_exec, ev[-3:]); ev.clear()
+# route 3: _imp.create_builtin direct
+m3 = _imp.create_builtin(spec); print("r3 before exec", getattr(m3, "fork_exec", None), m3 is P); _imp.exec_builtin(m3); print("r3", getattr(m3,"fork_exec",None), ev[-3:]); ev.clear()
+# route 4: reload
+m4 = importlib.reload(P); print("r4 reload", m4 is P, P.fork_exec, ev[-3:]); ev.clear()
+# route 5: __import__ after del
+del sys.modules["_posixsubprocess"]; m5 = __import__("_posixsubprocess"); print("r5", m5.fork_exec, ev[-3:])
+--- python-build-standalone 3.13.5
+3.13.5 builtin: True None
+r1 fresh True False False []
+spec <class '_frozen_importlib.BuiltinImporter'> built-in
+r2 <built-in function fork_exec> []
+r3 before exec <built-in function fork_exec> False
+r3 <built-in function fork_exec> []
+r4 reload True WRAP []
+r5 <built-in function fork_exec> [('import', '_posixsubprocess')]
+--- host 3.10.12
+3.10.12 builtin: True None
+r1 fresh True False False []
+spec <class '_frozen_importlib.BuiltinImporter'> built-in
+r2 <built-in function fork_exec> []
+r3 before exec <built-in function fork_exec> False
+r3 <built-in function fork_exec> []
+r4 reload True WRAP []
+r5 <built-in function fork_exec> [('import', '_posixsubprocess')]
+--- fresh _imp (explore2.py, 3.13.5): a module_from_spec of _imp yields the original create_builtin
+same _imp True True True
+import_module refused
+spec refused
+dunder refused
+_imp spec ModuleSpec(name='_imp', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in')
+fresh _imp False False <built-in function create_builtin>
+['_posixsubprocess', '_posixsubprocess', '_posixsubprocess', '_imp']
+ok
