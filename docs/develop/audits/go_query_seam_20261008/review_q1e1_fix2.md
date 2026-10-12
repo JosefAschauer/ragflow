@@ -1,0 +1,40 @@
+Reviewer: codex gpt-6.1-sol (profile: default)
+
+Fix review 2 of Q1-e1 (window logic, round 2), uncommitted tree on 3f1a75148. Raw Codex output: codex_q1e1_fix2.out
+(the final block follows the last "tokens used" line). I re-read each Codex repro against the code. Host
+`python3 -B -m unittest test_q1e_servers`: 36 OK (my run; Codex used in-memory threaded repros, no sockets). No
+containers or stack changes. Tree unchanged.
+
+## (1) N1-N6
+
+| id | disposition | reason | status |
+|---|---|---|---|
+| N1 | Partial | The OPEN → CLOSING → gone states, one frozen snapshot, retries publishing only unpublished stores, data refused while closing, and `begin` refused while closing all work for one sequential closer. Overlapping `end(k)` calls break it (N7). | VERIFIED |
+| N2 | Partial | `handle()` captures the case and counts inflight; `end` drains on a Condition built on the same RLock (`wait` releases it, no lost wakeup); `client_gone` goes to its own case or to `late[k]`. Attribution keys on the case string, not the window instance (N8). An exception inside `handle()` leaks an inflight slot (N9). | VERIFIED |
+| N3 | Resolved | The store counts as published once `os.link` succeeds; a temp-cleanup failure is only logged. | VERIFIED |
+| N4 | Resolved | `-v`, loader markers → INCONCLUSIVE, and KILLED requires a FAIL/ERROR header per test id plus a frame inside that test method. The header regex matches both the 3.10 and the 3.11+ `-v` formats. A setUp-only failure is INCONCLUSIVE. | VERIFIED |
+| N5 | Resolved | `begin`/`end` return `process {counts, late}` under the transition lock. `/_q1e/counts` is served on the control listener only; both data classifiers refuse `/_q1e/*`. | VERIFIED |
+| N6 | Partial | `client_gone` is documented as best-effort, and margin/error/retry candidates exist. The retry candidate is wrong in both directions: false positives on every live case (N11) and replay hits never flagged (N10). | VERIFIED |
+
+## (2) Defects introduced by round 2
+
+| id | severity | file:line | finding | failure scenario / repro | fix | status |
+|---|---|---|---|---|---|---|
+| N7 | Medium (High if the driver ever retries `end` concurrently) | vision_sidecar/harness/q1e_common.py:317-334 | Two overlapping `end(k)` calls both see `snapshot is None`, both set closing and wait. After waking, neither rechecks. The second closer recomputes `w.snapshot` and then runs `self.window = None` unconditionally. If `begin(k2)` took the lock between the two closers, it erases window k2. | Codex threaded repro with real `Condition.wait`: one answer held inflight, two `end(k)` calls, release, then `begin(k2)`. 150/150 runs gave two successful ends; 49/150 erased the open k2. In practice: a driver whose ctl call times out and re-sends `end` while the first is still draining. | Give closing one owner: a second `end` while the first is draining answers 409 "closing in progress". After each wait, recheck that `self.window is w`; set the snapshot only if still None; clear `self.window` only if it is `w`. Add a mutant. | VERIFIED |
+| N11 | Medium | q1e_common.py:478-509 (retry = occurrence > 1) | The "retry" timeout candidate fires on legitimate repeated identical requests within one case. In one retrieval the fork's connector issues the same bodyless GETs more than once: `index_exist` (GET …/exists) on every `search()` (qdrant_conn.py:1347), and `_collection_has_text_lexical_vector`/`_assert_text_lexical_ready` collection-info reads (1375-1377), across the several `search()` calls of `Dealer.retrieval`/`retrieval_by_children`/the retry search (search.py:1512-1581). On the lab side the gateway's own answerIndex GET duplicates the worker's collection-info GET. So nearly every P1/P2 case gets a V3 flag, and the flag stops meaning "production may have retried or swallowed a leg". | P2: a clean production case with no client timeout is flagged `retry` because GET /collections/<n>/exists ran twice. V3 then qualifies (a) and drift on every case. | Count as a retry candidate only a repeat whose previous occurrence ended in a failure (5xx, exception) or took ≥ margin. Alternatively compare per-key occurrence counts between P1 and P2 for the same case (an extra production occurrence is the retry signal). Add a test with two identical successful GETs that must not be flagged. | VERIFIED (code read: the repeated call sites; exact per-case counts not measured) |
+| N8 | Low | q1e_common.py:341-347, 363-368 | `request_done` and `_record` match on the case string, not the window instance. When a case id is reused (allowed whenever its write stores do not exist: pass mode, or replay without a log store), a straggler from the earlier window k decrements the new k's inflight and drops its `client_gone` into the new window. | Codex repro: inflight of the new k goes from 1 to 0 when the old request completes. | Return a window generation token from `handle()` and match on it. Or refuse reuse of a case id within the process (keep a set of closed ids). | VERIFIED |
+| N10 | Low | q1e_common.py:450, 503 | Retry candidates come only from `_forward` → `_timed`, so repeated keys answered from the store (replay, record-on-miss hits) are never flagged. V3 takes its flags from the P1/P2 live records, where Qdrant calls are forwarded, so the impact is limited to rerank record-on-miss hits in P2 (model calls, outside V3's Qdrant scope). | Codex repro: two identical replay hits give `timeout_candidates=[]`. | Fold into the N11 redesign; state in the contract that V3 flags come only from forwarded calls. | VERIFIED |
+| N9 | Low | q1e_common.py:376-399 vs the handler's `finally` | The inflight count is incremented inside `handle()`, but the release `finally` begins only after `handle()` returns. An exception escaping `handle()` (for example from the `log` callback inside `_record`) leaks the slot, and `end` then waits the full drain and reports `inflight_at_close 1`. | Codex fault injection: OSError from the log callback leaves inflight=1. Rare (stderr write). | Decrement in `handle()`'s own `except BaseException` before re-raising, or move the increment into the handler right before the try/finally that owns the release. | VERIFIED |
+| N12 | Low | q1e_common.py (handler 411/413 branches) | Not new in round 2, but the revised contract now depends on it. A chunked or oversize request inside window k only bumps `w.counts["refused"]` via `count()`; it is never recorded in `w.failures`. Rule 1 (`failures == []`) passes, and rule 2 sees no delta because it happened before `end(k)`. | A refused 411 inside a case window is invisible to the driver's pass criteria. Unlikely from the Go gateway or httpx, both of which send Content-Length. | Route those branches through `_record(case, "refused", …)`. Or make rule 1 also require `summary.counts` free of failure counters. | VERIFIED |
+
+## Verified clean
+- `threading.Condition(self.lock)` on the RLock: `wait()` fully releases the lock (`_release_save`), `request_done` notifies under the lock, and no deadlock occurs while control holds the lock.
+- Inflight release covers ordinary refusals, the closing refusal (incremented then released), `_answer` exceptions (in `finally`), and keep-alive (idle connections are not inflight).
+- `late[k]` persists in process memory across later windows and is returned at `end(k)` and through counts. It is not written to disk, so it is lost if the process restarts before the driver reads it; low risk, worth noting in the contract.
+- The mutation checker's `failed_inside` uses the 70-`=` separator and requires a frame `in <method>` of test_q1e_servers.py, so the loader error and setUp-only paths are rejected.
+
+## Tests touched
+test_q1e_servers.py: 36 tests (host 3.10 OK). Mutation checker: 42 mutants per the report log (not re-run).
+
+## Verdict
+SHIP WITH FIXES. Fix N7 (single closing owner and identity rechecks) and N11 (retry candidate semantics) before Q1-e2's driver relies on the windows and V3 flags. N8, N9, N10 and N12 are small and can go in the same pass. Each needs a pinning test and mutant.

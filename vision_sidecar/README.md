@@ -171,7 +171,7 @@ docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0
   test_canonical test_canonical_index test_canonical_plan test_canonical_admit test_canonical_validate \
   test_vendor test_vendored_inv171 test_canonical_index_vision test_canonical_index_chat test_canonical_index_toc \
   test_chat_stub test_retrieval_goldens test_canonical_query test_auth_goldens test_form_goldens \
-  test_fork_settings_golden
+  test_fork_settings_golden test_q1e_servers
 ```
 
 ## Source and reproducibility

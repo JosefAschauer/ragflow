@@ -393,6 +393,44 @@ container: `model-egress:18080` reachable, production hosts and the internet blo
 forwarder stopped, a retrieval answers a named failure (the worker's model error as the fork's code
 100 answer), never a silent empty result.
 
+Q1-e amendment (Gate Q1 slice Q1-e, plan `q1e_plan_v2.md` + `_v2_1` + `_v2_2`, operator Q3 2026-10-08): during an
+oracle window only, the lab's embedding, vision-retrieval and reranker provider instances point at the
+record/replay server `q1e-model` (`vision_sidecar/harness/q1e_model_server.py`), so the oracle's model calls go
+through it. The api's other model reach, `model-egress:18080`, is unchanged. All of it is the compose profile `q1e`
+in `docker/compose.go-egress.yml`, started only for Q1-e runs and stopped afterwards:
+- network `ragflow-go-lab_q1e` (internal): `q1e-model` and, only under `docker/compose.go-app.q1e.yml`, the api
+  (admin shares its namespace). The ingestor and its index sidecar never join it. The api (`:9380`) and admin
+  (`:9381`) listen on `0.0.0.0`, so under the override they listen on this network too and `q1e-model` can reach
+  them unless that is blocked. This reach is declared, not blocked: `q1e-model` runs only the harness program,
+  which opens no connection except to its two upstreams;
+- network `ragflow-go-lab_q1e-egress` (internal): `q1e-model` and two single-destination `golabegress` forwarders,
+  nothing else. `q1e-embed-egress` forwards to `jina-hf-runtime:8080` and `q1e-rerank-egress` to
+  `jina-reranker-m0:8000` (production's reranker, approved for query time under Q3). Each also joins
+  `rf_ragflow-network`, with `jina-egress`'s hardening. `q1e-model` does not join `model-egress`;
+- `q1e-model` listens on `:18101` (jina-hf-runtime routes) and `:18102` (reranker routes). Its control port is
+  bound to loopback inside the container. It runs as 1000:1000 on the image's `/usr/bin/python3` with
+  `jina-egress`'s other hardening (read-only, no capabilities, no-new-privileges). Nothing is published: the production harness uses the host process
+  `q1e-model-host` (same program, same stores under `.runtime/q1e/stores`, bound to `127.0.0.1`), whose only
+  upstream is the reranker's published port `127.0.0.1:8002` (measured 2026-10-11);
+- the oracle-window lab conf adds `q1e-model:18101` and `q1e-model:18102` to `fork_sidecar.query.endpoints`. The
+  provider instances' `base_url` points at `q1e-model` and their `api_key` stays empty. Everything is backed up
+  first and restored afterwards, and the smoke is re-run.
+Probes (`docs/develop/audits/go_query_seam_20261008/q1e1/l14_probes.sh`), repeated with the profile up and after
+it is stopped and its networks removed:
+- from the api: `q1e-model` reachable during the window; `model-egress:18080` as before; the forwarders,
+  production hosts and the internet blocked;
+- from the ingestor (the index sidecar is its child): `q1e-model` and both forwarders blocked, by name and by IP;
+  `model-egress:18080` as before;
+- from `q1e-model`: only the two forwarders reachable, plus the api's `:9380` and admin's `:9381` while the api is on
+  `ragflow-go-lab_q1e` (declared above);
+- Q1-e2 re-runs `l14_probes.sh up` with the override applied. The real api and admin are then on `q1e`, and the
+  script probes from inside the api container instead of its stand-in probe container, and probes the api's q1e IP
+  at `:9380`/`:9381` from `q1e-model`. Q1-e1's api-side probe used the stand-in on the same networks, which is
+  interim evidence only.
+
+Host processes reach every Docker bridge IP, internal networks included (measured for `q1e-model`, `qdrant-go`
+and the chat stub). The production harness's socket allowlist is what keeps it on `127.0.0.1`.
+
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 
 `internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go

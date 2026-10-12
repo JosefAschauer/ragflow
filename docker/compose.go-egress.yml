@@ -23,6 +23,15 @@ networks:
         - subnet: 172.31.250.0/29
   cloud-chat-uplink:
     name: ragflow-go-lab_cloud-chat-uplink
+  # Gate Q1 slice Q1-e oracle path (profile q1e below; started only for Q1-e runs, rebase invariant L14 Q1-e
+  # amendment). q1e: the api (through docker/compose.go-app.q1e.yml) and q1e-model only. q1e-egress: q1e-model and
+  # the two forwarders only. Both internal: no route out except the forwarders' single destinations.
+  q1e:
+    name: ragflow-go-lab_q1e
+    internal: true
+  q1e-egress:
+    name: ragflow-go-lab_q1e-egress
+    internal: true
 
 services:
   jina-egress:
@@ -101,3 +110,116 @@ services:
       cloud-chat:
         ipv4_address: 172.31.250.2
       cloud-chat-uplink: {}
+
+  # ---- Gate Q1 slice Q1-e (profile q1e; plan docs/develop/audits/go_query_seam_20261008/q1e_plan_v2*.md) ----
+  # Lifecycle (every step explicit; never `down` this project: it would remove jina-egress too):
+  #   up:    mkdir -p -m 2775 .runtime/q1e/stores (group 1000);
+  #          docker compose -p ragflow-go-egress -f docker/compose.go-egress.yml --profile q1e up -d \
+  #            q1e-embed-egress q1e-rerank-egress q1e-model
+  #   api:   join the api to ragflow-go-lab_q1e only for an oracle window (docker/compose.go-app.q1e.yml);
+  #   stop:  the api leaves ragflow-go-lab_q1e first, then
+  #          docker compose -p ragflow-go-egress -f docker/compose.go-egress.yml --profile q1e rm -sf \
+  #            q1e-model q1e-embed-egress q1e-rerank-egress
+  #          docker network rm ragflow-go-lab_q1e ragflow-go-lab_q1e-egress
+  #   probes: the L14 Q1-e probes with the profile up and again after the stop.
+  # Two single-destination raw TCP forwarders, the same hardening as jina-egress. Only q1e-model reaches them.
+  q1e-embed-egress:
+    profiles: ["q1e"]
+    image: alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    pull_policy: never
+    entrypoint: ["/egress/golabegress"]
+    environment:
+      EGRESS_LISTEN: ":18080"
+      EGRESS_TARGET: "jina-hf-runtime:8080"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - type: bind
+        source: /home/jo/rf/ragflow_go/.runtime/egress
+        target: /egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      q1e-egress:
+        aliases: [q1e-embed-egress]
+      production: {}
+
+  q1e-rerank-egress:
+    profiles: ["q1e"]
+    image: alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    pull_policy: never
+    entrypoint: ["/egress/golabegress"]
+    environment:
+      EGRESS_LISTEN: ":18080"
+      EGRESS_TARGET: "jina-reranker-m0:8000"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - type: bind
+        source: /home/jo/rf/ragflow_go/.runtime/egress
+        target: /egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      q1e-egress:
+        aliases: [q1e-rerank-egress]
+      production: {}
+
+  # The lab side's model record/replay server (vision_sidecar/harness/q1e_model_server.py). Listeners: embed :18101
+  # (jina-hf-runtime routes) and rerank :18102 (jina-reranker-m0 routes); control on 127.0.0.1:18199 inside the
+  # container only (`docker exec ... q1e_model_server.py ctl --control 18199 ...`). Nothing is published (internal
+  # networks only, plan v2.2 R1), but host processes still reach its bridge IPs, as for every internal network; the
+  # production harness is kept to 127.0.0.1 by its socket allowlist. The production side uses the host process
+  # q1e-model-host on the same stores. Under docker/compose.go-app.q1e.yml it shares ragflow-go-lab_q1e with the api
+  # (:9380) and admin (:9381); see L14 (Q1-e amendment). Starts with every class off.
+  # Runs as 1000:1000 on the image's /usr/bin/python3 (3.12; the server is stdlib-only), so the store files belong to
+  # the same uid as q1e-model-host's (the lab runtime /lab-python links under /root and needs uid 0).
+  q1e-model:
+    profiles: ["q1e"]
+    image: ragflow-go-lab-app:local
+    pull_policy: never
+    restart: "no"
+    read_only: true
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,size=64m,mode=1777
+    entrypoint: ["/usr/bin/python3", "-B", "/q1e/q1e_model_server.py", "serve",
+                 "--embed", "0.0.0.0:18101", "--embed-upstream", "http://q1e-embed-egress:18080",
+                 "--rerank", "0.0.0.0:18102", "--rerank-upstream", "http://q1e-rerank-egress:18080",
+                 "--control", "18199", "--stores", "/stores"]
+    logging:
+      driver: json-file
+      options: {max-size: "50m", max-file: "5"}
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/q1e_model_server.py, target: /q1e/q1e_model_server.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/q1e_common.py, target: /q1e/q1e_common.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/egress_probe.py, target: /q1e/egress_probe.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/q1e/stores, target: /stores, bind: {create_host_path: false}}
+    networks:
+      q1e:
+        aliases: [q1e-model]
+      q1e-egress: {}

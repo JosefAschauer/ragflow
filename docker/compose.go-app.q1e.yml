@@ -1,0 +1,20 @@
+# Gate Q1 slice Q1-e oracle window only (rebase invariant L14 Q1-e amendment): the api joins ragflow-go-lab_q1e, where
+# q1e-model (docker/compose.go-egress.yml, profile q1e) is its only peer. admin shares the api's network namespace
+# (network_mode: service:api) and gains the same reach. The ingestor and its index sidecar never join it.
+# The api (:9380) and admin (:9381) listen on 0.0.0.0, so q1e-model reaches them on this network (declared in L14;
+# probed by docs/develop/audits/go_query_seam_20261008/q1e1/l14_probes.sh up, which then probes from the real api).
+# Combine ONLY with docker/compose.go-app.yml, and only while the q1e profile is up (the network is external):
+#   docker compose -p ragflow-go-app -f docker/compose.go-app.yml -f docker/compose.go-app.q1e.yml \
+#     up -d --no-deps --pull never --force-recreate api admin
+# Leave the window with the same command without this file (default topology), then stop the q1e profile.
+# Recreating the api follows the lab deploy routine (backup, snapshot, smoke) and comes with the oracle-window conf
+# change (fork_sidecar.query.endpoints gains q1e-model:18101 and q1e-model:18102), both restored afterwards.
+networks:
+  q1e:
+    name: ragflow-go-lab_q1e
+    external: true
+
+services:
+  api:
+    networks:
+      q1e: {}

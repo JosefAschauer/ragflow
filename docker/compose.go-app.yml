@@ -2,7 +2,8 @@
 # existing internal lab networks only: nothing is published and no network reaches
 # outside the lab (scenarios call the API from a container on the lab network). Start
 # the lab stack, qdrant-go and (for index runs) the egress forwarder first.
-# Never combine with other files; never attach a production network.
+# Never combine with other files, except docker/compose.go-app.q1e.yml for a Gate Q1-e oracle window; never attach
+# a production network.
 name: ragflow-go-app
 
 x-app: &app
