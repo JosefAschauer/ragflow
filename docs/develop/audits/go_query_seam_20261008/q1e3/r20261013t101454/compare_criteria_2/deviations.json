@@ -1,0 +1,221 @@
+[
+ {
+  "evidence": [
+   {
+    "case": "psy-q1-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q1-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q2-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q2-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-doc-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   }
+  ],
+  "outcome": "asserted_deviation",
+  "row": "index exchange (production PUT .../index canned by ro; the lab gateway sends a collection-info GET)"
+ },
+ {
+  "evidence": "gate (a) per route `query` (bodies up to the S25 fetch on document_ids cases)",
+  "outcome": "passed",
+  "reason": null,
+  "row": "no query-body rewrite by the gateway"
+ },
+ {
+  "harness_usage_calls": 0,
+  "harness_usage_sites": [],
+  "lab_d_after_equals_d_before": true,
+  "outcome": "passed",
+  "reason": "the provider-instance config carries no id (tenant_model_service.py:580-607), so llm_service.py:313 never writes",
+  "row": "usage writes (provider-instance path: production 0, lab 0)"
+ },
+ {
+  "cases": [
+   {
+    "case": "tcm-q1-doc-r0",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "unexercised",
+    "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+    "x": []
+   }
+  ],
+  "outcome": "unexercised",
+  "per_outcome": {
+   "unexercised": 1
+  },
+  "reason": null,
+  "row": "F-Q-16 (S25 answers under document_ids)"
+ },
+ {
+  "outcome": "unexercised",
+  "reason": "no case carries a legacy (integer tenant_llm) rerank_id: no dialog uses one",
+  "row": "legacy rerank_id refusal"
+ },
+ {
+  "outcome": "unexercised",
+  "reason": "no case carries a by-name model ref; the Q1-d goldens cover the refusals",
+  "row": "by-name refusals (Q1-d goldens)"
+ },
+ {
+  "outcome": "unexercised",
+  "reason": "one vision model on every dataset (['jinaai/jina-embeddings-v4@default@HuggingFace'])",
+  "row": "F-Q-4 (mirrored)"
+ },
+ {
+  "outcome": "asserted_deviation",
+  "reason": null,
+  "row": "reranker needs_key (operator ruling 2026-10-12; instance 29103927604311f19fc6e1f56dd3f4e6)",
+  "values": {
+   "lab": false,
+   "production": true
+  }
+ },
+ {
+  "flags": {
+   "psy-q1-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q1-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q2-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q2-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ]
+  },
+  "outcome": "asserted_deviation",
+  "row": "Qdrant client timeout 10 s (production) vs 60 s (lab worker), V3"
+ },
+ {
+  "decision": "not mirrored: operator symbol-map paths in production's filesystem; neither the lab worker nor the harness can read them (recorded deviation)",
+  "outcome": "asserted_deviation",
+  "row": "RAGFLOW_SYMBOL_MAP_PATHS not mirrored"
+ }
+]

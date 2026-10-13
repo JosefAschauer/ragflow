@@ -1,0 +1,805 @@
+{
+ "body": {
+  "code": 0,
+  "data": {
+   "aggregation_scope": "candidate_window",
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nPSYCHE.\nWe now come to a problem the overlooking of which would cause the greatest confusion.\nAs I said before, the immediate result of the analysis of the unconscious is that additional personal portions of the unconscious are incorporated into the conscious. I called those parts of the unconscious which are repressed but capable of being made conscious, the personal unconscious. I\nshowed moreover that through the annexation of the deeper layers of the unconscious, which I called the impersonal unconscious, an extension of the personality is brought about which leads to the state of God-Almightiness (\"Gottahnlichkeit \"). This state is reached by a continuation of the analytical work, by means of which we have already reintroduced what is repressed to consciousness. By continuing analysis further we incorporate some distinctly impersonal universal basic qualities of humanity with the personal consciousness, which brings about the aforesaid enlargement, and this to some extent may be described as an unpleasant conse-\nquence of analysis.\nFrom this standpoint, the conscious personality seems to be a more or less arbitrary excerpt of the collective psyche. It appears to consist of a number of universal basic human qualities of which it is a priori unconscious, and further of a series of impulses and forms which might just as well have been conscious, but were more or less arbitrarily repressed, in order to attain that excerpt of the collective psyche, which we call personality. The term persona is really an excellent one, for persona was originally the mask which an actor wore, that served to indicate the character in which he appeared. For if we really venture to undertake to decide what psychic material must be accounted personal and what impersonal, we shall soon reach a state of great perplexity ; for, in truth, we must make the same assertion regarding the contents of the personality as we have already made with respect to the impersonal unconscious, that is to say that it is collective, whereas we can only concede individuality to the bounds of the persona, that is to the particular choice of personal elements, and that only to a very limited extent. It is only by virtue of the fact that the persona is a more or less accidental or arbitrary excerpt of the collective psyche that we can lapse into the error of deeming it to be in toto individual, whereas as its* name denotes, it is only a mask of the collective psyche; a mask which simulates individuality, making others and oneself believe that one is individual, whilst one is only acting a part through which the collective psyche speaks.\n_",
+     "content_ltks": "psych we now come to a problem the overlook of which would caus the greatest confus a i said befor the immedi result of the analysi of the unconsci is that addit person portion of the unconsci are incorpor into the conscious i call those part of the unconsci which are repress but capabl of be made conscious the person unconsci i show moreov that through the annex of the deeper layer of the unconsci which i call the imperson unconsci an extens of the person is brought about which lead to the state of god almighti gottahnlichkeit this state is reach by a continu of the analyt work by mean of which we have alreadi reintroduc what is repress to conscious by continu analysi further we incorpor some distinct imperson univers basic qualiti of human with the person conscious which bring about the aforesaid enlarg and this to some extent may be describ a an unpleas cons quenc of analysi from this standpoint the conscious person seem to be a more or less arbitrari excerpt of the collect psych it appear to consist of a number of univers basic human qualiti of which it is a priori unconsci and further of a seri of impuls and form which might just a well have been conscious but were more or less arbitrarili repress in order to attain that excerpt of the collect psych which we call person the term persona is realli an excel one for persona wa origin the mask which an actor wore that serv to indic the charact in which he appear for if we realli ventur to undertak to decid what psychic materi must be account person and what imperson we shall soon reach a state of great perplex for in truth we must make the same assert regard the content of the person a we have alreadi made with respect to the imperson unconsci that is to say that it is collect wherea we can onli conced individu to the bound of the persona that is to the particular choic of person element and that onli to a veri limit extent it is onli by virtu of the fact that the persona is a more or less accident or arbitrari excerpt of the collect psych that we can laps into the error of deem it to be in toto individu wherea a it name denot it is onli a mask of the collect psych a mask which simul individu make other and oneself believ that one is individu whilst one is onli act a part through which the collect psych speak _",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "65f663e58d2d505f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-65f663e58d2d505f",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      490
+     ],
+     "positions": [
+      [
+       490,
+       155,
+       189,
+       417,
+       422
+      ],
+      [
+       490,
+       34,
+       311,
+       433,
+       453
+      ],
+      [
+       490,
+       34,
+       311,
+       459,
+       517
+      ],
+      [
+       491,
+       49,
+       325,
+       54,
+       185
+      ],
+      [
+       491,
+       49,
+       131,
+       192,
+       197
+      ],
+      [
+       491,
+       47,
+       326,
+       201,
+       517
+      ],
+      [
+       492,
+       76,
+       77,
+       37,
+       37
+      ]
+     ],
+     "similarity": 0.011782572266443235,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "65f663e58d2d505f"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 2205,
+      "kind": "unknown",
+      "source_images": 12,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011782572266443235,
+     "vector_similarity": 0.011782572266443235,
+     "vision_region_chunk_id_kwd": "65f663e58d2d505f",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nTHE INDIVIDUAL AS AN EXCERPT OP THE COLLECTIVE PSYCHE .\nThe personal unconscious contains repressed materials capable of becoming conscious By also incorporating the impersonal contents the state of God- Almightiness is brought about The \" persona \" a mask for the collective psyche Development of God-Almightiness, physical concomitants Dissolution of the persona results in release of phantasy Analogy with mental derangement Difference consists in that the unconscious is at first deliberately brought into consciousness by consent, and later that it is recognised as having psychic validity only.\nENDEAVOURS TO FRHB THE INDIVIDUALITY S-ROM THE COLLECTIVE PSYCHE . . . . . . . 5\n., . .\n445\n449\n456\n459\n(i.) The Regressive Restoration of the Persona Three ways open, (a) Regressive application of a reductive theory ; (6) application of God- Almightiness as a \" virile protest ; \" (c) recognition of the primitive archaic collective psychology in man Temptation to\na\n\\\n5\nProjection in relation to transference Projection of certain attributes not explicable on the ground of personal contents, but must be referred to the super-personal Collective unconscious is sediment of all the experience of the universe throughout time Certain features that have become prominent, e.g. gods and demons, are called \" dominants \" and have a character of universal psychological truth These dominants become conscious as projections, explaining infatuations, incompatibilities, unconscious conflicts, etc. The \" magical demon \" is the most primitive concept of God Analysis traces home these projections to the non-ego Fear belongs to the dominants of the collective unconscious The next step is the detachment of these projections from the objects of consciousness This liberates, energy for further progress The transcendental function The hero-myth symbolises this differentiation of ego from non-ego. ~\nTHE DEVELOPMENT OF THE TYPES OF INTROVERSION AND EXTROVERSION . . . . . . . . . . .\nThe types apprehend life by opposite methods All psychic images have two sides, one directed towards the object, the other towards the soul (idea)^-The feelings of the introvert are under repression, the thoughts of the extrovert Analytical development of the unconscious brings out the secondary function in each type The pairs of opposites being thus demonstrated need for synthesis arises This is a compensatory process leading to enrichment of the individual.\nGENERAL REMARKS ON THE THERAPY .",
+     "content_ltks": "the individu a an excerpt op the collect psych the person unconsci contain repress materi capabl of becom conscious by also incorpor the imperson content the state of god almighti is brought about the persona a mask for the collect psych develop of god almighti physic concomit dissolut of the persona result in releas of phantasi analog with mental derang differ consist in that the unconsci is at first deliber brought into conscious by consent and later that it is recognis a have psychic valid onli endeavour to frhb the individu s rom the collect psych 5 445 449 456 459 i the regress restor of the persona three way open a regress applic of a reduct theori 6 applic of god almighti a a viril protest c recognit of the primit archaic collect psycholog in man temptat to a5 project in relat to transfer project of certain attribut not explic on the ground of person content but must be refer to the super person collect unconsci is sediment of all the experi of the univers throughout time certain featur that have becom promin e g god and demon are call domin and have a charact of univers psycholog truth these domin becom conscious a project explain infatu incompat unconsci conflict etc the magic demon is the most primit concept of god analysi trace home these project to the non ego fear belong to the domin of the collect unconsci the next step is the detach of these project from the object of conscious this liber energi for further progress the transcendent function the hero myth symbolis this differenti of ego from non ego the develop of the type of introvers and extrovers the type apprehend life by opposit method all psychic imag have two side one direct toward the object the other toward the soul idea the feel of the introvert are under repress the thought of the extrovert analyt develop of the unconsci bring out the secondari function in each type the pair of opposit be thus demonstr need for synthesi aris this is a compensatori process lead to enrich of the individu general remark on the therapi",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "cf2e10142b51b2f1",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-cf2e10142b51b2f1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      29
+     ],
+     "positions": [
+      [
+       29,
+       42,
+       290,
+       388,
+       394
+      ],
+      [
+       29,
+       43,
+       290,
+       399,
+       468
+      ],
+      [
+       29,
+       42,
+       289,
+       474,
+       488
+      ],
+      [
+       29,
+       199,
+       271,
+       486,
+       489
+      ],
+      [
+       29,
+       301,
+       313,
+       76,
+       81
+      ],
+      [
+       29,
+       300,
+       312,
+       219,
+       224
+      ],
+      [
+       29,
+       298,
+       310,
+       390,
+       394
+      ],
+      [
+       29,
+       298,
+       309,
+       484,
+       488
+      ],
+      [
+       29,
+       42,
+       289,
+       493,
+       524
+      ],
+      [
+       29,
+       281,
+       299,
+       553,
+       561
+      ],
+      [
+       29,
+       328,
+       336,
+       200,
+       206
+      ],
+      [
+       30,
+       84,
+       85,
+       37,
+       38
+      ],
+      [
+       30,
+       54,
+       306,
+       213,
+       329
+      ],
+      [
+       30,
+       54,
+       306,
+       340,
+       353
+      ],
+      [
+       30,
+       55,
+       306,
+       361,
+       421
+      ],
+      [
+       30,
+       55,
+       217,
+       435,
+       440
+      ]
+     ],
+     "similarity": 0.011671401515151515,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "cf2e10142b51b2f1"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 2096,
+      "kind": "ocr",
+      "source_images": 32,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011671401515151515,
+     "vector_similarity": 0.011671401515151515,
+     "vision_region_chunk_id_kwd": "cf2e10142b51b2f1",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nphase must be reckoned one of the real dangers of analysis, a fact that should not be concealed.\nAs may easily be understood, this condition is hardly bearable, and one would like to put an end to it as soon as possible, for the analogy with a mental derangement is too close. The essence of the most frequent form of derangement dementia praecox or schizophrenia consists, as is well known, in the fact that the unconscious to a large extent ejects and replaces the conscious. The unconscious is given the value of reality, being substituted for the reality function. The unconscious thoughts become audible as voices, or visible as visions, or perceptible as physical hallucinations, or they become fixed ideas of a kind that supersede reality. In a similar, although not in the same way, by the resolution of the persona of the collective psyche, the unconscious is drawn into the conscious. The difference between this state of mind and that of mental derangement consists in the fact that the unconscious is brought up by the help of the conscious analysis ; at least that is the case in the beginning of analysis, when there are still strong cultural resistances against the unconscious to be overcome. Later on, after the removal of the barriers erected by time and custom, the unconscious usually proceeds, so to say, in a peremptory manner, sometimes even discharging itself in torrents into the consciousness. In this phase the analogy with mental derangement is very close. But it would only be a real mental disorder should the content of the unconscious take the place of the conscious reality, that is, in other words, if the contents of the unconscious were believed absolutely and without reserve.\nIV. THE ENDEAVOURS TO FREE THE INDIVIDUALITY FROM THE COLLECTIVE PSYCHE.\n1. The Regressive Restoration of the Persona.\nThe unbearableness of thus being identified with the collective psyche forces us to find a radical solution. There are two ways open. The first possibility is the regressive one of trying to restore the persona to its former condition, by endeavouring to restrain the unconscious by the application of a reductive theory ; for instance, by declaring it to be nothing but long-repressed and overdue infantile sexuality, for which it would really be best to substitute the normal sexual function. This solution is based upon the unmistakable sexualistic symbolism of the language of the unconscious, and upon the concretistic interpretation of the same. Or an attempt may be made to apply the power theory, by conceiving the God-Almightiness as a \" virile protest,\" and as an infantile striving for power and self-preservation : a theory for which support is\" found in the unmistakable pretensions to power that the unconscious material contains. A further possibility would be to declare the unconscious to be the archaic collective psychology of primitive man, an explanation that would not only cover the sexualistic symbolism and the \" God-Almighty \" aiming for power of the unconscious content, but would also apparently do justice to the religious, philosophical, and mythological aspects and tendencies of the unconscious content. In every case the conclusion arrived at is the same, viz. that the unconscious is nothing but this or that, .which has already been adequately recognised and acknowledged as infantile, useless, meaningless, impossible, and out of date. There is nothing to be done but to shrug one's shoulders and resign one's self to the inevitable.",
+     "content_ltks": "phase must be reckon one of the real danger of analysi a fact that should not be conceal a may easili be understood this condit is hard bearabl and one would like to put an end to it a soon a possibl for the analog with a mental derang is too close the essenc of the most frequent form of derang dementia praecox or schizophrenia consist ais well known in the fact that the unconsci to a larg extent eject and replac the conscious the unconsci is given the valu of realiti be substitut for the realiti function the unconsci thought becom audibl a voic or visibl a vision or percept a physic hallucin or they becom fix idea of a kind that supersed realiti in a similar although not in the same way by the resolut of the persona of the collect psych the unconsci is drawn into the conscious the differ between this state of mind and that of mental derang consist in the fact that the unconsci is brought up by the help of the conscious analysi at least that is the case in the begin of analysi when there are still strong cultur resist against the unconsci to be overcom later on after the remov of the barrier erect by time and custom the unconsci usual proceed so to say in a peremptori manner sometim even discharg itself in torrent into the conscious in this phase the analog with mental derang is veri close but it would onli be a real mental disord should the content of the unconsci take the place of the conscious realiti that is in other word if the content of the unconsci were believ absolut and without reserv iv the endeavour to free the individu from the collect psych 1 the regress restor of the persona the unbear of thus be identifi with the collect psych forc u to find a radic solut there are two way open the first possibl is the regress one of tri to restor the persona to it former condit by endeavour to restrain the unconsci by the applic of a reduct theori for instanc by declar it to be noth but long repress and overdu infantil sexual for which it would realli be best to substitut the normal sexual function this solut is base upon the unmistak sexualist symbol of the languag of the unconsci and upon the concretist interpret of the same or an attempt may be made to appli the power theori by conceiv the god almighti a a viril protest and a an infantil strive for power and self preserv a theori for which support is found in the unmistak pretens to power that the unconsci materi contain a further possibl would be to declar the unconsci to be the archaic collect psycholog of primit man an explan that would not onli cover the sexualist symbol and the god almighti aim for power of the unconsci content but would also appar do justic to the religi philosoph and mytholog aspect and tendenc of the unconsci content in everi case the conclus arriv at is the same viz that the unconsci is noth but this or that which ha alreadi been adequ recognis and acknowledg a infantil useless meaningless imposs and out of date there is noth to be done but to shrug one s shoulder and resign one s self to the inevit",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "a00101843d72d103",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-a00101843d72d103",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      493
+     ],
+     "positions": [
+      [
+       493,
+       49,
+       324,
+       56,
+       74
+      ],
+      [
+       493,
+       47,
+       325,
+       81,
+       411
+      ],
+      [
+       493,
+       47,
+       322,
+       436,
+       455
+      ],
+      [
+       493,
+       87,
+       282,
+       467,
+       474
+      ],
+      [
+       493,
+       47,
+       321,
+       485,
+       518
+      ]
+     ],
+     "similarity": 0.011552028218694886,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "a00101843d72d103"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 1681,
+      "kind": "ocr",
+      "source_images": 10,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011552028218694886,
+     "vector_similarity": 0.011552028218694886,
+     "vision_region_chunk_id_kwd": "a00101843d72d103",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nT H E P S Y C H O L O G I C A L F O U N D A T I O N S O F B E L I E F I N S P I R I T S\nego.  If  the  content  can  be  removed  from  consciousness  again, the  patient  will  feel  relieved  and  more  normal.  The  irruption of  these alien contents is a  characteristic  symptom  marking the  onset  of  many  mental  illnesses.  The  patients  are  seized  by weird and monstrous thoughts, the whole world seems changed, people have horrible, distorted faces,  and so on. 9\nWhile  the  contents  of  the  personal  unconscious  are  felt  as belonging  to  one's  own  psyche,  the  contents  of  the  collective unconscious  seem  alien, as if  they came  from  outside. The reintegration  of a  personal  complex  has  the  effect  of release  and often  of healing,  whereas  the  invasion  of  a  complex  from  the collective  unconscious is a very disagreeable and even dangerous phenomenon. The parallel with the primitive belief in souls and spirits  is  obvious:  souls  correspond  to  the  autonomous  com­ plexes  of  the  personal  unconscious,  and  spirits  to  those  of  the collective  unconscious.  We,  from  the  scientific  standpoint,  pro­ saically  call  the  awful  beings  that  dwell  in  the  shadows  of  the primeval  forests \"psychic  complexes.\"  Yet  if  we  consider  the extraordinary  role  played  by  the  belief  in  souls  and  spirits  in the history of mankind, we cannot be content with merely estab­ lishing the existence  of  such  complexes,  but  must  go  rather more deeply into  their nature.\nThese  complexes  can  easily  be  demonstrated  by  means  of the association  experiment.10  The  procedure  is  simple.  The  experi­ menter  calls  out  a  word  to  the  test-person,  and  the  test-person reacts  as  quickly  as  possible  with  the  first  word  that  comes  into his  mind.  The  reaction  time  is  measured  by  a  stopwatch.  One would expect all simple words to be answered with roughly the same  speed,  and  that only  \"difficult\"  words would be  followed by a prolonged reaction time. But actually this is not so. There are unexpectedly prolonged reaction  times  after very  simple words, whereas  difficult  words  may  be  answered  quite  quickly.  Closer investigation shows that  prolonged  reaction times generally occur  when  the  stimulus-word  hits  a  content  with  a  strong feeling-tone.  Besides  the  prolonged reaction-time  there  are  other characteristic disturbances that cannot be  discussed in detail here. The  feeling-toned  contents  generally  have  to  do  with  things which the  test-person would like  to keep  secret-painful  things which  he  has  repressed,  some  of them  being  unknown  even  to the test-person himself. When a stimulus-word hits such a com­ plex,  no  answer  occurs  to  him  at  all,  or  else  so  many  things crowd into his mind that he does not know what answer to give, or  he  mechanically  repeats  the  stimulus-word,  or  he  gives  an answer  and  then  immediately  substitutes  another,  and  so  forth. When,  after  completing  the  experiment,  the  test-person is  asked what  answers  he  gave  to  the  individual  words,  we  find  that ordinary  reactions  are  remembered  quite  well,  while  words connected with a complex are usually forgotten.",
+     "content_ltks": "t h e p s y c h o l o g i c a l f o u n d a t i o n s o f b e l i e f i n s p i r i t s ego if the content can be remov from conscious again the patient will feel reliev and more normal the irrupt of these alien content is a characterist symptom mark the onset of mani mental ill the patient are seiz by weird and monstrous thought the whole world seem chang peopl have horribl distort face and so on 9 while the content of the person unconsci are felt a belong to one s own psych the content of the collect unconsci seem alien a if they came from outsid the reintegr of a person complex ha the effect of releas and often of heal wherea the invas of a complex from the collect unconsci is a veri disagre and even danger phenomenon the parallel with the primit belief in soul and spirit is obvious soul correspond to the autonom com plex of the person unconsci and spirit to those of the collect unconsci we from the scientif standpoint pro saical call the aw be that dwell in the shadow of the primev forest psychic complex yet if we consid the extraordinari role play by the belief in soul and spirit in the histori of mankind we can not be content with mere estab lish the exist of such complex but must go rather more deepli into their natur these complex can easili be demonstr by mean of the associ experi 10 the procedur is simpl the experi menter call out a word to the test person and the test person react a quick a possibl with the first word that come into his mind the reaction time is measur by a stopwatch one would expect all simpl word to be answer with rough the same speed and that onli difficult word would be follow by a prolong reaction time but actual this is not so there are unexpect prolong reaction time after veri simpl word wherea difficult word may be answer quit quick closer investig show that prolong reaction time general occur when the stimulus word hit a content with a strong feel tone besid the prolong reaction time there are other characterist disturb that can not be discuss in detail here the feel tone content general have to do with thing which the test person would like to keep secret pain thing which he ha repress some of them be unknown even to the test person himself when a stimulus word hit such a com plex no answer occur to him at all or els so mani thing crowd into his mind that he doe not know what answer to give or he mechan repeat the stimulus word or he give an answer and then immedi substitut anoth and so forth when after complet the experi the test person is ask what answer he gave to the individu word we find that ordinari reaction are rememb quit well while word connect with a complex are usual forgotten",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "94e87024e50a51b9",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-94e87024e50a51b9",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      76
+     ],
+     "positions": [
+      [
+       76,
+       419,
+       658,
+       78,
+       81
+      ],
+      [
+       76,
+       381,
+       659,
+       96,
+       166
+      ],
+      [
+       76,
+       381,
+       659,
+       174,
+       374
+      ],
+      [
+       76,
+       381,
+       659,
+       383,
+       415
+      ]
+     ],
+     "similarity": 0.010655737704918034,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "94e87024e50a51b9"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.010655737704918034,
+     "vector_similarity": 0.010655737704918034,
+     "vision_region_chunk_id_kwd": "94e87024e50a51b9",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nThough no ear should choose to hear me, Yet the shrinking heart must fear me ; Though transformed to mortal eyes, Grimmest power I exercise.\"\nThe unconscious cannot be \" analysed \" to a finish, and thus brought to a standstill. No one can wrest active force from it for any length of time. Therefore to act according to the method just described is only to deceive one's self, and is nothing but a new edition of an ordinary repression.\n_\n2. The Identification with the Collective Psyche.\nThe second way would be that of identification with the collective psyche. That would mean the symptom of \" GodAlmightiness \" developed into a system ; in other words, one would be the fortunate possessor of the absolute truth, that had yet to be discovered ; of the conclusive knowledge, which would be the people's salvation. This attitude is not necessarily megalomania (\" Grossenwahn \") in a direct form, but the well-known milder form of having a prophetic mission. Weak minds which, as is so often the case, have correspondingly an undue share of vanity and misplaced naivete at their disposal, run a considerable risk of succumbing to this temptation. The obtaining access to the collective psyche signifies a renewal of life for the individual, whether this renewal of life be felt as something pleasant or unpleasant. It would seem desirable to retain a hold upon this renewal : for one person, because it increases his feeling for life (\" Lebensgefiihl \") ; for another, because it promises a great accretion to his knowledge. Therefore both of them, not wishing to deprive themselves of the rich values that lie buried in the collective psyche, will endeavour by every means possible to retain their newly gained union with the primal cause of life. Identification appears to be the nearest way to it, for the merging of the persona in the collective psyche is a veritable lure to unite one's self with this \" ocean of divinity,\" and, oblivious of the past, to become absorbed in it. This piece of mysticism belongs to every finer individual, just as the \" yearning for the mother \" the looking back to the source whence one originated is innate in every one.\nAs I have demonstrated explicitly before, 1 there is a special value and a special necessity hidden in the regressive longing which, as is well-known, Freud conceives as \" infantile fixation \" or as \" incest-wish.\" This necessity and longing is particularly emphasized in myths, where it is always the stiongest and best of people, in other words, the hero, who follows the regressive longing and deliberately runs into danger of letting himself be devoured by the monster of the maternal first cause. But he is a hero only because, instead of letting himself be finally devoured by the monster, he conquers it, and that not only once but several times. It is only through the conquest of the collective psyche that its true value can be attained, whether it be under the symbol of capture of treasure, of an invincible weapon, of a magical means of defence, or whatever else the myth devises as the most desirable possession. Hence whoever identifies himself with the collective psyche, also reaches the treasure which the dragon guards, but against his will and to his own great injury, by thus allowing himself (mythologically speaking) to be devoured by the monster and merged with it.",
+     "content_ltks": "though no ear should choos to hear me yet the shrink heart must fear me though transform to mortal eye grimmest power i exercis the unconsci can not be analys to a finish and thus brought to a standstil no one can wrest activ forc from it for ani length of time therefor to act accord to the method just describ is onli to deceiv one s self and is noth but a new edit of an ordinari repress _ 2 the identif with the collect psych the second way would be that of identif with the collect psych that would mean the symptom of godalmighti develop into a system in other word one would be the fortun possessor of the absolut truth that had yet to be discov of the conclus knowledg which would be the peopl s salvat this attitud is not necessarili megalomania grossenwahn in a direct form but the well known milder form of have a prophet mission weak mind which ais so often the case have correspond an undu share of vaniti and misplac naivet at their dispos run a consider risk of succumb to this temptat the obtain access to the collect psych signifi a renew of life for the individu whether this renew of life be felt a someth pleasant or unpleas it would seem desir to retain a hold upon this renew for one person becaus it increas his feel for life lebensgefiihl for anoth becaus it promis a great accret to his knowledg therefor both of them not wish to depriv themselv of the rich valu that lie buri in the collect psych will endeavour by everi mean possibl to retain their newli gain union with the primal caus of life identif appear to be the nearest way to it for the merg of the persona in the collect psych is a verit lure to unit one s self with this ocean of divin and oblivi of the past to becom absorb in it this piec of mystic belong to everi finer individu just a the yearn for the mother the look back to the sourc whenc one origin is innat in everi one a i have demonstr explicit befor 1 there is a special valu and a special necess hidden in the regress long which ais well known freud conceiv a infantil fixat or a incest wish this necess and long is particular emphas in myth where it is alway the stiongest and best of peopl in other word the hero who follow the regress long and deliber run into danger of let himself be devour by the monster of the matern first caus but he is a hero onli becaus instead of let himself be final devour by the monster he conquer it and that not onli onc but sever time it is onli through the conquest of the collect psych that it true valu can be attain whether it be under the symbol of captur of treasur of an invinc weapon of a magic mean of defenc or whatev els the myth devis a the most desir possess henc whoever identifi himself with the collect psych also reach the treasur which the dragon guard but against his will and to his own great injuri by thus allow himself mytholog speak to be devour by the monster and merg with it",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "4b99fdaa96253792",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-4b99fdaa96253792",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      495
+     ],
+     "positions": [
+      [
+       495,
+       91,
+       237,
+       419,
+       451
+      ],
+      [
+       495,
+       42,
+       316,
+       459,
+       519
+      ],
+      [
+       496,
+       78,
+       79,
+       36,
+       37
+      ],
+      [
+       496,
+       67,
+       274,
+       65,
+       73
+      ],
+      [
+       496,
+       31,
+       310,
+       83,
+       430
+      ],
+      [
+       496,
+       31,
+       310,
+       433,
+       504
+      ]
+     ],
+     "similarity": 0.01,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "4b99fdaa96253792"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 2092,
+      "kind": "ocr",
+      "source_images": 12,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.01,
+     "vector_similarity": 0.01,
+     "vision_region_chunk_id_kwd": "4b99fdaa96253792",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n1 2 8   F r o m I n d i a t o t h e P l a n e t Mars.",
+     "content_ltks": "128 f r o m i n d i a t o t h e p l a n e t mar",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "192090c4fc2a764a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-192090c4fc2a764a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      56
+     ],
+     "positions": [
+      [
+       56,
+       380,
+       479,
+       525,
+       530
+      ]
+     ],
+     "similarity": 0.00984848484848485,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "192090c4fc2a764a"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.00984848484848485,
+     "vector_similarity": 0.00984848484848485,
+     "vision_region_chunk_id_kwd": "192090c4fc2a764a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nThis page intentionally left blank\nFOREWORD  TO  THE  FIRST EDITION",
+     "content_ltks": "this page intent left blank foreword to the first edit",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e4e98538b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf",
+     "id": "435de3db8a2fc114",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-435de3db8a2fc114",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      25
+     ],
+     "positions": [
+      [
+       25,
+       107,
+       269,
+       139,
+       148
+      ],
+      [
+       26,
+       89,
+       289,
+       137,
+       147
+      ]
+     ],
+     "similarity": 0.009701492537313432,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "435de3db8a2fc114"
+     ],
+     "source_pdf_sha256": "6475209a36f28bc388cd2598ba03a3cd94a5588888b0c6d1da50489e1a73409b",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009701492537313432,
+     "vector_similarity": 0.009701492537313432,
+     "vision_region_chunk_id_kwd": "435de3db8a2fc114",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nImportant desires which have not been sufficiently gratified, or have been \" repressed,\" during the day find their symbolic substitution in dreams. Because moral tendencies usually predominate in waking hours, these ungratified desires which strive to realise themselves symbolically in the dream are, as a rule, erotic ones. It is, therefore, somewhat rash to tell dreams before one who understands, for the",
+     "content_ltks": "import desir which have not been suffici gratifi or have been repress dure the day find their symbol substitut in dream becaus moral tendenc usual predomin in wake hour these ungratifi desir which strive to realis themselv symbol in the dream are a a rule erot one it is therefor somewhat rash to tell dream befor one who understand for the",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "e3fd735ab32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf",
+     "id": "0b1999fd6a0c2b72",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-0b1999fd6a0c2b72",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      408
+     ],
+     "positions": [
+      [
+       408,
+       41,
+       319,
+       431,
+       512
+      ]
+     ],
+     "similarity": 0.009558823529411765,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "0b1999fd6a0c2b72"
+     ],
+     "source_pdf_sha256": "b3f7c82b3898f5ce233f792e7245d7803ab00cb6f075d455a1ad2c0e2bd75815",
+     "source_region_provenance": {
+      "invisible_glyphs": 348,
+      "kind": "ocr",
+      "source_images": 2,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009558823529411765,
+     "vector_similarity": 0.009558823529411765,
+     "vision_region_chunk_id_kwd": "0b1999fd6a0c2b72",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nIn  my  rather  long  psychological  experience  I  have  observed  a great  many  people  whose  unconscious  psychic  activity  I  was able to follow into the immediate presence of death. As a rule the",
+     "content_ltks": "in my rather long psycholog experi i have observ a great mani peopl whose unconsci psychic activ i wa abl to follow into the immedi presenc of death a a rule the",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "8e3934988cb65e7b",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-8e3934988cb65e7b",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      84
+     ],
+     "positions": [
+      [
+       84,
+       376,
+       654,
+       497,
+       529
+      ]
+     ],
+     "similarity": 0.009420289855072464,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "8e3934988cb65e7b"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009420289855072464,
+     "vector_similarity": 0.009420289855072464,
+     "vision_region_chunk_id_kwd": "8e3934988cb65e7b",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nWhich having, man can never die. Refuge in God is peace for ever When earthly cares oppress the mind; Who from the heart can pray is never Bow'd down by fate howe'er unkind.",
+     "content_ltks": "which have man can never die refug in god is peac for ever when earth care oppress the mind who from the heart can pray is never bow d down by fate howe er unkind",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "72c7aced5e6ea030",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-72c7aced5e6ea030",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      25
+     ],
+     "positions": [
+      [
+       25,
+       71,
+       230,
+       91,
+       149
+      ]
+     ],
+     "similarity": 0.009285714285714286,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "72c7aced5e6ea030"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009285714285714286,
+     "vector_similarity": 0.009285714285714286,
+     "vision_region_chunk_id_kwd": "72c7aced5e6ea030",
+     "vision_scope": "region"
+    }
+   ],
+   "doc_aggs": [
+    {
+     "count": 60,
+     "doc_id": "e3fd735ab32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Collected Papers on Analytical Psyc (1439)/Collected Papers on Analytical  - Jung, C. G_.pdf"
+    },
+    {
+     "count": 17,
+     "doc_id": "e45dc5d4b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Introduction to Jungian Psychology_ (3282)/Introduction to Jungian Psychol - Jung, C. G_.epub"
+    },
+    {
+     "count": 13,
+     "doc_id": "9689a5b2b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf"
+    },
+    {
+     "count": 3,
+     "doc_id": "e4e98538b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Jung Contra Freud - the 1912 New Yo (3494)/Jung Contra Freud - the 1912 Ne - Jung, C. G_.pdf"
+    },
+    {
+     "count": 2,
+     "doc_id": "5960f780b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf"
+    },
+    {
+     "count": 2,
+     "doc_id": "e4477194b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C. G_/Four Archetypes (1337)/Four Archetypes - Jung, C. G_.pdf"
+    },
+    {
+     "count": 2,
+     "doc_id": "597b0f58b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub"
+    },
+    {
+     "count": 1,
+     "doc_id": "a6b6a296b2a511f181271de208d4ec14",
+     "doc_name": "Jung, Carl Gustav/Das Rote Buch - Liber Novus (867)/Das Rote Buch - Liber Novus - Jung, Carl Gustav.pdf"
+    }
+   ],
+   "total": 100,
+   "total_relation": "gte",
+   "total_scope": "candidate_window"
+  }
+ },
+ "http": 200,
+ "seconds": 5.135
+}

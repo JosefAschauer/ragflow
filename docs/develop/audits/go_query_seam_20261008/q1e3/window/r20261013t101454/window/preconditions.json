@@ -1,0 +1,54 @@
+{
+ "planned_rerank": {
+  "api_base": "http://q1e-model:18102",
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0",
+  "max_tokens": 3096,
+  "needs_key": false,
+  "profile": null,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ },
+ "problems": [],
+ "prod_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T10:15:46Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+ "prod_idle_rc": 0,
+ "prod_rerank": {
+  "default_fallback": false,
+  "instance": {
+   "extra": "{\"base_url\": \"http://jina-reranker-m0:8000\"}",
+   "id": "29103927604311f19fc6e1f56dd3f4e6",
+   "instance_name": "default",
+   "keyed": "1",
+   "status": "active"
+  },
+  "model": {
+   "extra": "{\"max_tokens\": 3096}",
+   "id": "2c38846ca7a111f19b903bcfa63b3c9b",
+   "model_name": "jinaai/jina-reranker-m0",
+   "model_type": "272",
+   "status": "active"
+  },
+  "provider": {
+   "id": "290efdad604311f199fde1f56dd3f4e6",
+   "provider_name": "VLLM"
+  }
+ },
+ "prod_rerank_config": {
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0",
+  "max_tokens": 3096,
+  "needs_key": true,
+  "profile": null,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ },
+ "statuses": {
+  "COMPLETED": 112,
+  "FAILED": 8,
+  "STOPPED": 2
+ },
+ "stores_checked": [
+  "SMOKEL.r20261013t101454",
+  "SMOKEM.r20261013t101454",
+  "LSMK.r20261013t101454",
+  "MSMK.r20261013t101454"
+ ]
+}

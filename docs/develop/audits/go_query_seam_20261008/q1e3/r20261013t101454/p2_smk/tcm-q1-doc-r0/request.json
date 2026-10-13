@@ -1,0 +1,17 @@
+{
+ "dataset_ids": [
+  "415b04a62bad11f1b4cf95d41b044d0b"
+ ],
+ "document_ids": [
+  "98f51b907e0911f1acc2755379fdd7ca",
+  "69f1d25c7e0911f1acc2755379fdd7ca"
+ ],
+ "highlight": false,
+ "page": 1,
+ "page_size": 50,
+ "question": "give a TCM HERBAL treatment for sinusitis",
+ "rerank_candidates_count": 64,
+ "similarity_threshold": 0.2,
+ "top_k": 1024,
+ "vector_similarity_weight": 0.3
+}

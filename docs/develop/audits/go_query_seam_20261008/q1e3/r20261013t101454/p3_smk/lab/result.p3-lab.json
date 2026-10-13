@@ -1,0 +1,345 @@
+{
+ "aborted": null,
+ "cases": {
+  "psy-q1-r0": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 2.43
+   },
+   "begin": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 82,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 5,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "XLSMK.r20261013t101454": 5
+     },
+     "occurrences": 5,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q1-r1": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 2.306
+   },
+   "begin": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 87,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 5,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "XLSMK.r20261013t101454": 5
+     },
+     "occurrences": 5,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q2-r0": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 2.318
+   },
+   "begin": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 92,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 5,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "XLSMK.r20261013t101454": 5
+     },
+     "occurrences": 5,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q2-r1": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 2.137
+   },
+   "begin": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 97,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 5,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "XLSMK.r20261013t101454": 5
+     },
+     "occurrences": 5,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q1-doc-r0": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 6.696
+   },
+   "begin": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 102,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 5,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "XLSMK.r20261013t101454": 5
+     },
+     "occurrences": 5,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  }
+ },
+ "ok": true,
+ "phase": "p3-lab",
+ "run_failures": [],
+ "settle": {
+  "proxy": {
+   "counts": {
+    "counts": {
+     "canned": 0,
+     "client_gone": 0,
+     "closing": 0,
+     "control_error": 0,
+     "control_refused": 0,
+     "end_busy": 0,
+     "forwarded": 107,
+     "internal": 0,
+     "no_upstream": 0,
+     "outside_window": 0,
+     "past_count": 0,
+     "refused": 0,
+     "replayed": 0,
+     "slow": 0,
+     "timeout_candidate": 0,
+     "unknown": 0,
+     "upstream_error": 0
+    },
+    "late": {}
+   },
+   "late": {}
+  }
+ }
+}

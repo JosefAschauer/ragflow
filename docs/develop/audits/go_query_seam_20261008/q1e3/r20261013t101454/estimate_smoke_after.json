@@ -1,0 +1,38 @@
+{
+ "basis": {
+  "enter_s": 170.0,
+  "leave_s": 110.0,
+  "request_s": {
+   "Psychology": 3.5,
+   "TCM": 11.0,
+   "all": 13.0,
+   "music": 4.2
+  },
+  "rerank_extra_s": 5.0,
+  "resnapshot_s": 96.0,
+  "step0_resnapshot_prod_s": 64.6
+ },
+ "cases": 5,
+ "control_s": 120.0,
+ "decision": "one window",
+ "fixed_s": {
+  "enter": 170.0,
+  "harness_startups": 150.0,
+  "leave": 110.0,
+  "lf_derive": 10.0,
+  "proofs_probes_gates": 300.0,
+  "resnapshots": 960.0,
+  "settle": 80.0
+ },
+ "per_phase_requests_s": {
+  "p1": 35.0,
+  "p2": 33.2,
+  "p3": 44.0,
+  "p4": 15.0,
+  "probe": 8.0
+ },
+ "plan_rule_s": 400.0,
+ "total_h": 0.57,
+ "total_s": 2035,
+ "windows": 1
+}

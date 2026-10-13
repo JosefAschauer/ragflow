@@ -1,10 +1,12 @@
-"""Gate Q1 slice Q1-e2a driver: the dry-run cases and phase P1 of the lab oracle window.
+"""Gate Q1 driver (slices Q1-e2a, Q1-e2b, Q1-e3): the lab oracle window's phases, the production harness side, the
+gates and the Q1-e3 matrix.
 
-Plan: docs/develop/audits/go_query_seam_20261008/q1e2_plan_v2.md as amended by q1e2_plan_v2_1.md and q1e2_plan_v2_2.md
-(Q1-e2a only). The driver contract is "Q1-e2 driver contract (revised in fix round 3, amended in fix round 4)" in
+Plans: docs/develop/audits/go_query_seam_20261008/q1e2_plan_v2.md (+ _v2_1, _v2_2) for the phases and the harness;
+q1e3_plan.md (+ _v2, _v2_1, _v2_2) for the matrix, labelled stores, F-Q-16, the data gates and the report inputs. The
+driver contract is "Q1-e2 driver contract (revised in fix round 3, amended in fix round 4)" in
 q1e1_implementation_report.md. A host process, standard library only, Python 3.10 compatible.
 
-Contract rules as applied to every server of a phase and every case k (server = q1e-lab-proxy, q1e-model):
+Contract rules as applied to every server of a phase and every case k (server = q1e-lab-proxy, q1e-model, ro, host):
   1 clean summary   end(k) answers 200 with summary.failures == [], late_failures == [] and
                     summary.inflight_at_close == 0, else case k fails
   2 counter boundary the `process` snapshot in end(k)'s answer (E_k) equals the one in begin(k+1)'s answer (B_k+1),
@@ -13,60 +15,67 @@ Contract rules as applied to every server of a phase and every case k (server = 
   4 one closer      one end(k) per server, sequentially, waiting for its answer; a 409 end_busy is never retried
                     (the run aborts and the state is read); a control timeout (CONTROL_TIMEOUT, 310 s) fails the run and
                     end(k) is never re-sent; a 500 control_error aborts the run and leaves the window open for `leave`
-                    (stricter than the contract, which allows a retry: plan v2.2 M5)
   6 late lists      read (GET /_q1e/counts and GET /_q1e/state) after the last case, before any server is stopped;
                     any late failure fails the run
-  7 V3 facts        slow calls and timeout candidates are copied per case (the flags proper belong to Q1-e2b compare)
-A case also fails when the lab API answer is not HTTP 200 with code 0 and at least one chunk (acceptance).
-P1 also fails on any non-2xx store entry or end(k) occurrence in any server's window, like the smoke (main-session
-ruling on review finding 4: a swallowed 4xx/5xx would leave a degenerate oracle in the store).
+  7 V3 facts        slow calls and timeout candidates are copied per case; compare computes the flags (F2) and labels
+                    each count flag from the evidence
+A case also fails when the lab API answer is not HTTP 200 with code 0 and at least one chunk (acceptance). P1 also
+fails on any non-2xx store entry or end(k) occurrence in any server's window.
 
-Control reaches a server with `docker exec -i <container> /usr/bin/python3 -B -c CLIENT <port> <method> <path>` (the
-control listener is bound to 127.0.0.1 inside the container). The lab API is called from a throwaway helper container
-in the api's network namespace (`--network container:ragflow-go-app-api-1`, read-only, no capabilities); the API token
-travels on the helper's stdin and is never printed or written.
+Stores are <kind><LABEL>.<run> (LABEL ^[A-Z][A-Z0-9]{0,7}$ or empty; F is the filtered replay store); the block index
+q1e3/blocks.json names, per block of cases, the run and each kind's label. Every block phase reads and writes the
+stores the index names (a preflight refuses an alias, an existing write store, a missing read store), checks
+production idle, refuses a block of another run than the window's, and runs inside the data gate: the re-snapshot
+before and after (q1e_data_gates.py). A retried phase is relabelled (`blocks relabel`) and never overwrites.
 
 Commands
-  cases --out FILE            build the 4 dry-run cases (Psychology, 2 questions x rerank off/on) from production
-                              (read-only) and, when the gold set holds fewer than two questions, the heading rule
-  p1 --cases FILE --out DIR   phase P1: q1e-lab-proxy qdrant record -> L.<run>, q1e-model embedding/visual/rerank
-                              record -> M.<run>; production idle check first; store acceptance after
-  smoke --run RUN --out DIR   the window smoke (plan v2.2 M1, addendum NEW-2/NEW-3): SMOKEL.<run> / SMOKEM.<run>
-  lab-smoke --out DIR         one retrieval per lab dataset (music, Psychology, TCM): code 0 with chunks
-
-Q1-e2b (plan q1e2_plan_v2.md "Production harness (Q1-e2b)" and "Phases and the full dry run"); every phase checks
-production idle first and refuses a store that already exists; `ro` (127.0.0.1:16333, control 16399) and
-q1e-model-host (127.0.0.1:18111/18112, control 18198) are host processes started and stopped per phase; the
-production harness (q1e_prod_retrieval.py) runs in the lab image with --network host, credentials on its stdin only
-  proof before|after --rundir D    production proof (V4 first-form digests of tenant_llm, document, knowledgebase,
-                                   dialog, task, file; the ordered second form (host-side sha256 of the JSON_ARRAY rows
-                                   by primary key) of tenant_llm, knowledgebase, dialog; Qdrant exact counts, text +
-                                   the three vision; Redis secret-key EXISTS/TYPE, aborted unless every read exits 0);
-                                   `after` must equal `before` (q1e_prod_proof.sh wraps this command)
+  cases --out FILE --precheck-dir D --data-gates G   the 82-case matrix: production's gold set and dialogs
+                                   (read-only), the heading rule on the lab text collection, the document subsets
+                                   (music/Psychology by chunk count, TCM by cross-document visually-similar figure
+                                   edges once G's graph-row gate passed) fixed by a lab API pre-check (outside a window)
+  blocks add|relabel ...           the block index (add: --name --run --label --cases --case-ids --rundir;
+                                   relabel: --name --phase p1|p2|p3|lf|p4|p4-prod|probe --label)
+  data-gates --rundir D            G0 (the config each side selects for the three-dataset cases), the universe
+                                   (literal, graph/plain and reachable counts, the has_id union), the graph-row gate,
+                                   the SPLADE and rag/res files, the lab selection and recount, the run's reference
+                                   snapshot; exit 3 on a failure
+  criteria --out FILE              the pre-registered pass criteria (written once, before P1)
+  criteria --amends C --ruling R --set key=value   an operator ruling: criteria_<n>.json next to C, linked by sha256
+  estimate --cases F --step0 S --out FILE [--blocks ids]   the wall-time estimate and the one-or-two-window decision
+  p1|p2|p3|derive-lf|p4|probe-rerank --cases F --block NAME [--index I]   the phases of one block:
+      p1   q1e-lab-proxy qdrant record -> L, q1e-model embedding/visual/rerank record -> M
+      p2   the production harness: ro record -> P (start-up in begin(startup)); host replays the encodes from M,
+           rerank record-on-miss against 127.0.0.1:8002 -> R
+      p3   gates (b)/(c): the v2.1 N4 stage bodies extracted from L with the universe clause (R8), exact=true; lab side
+           through q1e-lab-proxy -> XL, production through ro -> XP
+      derive-lf  F from L: S25 answers of document_ids cases filtered as the gateway filters them, every other entry
+           copied (no window)
+      p4   the lab replays L/M, production replays F/M with the GET fallback to the startup P (served logs
+           T4L/T4M/T4P/T4H)
+      probe-rerank  the first rerank exchange of one rerank-on case per dataset group, sent twice -> D
+  prod-rerun p2|p4 --cases F --block NAME   the production side again outside the window under the index's labels
+  proof before|after --rundir D [--label X]   production proof (V4 first-form digests of tenant_llm, document,
+                                   knowledgebase, dialog, task, file; the ordered second form of tenant_llm,
+                                   knowledgebase, dialog; Qdrant exact counts; Redis secret-key EXISTS/TYPE); `after`
+                                   must equal `before` (q1e_prod_proof.sh wraps this command)
   probe-sockets --rundir D         the negative probes: one socket per named denial (6379, 6333, 8081, 8002) by resolve
-                                   and by connect, one process creation per route (PROBE_PROCESSES: subprocess, fork,
-                                   posix_spawn, multiprocessing spawn, direct and aliased fork_exec, uname with an env,
-                                   another executable, a planted PATH symlink or a preexec_fn, a direct fork_exec after
-                                   a Popen that failed past its audit event, re-created _posixsubprocess/_imp modules)
-  prod-rerun p2|p4 --cases F --rundir D --run R --label X   the production side of P2 or P4 again outside the window
-                                   on R's stores; writes only P<X>/R<X>.<R> or T4P<X>/T4H<X>.<R>
-  p2 --cases F --rundir D          ro record -> P.<run> (start-up in begin(startup)); host embedding/visual replay
-                                   from M.<run>, rerank record-on-miss against 127.0.0.1:8002 -> R.<run>
-  p3 --cases F --rundir D          gates (b)/(c): the v2.1 N4 stage bodies extracted from L.<run>, exact=true; lab
-                                   side through q1e-lab-proxy record -> XL.<run>, production through ro -> XP.<run>
-  p4 --cases F --rundir D          both sides replay from L.<run>/M.<run> per case (served logs T4L/T4M/T4P/T4H)
-  probe-rerank --cases F --rundir D  two recorded rerank requests, each sent twice through host record -> D.<run>
-  compare --cases F --rundir D --run R [--out O] [--gate-c-vectors FILE]  gates (a)-(d) (with the operator rulings
-                                   of 2026-10-12 on (a) downstream bodies and (c) recorded drift), drift, the deviation
-                                   table, V3 flags (rule 7, F2), proof set with the acceptance conditions
-  acceptance --cases F --rundir D --run R [--label X --phases p2,p4] --out FILE  the acceptance conditions over a
-                                   windowed run or a prod-rerun directory (never overwrites FILE)
-  gate-c-vectors --cases F --run R --out FILE  read-only: the stored sparse vectors of every gate (c) answer id in
-                                   production's and the lab's vision collection, compared per id
+                                   and by connect, one process creation per route (PROBE_PROCESSES)
+  gate-c-vectors --cases F --block NAME --out FILE   read-only: the stored sparse vectors of every gate (c) answer id
+                                   in production's and the lab's vision collection, compared per id
+  compare --cases F --out DIR [--blocks a,b] [--gate-c-vectors FILE ...] [--criteria C ...] [--step0 S] [--label L]
+                                   gates (a)-(d) (rules from the verified criteria chain; coverage of every case;
+                                   an explicit --blocks subset is partial)
+                                   over the authoritative blocks, F-Q-16 and fq16_drift, drift, the deviation table,
+                                   V3 flags, per run the proof pair, per block the acceptance; written split per gate
+                                   (compare/<gate>.json, summary.json), never overwritten
+  acceptance --cases F --block NAME --out FILE [--phases p2,p3,p4]   the acceptance conditions of a block's phases
+  stores-index --cases F --out FILE   every store file of every block by sha256 and size
+  smoke --run RUN --out DIR | lab-smoke --out DIR   the window's smoke and the lab smoke (q1e_lab_window.py calls them)
 """
 import argparse
 import base64
 import hashlib
+from fractions import Fraction
 import json
 import os
 import re
@@ -86,14 +95,26 @@ DATASETS = {"music": "fb3d6b9e7c4811f1b87fb7e4956d8186", "Psychology": "119fa2d4
 PSYCHOLOGY = DATASETS["Psychology"]
 TEXT_COLLECTION = "ragflow_" + TENANT
 RERANK_PROVIDER = "VLLM"
-RERANK_INSTANCE = "q1e-reranker"
-RERANK_MODEL = "jinaai/jina-reranker-m0___VLLM"          # production tenant_llm 98's exact llm_name (plan v2.1 N5)
-LAB_RERANK_REF = "%s@%s@%s" % (RERANK_MODEL, RERANK_INSTANCE, RERANK_PROVIDER)
-PROD_RERANK_REF = "98"                                    # production's legacy row (v2 matrix "rerank_id")
+RERANK_INSTANCE = "default"
+RERANK_MODEL = "jinaai/jina-reranker-m0"
+# The dialogs' verbatim rerank_id, sent on both sides of every rerank-on case (q1e3_plan_v2.md blocker 2). Production
+# resolves it against kb.tenant_id (chunk_api.py:541) to tenant_model PROD_RERANK_MODEL_ID on instance
+# PROD_RERANK_INSTANCE_ID (step 0 item 8); the window serves the lab's mirror of those two rows.
+RERANK_REF = "%s@%s@%s" % (RERANK_MODEL, RERANK_INSTANCE, RERANK_PROVIDER)
+PROD_RERANK_MODEL_ID = "2c38846ca7a111f19b903bcfa63b3c9b"
+PROD_RERANK_INSTANCE_ID = "29103927604311f19fc6e1f56dd3f4e6"
 API_CONTAINER = "ragflow-go-app-api-1"
 APP_IMAGE = "ragflow-go-lab-app:local"
 TOKEN_FILE = "/home/jo/rf/config_go/secrets/identity/tcm-copy-api-token"
 STORE_ROOT = os.path.join(REPO, ".runtime", "q1e", "stores")
+EVIDENCE_ROOT = os.path.join(REPO, "docs", "develop", "audits", "go_query_seam_20261008", "q1e3")
+INDEX_FILE = os.path.join(EVIDENCE_ROOT, "blocks.json")
+# Committed evidence files are kept under EVIDENCE_LIMIT in full (compare/<gate>.json under COMPARE_LIMIT); a larger
+# file is retained under RETAIN_ROOT and committed as a stub {sha256, size, path} (q1e3_plan_v2_2.md R14).
+RETAIN_ROOT = os.path.join(REPO, ".runtime", "q1e", "q1e3", "evidence")
+EVIDENCE_LIMIT = 1 << 20
+COMPARE_LIMIT = 5 << 20
+MANIFEST = "/mnt/backup/ragflow-go-lab/exports/2026-10-11-prod4/manifest.json"
 STATE_FILE = "/home/jo/rf/ragflow-go-lab/q1e-window/state.json"
 PROD_RO = os.path.join(HERE, "q1e_prod_ro.sh")
 SERVERS = {
@@ -163,6 +184,8 @@ print(json.dumps({"http": status, "body": body, "seconds": round(time.time() - s
 
 # Lab Qdrant read for the heading rule (helper container in the api's network namespace; reads qdrant-go directly,
 # before the window, so no proxy is involved). Prints one JSON line per text point: doc_id, page, top, id, content.
+# Retrievable points only (must_not available_int < 1, as every retrieval filter): the GraphRAG and visual-graph rows
+# carry available_int 0 and no doc_id (step 0 universe item).
 HEADS_CLIENT = r'''
 import json, sys, urllib.request
 coll, kb = sys.argv[1], sys.argv[2]
@@ -173,7 +196,8 @@ def q(body):
 off = None
 while True:
     b = {"limit": 2000, "with_vector": False, "with_payload": ["doc_id", "content_with_weight", "page_num_int", "top_int"],
-         "filter": {"must": [{"key": "kb_id", "match": {"value": kb}}]}}
+         "filter": {"must": [{"key": "kb_id", "match": {"value": kb}}],
+                    "must_not": [{"key": "available_int", "range": {"lt": 1.0}}]}}
     if off is not None:
         b["offset"] = off
     r = q(b)
@@ -196,6 +220,7 @@ class ControlTimeout(DriverAbort):
 
 
 def log_line(path, record):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "a", encoding="utf-8") as stream:
         stream.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
 
@@ -366,11 +391,36 @@ class LabAPI:
         return self.call("POST", "/retrieval", payload)
 
 
+STUB_KEY = "q1e3_evidence_stub"
+
+
+def evidence_limit(path):
+    """The size rule of a path under EVIDENCE_ROOT (None elsewhere): compare/<gate>.json COMPARE_LIMIT, else
+    EVIDENCE_LIMIT."""
+    rel = os.path.relpath(os.path.abspath(path), os.path.abspath(EVIDENCE_ROOT))
+    if rel.startswith(".."):
+        return None
+    return COMPARE_LIMIT if os.path.basename(os.path.dirname(rel)) == "compare" else EVIDENCE_LIMIT
+
+
 def write_json(path, doc):
+    """Write a JSON document. Under EVIDENCE_ROOT a document above its size rule is written in full under RETAIN_ROOT
+    (the same relative path) and the committed path gets a stub {STUB_KEY, sha256, size, path}; read_json resolves
+    the stub."""
+    data = (json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+    limit = evidence_limit(path)
+    if limit is not None and len(data) > limit:
+        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(EVIDENCE_ROOT))
+        retained = os.path.join(RETAIN_ROOT, rel)
+        os.makedirs(os.path.dirname(retained), exist_ok=True)
+        with open(retained, "wb") as stream:
+            stream.write(data)
+        data = (json.dumps({STUB_KEY: True, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
+                            "path": os.path.relpath(retained, REPO), "limit": limit}, indent=1, sort_keys=True)
+                + "\n").encode("utf-8")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as stream:
-        json.dump(doc, stream, indent=1, sort_keys=True, ensure_ascii=False)
-        stream.write("\n")
+    with open(path, "wb") as stream:
+        stream.write(data)
 
 
 class Phase:
@@ -449,29 +499,226 @@ def load_store(root, store, case):
         return None
 
 
-def p1_store_acceptance(root, run, case_id, rerank_on):
-    """L.<run>/<k> holds points/query; M.<run>/<k> holds /embed and /pooling, plus rerank on rerank-on cases. Returns
+# ------------------------------------------------------------------------------------------------ labelled stores
+# One naming scheme (q1e3_plan_v2_1.md "Store labels", v2.2 R3): <kind><LABEL>.<run>, LABEL ^[A-Z][A-Z0-9]{0,7}$ or
+# empty. No kind is a prefix of another, so a name parses back to exactly one (kind, label): F (the filtered replay
+# store, derived from L) starts with a letter no other kind starts with, so L labelled "F..." never equals an F name.
+LABEL = re.compile(r"^[A-Z][A-Z0-9]{0,7}$")
+STORE_KINDS = ("SMOKEL", "SMOKEM", "T4L", "T4M", "T4P", "T4H", "XL", "XP", "L", "M", "P", "R", "D", "F")
+# The phase that writes each kind; a phase's kinds share one label (a retried phase gets a new label for all of them).
+PHASE_KINDS = {"p1": ("L", "M"), "p2": ("P", "R"), "p3": ("XL", "XP"), "lf": ("F",),
+               "p4": ("T4L", "T4M", "T4P", "T4H"), "probe": ("D",)}
+KIND_PHASE = {kind: phase for phase, kinds in PHASE_KINDS.items() for kind in kinds}
+
+
+def store_name(kind, label, run):
+    if kind not in STORE_KINDS:
+        raise DriverAbort("unknown store kind %r" % kind)
+    if label and not LABEL.match(label):
+        raise DriverAbort("bad store label %r" % label)
+    name = "%s%s.%s" % (kind, label, run)
+    if not qc.STORE_ID.match(name):
+        raise DriverAbort("bad store name %r" % name)
+    return name
+
+
+def parse_store_name(name, kinds=STORE_KINDS):
+    """(kind, label, run) of a store name, the longest matching kind first; None when no kind and label fit."""
+    stem, _, run = name.partition(".")
+    for kind in sorted(kinds, key=len, reverse=True):
+        if stem.startswith(kind) and (stem == kind or LABEL.match(stem[len(kind):])):
+            return kind, stem[len(kind):], run
+    return None
+
+
+def preflight(reads, writes, root=STORE_ROOT, kinds=STORE_KINDS):
+    """Resolve every read and write (kind, label, run) of a command to its store name and refuse: a name that does not
+    parse back to its own pair (two pairs naming one store, an alias: the name parses as only one of them), a write
+    store that exists (never overwritten), a read store that is missing. Returns {"reads": [names], "writes": [names]}."""
+    problems = []
+    for (kind, label, run) in list(reads) + list(writes):
+        name = "%s%s.%s" % (kind, label, run)
+        if kind not in kinds or (label and not LABEL.match(label)) or not qc.STORE_ID.match(name):
+            problems.append("bad store %r" % ((kind, label, run),))
+        elif parse_store_name(name, kinds) != (kind, label, run):
+            problems.append("alias: %s names %s, not only %s" % (name, parse_store_name(name, kinds),
+                                                                (kind, label, run)))
+    out = {"reads": ["%s%s.%s" % r for r in reads], "writes": ["%s%s.%s" % w for w in writes]}
+    problems += ["write store %s exists (never overwritten)" % n for n in out["writes"]
+                 if os.path.exists(os.path.join(root, n))]
+    problems += ["read store %s is missing" % n for n in out["reads"] if not os.path.isdir(os.path.join(root, n))]
+    if problems:
+        raise DriverAbort("store preflight: " + "; ".join(problems))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ the block index
+# q1e3/blocks.json (q1e3_plan_v2_1.md N3/N4, v2.2 R6): {"runs": {run: {"rundir": D, "proof": label}},
+# "blocks": {name: {"run", "cases", "labels": {kind: label}}}}. Each store kind of a block is read and written under
+# its own label: a retried phase gets a new label for the kinds it writes and still reads the other kinds under
+# theirs (a retried P2 reads P1's M). "Pstartup" is the label of the P store whose startup case is P4's GET fallback
+# (R6; it follows the P2 label).
+BLOCK_KINDS = ("L", "M", "P", "R", "XL", "XP", "F", "T4L", "T4M", "T4P", "T4H", "D", "Pstartup")
+# What a relabel moves: a phase's kinds; "p4-prod"/"p2" are the production sides prod-rerun writes.
+RELABEL = {"p1": ("L", "M"), "p2": ("P", "R", "Pstartup"), "p3": ("XL", "XP"), "lf": ("F",),
+           "p4": ("T4L", "T4M", "T4P", "T4H"), "p4-prod": ("T4P", "T4H"), "probe": ("D",)}
+# The kind whose label names a phase's evidence directory (P3 and P4 lab and production sides by their own kind).
+DIR_KIND = {"p1": "L", "p2": "P", "p3-lab": "XL", "p3-prod": "XP", "lf": "F", "p4-lab": "T4L", "p4-prod": "T4P",
+            "probe": "D"}
+
+
+def load_index(path=INDEX_FILE):
+    doc = read_json(path)
+    if not isinstance(doc, dict) or not isinstance(doc.get("blocks"), dict):
+        raise DriverAbort("block index %s missing or malformed" % path)
+    return doc
+
+
+def block_of(index, name):
+    block = index["blocks"].get(name)
+    if block is None:
+        raise DriverAbort("no block %r in the index" % name)
+    if block["run"] not in index.get("runs", {}):
+        raise DriverAbort("block %s: run %s has no entry in the index" % (name, block["run"]))
+    if set(block["labels"]) != set(BLOCK_KINDS):
+        raise DriverAbort("block %s: labels must name every kind %s" % (name, BLOCK_KINDS))
+    return dict(block, name=name, rundir=resolve_rundir(index["runs"][block["run"]]["rundir"]))
+
+
+def resolve_rundir(rel):
+    """A run directory as the index stores it (relative to the repository, v2.3 finding 7), resolved under this
+    checkout and refused unless it stays inside it."""
+    if os.path.isabs(rel):
+        raise DriverAbort("run directory %s is absolute; the index stores it relative to the repository" % rel)
+    path = os.path.realpath(os.path.join(REPO, rel))
+    if os.path.commonpath([path, os.path.realpath(REPO)]) != os.path.realpath(REPO):
+        raise DriverAbort("run directory %s leaves the repository" % rel)
+    return path
+
+
+def block_pair(block, kind):
+    """(kind, label, run) of the store a block reads or writes for `kind` (Pstartup: the P store of the fallback)."""
+    return ("P" if kind == "Pstartup" else kind, block["labels"][kind], block["run"])
+
+
+def block_store(block, kind):
+    return store_name(*block_pair(block, kind))
+
+
+def phase_dir(block, phase):
+    """<rundir>/<phase> for an empty label, else <rundir>/<phase>_<label in lower case>; P3 and P4 put their sides
+    under <dir of the side's kind>/lab and /prod."""
+    label = block["labels"][DIR_KIND[phase]]
+    stem = phase.split("-")[0]
+    base = os.path.join(block["rundir"], "%s_%s" % (stem, label.lower()) if label else stem)
+    return os.path.join(base, phase.split("-")[1]) if "-" in phase else base
+
+
+def cases_binding(path):
+    """{path (relative to the repository), sha256} of a cases file (fix round 2, finding 3)."""
+    return {"path": os.path.relpath(os.path.realpath(path), os.path.realpath(REPO)), "sha256": file_sha256(path)}
+
+
+def check_cases_binding(block, path):
+    """Refuse a cases file other than the one the block was added with (by sha256)."""
+    bound = block.get("cases_file")
+    if not bound:
+        raise DriverAbort("block %s records no cases file (blocks add binds it)" % block["name"])
+    got = file_sha256(path)
+    if got != bound["sha256"]:
+        raise DriverAbort("block %s was added with %s (sha256 %s), not %s (sha256 %s)"
+                          % (block["name"], bound["path"], bound["sha256"][:12], path, got[:12]))
+    return bound
+
+
+def block_cases(block, cases):
+    """The block's cases in the cases file's order; an id the cases file lacks refuses."""
+    by_id = {c["id"]: c for c in cases}
+    missing = [k for k in block["cases"] if k not in by_id]
+    if missing:
+        raise DriverAbort("block %s names cases absent from the cases file: %s" % (block["name"], missing))
+    wanted = set(block["cases"])
+    return [c for c in cases if c["id"] in wanted]
+
+
+def authoritative_blocks(index, names=None):
+    """The blocks compared together: each case in exactly one block (a duplicate refuses), every block's run with an
+    index entry. Returns [block] in the given (default: index) order."""
+    names = list(index["blocks"]) if names is None else list(names)
+    blocks, owner = [], {}
+    for name in names:
+        block = block_of(index, name)
+        for k in block["cases"]:
+            if k in owner:
+                raise DriverAbort("case %s is in blocks %s and %s (one authoritative block per case)"
+                                  % (k, owner[k], name))
+            owner[k] = name
+        blocks.append(block)
+    if not blocks:
+        raise DriverAbort("no block to compare")
+    return blocks
+
+
+def index_add_block(index, name, run, case_ids, label, rundir, proof_label=None, cases_file=None):
+    if not re.match(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$", name) or name in index["blocks"]:
+        raise DriverAbort("block name %r is invalid or taken" % name)
+    if not LABEL.match(label):
+        raise DriverAbort("bad label %r" % label)
+    store_name("T4H", label, run)
+    taken = {k for blk in index["blocks"].values() for k in blk["cases"]}
+    dup = sorted(k for k in case_ids if k in taken)
+    if dup or len(set(case_ids)) != len(case_ids) or not case_ids:
+        raise DriverAbort("cases already in a block, repeated or empty: %s" % (dup or case_ids))
+    rundir = os.path.relpath(os.path.realpath(rundir), os.path.realpath(REPO)) if os.path.isabs(rundir) else rundir
+    resolve_rundir(rundir)
+    proof = proof_label or label
+    run_entry = index.setdefault("runs", {}).setdefault(run, {"rundir": rundir, "proof": proof})
+    if run_entry["rundir"] != rundir:
+        raise DriverAbort("run %s already has rundir %s" % (run, run_entry["rundir"]))
+    if proof_label is not None and run_entry["proof"] != proof_label:
+        raise DriverAbort("run %s already has proof label %s, not %s (v2.3 finding 14)"
+                          % (run, run_entry["proof"], proof_label))
+    if not cases_file or not cases_file.get("sha256"):
+        raise DriverAbort("a block needs its cases file binding {path, sha256}")
+    index["blocks"][name] = {"run": run, "cases": list(case_ids), "labels": {k: label for k in BLOCK_KINDS},
+                             "cases_file": dict(cases_file)}
+    return index
+
+
+def index_relabel(index, name, phase, label):
+    """A retried phase: the kinds it writes get a new label (the earlier stores are kept, never overwritten)."""
+    block = index["blocks"].get(name)
+    if block is None or phase not in RELABEL or not LABEL.match(label) or \
+            any(block["labels"][k] == label for k in RELABEL[phase]):
+        raise DriverAbort("relabel %s %s %s refused" % (name, phase, label))
+    for kind in RELABEL[phase]:
+        block["labels"][kind] = label
+    return index
+
+
+def p1_store_acceptance(root, lab_store, model_store, case_id, rerank_on):
+    """<L>/<k> holds points/query; <M>/<k> holds /embed and /pooling, plus rerank on rerank-on cases. Returns
     (problems, non-2xx entries); p1_acceptance fails P1 on either."""
     problems = []
-    lab = load_store(root, "L." + run, case_id)
-    model = load_store(root, "M." + run, case_id)
+    lab = load_store(root, lab_store, case_id)
+    model = load_store(root, model_store, case_id)
     if lab is None:
-        problems.append("L.%s/%s missing" % (run, case_id))
+        problems.append("%s/%s missing" % (lab_store, case_id))
     elif not any(e["method"] == "POST" and e["path"].endswith("/points/query") for e in lab["entries"]):
-        problems.append("L.%s/%s has no points/query" % (run, case_id))
+        problems.append("%s/%s has no points/query" % (lab_store, case_id))
     if model is None:
-        problems.append("M.%s/%s missing" % (run, case_id))
+        problems.append("%s/%s missing" % (model_store, case_id))
     else:
         paths = [(e["endpoint"], e["path"], e["class"]) for e in model["entries"]]
         if ("embed", "/embed", "embedding") not in paths:
-            problems.append("M.%s/%s has no /embed" % (run, case_id))
+            problems.append("%s/%s has no /embed" % (model_store, case_id))
         if ("embed", "/pooling", "visual") not in paths:
-            problems.append("M.%s/%s has no /pooling" % (run, case_id))
+            problems.append("%s/%s has no /pooling" % (model_store, case_id))
         has_rerank = any(p[2] == "rerank" for p in paths)
         if rerank_on and not has_rerank:
-            problems.append("M.%s/%s has no rerank exchange" % (run, case_id))
+            problems.append("%s/%s has no rerank exchange" % (model_store, case_id))
         if not rerank_on and has_rerank:
-            problems.append("M.%s/%s has a rerank exchange on a rerank-off case" % (run, case_id))
+            problems.append("%s/%s has a rerank exchange on a rerank-off case" % (model_store, case_id))
     non2xx = []
     for doc in (lab, model):
         for e in (doc or {}).get("entries", []):
@@ -505,12 +752,13 @@ def read_answers(out_dir, case_id, names=("proxy", "model")):
     return answers
 
 
-def p1_acceptance(root, run, out_dir, cases, result):
+def p1_acceptance(root, block, out_dir, cases, result):
     """Per case: the store acceptance, the non-2xx store entries and the non-2xx end(k) occurrences; P1 passes only
     when the phase passed and every case has none of the three."""
     acceptance = {}
     for c in cases:
-        problems, non2xx = p1_store_acceptance(root, run, c["id"], c["rerank"])
+        problems, non2xx = p1_store_acceptance(root, block_store(block, "L"), block_store(block, "M"), c["id"],
+                                               c["rerank"])
         acceptance[c["id"]] = {"store_problems": problems, "non2xx": non2xx,
                                "occurrence_non2xx": occurrence_non2xx(read_answers(out_dir, c["id"])),
                                "case_failures": result["cases"].get(c["id"], {}).get("failures")}
@@ -542,9 +790,9 @@ def docker_servers(log):
             for name, cfg in SERVERS.items()}
 
 
-def p1_modes(run):
-    return {"proxy": {"qdrant": {"mode": "record", "write": "L." + run}},
-            "model": {c: {"mode": "record", "write": "M." + run} for c in MODEL_CLASSES}}
+def p1_modes(block):
+    return {"proxy": {"qdrant": {"mode": "record", "write": block_store(block, "L")}},
+            "model": {c: {"mode": "record", "write": block_store(block, "M")} for c in MODEL_CLASSES}}
 
 
 def smoke_modes(run):
@@ -614,12 +862,14 @@ HEADING = re.compile(r"^#{1,6}\s+(\S.*?)\s*#*\s*$")
 def heading_questions(points, count=2):
     """The fixed heading rule (recorded in the report): documents in ascending doc_id order; in each, the text points
     in ascending (page_num_int[0], top_int[0], point id) order; the first markdown heading line (`#`..`######`) whose
-    text has at least two words is that document's question; the first `count` documents that have one."""
+    text has at least two words is that document's question; the first `count` documents that have one. A point
+    without a doc_id belongs to no document and is skipped."""
     def first(v):
         return v[0] if isinstance(v, list) and v else (v if isinstance(v, int) else 0)
     by_doc = {}
     for p in points:
-        by_doc.setdefault(p["doc_id"], []).append(p)
+        if isinstance(p.get("doc_id"), str) and p["doc_id"]:
+            by_doc.setdefault(p["doc_id"], []).append(p)
     out = []
     for doc_id in sorted(by_doc):
         for p in sorted(by_doc[doc_id], key=lambda p: (first(p.get("page")), first(p.get("top")), p["id"])):
@@ -637,25 +887,241 @@ def heading_questions(points, count=2):
     return out
 
 
-def build_cases(questions, dialog):
-    """4 cases: each question with rerank off and on. Per case the lab payload (the lab reranker's provider-instance
-    ref) and the production payload (legacy ref 98); everything else byte-equal."""
-    base = {"dataset_ids": [PSYCHOLOGY], "page": 1, "page_size": 10, "highlight": False,
-            "similarity_threshold": dialog["similarity_threshold"],
-            "vector_similarity_weight": dialog["vector_similarity_weight"],
-            "top_k": dialog["top_k"], "rerank_candidates_count": dialog["rerank_candidates_count"]}
+# ------------------------------------------------------------------------------------------------ the Q1-e3 matrix
+# q1e3_plan.md "Matrix" with q1e3_plan_v2.md blocker 2 / majors 4, 5, 10 and v2.1 partial 16, v2.2 R12. Settings come
+# from each dataset's single-dataset status-1 dialog; TCM from 7e44 (the request user's tenant; a free choice, v2.1
+# N8), its 3f2b dialog only for the page_size-8 override block.
+DIALOGS = {"music": "9f3f7f847c6711f1b87fb7e4956d8186", "Psychology": "eae1f4a2b2af11f181271de208d4ec14",
+           "TCM": "7e44d1a33d9411f1b9f73b0066ccd637"}
+TCM_PS8_DIALOG = "3f2b4d627bae11f1b7217bd525589675"
+GROUPS = {"music": "mus", "Psychology": "psy", "TCM": "tcm"}
+QUESTIONS_PER_DATASET = 8
+DOC_SUBSET_SIZE = 2
+MATRIX_SIZE = 82
+DIALOG_COLUMNS = ("id", "kb_ids", "similarity_threshold", "vector_similarity_weight", "top_n", "top_k", "rerank_id",
+                  "rerank_candidates_count", "meta_data_filter", "status", "tenant_id")
+
+
+def parse_dialog(row):
+    """A dialog row (q1e_prod_ro.sh TSV) as typed values; refuses a meta_data_filter other than absent/disabled."""
+    mdf = row.get("meta_data_filter") or "{}"
+    parsed = json.loads(mdf) if mdf not in ("NULL", "") else {}
+    if parsed != {} and (parsed or {}).get("method") != "disabled":
+        raise DriverAbort("dialog %s meta_data_filter %s: only absent/disabled is admitted (v2.2)" % (row["id"], mdf))
+    return {"id": row["id"], "kb_ids": json.loads(row["kb_ids"]), "status": row["status"],
+            "similarity_threshold": float(row["similarity_threshold"]),
+            "vector_similarity_weight": float(row["vector_similarity_weight"]), "top_n": int(row["top_n"]),
+            "top_k": int(row["top_k"]), "rerank_id": row["rerank_id"] if row["rerank_id"] not in ("", "NULL") else None,
+            "rerank_candidates_count": int(row["rerank_candidates_count"]), "meta_data_filter": parsed,
+            "tenant_id": row.get("tenant_id")}
+
+
+def from_dialog(dialog, column, value=None, note=None):
+    out = {"value": dialog[column] if value is None else value, "source": {"dialog": dialog["id"], "column": column}}
+    if note:
+        out["note"] = note
+    return out
+
+
+def override(value, reason):
+    return {"value": value, "source": "override", "note": reason}
+
+
+def matrix_case(case_id, group, q_index, question, dialog, rerank, page=1, highlight=False, page_size=None,
+                dataset_ids=None, document_ids=None, block=None, document_rule=None):
+    """One case with its field table: every endpoint field with its value and source ({dialog, column} or override)."""
+    fields = {"question": {"value": question["question"], "source": question["source"]},
+              "dataset_ids": dataset_ids or from_dialog(dialog, "kb_ids"),
+              "similarity_threshold": from_dialog(dialog, "similarity_threshold"),
+              "vector_similarity_weight": from_dialog(dialog, "vector_similarity_weight"),
+              "top_k": from_dialog(dialog, "top_k", note="the endpoint's top_k sets knn_top_k (v2.1 N5 label)"),
+              "page_size": page_size or from_dialog(dialog, "top_n",
+                                                    note="override label: the dialog path's page size"),
+              "page": override(page, "endpoint page %d" % page),
+              "highlight": override(highlight, "highlight %s" % ("on" if highlight else "off"))}
+    window = page * fields["page_size"]["value"]
+    if window > dialog["rerank_candidates_count"]:
+        fields["rerank_candidates_count"] = override(
+            window, "dialog %s rerank_candidates_count %d < page x page_size %d (route.go:469-485)"
+            % (dialog["id"], dialog["rerank_candidates_count"], window))
+    else:
+        fields["rerank_candidates_count"] = from_dialog(dialog, "rerank_candidates_count")
+    if rerank:
+        if dialog.get("rerank_id"):
+            if dialog["rerank_id"] != RERANK_REF:
+                raise DriverAbort("dialog %s rerank_id %r is not %s" % (dialog["id"], dialog["rerank_id"], RERANK_REF))
+            fields["rerank_id"] = from_dialog(dialog, "rerank_id")
+        else:
+            fields["rerank_id"] = override(RERANK_REF, "dialog %s has no reranker; the mapped instance ref"
+                                           % dialog["id"])
+    if document_ids is not None:
+        fields["document_ids"] = override(list(document_ids), document_rule or
+                                          "the dataset's document subset (document_ids rule)")
+    payload = {k: v["value"] for k, v in fields.items()}
+    return {"id": case_id, "group": group, "block": block, "q": q_index, "question": question["question"],
+            "rerank": rerank, "fields": fields, "lab": dict(payload), "prod": dict(payload)}
+
+
+def build_matrix(questions, dialogs, ps8_dialog, subsets, subset_rules=None):
+    """The 82 cases (q1e3_plan.md Matrix as amended): base 48, highlight 6, page 2 6, TCM page_size 8 2, three
+    datasets 12, document_ids music/Psychology 4 and TCM 4. `questions` {dataset: [{question, source}] * 8},
+    `dialogs` {dataset: parsed dialog}, `subsets` {dataset: [doc ids]}."""
     cases = []
-    for i, question in enumerate(questions, 1):
-        for rerank in (False, True):
-            lab = dict(base, question=question)
-            prod = dict(base, question=question)
-            if rerank:
-                lab["rerank_id"], prod["rerank_id"] = LAB_RERANK_REF, PROD_RERANK_REF
-            strip = lambda d: json.dumps({k: v for k, v in d.items() if k != "rerank_id"}, sort_keys=True)
-            assert strip(lab) == strip(prod)
-            cases.append({"id": "psy-q%d-r%d" % (i, int(rerank)), "question": question, "rerank": rerank,
-                          "lab": lab, "prod": prod})
+    order = ("Psychology", "music", "TCM")
+    for ds in order:
+        g, dlg = GROUPS[ds], dialogs[ds]
+        for i, q in enumerate(questions[ds][:QUESTIONS_PER_DATASET], 1):
+            for rerank in (False, True):
+                cases.append(matrix_case("%s-q%d-r%d" % (g, i, int(rerank)), ds, i, q, dlg, rerank, block="base"))
+    for ds in order:
+        g, dlg = GROUPS[ds], dialogs[ds]
+        for i, q in enumerate(questions[ds][:2], 1):
+            cases.append(matrix_case("%s-q%d-hl" % (g, i), ds, i, q, dlg, False, highlight=True, block="highlight"))
+    for ds in order:
+        g, dlg = GROUPS[ds], dialogs[ds]
+        for i, q in enumerate(questions[ds][:2], 1):
+            cases.append(matrix_case("%s-q%d-pg2" % (g, i), ds, i, q, dlg, False, page=2, block="page2"))
+    for i, q in enumerate(questions["TCM"][:2], 1):
+        cases.append(matrix_case("tcm-q%d-ps8" % i, "TCM", i, q, dialogs["TCM"], True, block="tcm_page_size_8",
+                                 page_size=override(ps8_dialog["top_n"], "dialog %s top_n (the other TCM dialog)"
+                                                    % ps8_dialog["id"])))
+    all3 = override(sorted(DATASETS.values()), "the three datasets together (music's dialog values)")
+    for ds in order:
+        for i, q in enumerate(questions[ds][:2], 1):
+            for rerank in (False, True):
+                cases.append(matrix_case("all-%sq%d-r%d" % (GROUPS[ds], i, int(rerank)), "all", i, q,
+                                         dialogs["music"], rerank, dataset_ids=all3, block="all3"))
+    for ds in order:
+        g, dlg = GROUPS[ds], dialogs[ds]
+        for i, q in enumerate(questions[ds][:2], 1):
+            for rerank in ((False, True) if ds == "TCM" else (False,)):
+                cases.append(matrix_case("%s-q%d-doc-r%d" % (g, i, int(rerank)), ds, i, q, dlg, rerank,
+                                         document_ids=subsets[ds], block="document_ids",
+                                         document_rule=(subset_rules or {}).get(ds)))
+    for c in cases:
+        if not qc.CASE_ID.match(c["id"]) or c["lab"] != c["prod"]:
+            raise DriverAbort("case %s: bad id or unequal payloads" % c["id"])
+    ids = [c["id"] for c in cases]
+    if len(ids) != MATRIX_SIZE or len(set(ids)) != MATRIX_SIZE:
+        raise DriverAbort("the matrix has %d cases (%d distinct), want %d" % (len(ids), len(set(ids)), MATRIX_SIZE))
     return cases
+
+
+def doc_subsets(chunk_counts, doc_ids, size=DOC_SUBSET_SIZE):
+    """The candidate document subsets of a dataset in order: the `size` manifest documents with the most chunks, then
+    the next `size`, and so on (ties by doc id); each a strict subset of the dataset's documents."""
+    ranked = [d for _, d in sorted((-int(chunk_counts.get(d, 0)), d) for d in doc_ids)]
+    return [ranked[i:i + size] for i in range(0, len(ranked), size)
+            if len(ranked[i:i + size]) == size and size < len(ranked)]
+
+
+def figure_doc(name):
+    """The document of a figure entity `fig:<doc>:<page>:<id>`; None for any other entity."""
+    parts = str(name or "").split(":")
+    return parts[1] if len(parts) >= 3 and parts[0] == "fig" else None
+
+
+def figure_population(entities):
+    """{doc: {figure entity names}} from the visual-graph entity rows (entity_type_kwd figure, entity_kwd
+    fig:<doc>:<page>:<id>): every figure of a document, with or without an edge (fix round 2, finding 6)."""
+    out = {}
+    for row in entities:
+        name = row.get("entity_kwd")
+        d = figure_doc(name)
+        if d:
+            out.setdefault(d, set()).add(name)
+    return out
+
+
+def pair_ranking(relations, doc_ids, population):
+    """q1e3_plan_v2_4.md: every unordered pair (a, b) of the documents, scored by the visually-similar edges, either
+    direction, between a figure of a or b and a figure of a document outside the pair (edges between a and b, and
+    within one document, do not count): deg(a) + deg(b) - 2 w(a, b) over the cross-document figure edges. Tie-break:
+    the share of the pair's figure population (entity rows) with at least one such edge, then the doc ids. Returns
+    every pair in ranking order."""
+    deg, w, partners = {}, {}, {}
+    for rel in relations:
+        a, b = rel.get("from_entity_kwd"), rel.get("to_entity_kwd")
+        da, db = figure_doc(a), figure_doc(b)
+        if not (da and db) or da == db:
+            continue
+        deg[da] = deg.get(da, 0) + 1
+        deg[db] = deg.get(db, 0) + 1
+        key = tuple(sorted((da, db)))
+        w[key] = w.get(key, 0) + 1
+        partners.setdefault(a, set()).add(db)
+        partners.setdefault(b, set()).add(da)
+
+    def leaving_figures(d, other):
+        """d's figures (in its population) with an edge to a document other than d and `other`."""
+        return sum(1 for f in population.get(d, ()) if partners.get(f, set()) - {other})
+    docs = sorted(doc_ids)
+    rows = []
+    for i, a in enumerate(docs):
+        for b in docs[i + 1:]:
+            score = deg.get(a, 0) + deg.get(b, 0) - 2 * w.get((a, b), 0)
+            pop = len(population.get(a, ())) + len(population.get(b, ()))
+            leaving = leaving_figures(a, b) + leaving_figures(b, a)
+            share = Fraction(leaving, pop) if pop else Fraction(0)       # exact for the order (fix round 3, finding 4)
+            rows.append((share, {"pair": [a, b], "score": score, "share": round(float(share), 6),
+                                 "leaving_figures": leaving, "figures": pop, "intra_pair_edges": w.get((a, b), 0)}))
+    return [r for _, r in sorted(rows, key=lambda sr: (-sr[1]["score"], -sr[0], sr[1]["pair"]))]
+
+
+def figure_entity_filter(kb):
+    """The visual-graph figure entity rows of a dataset (the figure population of ruling 4)."""
+    return {"must": [{"key": "kb_id", "match": {"value": kb}},
+                     {"key": "knowledge_graph_kwd", "match": {"any": ["entity"]}},
+                     {"key": "visual_graph_kwd", "match": {"any": ["vg1"]}},
+                     {"key": "entity_type_kwd", "match": {"any": ["figure"]}}]}
+
+
+TCM_SUBSET_RULE = ("the pair scored as a pair (q1e3_plan_v2_4.md): the visually-similar edges, either direction, "
+                   "between a figure of either pair document and a figure of a document outside the pair (edges between "
+                   "the two do not count); tie-break the share of the pair's figure population (visual-graph figure "
+                   "entity rows) with such an edge, then the doc ids; the top pair passing the >= 1-chunk pre-check")
+PAIR_RANKING_RECORDED = 10
+CHUNK_SUBSET_RULE = ("the dataset's %d manifest documents with the most chunks (manifest chunk_counts), then the next "
+                     "%d" % (DOC_SUBSET_SIZE, DOC_SUBSET_SIZE))
+SUBSET_RULES = {"TCM": TCM_SUBSET_RULE, "music": CHUNK_SUBSET_RULE, "Psychology": CHUNK_SUBSET_RULE}
+PRECHECK_RULE = ("candidates tried in the dataset's rule order until both page-1 document_ids cases answer at least "
+                 "one chunk at the dialog's threshold (lab API, rerank off, before the window)")
+
+
+def precheck_record(attempts, subsets):
+    """The document_ids pre-check evidence (fix round 3, finding 6): the rule per dataset, never one text for all."""
+    return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "attempts": attempts, "subsets": subsets,
+            "rule": {ds: "%s; %s" % (SUBSET_RULES[ds], PRECHECK_RULE) for ds in subsets}}
+
+
+def choose_subset(candidates, check):
+    """The first candidate subset for which `check(subset)` (every page-1 document_ids case of the dataset answers at
+    least one chunk) holds; returns (subset, attempts). R12: the check is a lab API call before the window."""
+    attempts = []
+    for subset in candidates:
+        ok, detail = check(subset)
+        attempts.append({"subset": subset, "ok": ok, "detail": detail})
+        if ok:
+            return subset, attempts
+    raise DriverAbort("no document subset answers a chunk on every document_ids case: %s" % attempts)
+
+
+def pick_questions(gold, headings, need=QUESTIONS_PER_DATASET):
+    """Gold questions first, then heading-rule questions not already among them; never invented. Fewer than `need`
+    refuses (the recorded fallback is the next headings, which `headings` already lists in the rule's order)."""
+    out = [{"question": q, "source": "gold_set"} for q in gold[:need]]
+    seen = {q["question"] for q in out}
+    for h in headings:
+        if len(out) == need:
+            break
+        if h["question"] not in seen:
+            out.append({"question": h["question"], "source": "heading_rule", "doc_id": h["doc_id"],
+                        "point_id": h["point_id"]})
+            seen.add(h["question"])
+    if len(out) < need:
+        raise DriverAbort("only %d questions (gold %d + headings %d), need %d" % (len(out), len(gold), len(headings),
+                                                                                  need))
+    return out
 
 
 def parse_tsv(text):
@@ -666,7 +1132,48 @@ def parse_tsv(text):
     return [dict(zip(head, l.split("\t"))) for l in lines[1:]]
 
 
+def prod_dialogs(select=None):
+    """The matrix dialogs from production (read-only SELECT), checked: status 1, on their one dataset."""
+    select = select or prod_select
+    ids = sorted(set(DIALOGS.values()) | {TCM_PS8_DIALOG})
+    rows = select("SELECT %s FROM dialog WHERE id IN (%s) ORDER BY id"
+                  % (", ".join(DIALOG_COLUMNS), ", ".join("'%s'" % i for i in ids)))
+    by_id = {r["id"]: parse_dialog(r) for r in rows}
+    out = {}
+    for ds, dialog_id in list(DIALOGS.items()) + [("TCM_ps8", TCM_PS8_DIALOG)]:
+        d = by_id.get(dialog_id)
+        kb = DATASETS["TCM" if ds == "TCM_ps8" else ds]
+        if d is None or d["kb_ids"] != [kb] or d["status"] != "1":
+            raise DriverAbort("dialog %s is not a status-1 dialog on %s alone: %s" % (dialog_id, ds, d))
+        out[ds] = d
+    return out
+
+
+def lab_headings(kb, timeout=1800):
+    cmd = ["timeout", str(timeout), "docker", "run", "--rm", "-i", "--pull", "never", "--network",
+           "container:" + API_CONTAINER, "--user", "1000:1000", "--read-only", "--cap-drop", "ALL",
+           "--security-opt", "no-new-privileges", "--entrypoint", "/usr/bin/python3", APP_IMAGE, "-B", "-I", "-c",
+           HEADS_CLIENT, TEXT_COLLECTION, kb]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 60)
+    if r.returncode != 0:
+        raise DriverAbort("heading read failed: %s" % r.stderr[-500:])
+    points = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+    return heading_questions(points, count=10 ** 6), len(points)
+
+
 def cmd_cases(args):
+    """The 82-case matrix from production (gold set, dialogs; read-only), the lab text collection (the heading rule)
+    and the manifest (document subsets), with the document_ids subsets fixed by a lab API pre-check outside any
+    window (R12)."""
+    if os.path.exists(args.out):
+        sys.exit("%s exists (never overwritten)" % args.out)
+    if os.path.exists(STATE_FILE):
+        sys.exit("a lab window is open (%s): the document_ids pre-check runs outside the window" % STATE_FILE)
+    os.makedirs(args.precheck_dir, exist_ok=True)
+    idle, record = prod_idle(args.precheck_dir, "cases")      # the pre-check encodes on production's shared runtime
+    if not idle:
+        sys.exit("production is not idle: %s" % record["out"])
+
     def ro_exec(argv, timeout=60):
         r = subprocess.run(["timeout", str(timeout), "docker", "exec", "ragflow_test"] + argv, capture_output=True,
                            text=True, timeout=timeout + 10)
@@ -674,89 +1181,158 @@ def cmd_cases(args):
     gold_dir = ro_exec(["printenv", "GOLD_SET_DIR"], 20)[1].strip()
     feedback = ro_exec(["printenv", "EVAL_CITATION_FEEDBACK_PATH"], 20)[1].strip()
     if not gold_dir or not feedback:
-        sys.exit("production gold-set paths not set (GOLD_SET_DIR %r, EVAL_CITATION_FEEDBACK_PATH %r)"
-                 % (gold_dir, feedback))
-    rc_m, managed_raw = ro_exec(["cat", "%s/%s.json" % (gold_dir, PSYCHOLOGY)])
-    try:
-        managed = json.loads(managed_raw) if rc_m == 0 and managed_raw.strip() else []
-    except ValueError:
-        managed = []
+        sys.exit("production gold-set paths not set")
     rc_f, feedback_raw = ro_exec(["cat", feedback])
-    questions = gold_questions(feedback_raw.splitlines() if rc_f == 0 else [], managed, PSYCHOLOGY)
-    provenance = {"gold_set_dir": gold_dir, "managed_file_present": rc_m == 0, "feedback_path": feedback,
-                  "feedback_read": rc_f == 0, "feedback_lines": len(feedback_raw.splitlines()) if rc_f == 0 else 0,
-                  "gold_questions_for_psychology": len(questions)}
-    if len(questions) >= 2:
-        chosen = [{"question": q, "source": "gold_set"} for q in questions[:2]]
-        provenance["rule"] = "gold set (captured then managed), first two questions"
-    else:
-        cmd = ["timeout", "600", "docker", "run", "--rm", "-i", "--pull", "never", "--network",
-               "container:" + API_CONTAINER, "--user", "1000:1000", "--read-only", "--cap-drop", "ALL",
-               "--security-opt", "no-new-privileges", "--entrypoint", "/usr/bin/python3", APP_IMAGE, "-B", "-I", "-c",
-               HEADS_CLIENT, TEXT_COLLECTION, PSYCHOLOGY]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=660)
-        if r.returncode != 0:
-            sys.exit("heading read failed: %s" % r.stderr[-500:])
-        points = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
-        chosen = [dict(h, source="heading_rule") for h in heading_questions(points)]
-        provenance["rule"] = heading_questions.__doc__.strip()
-        provenance["points_read"] = len(points)
-        if len(chosen) < 2:
-            sys.exit("heading rule found %d questions" % len(chosen))
-    r = subprocess.run([PROD_RO, "SELECT id, name, similarity_threshold, vector_similarity_weight, top_n, top_k, "
-                                 "rerank_candidates_count, rerank_id, tenant_rerank_id, meta_data_filter, status FROM dialog "
-                                 "WHERE JSON_LENGTH(kb_ids) = 1 AND JSON_CONTAINS(kb_ids, '\"%s\"') AND status = '1' "
-                                 "ORDER BY id" % PSYCHOLOGY], capture_output=True, text=True, timeout=200)
-    rows = parse_tsv(r.stdout)
-    if r.returncode != 0 or not rows:
-        sys.exit("no production dialog on Psychology alone: %s" % r.stderr[-300:])
-    row = rows[0]
-    if (row.get("meta_data_filter") or "{}") not in ("{}", "NULL", ""):
-        sys.exit("dialog meta_data_filter is not empty; only disabled/absent is admitted (v2.2)")
-    dialog = {"id": row["id"], "name": row["name"], "similarity_threshold": float(row["similarity_threshold"]),
-              "vector_similarity_weight": float(row["vector_similarity_weight"]), "top_n": int(row["top_n"]),
-              "top_k": int(row["top_k"]), "rerank_candidates_count": int(row["rerank_candidates_count"]),
-              "rerank_id": row["rerank_id"], "tenant_rerank_id": row["tenant_rerank_id"],
-              "meta_data_filter": row["meta_data_filter"], "candidates": len(rows)}
-    doc = {"dataset": PSYCHOLOGY, "questions": chosen, "provenance": provenance, "dialog": dialog,
-           "overrides": {"page": "1 (override)", "page_size": "10 (override; dialog top_n %d)" % dialog["top_n"],
-                         "highlight": "false (override)",
-                         "top_k": "dialog top_k verbatim; the endpoint's top_k sets knn_top_k, the dialog path uses it "
-                                  "as top (v2.1 N5 override label)",
-                         "rerank_id": "injected on rerank-on cases (dialog rerank_id %r): lab %s, production %s"
-                                      % (dialog["rerank_id"], LAB_RERANK_REF, PROD_RERANK_REF),
-                         "meta_data_filter": "absent (dialog {})"},
-           "cases": build_cases([c["question"] for c in chosen], dialog)}
-    write_json(args.out, doc)
-    print(json.dumps({"cases": [c["id"] for c in doc["cases"]], "questions": [c["question"] for c in chosen],
-                      "dialog": dialog["id"], "rule": provenance["rule"][:80]}, ensure_ascii=False))
+    with open(MANIFEST, "rb") as stream:
+        raw = stream.read()
+    manifest = json.loads(raw)
+    selection = {d["name"]: d for d in manifest["selection"]["datasets"]}
+    questions, provenance = {}, {"gold_set_dir": gold_dir, "feedback_path": feedback, "feedback_read": rc_f == 0,
+                                 "heading_rule": heading_questions.__doc__.strip(),
+                                 "manifest": {"path": MANIFEST, "sha256": hashlib.sha256(raw).hexdigest()}}
+    for ds, kb in DATASETS.items():
+        rc_m, managed_raw = ro_exec(["cat", "%s/%s.json" % (gold_dir, kb)])
+        try:
+            managed = json.loads(managed_raw) if rc_m == 0 and managed_raw.strip() else []
+        except ValueError:
+            managed = []
+        gold = gold_questions(feedback_raw.splitlines() if rc_f == 0 else [], managed, kb)
+        headings, points = lab_headings(kb) if len(gold) < QUESTIONS_PER_DATASET else ([], 0)
+        questions[ds] = pick_questions(gold, headings)
+        provenance[ds] = {"gold": len(gold), "managed_file": rc_m == 0, "heading_points_read": points,
+                          "headings": len(headings),
+                          "rule": "gold set (captured then managed) first, then the heading rule, de-duplicated"}
+    dialogs = prod_dialogs()
+    api = LabAPI()
+    gates_doc = read_json(args.data_gates)
+    tcm = DATASETS["TCM"]
+    tcm_graph = ((gates_doc or {}).get("graph_gate") or {}).get("values", {}).get(tcm)
+    if not tcm_graph or tcm_graph["prod"] != tcm_graph["lab"] or (gates_doc or {}).get("stop"):
+        sys.exit("the graph-row gate has not passed for TCM in %s (v2.3: the ranking needs equal graph rows)"
+                 % args.data_gates)
+    import q1e_data_gates as gates
+    relations = [pl for _, pl in gates.lab_qdrant([
+        {"scroll_payload": True, "path": "/collections/%s/points/scroll" % TEXT_COLLECTION,
+         "body": {"limit": 1024, "with_payload": ["from_entity_kwd", "to_entity_kwd"], "with_vector": False,
+                  "filter": gates.graph_filter(tcm)}}])[0]["points"]]
+    entities = [pl for _, pl in gates.lab_qdrant([
+        {"scroll_payload": True, "path": "/collections/%s/points/scroll" % TEXT_COLLECTION,
+         "body": {"limit": 1024, "with_payload": ["entity_kwd"], "with_vector": False,
+                  "filter": figure_entity_filter(tcm)}}])[0]["points"]]
+    ranking = pair_ranking(relations, selection["TCM"]["doc_ids"], figure_population(entities))
+    subsets, precheck = {}, {}
+    for ds in ("Psychology", "music", "TCM"):
+        candidates = [r["pair"] for r in ranking] if ds == "TCM" else \
+            doc_subsets(manifest["chunk_counts"], selection[ds]["doc_ids"])
+
+        def check(subset, ds=ds):
+            detail = {}
+            for i, q in enumerate(questions[ds][:2], 1):
+                payload = matrix_case("pre", ds, i, q, dialogs[ds], False, document_ids=subset)["lab"]
+                response = api.retrieve(payload)
+                problems = api_answer_check(response)
+                body = response.get("body") if isinstance(response.get("body"), dict) else {}
+                data = body.get("data") if isinstance(body.get("data"), dict) else {}
+                detail["q%d" % i] = {"http": response.get("http"), "code": body.get("code"),
+                                     "chunks": len(data.get("chunks") or []), "problems": problems,
+                                     "seconds": response.get("seconds")}
+            return all(not d["problems"] for d in detail.values()), detail
+        subsets[ds], precheck[ds] = choose_subset(candidates, check)
+    write_json(os.path.join(args.precheck_dir, "document_ids_precheck.json"), precheck_record(precheck, subsets))
+    cases = build_matrix(questions, {k: v for k, v in dialogs.items() if k != "TCM_ps8"}, dialogs["TCM_ps8"], subsets,
+                         subset_rules={"TCM": TCM_SUBSET_RULE})
+    write_json(args.out, {"questions": questions, "provenance": provenance, "dialogs": dialogs,
+                          "document_subsets": subsets, "rerank_ref": RERANK_REF, "cases": cases,
+                          "document_subset_rules": SUBSET_RULES,
+                          "tcm_pair_ranking": {"rule": TCM_SUBSET_RULE, "relations_read": len(relations),
+                                               "figure_entities_read": len(entities), "pairs": len(ranking),
+                                               "graph_gate": {"record": args.data_gates, "values": tcm_graph},
+                                               "top": ranking[:PAIR_RANKING_RECORDED]}})
+    print(json.dumps({"cases": len(cases), "questions": {k: len(v) for k, v in questions.items()},
+                      "subsets": subsets}, ensure_ascii=False))
+    return 0
 
 
 # ------------------------------------------------------------------------------------------------ phases
-def cmd_p1(args):
-    state = read_state(args.state)
-    run = entered_run(state)
-    if not run:
-        sys.exit("the window is not fully entered (%s)" % args.state)
-    os.makedirs(args.out, exist_ok=True)
-    idle, record = prod_idle(args.out, "P1")
+def open_phase(args, phase, window=True):
+    """A block phase's preconditions: the index entry, the block's cases, the window entered for the block's run (a
+    block of another run refuses), a fresh phase directory (phase: a DIR_KIND key, or p3/p4 for both sides), production
+    idle. Returns (block, cases, out)."""
+    index = load_index(args.index)
+    block = block_of(index, args.block)
+    check_cases_binding(block, args.cases)
+    cases = block_cases(block, load_cases(args.cases))
+    import q1e_data_gates as gates
+    gates.gates_record(block["rundir"])          # fix round 2 (finding 2): a missing or failed data gate stops here
+    if window:
+        run = require_window(args)
+        if block["run"] != run:
+            raise DriverAbort("block %s belongs to run %s; the window is run %s" % (block["name"], block["run"], run))
+    # p3 and p4 (both sides) write under the lab side's phase directory; their sides use <dir>/lab and <dir>/prod
+    out = phase_dir(block, phase) if phase in DIR_KIND else os.path.dirname(phase_dir(block, phase + "-lab"))
+    if os.path.isdir(out) and os.listdir(out):
+        raise DriverAbort("%s exists (never overwritten)" % out)
+    os.makedirs(out, exist_ok=True)
+    idle, record = prod_idle(out, phase)
     if not idle:
-        sys.exit("production is not idle: %s" % record["out"])
-    with open(args.cases, encoding="utf-8") as stream:
-        cases_doc = json.load(stream)
-    cases = [(c["id"], c["lab"]) for c in cases_doc["cases"]]
+        raise DriverAbort("production is not idle: %s" % record["out"])
+    return block, cases, out
+
+
+def snapshotted(out, body, snapshot=None, rundir=None):
+    """The data gate around a phase (q1e3_plan_v2_2.md R2, amended by v2.3): the re-snapshot before it, compared with
+    every fixed reference of the run (the data-gates snapshot and its latest clean `after`) and production with the
+    manifest;
+    and after it, compared with the before. The after is taken whatever the body did (try/finally), and the body's
+    own error is recorded. A difference stops the run: the phase is not started, or its result is marked failed with
+    `data_gate`."""
+    snapshot = snapshot or default_snapshot
+    references, gated = [], None
+    if rundir is not None:
+        import q1e_data_gates as gates
+        references, gated = gates.run_references(rundir)
+    before = snapshot(out, "before", None, {"references": references, "gated": gated})
+    if before["problems"]:
+        return {"ok": False, "aborted": "data gate before the phase: %s" % before["problems"], "data_gate":
+                {"before": before["problems"]}, "cases": {}, "run_failures": []}
+    result, error = None, None
+    try:
+        result = body()
+    except Exception as err:            # recorded below; the after snapshot still runs
+        error = "%s: %s" % (type(err).__name__, err)
+    finally:
+        after = snapshot(out, "after", before, {"references": [], "gated": gated})
+    if result is None:
+        result = {"ok": False, "aborted": "phase body raised: %s" % error, "cases": {}, "run_failures": []}
+    result["data_gate"] = {"before": [], "after": after["problems"]}
+    if after["problems"]:
+        result["ok"] = False
+    return result
+
+
+def default_snapshot(out, tag, before, context):
+    import q1e_data_gates as gates
+    return gates.phase_snapshot(out, tag, before, references=context["references"], gated=context["gated"])
+
+
+def cmd_p1(args):
+    block, cases, out = open_phase(args, "p1")
+    preflight([], [block_pair(block, "L"), block_pair(block, "M")])
     api = LabAPI()
-    phase = Phase("p1", docker_servers(os.path.join(args.out, "control_calls.jsonl")), p1_modes(run), api.retrieve,
-                  args.out)
-    result = phase.run(cases)
-    acceptance, ok = p1_acceptance(STORE_ROOT, run, args.out, cases_doc["cases"], result)
-    result["acceptance"] = acceptance
-    result["run"] = run
-    result["ok"] = ok
-    write_json(os.path.join(args.out, "result.p1.json"), result)
+
+    def body():
+        phase = Phase("p1", docker_servers(os.path.join(out, "control_calls.jsonl")), p1_modes(block), api.retrieve,
+                      out)
+        result = phase.run([(c["id"], c["lab"]) for c in cases])
+        acceptance, ok = p1_acceptance(STORE_ROOT, block, out, cases, result)
+        result.update(acceptance=acceptance, run=block["run"], block=block["name"], ok=ok)
+        return result
+    result = snapshotted(out, body, rundir=block["rundir"])
+    write_json(os.path.join(out, "result.p1.json"), result)
     print(json.dumps({"ok": result["ok"], "aborted": result["aborted"], "run_failures": result["run_failures"],
+                      "data_gate": result.get("data_gate"),
                       "cases": {k: {"api": v.get("api"), "failures": v["failures"]} for k, v in result["cases"].items()},
-                      "acceptance": acceptance}, ensure_ascii=False)[:6000])
+                      "acceptance": result.get("acceptance")}, ensure_ascii=False)[:6000])
     return 0 if result["ok"] else 1
 
 
@@ -877,11 +1453,23 @@ def run_dir_part(rundir, part):
 
 
 def read_json(path, default=None):
+    """A JSON document, or default when it is missing or unparsable. An evidence stub (write_json) resolves to its
+    retained file, whose sha256 must match the stub (else DriverAbort)."""
     try:
         with open(path, encoding="utf-8") as stream:
-            return json.load(stream)
+            doc = json.load(stream)
     except (OSError, ValueError):
         return default
+    if isinstance(doc, dict) and doc.get(STUB_KEY):
+        try:
+            with open(os.path.join(REPO, doc["path"]), "rb") as stream:
+                data = stream.read()
+        except OSError:
+            return default
+        if hashlib.sha256(data).hexdigest() != doc["sha256"]:
+            raise DriverAbort("retained evidence %s does not match its stub %s" % (doc["path"], path))
+        return json.loads(data.decode("utf-8"))
+    return doc
 
 
 def port_open(port, host="127.0.0.1"):
@@ -1300,12 +1888,6 @@ def require_window(args):
     return run
 
 
-def stores_absent(root, names):
-    present = [n for n in names if os.path.exists(os.path.join(root, n))]
-    if present:
-        raise DriverAbort("stores already exist (never overwritten): %s" % present)
-
-
 def phase_acceptance(out_dir, cases, result, names):
     acceptance = {}
     for c in cases:
@@ -1360,23 +1942,34 @@ def prod_harness_phase(name, run, out, cases, ro_mode_startup, modes, secrets, c
     return result
 
 
-def p2_modes(run, label=""):
-    """P2's modes: reads from the run's stores; writes P<label>.<run> and R<label>.<run> (label "" in the dry run; a
-    production-side rerun writes under its own label and never overwrites)."""
-    return {"ro": {"qdrant": {"mode": "record", "write": "P%s.%s" % (label, run)}},
-            "host": {"embedding": {"mode": "replay", "read": "M." + run},
-                     "visual": {"mode": "replay", "read": "M." + run},
-                     "rerank": {"mode": "record-on-miss", "read": "M." + run, "write": "R%s.%s" % (label, run)}}}
+def p2_modes(block):
+    """P2's modes: the encodes replay from the block's M (P1's label); writes the block's P and R."""
+    m = block_store(block, "M")
+    return {"ro": {"qdrant": {"mode": "record", "write": block_store(block, "P")}},
+            "host": {"embedding": {"mode": "replay", "read": m},
+                     "visual": {"mode": "replay", "read": m},
+                     "rerank": {"mode": "record-on-miss", "read": m, "write": block_store(block, "R")}}}
 
 
-def p4_modes(run, label=""):
-    fallback = {"store": "P." + run, "case": STARTUP_CASE, "routes": ["GET /", "GET /collections"]}
-    t4p, t4h = "T4P%s.%s" % (label, run), "T4H%s.%s" % (label, run)
-    return {"lab": {"proxy": {"qdrant": {"mode": "replay", "read": "L." + run, "write": "T4L." + run}},
-                    "model": {c: {"mode": "replay", "read": "M." + run, "write": "T4M." + run} for c in MODEL_CLASSES}},
-            "prod": {"ro": {"qdrant": {"mode": "replay", "read": "L." + run, "write": t4p, "fallback": fallback}},
-                     "host": {c: {"mode": "replay", "read": "M." + run, "write": t4h} for c in MODEL_CLASSES}},
-            "prod_startup": {"qdrant": {"mode": "replay", "read": "P." + run, "write": t4p}}}
+def p4_modes(block):
+    """P4's modes: the lab replays L and M; production replays F (the filtered replay store, a full copy of L with
+    the S25 answers filtered as the gateway filters them, q1e3_plan_v2_2.md) with the GET fallback to the startup P
+    store, and M; the served logs T4L/T4M/T4P/T4H."""
+    p_startup, t4p, t4h = block_store(block, "Pstartup"), block_store(block, "T4P"), block_store(block, "T4H")
+    m = block_store(block, "M")
+    fallback = {"store": p_startup, "case": STARTUP_CASE, "routes": ["GET /", "GET /collections"]}
+    return {"lab": {"proxy": {"qdrant": {"mode": "replay", "read": block_store(block, "L"),
+                                         "write": block_store(block, "T4L")}},
+                    "model": {c: {"mode": "replay", "read": m, "write": block_store(block, "T4M")}
+                              for c in MODEL_CLASSES}},
+            "prod": {"ro": {"qdrant": {"mode": "replay", "read": block_store(block, "F"), "write": t4p,
+                                       "fallback": fallback}},
+                     "host": {c: {"mode": "replay", "read": m, "write": t4h} for c in MODEL_CLASSES}},
+            "prod_startup": {"qdrant": {"mode": "replay", "read": p_startup, "write": t4p}}}
+
+
+P2_READS, P2_WRITES = ("M",), ("P", "R")
+P4_PROD_READS, P4_PROD_WRITES = ("F", "M", "Pstartup"), ("T4P", "T4H")
 
 
 def prepare_prod(out):
@@ -1399,65 +1992,57 @@ def finish(out, name, result):
     return 0 if result.get("ok") else 1
 
 
+def p2_store_problems(block, cases, root=STORE_ROOT):
+    problems = ["%s/%s missing" % (block_store(block, "P"), k) for k in [c["id"] for c in cases] + [STARTUP_CASE]
+                if load_store(root, block_store(block, "P"), k) is None]
+    return problems
+
+
 def cmd_p2(args):
-    run = require_window(args)
-    out = run_dir_part(args.rundir, "p2")
-    idle, record = prod_idle(out, "P2")
-    if not idle:
-        sys.exit("production is not idle: %s" % record["out"])
-    stores_absent(STORE_ROOT, ["P." + run, "R." + run])
-    cases = load_cases(args.cases)
-    conf_text, env = prepare_prod(out)
-    secrets = prod_secrets()
-    modes = p2_modes(run)
-    result = prod_harness_phase("p2", run, out, cases, modes["ro"], modes, secrets, conf_text, env)
-    del secrets
-    result["run"] = run
-    problems = []
-    for c in cases:
-        if load_store(STORE_ROOT, "P." + run, c["id"]) is None:
-            problems.append("P.%s/%s missing" % (run, c["id"]))
-    if load_store(STORE_ROOT, "P." + run, STARTUP_CASE) is None:
-        problems.append("P.%s/startup missing" % run)
-    result["store_problems"] = problems
-    result["ok"] = result["ok"] and not problems
-    return finish(out, "p2", result)
+    block, cases, out = open_phase(args, "p2")
+    stores = preflight([block_pair(block, k) for k in P2_READS], [block_pair(block, k) for k in P2_WRITES])
+
+    def body():
+        conf_text, env = prepare_prod(out)
+        secrets = prod_secrets()
+        modes = p2_modes(block)
+        result = prod_harness_phase("p2", block["run"], out, cases, modes["ro"], modes, secrets, conf_text, env)
+        del secrets
+        result.update(run=block["run"], block=block["name"], stores=stores)
+        result["store_problems"] = p2_store_problems(block, cases)
+        result["ok"] = result["ok"] and not result["store_problems"]
+        return result
+    return finish(out, "p2", snapshotted(out, body, rundir=block["rundir"]))
 
 
 def cmd_prod_rerun(args):
-    """The production side of P2 or P4 again, outside the lab window, on an existing run's stores: P2 replays the
-    encodes from M.<run> and records P<label>/R<label>.<run>; P4 replays from L/M/P.<run> and logs T4P<label>/
-    T4H<label>.<run>. Neither touches the lab (ro, q1e-model-host and the harness are host and production processes),
-    so no window is needed; production must read idle, and the existing stores are only read."""
-    run, label = args.run, args.label
-    if not re.match(r"^[A-Z][A-Z0-9]{0,7}$", label) or not qc.STORE_ID.match("T4P%s.%s" % (label, run)):
-        sys.exit("bad run id or label")
-    out = run_dir_part(args.rundir, "%s_%s" % (args.phase, label.lower()))
-    idle, record = prod_idle(out, "%s-rerun" % args.phase)
-    if not idle:
-        sys.exit("production is not idle: %s" % record["out"])
-    cases = load_cases(args.cases)
+    """The production side of P2 or P4 again, outside the lab window, on the block's stores under the labels the
+    index holds (relabel the phase first: `blocks relabel --phase p2|p4-prod`): P2 replays the encodes from the
+    block's M and records its P/R; P4 replays from its F, M and startup P and logs its T4P/T4H. Neither touches the
+    lab (ro, q1e-model-host and the harness are host and production processes), so no window is needed; production
+    must read idle, and the read stores are only read."""
+    block, cases, out = open_phase(args, "p2" if args.phase == "p2" else "p4-prod", window=False)
     if args.phase == "p2":
-        modes = p2_modes(run, label)
-        writes, reads = [modes["ro"]["qdrant"]["write"], modes["host"]["rerank"]["write"]], ["M." + run]
-        ro_startup = modes["ro"]
+        modes = p2_modes(block)
+        reads, writes, ro_startup = P2_READS, P2_WRITES, modes["ro"]
     else:
-        all_modes = p4_modes(run, label)
+        all_modes = p4_modes(block)
         modes = all_modes["prod"]
-        writes, reads = [modes["ro"]["qdrant"]["write"], modes["host"]["embedding"]["write"]], \
-            ["L." + run, "M." + run, "P." + run]
-        ro_startup = all_modes["prod_startup"]
-    stores_absent(STORE_ROOT, writes)
-    missing = [r for r in reads if not os.path.isdir(os.path.join(STORE_ROOT, r))]
-    if missing:
-        sys.exit("stores to read are missing: %s" % missing)
-    conf_text, env = prepare_prod(out)
-    secrets = prod_secrets()
-    result = prod_harness_phase("%s%s" % (args.phase, label.lower()), run, out, cases, ro_startup, modes, secrets,
-                                conf_text, env)
-    del secrets
-    result.update({"run": run, "label": label, "reads": reads, "writes": writes})
-    return finish(out, "%s_%s" % (args.phase, label.lower()), result)
+        reads, writes, ro_startup = P4_PROD_READS, P4_PROD_WRITES, all_modes["prod_startup"]
+    stores = preflight([block_pair(block, k) for k in reads], [block_pair(block, k) for k in writes])
+    name = "%s_%s" % (args.phase, block["labels"][writes[0]].lower())
+
+    def body():
+        conf_text, env = prepare_prod(out)
+        secrets = prod_secrets()
+        result = prod_harness_phase(name, block["run"], out, cases, ro_startup, modes, secrets, conf_text, env)
+        del secrets
+        result.update({"run": block["run"], "block": block["name"], "stores": stores})
+        if args.phase == "p2":
+            result["store_problems"] = p2_store_problems(block, cases)
+            result["ok"] = result["ok"] and not result["store_problems"]
+        return result
+    return finish(out, "p%s" % args.phase[1:], snapshotted(out, body, rundir=block["rundir"]))
 
 
 # ------------------------------------------------------------------------------------------------ P3 (gates b, c)
@@ -1588,80 +2173,260 @@ def stage_check(response):
     return [] if response.get("http") == 200 else ["stage sends failed: %s" % response.get("statuses")]
 
 
+def add_has_id(body, ids):
+    """R8: the universe exclusion `must_not: [{has_id: ids}]` (Qdrant point ids) appended to the existing must_not of
+    every filter-bearing node at any depth (a filter without must_not gets one; existing clauses are kept), on a copy.
+    A body without a filter-bearing node is left unclaused. Returns (body, [node paths])."""
+    import copy
+    out, nodes = copy.deepcopy(body), []
+    if not ids:
+        return out, nodes
+
+    def walk(node, path):
+        if isinstance(node, list):
+            for i, item in enumerate(node):
+                walk(item, "%s[%d]" % (path, i))
+            return
+        if not isinstance(node, dict):
+            return
+        if isinstance(node.get("filter"), dict):
+            filt = node["filter"]
+            filt["must_not"] = list(filt.get("must_not") or []) + [{"has_id": list(ids)}]
+            nodes.append(path + ".filter" if path else "filter")
+        if "prefetch" in node:
+            walk(node["prefetch"], path + ".prefetch" if path else "prefetch")
+    walk(out, "")
+    return out, nodes
+
+
+def universe_ids(doc):
+    """{collection: [point ids]} of a data-gates record (the union of both sides' reachable out-of-universe points);
+    {} when the record carries none."""
+    return {c: list(v) for c, v in ((doc or {}).get("has_id") or {}).items() if v}
+
+
+def case_stages(entries, has_id):
+    """extract_stages with the universe clause of each stage's collection added before the stage is keyed (R8), so
+    both proxies and gate_bc key the same body."""
+    out = []
+    for stage in extract_stages(entries):
+        body, nodes = add_has_id(stage["body"], has_id.get(stage["collection"]) or [])
+        out.append(dict(stage, body=body, has_id_nodes=nodes,
+                        has_id_ids=len(has_id.get(stage["collection"]) or [])))
+    return out
+
+
+def read_universe(path):
+    doc = read_json(path)
+    if not isinstance(doc, dict) or "has_id" not in doc:
+        raise DriverAbort("no data-gates record with the universe clause at %s (run data-gates before P1)" % path)
+    return doc
+
+
 def cmd_p3(args):
-    run = require_window(args)
-    out = run_dir_part(args.rundir, "p3")
-    idle, record = prod_idle(out, "P3")
-    if not idle:
-        sys.exit("production is not idle: %s" % record["out"])
-    stores_absent(STORE_ROOT, ["XL." + run, "XP." + run])
-    cases = load_cases(args.cases)
+    block, cases, out = open_phase(args, "p3")
+    stores = preflight([block_pair(block, "L")], [block_pair(block, "XL"), block_pair(block, "XP")])
+    gates_path = os.path.join(block["rundir"], "data_gates.json")
+    import q1e_data_gates as gates
+    gates.gates_record(block["rundir"])          # a failed data gate stops P3's has_id read too (fix round 2)
+    has_id = universe_ids(read_universe(gates_path))
     plan = []
     for c in cases:
-        lab = load_store(STORE_ROOT, "L." + run, c["id"])
+        lab = load_store(STORE_ROOT, block_store(block, "L"), c["id"])
         if lab is None:
-            sys.exit("L.%s/%s missing" % (run, c["id"]))
-        plan.append((c["id"], extract_stages(lab["entries"])))
-    write_json(os.path.join(out, "stages.json"), {k: [{f: s[f] for f in ("stage", "gate", "collection", "path")}
+            raise DriverAbort("%s/%s missing" % (block_store(block, "L"), c["id"]))
+        plan.append((c["id"], case_stages(lab["entries"], has_id)))
+    write_json(os.path.join(out, "stages.json"), {k: [{f: s[f] for f in ("stage", "gate", "collection", "path",
+                                                                          "has_id_nodes", "has_id_ids")}
                                                       for s in stages] for k, stages in plan})
-    servers = docker_servers(os.path.join(out, "control_calls.jsonl"))
-    lab = Phase("p3-lab", {"proxy": servers["proxy"]},
-                {"proxy": {"qdrant": {"mode": "record", "write": "XL." + run, "exact": True}}},
-                stage_request(send_stages_lab), os.path.join(out, "lab"), case_check=stage_check).run(plan)
-    ro = ro_server(out)
-    try:
-        ro.start()
-        prod = Phase("p3-prod", {"ro": ro.server},
-                     {"ro": {"qdrant": {"mode": "record", "write": "XP." + run, "exact": True}}},
-                     stage_request(lambda st: send_stages_local("http://127.0.0.1:%d" % RO_PORTS["listen"], st)),
-                     os.path.join(out, "prod"), case_check=stage_check).run(plan)
-    finally:
-        ro.stop()
-    result = {"run": run, "lab": lab, "prod": prod, "ok": lab["ok"] and prod["ok"],
-              "stages": sum(len(s) for _, s in plan)}
-    return finish(out, "p3", dict(result, cases={}, run_failures=lab["run_failures"] + prod["run_failures"],
-                                  aborted=lab["aborted"] or prod["aborted"]))
+
+    def body():
+        servers = docker_servers(os.path.join(out, "control_calls.jsonl"))
+        lab = Phase("p3-lab", {"proxy": servers["proxy"]},
+                    {"proxy": {"qdrant": {"mode": "record", "write": block_store(block, "XL"), "exact": True}}},
+                    stage_request(send_stages_lab), phase_dir(block, "p3-lab"), case_check=stage_check).run(plan)
+        ro = ro_server(out)
+        try:
+            ro.start()
+            prod = Phase("p3-prod", {"ro": ro.server},
+                         {"ro": {"qdrant": {"mode": "record", "write": block_store(block, "XP"), "exact": True}}},
+                         stage_request(lambda st: send_stages_local("http://127.0.0.1:%d" % RO_PORTS["listen"], st)),
+                         phase_dir(block, "p3-prod"), case_check=stage_check).run(plan)
+        finally:
+            ro.stop()
+        return {"run": block["run"], "block": block["name"], "lab": lab, "prod": prod, "ok": lab["ok"] and prod["ok"],
+                "stages": sum(len(st) for _, st in plan), "stores": stores, "cases": {},
+                "universe": {"record": os.path.relpath(gates_path, REPO),
+                             "sha256": file_sha256(gates_path), "collections": {k: len(v) for k, v in has_id.items()}},
+                "run_failures": lab["run_failures"] + prod["run_failures"], "aborted": lab["aborted"] or prod["aborted"]}
+    return finish(out, "p3", snapshotted(out, body, rundir=block["rundir"]))
+
+
+def file_sha256(path):
+    with open(path, "rb") as stream:
+        return hashlib.sha256(stream.read()).hexdigest()
+
+
+# ------------------------------------------------------------------------------------------------ F (filtered replay)
+# The S25 by-id fetch (get_points_payloads, qdrant_conn.py:1297-1326): POST /collections/<name>_vision/points. The
+# text collection's by-id fetch (S17) has the same route on a collection without the suffix; the gateway tells them
+# apart by collection kind (gateway.go:195-218), and so does this pattern.
+S25_PATH = re.compile(r"^/collections/[A-Za-z0-9_-]+_vision/points$")
+
+
+def entry_response(entry):
+    return entry["response"] if "response" in entry else base64.b64decode(entry.get("response_b64", "")).decode(
+        "utf-8")
+
+
+def case_document_ids(case):
+    docs = (case.get("lab") or {}).get("document_ids")
+    return list(docs) if docs else None
+
+
+def derive_filtered(entries, case):
+    """The F entries of one case from its L entries (q1e3_plan_v2_1.md "Filtered replay store", v2.2 R5): on a
+    document_ids case every 200 S25 answer keeps only the points whose payload doc_id is in the case's document_ids,
+    as the gateway does (gateway.go:355-371); a point without a string doc_id, or without a string kb_id among the
+    case's datasets (shapes.go:843-849), fails the derivation. Every other entry (non-200 S25, S17, scrolls, GETs)
+    and every entry of a case without document_ids is copied unchanged (key, seq, occurrence, status, content type and
+    order are always kept). Returns (entries, record): the dropped set X (point ids and their doc_ids)."""
+    docs = case_document_ids(case)
+    kbs = set((case.get("lab") or {}).get("dataset_ids") or [])
+    record = {"document_ids": docs is not None, "changed": [], "x": [], "x_doc_ids": [], "problems": []}
+    if docs is None:
+        return [dict(e) for e in entries], record
+    keep = set(docs)
+    out = []
+    for e in entries:
+        if not (e.get("method") == "POST" and S25_PATH.match(e.get("path", "")) and int(e.get("status") or 0) == 200):
+            out.append(dict(e))
+            continue
+        try:
+            answer = json.loads(entry_response(e))
+            points = answer["result"]
+            if not isinstance(points, list):
+                raise ValueError("result is not a list")
+        except (ValueError, KeyError, TypeError) as err:
+            record["problems"].append("seq %s: unparsable S25 answer (%s)" % (e.get("seq"), err))
+            out.append(dict(e))
+            continue
+        kept, dropped = [], []
+        for point in points:
+            payload = point.get("payload") if isinstance(point, dict) else None
+            doc, kb = (payload or {}).get("doc_id"), (payload or {}).get("kb_id")
+            if not isinstance(doc, str):
+                record["problems"].append("seq %s: point %s without a string doc_id" % (e.get("seq"), point))
+                continue
+            if not isinstance(kb, str) or kb not in kbs:
+                record["problems"].append("seq %s: point %s with kb_id %r outside the case's datasets"
+                                          % (e.get("seq"), (point or {}).get("id"), kb))
+                continue
+            (kept if doc in keep else dropped).append(point)
+        answer["result"] = kept
+        new = {k: v for k, v in e.items() if k not in ("response", "response_b64")}
+        new["response"] = json.dumps(answer, separators=(",", ":"), ensure_ascii=False)
+        out.append(new)
+        record["changed"].append({"seq": e.get("seq"), "path": e["path"], "kept": len(kept),
+                                  "dropped": [str(p.get("id")) for p in dropped]})
+        record["x"] += [str(p.get("id")) for p in dropped]
+        record["x_doc_ids"] += sorted({p["payload"]["doc_id"] for p in dropped})
+    record["x_doc_ids"] = sorted(set(record["x_doc_ids"]))
+    return out, record
+
+
+def lab_case_refusal_free(p1_result, case_id):
+    """F is valid only for a lab case without a gateway refusal: the route answers a refusal as a failed request
+    (route.go:645-649), so the P1 case must be clean with code 0."""
+    case = ((p1_result or {}).get("cases") or {}).get(case_id) or {}
+    return bool(case) and not case.get("failures") and (case.get("api") or {}).get("code") == 0
+
+
+def cmd_derive_lf(args):
+    """F<label>.<run> for every case of the block (R6): document_ids cases filtered, the others copied unchanged.
+    No window is needed (host files only); every case must derive, else nothing is written and the command fails."""
+    block, cases, out = open_phase(args, "lf", window=False)
+    stores = preflight([block_pair(block, "L")], [block_pair(block, "F")])
+    p1 = read_json(os.path.join(phase_dir(block, "p1"), "result.p1.json"), {})
+    derived, records, problems = {}, {}, []
+    for c in cases:
+        lab = load_store(STORE_ROOT, block_store(block, "L"), c["id"])
+        if lab is None:
+            problems.append("%s/%s missing" % (block_store(block, "L"), c["id"]))
+            continue
+        entries, record = derive_filtered(lab["entries"], c)
+        record["lab_case_refusal_free"] = lab_case_refusal_free(p1, c["id"])
+        if record["document_ids"] and not record["lab_case_refusal_free"]:
+            record["problems"].append("the P1 lab case had a failure or a gateway refusal; F is not valid")
+        problems += ["%s: %s" % (c["id"], p) for p in record["problems"]]
+        derived[c["id"]], records[c["id"]] = (lab, entries), record
+    result = {"run": block["run"], "block": block["name"], "stores": stores, "derivation": records,
+              "problems": problems, "ok": not problems}
+    if not problems:
+        for case_id, (lab, entries) in derived.items():
+            qc.write_json_exclusive(qc.store_path(STORE_ROOT, block_store(block, "F"), case_id),
+                                    {"case": case_id, "store": block_store(block, "F"), "server": "q1e-derive-lf",
+                                     "derived_from": lab["store"], "entries": entries, "summary": lab.get("summary"),
+                                     "derivation": records[case_id]})
+    write_json(os.path.join(out, "result.lf.json"), result)
+    print(json.dumps({"ok": result["ok"], "problems": problems[:20],
+                      "x": {k: len(r["x"]) for k, r in records.items() if r["document_ids"]}}))
+    return 0 if result["ok"] else 1
 
 
 # ------------------------------------------------------------------------------------------------ P4 (gate d)
 def cmd_p4(args):
-    run = require_window(args)
-    out = run_dir_part(args.rundir, "p4")
-    idle, record = prod_idle(out, "P4")
-    if not idle:
-        sys.exit("production is not idle: %s" % record["out"])
-    stores_absent(STORE_ROOT, ["T4L." + run, "T4M." + run, "T4P." + run, "T4H." + run])
-    cases = load_cases(args.cases)
-    modes = p4_modes(run)
-    lab_out = run_dir_part(out, "lab")
-    lab = Phase("p4-lab", docker_servers(os.path.join(lab_out, "control_calls.jsonl")), modes["lab"],
-                LabAPI().retrieve, lab_out).run([(c["id"], c["lab"]) for c in cases])
-    lab_acceptance, lab_ok = phase_acceptance(lab_out, cases, lab, ("proxy", "model"))
-    lab["acceptance"], lab["ok"] = lab_acceptance, lab_ok
-    prod_out = run_dir_part(out, "prod")
-    conf_text, env = prepare_prod(prod_out)
-    secrets = prod_secrets()
-    prod = prod_harness_phase("p4", run, prod_out, cases, modes["prod_startup"], modes["prod"], secrets, conf_text,
-                              env)
-    del secrets
-    result = {"run": run, "lab": lab, "prod": prod, "ok": lab["ok"] and prod["ok"]}
-    return finish(out, "p4", dict(result, cases={}, run_failures=lab["run_failures"] + prod.get("run_failures", []),
-                                  aborted=lab["aborted"] or prod["aborted"]))
+    block, cases, out = open_phase(args, "p4")
+    stores = preflight([block_pair(block, k) for k in ("L", "M", "F", "Pstartup")],
+                       [block_pair(block, k) for k in ("T4L", "T4M") + P4_PROD_WRITES])
+    stale = f_provenance(block, [c["id"] for c in cases])
+    if stale:
+        raise DriverAbort("F is not derived from the block's current L: %s" % stale)
+    modes = p4_modes(block)
+
+    def body():
+        lab_out, prod_out = phase_dir(block, "p4-lab"), phase_dir(block, "p4-prod")
+        os.makedirs(lab_out, exist_ok=True)          # the control log, the harness conf and ro's log go here first
+        os.makedirs(prod_out, exist_ok=True)
+        lab = Phase("p4-lab", docker_servers(os.path.join(lab_out, "control_calls.jsonl")), modes["lab"],
+                    LabAPI().retrieve, lab_out).run([(c["id"], c["lab"]) for c in cases])
+        lab_acceptance, lab_ok = phase_acceptance(lab_out, cases, lab, ("proxy", "model"))
+        lab["acceptance"], lab["ok"] = lab_acceptance, lab_ok
+        conf_text, env = prepare_prod(prod_out)
+        secrets = prod_secrets()
+        prod = prod_harness_phase("p4", block["run"], prod_out, cases, modes["prod_startup"], modes["prod"], secrets,
+                                  conf_text, env)
+        del secrets
+        return {"run": block["run"], "block": block["name"], "lab": lab, "prod": prod, "stores": stores,
+                "ok": lab["ok"] and prod["ok"], "cases": {},
+                "run_failures": lab["run_failures"] + prod.get("run_failures", []),
+                "aborted": lab["aborted"] or prod["aborted"]}
+    return finish(out, "p4", snapshotted(out, body, rundir=block["rundir"]))
 
 
 # ------------------------------------------------------------------------------------------------ rerank determinism
-def probe_picks(root, run, cases, count=2):
-    """Two recorded rerank requests: the first rerank exchange of the first `count` rerank-on cases in M.<run>."""
-    picks = []
+def case_group(case):
+    """The dataset group of a case (music, Psychology, TCM, or all for the three-dataset block)."""
+    if case.get("group"):
+        return case["group"]
+    ids = (case.get("lab") or {}).get("dataset_ids") or []
+    names = [n for n, kb in DATASETS.items() if kb in ids]
+    return names[0] if len(names) == 1 else "all"
+
+
+def probe_picks(root, model_store, cases):
+    """q1e3_plan_v2.md minor 13: the first recorded rerank exchange of the first rerank-on case of each dataset group
+    (music, Psychology, TCM, and the three-dataset block), in the cases' order."""
+    picks, seen = [], set()
     for c in cases:
-        if not c["rerank"]:
+        group = case_group(c)
+        if not c["rerank"] or group in seen:
             continue
-        doc = load_store(root, "M." + run, c["id"])
+        doc = load_store(root, model_store, c["id"])
         entry = next((e for e in (doc or {}).get("entries", []) if e["class"] == "rerank"), None)
         if entry is not None:
             picks.append((c["id"], entry))
-        if len(picks) == count:
-            break
+            seen.add(group)
     return picks
 
 
@@ -1693,29 +2458,30 @@ def send_twice(port):
 
 
 def cmd_probe_rerank(args):
-    run = require_window(args)
-    out = run_dir_part(args.rundir, "probe_rerank")
-    idle, record = prod_idle(out, "probe-rerank")
-    if not idle:
-        sys.exit("production is not idle: %s" % record["out"])
-    stores_absent(STORE_ROOT, ["D." + run])
-    picks = probe_picks(STORE_ROOT, run, load_cases(args.cases))
-    if len(picks) < 2:
-        sys.exit("fewer than two recorded rerank requests in M.%s" % run)
-    host = model_host_server(out)
-    try:
-        host.start()
-        result = Phase("probe-rerank", {"host": host.server}, {"host": {"rerank": {"mode": "record",
-                                                                                   "write": "D." + run}}},
-                       send_twice(HOST_PORTS["rerank"]), out,
-                       case_check=lambda r: [] if r.get("http") == 200 else ["probe sends failed %s" % r.get("statuses")]
-                       ).run(picks)
-    finally:
-        host.stop()
-    result["determinism"] = rerank_determinism(STORE_ROOT, run, [k for k, _ in picks])
-    result["ok"] = result["ok"] and all(v.get("sent_twice") for v in result["determinism"].values())
-    result["run"] = run
-    return finish(out, "probe_rerank", result)
+    block, cases, out = open_phase(args, "probe")
+    stores = preflight([block_pair(block, "M")], [block_pair(block, "D")])
+    picks = probe_picks(STORE_ROOT, block_store(block, "M"), cases)
+    if not picks:
+        raise DriverAbort("no recorded rerank request in %s for the block's rerank-on cases" % block_store(block, "M"))
+
+    def body():
+        host = model_host_server(out)
+        try:
+            host.start()
+            result = Phase("probe-rerank", {"host": host.server},
+                           {"host": {"rerank": {"mode": "record", "write": block_store(block, "D")}}},
+                           send_twice(HOST_PORTS["rerank"]), out,
+                           case_check=lambda r: [] if r.get("http") == 200 else ["probe sends failed %s"
+                                                                                % r.get("statuses")]).run(picks)
+        finally:
+            host.stop()
+        result["determinism"] = rerank_determinism(STORE_ROOT, block_store(block, "D"), block_store(block, "M"),
+                                                   [k for k, _ in picks])
+        result["ok"] = result["ok"] and all(v.get("sent_twice") for v in result["determinism"].values())
+        result.update(run=block["run"], block=block["name"], stores=stores,
+                      picks={k: case_group(next(c for c in cases if c["id"] == k)) for k, _ in picks})
+        return result
+    return finish(out, "probe_rerank", snapshotted(out, body, rundir=block["rundir"]))
 
 
 def rerank_scores(raw_text):
@@ -1731,12 +2497,12 @@ def rerank_scores(raw_text):
     return [(r.get("index"), r.get("score", r.get("relevance_score"))) for r in rows if isinstance(r, dict)]
 
 
-def rerank_determinism(root, run, case_ids):
-    """Per probe case: the two answers of D.<run>/<k> compared (bytes and scores), and each against M's answer."""
+def rerank_determinism(root, probe_store, model_store, case_ids):
+    """Per probe case: the two answers of <D>/<k> compared (bytes and scores), and each against M's answer."""
     out = {}
     for k in case_ids:
-        d = load_store(root, "D." + run, k) or {"entries": []}
-        m = load_store(root, "M." + run, k) or {"entries": []}
+        d = load_store(root, probe_store, k) or {"entries": []}
+        m = load_store(root, model_store, k) or {"entries": []}
         recorded = next((e for e in m["entries"] if e["class"] == "rerank"), None)
         entries = [e for e in d["entries"] if e["class"] == "rerank"]
         texts = [e.get("response", "") for e in entries]
@@ -1851,8 +2617,16 @@ def proof_doc(select=prod_select, select_raw=prod_select_raw, count=qdrant_count
             "redis_secret_key": redis()}
 
 
+def proof_path(rundir, which, label=None):
+    """proof_<label>_<which>.json (labelled proof files, q1e3_plan_v2.md major 9), or proof_<which>.json."""
+    return os.path.join(rundir, "proof_%s_%s.json" % (label, which) if label else "proof_%s.json" % which)
+
+
 def cmd_proof(args, proof=proof_doc, idle_check=None):
-    out = os.path.join(args.rundir, "proof_%s.json" % args.which)
+    label = getattr(args, "label", None)
+    if label and not LABEL.match(label):
+        sys.exit("bad proof label %r" % label)
+    out = proof_path(args.rundir, args.which, label)
     if os.path.exists(out):
         sys.exit("%s exists (never overwritten)" % out)
     idle, record = (idle_check or prod_idle)(args.rundir, "proof-" + args.which)
@@ -1867,7 +2641,7 @@ def cmd_proof(args, proof=proof_doc, idle_check=None):
               "qdrant": doc["proof"]["qdrant_counts"], "redis": doc["proof"]["redis_secret_key"]}
     code = 0 if idle else 3
     if args.which == "after":
-        before = read_json(os.path.join(args.rundir, "proof_before.json"))
+        before = read_json(proof_path(args.rundir, "before", label))
         result["equal_to_before"] = bool(before) and before["proof"] == doc["proof"]
         if not result["equal_to_before"]:
             result["diff"] = {k: [before["proof"].get(k), doc["proof"][k]] for k in doc["proof"]
@@ -2175,10 +2949,38 @@ def stage_request_key(stage):
     return qc.request_key("", "POST", stage["path"], "", qc.canonical_body(json.dumps(stage["body"]).encode()))
 
 
-def gate_bc(xl_entries, xp_entries, stages):
+def tie_runs(points):
+    """Maximal runs of equal score (parsed float equality): [(score, start, [ids])]."""
+    runs = []
+    for i, (pid, score) in enumerate(points):
+        if runs and runs[-1][0] == score:
+            runs[-1][2].append(pid)
+        else:
+            runs.append((score, i, [pid]))
+    return runs
+
+
+def tie_order_equal(pa, pb):
+    """The criteria's set rule for exact ties (operator ruling 2026-10-13, q1e3_plan_v2_3.md ruling 2): the runs of
+    equal score have the same score sequence and the same position ranges, and each run the same id set; the order
+    inside a run is free. Returns the number of reordered runs, or None when the answers differ otherwise."""
+    ra, rb = tie_runs(pa), tie_runs(pb)
+    if len(ra) != len(rb):
+        return None
+    reordered = 0
+    for (sa, ia, ida), (sb, ib, idb) in zip(ra, rb):
+        if sa != sb or ia != ib or len(ida) != len(idb) or sorted(ida, key=str) != sorted(idb, key=str):
+            return None
+        reordered += ida != idb
+    return reordered
+
+
+def gate_bc(xl_entries, xp_entries, stages, tie_order="exact"):
     """Per stage (in send order): the exact answers of both sides, paired by request key (the n-th send of a key with
     the n-th recorded entry of that key on each side), compared by ids and scores. A stage without a 2xx answer on a
-    side is failed; an unparsable or result-less answer is failed; two empty answers are vacuous."""
+    side is failed; an unparsable or result-less answer is failed; two empty answers are vacuous. `tie_order` comes
+    from the criteria (`gate_b.exact_tie_order`): "set" passes answers that differ only in the order inside runs of
+    bit-identical scores (tie_order_equal), recording `tie_groups_reordered`."""
     def by_key(entries):
         out = {}
         for e in entries:
@@ -2223,6 +3025,10 @@ def gate_bc(xl_entries, xp_entries, stages):
             row.update(outcome="vacuous", reason="both answers are empty")
         elif pa == pb:
             row["outcome"] = "passed"
+        elif tie_order == "set" and tie_order_equal(pa, pb) is not None:
+            row.update(outcome="passed", tie_groups_reordered=tie_order_equal(pa, pb),
+                       reason="order differs only inside runs of bit-identical scores (criteria "
+                              "gate_b.exact_tie_order = set)")
         else:
             row.update(outcome="failed", reason="ids or scores differ")
         out.append(row)
@@ -2337,11 +3143,9 @@ def gate_counts(rows):
     return out
 
 
-def vector_evidence(doc, run):
-    """{(case, stage, collection): {id: status}} from a gate-c-vectors document of this run (None when there is none
-    or it is of another run)."""
-    if not doc or doc.get("run") != run:
-        return None
+def vector_evidence(doc):
+    """{(case, stage, collection): {id: status}} from a gate-c-vectors document (compare keys it by the document's
+    run and gives a block only its own run's evidence)."""
     out = {}
     for r in doc.get("rows") or []:
         out.setdefault((r["case"], r["stage"], r["collection"]), {}).update(r.get("per_id") or {})
@@ -2368,40 +3172,142 @@ def gate_c_ruling(row, vectors):
                        "recorded drift, operator ruling 2026-10-12")
 
 
-def compare(rundir, cases, run, root=STORE_ROOT, vectors_doc=None):
-    p1, p2, p3, p4 = (os.path.join(rundir, p) for p in ("p1", "p2", "p3", "p4"))
-    stages_by_case = {}
-    for c in cases:
-        lab = store_entries(root, "L." + run, c["id"])
-        stages_by_case[c["id"]] = extract_stages(lab)
-    gates = {"a_qdrant": [], "a_qdrant_p4": [], "a_encode": [], "b": [], "c": [], "d": [], "rerank_transcript_d": []}
-    vectors = vector_evidence(vectors_doc, run)
-    v3, drift_text, drift_recall, deviations_index, exact_drift = {}, {}, {}, [], []
+def block_paths(block):
+    """Where a block's phases keep the files compare reads (block_layout gives the acceptance inputs)."""
+    p4_lab, p4_prod = phase_dir(block, "p4-lab"), phase_dir(block, "p4-prod")
+    return {"p1": phase_dir(block, "p1"), "p2": phase_dir(block, "p2"),
+            "p3": os.path.dirname(phase_dir(block, "p3-lab")), "p4_lab": p4_lab, "p4_prod": p4_prod,
+            "probe": phase_dir(block, "probe"), "lf": phase_dir(block, "lf")}
+
+
+def split_at_s25(entries):
+    """(through, after): the entries up to and including the last S25 by-id fetch, and the ones after it. Without
+    an S25 fetch everything is `through`."""
+    last = max((i for i, e in enumerate(entries) if e.get("method") == "POST" and S25_PATH.match(e.get("path", ""))),
+               default=None)
+    return (entries, []) if last is None else (entries[:last + 1], entries[last + 1:])
+
+
+def fq16_drift_rows(lab_after, prod_after, x):
+    """q1e3_plan_v2_2.md: every gated body difference after the S25 fetch of a document_ids case, listed with the
+    dropped set X and the differing values. A drift row is never a gate outcome: never passed, never failed."""
+    lab, prod = qdrant_bodies(lab_after), qdrant_bodies(prod_after)
+    only_lab, only_prod = lab - prod, prod - lab
+    rows = []
+    seq_l, seq_p = gated_sequence(lab_after), gated_sequence(prod_after)
+    left_l, left_p = dict(only_lab), dict(only_prod)
+    pick_l, pick_p = [], []
+    for seq, left, picked in ((seq_l, left_l, pick_l), (seq_p, left_p, pick_p)):
+        for e in seq:
+            key = (e["method"], e["path"], e["request"])
+            if left.get(key, 0) > 0:
+                left[key] -= 1
+                picked.append(e)
+    by_path = {}
+    for side, picked in (("lab", pick_l), ("prod", pick_p)):
+        for e in picked:
+            by_path.setdefault(e["path"], {"lab": [], "prod": []})[side].append(e)
+    for path, sides in sorted(by_path.items()):
+        for n in range(max(len(sides["lab"]), len(sides["prod"]))):
+            a = sides["lab"][n] if n < len(sides["lab"]) else None
+            b = sides["prod"][n] if n < len(sides["prod"]) else None
+            diff = body_difference(json.loads(a["request"]), json.loads(b["request"])) if a and b else None
+            rows.append({"path": path, "lab": a is not None, "prod": b is not None, "x": list(x),
+                         "differing_values": {"lab": sorted(diff["a"]), "prod": sorted(diff["b"]),
+                                              "reordered": diff["reordered"]} if diff else None})
+    return rows
+
+
+def response_doc_ids(response):
+    """Every doc id an API response names: chunks[].document_id and doc_aggs[].doc_id."""
+    body = (response or {}).get("body") if isinstance((response or {}).get("body"), dict) else {}
+    data = body.get("data") if isinstance(body.get("data"), dict) else {}
+    ids = {c.get("document_id") for c in data.get("chunks") or [] if isinstance(c, dict)}
+    ids |= {a.get("doc_id") for a in data.get("doc_aggs") or [] if isinstance(a, dict)}
+    return {i for i in ids if i}
+
+
+def fq16_row(case, x, lab_responses, lf_gate):
+    """The F-Q-16 deviation row of one document_ids case (q1e3_plan_v2_2.md): failed when a lab API response names a
+    document outside the case's document_ids or the P4 F gate did not pass in full; unexercised when X (the S25
+    points F removed) is empty; asserted_deviation otherwise."""
+    docs = set(case_document_ids(case) or [])
+    leaked = sorted({i for r in lab_responses for i in response_doc_ids(r)} - docs)
+    row = {"case": case["id"], "x": list(x), "lab_out_of_subset": leaked, "lf_gate": lf_gate}
+    if leaked:
+        return dict(row, outcome="failed", reason="the lab API response names documents outside document_ids")
+    if not lf_gate.get("passed"):
+        return dict(row, outcome="failed", reason="the P4 F gate did not pass in full: %s" % lf_gate.get("failed"))
+    if not x:
+        return dict(row, outcome="unexercised", reason="X is empty: no S25 neighbour outside the subset was recorded")
+    return dict(row, outcome="asserted_deviation",
+                reason="the lab dropped %d out-of-subset S25 neighbour(s); production replaying F matched in full"
+                       % len(x))
+
+
+def f_provenance(block, case_ids, root=STORE_ROOT):
+    """v2.3 (finding 10): {case: problem} where the block's F store was not derived from its current L store."""
+    out = {}
+    for k in case_ids:
+        doc = load_store(root, block_store(block, "F"), k)
+        if doc is not None and doc.get("derived_from") != block_store(block, "L"):
+            out[k] = "F %s/%s was derived from %s, not %s" % (block_store(block, "F"), k, doc.get("derived_from"),
+                                                              block_store(block, "L"))
+    return out
+
+
+def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact", graph_datasets=None):
+    """Every gate row of one block's cases, read from the block's own stores and phase directories."""
+    paths = block_paths(block)
+    s = {k: block_store(block, k) for k in ("L", "P", "M", "R", "XL", "XP", "F", "T4L", "T4M", "T4P", "T4H")}
+    p3_result = read_json(os.path.join(paths["p3"], "result.p3.json"), {}) or {}
+    universe_rec = (p3_result.get("universe") or {}).get("record")
+    has_id = universe_ids(read_json(os.path.join(REPO, universe_rec))) if universe_rec else {}
+    gates = {"a_qdrant": [], "a_qdrant_p4": [], "a_encode": [], "b": [], "c": [], "d": [], "rerank_transcript_d": [],
+             "s24_scope": []}
+    out = {"gates": gates, "v3": {}, "drift_text": {}, "drift_recall": {}, "deviations_index": [], "exact_drift": [],
+           "fq16": [], "fq16_drift": {}, "stages": {}, "x": {}}
+    provenance = f_provenance(block, [c["id"] for c in cases], root)
     for c in cases:
         k = c["id"]
-        lab_l, prod_p = store_entries(root, "L." + run, k), store_entries(root, "P." + run, k)
+        lab_l, prod_p = store_entries(root, s["L"], k), store_entries(root, s["P"], k)
+        stages = case_stages(lab_l, has_id)
+        out["stages"][k] = stages
+        gates["s24_scope"].append(s24_scope_row(k, lab_l, prod_p, graph_datasets))
+        docs = case_document_ids(c)
+        x = derive_filtered(lab_l, c)[1]["x"] if docs else []
+        if docs:
+            out["x"][k] = x
+        gated_l, gated_p = (split_at_s25(lab_l)[0], split_at_s25(prod_p)[0]) if docs else (lab_l, prod_p)
         if lab_l and prod_p:
-            gates["a_qdrant"].append(dict(gate_a_qdrant(lab_l, prod_p), case=k))
+            gates["a_qdrant"].append(dict(gate_a_qdrant(gated_l, gated_p), case=k))
+            if docs:
+                out["fq16_drift"][k] = fq16_drift_rows(split_at_s25(lab_l)[1], split_at_s25(prod_p)[1], x)
         else:
             gates["a_qdrant"].append({"case": k, "outcome": "unexercised", "reason": "L or P store missing"})
-        t4l, t4p = store_entries(root, "T4L." + run, k), store_entries(root, "T4P." + run, k)
-        if t4l and t4p:                             # P4: both sides fed L's answers, so the inputs are equal
-            gates["a_qdrant_p4"].append(dict(gate_a_qdrant(t4l, t4p), case=k))
-        else:
-            gates["a_qdrant_p4"].append({"case": k, "outcome": "unexercised", "reason": "T4L or T4P store missing"})
-        host_end = read_json(os.path.join(p2, k, "end.host.json"), {})
+        t4l, t4p = store_entries(root, s["T4L"], k), store_entries(root, s["T4P"], k)
+        p4_row = dict(gate_a_qdrant(t4l, t4p), case=k) if t4l and t4p else \
+            {"case": k, "outcome": "unexercised", "reason": "T4L or T4P store missing"}
+        gates["a_qdrant_p4"].append(p4_row)      # P4: both sides fed L's (production: F's) answers: gated fully
+        a_row = gates["a_qdrant"][-1]
+        if a_row.get("outcome") == "downstream" and p4_row.get("outcome") != "passed":
+            # q1e3_plan_v2.md major 12: a downstream body without a P4 a_qdrant_p4 pass is a failure
+            a_row.update(outcome="failed", reason="downstream in P2, but the P4 a_qdrant_p4 row is %s"
+                         % p4_row.get("outcome"))
+        host_end = read_json(os.path.join(paths["p2"], k, "end.host.json"), {})
         if host_end:
-            row = gate_a_encode(store_entries(root, "M." + run, k), host_end)
+            row = gate_a_encode(store_entries(root, s["M"], k), host_end)
             gates["a_encode"].append(dict(row, case=k, outcome="passed" if row["equal"] else "failed"))
         else:
             gates["a_encode"].append({"case": k, "outcome": "unexercised", "reason": "P2 host end(k) missing"})
-        p1_end, p2_end = read_json(os.path.join(p1, k, "end.proxy.json")), read_json(os.path.join(p2, k, "end.ro.json"))
-        v3[k] = v3_flags(p1_end, p2_end) if p1_end and p2_end else [{"flag": "unavailable"}]
-        xl, xp = store_entries(root, "XL." + run, k), store_entries(root, "XP." + run, k)
-        p3_ran = load_store(root, "XL." + run, k) is not None or load_store(root, "XP." + run, k) is not None
-        rows = gate_bc(xl, xp, stages_by_case[k]) if p3_ran else \
-            [{"stage": s["stage"], "gate": s["gate"], "collection": s["collection"], "outcome": "unexercised",
-              "reason": "P3 stores missing"} for s in stages_by_case[k]]
+        p1_end = read_json(os.path.join(paths["p1"], k, "end.proxy.json"))
+        p2_end = read_json(os.path.join(paths["p2"], k, "end.ro.json"))
+        out["v3"][k] = v3_flags(p1_end, p2_end) if p1_end and p2_end else [{"flag": "unavailable"}]
+        xl, xp = store_entries(root, s["XL"], k), store_entries(root, s["XP"], k)
+        p3_ran = load_store(root, s["XL"], k) is not None or load_store(root, s["XP"], k) is not None
+        rows = gate_bc(xl, xp, stages, tie_order) if p3_ran else \
+            [{"stage": st["stage"], "gate": st["gate"], "collection": st["collection"], "outcome": "unexercised",
+              "reason": "P3 stores missing"} for st in stages]
         for i, row in enumerate(rows):
             row["case"] = k
             if row["gate"] == "c":
@@ -2409,90 +3315,388 @@ def compare(rundir, cases, run, root=STORE_ROOT, vectors_doc=None):
             if row["gate"] in ("b", "c"):
                 gates[row["gate"]].append(row)
             else:                                   # text sparse alone (R4 drift) and unclassified structures
-                exact_drift.append(row)
-        drift_text[k] = text_drift(lab_l, prod_p)
-        drift_recall[k] = {"lab": recall_live_vs_exact(lab_l, xl, stages_by_case[k]),
-                           "prod": recall_live_vs_exact(prod_p, xp, stages_by_case[k])}
-        lab_resp = read_json(os.path.join(p4, "lab", k, "response.json"))
-        prod_resp = read_json(os.path.join(p4, "prod", k, "response.json"))
-        replay = p4_replay_failures(p4, k)
+                out["exact_drift"].append(row)
+        out["drift_text"][k] = text_drift(lab_l, prod_p)
+        out["drift_recall"][k] = {"lab": recall_live_vs_exact(lab_l, xl, stages),
+                                  "prod": recall_live_vs_exact(prod_p, xp, stages)}
+        lab_resp = read_json(os.path.join(paths["p4_lab"], k, "response.json"))
+        prod_resp = read_json(os.path.join(paths["p4_prod"], k, "response.json"))
+        replay = p4_replay_failures(paths["p4_lab"], paths["p4_prod"], k)
         if lab_resp and prod_resp:
             row = gate_d(lab_resp, prod_resp)
             if replay:
                 row["equal"] = False
                 row["diffs"].insert(0, {"field": "replay", "failures": replay})
+            if k in provenance:
+                row["equal"] = False
+                row["diffs"].insert(0, {"field": "F.derived_from", "problem": provenance[k]})
             gates["d"].append(dict(row, case=k, outcome="passed" if row["equal"] else "failed"))
         else:
             gates["d"].append({"case": k, "outcome": "unexercised", "reason": "P4 responses missing"})
-        t4m, t4h = store_entries(root, "T4M." + run, k), store_entries(root, "T4H." + run, k)
+        t4m, t4h = store_entries(root, s["T4M"], k), store_entries(root, s["T4H"], k)
+        transcript = None
         if c["rerank"]:
             row = rerank_transcript(t4m, t4h) if (t4m or t4h) else None
-            gates["rerank_transcript_d"].append(dict(row, case=k, outcome="passed" if row["equal"] and row["lab"]
-                                                     else "failed") if row else
-                                                {"case": k, "outcome": "unexercised", "reason": "T4 stores missing"})
+            transcript = dict(row, case=k, outcome="passed" if row["equal"] and row["lab"] else "failed") if row else \
+                {"case": k, "outcome": "unexercised", "reason": "T4 stores missing"}
+            gates["rerank_transcript_d"].append(transcript)
+        if docs:
+            parts = {"d": gates["d"][-1]["outcome"], "a_qdrant_p4": p4_row["outcome"]}
+            if transcript is not None:
+                parts["rerank_transcript"] = transcript["outcome"]
+            lf_gate = {"passed": all(v == "passed" for v in parts.values()),
+                       "failed": sorted(n for n, v in parts.items() if v != "passed"), "parts": parts}
+            p1_resp = read_json(os.path.join(paths["p1"], k, "response.json"))
+            out["fq16"].append(fq16_row(c, x, [r for r in (p1_resp, lab_resp) if r], lf_gate))
         canned = [e["path"] for e in prod_p if e.get("source") == "canned" and e["path"].endswith("/index")]
-        lab_info = {}
-        for e in lab_l:
-            if e["method"] == "GET" and re.match(r"^/collections/[A-Za-z0-9_-]+$", e["path"]):
-                lab_info[e["path"]] = lab_info.get(e["path"], 0) + 1
-        prod_info = {}
-        for e in prod_p:
-            if e["method"] == "GET" and re.match(r"^/collections/[A-Za-z0-9_-]+$", e["path"]):
-                prod_info[e["path"]] = prod_info.get(e["path"], 0) + 1
-        deviations_index.append({"case": k, "prod_canned_index_puts": canned,
-                                 "lab_collection_info_gets": lab_info, "prod_collection_info_gets": prod_info,
-                                 "holds": all(lab_info.get(p[:-len("/index")], 0) >= prod_info.get(
-                                     p[:-len("/index")], 0) + 1 for p in canned)})
-    present = {s["stage"] for st in stages_by_case.values() for s in st}
+        lab_info, prod_info = {}, {}
+        for entries, info in ((lab_l, lab_info), (prod_p, prod_info)):
+            for e in entries:
+                if e["method"] == "GET" and re.match(r"^/collections/[A-Za-z0-9_-]+$", e["path"]):
+                    info[e["path"]] = info.get(e["path"], 0) + 1
+        out["deviations_index"].append({"case": k, "prod_canned_index_puts": canned,
+                                        "lab_collection_info_gets": lab_info, "prod_collection_info_gets": prod_info,
+                                        "holds": all(lab_info.get(p[:-len("/index")], 0) >= prod_info.get(
+                                            p[:-len("/index")], 0) + 1 for p in canned)})
+    return out
+
+
+def v3_explained(case, flags, x, a_row, drift_rows):
+    """Labels each V3 count flag of a case: `fq16_consequence` (the lab-only legacy vision `exists` GET a dropped S25
+    id causes, R10), `body_difference` (the key of a gated body that differs between the sides: gate (a) downstream
+    or fq16_drift), or `unexplained`. Every non-count flag is `unexplained`."""
+    legacy = "GET /collections/%s_vision/exists" % TEXT_COLLECTION
+    differing = {"%s %s" % ("POST", p["path"]) for p in (a_row or {}).get("differing_pairs") or []} | \
+        {"POST %s" % r["path"] for r in drift_rows or []}
+    out = []
+    for f in flags:
+        if f.get("flag") == "count" and f.get("call") == legacy and x and f.get("p1", 0) > f.get("p2", 0):
+            out.append(dict(f, label="fq16_consequence"))
+        elif f.get("flag") == "count" and f.get("call") in differing:
+            out.append(dict(f, label="body_difference"))
+        elif f.get("flag") == "unavailable":
+            out.append(dict(f, label="unavailable"))
+        else:
+            out.append(dict(f, label="unexplained"))
+    return out
+
+
+def deviation_rows(cases, merged, usage, lab_digest, pre_p1, env_record, step0):
+    """Every deviation row computed from evidence (q1e3_plan_v2.md blocker 3, v2.1 N10): asserted_deviation, passed,
+    failed, unexercised (with the missing condition) or vacuous."""
+    rows = []
+    idx = merged["deviations_index"]
+    rows.append({"row": "index exchange (production PUT .../index canned by ro; the lab gateway sends a "
+                        "collection-info GET)",
+                 "outcome": ("asserted_deviation" if all(d["holds"] for d in idx) else "failed") if idx
+                 else "unexercised", "evidence": idx if idx else "no case compared"})
+    a_rows = [r for r in merged["gates"]["a_qdrant"] if r.get("outcome") != "unexercised"]
+    rows.append({"row": "no query-body rewrite by the gateway",
+                 "outcome": ("passed" if all((r.get("per_route") or {}).get("query") is True for r in a_rows)
+                             else "failed") if a_rows else "unexercised",
+                 "reason": None if a_rows else "no P2 gate (a) row",
+                 "evidence": "gate (a) per route `query` (bodies up to the S25 fetch on document_ids cases)"})
+    if usage is None:
+        rows.append({"row": "usage writes", "outcome": "vacuous", "reason": "harness usage evidence incomplete"})
+    else:
+        lab_ok = lab_digest.get("equal") if lab_digest else None
+        rows.append({"row": "usage writes (provider-instance path: production 0, lab 0)",
+                     "outcome": "passed" if usage["calls"] == 0 and lab_ok else ("vacuous" if lab_ok is None
+                                                                               else "failed"),
+                     "harness_usage_calls": usage["calls"], "harness_usage_sites": usage["sites"],
+                     "lab_d_after_equals_d_before": lab_ok,
+                     "reason": "the provider-instance config carries no id (tenant_model_service.py:580-607), so "
+                               "llm_service.py:313 never writes"})
+    fq = merged["fq16"]
+    counts = {}
+    for r in fq:
+        counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
+    outcome = "unexercised" if not fq else ("failed" if counts.get("failed") else
+                                            ("asserted_deviation" if counts.get("asserted_deviation")
+                                             else "unexercised"))
+    rows.append({"row": "F-Q-16 (S25 answers under document_ids)", "outcome": outcome, "per_outcome": counts,
+                 "cases": fq, "reason": None if fq else "no document_ids case compared"})
+    legacy = sorted(c["id"] for c in cases if is_legacy_ref((c.get("lab") or {}).get("rerank_id"))
+                    or is_legacy_ref((c.get("prod") or {}).get("rerank_id")))
+    rows.append({"row": "legacy rerank_id refusal", "outcome": "failed" if legacy else "unexercised",
+                 "reason": "no case carries a legacy (integer tenant_llm) rerank_id: no dialog uses one"
+                 if not legacy else "a legacy ref is in the cases: %s" % legacy})
+    by_name = sorted(c["id"] for c in cases if (c.get("lab") or {}).get("rerank_id")
+                     and "@" not in str(c["lab"]["rerank_id"]) and not is_legacy_ref(c["lab"]["rerank_id"]))
+    rows.append({"row": "by-name refusals (Q1-d goldens)", "outcome": "unexercised" if not by_name else "failed",
+                 "reason": "no case carries a by-name model ref; the Q1-d goldens cover the refusals"
+                 if not by_name else "by-name refs in the cases: %s" % by_name})
+    models = sorted({str((v.get("prod") or {}).get("vision_retrieval_id")) for v in
+                     ((step0 or {}).get("structures") or {}).get("per_dataset", {}).values()})
+    multi = [c["id"] for c in cases if len((c.get("lab") or {}).get("dataset_ids") or []) > 1]
+    rows.append({"row": "F-Q-4 (mirrored)",
+                 "outcome": "unexercised" if len(models) <= 1 or not multi else "vacuous",
+                 "reason": "one vision model on every dataset (%s)" % models if len(models) <= 1 else
+                 ("no multi-dataset case" if not multi else "evaluated by the gate rows of %s" % multi)})
+    keyed = (pre_p1 or {}).get("deviation_needs_key")
+    rows.append({"row": "reranker needs_key (operator ruling 2026-10-12; instance %s)" % PROD_RERANK_INSTANCE_ID,
+                 "outcome": ("asserted_deviation" if keyed.get("production") and not keyed.get("lab") else "passed")
+                 if keyed else "unexercised", "values": keyed,
+                 "reason": None if keyed else "no pre_p1_check.json for the run"})
+    v3 = merged["v3_labelled"]
+    unexplained = {k: [f for f in fl if f["label"] == "unexplained"] for k, fl in v3.items()}
+    flagged = {k: fl for k, fl in v3.items() if fl}
+    rows.append({"row": "Qdrant client timeout 10 s (production) vs 60 s (lab worker), V3",
+                 "outcome": "vacuous" if not v3 else ("failed" if any(unexplained.values()) else
+                                                      ("asserted_deviation" if flagged else "passed")),
+                 "flags": flagged})
+    mirror = (env_record or {}).get("names_read_by_vendor_and_set_in_production") or {}
+    rows.append({"row": "RAGFLOW_SYMBOL_MAP_PATHS not mirrored",
+                 "outcome": ("asserted_deviation" if "RAGFLOW_SYMBOL_MAP_PATHS" in mirror else "passed")
+                 if env_record else "unexercised", "decision": mirror.get("RAGFLOW_SYMBOL_MAP_PATHS")})
+    return rows
+
+
+def is_legacy_ref(ref):
+    return ref is not None and re.match(r"^\d+$", str(ref)) is not None
+
+
+def criteria_value(rules, key, default):
+    """A dotted key of the effective criteria (nested dicts, or a flat dotted key written by an amendment)."""
+    if key in (rules or {}):
+        return rules[key]
+    node = rules or {}
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return default
+        node = node[part]
+    return node
+
+
+PHASE_RESULT_FILES = {"p1": "result.p1.json", "p2": "result.p2.json", "p3": "result.p3.json", "lf": "result.lf.json",
+                      "probe": "result.probe_rerank.json"}
+
+
+def phase_result_row(path, side=None, gated=True):
+    """One phase result as the row the verdict and the acceptance read (fix round 3, review_q1e3_fix2.md findings 1
+    and 2): `ok`, `aborted`, the data gate's `before` and `after` problems and `pass` (ok true, not aborted, both gate
+    lists empty; `gated` False for derive-lf, which runs under no snapshot). `side` reads the lab or prod side of a
+    windowed P4 result for ok/aborted and keeps the result's own data gate; a result that aborted before its sides ran
+    has none, and its own ok/aborted are read."""
+    doc = read_json(path) or {}
+    body = (doc.get(side) or {}) if side else doc
+    gate = doc.get("data_gate") if isinstance(doc.get("data_gate"), dict) else {}
+    row = {"result": os.path.relpath(path, REPO), "ok": None, "aborted": "result missing",
+           "data_gate_before": None, "data_gate_after": None}
+    if doc:
+        row.update({"ok": body.get("ok") if body else doc.get("ok"),
+                    "aborted": body.get("aborted") if body else doc.get("aborted"),
+                    "data_gate_before": gate.get("before"), "data_gate_after": gate.get("after")})
+    gate_clean = (row["data_gate_before"] == [] and row["data_gate_after"] == []) if gated else \
+        not row["data_gate_before"] and not row["data_gate_after"]
+    row["pass"] = row["ok"] is True and not row["aborted"] and gate_clean
+    return row
+
+
+def block_phase_results(block, cases=None):
+    """Every phase result the block's compared stores depend on (fix round 3): P1, P2, P3, derive-lf, P4 and the
+    probe, each a phase_result_row. When T4P's label differs from T4L's (`blocks relabel --phase p4-prod` and a
+    prod-rerun) the windowed P4 `p4_<T4L>/result.p4.json` is read as `p4_lab` (its lab side, with its own data gate)
+    and the rerun `p4_<T4P>/prod/result.p4.json` as `p4_prod`; otherwise the windowed result is `p4`. The probe
+    refuses a block without a rerank-on case (no pick): with the block's `cases` known, a missing probe result
+    passes vacuously for such a block only (`unexercised`)."""
+    paths = block_paths(block)
+    rows = {phase: phase_result_row(os.path.join(paths[phase], name), gated=phase != "lf")
+            for phase, name in PHASE_RESULT_FILES.items()}
+    if cases is not None and rows["probe"]["aborted"] == "result missing" and rows["probe"]["ok"] is None \
+            and not any(c.get("rerank") for c in cases):
+        rows["probe"] = dict(rows["probe"], aborted=None, unexercised="no rerank-on case in the block: no probe",
+                             **{"pass": True})
+    windowed = os.path.join(os.path.dirname(paths["p4_lab"]), "result.p4.json")
+    if block["labels"]["T4P"] == block["labels"]["T4L"]:
+        rows["p4"] = phase_result_row(windowed)
+    else:
+        rows["p4_lab"] = phase_result_row(windowed, side="lab")
+        rows["p4_prod"] = phase_result_row(os.path.join(paths["p4_prod"], "result.p4.json"))
+    return rows
+
+
+def phases_pass(rows):
+    return bool(rows) and all(r["pass"] for r in rows.values())
+
+
+RELATION_SCROLL = re.compile(r"^/collections/[A-Za-z0-9_-]+/points/scroll$")
+
+
+def relation_scroll_kbs(entries):
+    """The kb_ids of every S24 relation scroll (knowledge_graph_kwd relation) in a store's entries."""
+    out = []
+    for e in entries:
+        if e.get("method") != "POST" or not RELATION_SCROLL.match(e.get("path", "")) or \
+                e["path"].split("/")[2].endswith("_vision"):
+            continue
+        try:
+            must = (json.loads(e["request"]).get("filter") or {}).get("must") or []
+        except (ValueError, AttributeError):
+            continue
+        if not any(c.get("key") == "knowledge_graph_kwd" and "relation" in ((c.get("match") or {}).get("any") or
+                                                                           [(c.get("match") or {}).get("value")])
+                   for c in must if isinstance(c, dict)):
+            continue
+        kbs = set()
+        for c in must:
+            if isinstance(c, dict) and c.get("key") == "kb_id":
+                m = c.get("match") or {}
+                kbs |= set(m.get("any") or ([m["value"]] if "value" in m else []))
+        out.append(sorted(kbs))
+    return out
+
+
+def s24_scope_row(case_id, lab_entries, prod_entries, datasets):
+    """Fix round 2 (finding 7): every L/P relation scroll must stay inside the run's graph-row gate datasets (the
+    rows S24 reads were gated equal only there); a case without one is unexercised. `datasets` None: the run's data
+    gates predate the graph-row gate, so a relation scroll cannot be judged and fails."""
+    scrolls = {"lab": relation_scroll_kbs(lab_entries), "prod": relation_scroll_kbs(prod_entries)}
+    row = {"case": case_id, "relation_scrolls": scrolls, "datasets": datasets}
+    if not scrolls["lab"] and not scrolls["prod"]:
+        return dict(row, outcome="unexercised", reason="no S24 relation scroll")
+    if datasets is None:
+        return dict(row, outcome="failed", reason="the run's data gates carry no graph-row gate")
+    outside = sorted({kb for side in scrolls.values() for kbs in side for kb in kbs if kb not in datasets})
+    if outside:
+        return dict(row, outcome="failed", outside=outside,
+                    reason="a relation scroll reads graph rows of datasets the graph-row gate did not cover")
+    return dict(row, outcome="passed")
+
+
+def coverage_rows(case):
+    """The rows of a cases.json case no compared block holds (v2.3 finding 2)."""
+    row = {"case": case["id"], "outcome": "unexercised", "reason": "no block", "block": None}
+    names = ["a_qdrant", "a_qdrant_p4", "a_encode", "d", "b", "c", "s24_scope"] + (["rerank_transcript_d"]
+                                                                                   if case.get("rerank")
+                                                                       else [])
+    return {name: dict(row) for name in names}
+
+
+def compare(index, cases, root=STORE_ROOT, vectors_doc=None, names=None, step0=None, rules=None):
+    """Gates (a)-(d) over the authoritative blocks (each case read from its own block's stores and directories),
+    F-Q-16 and its post-S25 drift, drift, the V3 flags, the deviation table, and per run the proof pair and the
+    acceptance conditions of every block."""
+    blocks = authoritative_blocks(index, names)
+    by_id = {c["id"]: c for c in cases}
+    tie_order = criteria_value(rules, "gate_b.exact_tie_order", "exact")
+    vectors = {}
+    for doc in (vectors_doc if isinstance(vectors_doc, list) else [vectors_doc] if vectors_doc else []):
+        for key, value in vector_evidence(doc).items():
+            vectors[(doc.get("run"),) + key] = value
+    merged = {"gates": {}, "v3": {}, "v3_labelled": {}, "drift_text": {}, "drift_recall": {}, "deviations_index": [],
+              "exact_drift": [], "fq16": [], "fq16_drift": {}, "x": {}}
+    present, per_block, det, usage_parts, runs = set(), {}, {}, [], {}
+    for block in blocks:
+        bcases = block_cases(block, cases)
+        own = {k[1:]: v for k, v in vectors.items() if k[0] == block["run"]}   # only this run's vector evidence
+        run_gates = read_json(os.path.join(block["rundir"], "data_gates.json")) or {}
+        graph = (run_gates.get("graph_gate") or {}).get("datasets")
+        part = compare_block(block, bcases, root, own or None, tie_order, graph)
+        for name, rows in part["gates"].items():
+            merged["gates"].setdefault(name, []).extend(dict(r, block=block["name"]) for r in rows)
+        for key in ("v3", "drift_text", "drift_recall", "fq16_drift", "x"):
+            merged[key].update(part[key])
+        merged["deviations_index"] += part["deviations_index"]
+        merged["exact_drift"] += part["exact_drift"]
+        merged["fq16"] += part["fq16"]
+        for k, flags in part["v3"].items():
+            a_row = next((r for r in part["gates"]["a_qdrant"] if r["case"] == k), None)
+            merged["v3_labelled"][k] = v3_explained(by_id[k], flags, part["x"].get(k), a_row,
+                                                    part["fq16_drift"].get(k))
+        present |= {st["stage"] for sts in part["stages"].values() for st in sts}
+        probe = read_json(os.path.join(block_paths(block)["probe"], "result.probe_rerank.json"), {}) or {}
+        det.update(probe.get("determinism") or {})
+        layout = block_layout(block)
+        acceptance = acceptance_conditions(layout, root, bcases)
+        phases = block_phase_results(block, bcases)
+        per_block[block["name"]] = {"run": block["run"], "cases": len(bcases), "acceptance": acceptance,
+                                    "phases": phases, "phases_ok": phases_pass(phases),
+                                    "rerank_live_R_vs_M": rerank_live(root, block_store(block, "R"), bcases)}
+        usage_parts.append(acceptance.get("usage_calls_zero"))
+        runs.setdefault(block["run"], block["rundir"])
+    compared = {k for b in blocks for k in b["cases"]}
+    missing = [c["id"] for c in cases if c["id"] not in compared]
+    for k in missing:
+        for name, row in coverage_rows(by_id[k]).items():
+            merged["gates"].setdefault(name, []).append(row)
     unexercised_kinds = sorted(k for k, g in STAGE_GATES.items() if k not in present and g in ("b", "c"))
-    probe = read_json(os.path.join(rundir, "probe_rerank", "result.probe_rerank.json"), {})
-    det = probe.get("determinism") or {}
-    p2_result = read_json(os.path.join(p2, "result.p2.json"), {})
-    usage = ((p2_result.get("harness_stats") or {}).get("logs") or {}).get("usage") or []
-    p4_result = read_json(os.path.join(p4, "result.p4.json"), {})
-    p3_result = read_json(os.path.join(p3, "result.p3.json"), {})
-    summary = {name: gate_counts(rows) for name, rows in gates.items()}
+    summary = {name: gate_counts(rows) for name, rows in merged["gates"].items()}
     summary["b"]["unexercised_structures"] = [k for k in unexercised_kinds if STAGE_GATES[k] == "b"]
     summary["c"]["unexercised_structures"] = [k for k in unexercised_kinds if STAGE_GATES[k] == "c"]
+    summary["fq16_drift"] = {"cases": len(merged["fq16_drift"]),
+                             "rows": sum(len(v) for v in merged["fq16_drift"].values())}
     rerank_clean = bool(det) and all(v.get("scores_equal") for v in det.values())
-    deviation = [
-        {"row": "index exchange (production PUT .../index canned by ro; the lab gateway sends a collection-info GET)",
-         "status": "asserted" if all(d["holds"] for d in deviations_index) else "violated",
-         "evidence": deviations_index},
-        {"row": "no query-body rewrite by the gateway",
-         "status": "asserted" if gates["a_qdrant"] and all((r.get("per_route") or {}).get("query") is True
-                                                         for r in gates["a_qdrant"]) else "violated or unexercised",
-         "evidence": "gate (a) per route `query`: every points/query body equal (scroll bodies are built from the "
-                     "preceding live answers and are reported under gate (a))"},
-        {"row": "usage writes (production would write; the harness records; the lab writes none)",
-         "status": "recorded", "harness_usage_sites": sorted({u.get("site") for u in usage}),
-         "harness_usage_calls": len(usage), "lab": "window D_after == D_before (leave L6)"},
-        {"row": "F-Q-16 (S25 answers under document_ids)", "status": "unexercised",
-         "reason": "no document_ids case in the dry run (TCM document_ids block deferred to Q1-e3)"},
-        {"row": "legacy rerank_id refusal row", "status": "unexercised", "reason": "not among the 4 dry-run cases"},
-        {"row": "by-name refusals (Q1-d goldens)", "status": "unexercised", "reason": "not among the 4 dry-run cases"},
-        {"row": "F-Q-4 (mirrored)", "status": "unexercised", "reason": "one vision model on Psychology"},
-        {"row": "reranker needs_key (operator ruling 2026-10-12)", "status": "recorded",
-         "reason": "row 98 placeholder key: production needs_key true, lab false; dropped from the pre-P1 check"},
-        {"row": "Qdrant client timeout 10 s (production) vs 60 s (lab worker), V3",
-         "status": "flagged" if any(f for f in v3.values() if f) else "no case flagged", "flags": v3},
-    ]
+    usage = None
+    if usage_parts and all(u and u.get("status") in ("pass", "fail") for u in usage_parts):
+        usage = {"calls": sum(u["calls"] for u in usage_parts),
+                 "sites": sorted({s for u in usage_parts for s in u.get("sites") or []}, key=str)}
+    proofs = {run: run_proof(rundir, index["runs"][run].get("proof")) for run, rundir in runs.items()}
+    lab_digest = {run: lab_window_digest(run) for run in runs}
+    pre_p1 = {run: read_json(os.path.join(WINDOW_EVIDENCE, run, "window", "pre_p1_check.json")) for run in runs}
+    env_record = next((read_json(os.path.join(block_paths(b)["p2"], "env_mirror.json")) for b in blocks
+                       if read_json(os.path.join(block_paths(b)["p2"], "env_mirror.json"))), None)
+    lab_all = {"equal": all((v or {}).get("equal") for v in lab_digest.values())} \
+        if all(v is not None for v in lab_digest.values()) else None
+    pre = next((v for v in pre_p1.values() if v), None)
+    deviations = deviation_rows(cases, merged, usage, lab_all, pre, env_record, step0)
     rulings = {"c": "operator 2026-10-12: the exact vision SPLADE leg with equal stored vectors is recorded drift "
-                    "(vectors: %s)" % ("run %s, %d stage rows" % (run, len(vectors)) if vectors is not None
-                                       else "no gate-c-vectors evidence for this run: (c) differences fail"),
+                    "(vector evidence for runs %s)" % sorted({k[0] for k in vectors}),
                "a": "operator 2026-10-12 (tightened in fix round 3): a differing body is downstream only when every "
                     "value present on one side only comes from preceding answers that this side has and the other "
                     "does not, and never occurs in the other side's preceding answers (string lists: the differing "
                     "members only; a pure reordering needs unique preceding answers on both sides); otherwise it "
                     "fails. Trade-off: a shared id dropped because of a score difference fails. With equal inputs "
-                    "(P4, a_qdrant_p4) bodies are gated fully"}
-    return {"run": run, "summary": summary, "rulings": rulings, "gates": gates, "v3_flags": v3,
+                    "(P4, a_qdrant_p4) bodies are gated fully. On document_ids cases only the exchanges up to and "
+                    "including the S25 fetch are gated; every later difference is fq16_drift (q1e3_plan_v2_2.md)"}
+    gates_rows = {run: run_gates_row(rundir) for run, rundir in runs.items()}
+    # fix round 3: every phase result of every block (P1, P2, P3, derive-lf, both P4 results, the probe) must pass
+    phases_all = all(b["phases_ok"] for b in per_block.values())
+    coverage = {"cases": len(cases), "compared": len(compared & set(by_id)), "missing": missing,
+                "partial": names is not None, "data_gates_pass": all(r["pass"] for r in gates_rows.values()),
+                "phases_pass": phases_all,
+                "full_matrix_verdict": names is None and not missing and all(r["pass"] for r in gates_rows.values())
+                and phases_all}
+    return {"coverage": coverage, "gate_b_tie_order": tie_order, "blocks": per_block,
+            "runs": {run: {"rundir": os.path.relpath(rd, REPO), "proof": proofs[run], "data_gates": gates_rows[run],
+                           "lab_window_digest": lab_digest[run]} for run, rd in runs.items()},
+            "summary": summary, "rulings": rulings, "gates": merged["gates"], "v3_flags": merged["v3_labelled"],
+            "fq16": merged["fq16"], "fq16_drift": merged["fq16_drift"],
             "rerank_determinism": {"probe": det, "clean": rerank_clean,
                                    "note": "live rerank scores are drift unless the probe is clean"},
-            "drift": {"text_live": drift_text, "recall_live_vs_exact": drift_recall, "exact_not_gated": exact_drift,
-                      "rerank_live_R_vs_M": rerank_live(root, run, cases)},
-            "deviations": deviation, "p2_ok": p2_result.get("ok"), "p3_ok": p3_result.get("ok"),
-            "p4_ok": p4_result.get("ok")}
+            "drift": {"text_live": merged["drift_text"], "recall_live_vs_exact": merged["drift_recall"],
+                      "exact_not_gated": merged["exact_drift"]},
+            "deviations": deviations}
+
+
+def run_gates_row(rundir):
+    """The per-run data-gates row the full-matrix verdict requires (fix round 2, finding 2): the record is present,
+    its `stop` is empty, and it carries the graph-row gate and the reference snapshot (v2.3)."""
+    doc = read_json(os.path.join(rundir, "data_gates.json"))
+    row = {"present": isinstance(doc, dict), "stop": (doc or {}).get("stop"),
+           "graph_gate": bool((doc or {}).get("graph_gate")), "snapshot": bool((doc or {}).get("snapshot"))}
+    row["pass"] = row["present"] and row["stop"] == [] and row["graph_gate"] and row["snapshot"]
+    return row
+
+
+def run_proof(rundir, label):
+    """A run's production proof pair (proof_<label>_before|after.json): equal, or why not."""
+    before = read_json(os.path.join(rundir, "proof_%s_before.json" % label)) if label else None
+    after = read_json(os.path.join(rundir, "proof_%s_after.json" % label)) if label else None
+    return {"label": label, "before": before is not None, "after": after is not None,
+            "equal": bool(before) and bool(after) and before.get("proof") == after.get("proof")}
+
+
+WINDOW_EVIDENCE = os.path.join(EVIDENCE_ROOT, "window")
+
+
+def lab_window_digest(run):
+    """The window's leave L6 evidence for a run: D_after equals D_before (None when either file is missing)."""
+    base = os.path.join(WINDOW_EVIDENCE, run, "window")
+    before, after = read_json(os.path.join(base, "d_before.json")), read_json(os.path.join(base, "d_after.json"))
+    if before is None or after is None:
+        return None
+    return {"equal": before == after}
 
 
 # P4's replaying servers per side (the end(k) files gate (d) reads): T4L (lab proxy), T4M (lab model), T4P (ro),
@@ -2500,11 +3704,11 @@ def compare(rundir, cases, run, root=STORE_ROOT, vectors_doc=None):
 P4_REPLAY_ENDS = (("lab", "proxy"), ("lab", "model"), ("prod", "ro"), ("prod", "host"))
 
 
-def p4_replay_failures(p4, case_id):
+def p4_replay_failures(lab_dir, prod_dir, case_id):
     """Replay misses (`unknown`, `past_count`) of every P4 server for one case; a missing end(k) file is a failure."""
     out = []
     for side, server in P4_REPLAY_ENDS:
-        end = read_json(os.path.join(p4, side, case_id, "end.%s.json" % server))
+        end = read_json(os.path.join(lab_dir if side == "lab" else prod_dir, case_id, "end.%s.json" % server))
         if end is None:
             out.append({"server": "%s/%s" % (side, server), "failure": "end(k) file missing"})
             continue
@@ -2567,22 +3771,28 @@ def sparse_vectors(answer, using):
     return out
 
 
-def gate_c_vector_rows(run, cases, root=STORE_ROOT, prod=prod_retrieve, lab=lab_retrieve):
-    """For each gate (c) stage: the ids of both exact answers (top-k), their stored sparse vectors read from production
-    and from the lab collection, compared per id. Returns (rows, totals); no vector or payload is kept."""
+def gate_c_vector_rows(block, cases, root=STORE_ROOT, prod=prod_retrieve, lab=lab_retrieve):
+    """For each gate (c) stage of the block's cases: the ids of both exact answers (top-k), their stored sparse vectors
+    read from production and from the lab collection, compared per id. Returns (rows, totals); no vector or payload
+    is kept."""
     plan = []
+    p3_result = read_json(os.path.join(block_paths(block)["p3"], "result.p3.json"), {}) or {}
+    universe_rec = (p3_result.get("universe") or {}).get("record")
+    has_id = universe_ids(read_json(os.path.join(REPO, universe_rec))) if universe_rec else {}
     for c in cases:
-        stages = [s for s in extract_stages(store_entries(root, "L." + run, c["id"])) if s["gate"] == "c"]
-        xl, xp = store_entries(root, "XL." + run, c["id"]), store_entries(root, "XP." + run, c["id"])
-        for s in stages:
-            key = stage_request_key(s)
+        stages = [st for st in case_stages(store_entries(root, block_store(block, "L"), c["id"]), has_id)
+                  if st["gate"] == "c"]
+        xl = store_entries(root, block_store(block, "XL"), c["id"])
+        xp = store_entries(root, block_store(block, "XP"), c["id"])
+        for st in stages:
+            key = stage_request_key(st)
             a = next((e for e in xl if e.get("key") == key), None)
             b = next((e for e in xp if e.get("key") == key), None)
             ids_l = [p[0] for p in (points_of(a) or [])] if a else []
             ids_p = [p[0] for p in (points_of(b) or [])] if b else []
             ids = sorted(set(ids_l) | set(ids_p))
-            plan.append({"case": c["id"], "stage": s["stage"], "collection": s["collection"],
-                         "using": s["body"].get("using"), "ids": ids, "lab_top": len(ids_l), "prod_top": len(ids_p),
+            plan.append({"case": c["id"], "stage": st["stage"], "collection": st["collection"],
+                         "using": st["body"].get("using"), "ids": ids, "lab_top": len(ids_l), "prod_top": len(ids_p),
                          "only_lab": sorted(set(ids_l) - set(ids_p)), "only_prod": sorted(set(ids_p) - set(ids_l))})
     lab_answers = lab([{"path": "/collections/%s/points" % r["collection"], "body": retrieve_body(r["ids"], r["using"])}
                        for r in plan])
@@ -2618,8 +3828,12 @@ def cmd_gate_c_vectors(args):
     idle, record = prod_idle(os.path.dirname(os.path.abspath(args.out)), "gate-c-vectors")
     if not idle:
         sys.exit("production is not idle: %s" % record["out"])
-    rows, totals = gate_c_vector_rows(args.run, load_cases(args.cases))
-    doc = {"run": args.run, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "idle": record,
+    index = load_index(args.index)
+    block = block_of(index, args.block)
+    check_cases_binding(block, args.cases)
+    rows, totals = gate_c_vector_rows(block, block_cases(block, load_cases(args.cases)))
+    doc = {"run": block["run"], "block": block["name"], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "idle": record,
            "method": "POST /collections/<vision collection>/points {ids, with_vector: [<sparse name>]} on production "
                      "127.0.0.1:6333 and on lab qdrant-go:6333 (helper in the api network namespace); per id the "
                      "sorted (index, value) pairs compared exactly; ids = union of both exact top-k answers (XL, XP)",
@@ -2632,18 +3846,17 @@ def cmd_gate_c_vectors(args):
     return 0
 
 
-def rerank_live(root, run, cases):
+def rerank_live(root, rerank_store, cases):
     out = {}
     for c in cases:
         if not c["rerank"]:
             continue
-        r = [e for e in store_entries(root, "R." + run, c["id"]) if e["class"] == "rerank"]
+        r = [e for e in store_entries(root, rerank_store, c["id"]) if e["class"] == "rerank"]
         out[c["id"]] = {"exchanges": len(r), "replayed_from_M": sum(1 for e in r if str(e.get("source")).startswith(
             "replay:")), "forwarded": sum(1 for e in r if e.get("source") == "upstream")}
     return out
 
 
-USAGE_SITES = ("llm_service.py:313", "llm_service.py:332")      # the usage sites the retrieval route reaches
 STORAGE_READ_OPS = ("storage.get", "storage.obj_exist", "storage.http.GET", "storage.http.HEAD")
 
 
@@ -2654,35 +3867,53 @@ def forwarded_writes(entries):
             if e.get("source") == "upstream" and qp.classify("", e.get("method"), e.get("path"), "")[0] != "forward"]
 
 
-def dry_run_layout(rundir, run=None):
-    """Where a windowed run (p2, p3, p4 and the probes under one rundir) keeps the acceptance inputs."""
-    j = lambda *p: os.path.join(rundir, *p)
-    return {"phases": {"p2": {"result": j("p2", "result.p2.json"), "wrap": None,
-                              "startup": j("p2", STARTUP_CASE, "ready.json")},
-                       "p4": {"result": j("p4", "result.p4.json"), "wrap": "prod",
-                              "startup": j("p4", "prod", STARTUP_CASE, "ready.json")}},
-            "ro_only": {"p3": {"result": j("p3", "result.p3.json"), "wrap": "prod"}},
-            "probes": j("probes", "sockets.json"),
-            "stores": [("P." + run, True), ("XP." + run, False), ("T4P." + run, True)] if run else []}
-
-
-def rerun_layout(rundir, run, label, phases=("p2", "p4")):
-    """Where `prod-rerun <phase> --label X` (rundir/<phase>_<x>/) and `probe-sockets` (rundir/probes/) keep them."""
-    out = {"phases": {}, "ro_only": {}, "probes": os.path.join(rundir, "probes", "sockets.json"), "stores": []}
-    for phase in phases:
-        name = "%s_%s" % (phase, label.lower())
-        out["phases"][name] = {"result": os.path.join(rundir, name, "result.%s.json" % name), "wrap": None,
-                               "startup": os.path.join(rundir, name, STARTUP_CASE, "ready.json")}
-        out["stores"].append(("%s%s.%s" % ("P" if phase == "p2" else "T4P", label, run), True))
-    return out
+def block_layout(block, phases=("p2", "p3", "p4")):
+    """Where a block's production phases keep the acceptance inputs: P2 (rundir/p2_<P label>), P4's production side
+    (inside the windowed p4 result when T4P shares T4L's label, else the prod-rerun result in p4_<T4P label>/prod),
+    P3's ro side, the run's probes, and the production-written stores of the named phases (P, XP, T4P)."""
+    paths = block_paths(block)
+    windowed_p4 = block["labels"]["T4P"] == block["labels"]["T4L"]
+    layout = {"phases": {}, "ro_only": {}, "probes": os.path.join(block["rundir"], "probes", "sockets.json"),
+              "stores": []}
+    if "p2" in phases:
+        layout["phases"]["p2"] = {"result": os.path.join(paths["p2"], "result.p2.json"), "wrap": None,
+                                  "startup": os.path.join(paths["p2"], STARTUP_CASE, "ready.json")}
+        layout["stores"].append((block_store(block, "P"), True))
+    if "p3" in phases:
+        layout["ro_only"]["p3"] = {"result": os.path.join(paths["p3"], "result.p3.json"), "wrap": "prod"}
+        layout["stores"].append((block_store(block, "XP"), False))
+    if "p4" in phases:
+        layout["phases"]["p4"] = {"result": os.path.join(os.path.dirname(paths["p4_prod"]) if windowed_p4
+                                                         else paths["p4_prod"], "result.p4.json"),
+                                  "wrap": "prod" if windowed_p4 else None,
+                                  "startup": os.path.join(paths["p4_prod"], STARTUP_CASE, "ready.json")}
+        if not windowed_p4:     # fix round 3 (finding 1): the windowed P4's lab side and data gate are read too
+            layout["phases"]["p4"]["windowed"] = os.path.join(os.path.dirname(paths["p4_lab"]), "result.p4.json")
+        layout["stores"].append((block_store(block, "T4P"), True))
+    return layout
 
 
 def ro_counts(doc):
     return (((doc.get("settle") or {}).get("ro") or {}).get("counts") or {}).get("counts")
 
 
+def phase_result_problems(row, what):
+    """The problems of a phase_result_row that is not a pass (fix round 3, finding 2): the result missing or aborted,
+    `ok` not true, a data gate failed before or after the phase."""
+    if row["aborted"]:
+        return ["%s aborted: %s" % (what, str(row["aborted"])[:200])]
+    problems = []
+    if row["ok"] is not True:
+        problems.append("%s ok is %r" % (what, row["ok"]))
+    for tag in ("before", "after"):
+        if row["data_gate_%s" % tag] != []:
+            problems.append("%s data gate %s the phase: %s" % (what, tag, str(row["data_gate_%s" % tag])[:300]))
+    return problems
+
+
 def phase_evidence(spec):
-    """One harness phase's acceptance inputs and its problems (missing, aborted, no stats, no start-up counters).
+    """One harness phase's acceptance inputs and its problems (missing, aborted, `ok` not true, a failed data gate,
+    no stats, no start-up counters; for a prod-rerun P4 also the windowed P4's lab side and data gate, `windowed`).
     `guard` is whether the start-up ran under the process guard (its ready frame carries `process_guard`, the admitted
     programs: fix round 2 on; the fix-1 guard wrote only the `processes` inventory)."""
     doc = read_json(spec["result"]) or {}
@@ -2692,8 +3923,10 @@ def phase_evidence(spec):
     problems = []
     if not doc:
         problems.append("result missing")
-    elif doc.get("aborted") or body.get("aborted"):
-        problems.append("aborted: %s" % str(doc.get("aborted") or body.get("aborted"))[:200])
+    else:       # the whole result: a P4's ok and aborted carry both sides' (cmd_p4), and the data gate is its own
+        problems += phase_result_problems(phase_result_row(spec["result"]), "phase")
+    if spec.get("windowed"):
+        problems += phase_result_problems(phase_result_row(spec["windowed"], side="lab"), "windowed P4 (lab side)")
     if not isinstance(stats_doc, dict) or not isinstance(stats_doc.get("stats"), dict):
         problems.append("harness stats missing")
     if not isinstance(ready, dict) or not isinstance(ready.get("counters"), dict):
@@ -2710,15 +3943,21 @@ def field(status, **detail):
 
 
 def acceptance_conditions(layout, root=STORE_ROOT, cases=()):
-    """The plan's production acceptance conditions as explicit fields ({"pass", "status", ...}) over the phases named
-    by `layout` (dry_run_layout, rerun_layout). A field whose evidence is missing, aborted or predates the guard it
-    checks is `vacuous` (pass false), never pass; all_pass only when every field passed."""
+    """The plan's production acceptance conditions (q1e3_plan.md "all_pass for every production phase") as explicit
+    fields ({"pass", "status", ...}) over the phases named by `layout` (block_layout: P2, the ro-only P3, P4, both P4
+    results when the labels split). Production-scoped: P1, derive-lf and the probe are lab-side and are judged by
+    `block_phase_results`/`phases_ok` alone, so a block passes only when both `phases_ok` and `all_pass` are true, and
+    the full-matrix verdict is `coverage.full_matrix_verdict`. A field whose evidence is missing, aborted or predates
+    the guard it checks is `vacuous` (pass false), never pass; all_pass only when every field passed."""
     phases = {name: phase_evidence(spec) for name, spec in layout["phases"].items()}
     ro_only = {}
+    broken = {name: ph["problems"] for name, ph in phases.items() if ph["problems"]}
     for name, spec in layout.get("ro_only", {}).items():
         doc = read_json(spec["result"]) or {}
         ro_only[name] = ro_counts((doc.get(spec["wrap"]) or {}) if spec.get("wrap") else doc) if doc else None
-    broken = {name: ph["problems"] for name, ph in phases.items() if ph["problems"]}
+        problems = phase_result_problems(phase_result_row(spec["result"]), "phase") if doc else []
+        if problems:        # fix round 3: a ro-only phase that failed (ok false, data gate) breaks the evidence too
+            broken[name] = problems
     if not phases:
         broken = {"(none)": ["no harness phase in the layout"]}
     out = {}
@@ -2727,11 +3966,12 @@ def acceptance_conditions(layout, root=STORE_ROOT, cases=()):
         out[name] = field("vacuous", reason="phase evidence incomplete", phases=broken) if broken else evaluate()
 
     def usage():
+        # The provider-instance rerank config carries no id, so production writes no usage on this path (step 0
+        # item 8, v2.1 N10): every recorded usage call fails the field.
         sites = sorted({u.get("site") for ph in phases.values() for u in ph["usage"]}, key=str)
         calls = sum(len(ph["usage"]) for ph in phases.values())
-        return field("vacuous" if not calls else ("pass" if set(sites) <= set(USAGE_SITES) else "fail"),
-                     sites=sites, calls=calls)
-    harness_field("usage_sites_only_313_332", usage)
+        return field("pass" if not calls else "fail", sites=sites, calls=calls)
+    harness_field("usage_calls_zero", usage)
 
     writes, checked, missing = [], 0, []
     for store, with_startup in layout.get("stores", []):
@@ -2798,57 +4038,343 @@ def acceptance_conditions(layout, root=STORE_ROOT, cases=()):
     return out
 
 
-def proof_set(rundir, root=STORE_ROOT, run=None, cases=()):
-    before = read_json(os.path.join(rundir, "proof_before.json"), {})
-    after = read_json(os.path.join(rundir, "proof_after.json"), {})
-    out = {"before_equals_after": bool(before) and bool(after) and before.get("proof") == after.get("proof"),
-           "probes": (read_json(os.path.join(rundir, "probes", "sockets.json"), {}) or {}).get("ok")}
-    refusals, storage, ro = {}, {}, {}
-    for phase, path in (("p2", ("p2", "result.p2.json")), ("p4", ("p4", "result.p4.json"))):
-        doc = read_json(os.path.join(rundir, *path), {}) or {}
-        prod = doc if phase == "p2" else (doc.get("prod") or {})
-        stats = ((prod.get("harness_stats") or {}).get("stats")) or {}
-        refusals[phase] = {k: v for k, v in stats.items() if k in REFUSALS}
-        storage[phase] = {k: v for k, v in stats.items() if k.startswith("storage.")}
-        ro[phase] = ((prod.get("settle") or {}).get("ro") or {}).get("counts", {}).get("counts")
-    p3 = read_json(os.path.join(rundir, "p3", "result.p3.json"), {}) or {}
-    ro["p3"] = (((p3.get("prod") or {}).get("settle") or {}).get("ro") or {}).get("counts", {}).get("counts")
-    out.update({"harness_refusals": refusals, "storage_ops": storage, "ro_counters": ro,
-                "acceptance": acceptance_conditions(dry_run_layout(rundir, run), root, cases)})
-    return out
+def split_compare(doc, out):
+    """compare.json committed split per gate (q1e3_plan_v2_1.md partial 14): compare/<gate>.json per gate row list, the
+    F-Q-16 rows, the drift and the deviations, plus compare/summary.json; write_json keeps each under COMPARE_LIMIT
+    or stubs it. cmd_compare refuses an existing summary.json before it computes anything."""
+    parts = {"gate_%s" % name: rows for name, rows in doc["gates"].items()}
+    parts.update({"fq16": doc["fq16"], "fq16_drift": doc["fq16_drift"], "drift": doc["drift"],
+                  "v3_flags": doc["v3_flags"], "deviations": doc["deviations"], "blocks": doc["blocks"]})
+    for name, part in parts.items():
+        write_json(os.path.join(out, "%s.json" % name), part)
+    summary = {k: doc[k] for k in ("summary", "rulings", "runs", "rerank_determinism", "coverage", "gate_b_tie_order",
+                                   "label") if k in doc}
+    summary.update({"criteria": doc.get("criteria"), "gate_c_vectors": doc.get("gate_c_vectors"),
+                    "cases_file": doc.get("cases_file"),
+                    "files": sorted("%s.json" % n for n in parts),
+                    "deviation_outcomes": {r["row"]: r["outcome"] for r in doc["deviations"]},
+                    "acceptance_all_pass": {b: v["acceptance"]["all_pass"] for b, v in doc["blocks"].items()},
+                    "phases": {b: v["phases"] for b, v in doc["blocks"].items()},
+                    "phases_ok": {b: v["phases_ok"] for b, v in doc["blocks"].items()}})
+    write_json(os.path.join(out, "summary.json"), summary)
+    return summary
+
+
+def p1_directories(rundir):
+    """Every P1 directory of a run (`p1` and `p1_<label>`), the current label's and every earlier, relabelled one."""
+    try:
+        names = os.listdir(rundir)
+    except OSError:
+        return []
+    return sorted(os.path.join(rundir, n) for n in names if n == "p1" or n.startswith("p1_"))
+
+
+def first_phase_start(block):
+    """When the block's run's first phase began: the earliest idle-check time over every P1 directory of the run
+    (fix round 3, finding 3: a relabelled and retried P1 keeps the original start; None before any P1)."""
+    times = []
+    for directory in p1_directories(block["rundir"]):
+        try:
+            with open(os.path.join(directory, "prod_idle.jsonl"), encoding="utf-8") as stream:
+                for line in stream:
+                    try:
+                        times.append(json.loads(json.loads(line)["out"])["at"])
+                    except (ValueError, KeyError, TypeError):
+                        continue
+        except OSError:
+            continue
+    return min(times) if times else None
+
+
+def criteria_chain(paths, blocks=()):
+    """The criteria chain (v2.3 finding 9): the registered criteria.json, then each criteria_<n>.json whose `amends`
+    is the sha256 of the file before it. An amendment registered after a block's first phase began must carry a
+    ruling. Returns (effective rules, [{path, sha256, registered, ruling, changed}])."""
+    rules, record, prev_sha = {}, [], None
+    starts = [t for t in (first_phase_start(b) for b in blocks) if t]
+    for i, path in enumerate(paths):
+        with open(path, "rb") as stream:
+            raw = stream.read()
+        doc = json.loads(raw.decode("utf-8"))
+        sha = hashlib.sha256(raw).hexdigest()
+        if i == 0:
+            if doc.get("amends"):
+                raise DriverAbort("%s amends another file; the chain starts with the registered criteria" % path)
+            late = [t for t in starts if not doc.get("registered") or doc["registered"] >= t]
+            if late:      # fix round 2 (finding 4): the base precedes every block's first phase
+                raise DriverAbort("%s (registered %s) is not registered before the first phase of every block (%s)"
+                                  % (path, doc.get("registered"), late))
+            rules = {k: v for k, v in doc.items() if k != "registered"}
+        else:
+            if doc.get("amends") != prev_sha:
+                raise DriverAbort("%s amends %s, not the sha256 of %s (%s)" % (path, doc.get("amends"), paths[i - 1],
+                                                                               prev_sha))
+            if not doc.get("ruling") and any(doc.get("registered", "") > t for t in starts):
+                raise DriverAbort("%s was registered after a block's first phase began and carries no ruling" % path)
+            for key, (_, new) in (doc.get("changed") or {}).items():
+                rules[key] = new
+        record.append({"path": path, "sha256": sha, "registered": doc.get("registered"), "ruling": doc.get("ruling"),
+                       "changed": doc.get("changed")})
+        prev_sha = sha
+    return rules, record
 
 
 def cmd_compare(args):
     cases = load_cases(args.cases)
-    vectors = None
-    if args.gate_c_vectors:
-        vectors = read_json(args.gate_c_vectors)
-        if vectors is None:
-            sys.exit("%s is unreadable" % args.gate_c_vectors)
-    doc = compare(args.rundir, cases, args.run, vectors_doc=vectors)
+    index = load_index(args.index)
+    vectors = []
+    for path in args.gate_c_vectors or []:
+        doc = read_json(path)
+        if doc is None:
+            sys.exit("%s is unreadable" % path)
+        vectors.append(doc)
+    if os.path.exists(os.path.join(args.out, "summary.json")):
+        sys.exit("%s/summary.json exists (never overwritten)" % args.out)
+    names = args.blocks.split(",") if args.blocks else None
+    blocks = authoritative_blocks(index, names)
+    for block in blocks:
+        check_cases_binding(block, args.cases)
+    if names is None and not args.criteria:
+        sys.exit("a full (non-partial) compare needs --criteria (the registered chain)")
+    rules, chain = criteria_chain(args.criteria or [], blocks)
+    doc = compare(index, cases, vectors_doc=vectors, names=names,
+                  step0=read_json(args.step0) if args.step0 else None, rules=rules)
     doc["gate_c_vectors"] = args.gate_c_vectors
-    doc["proof_set"] = proof_set(args.rundir, STORE_ROOT, args.run, cases)
-    out = args.out or run_dir_part(args.rundir, "compare")
-    if os.path.exists(os.path.join(out, "compare.json")):
-        sys.exit("%s/compare.json exists (never overwritten)" % out)
-    os.makedirs(out, exist_ok=True)
-    write_json(os.path.join(out, "compare.json"), doc)
-    print(json.dumps({"summary": doc["summary"], "rerank_clean": doc["rerank_determinism"]["clean"],
-                      "proof_set": doc["proof_set"]}, default=str)[:6000])
+    doc["criteria"] = chain
+    doc["cases_file"] = cases_binding(args.cases)
+    if args.label:
+        doc["label"] = args.label
+    summary = split_compare(doc, args.out)
+    print(json.dumps({"summary": summary["summary"], "deviations": summary["deviation_outcomes"],
+                      "acceptance_all_pass": summary["acceptance_all_pass"], "coverage": doc["coverage"],
+                      "gate_b_tie_order": doc["gate_b_tie_order"],
+                      "proofs": {r: v["proof"] for r, v in doc["runs"].items()},
+                      "rerank_clean": doc["rerank_determinism"]["clean"]}, default=str)[:8000])
     return 0
 
 
 def cmd_acceptance(args):
-    """The acceptance conditions over a windowed run (no --label) or a prod-rerun directory (--label, --phases)."""
+    """The acceptance conditions over a block's production phases (block_layout: P2, ro-only P3, P4), never
+    overwriting FILE. Production-scoped: the exit code says nothing about P1, derive-lf or the probe; a block passes
+    only with `phases_ok` too (compare's `full_matrix_verdict`)."""
     if os.path.exists(args.out):
         sys.exit("%s exists (never overwritten)" % args.out)
-    layout = rerun_layout(args.rundir, args.run, args.label, args.phases.split(",")) if args.label else \
-        dry_run_layout(args.rundir, args.run)
-    doc = {"run": args.run, "label": args.label, "layout": layout,
-           "acceptance": acceptance_conditions(layout, STORE_ROOT, load_cases(args.cases))}
+    index = load_index(args.index)
+    block = block_of(index, args.block)
+    check_cases_binding(block, args.cases)
+    layout = block_layout(block, args.phases.split(","))
+    doc = {"run": block["run"], "block": block["name"], "layout": layout,
+           "acceptance": acceptance_conditions(layout, STORE_ROOT, block_cases(block, load_cases(args.cases)))}
     write_json(args.out, doc)
     print(json.dumps({k: v["status"] for k, v in doc["acceptance"].items() if isinstance(v, dict)}))
     return 0 if doc["acceptance"]["all_pass"] else 1
+
+
+def cmd_data_gates(args):
+    """The data gates before P1 (q1e3_plan.md "Data gates"): <rundir>/data_gates.json, never overwritten; exit 3 when
+    a gate fails (the run stops)."""
+    import q1e_data_gates as gates
+    out = os.path.join(args.rundir, "data_gates.json")
+    if os.path.exists(out):
+        sys.exit("%s exists (never overwritten)" % out)
+    idle, record = prod_idle(args.rundir, "data-gates")
+    if not idle:
+        sys.exit("production is not idle: %s" % record["out"])
+    try:
+        doc = gates.data_gates(args.rundir)
+    except gates.GateFailure as err:
+        doc = {"stop": ["data gates failed: %s" % err]}
+    doc["idle"] = record
+    write_json(out, doc)
+    print(json.dumps({"stop": doc["stop"], "has_id_counts": doc.get("has_id_counts"),
+                      "g0": {k: (v.get("dataset"), v.get("visual_graph")) for k, v in
+                             ((doc.get("g0") or {}).get("sides") or {}).items()},
+                      "graph_gate": (doc.get("graph_gate") or {}).get("values"),
+                      "universe": {k: {s: v[s] for s in ("prod", "lab")} for k, v in (doc.get("universe") or {}).items()},
+                      "files_equal": (doc.get("files") or {}).get("equal")}))
+    return 3 if doc["stop"] else 0
+
+
+# The pre-registered pass criteria (q1e3_plan_v2.md major 12, v2.1 partial 12, v2.2 F-Q-16), written before P1.
+CRITERIA = {
+    "plan": ["q1e3_plan.md", "q1e3_plan_v2.md", "q1e3_plan_v2_1.md", "q1e3_plan_v2_2.md"],
+    "a_qdrant": "every gated body passes, or is downstream under the operator's tighter rule (2026-10-12, fix round "
+                "3); on document_ids cases only the exchanges up to and including the S25 fetch are gated",
+    "a_qdrant_p4": "every case passes (P4 inputs equal; production replays F)",
+    "a_downstream_needs_p4": "a P2 case with a downstream body passes gate (a) only when its P4 a_qdrant_p4 row passed",
+    "a_encode": "every case passes (embedding and visual requests replayed from M)",
+    "b": "every exercised stage passes exactly (ids and scores)",
+    "gate_b": {"exact_tie_order": "exact"},
+    "c": "every exercised stage passes exactly, or is recorded_drift with equal stored sparse vectors (operator "
+         "2026-10-12)",
+    "d": "every case passes (http/code, total, doc_aggs, ranked chunk ids, similarity, vector_similarity, "
+         "term_similarity, highlight), with no P4 replay miss",
+    "rerank_transcript_d": "every rerank-on case's P4 rerank transcript (T4M vs T4H keys) is equal",
+    "rerank_determinism": "the probe is clean (two sends of each picked request score equal) before live rerank "
+                          "scores are compared; otherwise live rerank scores are drift",
+    "fq16": {"asserted_deviation": "X (the S25 points F removed) is non-empty, no lab API response names a "
+                                   "document outside document_ids, and the P4 F gate (d, a_qdrant_p4, rerank "
+                                   "transcript) passed in full",
+             "unexercised": "X is empty",
+             "failed": "a lab API response names a document outside document_ids, or the P4 F gate failed",
+             "fq16_drift": "every P2 body difference after the S25 fetch of a document_ids case is listed with X; "
+                           "never passed, never excused, never a gate outcome"},
+    "acceptance": "every production phase's acceptance all_pass (usage calls 0, zero forwarded writes, ro refused 0, "
+                  "storage GET/HEAD only, refused statements 0, socket refusals only from the probes, process "
+                  "refusals 0)",
+    "proof": "each run's production proof after equals its proof before",
+    "data_gates": "SPLADE and rag/res files equal; the reachable universe and the re-snapshot unchanged before and "
+                  "after every phase; the lab's counters equal the import's recomputation",
+    "otherwise": "anything else fails and gets an F-Q-n entry or a production bug register entry",
+}
+
+
+def amendment(prev_path, ruling, sets, now=None):
+    """criteria_<n>.json for an operator ruling (v2.3): {amends: sha256(previous file), amends_path, ruling,
+    registered, changed: {dotted key: [old, new]}, n}. The previous file is never rewritten."""
+    if not ruling:
+        raise DriverAbort("an amendment needs --ruling")
+    with open(prev_path, "rb") as stream:
+        raw = stream.read()
+    prev = json.loads(raw.decode("utf-8"))
+    n = int(prev.get("n", 1)) + 1
+    chain = [prev_path]
+    while read_json(chain[0], {}).get("amends_path"):
+        chain.insert(0, os.path.join(os.path.dirname(prev_path), read_json(chain[0])["amends_path"]))
+    rules, _ = criteria_chain(chain)
+    changed = {}
+    for item in sets:
+        key, _, value = item.partition("=")
+        try:
+            value = json.loads(value)
+        except ValueError:
+            pass
+        changed[key] = [criteria_value(rules, key, None), value]
+    if not changed:
+        raise DriverAbort("an amendment needs at least one --set key=value")
+    return n, {"amends": hashlib.sha256(raw).hexdigest(), "amends_path": os.path.basename(prev_path), "n": n,
+               "ruling": ruling, "changed": changed,
+               "registered": now or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+
+def cmd_criteria(args):
+    if args.amends:
+        n, doc = amendment(args.amends, args.ruling, args.set or [])
+        out = os.path.join(os.path.dirname(args.amends) or ".", "criteria_%d.json" % n)
+        if os.path.exists(out):
+            sys.exit("%s exists (never overwritten)" % out)
+        write_json(out, doc)
+        print(json.dumps({"criteria": out, "sha256": file_sha256(out), "amends": doc["amends"]}))
+        return 0
+    if not args.out:
+        sys.exit("criteria needs --out (registration) or --amends (a ruling)")
+    if os.path.exists(args.out):
+        sys.exit("%s exists (never overwritten): criteria are registered once, before P1" % args.out)
+    write_json(args.out, dict(CRITERIA, registered=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())))
+    print(json.dumps({"criteria": args.out, "sha256": file_sha256(args.out)}))
+    return 0
+
+
+# Per-request seconds by dataset group, rerank off (step 0 item 7 and the smoke run r20261013t101454: Psychology 3.3-3.5,
+# TCM document_ids 11.0, music pre-check 3.8-4.1; the three-dataset block is not measured: TCM's ledger cold value),
+# the rerank-on extra (smoke: Psychology 3.4 -> 7.7-9.1), and the per-boundary re-snapshot (smoke: 11 boundaries,
+# mean 96.0 s), the window's enter and leave (smoke: 162 s, 106 s).
+REQUEST_S = {"Psychology": 3.5, "music": 4.2, "TCM": 11.0, "all": 13.0}
+RERANK_EXTRA_S = 5.0
+RESNAPSHOT_S = 96.0
+WINDOW_ENTER_S, WINDOW_LEAVE_S = 170.0, 110.0
+SNAPSHOT_PHASES = ("p1", "p2", "p3", "p4", "probe")
+WINDOW_LIMIT_S = 4 * 3600
+
+
+def estimate(cases, step0):
+    """The wall time of a run of `cases` (q1e3_plan_v2.md major 11) from measured components: per case P1 (the lab API,
+    rerank-on adds RERANK_EXTRA_S), P2 (production, about P1), P3 (the exact stage sends of both sides, a helper per
+    case), P4 (both sides replayed), the probe; the control calls; per phase the settle wait and the re-snapshot before
+    and after; the harness start-ups; the window's enter and leave; the proofs, probes and data gates. Returns the
+    estimate and the one-or-two-window decision (over WINDOW_LIMIT_S: two windows)."""
+    per_case = {}
+    for c in cases:
+        r = REQUEST_S.get(case_group(c), REQUEST_S["TCM"]) + (RERANK_EXTRA_S if c["rerank"] else 0.0)
+        per_case[c["id"]] = {"p1": r, "p2": r * 0.95, "p3": 10.0 if case_group(c) in ("TCM", "all") else 8.5,
+                             "p4": 3.0, "probe": 0.0}
+    phases = ("p1", "p2", "p3", "p4", "probe")
+    sums = {p: round(sum(v[p] for v in per_case.values()), 1) for p in phases}
+    sums["probe"] = 8.0 * len({case_group(c) for c in cases if c["rerank"]})   # one pick per group, sent twice
+    control = 6.0 * len(cases) * 4                      # begin/end control calls per case and phase (docker exec)
+    fixed = {"harness_startups": 3 * 50.0, "settle": len(SNAPSHOT_PHASES) * SETTLE_S,
+             "resnapshots": len(SNAPSHOT_PHASES) * 2 * RESNAPSHOT_S, "lf_derive": 10.0, "enter": WINDOW_ENTER_S,
+             "leave": WINDOW_LEAVE_S, "proofs_probes_gates": 300.0}
+    total = sum(sums.values()) + control + sum(fixed.values())
+    plan_rule = len(cases) * 10.0 * 2 * 4               # q1e3_plan.md: ~10 s per request warm x 2 sides x 4 phases
+    return {"cases": len(cases), "per_phase_requests_s": sums, "control_s": control, "fixed_s": fixed,
+            "total_s": round(total), "total_h": round(total / 3600, 2), "plan_rule_s": plan_rule,
+            "windows": 1 if total <= WINDOW_LIMIT_S else 2,
+            "decision": "one window" if total <= WINDOW_LIMIT_S else
+            "two windows (Psychology + music, then TCM + all three), each with its own production proof pair",
+            "basis": {"request_s": REQUEST_S, "rerank_extra_s": RERANK_EXTRA_S, "resnapshot_s": RESNAPSHOT_S,
+                      "enter_s": WINDOW_ENTER_S, "leave_s": WINDOW_LEAVE_S,
+                      "step0_resnapshot_prod_s": ((step0 or {}).get("summary", {}).get("timings", {})
+                                                  .get("resnapshot_prod_s"))}}
+
+
+def cmd_estimate(args):
+    if os.path.exists(args.out):
+        sys.exit("%s exists (never overwritten)" % args.out)
+    cases = load_cases(args.cases)
+    if args.blocks:
+        wanted = set(args.blocks.split(","))
+        cases = [c for c in cases if c["id"] in wanted]
+    doc = estimate(cases, read_json(args.step0))
+    write_json(args.out, doc)
+    print(json.dumps(doc))
+    return 0
+
+
+def cmd_stores_index(args):
+    """q1e3/stores_index.json: every store file of every block (the evidence of record, retained under .runtime),
+    by sha256 and size."""
+    if os.path.exists(args.out):
+        sys.exit("%s exists (never overwritten)" % args.out)
+    index = load_index(args.index)
+    cases = load_cases(args.cases)
+    rows = {}
+    for name in index["blocks"]:
+        block = block_of(index, name)
+        for kind in BLOCK_KINDS:
+            store = block_store(block, kind)
+            for c in block_cases(block, cases) + [{"id": STARTUP_CASE}]:
+                path = qc.store_path(STORE_ROOT, store, c["id"])
+                if os.path.exists(path) and path not in rows:
+                    rows[path] = {"store": store, "case": c["id"], "sha256": file_sha256(path),
+                                  "size": os.path.getsize(path)}
+    doc = {"root": os.path.relpath(STORE_ROOT, REPO), "files": sorted(
+        (dict(v, path=os.path.relpath(k, STORE_ROOT)) for k, v in rows.items()), key=lambda r: r["path"])}
+    write_json(args.out, doc)
+    print(json.dumps({"files": len(doc["files"]), "bytes": sum(r["size"] for r in doc["files"])}))
+    return 0
+
+
+def cmd_blocks(args):
+    """blocks add | relabel on the index (written in place; the index is small and committed)."""
+    path = args.index
+    index = read_json(path) if os.path.exists(path) else {"runs": {}, "blocks": {}}
+    if index is None:
+        sys.exit("%s is unreadable" % path)
+    if args.action == "add":
+        cases = load_cases(args.cases)
+        known = {c["id"] for c in cases}
+        ids = [k for k in args.case_ids.split(",") if k]
+        unknown = [k for k in ids if k not in known]
+        if unknown:
+            sys.exit("cases absent from %s: %s" % (args.cases, unknown))
+        index_add_block(index, args.name, args.run, ids, args.label, os.path.abspath(args.rundir), args.proof_label,
+                        cases_binding(args.cases))
+    else:
+        index_relabel(index, args.name, args.phase, args.label)
+    write_json(path, index)
+    print(json.dumps(index["blocks"][args.name], sort_keys=True))
+    return 0
 
 
 def main(argv=None):
@@ -2856,58 +4382,92 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("cases")
     c.add_argument("--out", required=True)
-    p = sub.add_parser("p1")
-    p.add_argument("--cases", required=True)
-    p.add_argument("--out", required=True)
-    p.add_argument("--state", default=STATE_FILE)
+    c.add_argument("--precheck-dir", required=True, help="evidence directory of the document_ids lab API pre-check")
+    c.add_argument("--data-gates", required=True, help="a data-gates record whose graph-row gate passed (v2.3)")
     s = sub.add_parser("smoke")
     s.add_argument("--run", required=True)
     s.add_argument("--out", required=True)
     ls = sub.add_parser("lab-smoke")
     ls.add_argument("--out", required=True)
-    for name in ("p2", "p3", "p4", "probe-rerank"):
+    bl = sub.add_parser("blocks")
+    bl.add_argument("action", choices=("add", "relabel"))
+    bl.add_argument("--index", default=INDEX_FILE)
+    bl.add_argument("--name", required=True)
+    bl.add_argument("--label", required=True)
+    bl.add_argument("--cases", help="add: the cases file")
+    bl.add_argument("--case-ids", help="add: comma-separated case ids")
+    bl.add_argument("--run", help="add: the run id")
+    bl.add_argument("--rundir", help="add: the run's evidence directory")
+    bl.add_argument("--proof-label", help="add: the label of the run's proof pair (default the block label)")
+    bl.add_argument("--phase", choices=sorted(RELABEL), help="relabel: the retried phase")
+    for name in ("p1", "p2", "p3", "derive-lf", "p4", "probe-rerank"):
         q = sub.add_parser(name)
         q.add_argument("--cases", required=True)
-        q.add_argument("--rundir", required=True)
+        q.add_argument("--index", default=INDEX_FILE)
+        q.add_argument("--block", required=True)
         q.add_argument("--state", default=STATE_FILE)
-    gv = sub.add_parser("gate-c-vectors")
-    gv.add_argument("--cases", required=True)
-    gv.add_argument("--run", required=True)
-    gv.add_argument("--out", required=True)
     rr = sub.add_parser("prod-rerun")
     rr.add_argument("phase", choices=("p2", "p4"))
     rr.add_argument("--cases", required=True)
-    rr.add_argument("--rundir", required=True)
-    rr.add_argument("--run", required=True, help="the run whose stores are read")
-    rr.add_argument("--label", required=True, help="store-name label of the writes, e.g. FX1")
+    rr.add_argument("--index", default=INDEX_FILE)
+    rr.add_argument("--block", required=True)
+    gv = sub.add_parser("gate-c-vectors")
+    gv.add_argument("--cases", required=True)
+    gv.add_argument("--index", default=INDEX_FILE)
+    gv.add_argument("--block", required=True)
+    gv.add_argument("--out", required=True)
     pr = sub.add_parser("proof")
     pr.add_argument("which", choices=("before", "after"))
     pr.add_argument("--rundir", required=True)
+    pr.add_argument("--label", help="labelled proof files proof_<label>_<which>.json")
     ps = sub.add_parser("probe-sockets")
     ps.add_argument("--rundir", required=True)
+    dg = sub.add_parser("data-gates")
+    dg.add_argument("--rundir", required=True)
+    cr = sub.add_parser("criteria")
+    cr.add_argument("--out", help="the registered criteria (written once, before P1)")
+    cr.add_argument("--amends", help="the criteria file this ruling amends (writes criteria_<n>.json next to it)")
+    cr.add_argument("--ruling", help="with --amends: '<date> <who>: <text>'")
+    cr.add_argument("--set", action="append", help="with --amends: a changed key, dotted=value (JSON or text)")
+    es = sub.add_parser("estimate")
+    es.add_argument("--cases", required=True)
+    es.add_argument("--step0", required=True)
+    es.add_argument("--blocks", default="", help="comma-separated case-id lists per block, or empty for the matrix")
+    es.add_argument("--out", required=True)
+    si = sub.add_parser("stores-index")
+    si.add_argument("--index", default=INDEX_FILE)
+    si.add_argument("--cases", required=True)
+    si.add_argument("--out", required=True)
     cp = sub.add_parser("compare")
     cp.add_argument("--cases", required=True)
-    cp.add_argument("--rundir", required=True)
-    cp.add_argument("--run", required=True)
-    cp.add_argument("--out", help="output directory (default <rundir>/compare)")
-    cp.add_argument("--gate-c-vectors", help="gate-c-vectors evidence of this run (operator ruling (c))")
+    cp.add_argument("--index", default=INDEX_FILE)
+    cp.add_argument("--blocks", help="comma-separated block names (default: every block of the index)")
+    cp.add_argument("--out", required=True, help="output directory (compare/<gate>.json + summary.json)")
+    cp.add_argument("--gate-c-vectors", action="append", help="gate-c-vectors evidence (one per run or block)")
+    cp.add_argument("--criteria", action="append",
+                    help="the criteria chain in order: criteria.json, then each criteria_<n>.json")
+    cp.add_argument("--label", help="a label for this evaluation (e.g. a re-evaluation under an amendment)")
+    cp.add_argument("--step0", help="step0.json (structures for the F-Q-4 row)")
     ac = sub.add_parser("acceptance")
     ac.add_argument("--cases", required=True)
-    ac.add_argument("--rundir", required=True)
-    ac.add_argument("--run", required=True, help="the run whose stores are read")
-    ac.add_argument("--label", help="a prod-rerun label: the rundir holds <phase>_<label>/ and probes/")
-    ac.add_argument("--phases", default="p2,p4", help="with --label: the rerun phases")
+    ac.add_argument("--index", default=INDEX_FILE)
+    ac.add_argument("--block", required=True)
+    ac.add_argument("--phases", default="p2,p3,p4", help="the block's production phases to evaluate")
     ac.add_argument("--out", required=True, help="output JSON file (never overwritten)")
     args = parser.parse_args(argv)
     if args.cmd in ("smoke",) and not qc.STORE_ID.match("SMOKEL." + args.run):
         sys.exit("bad run id")
-    if args.cmd in ("compare", "acceptance") and not qc.STORE_ID.match("XL." + args.run):
-        sys.exit("bad run id")
     commands = {"cases": cmd_cases, "p1": cmd_p1, "smoke": cmd_smoke, "lab-smoke": cmd_lab_smoke, "p2": cmd_p2,
-                "p3": cmd_p3, "p4": cmd_p4, "probe-rerank": cmd_probe_rerank, "proof": cmd_proof,
-                "probe-sockets": cmd_probe_sockets, "compare": cmd_compare, "prod-rerun": cmd_prod_rerun,
-                "gate-c-vectors": cmd_gate_c_vectors, "acceptance": cmd_acceptance}
-    return commands[args.cmd](args) or 0
+                "p3": cmd_p3, "derive-lf": cmd_derive_lf, "p4": cmd_p4, "probe-rerank": cmd_probe_rerank,
+                "proof": cmd_proof, "probe-sockets": cmd_probe_sockets, "compare": cmd_compare,
+                "prod-rerun": cmd_prod_rerun, "gate-c-vectors": cmd_gate_c_vectors, "acceptance": cmd_acceptance,
+                "blocks": cmd_blocks, "data-gates": cmd_data_gates, "criteria": cmd_criteria,
+                "estimate": cmd_estimate, "stores-index": cmd_stores_index}
+    try:
+        return commands[args.cmd](args) or 0
+    except DriverAbort as err:
+        print(json.dumps({"cmd": args.cmd, "aborted": "%s: %s" % (type(err).__name__, err)})[:4000])
+        return 2
 
 
 if __name__ == "__main__":

@@ -1,0 +1,2987 @@
+{
+ "adapter_logs": {
+  "model": [
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "embedding",
+    "to": "http://127.0.0.1:18111"
+   },
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "vision_retrieval",
+    "to": "http://127.0.0.1:18111"
+   }
+  ]
+ },
+ "adapters": {
+  "langfuse.filter_by_tenant": 2,
+  "model.rewritten.embed": 2,
+  "socket.admitted.connect": 15,
+  "socket.admitted.resolve": 15,
+  "sql.admitted": 14
+ },
+ "body": {
+  "code": 0,
+  "data": {
+   "aggregation_scope": "candidate_window",
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nE.  F.\n1  Die  Sigel »(1941 a )« etc. beziehen sich auf  die Zitationsweise  in den Gesamt­ ausgaben von Erich Fromm und Sigmund Freud.",
+     "content_ltks": "e f1 die sigel 1941 a etc beziehen sich auf die zitationsweis in den gesamt ausgaben von erich fromm und sigmund freud",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "41b7d28ffb006895",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-49f70bd8bebd8918",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      12
+     ],
+     "positions": [
+      [
+       12,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.012295081967213116,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "41b7d28ffb006895"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.012295081967213116,
+     "vector_similarity": 0.012295081967213116,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nE.  F.\n1  Die  Sigel »(1941 a )« etc. beziehen sich auf  die Zitationsweise  in den Gesamt­ ausgaben von Erich Fromm und Sigmund Freud.",
+     "content_ltks": "e f1 die sigel 1941 a etc beziehen sich auf die zitationsweis in den gesamt ausgaben von erich fromm und sigmund freud",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "41b7d28ffb006895",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-41b7d28ffb006895",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      12
+     ],
+     "positions": [
+      [
+       12,
+       254,
+       276,
+       148,
+       157
+      ],
+      [
+       12,
+       20,
+       275,
+       195,
+       213
+      ]
+     ],
+     "similarity": 0.012096774193548388,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "41b7d28ffb006895"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.012096774193548388,
+     "vector_similarity": 0.012096774193548388,
+     "vision_region_chunk_id_kwd": "41b7d28ffb006895",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "fb452ca3cb8b5389",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-75b6d09b2d02d396",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.011706349206349206,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "fb452ca3cb8b5389",
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011706349206349206,
+     "vector_similarity": 0.011706349206349206,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-06b96710b811685a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       16,
+       135,
+       66,
+       121
+      ],
+      [
+       1,
+       17,
+       87,
+       140,
+       192
+      ],
+      [
+       1,
+       17,
+       132,
+       248,
+       266
+      ],
+      [
+       1,
+       44,
+       149,
+       284,
+       293
+      ],
+      [
+       2,
+       203,
+       308,
+       47,
+       55
+      ],
+      [
+       2,
+       138,
+       299,
+       68,
+       132
+      ],
+      [
+       2,
+       137,
+       307,
+       137,
+       244
+      ],
+      [
+       2,
+       177,
+       286,
+       289,
+       300
+      ],
+      [
+       3,
+       156,
+       276,
+       91,
+       104
+      ],
+      [
+       4,
+       21,
+       131,
+       44,
+       165
+      ],
+      [
+       4,
+       21,
+       120,
+       177,
+       290
+      ],
+      [
+       4,
+       21,
+       77,
+       302,
+       318
+      ],
+      [
+       4,
+       22,
+       102,
+       330,
+       347
+      ],
+      [
+       4,
+       22,
+       68,
+       353,
+       360
+      ],
+      [
+       4,
+       22,
+       141,
+       363,
+       379
+      ],
+      [
+       4,
+       21,
+       84,
+       382,
+       389
+      ],
+      [
+       4,
+       22,
+       107,
+       392,
+       398
+      ],
+      [
+       4,
+       22,
+       71,
+       401,
+       408
+      ],
+      [
+       4,
+       29,
+       131,
+       411,
+       427
+      ],
+      [
+       4,
+       29,
+       96,
+       430,
+       437
+      ],
+      [
+       4,
+       29,
+       143,
+       440,
+       446
+      ],
+      [
+       4,
+       29,
+       97,
+       449,
+       456
+      ],
+      [
+       5,
+       19,
+       83,
+       43,
+       79
+      ],
+      [
+       5,
+       159,
+       256,
+       43,
+       79
+      ],
+      [
+       5,
+       159,
+       207,
+       94,
+       127
+      ],
+      [
+       9,
+       56,
+       240,
+       137,
+       248
+      ]
+     ],
+     "similarity": 0.011351351351351352,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 302,
+      "kind": "unknown",
+      "source_images": 2,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011351351351351352,
+     "vector_similarity": 0.011351351351351352,
+     "vision_region_chunk_id_kwd": "06b96710b811685a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-947d4b6af37c6ba1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      5
+     ],
+     "positions": [
+      [
+       5,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.011181818181818183,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.011181818181818183,
+     "vector_similarity": 0.011181818181818183,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-7a5d091f694952fd",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      4
+     ],
+     "positions": [
+      [
+       4,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.010987394957983194,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.010987394957983194,
+     "vector_similarity": 0.010987394957983194,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n-Gottes 42f., 90--94\n-und Liebe 36, 38-43,58,60, 71 f., 90f.\nErziehung 136f.\n-und Manipulation 136f.\n-und Wissensvermittlung 129\nEthik 90f.\n-der Fairneß 142-145\n-kapitalistische 142-145\nEva 18, 44, 68\nExistenz des Menschen und Liebe 17-20\nFairneß 118, 142\n-und Liebe 143-145\nFairneß-Ethik 142-145\nFamilie 23, 28, 77, 94,114,132,141\nFerenczi,  Sandor 103\nForest,  Izette de 103\nFrau, Gleichberechtigung der- 25 f.\nFreiheit 32, 39, 72\n-politische 95\nFremdenliebe 59f., 64, 72\nFreud,  Sigmund 10, 46-50, 55, 69, 83, 90f., 94\n-Liebe nach- 70, 73, 101-104, 106\n-Libidotheorie- 47-49, 70\n-Materialismus- 103f., 106\n-Patriarchatismus- 47, 106\n-Sexualität nach- 47-49, 66, 101 bis  104\nFreude 33-35, 73-75, 115\nFrigidität 34, 101\nFromm, Erich 10, 31, 33, 98, 145\nFürsorge 73, 107\n-und Liebe 36-38, 43, 58, 60f., 63, 71f.\nGalilei,  Galileo 134\nGeben, Liebe als- 33-36, 51 f., 63, 72f.\nGebot der Nächstenliebe 142f.\nGeburt 17, 19, 49f., 52\nfür Körper 125, 128\nder Liebe 9, 13f., 68, 71 Gehorsam 54,77-80, 93, 131 Geisteskrankheit 130  f.",
+     "content_ltks": "gott 42f 90 94 und lieb 36 38 43 58 60 71 f 90f erziehung 136f und manipul 136f und wissensvermittlung 129 ethik 90f der fairn ß 142 145 kapitalistisch 142 145 eva 18 44 68 existenz de menschen und lieb 17 20 fairn ß 118 142 und lieb 143 145 fairn ß ethik 142 145 famili 23 28 77 94 114 132 141 ferenczi sandor 103 forest izett de 103 frau gleichberechtigung der 25 f freiheit 32 39 72 politisch 95 fremdenlieb 59f 64 72 freud sigmund 10 46 50 55 69 83 90f 94 lieb nach 70 73 101 104 106 libidotheori 47 49 70 materialismus 103f 106 patriarchatismus 47 106 sexualit ä t nach 47 49 66 101 bi 104 freud 33 35 73 75 115 frigidit ä t 34 101 fromm erich 10 31 33 98 145 f ü rsorg 73 107 und lieb 36 38 43 58 60f 63 71f galilei galileo 134 geben lieb al 33 36 51 f 63 72f gebot der n ä chstenlieb 142f geburt 17 19 49f 52 f ü r k ö rper 125 128 der lieb 9 13f 68 71 gehorsam 54 77 80 93 131 geisteskrankheit 130 f",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "8d103baa59242259",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-8d103baa59242259",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      155
+     ],
+     "positions": [
+      [
+       155,
+       17,
+       92,
+       419,
+       426
+      ],
+      [
+       155,
+       150,
+       273,
+       43,
+       59
+      ],
+      [
+       155,
+       150,
+       208,
+       61,
+       68
+      ],
+      [
+       155,
+       150,
+       242,
+       70,
+       77
+      ],
+      [
+       155,
+       150,
+       257,
+       80,
+       87
+      ],
+      [
+       155,
+       150,
+       187,
+       89,
+       96
+      ],
+      [
+       155,
+       150,
+       232,
+       99,
+       105
+      ],
+      [
+       155,
+       150,
+       241,
+       108,
+       115
+      ],
+      [
+       155,
+       151,
+       202,
+       117,
+       124
+      ],
+      [
+       155,
+       150,
+       267,
+       126,
+       142
+      ],
+      [
+       155,
+       150,
+       210,
+       154,
+       160
+      ],
+      [
+       155,
+       150,
+       227,
+       163,
+       170
+      ],
+      [
+       155,
+       150,
+       232,
+       172,
+       179
+      ],
+      [
+       155,
+       150,
+       273,
+       181,
+       188
+      ],
+      [
+       155,
+       151,
+       224,
+       191,
+       198
+      ],
+      [
+       155,
+       151,
+       220,
+       200,
+       207
+      ],
+      [
+       155,
+       150,
+       273,
+       209,
+       216
+      ],
+      [
+       155,
+       150,
+       215,
+       218,
+       225
+      ],
+      [
+       155,
+       150,
+       203,
+       227,
+       234
+      ],
+      [
+       155,
+       150,
+       240,
+       236,
+       243
+      ],
+      [
+       155,
+       151,
+       274,
+       245,
+       261
+      ],
+      [
+       155,
+       150,
+       274,
+       263,
+       270
+      ],
+      [
+       155,
+       150,
+       250,
+       273,
+       279
+      ],
+      [
+       155,
+       150,
+       252,
+       282,
+       289
+      ],
+      [
+       155,
+       150,
+       251,
+       291,
+       298
+      ],
+      [
+       155,
+       150,
+       271,
+       300,
+       316
+      ],
+      [
+       155,
+       150,
+       242,
+       319,
+       326
+      ],
+      [
+       155,
+       150,
+       210,
+       328,
+       335
+      ],
+      [
+       155,
+       150,
+       266,
+       337,
+       344
+      ],
+      [
+       155,
+       150,
+       210,
+       346,
+       353
+      ],
+      [
+       155,
+       149,
+       274,
+       355,
+       371
+      ],
+      [
+       155,
+       150,
+       218,
+       383,
+       390
+      ],
+      [
+       155,
+       149,
+       273,
+       392,
+       408
+      ],
+      [
+       155,
+       149,
+       257,
+       411,
+       417
+      ],
+      [
+       155,
+       149,
+       230,
+       420,
+       427
+      ],
+      [
+       156,
+       21,
+       101,
+       62,
+       69
+      ],
+      [
+       156,
+       21,
+       125,
+       71,
+       97
+      ]
+     ],
+     "similarity": 0.010601503759398497,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "8d103baa59242259"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.010601503759398497,
+     "vector_similarity": 0.010601503759398497,
+     "vision_region_chunk_id_kwd": "8d103baa59242259",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "",
+     "content_ltks": "",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "598877d8b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Marchen, Mythen, Traume_ Eine Einfuh (48)/Marchen, Mythen, Traume_ Eine E - Fromm, Erich.pdf",
+     "id": "423bd9378b3958c6",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-423bd9378b3958c6",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       56,
+       211,
+       259,
+       497
+      ]
+     ],
+     "similarity": 0.01015625,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "423bd9378b3958c6"
+     ],
+     "source_pdf_sha256": "85cbdc1476e2458a13d051bb471fd0cebb52f6040126bb68b181bb88e11eaaa1",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "ocr",
+      "source_images": 1,
+      "unresolved": false,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.01015625,
+     "vector_similarity": 0.01015625,
+     "vision_region_chunk_id_kwd": "423bd9378b3958c6",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n-, 194  7a: Man for Himself. An Inquiry into  the  Psychology of Ethics, New York 1947 (Rinehart & Co.);\ndeutsch: Psychoanalyse und Ethik, Zürich 1954 (Diana Verlag); Stuttgart 1979 (Deutsche Verlags-Anstalt); GA Band li, Stuttgart 1980 (Deutsche Verlags-Anstalt).\n-, 1955a: The Sane Society, New York 1955 (Rinehart and Winston, Inc.); deutsch: Der moderne Mensch und seine Zukunft.  Eine sozialpsychologi­ sche Untersuchung, Frankfurt/Köln 1960 (Europäische Verlagsanstalt);\nin neuer Übersetzung: Wege aus einer kranken Gesellschaft, GA Band IV, Stuttgart 1980 (Deutsche Verlags-Anstalt).\nHeraklit, 1953: Fragmente, in: W. Capelle (Hrsg.), Die Vorsokratiker, Stutt­ gart  1953 (Aifred Kröner Verlag).\nHerrigel, E., 1960: Zen in der Kunst des Bogenschießens, 9. Auflage, Mün­ chen-Planegg 1960 (0. W. Barth Verlag); eng!.: Zen in the Art  of  Archery, New York 1953 (Pantheon).\nHuxley,A., 1946: Brave New World, London 1946 (The Vanguard Library); deutsch: Schöne neue Welt, Frankfurt/Harnburg 1955 (S. Fischer Verlag).\nLao-tse: Tao-te-king, Das heilige Buch vom Weg und von der Tugend, Ober-· setzung,  Einleitung  und  Anmerkungen  von  Günther  Debon,  Stuttgart 1967 (Philipp  Reclam  jun.).\nMaimonides, M., 1972: Führer der  Unschlüssigen, Übersetzung  und Kom­ mentar von Adolf Weiss, mit einer Einleitung von Johann Maier, Band I (Erstes Buch), Band li (Zweites und Drittes Buch), Harnburg 1972 (Ver­ lag Felix Meiner).\nMarcuse, H., 1955: The Social lmplications of  Freudian  »Revisionism«, in: Dissent, New York 1 (Summer 1955), S. 221-240; deutsch (leicht verän­ dert): Epilog: Kritik des neofreudianischen Revisionismus, in:  H. Marcuse, Triebstruktur und Gesellschaft. Ein philosophischer Beitrag zu  Sigmund Freud, Frankfurt 1970, S.  234-269 (Suhrkamp Verlag).",
+     "content_ltks": "194 7a man for himself an inquiri into the psycholog of ethic new york 1947 rinehart co deutsch psychoanalys und ethik z ü rich 1954 diana verlag stuttgart 1979 deutsch verlag anstalt ga band li stuttgart 1980 deutsch verlag anstalt 1955a the sane societi new york 1955 rinehart and winston inc deutsch der modern mensch und sein zukunft ein sozialpsycholog sche untersuchung frankfurt k ö ln 1960 europ ä isch verlagsanstalt in neuer ü bersetzung wege au einer kranken gesellschaft ga band iv stuttgart 1980 deutsch verlag anstalt heraklit 1953 fragment in w capell hrsg die vorsokratik stutt gart 1953 aifr kr ö ner verlag herrigel e 1960 zen in der kunst de bogenschi ß en 9 auflag m ü n chen planegg 1960 0 w barth verlag eng zen in the art of archeri new york 1953 pantheon huxley a 1946 brave new world london 1946 the vanguard librari deutsch sch ö ne neue welt frankfurt harnburg 1955 s fischer verlag lao tse tao te king da heilig buch vom weg und von der tugend ober setzung einleitung und anmerkungen von gü nther debon stuttgart 1967 philipp reclam jun maimonid m 1972 f ü hrer der unschl ü ssigen ü bersetzung und kom mentar von adolf weiss mit einer einleitung von johann maier band i erst buch band li zweit und dritt buch harnburg 1972 ver lag felix meiner marcus h 1955 the social lmplicat of freudian revision in dissent new york 1 summer 1955 s 221 240 deutsch leicht ver ä n dert epilog kritik de neofreudianischen revisionismus in h marcus triebstruktur und gesellschaft ein philosophisch beitrag zu sigmund freud frankfurt 1970 s 234 269 suhrkamp verlag",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "fe71aa5599bdee0f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-fe71aa5599bdee0f",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      152
+     ],
+     "positions": [
+      [
+       152,
+       23,
+       279,
+       358,
+       375
+      ],
+      [
+       152,
+       32,
+       280,
+       377,
+       402
+      ],
+      [
+       152,
+       23,
+       280,
+       404,
+       430
+      ],
+      [
+       153,
+       27,
+       274,
+       43,
+       60
+      ],
+      [
+       153,
+       18,
+       272,
+       61,
+       77
+      ],
+      [
+       153,
+       18,
+       274,
+       80,
+       105
+      ],
+      [
+       153,
+       18,
+       274,
+       107,
+       124
+      ],
+      [
+       153,
+       18,
+       276,
+       126,
+       152
+      ],
+      [
+       153,
+       18,
+       275,
+       154,
+       188
+      ],
+      [
+       153,
+       18,
+       274,
+       190,
+       234
+      ]
+     ],
+     "similarity": 0.009701492537313432,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "fe71aa5599bdee0f"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009701492537313432,
+     "vector_similarity": 0.009701492537313432,
+     "vision_region_chunk_id_kwd": "fe71aa5599bdee0f",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nMarx, K., 1971: Die Frühschriften, hrsg. von Siegfried Landshut (  =  Kröners Taschenausgabe 209), Stuttgart 1971 (Aifred Kröner Verlag).\nMeister Eckhart, 1934: Schriften, herausgegeben von HermanBüttner, Jena 1934 (Eugen Diederichs Verlag).\nNicholson, R. A., 1950: Rümi, London 1950 (Allen and Unwin Ltd.).\nNietzsche, F., 1910: Zur Genealogie der Moral, in:  ders., Nietzsches Werke, 1. Abteilung, Band VII, Leipzig 1910 (Aifred Kröner Verlag).\nQuint, J.,  1977: Meister Eckhart.  Deutsche Predigten und Traktate, heraus­ gegeben und übersetzt von Josef Quint, 4.  Auflage, München 1977 (Carl Hanser Verlag).\nSpinoza: Die Ethik. Schriften und Briefe, herausgegeben von Friedrich Bü­ low, Stuttgart 1966 (Aifred Kröner Verlag).\nSullivan, H. S.,  1953: Interpersonal Theory of Psychiatry, New  York  1953 (Norton).\nTillich, P., 1955: Review ofErichFromm, The Sane Society, in: Pastoral Psy­ chology, New York 6 (1955), S.  13-16.\nWeil, S.,  1952: Gravity and Grace, New York 1952 (G. P. Putnam's Sons); deutsch: Schwerkraft und Gnade, 2.  Auflage, München  1954 (Kösel).\nZimmer, H., 1973: Philosophie und Religion Indiens, Frankfurt 1973 (Suhr­ kamp Taschenbuch Verlag); eng!.: Philosophies of  lndia, New York 1951 (Pantheon Books).\nRegister\nund Liebe 36, 38f., 43, 58, 71 f. -\nund Liebe  18f., 21f., 27,  36, 61, 101,111\nund Bedürfnis nach Einssein 27f.",
+     "content_ltks": "marx k 1971 die fr ü hschriften hrsg von siegfri landshut kr ö ner taschenausgab 209 stuttgart 1971 aifr kr ö ner verlag meister eckhart 1934 schriften herausgegeben von hermanb ü ttner jena 1934 eugen diederich verlag nicholson r a 1950 r ü mi london 1950 allen and unwin ltd nietzsch f 1910 zur genealogi der moral in der nietzsch werk 1 abteilung band vii leipzig 1910 aifr kr ö ner verlag quint j 1977 meister eckhart deutsch predigten und traktat heraus gegeben und ü bersetzt von josef quint 4 auflag m ü nchen 1977 carl hanser verlag spinoza die ethik schriften und brief herausgegeben von friedrich b ü low stuttgart 1966 aifr kr ö ner verlag sullivan h s 1953 interperson theori of psychiatri new york 1953 norton tillich p 1955 review oferichfromm the sane societi in pastor psi cholog new york 6 1955 s 13 16 weil s 1952 graviti and grace new york 1952 g p putnam s son deutsch schwerkraft und gnade 2 auflag m ü nchen 1954 k ö sel zimmer h 1973 philosophi und religion indien frankfurt 1973 suhr kamp taschenbuch verlag eng philosophi of lndia new york 1951 pantheon book regist und lieb 36 38f 43 58 71 f und lieb 18f 21f 27 36 61 101 111 und bed ü rfnis nach einssein 27f",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "8c5bd4b612abedb1",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-8c5bd4b612abedb1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      153
+     ],
+     "positions": [
+      [
+       153,
+       18,
+       274,
+       237,
+       253
+      ],
+      [
+       153,
+       18,
+       275,
+       255,
+       271
+      ],
+      [
+       153,
+       19,
+       257,
+       273,
+       280
+      ],
+      [
+       153,
+       18,
+       274,
+       282,
+       299
+      ],
+      [
+       153,
+       18,
+       273,
+       300,
+       326
+      ],
+      [
+       153,
+       18,
+       271,
+       328,
+       344
+      ],
+      [
+       153,
+       17,
+       273,
+       346,
+       362
+      ],
+      [
+       153,
+       17,
+       271,
+       364,
+       380
+      ],
+      [
+       153,
+       17,
+       273,
+       382,
+       399
+      ],
+      [
+       153,
+       17,
+       272,
+       401,
+       426
+      ],
+      [
+       154,
+       132,
+       166,
+       52,
+       60
+      ],
+      [
+       154,
+       20,
+       156,
+       108,
+       115
+      ],
+      [
+       154,
+       21,
+       145,
+       172,
+       189
+      ],
+      [
+       154,
+       21,
+       145,
+       200,
+       207
+      ]
+     ],
+     "similarity": 0.009420289855072464,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "8c5bd4b612abedb1"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009420289855072464,
+     "vector_similarity": 0.009420289855072464,
+     "vision_region_chunk_id_kwd": "8c5bd4b612abedb1",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nLiteraturverzeichnis\nAristoteles: Metaphysik, herausgegeben und  übertragen von Paul  Gohlke, Paderborn 1951 (F. Schönigh).\nBabel, 1.,  1955: The  Collected  Stories, New York 1955  (Criterion  Book); deutsch: Zwei Welten.  Die Geschichten des  lsaak Babel, 46 Erzählungen, Wien  1960 (Desch Verlag).\nCalvin, J  .,  1955: Unterricht in der christlichen Religion.  Institutio  Christianae Religionis, übersetzt und  bearbeitet von  Otto  Weber,  Neukirchen  1955 (Verlag der Buchhandlung des Erziehungsvereins).\nCohen, H., 1929: Die Religion der Vernunftaus den  Quellen des Judentums, Frankfurt 1929 (E.  Kaufmann Verlag).\nForest, I. de,  1954: The  Heaven of Love, New York 1954 (Harper).\nFreud, S.: Gesammelte  Werke (G.  W.),  Bände  1-17, London  1940-1952 (Imago Publishing Co.) und Frankfurt 1960 (S.  Fischer Verlag);\n-, 1905d: Drei Abhandlungen zur Sexualtheorie, G. W. Band 5, S.  27-145;\n-, 1915a: Bemerkungen über die  Obertragungsliebe.  Weitere  Ratschläge zur Technik  der  Psychoanalyse l/1, G.  W.  Band  10, S.  305-321;\n-, 1930a: Das Unbehagen in der Kultur, G. W.  Band  14, S.  419-506.\nFromm, E., 194la: Escape from  Freedom, New York (Farrar & Rinehart); deutsch: Die Furcht vor der Freiheit, Zürich 1945 (Steinberg); Frankfurt/ Köln  1966  (Europäische  Verlagsanstalt);  GA  Band  l,  Stuttgart  1980 (Deutsche Verlags-Anstalt).",
+     "content_ltks": "literaturverzeichni aristotel metaphysik herausgegeben und ü bertragen von paul gohlk paderborn 1951 f sch ö nigh babel 1 1955 the collect stori new york 1955 criterion book deutsch zwei welten die geschichten de lsaak babel 46 erz ä hlungen wien 1960 desch verlag calvin j 1955 unterricht in der christlichen religion institutio christiana religioni ü bersetzt und bearbeitet von otto weber neukirchen 1955 verlag der buchhandlung de erziehungsverein cohen h 1929 die religion der vernunftaus den quellen de judentum frankfurt 1929 e kaufmann verlag forest i de 1954 the heaven of love new york 1954 harper freud s gesammelt werk g w b ä nde 117 london 1940 1952 imago publish co und frankfurt 1960 s fischer verlag 1905d drei abhandlungen zur sexualtheori g w band 5 s 27 145 1915a bemerkungen ü ber die obertragungslieb weiter ratschl ä ge zur technik der psychoanalys l 1 g w band 10 s 305 321 1930a da unbehagen in der kultur g w band 14 s 419 506 fromm e 194la escap from freedom new york farrar rinehart deutsch die furcht vor der freiheit z ü rich 1945 steinberg frankfurt k ö ln 1966 europ ä isch verlagsanstalt ga band l stuttgart 1980 deutsch verlag anstalt",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "63df03d02f82b15f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-63df03d02f82b15f",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      152
+     ],
+     "positions": [
+      [
+       152,
+       111,
+       194,
+       146,
+       154
+      ],
+      [
+       152,
+       23,
+       279,
+       165,
+       182
+      ],
+      [
+       152,
+       23,
+       280,
+       184,
+       209
+      ],
+      [
+       152,
+       23,
+       279,
+       211,
+       237
+      ],
+      [
+       152,
+       23,
+       279,
+       239,
+       255
+      ],
+      [
+       152,
+       23,
+       260,
+       257,
+       264
+      ],
+      [
+       152,
+       23,
+       280,
+       266,
+       283
+      ],
+      [
+       152,
+       23,
+       280,
+       285,
+       292
+      ],
+      [
+       152,
+       23,
+       280,
+       294,
+       310
+      ],
+      [
+       152,
+       23,
+       266,
+       312,
+       319
+      ],
+      [
+       152,
+       23,
+       280,
+       322,
+       356
+      ]
+     ],
+     "similarity": 0.009154929577464789,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "63df03d02f82b15f"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009154929577464789,
+     "vector_similarity": 0.009154929577464789,
+     "vision_region_chunk_id_kwd": "63df03d02f82b15f",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nproduktive 28\nschöpferische 27f.\nzwanghafte 32\nanonyme 94, 97\nirrationale 120, 133\noffene 94\nväterliche 54  f.,  93\nbiologische 43\nnach Einssein 98\n- und Arbeit 27f., 98\n- und Konformismus 24-28, 98\n- und  Liebe  19,  22,  24, 28-31,\n-und Glaube 133-135\n-und Handeln 90--93\n-kreatives 134\n-wissenschaftliches 92, 134\nDepression 57, 73, 108\nDestruktivität 28, 40\n-und Sexualität 66\nDisziplin 9, 47, 54, 56, 120--123\nDogma 9lf.\nDonluan 48\nDroge 21 f.,  26, 30, 113\negoismeadeux 67,100,106 Egoismus 57,116, 143\n-und Liebe 67\nEhe\n-und Liebe 12, 67f., 99f.\n-und Sexualität lOOf.\n-Unauflöslichkeit der- 67, 69\nEhrgeiz 32, 99, 103\nEifersucht 32, 103\nEine, Gott als das- 81f., 89-91\nEinsamkeit 30, 32, 39, 67, 84, 100, 106\nEinssein  102\n-und Gleichheit 25 f.,  67\nEitelkeit 107\n-und Sexualität 66\nElternliebe 49-57, 59, llOf., 114\nEntdeckung, wissenschaftliche 134\nEntfremdung97f., 117\nEntspannen 120, 124\nEnttäuschung 138\n-in Liebe 108, 110, 112\nEntwicklung\n-neurotische 56f.\n-psychische 50-57\nErfolg 11, 16, 31, 117f., 121\nErinnerung und Liebe 113\nErkenntnis",
+     "content_ltks": "produkt 28 sch ö pferisch 27f zwanghaft 32 anonym 94 97 irrational 120 133 offen 94 v ä terlich 54 f 93 biologisch 43 nach einssein 98 und arbeit 27f 98 und konformismus 24 28 98 und lieb 19 22 24 28 31 und glaub 133 135 und handeln 90 93 kreativ 134 wissenschaftlich 92 134 depress 57 73 108 destruktivit ä t 28 40 und sexualit ä t 66 disziplin 9 47 54 56 120 123 dogma 9lf donluan 48 droge 21 f 26 30 113 egoismeadeux 67 100 106 egoismus 57 116 143 und lieb 67 ehe und lieb 12 67f 99f und sexualit ä t loof unaufl ö slichkeit der 67 69 ehrgeiz 32 99 103 eifersucht 32 103 ein gott al da 81f 89 91 einsamkeit 30 32 39 67 84 100 106 einssein 102 und gleichheit 25 f 67 eitelkeit 107 und sexualit ä t 66 elternlieb 49 57 59 llof 114 entdeckung wissenschaftlich 134 entfremdung97f 117 entspannen 120 124 entt ä uschung 138 in lieb 108 110 112 entwicklung neurotisch 56f psychisch 50 57 erfolg 11 16 31 117f 121 erinnerung und lieb 113 erkenntni",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "39b7d512c5214036",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-39b7d512c5214036",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      154
+     ],
+     "positions": [
+      [
+       154,
+       21,
+       79,
+       209,
+       216
+      ],
+      [
+       154,
+       21,
+       94,
+       219,
+       226
+      ],
+      [
+       154,
+       21,
+       81,
+       228,
+       235
+      ],
+      [
+       154,
+       22,
+       86,
+       310,
+       317
+      ],
+      [
+       154,
+       22,
+       100,
+       320,
+       327
+      ],
+      [
+       154,
+       22,
+       65,
+       329,
+       336
+      ],
+      [
+       154,
+       22,
+       95,
+       338,
+       345
+      ],
+      [
+       154,
+       22,
+       81,
+       384,
+       391
+      ],
+      [
+       154,
+       22,
+       90,
+       393,
+       400
+      ],
+      [
+       154,
+       23,
+       108,
+       402,
+       409
+      ],
+      [
+       154,
+       22,
+       142,
+       411,
+       419
+      ],
+      [
+       154,
+       23,
+       147,
+       421,
+       428
+      ],
+      [
+       155,
+       18,
+       101,
+       43,
+       50
+      ],
+      [
+       155,
+       18,
+       96,
+       52,
+       59
+      ],
+      [
+       155,
+       18,
+       75,
+       61,
+       68
+      ],
+      [
+       155,
+       18,
+       117,
+       70,
+       77
+      ],
+      [
+       155,
+       18,
+       99,
+       80,
+       87
+      ],
+      [
+       155,
+       18,
+       91,
+       89,
+       96
+      ],
+      [
+       155,
+       18,
+       88,
+       99,
+       105
+      ],
+      [
+       155,
+       18,
+       129,
+       107,
+       114
+      ],
+      [
+       155,
+       18,
+       62,
+       117,
+       123
+      ],
+      [
+       155,
+       19,
+       65,
+       126,
+       133
+      ],
+      [
+       155,
+       18,
+       101,
+       135,
+       142
+      ],
+      [
+       155,
+       18,
+       117,
+       162,
+       178
+      ],
+      [
+       155,
+       18,
+       74,
+       181,
+       188
+      ],
+      [
+       155,
+       18,
+       34,
+       190,
+       197
+      ],
+      [
+       155,
+       18,
+       111,
+       199,
+       206
+      ],
+      [
+       155,
+       18,
+       97,
+       208,
+       215
+      ],
+      [
+       155,
+       18,
+       128,
+       218,
+       224
+      ],
+      [
+       155,
+       18,
+       87,
+       227,
+       234
+      ],
+      [
+       155,
+       18,
+       82,
+       236,
+       243
+      ],
+      [
+       155,
+       18,
+       129,
+       245,
+       252
+      ],
+      [
+       155,
+       18,
+       142,
+       254,
+       270
+      ],
+      [
+       155,
+       18,
+       63,
+       272,
+       279
+      ],
+      [
+       155,
+       17,
+       108,
+       282,
+       289
+      ],
+      [
+       155,
+       18,
+       64,
+       291,
+       298
+      ],
+      [
+       155,
+       17,
+       88,
+       300,
+       307
+      ],
+      [
+       155,
+       18,
+       134,
+       309,
+       316
+      ],
+      [
+       155,
+       18,
+       138,
+       318,
+       325
+      ],
+      [
+       155,
+       18,
+       99,
+       328,
+       334
+      ],
+      [
+       155,
+       18,
+       92,
+       337,
+       344
+      ],
+      [
+       155,
+       18,
+       81,
+       346,
+       352
+      ],
+      [
+       155,
+       17,
+       105,
+       355,
+       362
+      ],
+      [
+       155,
+       18,
+       62,
+       364,
+       371
+      ],
+      [
+       155,
+       17,
+       83,
+       373,
+       380
+      ],
+      [
+       155,
+       17,
+       87,
+       382,
+       389
+      ],
+      [
+       155,
+       17,
+       116,
+       391,
+       398
+      ],
+      [
+       155,
+       17,
+       109,
+       401,
+       408
+      ],
+      [
+       155,
+       17,
+       57,
+       410,
+       417
+      ]
+     ],
+     "similarity": 0.009027777777777779,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "39b7d512c5214036"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.009027777777777779,
+     "vector_similarity": 0.009027777777777779,
+     "vision_region_chunk_id_kwd": "39b7d512c5214036",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nForel,  Auguste. Hypnotism, or  Suggestion  and  Psychotherapy. Translated from the 5th German edition by H. W. Armit. London and New York,\n(Original: Der  Hypnotismus,  seine  .  .. Bedeutung  und  .  .  . Handhabung. Stuttgart, 1889. Later editions, 1891,1911,  1918, etc.)\nFreud,  Sigmund. The  Interpretation  of Dreams. Translated  by  James  Strachey. (Standard  Edition, 4 and 5.) London  and  New  York, 1953. 2 vols.  (Original: Die Traumdeutung. Leipzig and Vienna, 1900.)\n.  The  Freud/Jung  Letters.  Edited  by  William  McGuire.  Translated  by Ralph  Manheim and  R.F.C.  Hull.  Princeton  (Bollingen  Series XCIV) and  London, 1974.\n.  See  also  Breuer.\nGoethe, J. W. von. Elective Affinities. A translation of Die Wahlverwandtschaf ten. With  an  introduction  by Victoria  C.  Woodhull.  Boston, 1872.\n.  Zur  Naturwissenschaft.  Allgemeine  Naturlehre. Stuttgart and  Tubin­ gen, 1817-23.\nGorres, Johann Joseph  von. Die christliche Mystik. Regensburg  and Landshut, 1836-42.  4 vols.\n.  Emanuel Swedenborg, seine Visionen und sein Verhaltnis zur Kirch. Speyer, 1827.\nGraeter, C. \"Ein Fall von epileptischer Amnesie  durch Hypermnesie beseitigt,\" ZfHyp,  VIII (1899),  129-63.\nGuinon,  Georges.  \"Documents  pour  servir  a  I'histoire  des  somnambulismes,\"  Prog mid, 1891, XIII, 401-4,  425-29,  460-66,  513-17; XIV, 41-49.137-41-\nand  Woltke,  Sophie.  \"De  I'influence  des  excitations  des  organes  des sens  sur  les  hallucinations  de  la  phase  passionnelle  de  I'attaque hysterique,\" Arch de neur, XXI: 63 (May, 1891), 346-65.",
+     "content_ltks": "forel august hypnot or suggest and psychotherapi translat from the 5th german edit by h w armit london and new york origin der hypnotismus sein bedeutung und handhabung stuttgart 1889 later edit 1891 1911 1918 etc freud sigmund the interpret of dream translat by jame strachey standard edit 4 and 5 london and new york 1953 2 vol origin die traumdeutung leipzig and vienna 1900 the freud jung letter edit by william mcguir translat by ralph manheim and r f c hull princeton bollingen seri xciv and london 1974 see also breuer goeth j w von elect affin a translat of die wahlverwandtschaf ten with an introduct by victoria c woodhul boston 1872 zur naturwissenschaft allgemein naturlehr stuttgart and tubin gen 1817 23 gorr johann joseph von die christlich mystik regensburg and landshut 1836 42 4 vol emanuel swedenborg sein visionen und sein verhaltni zur kirch speyer 1827 graeter c ein fall von epileptisch amnesi durch hypermnesi beseitigt zfhyp viii 1899 129 63 guinon georg document pour servir a i histoir de somnambulism prog mid 1891 xiii 401 4 425 29 460 66 513 17 xiv 41 49 137 41 and woltk sophi de i influenc de excit de organ de sen sur le hallucin de la phase passionnell de i attaqu hysteriqu arch de neur xxi 63 may 1891 346 65",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "7bccb81a9fe3c5cc",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-7bccb81a9fe3c5cc",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      102
+     ],
+     "positions": [
+      [
+       102,
+       383,
+       660,
+       516,
+       532
+      ],
+      [
+       103,
+       61,
+       315,
+       95,
+       111
+      ],
+      [
+       103,
+       37,
+       314,
+       117,
+       144
+      ],
+      [
+       103,
+       58,
+       315,
+       151,
+       178
+      ],
+      [
+       103,
+       58,
+       123,
+       184,
+       189
+      ],
+      [
+       103,
+       37,
+       313,
+       195,
+       211
+      ],
+      [
+       103,
+       58,
+       314,
+       218,
+       235
+      ],
+      [
+       103,
+       38,
+       315,
+       240,
+       255
+      ],
+      [
+       103,
+       58,
+       317,
+       261,
+       277
+      ],
+      [
+       103,
+       38,
+       316,
+       283,
+       299
+      ],
+      [
+       103,
+       38,
+       316,
+       306,
+       334
+      ],
+      [
+       103,
+       59,
+       317,
+       341,
+       367
+      ]
+     ],
+     "similarity": 0.008904109589041096,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "7bccb81a9fe3c5cc"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008904109589041096,
+     "vector_similarity": 0.008904109589041096,
+     "vision_region_chunk_id_kwd": "7bccb81a9fe3c5cc",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nPick,  Arnold. \"Ober  pathologische  Traumerei und  ihre Beziehung  zur Hysterie,\" Jahrbf Psych, XIV (1896), 280-330.\n.  \"Vom  Bewusstsein  in  Zustanden  sogenannter  Bewusstlosigkeit,\" Arch f Psych und Nerv, XV (1884), 202-23.\nPreyer, William Thierry. Die  Erklarungdes Cedankenlesens. Leipzig, 1886.\nPrince, Morton.  \"An  Experimental  Study  of  Visions,\" Brain, XXI (1898), 528ff.\nProust,  A.  A.  \"Cas  curieux d'automatisme  ambulatoire chez  un  hysterique,\" Trib mid, 23rd year (March, 1890), 202-3.\nQuicherat,  Jules. Prods  de  condamnation  et  de  rihabilitation  de Jeanne d'Arc, dite la Pucelle, etc. Paris, 1841-49. 5 vols.\nRedlich,  Johann.  \"Ein  Beitrag  zur  Kenntnis  der  Pseudologia  phantastica,\" Allg Zf Psych, LVI (1900), 65ff.\nRhine,  J.  B. New  Frontiers  of the  Mind. New York, 1937. Reprinted  Harmondsworth  (Penguin  Books), 1950.\n.  The  Reach  of the  Mind. New York  and  London, 1948. Reprinted Harmondsworth  (Penguin  Books), 1954.\nRibot,  Th^odule  Armand. Die Persdnlichkeit. Translated  from French by F.  T.  F.  Pabst.  Berlin, 1894.\nRicher,  Paul. Etudes cliniques sur I'hystiro-epilepsie. Paris, 1881.\nRichet,  Charles.  \"La  Suggestion  mentale  et  le  calcul  des  probability,\" Rev phil, XVIII (1884), II, 609-74.\nRieger,  Conrad. Der  Hypnotismus. Jena, 1884.",
+     "content_ltks": "pick arnold ober pathologisch traumerei und ihr beziehung zur hysteri jahrbf psych xiv 1896 280 330 vom bewusstsein in zustanden sogenannt bewusstlosigkeit arch f psych und nerv xv 1884 202 23 preyer william thierri die erklarungd cedankenlesen leipzig 1886 princ morton an experiment studi of vision brain xxi 1898 528ff proust a a ca curieux d automatism ambulatoir chez un hysteriqu trib mid 23rd year march 1890 202 3 quicherat jule prod de condamn et de rihabilit de jeann d arc dite la pucell etc pari 1841 49 5 vol redlich johann ein beitrag zur kenntni der pseudologia phantastica allg zf psych lvi 1900 65ff rhine j b new frontier of the mind new york 1937 reprint harmondsworth penguin book 1950 the reach of the mind new york and london 1948 reprint harmondsworth penguin book 1954 ribot th odul armand die persdnlichkeit translat from french by f t f pabst berlin 1894 richer paul etud cliniqu sur i hystiro epilepsi pari 1881 richet charl la suggest mental et le calcul de probabl rev phil xviii 1884 ii 609 74 rieger conrad der hypnotismus jena 1884",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "22423cec743c0c0a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-22423cec743c0c0a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      104
+     ],
+     "positions": [
+      [
+       104,
+       382,
+       660,
+       206,
+       222
+      ],
+      [
+       104,
+       402,
+       659,
+       228,
+       244
+      ],
+      [
+       104,
+       382,
+       647,
+       250,
+       255
+      ],
+      [
+       104,
+       382,
+       659,
+       261,
+       276
+      ],
+      [
+       104,
+       381,
+       659,
+       283,
+       299
+      ],
+      [
+       104,
+       381,
+       658,
+       305,
+       321
+      ],
+      [
+       104,
+       381,
+       658,
+       328,
+       343
+      ],
+      [
+       104,
+       381,
+       656,
+       350,
+       365
+      ],
+      [
+       104,
+       401,
+       658,
+       372,
+       387
+      ],
+      [
+       104,
+       381,
+       658,
+       394,
+       409
+      ],
+      [
+       104,
+       381,
+       609,
+       416,
+       421
+      ],
+      [
+       104,
+       381,
+       657,
+       427,
+       443
+      ],
+      [
+       104,
+       381,
+       547,
+       449,
+       454
+      ]
+     ],
+     "similarity": 0.008783783783783784,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "22423cec743c0c0a"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008783783783783784,
+     "vector_similarity": 0.008783783783783784,
+     "vision_region_chunk_id_kwd": "22423cec743c0c0a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n-Wesen der- 36-43, 57f., 71 Liebesfähigkeit 11 f.,  36, 50-52, 55, 58,6~71f.,74,95, 137\n-und Alleinsein  124\nLiebesobjekt 12f., 52-54, 57-94\nLiebeszweifel 53, 79\nLogik\n-aristotelische 85f., 89, 92\n-paradoxe 85-92\nLuther, Martin 78 f.\nMacht 16, 30, 33, 35, 62, 137f.\n-Glaube an- 138\nMaimonides,  Moses 82, 89\nManagement 96, 145\nManipulation  und  Erziehung  136f.\nMarcuse,  Herbert 143\nMaria (Jungfrau) 78\nMarketing-Charakter 13f., 33, 105 f.\nMarx,  Kar! 35f., 85, 90f., 104\nMasochismus 29-31, 48, 111\nMasturbation 47\nMaterialismus 104\n-Freuds 103 f.,  106\n-historischer 104\n-physiologischer 46, 103\nMatriarchat 77-80\nMaya (Göttin) 89\nMeisterschaft 15 f.,  120-122\nMeister Eckhart 69, 75, 89, 92\nMenschheit, Glaube an die- 137f.\nMenschheitsliebe 57f., 64, 66\nMilch 61\nMonotheismus 80, 82-84, 94, 118\nMorgan,  Lewis 77\nMoses 81,89\nMotivation 31 f.,  62\nMüdigkeit 73, 126\nMussolini,  Benito 139\nMut9, 36,128,139\n-und Glaube 138f.\nMutter 76\n-dominierende 56, 108\n-als Göttin 77-80, 93f., 116\n-Kind-Beziehung  37,  49-57,  60 bis  64, 67, 73-75, 127f.",
+     "content_ltks": "wesen der 36 43 57f 71 liebesf ä higkeit 11 f 36 50 52 55 58 6 71f 74 95 137 und alleinsein 124 liebesobjekt 12f 52 54 57 94 liebeszweifel 53 79 logik aristotelisch 85f 89 92 paradox 85 92 luther martin 78 f macht 16 30 33 35 62 137f glaub an 138 maimonid mose 82 89 manag 96 145 manipul und erziehung 136f marcus herbert 143 maria jungfrau 78 market charakt 13f 33 105 f marx kar 35f 85 90f 104 masochismus 29 31 48 111 masturb 47 materialismus 104 freud 103 f 106 historisch 104 physiologisch 46 103 matriarchat 77 80 maya g ö ttin 89 meisterschaft 15 f 120 122 meister eckhart 69 75 89 92 menschheit glaub an die 137f menschheitslieb 57f 64 66 milch 61 monotheismus 8082 84 94 118 morgan lewi 77 mose 81 89 motiv 31 f 62 m ü digkeit 73 126 mussolini benito 139 mut9 36 128 139 und glaub 138f mutter 76 dominierend 56 108 al g ö ttin 77 80 93f 116 kind beziehung 37 49 57 60 bi 64 67 73 75 127f",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "07da2e2829082bf5",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-07da2e2829082bf5",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      159
+     ],
+     "positions": [
+      [
+       159,
+       17,
+       140,
+       157,
+       182
+      ],
+      [
+       159,
+       17,
+       92,
+       184,
+       191
+      ],
+      [
+       159,
+       17,
+       131,
+       193,
+       200
+      ],
+      [
+       159,
+       17,
+       88,
+       202,
+       209
+      ],
+      [
+       159,
+       17,
+       38,
+       212,
+       219
+      ],
+      [
+       159,
+       17,
+       113,
+       221,
+       228
+      ],
+      [
+       159,
+       17,
+       82,
+       230,
+       237
+      ],
+      [
+       159,
+       18,
+       85,
+       239,
+       246
+      ],
+      [
+       159,
+       17,
+       125,
+       257,
+       264
+      ],
+      [
+       159,
+       17,
+       84,
+       266,
+       273
+      ],
+      [
+       159,
+       18,
+       110,
+       276,
+       282
+      ],
+      [
+       159,
+       17,
+       90,
+       285,
+       292
+      ],
+      [
+       159,
+       17,
+       140,
+       294,
+       301
+      ],
+      [
+       159,
+       17,
+       93,
+       303,
+       310
+      ],
+      [
+       159,
+       17,
+       88,
+       313,
+       319
+      ],
+      [
+       159,
+       17,
+       139,
+       322,
+       329
+      ],
+      [
+       159,
+       18,
+       122,
+       331,
+       338
+      ],
+      [
+       159,
+       17,
+       116,
+       340,
+       347
+      ],
+      [
+       159,
+       17,
+       75,
+       349,
+       356
+      ],
+      [
+       159,
+       17,
+       81,
+       358,
+       365
+      ],
+      [
+       159,
+       16,
+       88,
+       367,
+       374
+      ],
+      [
+       159,
+       16,
+       81,
+       376,
+       383
+      ],
+      [
+       159,
+       16,
+       106,
+       385,
+       392
+      ],
+      [
+       159,
+       16,
+       82,
+       394,
+       401
+      ],
+      [
+       159,
+       17,
+       79,
+       404,
+       411
+      ],
+      [
+       159,
+       16,
+       115,
+       413,
+       420
+      ],
+      [
+       159,
+       17,
+       121,
+       422,
+       429
+      ],
+      [
+       159,
+       149,
+       266,
+       46,
+       53
+      ],
+      [
+       159,
+       149,
+       250,
+       55,
+       62
+      ],
+      [
+       159,
+       149,
+       179,
+       65,
+       72
+      ],
+      [
+       159,
+       149,
+       267,
+       74,
+       81
+      ],
+      [
+       159,
+       149,
+       213,
+       83,
+       90
+      ],
+      [
+       159,
+       150,
+       197,
+       93,
+       100
+      ],
+      [
+       159,
+       149,
+       217,
+       102,
+       108
+      ],
+      [
+       159,
+       149,
+       213,
+       111,
+       118
+      ],
+      [
+       159,
+       150,
+       226,
+       121,
+       128
+      ],
+      [
+       159,
+       149,
+       219,
+       130,
+       137
+      ],
+      [
+       159,
+       149,
+       220,
+       139,
+       146
+      ],
+      [
+       159,
+       149,
+       185,
+       148,
+       155
+      ],
+      [
+       159,
+       149,
+       234,
+       157,
+       164
+      ],
+      [
+       159,
+       149,
+       252,
+       166,
+       173
+      ],
+      [
+       159,
+       149,
+       272,
+       175,
+       191
+      ]
+     ],
+     "similarity": 0.008666666666666666,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "07da2e2829082bf5"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008666666666666666,
+     "vector_similarity": 0.008666666666666666,
+     "vision_region_chunk_id_kwd": "07da2e2829082bf5",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nHagen, F. W. \"Zur Theorie der Hallucination,\" Allg Zf Psych, XXV (1868), 1-113.\nHauptmann, Carl. Die  Bergscbmiede. Munich, 1902.\nHecker,  Justus  Friedrich  Carl. Uber  Visionen.  Eine  Vorlesung, etc.  Berlin, 1848.\nHofelt,  ).  A.  \"Ein  Fall  von  spontanem  Somnambulismus,\" Allg  Z f Psych, XLIX (1893),  25off.\nJaffe,  Aniela.  \"Bilder  und  Symbole  aus  E.  T.  A.  Hoffmanns  Marchen  'Der goldne Topf,' \"  In: C. G. Jung, Cestaltungen  des  Unbewussten. Zurich, 1950.\nJames, William. Tbe  Principles of Psychology. New York and  London, 1890. 2 vols.\nJanet, Pierre.  \"L'Anesthesie  hysterique,\" Arch  de  neur, XXIII: 69 (May, 1892), 323-52.\n.  L'Automatisme psychologique. 7th edition,  Paris, 1913.\n.  The Mental State of Hystericals. Translated by Caroline Rollin Corson. New York and  London, 1901. (Original: Etat mental des hystiriques. Paris, [1893].)\nJessen,  W.  \"Doppeltes  Bewusstsein,\" Allg  Z f  Psych, XXII (1865),  407. (Report of  address at Naturforscherversammlung zu Hannover, Psychiatrische Section,  Sept. 18-23,1865.)\nJung, Carl Gustav. Experimental Researches. Coll. Works, 2.\n.  Cestaltungen des  Unbewussten. (With  a contribution  by Aniela Jaffe.) Zurich, 1950.\n.  Letters. Selected and edited by Gerhard Adler, in collaboration with Aniela  Jaffe.  Translated  by  R.F.C.  Hull.  Princeton  (Bollingen  Series XCV)  and  London, 1973,1975.  2 vols.",
+     "content_ltks": "hagen f w zur theori der hallucin allg zf psych xxv 1868 1 113 hauptmann carl die bergscbmied munich 1902 hecker justus friedrich carl uber visionen ein vorlesung etc berlin 1848 hofelt a ein fall von spontanem somnambulismus allg z f psych xlix 1893 25off jaff aniela bilder und symbol au e t a hoffmann marchen der goldn topf in c g jung cestaltungen de unbewussten zurich 1950 jame william tbe principl of psycholog new york and london 1890 2 vol janet pierr l anesthesi hysteriqu arch de neur xxiii 69 may 1892 323 52 l automatism psychologiqu 7th edit pari 1913 the mental state of hyster translat by carolin rollin corson new york and london 1901 origin etat mental de hystiriqu pari 1893 jessen w doppelt bewusstsein allg z f psych xxii 1865 407 report of address at naturforscherversammlung zu hannov psychiatrisch section sept 18 23 1865 jung carl gustav experiment research coll work 2 cestaltungen de unbewussten with a contribut by aniela jaff zurich 1950 letter select and edit by gerhard adler in collabor with aniela jaff translat by r f c hull princeton bollingen seri xcv and london 1973 1975 2 vol",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "b2af194634165164",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-b2af194634165164",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      103
+     ],
+     "positions": [
+      [
+       103,
+       39,
+       316,
+       374,
+       389
+      ],
+      [
+       103,
+       39,
+       231,
+       396,
+       400
+      ],
+      [
+       103,
+       39,
+       316,
+       407,
+       422
+      ],
+      [
+       103,
+       39,
+       316,
+       429,
+       445
+      ],
+      [
+       103,
+       39,
+       317,
+       452,
+       479
+      ],
+      [
+       103,
+       39,
+       318,
+       486,
+       503
+      ],
+      [
+       103,
+       39,
+       318,
+       509,
+       525
+      ],
+      [
+       103,
+       61,
+       263,
+       531,
+       536
+      ],
+      [
+       103,
+       404,
+       662,
+       95,
+       122
+      ],
+      [
+       103,
+       383,
+       661,
+       128,
+       155
+      ],
+      [
+       103,
+       383,
+       599,
+       161,
+       166
+      ],
+      [
+       103,
+       404,
+       661,
+       172,
+       188
+      ],
+      [
+       103,
+       404,
+       661,
+       194,
+       221
+      ]
+     ],
+     "similarity": 0.008552631578947369,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "b2af194634165164"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008552631578947369,
+     "vector_similarity": 0.008552631578947369,
+     "vision_region_chunk_id_kwd": "b2af194634165164",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "cited_content_with_weight": "\n-, 194  7a: Man for Himself. An Inquiry into  the  Psychology of Ethics, New York 1947 (Rinehart & Co.);\ndeutsch: Psychoanalyse und Ethik, Zürich 1954 (Diana Verlag); Stuttgart 1979 (Deutsche Verlags-Anstalt); GA Band li, Stuttgart 1980 (Deutsche Verlags-Anstalt).\n-, 1955a: The Sane Society, New York 1955 (Rinehart and Winston, Inc.); deutsch: Der moderne Mensch und seine Zukunft.  Eine sozialpsychologi­ sche Untersuchung, Frankfurt/Köln 1960 (Europäische Verlagsanstalt);\nin neuer Übersetzung: Wege aus einer kranken Gesellschaft, GA Band IV, Stuttgart 1980 (Deutsche Verlags-Anstalt).\nHeraklit, 1953: Fragmente, in: W. Capelle (Hrsg.), Die Vorsokratiker, Stutt­ gart  1953 (Aifred Kröner Verlag).\nHerrigel, E., 1960: Zen in der Kunst des Bogenschießens, 9. Auflage, Mün­ chen-Planegg 1960 (0. W. Barth Verlag); eng!.: Zen in the Art  of  Archery, New York 1953 (Pantheon).\nHuxley,A., 1946: Brave New World, London 1946 (The Vanguard Library); deutsch: Schöne neue Welt, Frankfurt/Harnburg 1955 (S. Fischer Verlag).\nLao-tse: Tao-te-king, Das heilige Buch vom Weg und von der Tugend, Ober-· setzung,  Einleitung  und  Anmerkungen  von  Günther  Debon,  Stuttgart 1967 (Philipp  Reclam  jun.).\nMaimonides, M., 1972: Führer der  Unschlüssigen, Übersetzung  und Kom­ mentar von Adolf Weiss, mit einer Einleitung von Johann Maier, Band I (Erstes Buch), Band li (Zweites und Drittes Buch), Harnburg 1972 (Ver­ lag Felix Meiner).\nMarcuse, H., 1955: The Social lmplications of  Freudian  »Revisionism«, in: Dissent, New York 1 (Summer 1955), S. 221-240; deutsch (leicht verän­ dert): Epilog: Kritik des neofreudianischen Revisionismus, in:  H. Marcuse, Triebstruktur und Gesellschaft. Ein philosophischer Beitrag zu  Sigmund Freud, Frankfurt 1970, S.  234-269 (Suhrkamp Verlag).",
+     "content": "\n-, 194  7a: Man for Himself. An Inquiry into  the  Psychology of Ethics, New York 1947 (Rinehart & Co.);\ndeutsch: Psychoanalyse und Ethik, Zürich 1954 (Diana Verlag); Stuttgart 1979 (Deutsche Verlags-Anstalt); GA Band li, Stuttgart 1980 (Deutsche Verlags-Anstalt).\n-, 1955a: The Sane Society, New York 1955 (Rinehart and Winston, Inc.); deutsch: Der moderne Mensch und seine Zukunft.  Eine sozialpsychologi­ sche Untersuchung, Frankfurt/Köln 1960 (Europäische Verlagsanstalt);\nin neuer Übersetzung: Wege aus einer kranken Gesellschaft, GA Band IV, Stuttgart 1980 (Deutsche Verlags-Anstalt).\nHeraklit, 1953: Fragmente, in: W. Capelle (Hrsg.), Die Vorsokratiker, Stutt­ gart  1953 (Aifred Kröner Verlag).\nHerrigel, E., 1960: Zen in der Kunst des Bogenschießens, 9. Auflage, Mün­ chen-Planegg 1960 (0. W. Barth Verlag); eng!.: Zen in the Art  of  Archery, New York 1953 (Pantheon).\nHuxley,A., 1946: Brave New World, London 1946 (The Vanguard Library); deutsch: Schöne neue Welt, Frankfurt/Harnburg 1955 (S. Fischer Verlag).\nLao-tse: Tao-te-king, Das heilige Buch vom Weg und von der Tugend, Ober-· setzung,  Einleitung  und  Anmerkungen  von  Günther  Debon,  Stuttgart 1967 (Philipp  Reclam  jun.).\nMaimonides, M., 1972: Führer der  Unschlüssigen, Übersetzung  und Kom­ mentar von Adolf Weiss, mit einer Einleitung von Johann Maier, Band I (Erstes Buch), Band li (Zweites und Drittes Buch), Harnburg 1972 (Ver­ lag Felix Meiner).\nMarcuse, H., 1955: The Social lmplications of  Freudian  »Revisionism«, in: Dissent, New York 1 (Summer 1955), S. 221-240; deutsch (leicht verän­ dert): Epilog: Kritik des neofreudianischen Revisionismus, in:  H. Marcuse, Triebstruktur und Gesellschaft. Ein philosophischer Beitrag zu  Sigmund Freud, Frankfurt 1970, S.  234-269 (Suhrkamp Verlag).\n\nLiteraturverzeichnis\nAristoteles: Metaphysik, herausgegeben und  übertragen von Paul  Gohlke, Paderborn 1951 (F. Schönigh).\nBabel, 1.,  1955: The  Collected  Stories, New York 1955  (Criterion  Book); deutsch: Zwei Welten.  Die Geschichten des  lsaak Babel, 46 Erzählungen, Wien  1960 (Desch Verlag).\nCalvin, J  .,  1955: Unterricht in der christlichen Religion.  Institutio  Christianae Religionis, übersetzt und  bearbeitet von  Otto  Weber,  Neukirchen  1955 (Verlag der Buchhandlung des Erziehungsvereins).\nCohen, H., 1929: Die Religion der Vernunftaus den  Quellen des Judentums, Frankfurt 1929 (E.  Kaufmann Verlag).\nForest, I. de,  1954: The  Heaven of Love, New York 1954 (Harper).\nFreud, S.: Gesammelte  Werke (G.  W.),  Bände  1-17, London  1940-1952 (Imago Publishing Co.) und Frankfurt 1960 (S.  Fischer Verlag);\n-, 1905d: Drei Abhandlungen zur Sexualtheorie, G. W. Band 5, S.  27-145;\n-, 1915a: Bemerkungen über die  Obertragungsliebe.  Weitere  Ratschläge zur Technik  der  Psychoanalyse l/1, G.  W.  Band  10, S.  305-321;\n-, 1930a: Das Unbehagen in der Kultur, G. W.  Band  14, S.  419-506.\nFromm, E., 194la: Escape from  Freedom, New York (Farrar & Rinehart); deutsch: Die Furcht vor der Freiheit, Zürich 1945 (Steinberg); Frankfurt/ Köln  1966  (Europäische  Verlagsanstalt);  GA  Band  l,  Stuttgart  1980 (Deutsche Verlags-Anstalt).",
+     "content_ltks": "194 7a man for himself an inquiri into the psycholog of ethic new york 1947 rinehart co deutsch psychoanalys und ethik z ü rich 1954 diana verlag stuttgart 1979 deutsch verlag anstalt ga band li stuttgart 1980 deutsch verlag anstalt 1955a the sane societi new york 1955 rinehart and winston inc deutsch der modern mensch und sein zukunft ein sozialpsycholog sche untersuchung frankfurt k ö ln 1960 europ ä isch verlagsanstalt in neuer ü bersetzung wege au einer kranken gesellschaft ga band iv stuttgart 1980 deutsch verlag anstalt heraklit 1953 fragment in w capell hrsg die vorsokratik stutt gart 1953 aifr kr ö ner verlag herrigel e 1960 zen in der kunst de bogenschi ß en 9 auflag m ü n chen planegg 1960 0 w barth verlag eng zen in the art of archeri new york 1953 pantheon huxley a 1946 brave new world london 1946 the vanguard librari deutsch sch ö ne neue welt frankfurt harnburg 1955 s fischer verlag lao tse tao te king da heilig buch vom weg und von der tugend ober setzung einleitung und anmerkungen von gü nther debon stuttgart 1967 philipp reclam jun maimonid m 1972 f ü hrer der unschl ü ssigen ü bersetzung und kom mentar von adolf weiss mit einer einleitung von johann maier band i erst buch band li zweit und dritt buch harnburg 1972 ver lag felix meiner marcus h 1955 the social lmplicat of freudian revision in dissent new york 1 summer 1955 s 221 240 deutsch leicht ver ä n dert epilog kritik de neofreudianischen revisionismus in h marcus triebstruktur und gesellschaft ein philosophisch beitrag zu sigmund freud frankfurt 1970 s 234 269 suhrkamp verlag literaturverzeichni aristotel metaphysik herausgegeben und ü bertragen von paul gohlk paderborn 1951 f sch ö nigh babel 1 1955 the collect stori new york 1955 criterion book deutsch zwei welten die geschichten de lsaak babel 46 erz ä hlungen wien 1960 desch verlag calvin j 1955 unterricht in der christlichen religion institutio christiana religioni ü bersetzt und bearbeitet von otto weber neukirchen 1955 verlag der buchhandlung de erziehungsverein cohen h 1929 die religion der vernunftaus den quellen de judentum frankfurt 1929 e kaufmann verlag forest i de 1954 the heaven of love new york 1954 harper freud s gesammelt werk g w b ä nde 117 london 1940 1952 imago publish co und frankfurt 1960 s fischer verlag 1905d drei abhandlungen zur sexualtheori g w band 5 s 27 145 1915a bemerkungen ü ber die obertragungslieb weiter ratschl ä ge zur technik der psychoanalys l 1 g w band 10 s 305 321 1930a da unbehagen in der kultur g w band 14 s 419 506 fromm e 194la escap from freedom new york farrar rinehart deutsch die furcht vor der freiheit z ü rich 1945 steinberg frankfurt k ö ln 1966 europ ä isch verlagsanstalt ga band l stuttgart 1980 deutsch verlag anstalt",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "fe71aa5599bdee0f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-e1bf552ae499fec3",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      152
+     ],
+     "positions": [
+      [
+       152,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.008441558441558443,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "fe71aa5599bdee0f",
+      "63df03d02f82b15f"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008441558441558443,
+     "vector_similarity": 0.008441558441558443,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nBinet, Alfred. Alterations of Personality. Translated by Helen Green Baldwin. London, 1896. (Original: Les  Altirations  de  la  personnaliti. Paris, 1892.)\nBoeteau,  M.  \"Automatisme somnambulique avec dedoublement de la  personnalite,\" Ann mid-psych, 7th ser., V, 50th year (1892), 63-79.\nBohn, Wolfgang. Ein Fall von doppeltem Bewusstsein. Dissertation, Breslau, 1898.\nBonamaison,  L.  \"Un  Cas  remarquable  d'hypnose  spontanee,  etc.,\" Rev  de I'hyp, 4th year (Feb., 1890), 234-43.\nBourru,  Henri,  and  Burot,  Ferdinand. Variations  de  la  personnaliti. Paris, 1888.\nBresler,  Johann. \"Kulturhistorischer  Beitrag  zur  Hysterie,\"  A//g Zf  Psych, Llll (1896), 333ff.\nBreuer,  Josef,  and  Freud,  Sigmund. Studies  on  Hysteria. Translated  under\nthe  editorship  of James  Strachey.  (Standard  Edition  of the  Complete Psychological  Works  of Sigmund  Freud, 2.) London  and  New York, 1955(Original: Studien uber Hysterie. Leipzig and Vienna, 1895.)\nCapron, Eliab Wilkinson. Modern Spiritualism; its Facts and Fanaticisms,  its Consistencies and Contradictions. New York and  Boston, 1855.\nCardan, Jerome  (Girolamo Cardano or Hieronymus Cardanus). De subtilitatelibriIII. Nuremberg, 1550. (Othereditions: Paris, 1550,1551; Basel, 1554,  1560,1582,1611; Lyons, 1580.)\nCassini, Jacques Dominique, Comte de Thury. Les Tables parlantes au point de vue de la physique ginirale. Paris, 1855.\n[Cellini, Benvenuto.] The  Life of  Benvenuto  Cellini, Written  by  Himself. Translated  by  John  Addington  Symonds.  London  (Phaidon  Press), 1949.",
+     "content_ltks": "binet alfr alter of person translat by helen green baldwin london 1896 origin le altir de la personn pari 1892 boeteau m automatism somnambuliqu avec dedoubl de la personnalit ann mid psych 7th ser v 50th year 1892 63 79 bohn wolfgang ein fall von doppeltem bewusstsein dissert breslau 1898 bonamaison l un ca remarqu d hypnos spontane etc rev de i hyp 4th year feb 1890 234 43 bourru henri and burot ferdinand variat de la personn pari 1888 bresler johann kulturhistorisch beitrag zur hysteri a g zf psych llll 1896 333ff breuer josef and freud sigmund studi on hysteria translat under the editorship of jame strachey standard edit of the complet psycholog work of sigmund freud 2 london and new york 1955 origin studien uber hysteri leipzig and vienna 1895 capron eliab wilkinson modern spiritu it fact and fanatic it consist and contradict new york and boston 1855 cardan jerom girolamo cardano or hieronymus cardanus de subtilitatelibriiii nuremberg 1550 otheredit pari 1550 1551 basel 1554 1560 1582 1611 lyon 1580 cassini jacqu dominiqu comt de thuri le tabl parlant au point de vue de la physiqu giniral pari 1855 cellini benvenuto the life of benvenuto cellini written by himself translat by john addington symond london phaidon press 1949",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "60ce977acc62555a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-60ce977acc62555a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      102
+     ],
+     "positions": [
+      [
+       102,
+       38,
+       315,
+       387,
+       414
+      ],
+      [
+       102,
+       38,
+       313,
+       420,
+       436
+      ],
+      [
+       102,
+       39,
+       315,
+       443,
+       460
+      ],
+      [
+       102,
+       39,
+       315,
+       465,
+       481
+      ],
+      [
+       102,
+       39,
+       316,
+       487,
+       501
+      ],
+      [
+       102,
+       39,
+       316,
+       508,
+       525
+      ],
+      [
+       102,
+       39,
+       316,
+       531,
+       535
+      ],
+      [
+       102,
+       408,
+       663,
+       96,
+       122
+      ],
+      [
+       102,
+       384,
+       662,
+       129,
+       144
+      ],
+      [
+       102,
+       384,
+       662,
+       151,
+       177
+      ],
+      [
+       102,
+       384,
+       662,
+       184,
+       200
+      ],
+      [
+       102,
+       384,
+       663,
+       206,
+       233
+      ]
+     ],
+     "similarity": 0.008333333333333333,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "60ce977acc62555a"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008333333333333333,
+     "vector_similarity": 0.008333333333333333,
+     "vision_region_chunk_id_kwd": "60ce977acc62555a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n83f., 111f., 124, 137f., 140f.\nKreativität 27f., 44, 62f.\nKunst 15f., 58, 119-122, 129\n-des  Liebens  11-16,  119,  122f., 127, 130, 132f., 140\nLangeweile 14, 141\nLaotse 86-88\nLebenshaß 74f.\nLebensliebe 60  f.\nLebenspraxis 104\nLebenssinn 84, 114\nLeidenschaft 32, 49\n-Liebe als Leidenschaft 28, 112 Lernen der Liebe 11 f  .,  14, 16, 51 Libidotheorie Freuds 47-49, 70 Liebe 37,81-84, 93,  118, 137\n-und  Abgetrenntsein  18-24,  26, 29f., 40, 54, 64-67, 75, 113\n-abgöttische 111\n-und Achtung 36, 38f., 43, 58,71 f.\n-und Angst 18f., 21f., 27, 36, 61, 101, 111\n-und Attraktivität 13, 65\n-bedingte 54\n-bedingungslose S1-54, 56,60, 77, 79,  107\n-und  Bedürfnis nach  Einssein  19,\nund  Charakter;  produktiver  36, 57,71,74,95, 133,141\nDefinition  31f.,  57f.,  71,  105f., 115f.\nDeskription 31-43\nund Egoismus 67\nund Ehe 12, 67f., 99f.\nder Eltern 49-57, 59, 110f., 114 -\n- und Liebe zu Gott 93f.\nEnttäuschung in- 108, 110, 112 -\nund Erinnerung 113\nund Erkenntnis 36,38-42, 58, 60, 71f., 90f.",
+     "content_ltks": "83f 111f 124 137f 140f kreativit ä t 27f 44 62f kunst 15f 58 119 122 129 de lieben 11 16 119 122f 127 130 132f 140 langeweil 14 141 laots 86 88 lebensha ß 74f lebenslieb 60 f lebenspraxi 104 lebenssinn 84 114 leidenschaft 32 49 lieb al leidenschaft 28 112 lernen der lieb 11 f 14 16 51 libidotheori freud 47 49 70 lieb 37 81 84 93 118 137 und abgetrenntsein 18 24 26 29f 40 54 64 67 75 113 abg ö ttisch 111 und achtung 36 38f 43 58 71 f und angst 18f 21f 27 36 61 101 111 und attraktivit ä t 13 65 bedingt 54 bedingungslos s1 54 56 60 77 79 107 und bed ü rfnis nach einssein 19 und charakt produktiv 36 57 71 74 95 133 141 definit 31f 57f 71 105f 115f deskript 31 43 und egoismus 67 und ehe 12 67f 99f der eltern 49 57 59 110f 114 und lieb zu gott 93f entt ä uschung in 108 110 112 und erinnerung 113 und erkenntni 36 38 42 58 60 71f 90f",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "6483be509b2e6456",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-6483be509b2e6456",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      157
+     ],
+     "positions": [
+      [
+       157,
+       159,
+       260,
+       174,
+       181
+      ],
+      [
+       157,
+       150,
+       236,
+       183,
+       190
+      ],
+      [
+       157,
+       150,
+       253,
+       193,
+       200
+      ],
+      [
+       157,
+       150,
+       274,
+       202,
+       218
+      ],
+      [
+       157,
+       150,
+       218,
+       229,
+       236
+      ],
+      [
+       157,
+       151,
+       199,
+       238,
+       245
+      ],
+      [
+       157,
+       150,
+       205,
+       248,
+       255
+      ],
+      [
+       157,
+       150,
+       208,
+       257,
+       264
+      ],
+      [
+       157,
+       150,
+       211,
+       266,
+       273
+      ],
+      [
+       157,
+       150,
+       218,
+       275,
+       282
+      ],
+      [
+       157,
+       150,
+       219,
+       284,
+       291
+      ],
+      [
+       157,
+       149,
+       265,
+       293,
+       328
+      ],
+      [
+       157,
+       149,
+       273,
+       330,
+       346
+      ],
+      [
+       157,
+       149,
+       213,
+       348,
+       355
+      ],
+      [
+       157,
+       149,
+       272,
+       357,
+       364
+      ],
+      [
+       157,
+       149,
+       273,
+       367,
+       383
+      ],
+      [
+       157,
+       149,
+       240,
+       385,
+       392
+      ],
+      [
+       157,
+       149,
+       200,
+       394,
+       401
+      ],
+      [
+       157,
+       149,
+       273,
+       403,
+       419
+      ],
+      [
+       157,
+       149,
+       273,
+       422,
+       429
+      ],
+      [
+       158,
+       22,
+       146,
+       65,
+       81
+      ],
+      [
+       158,
+       22,
+       146,
+       83,
+       100
+      ],
+      [
+       158,
+       22,
+       97,
+       102,
+       109
+      ],
+      [
+       158,
+       22,
+       90,
+       111,
+       118
+      ],
+      [
+       158,
+       22,
+       109,
+       120,
+       127
+      ],
+      [
+       158,
+       22,
+       157,
+       129,
+       137
+      ],
+      [
+       158,
+       22,
+       120,
+       139,
+       146
+      ],
+      [
+       158,
+       22,
+       157,
+       147,
+       155
+      ],
+      [
+       158,
+       22,
+       101,
+       157,
+       164
+      ],
+      [
+       158,
+       22,
+       147,
+       166,
+       183
+      ]
+     ],
+     "similarity": 0.008227848101265823,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "6483be509b2e6456"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008227848101265823,
+     "vector_similarity": 0.008227848101265823,
+     "vision_region_chunk_id_kwd": "6483be509b2e6456",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nSamyutta-Nikaya.  The  Book of the  Kindred Sayings. (Sangyutta-Nikaya). Translated  by  Mrs.  C.  A.  F.  Rhys  Davids.  London  and  New  York, 1917-20.\nSchopenhauer,  Arthur. Parerga  und  Paralipomena. Leipzig, 1874. Translated by  E.  F.  J.  Payne,  Oxford, 1974.\n. The World as Will and Idea. Translated by R. B. Haldane and J. Kemp. (English and Foreign Philosophical Library, 22-24.) London,\n1883-86. 3 vols.  London, 6th edn., 1957. (Original: Die Welt ah Wille und  Vorstellung. (Samtliche Werke,  ed.  by Eduard  Crisebach, 6.)\nSchroeder van der  Kolk, Jacobus  Ludovicus  Conradus. Die  Pathologie  und Therapie der Geisteskrankheiten auf anatomisch-physiologischer Grundlage. Translated from Dutch by F. W. Theile. Brunswick, 1863. (Quoted in Allg Zf Psych, XXII [1865], 406-7.)\nSchiile,  Heinrich. Handbuch der Geisteskrankheiten. (Ziemssens  Handbuch der  speciellen Pathologie,  etc., 16.) Leipzig, 1878.\nSpielrein,  S. \"Ober den  psychischen  Inhalt  eines  Falles  von  Schizophrenic,\"\nJahrbuch fur psychoanalytische  und psycho-pathologische  Forschungen (Vienna and Leipzig), III (1911), 329-400.\nSteffens,  Paul.  \"Uber  drei  Falle  von  'Hysteria  magna,'  \" Arch f Psych  und Nerv, XXXIII (1900), 892-928.\nTyrrell,  C.  N.  M. The  Personality  of Man. London, 1947.\nWestphal,  A.  \"Uber  hysterische  Dammerzustande  und  das  Symptom  des 'Vorbeiredens,' \" Neur Centralbl, XXI (1903), 7-16, 64-72.",
+     "content_ltks": "samyutta nikaya the book of the kindr say sangyutta nikaya translat by mr c a f rhys david london and new york 1917 20 schopenhau arthur parerga und paralipomena leipzig 1874 translat by e f j payn oxford 1974 the world a will and idea translat by r b haldan and j kemp english and foreign philosoph librari 22 24 london 1883 863 vol london 6th edn 1957 origin die welt ah will und vorstellung samtlich werk ed by eduard crisebach 6 schroeder van der kolk jacobus ludovicus conradus die pathologi und therapi der geisteskrankheiten auf anatomisch physiologisch grundlag translat from dutch by f w theil brunswick 1863 quot in allg zf psych xxii 1865 406 7 schiil heinrich handbuch der geisteskrankheiten ziemssen handbuch der speciellen pathologi etc 16 leipzig 1878 spielrein s ober den psychischen inhalt ein fall von schizophren jahrbuch fur psychoanalytisch und psycho pathologisch forschungen vienna and leipzig iii 1911 329 400 steffen paul uber drei fall von hysteria magna arch f psych und nerv xxxiii 1900 892 928 tyrrel c n m the person of man london 1947 westphal a uber hysterisch dammerzustand und da symptom de vorbeireden neur centralbl xxi 1903 7 16 64 72",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "9689a5b2b32c11f181271de208d4ec14",
+     "document_keyword": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf",
+     "id": "84d5eda4ebeed10f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-84d5eda4ebeed10f",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      104
+     ],
+     "positions": [
+      [
+       104,
+       380,
+       658,
+       461,
+       487
+      ],
+      [
+       104,
+       380,
+       657,
+       494,
+       510
+      ],
+      [
+       104,
+       400,
+       657,
+       516,
+       532
+      ],
+      [
+       105,
+       84,
+       338,
+       94,
+       110
+      ],
+      [
+       105,
+       61,
+       340,
+       116,
+       154
+      ],
+      [
+       105,
+       61,
+       338,
+       161,
+       176
+      ],
+      [
+       105,
+       61,
+       338,
+       183,
+       187
+      ],
+      [
+       105,
+       83,
+       338,
+       194,
+       210
+      ],
+      [
+       105,
+       61,
+       338,
+       216,
+       232
+      ],
+      [
+       105,
+       60,
+       263,
+       238,
+       243
+      ],
+      [
+       105,
+       61,
+       338,
+       249,
+       265
+      ]
+     ],
+     "similarity": 0.008125,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "84d5eda4ebeed10f"
+     ],
+     "source_pdf_sha256": "376c8e0257aecc43eb044a86438f4beddba338caa041b2a09a95310b5832f3da",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.008125,
+     "vector_similarity": 0.008125,
+     "vision_region_chunk_id_kwd": "84d5eda4ebeed10f",
+     "vision_scope": "region"
+    }
+   ],
+   "doc_aggs": [
+    {
+     "count": 56,
+     "doc_id": "597b0f58b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub"
+    },
+    {
+     "count": 29,
+     "doc_id": "5960f780b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf"
+    },
+    {
+     "count": 5,
+     "doc_id": "9689a5b2b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf"
+    },
+    {
+     "count": 3,
+     "doc_id": "59b37ceeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Wege aus einer kranken Gesellschaft (1195)/Wege aus einer kranken Gesellsc - Fromm, Erich.epub"
+    },
+    {
+     "count": 3,
+     "doc_id": "5921fa1cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Furcht vor der Freiheit (362)/Die Furcht vor der Freiheit - Fromm, Erich.pdf"
+    },
+    {
+     "count": 2,
+     "doc_id": "598653aeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Mann und Frau_ Man - Woman (1282)/Mann und Frau_ Man - Woman - Fromm, Erich.epub"
+    },
+    {
+     "count": 1,
+     "doc_id": "598877d8b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Marchen, Mythen, Traume_ Eine Einfuh (48)/Marchen, Mythen, Traume_ Eine E - Fromm, Erich.pdf"
+    },
+    {
+     "count": 1,
+     "doc_id": "59a90f16b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Sexualitat und Charakter. Psychoana (1287)/Sexualitat und Charakter. Psych - Fromm, Erich.epub"
+    },
+    {
+     "count": 1,
+     "doc_id": "591a391cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub"
+    }
+   ],
+   "total": 101,
+   "total_relation": "gte",
+   "total_scope": "candidate_window"
+  }
+ },
+ "case": null,
+ "http": 200,
+ "seconds": 0.416
+}

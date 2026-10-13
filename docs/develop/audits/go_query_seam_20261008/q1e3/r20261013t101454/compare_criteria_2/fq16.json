@@ -1,0 +1,17 @@
+[
+ {
+  "case": "tcm-q1-doc-r0",
+  "lab_out_of_subset": [],
+  "lf_gate": {
+   "failed": [],
+   "parts": {
+    "a_qdrant_p4": "passed",
+    "d": "passed"
+   },
+   "passed": true
+  },
+  "outcome": "unexercised",
+  "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+  "x": []
+ }
+]

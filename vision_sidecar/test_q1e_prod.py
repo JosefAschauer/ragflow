@@ -237,11 +237,14 @@ class ModelRewriteTests(unittest.TestCase):
     def test_production_hosts_are_rewritten_on_a_copy(self):
         c = h.Counters()
         embed = {"api_base": "http://jina-hf-runtime:8080", "llm_name": "jinaai/jina-embeddings-v4", "id": None}
-        rerank = {"api_base": "http://jina-reranker-m0:8000/", "llm_name": "jinaai/jina-reranker-m0___VLLM", "id": 98}
+        # the provider-instance shape of RERANK_REF (tenant_model_service.py:580-607): no id, the bare model name
+        rerank = {"api_base": "http://jina-reranker-m0:8000/", "llm_name": "jinaai/jina-reranker-m0",
+                  "llm_factory": "VLLM", "max_tokens": 3096}
         self.assertEqual(h.rewrite_model_config(embed, self.PORTS, c)["api_base"], "http://127.0.0.1:18111")
         out = h.rewrite_model_config(rerank, self.PORTS, c)
         self.assertEqual(out["api_base"], "http://127.0.0.1:18112")
-        self.assertEqual(out["id"], 98)
+        self.assertEqual({k: v for k, v in out.items() if k != "api_base"},
+                         {k: v for k, v in rerank.items() if k != "api_base"})
         self.assertEqual(rerank["api_base"], "http://jina-reranker-m0:8000/")
         self.assertEqual(embed["api_base"], "http://jina-hf-runtime:8080")
 
@@ -711,9 +714,10 @@ class InstallTests(unittest.TestCase):
 
     def test_usage_langfuse_and_model_instance_are_replaced(self):
         service = self.fake.tenant.TenantLLMService
-        self.assertEqual(service.increase_usage_by_id(98, 5), 1)
+        self.assertEqual(service.increase_usage_by_id("m1", 5), 1)   # recorded, never written, whatever the id
         self.assertIsNone(self.fake.langfuse.TenantLangfuseService.filter_by_tenant(tenant_id="t"))
-        config = {"api_base": "http://jina-reranker-m0:8000", "llm_name": "r", "id": 98}
+        # the provider-instance shape of RERANK_REF: no id, the bare model name
+        config = {"api_base": "http://jina-reranker-m0:8000", "llm_name": "jinaai/jina-reranker-m0", "llm_factory": "VLLM"}
         kind, passed = service.model_instance(config, lang="English")
         self.assertEqual(passed["api_base"], "http://127.0.0.1:18112")
         self.assertEqual(config["api_base"], "http://jina-reranker-m0:8000")
@@ -1135,17 +1139,60 @@ class ProdPhaseTests(unittest.TestCase):
                             for f in result["run_failures"]), result["run_failures"])
 
     def test_labelled_modes_read_the_run_and_write_their_own_stores(self):
-        m = drv.p2_modes("r1", "FX1")
+        b = blk("r1", P="FX1", R="FX1", Pstartup="FX1", T4P="FX1", T4H="FX1")
+        m = drv.p2_modes(b)
         self.assertEqual(m["ro"]["qdrant"]["write"], "PFX1.r1")
         self.assertEqual((m["host"]["rerank"]["read"], m["host"]["rerank"]["write"]), ("M.r1", "RFX1.r1"))
         self.assertEqual(m["host"]["embedding"], {"mode": "replay", "read": "M.r1"})
-        self.assertEqual(drv.p2_modes("r1")["ro"]["qdrant"]["write"], "P.r1")
-        p4 = drv.p4_modes("r1", "FX1")
-        self.assertEqual((p4["prod"]["ro"]["qdrant"]["read"], p4["prod"]["ro"]["qdrant"]["write"]), ("L.r1", "T4PFX1.r1"))
-        self.assertEqual(p4["prod"]["ro"]["qdrant"]["fallback"]["store"], "P.r1")
-        self.assertEqual(p4["prod_startup"]["qdrant"], {"mode": "replay", "read": "P.r1", "write": "T4PFX1.r1"})
+        self.assertEqual(drv.p2_modes(blk("r1"))["ro"]["qdrant"]["write"], "P.r1")
+        p4 = drv.p4_modes(b)
+        self.assertEqual((p4["prod"]["ro"]["qdrant"]["read"], p4["prod"]["ro"]["qdrant"]["write"]), ("F.r1", "T4PFX1.r1"))
+        self.assertEqual(p4["prod"]["ro"]["qdrant"]["fallback"]["store"], "PFX1.r1")
+        self.assertEqual(p4["prod_startup"]["qdrant"], {"mode": "replay", "read": "PFX1.r1", "write": "T4PFX1.r1"})
         self.assertEqual({v["write"] for v in p4["prod"]["host"].values()}, {"T4HFX1.r1"})
-        self.assertEqual(p4["lab"]["proxy"]["qdrant"]["write"], "T4L.r1")
+        self.assertEqual((p4["lab"]["proxy"]["qdrant"]["read"], p4["lab"]["proxy"]["qdrant"]["write"]),
+                         ("L.r1", "T4L.r1"))
+
+
+def blk(run, rundir="/nonexistent", **labels):
+    """A block entry: every kind unlabelled unless named (e.g. P="FX1")."""
+    lab = {k: "" for k in drv.BLOCK_KINDS}
+    lab.update(labels)
+    return {"name": "b", "run": run, "cases": [], "labels": lab, "rundir": rundir}
+
+
+class IsolatedRepo(unittest.TestCase):
+    """A private repository tree for the compare tests (q1e3 fix round 2, finding 5): drv.REPO and the roots derived
+    from it point at a mkdtemp, so no test writes into the live checkout."""
+
+    def setUp(self):
+        self.repo = tempfile.mkdtemp(prefix="q1e-prod-repo-")
+        evidence = os.path.join(self.repo, "docs", "q1e3")
+        self._isolation = [mock.patch.object(drv, name, value) for name, value in (
+            ("REPO", self.repo), ("STORE_ROOT", os.path.join(self.repo, ".runtime", "q1e", "stores")),
+            ("EVIDENCE_ROOT", evidence), ("INDEX_FILE", os.path.join(evidence, "blocks.json")),
+            ("RETAIN_ROOT", os.path.join(self.repo, ".runtime", "q1e", "q1e3", "evidence")),
+            ("WINDOW_EVIDENCE", os.path.join(evidence, "window")))]
+        for patch in self._isolation:
+            patch.start()
+
+    def tearDown(self):
+        for patch in reversed(self._isolation):
+            patch.stop()
+        shutil.rmtree(self.repo, ignore_errors=True)
+
+
+def repo_tmp():
+    """A temporary directory inside the (patched, private) repository tree."""
+    return tempfile.mkdtemp(dir=drv.REPO)
+
+
+def index_of(run, rundir, case_ids, cases_file=None, **labels):
+    lab = {k: "" for k in drv.BLOCK_KINDS}
+    lab.update(labels)
+    return {"runs": {run: {"rundir": os.path.relpath(rundir, drv.REPO), "proof": "X"}},
+            "blocks": {"b": {"run": run, "cases": list(case_ids), "labels": lab,
+                             "cases_file": cases_file or {"path": "cases.json", "sha256": "0" * 64}}}}
 
 
 # ================================================================================================ driver: P3 stages
@@ -1341,15 +1388,17 @@ class GateTests(unittest.TestCase):
         self.assertFalse(drv.rerank_transcript(a, list(reversed(a)))["equal"])
 
 
-class CompareTests(unittest.TestCase):
+class CompareTests(IsolatedRepo):
     """compare() over a synthetic run directory and store root."""
 
     def setUp(self):
-        self.root, self.rundir = tempfile.mkdtemp(), tempfile.mkdtemp()
+        super().setUp()
+        self.root, self.rundir = tempfile.mkdtemp(), repo_tmp()
 
     def tearDown(self):
         shutil.rmtree(self.root)
-        shutil.rmtree(self.rundir)
+        shutil.rmtree(self.rundir, ignore_errors=True)
+        super().tearDown()
 
     def store(self, name, case, entries):
         path = qc.store_path(self.root, name, case)
@@ -1359,6 +1408,10 @@ class CompareTests(unittest.TestCase):
 
     def write(self, rel, doc):
         drv.write_json(os.path.join(self.rundir, rel), doc)
+
+    def cmp(self, cases, vectors_doc=None):
+        return drv.compare(index_of("t", self.rundir, [c["id"] for c in cases]), cases, root=self.root,
+                           vectors_doc=vectors_doc)
 
     def build(self, prod_failures=(), lab_model_failures=(), skip_end=None):
         k = "k1"
@@ -1389,7 +1442,7 @@ class CompareTests(unittest.TestCase):
         return [{"id": k, "rerank": False}]
 
     def test_compare_reports_each_gate_with_exercised_and_unexercised_kept_apart(self):
-        doc = drv.compare(self.rundir, self.build(), "t", root=self.root)
+        doc = self.cmp(self.build())
         s = doc["summary"]
         self.assertEqual((s["a_qdrant"]["passed"], s["a_encode"]["passed"], s["d"]["passed"]), (1, 1, 1))
         self.assertEqual((s["b"]["passed"], s["c"]["passed"]), (1, 1))
@@ -1399,30 +1452,38 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(doc["drift"]["text_live"]["k1"][0]["top1_equal"], True)
 
     def test_a_production_replay_unknown_is_a_gate_d_mismatch(self):
-        doc = drv.compare(self.rundir, self.build([{"failure": "unknown", "path": TP}]), "t", root=self.root)
+        doc = self.cmp(self.build([{"failure": "unknown", "path": TP}]))
         self.assertEqual(doc["summary"]["d"]["failed"], 1)
         self.assertEqual(doc["gates"]["d"][0]["diffs"][0]["field"], "replay")
 
     def test_a_lab_model_replay_miss_or_a_missing_end_file_is_a_gate_d_mismatch(self):
-        doc = drv.compare(self.rundir, self.build(lab_model_failures=[{"failure": "past_count", "path": "/embed"}]),
-                          "t", root=self.root)
+        doc = self.cmp(self.build(lab_model_failures=[{"failure": "past_count", "path": "/embed"}]))
         self.assertEqual(doc["summary"]["d"]["failed"], 1)
         self.assertEqual(doc["gates"]["d"][0]["diffs"][0]["failures"][0]["server"], "lab/model")
         shutil.rmtree(self.rundir)
         os.makedirs(self.rundir)
-        doc = drv.compare(self.rundir, self.build(skip_end="p4/prod/k1/end.host.json"), "t", root=self.root)
+        doc = self.cmp(self.build(skip_end="p4/prod/k1/end.host.json"))
         self.assertEqual(doc["summary"]["d"]["failed"], 1)
 
     def test_every_phase_ok_is_surfaced(self):
         cases = self.build()
-        self.write("p2/result.p2.json", {"ok": True})
-        self.write("p3/result.p3.json", {"ok": False})
-        self.write("p4/result.p4.json", {"ok": True})
-        doc = drv.compare(self.rundir, cases, "t", root=self.root)
-        self.assertEqual((doc["p2_ok"], doc["p3_ok"], doc["p4_ok"]), (True, False, True))
+        gate = {"before": [], "after": []}
+        self.write("p2/result.p2.json", {"ok": True, "data_gate": gate})
+        self.write("p3/result.p3.json", {"ok": False, "data_gate": gate})
+        self.write("p4/result.p4.json", {"ok": True, "data_gate": gate})
+        doc = self.cmp(cases)
+        phases = doc["blocks"]["b"]["phases"]
+        self.assertEqual(set(phases), {"p1", "lf", "probe", "p2", "p3", "p4"})
+        self.assertEqual({k: v["ok"] for k, v in phases.items()},
+                         {"p1": None, "lf": None, "probe": None, "p2": True, "p3": False, "p4": True})
+        self.assertEqual({k: v["pass"] for k, v in phases.items()},            # no rerank-on case: no probe to pass
+                         {"p1": False, "lf": False, "probe": True, "p2": True, "p3": False, "p4": True})
+        self.assertEqual(phases["p1"]["aborted"], "result missing")
+        self.assertIn("no rerank-on case", phases["probe"]["unexercised"])
+        self.assertFalse(doc["blocks"]["b"]["phases_ok"])
 
     def test_the_gate_bc_rows_pair_stage_bodies_with_the_recorded_answers(self):
-        doc = drv.compare(self.rundir, self.build(), "t", root=self.root)
+        doc = self.cmp(self.build())
         self.assertEqual(doc["gates"]["b"][0]["lab_points"], 1)
         self.assertAlmostEqual(doc["drift"]["exact_not_gated"][0]["overlap_max_abs_score_diff"], 0.1)
 
@@ -1431,11 +1492,11 @@ class CompareTests(unittest.TestCase):
         cases = self.build()
         for name in ("XL.t", "XP.t"):
             os.remove(qc.store_path(self.root, name, "k1"))
-        doc = drv.compare(self.rundir, cases, "t", root=self.root)
+        doc = self.cmp(cases)
         self.assertEqual({r["outcome"] for r in doc["gates"]["b"] + doc["gates"]["c"]}, {"unexercised"})
         self.store("XL.t", "k1", [])
         self.store("XP.t", "k1", [])
-        doc = drv.compare(self.rundir, cases, "t", root=self.root)
+        doc = self.cmp(cases)
         self.assertEqual({r["outcome"] for r in doc["gates"]["b"] + doc["gates"]["c"]}, {"failed"})
         self.assertEqual(doc["summary"]["b"]["unexercised"], 0)
 
@@ -1451,18 +1512,18 @@ class CompareTests(unittest.TestCase):
         xp = [entry(s["path"], s["body"], response=points(("v1", 2.5), ("v2", 1.0)) if s is vis else
                     points(("a", 0.5)) if s["stage"] == "text_dense" else points(("b", 0.3))) for s in stages]
         self.store("XP.t", "k1", xp)
-        row = drv.compare(self.rundir, cases, "t", root=self.root, vectors_doc=self.vectors())["gates"]["c"][0]
+        row = self.cmp(cases, vectors_doc=self.vectors())["gates"]["c"][0]
         self.assertEqual(row["outcome"], "recorded_drift", row)
         self.assertEqual(row["overlap_score_diffs"], {"v1": 0.5})
         self.assertEqual(row["vector_check"], {"ids": 2, "equal": 2})
-        doc = drv.compare(self.rundir, cases, "t", root=self.root, vectors_doc=self.vectors())
+        doc = self.cmp(cases, vectors_doc=self.vectors())
         self.assertEqual((doc["summary"]["c"]["recorded_drift"], doc["summary"]["c"]["failed"],
                           doc["summary"]["c"]["exercised"]), (1, 0, 1))
         for vectors in (None, self.vectors("differ"), self.vectors(run="other"), self.vectors(stage="other"),
                         {"run": "t", "rows": [{"case": "k1", "stage": "vision_sparse",
                                                "collection": "ragflow_t_kb_vision", "per_id": {"v1": "equal"}}]}):
             with self.subTest(vectors=vectors):
-                row = drv.compare(self.rundir, cases, "t", root=self.root, vectors_doc=vectors)["gates"]["c"][0]
+                row = self.cmp(cases, vectors_doc=vectors)["gates"]["c"][0]
                 self.assertEqual(row["outcome"], "failed")
 
     def test_p4_bodies_are_gated_fully(self):
@@ -1470,11 +1531,11 @@ class CompareTests(unittest.TestCase):
         lab = drv.store_entries(self.root, "L.t", "k1")
         self.store("T4L.t", "k1", lab)
         self.store("T4P.t", "k1", lab)
-        self.assertEqual(drv.compare(self.rundir, cases, "t", root=self.root)["gates"]["a_qdrant_p4"][0]["outcome"],
+        self.assertEqual(self.cmp(cases)["gates"]["a_qdrant_p4"][0]["outcome"],
                          "passed")
         os.remove(qc.store_path(self.root, "T4P.t", "k1"))
         self.store("T4P.t", "k1", [lab[0], entry(VP, dict(VISION_SPARSE, limit=23), response=points(("v1", 2.0)))])
-        row = drv.compare(self.rundir, cases, "t", root=self.root)["gates"]["a_qdrant_p4"][0]
+        row = self.cmp(cases)["gates"]["a_qdrant_p4"][0]
         self.assertEqual(row["outcome"], "failed")
         self.assertTrue(row["differing_pairs"][0]["inputs_equal"])
 
@@ -1669,7 +1730,7 @@ class ProbeAndAcceptanceTests(unittest.TestCase):
         other["counters"]["socket.denied_other"] = 1
         self.assertFalse(drv.probe_ok(0, other))
 
-    def rundir(self, usage=("llm_service.py:313",), storage=None, socket_startup=0, process=0, ro_refused=0,
+    def rundir(self, usage=(), storage=None, socket_startup=0, process=0, ro_refused=0,
                sql=None, startup_counters=None, probe=None, guard=True, skip=(), aborted=None):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
@@ -1677,11 +1738,15 @@ class ProbeAndAcceptanceTests(unittest.TestCase):
         stats.update({"sql.admitted": 62, "sql.read_only_checked": 1}, **(sql or {}))
         if process:
             stats["process.refused"] = process
+        gate = {"before": [], "after": []}            # every snapshotted phase result carries ok and its data gate
+        # `ok` stays true on the aborted fixture: the aborted check must stand on its own, never behind `ok`
         harness = {"harness_stats": {"stats": stats, "logs": {"usage": [{"site": s} for s in usage]}},
                    "settle": {"ro": {"counts": {"counts": {"refused": ro_refused, "forwarded": 5}}}},
-                   "aborted": aborted}
-        files = {"p2/result.p2.json": harness, "p4/result.p4.json": {"prod": harness, "aborted": None},
-                 "p3/result.p3.json": {"prod": {"settle": {"ro": {"counts": {"counts": {"refused": 0}}}}}}}
+                   "aborted": aborted, "ok": True, "data_gate": gate}
+        files = {"p2/result.p2.json": harness,
+                 "p4/result.p4.json": {"prod": harness, "aborted": aborted, "ok": True, "data_gate": gate},
+                 "p3/result.p3.json": {"prod": {"settle": {"ro": {"counts": {"counts": {"refused": 0}}}}},
+                                       "ok": True, "data_gate": gate}}
         ready = {"counters": dict({"socket.denied_named": socket_startup}, **(startup_counters or {}))}
         if guard:
             ready["processes"] = [{"program": "uname", "count": 1}]
@@ -1707,24 +1772,25 @@ class ProbeAndAcceptanceTests(unittest.TestCase):
         return root
 
     def acc(self, rundir, root, cases=({"id": "k1"},)):
-        return drv.acceptance_conditions(drv.dry_run_layout(rundir, "t"), root, list(cases))
+        return drv.acceptance_conditions(drv.block_layout(blk("t", rundir=rundir)), root, list(cases))
 
     def test_a_clean_run_passes_every_condition(self):
         root = self.stores([entry(TP, TEXT), entry("/collections/c/index", {}, method="PUT", source="canned")])
         acc = self.acc(self.rundir(), root)
         self.assertTrue(acc["all_pass"], acc)
         self.assertEqual(acc["zero_forwarded_writes"]["entries_checked"], 2)
-        self.assertEqual(set(acc) - {"all_pass"}, {"usage_sites_only_313_332", "zero_forwarded_writes",
+        self.assertEqual(set(acc) - {"all_pass"}, {"usage_calls_zero", "zero_forwarded_writes",
                                                    "ro_refused_zero", "storage_get_head_only", "sql_refused_zero",
                                                    "socket_refusals_only_from_probes", "process_refusals_zero"})
 
     def test_each_violation_fails_its_condition(self):
         root = self.stores([entry(TP, TEXT)])
-        acc = self.acc(self.rundir(usage=("llm_service.py:229",)), root)
-        self.assertFalse(acc["usage_sites_only_313_332"]["pass"])
-        acc = self.acc(self.rundir(usage=()), root)
-        self.assertEqual(acc["usage_sites_only_313_332"]["status"], "vacuous")
-        self.assertFalse(acc["all_pass"])
+        for usage in (("llm_service.py:313",), ("llm_service.py:229",)):   # provider-instance path: 0 expected
+            with self.subTest(usage=usage):
+                acc = self.acc(self.rundir(usage=usage), root)
+                self.assertEqual(acc["usage_calls_zero"]["status"], "fail")
+                self.assertFalse(acc["all_pass"])
+        self.assertEqual(self.acc(self.rundir(usage=()), root)["usage_calls_zero"]["status"], "pass")
         writes = self.stores([entry("/collections/c/points/delete", {"points": [1]})])
         self.assertFalse(self.acc(self.rundir(), writes)["zero_forwarded_writes"]["pass"])
         acc = self.acc(self.rundir(storage={"storage.get": 1, "storage.put": 1}), root)
@@ -1748,7 +1814,7 @@ class ProbeAndAcceptanceTests(unittest.TestCase):
 
     def test_missing_aborted_or_stale_evidence_is_never_a_pass(self):    # N2
         root = self.stores([entry(TP, TEXT)])
-        harness_fields = ("usage_sites_only_313_332", "storage_get_head_only", "sql_refused_zero",
+        harness_fields = ("usage_calls_zero", "storage_get_head_only", "sql_refused_zero",
                           "socket_refusals_only_from_probes", "process_refusals_zero")
         for kwargs in ({"skip": ("p4/result.p4.json",)}, {"skip": ("p2/startup/ready.json",)},
                        {"aborted": "DriverAbort: x"}):
@@ -1757,7 +1823,8 @@ class ProbeAndAcceptanceTests(unittest.TestCase):
                 self.assertEqual({f: acc[f]["status"] for f in harness_fields}, dict.fromkeys(harness_fields, "vacuous"))
                 self.assertFalse(acc["all_pass"])
         no_stats = self.rundir()
-        drv.write_json(os.path.join(no_stats, "p4", "result.p4.json"), {"prod": {"aborted": None}})
+        drv.write_json(os.path.join(no_stats, "p4", "result.p4.json"),
+                       {"prod": {"aborted": None}, "ok": True, "data_gate": {"before": [], "after": []}})
         self.assertEqual(self.acc(no_stats, root)["process_refusals_zero"]["status"], "vacuous")
         acc = self.acc(self.rundir(guard=False), root)                   # the start-up predates the process guard
         self.assertEqual(acc["process_refusals_zero"]["status"], "vacuous")
@@ -1786,40 +1853,47 @@ class ProbeAndAcceptanceTests(unittest.TestCase):
         clean = self.rundir()
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
-        shutil.copy(os.path.join(clean, "p2", "result.p2.json"), os.path.join(tmp, "result.p2_fx.json"))
         os.makedirs(os.path.join(tmp, "p2_fx", "startup"))
         os.makedirs(os.path.join(tmp, "probes"))
-        os.replace(os.path.join(tmp, "result.p2_fx.json"), os.path.join(tmp, "p2_fx", "result.p2_fx.json"))
+        shutil.copy(os.path.join(clean, "p2", "result.p2.json"), os.path.join(tmp, "p2_fx", "result.p2.json"))
         shutil.copy(os.path.join(clean, "p2", "startup", "ready.json"), os.path.join(tmp, "p2_fx", "startup"))
         shutil.copy(os.path.join(clean, "probes", "sockets.json"), os.path.join(tmp, "probes"))
-        layout = drv.rerun_layout(tmp, "t", "FX", ["p2"])
+        b = blk("t", rundir=tmp, P="FX", R="FX", Pstartup="FX", T4P="FX", T4H="FX")
+        layout = drv.block_layout(b, ("p2",))
         self.assertEqual(layout["stores"], [("PFX.t", True)])
         acc = drv.acceptance_conditions(layout, root, [{"id": "k1"}])
         self.assertTrue(acc["all_pass"], acc)
-        self.assertFalse(drv.acceptance_conditions(drv.rerun_layout(tmp, "t", "FX", ["p2", "p4"]), root,
-                                                   [{"id": "k1"}])["all_pass"])
+        p4 = drv.block_layout(b, ("p2", "p4"))
+        self.assertEqual(p4["phases"]["p4"], {"result": os.path.join(tmp, "p4_fx", "prod", "result.p4.json"),
+                                              "wrap": None,
+                                              "startup": os.path.join(tmp, "p4_fx", "prod", "startup", "ready.json"),
+                                              "windowed": os.path.join(tmp, "p4", "result.p4.json")})
+        self.assertFalse(drv.acceptance_conditions(p4, root, [{"id": "k1"}])["all_pass"])
 
 
-class OutputFileTests(unittest.TestCase):
-    def test_compare_never_overwrites_its_output_with_or_without_out(self):       # F6
-        rundir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, rundir)
+class OutputFileTests(IsolatedRepo):
+    def test_compare_never_overwrites_its_output(self):       # F6
+        rundir = repo_tmp()
         cases = os.path.join(rundir, "cases.json")
         with open(cases, "w") as stream:
             json.dump({"cases": [{"id": "k1"}]}, stream)
-        doc = {"summary": {}, "rerank_determinism": {"clean": True}}
-        args = type("A", (), {"cases": cases, "rundir": rundir, "run": "t", "out": None, "gate_c_vectors": None})()
-        with mock.patch.object(drv, "compare", lambda *a, **k: dict(doc, first=True)), \
-                mock.patch.object(drv, "proof_set", lambda *a, **k: {}), \
+        index = os.path.join(rundir, "blocks.json")
+        drv.write_json(index, index_of("t", rundir, ["k1"], drv.cases_binding(cases)))
+        criteria = os.path.join(rundir, "criteria.json")
+        drv.write_json(criteria, {"registered": "2026-10-13T00:00:00Z"})
+        doc = {"summary": {}, "rerank_determinism": {"clean": True}, "gates": {"d": []}, "fq16": [], "fq16_drift": {},
+               "drift": {}, "v3_flags": {}, "deviations": [], "blocks": {}, "rulings": {}, "runs": {},
+               "coverage": {}, "gate_b_tie_order": "exact"}
+        out = os.path.join(rundir, "compare")
+        args = type("A", (), {"cases": cases, "index": index, "blocks": None, "out": out, "gate_c_vectors": None,
+                              "criteria": [criteria], "step0": None, "label": None})()
+        with mock.patch.object(drv, "compare", lambda *a, **k: dict(doc, summary={"first": True})), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(drv.cmd_compare(args), 0)
-            path = os.path.join(rundir, "compare", "compare.json")
-            self.assertTrue(drv.read_json(path)["first"])
-            for out in (None, os.path.join(rundir, "compare")):
-                args.out = out
-                with self.subTest(out=out), self.assertRaises(SystemExit):
-                    drv.cmd_compare(args)
-        self.assertTrue(drv.read_json(path)["first"])
+            self.assertTrue(drv.read_json(os.path.join(out, "summary.json"))["summary"]["first"])
+            with self.assertRaises(SystemExit):
+                drv.cmd_compare(args)
+        self.assertTrue(drv.read_json(os.path.join(out, "summary.json"))["summary"]["first"])
 
     def test_write_json_takes_a_bare_file_name(self):                              # F7
         tmp = tempfile.mkdtemp()
@@ -1855,7 +1929,7 @@ class GateCVectorTests(unittest.TestCase):
                   "v3": {"indices": [4], "values": [1.0]}}
         lab_v = dict(prod_v, v2={"indices": [3], "values": [0.9]})
         lab_v["v1"] = {"indices": [2, 1], "values": [0.25, 0.5]}       # order-insensitive
-        rows, totals = drv.gate_c_vector_rows("t", [{"id": "k1"}], root=root, prod=lambda c, b: answer(prod_v),
+        rows, totals = drv.gate_c_vector_rows(blk("t"), [{"id": "k1"}], root=root, prod=lambda c, b: answer(prod_v),
                                               lab=lambda reqs: [{"status": 200, "body": answer(lab_v)} for _ in reqs])
         self.assertEqual(totals, {"ids": 3, "equal": 2, "differ": 1, "missing": 0, "empty": 0})
         self.assertEqual(rows[0]["per_id"]["v2"], "differ")
@@ -1875,12 +1949,12 @@ class RerankDeterminismTests(unittest.TestCase):
             write("M.t", [{"class": "rerank", "response": ans(0.5, 0.25)}])
             write("D.t", [{"class": "rerank", "status": 200, "response": ans(0.5, 0.25)},
                           {"class": "rerank", "status": 200, "response": ans(0.5, 0.25)}])
-            row = drv.rerank_determinism(root, "t", ["k"])["k"]
+            row = drv.rerank_determinism(root, "D.t", "M.t", ["k"])["k"]
             self.assertTrue(row["scores_equal"] and row["bytes_equal"] and row["equal_to_M"] and row["sent_twice"])
             os.remove(qc.store_path(root, "D.t", "k"))
             write("D.t", [{"class": "rerank", "status": 200, "response": ans(0.5, 0.25)},
                           {"class": "rerank", "status": 200, "response": ans(0.5, 0.2500001)}])
-            row = drv.rerank_determinism(root, "t", ["k"])["k"]
+            row = drv.rerank_determinism(root, "D.t", "M.t", ["k"])["k"]
             self.assertFalse(row["scores_equal"])
             self.assertAlmostEqual(row["max_abs_diff"], 1e-7)
         finally:

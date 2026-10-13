@@ -1,0 +1,92 @@
+[
+ {
+  "block": "smoke",
+  "case": "psy-q1-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [],
+  "equal": true,
+  "exercised": 8,
+  "lab": 4,
+  "only_lab": [],
+  "only_prod": [],
+  "outcome": "passed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": true
+  },
+  "prod": 4
+ },
+ {
+  "block": "smoke",
+  "case": "psy-q1-r1",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [],
+  "equal": true,
+  "exercised": 8,
+  "lab": 4,
+  "only_lab": [],
+  "only_prod": [],
+  "outcome": "passed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": true
+  },
+  "prod": 4
+ },
+ {
+  "block": "smoke",
+  "case": "psy-q2-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [],
+  "equal": true,
+  "exercised": 8,
+  "lab": 4,
+  "only_lab": [],
+  "only_prod": [],
+  "outcome": "passed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": true
+  },
+  "prod": 4
+ },
+ {
+  "block": "smoke",
+  "case": "psy-q2-r1",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [],
+  "equal": true,
+  "exercised": 8,
+  "lab": 4,
+  "only_lab": [],
+  "only_prod": [],
+  "outcome": "passed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": true
+  },
+  "prod": 4
+ },
+ {
+  "block": "smoke",
+  "case": "tcm-q1-doc-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [],
+  "equal": true,
+  "exercised": 12,
+  "lab": 6,
+  "only_lab": [],
+  "only_prod": [],
+  "outcome": "passed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": true
+  },
+  "prod": 6
+ }
+]

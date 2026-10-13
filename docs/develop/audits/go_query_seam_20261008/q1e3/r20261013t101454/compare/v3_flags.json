@@ -1,0 +1,67 @@
+{
+ "psy-q1-r0": [
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 0,
+   "p2": 1
+  },
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 1,
+   "p2": 0
+  }
+ ],
+ "psy-q1-r1": [
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 0,
+   "p2": 1
+  },
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 1,
+   "p2": 0
+  }
+ ],
+ "psy-q2-r0": [
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 1,
+   "p2": 0
+  },
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 0,
+   "p2": 1
+  }
+ ],
+ "psy-q2-r1": [
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 1,
+   "p2": 0
+  },
+  {
+   "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "flag": "count",
+   "label": "body_difference",
+   "p1": 0,
+   "p2": 1
+  }
+ ],
+ "tcm-q1-doc-r0": []
+}

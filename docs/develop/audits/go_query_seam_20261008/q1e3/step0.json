@@ -1,0 +1,1794 @@
+{
+ "_meta": {
+  "updated": "2026-10-13T09:21:46Z"
+ },
+ "headings": {
+  "Psychology": {
+   "chunk_counts_top": [
+    [
+     8240,
+     "597b0f58b32c11f181271de208d4ec14"
+    ],
+    [
+     4796,
+     "bf6b490eb2a511f181271de208d4ec14"
+    ],
+    [
+     441,
+     "e3fd735ab32c11f181271de208d4ec14"
+    ],
+    [
+     393,
+     "59b37ceeb32c11f181271de208d4ec14"
+    ],
+    [
+     380,
+     "a6b6a296b2a511f181271de208d4ec14"
+    ],
+    [
+     297,
+     "5921fa1cb32c11f181271de208d4ec14"
+    ]
+   ],
+   "gold": [],
+   "gold_count": 0,
+   "heading_after_gold_dedup": 8,
+   "heading_yield": 8,
+   "headings": [
+    {
+     "doc_id": "591a391cb32c11f181271de208d4ec14",
+     "page": 1,
+     "point_id": "89deb783-f788-5215-89dd-97f353689f5f",
+     "question": "Das Unbewusste und die psychoanalytische Praxis"
+    },
+    {
+     "doc_id": "597b0f58b32c11f181271de208d4ec14",
+     "page": 1,
+     "point_id": "f0175b51-7f6b-548d-9fde-7b49660eb762",
+     "question": "Erich Fromm Gesamtausgabe"
+    },
+    {
+     "doc_id": "598653aeb32c11f181271de208d4ec14",
+     "page": 1,
+     "point_id": "66c9d676-3120-5385-9392-da93c64279f4",
+     "question": "Mann und Frau"
+    },
+    {
+     "doc_id": "59a90f16b32c11f181271de208d4ec14",
+     "page": 1,
+     "point_id": "ff284a8c-b41b-5c40-95a7-6ce45e0fa749",
+     "question": "Sexualität und Charakter."
+    },
+    {
+     "doc_id": "59ab3318b32c11f181271de208d4ec14",
+     "page": 1,
+     "point_id": "60c88ed8-e3da-50a7-b50a-c15df4f58932",
+     "question": "Sexualität und sexuelle Perversionen"
+    },
+    {
+     "doc_id": "59b37ceeb32c11f181271de208d4ec14",
+     "page": 1,
+     "point_id": "dca903d9-1545-54e0-a723-9628d45121fb",
+     "question": "Wege aus einer kranken Gesellschaft"
+    },
+    {
+     "doc_id": "bf6b490eb2a511f181271de208d4ec14",
+     "page": 1,
+     "point_id": "65acefd8-e9ed-5035-b792-c8f6c0601322",
+     "question": "Sämtliche Werke"
+    },
+    {
+     "doc_id": "e45dc5d4b32c11f181271de208d4ec14",
+     "page": 1,
+     "point_id": "9d734ec3-5d44-529e-b23f-6af2a0abd241",
+     "question": "INTRODUCTION TO"
+    }
+   ],
+   "managed_file": false,
+   "manifest_docs": 17,
+   "points_read": 16119,
+   "scroll_rc": 0,
+   "scroll_seconds": 4.44
+  },
+  "TCM": {
+   "chunk_counts_top": [
+    [
+     3715,
+     "98f51b907e0911f1acc2755379fdd7ca"
+    ],
+    [
+     3318,
+     "69f1d25c7e0911f1acc2755379fdd7ca"
+    ],
+    [
+     2967,
+     "99569ec47e0911f1acc2755379fdd7ca"
+    ],
+    [
+     2603,
+     "f9478b05a1cf759d821e6dc2856ab2d4"
+    ],
+    [
+     2320,
+     "1ea7cf83ca6a3ff853d67e8435855d03"
+    ],
+    [
+     1787,
+     "c804462fa9da19bbc863ab4f3c847288"
+    ]
+   ],
+   "gold": [
+    "give a TCM HERBAL treatment for sinusitis",
+    "What acupoints treat insomnia?",
+    "give a tcm herbal treatminet for chronic low back pain that worsens with fatigue"
+   ],
+   "gold_count": 3,
+   "heading_after_gold_dedup": 16,
+   "heading_yield": 16,
+   "headings": [
+    {
+     "doc_id": "1d68adfb1c2b905477a7725a383d92bf",
+     "page": 1,
+     "point_id": "52a83d49-93b0-5634-a24a-60423ddec26a",
+     "question": "Springer-Verlag Berlin Heidelberg 2011"
+    },
+    {
+     "doc_id": "346f94ccaa8c4d093ba0d026ed444d3f",
+     "page": 2,
+     "point_id": "4ceb3090-0476-5a55-9a7a-bb22258883d3",
+     "question": "Other Self-Care Resources 1 # by Michael Reed Gach, PhD"
+    },
+    {
+     "doc_id": "356d87d1cb5d8a43c9b2f7d0fd949d04",
+     "page": 9,
+     "point_id": "89a3d8a4-8e86-5829-8796-216bb491dbef",
+     "question": "The Face You Were Born With"
+    },
+    {
+     "doc_id": "47a442f1633f0b24d21007d1a91e3a81",
+     "page": 4,
+     "point_id": "1892fdf6-e431-5fef-802c-b5b41dc38d2a",
+     "question": "Translator’s Introduction"
+    },
+    {
+     "doc_id": "4b5125a5f4b126ebc77190ace246b032",
+     "page": 2,
+     "point_id": "efd95aae-fb36-55b0-b340-29fe01f90e9f",
+     "question": "Table of Contents"
+    },
+    {
+     "doc_id": "4e145abe3febec4e1b95a89bfb132576",
+     "page": 5,
+     "point_id": "6708f5c8-346c-5278-880f-79b5523a3b92",
+     "question": "First Week"
+    },
+    {
+     "doc_id": "5f6a4a599f4949a21983a4f5b1a8add4",
+     "page": 9,
+     "point_id": "515523ff-d3dc-5d83-b6aa-f16a4d8af21d",
+     "question": "Elementary Traditional Chinese Medicine: The Organs"
+    },
+    {
+     "doc_id": "69f1d25c7e0911f1acc2755379fdd7ca",
+     "page": 214,
+     "point_id": "590ce988-c282-5516-947c-d9e2f4f3b2d0",
+     "question": "xi 34 3h zhui"
+    },
+    {
+     "doc_id": "7181f0828ed5ac07d83be2949af264c9",
+     "page": 7,
+     "point_id": "f7834a29-0954-5bd9-9cfd-bb0a1b969d6d",
+     "question": "C HAPTER # 1"
+    },
+    {
+     "doc_id": "795aa94676e31cf9359a21bd376681ff",
+     "page": 2,
+     "point_id": "87fdfc8c-e7b2-5965-9f58-9605278f65a4",
+     "question": "O THER # S ELF # -H ELP # R ESOURCES BY THE # A UTHOR"
+    },
+    {
+     "doc_id": "7ce77dfaba0c9aa2d51484c4629f1f9d",
+     "page": 4,
+     "point_id": "6dbc5c6b-e265-5ed8-8dc3-d3a3f8f07431",
+     "question": "BEFORE YOU STICK ME . . ."
+    },
+    {
+     "doc_id": "7ec812b067eb6a49108bd942352de3d9",
+     "page": 6,
+     "point_id": "f6406cc1-8da7-50de-925a-c25f5d87547e",
+     "question": "Sean Walsh and Emma King"
+    }
+   ],
+   "managed_file": false,
+   "manifest_docs": 55,
+   "points_read": 41750,
+   "scroll_rc": 0,
+   "scroll_seconds": 12.87
+  },
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:21:02Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 19.6,
+  "feedback_path": "/ragflow_data/evaluation/eval_citation_feedback.jsonl",
+  "feedback_read": true,
+  "gold_set_dir": "/ragflow_data/evaluation/gold_sets",
+  "music": {
+   "chunk_counts_top": [
+    [
+     682,
+     "10f9814ebfeab3d1befd0afb6ca7791c"
+    ],
+    [
+     480,
+     "f24c97a388272453dcfaeb81a66758ba"
+    ],
+    [
+     401,
+     "366603d5133420af46af743383978f66"
+    ],
+    [
+     351,
+     "1c1862d0a4fc8c0809fe69c0715821eb"
+    ],
+    [
+     321,
+     "ffd71d1b4004a2587d1f663eaa056081"
+    ],
+    [
+     294,
+     "efcfa60550db6471c6c865ab74af49a9"
+    ]
+   ],
+   "gold": [
+    "Pianist im Solo-, Begleit- und Ensemblespiel: Besonderheiten",
+    "Typische Fehler beim Üben. Erstelle eine Liste.",
+    "Mozarts Klavierstücke: Was sollte man beim Üben und Aufführen berücksichtigen?",
+    "Spielen in schnellem Tempo: Wie übt man, damit das Spiel auch im Konzert sicher gelingt?",
+    "Was zeichnet den Stil von Frédéric Chopin aus? Wie übt und interpretiert man seine Werke?",
+    "Was zeichnet eine sehr gute pianistische Technik aus?",
+    "Wie entwickelt man Hörkontrolle beim Spielen?",
+    "\"Abstimmung auf den Klang: Es besteht ein idealer Zusammenhang zwischen der Anatomie der Hand und dem Klaviermechanismus. So erfordert ein „zarter“, „warmer“ Klang ein sehr intensives, „tiefes“ Drücken der Tasten bei gleichzeitig größtmöglicher Fingernähe zur Tastatur. Ein großer, offener Klang hingegen verlangt die volle Ausnutzung des Bewegungsspielraums von Finger und Arm . \"    Orientiere dich an dieses Zitat und finde bitte alle solche Beispiele wie man Klang verschiedenes Charakters machen kann.",
+    "Wie beherrscht man ein Klavierstück?",
+    "Liste alle Anschlagsarten (touche) auf. Gibt es Info darüber, welche Bewegungen für die jeweiligen Anschlagsarten genau ausgeführt werden sollen?",
+    "Zeig mir alle Musikstücke mit Staccato",
+    "\"Abstimmung auf den Klang: Es besteht ein idealer Zusammenhang zwischen der Anatomie der Hand und dem Klaviermechanismus. So erfordert ein „zarter“, „warmer“ Klang ein sehr intensives, „tiefes“ Drücken der Tasten bei gleichzeitig größtmöglicher Fingernähe zur Tastatur. Ein großer, offener Klang hingegen verlangt die volle Ausnutzung des Bewegungsspielraums von Finger und Arm . \" Orientiere dich an dieses Zitat und finde bitte alle solche Beispiele wie man Klang verschiedenes Charakters machen kann.",
+    "слухо-моторная координация und слухо-двигательные связи: die beiden Begriffe ins deutsche übersetzen und Info dazu geben, wie das funktioniert und wie man sie richtig entwickelt beim Klavierspielen"
+   ],
+   "gold_count": 13,
+   "heading_after_gold_dedup": 0,
+   "heading_yield": 0,
+   "headings": [],
+   "managed_file": false,
+   "manifest_docs": 19,
+   "points_read": 3311,
+   "scroll_rc": 0,
+   "scroll_seconds": 1.389
+  }
+ },
+ "manifest": {
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:16:36Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 0.2,
+  "created_at": "2026-10-11T07:03:06.210831828Z",
+  "datasets": {
+   "Psychology": {
+    "doc_ids": [
+     "591a391cb32c11f181271de208d4ec14",
+     "5921fa1cb32c11f181271de208d4ec14",
+     "5960f780b32c11f181271de208d4ec14",
+     "597b0f58b32c11f181271de208d4ec14",
+     "598653aeb32c11f181271de208d4ec14",
+     "598877d8b32c11f181271de208d4ec14",
+     "59a90f16b32c11f181271de208d4ec14",
+     "59ab3318b32c11f181271de208d4ec14",
+     "59b37ceeb32c11f181271de208d4ec14",
+     "9689a5b2b32c11f181271de208d4ec14",
+     "a6b6a296b2a511f181271de208d4ec14",
+     "bf6b490eb2a511f181271de208d4ec14",
+     "cb1c4dbab32d11f181271de208d4ec14",
+     "e3fd735ab32c11f181271de208d4ec14",
+     "e4477194b32c11f181271de208d4ec14",
+     "e45dc5d4b32c11f181271de208d4ec14",
+     "e4e98538b32c11f181271de208d4ec14"
+    ],
+    "docs": 17,
+    "id": "119fa2d4b2a511f181271de208d4ec14",
+    "visual_graph": false
+   },
+   "TCM": {
+    "doc_ids": [
+     "0285b39db15a6bf783e9aeed4f55a450",
+     "0870d1fe282afa29f72971e46c8a96d8",
+     "116af3f5e67018e336c814e6659932f2",
+     "16c0ee6c3456720f76638c2588f6eafe",
+     "1c50b25c87e53940187f2eab4fe5eadf",
+     "1d68adfb1c2b905477a7725a383d92bf",
+     "1ea7cf83ca6a3ff853d67e8435855d03",
+     "20fd28667051bc27f0c9b80a6194b97c",
+     "346f94ccaa8c4d093ba0d026ed444d3f",
+     "356d87d1cb5d8a43c9b2f7d0fd949d04",
+     "406660ae7ec911f1993b31a3871b2b61",
+     "40a0dbb27ec911f1993b31a3871b2b61",
+     "40c7f1847ec911f1993b31a3871b2b61",
+     "461e885ed148e2fb29967c8cde1b08fc",
+     "47a442f1633f0b24d21007d1a91e3a81",
+     "4b5125a5f4b126ebc77190ace246b032",
+     "4dcff8ae399ba379b45c4475b9fe09d8",
+     "4e145abe3febec4e1b95a89bfb132576",
+     "5dac3976f89e637caf65be0d1f6d8c33",
+     "5e881aaac3334536f9a7c83cf6296c15",
+     "5f6a4a599f4949a21983a4f5b1a8add4",
+     "65cc39475baca47879c412c2def60375",
+     "66cf934a5e4883cb2c08410becbcdec0",
+     "6908751318b849486e35ae31aa377334",
+     "69f1d25c7e0911f1acc2755379fdd7ca",
+     "6d92223ecea3b5043c10242d189ab9c1",
+     "7181f0828ed5ac07d83be2949af264c9",
+     "77c108b592d150c7492e77a77cd15323",
+     "795aa94676e31cf9359a21bd376681ff",
+     "7ce77dfaba0c9aa2d51484c4629f1f9d",
+     "7ec812b067eb6a49108bd942352de3d9",
+     "80b4955bc15970ab738e6a27682e08d1",
+     "81f98549a8ca1dfd924349224591acf1",
+     "851a1712f32a9e0164cfe6a53c8dd39f",
+     "873db0eee6eb2858a3403b9fd2f146ad",
+     "895809a9329860a047b8f40c855cb0bc",
+     "967f553eddf972d08534dd3bcf2f58c8",
+     "98f51b907e0911f1acc2755379fdd7ca",
+     "99569ec47e0911f1acc2755379fdd7ca",
+     "9a20eeb87e0911f1acc2755379fdd7ca",
+     "9af982827e0911f1acc2755379fdd7ca",
+     "a55fc4cc17aa1d8516403da5c488de54",
+     "bfb6278cecc83668d28d9095d95df1e8",
+     "c804462fa9da19bbc863ab4f3c847288",
+     "cc353c5206b7eb216363c75da242e4df",
+     "cc4764f1538911f1876d5d63bbc2aca3",
+     "d1364529ae14df3e0a09f7ae5177aae1",
+     "db153a21342e72b28165d9cd98ac116d",
+     "f177f224ff4d1472f44bd2349210acf1",
+     "f437e7c311157a02fe57c7ba716b2cb0",
+     "f53d9fb9938b436bcc525170ec36cafb",
+     "f6cb71399d1176b2851d23c0401a3690",
+     "f946453dc7128e3e1be026e795bb1042",
+     "f9478b05a1cf759d821e6dc2856ab2d4",
+     "fb0d696d9258b37b3edf396b19858954"
+    ],
+    "docs": 55,
+    "id": "415b04a62bad11f1b4cf95d41b044d0b",
+    "visual_graph": true
+   },
+   "music": {
+    "doc_ids": [
+     "10f9814ebfeab3d1befd0afb6ca7791c",
+     "17fe74bc8be32660ce0de06bf525e633",
+     "1c1862d0a4fc8c0809fe69c0715821eb",
+     "2da6d50f6f558afdc8d579ed4f43da8e",
+     "33b1ba052b0a09d466e5b19701f18053",
+     "366603d5133420af46af743383978f66",
+     "500140cce58b8ba9cdbbc336f3415954",
+     "5277ada3cbc12f1181f2664f268b7be4",
+     "73315c2e0193c15c970ac9397160e55f",
+     "7ecd6f88e08b07fd82f1869f31efdb78",
+     "945666b1cb86259cf1aa2f980f9914ae",
+     "989757ea015828b20789a6569a848ff5",
+     "a609de79673ac8d3af2478a27b6ba12b",
+     "ab7cd5ee29cf04ab502b10aff8ffb28c",
+     "df6c859bff022cf45373f18b08b6718c",
+     "efcfa60550db6471c6c865ab74af49a9",
+     "f24c97a388272453dcfaeb81a66758ba",
+     "ff5acfb6bcd4f84ccc7de40b1e12cc0b",
+     "ffd71d1b4004a2587d1f663eaa056081"
+    ],
+    "docs": 19,
+    "id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+    "visual_graph": false
+   }
+  },
+  "format": "labdata-export-3",
+  "path": "/mnt/backup/ragflow-go-lab/exports/2026-10-11-prod4/manifest.json",
+  "sha256": "f725a3d55f38b1d688ec04d6e1c504f2f9fdffbf296f7524494ac4b74a90f71f",
+  "snapshot_after_at": "2026-10-11T08:08:35.23713705Z",
+  "snapshot_after_counts": {
+   "doc_meta/119fa2d4b2a511f181271de208d4ec14": 7,
+   "doc_meta/415b04a62bad11f1b4cf95d41b044d0b": 43,
+   "doc_meta/fb3d6b9e7c4811f1b87fb7e4956d8186": 13,
+   "text/119fa2d4b2a511f181271de208d4ec14": 16119,
+   "text/415b04a62bad11f1b4cf95d41b044d0b": 41750,
+   "text/fb3d6b9e7c4811f1b87fb7e4956d8186": 3311,
+   "vision/119fa2d4b2a511f181271de208d4ec14": 3165,
+   "vision/415b04a62bad11f1b4cf95d41b044d0b": 49996,
+   "vision/fb3d6b9e7c4811f1b87fb7e4956d8186": 4202,
+   "visual_graph/415b04a62bad11f1b4cf95d41b044d0b": 314126
+  },
+  "total_docs": 91
+ },
+ "n6": {
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:21:42Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 4.5,
+  "maxsim": [
+   {
+    "error": null,
+    "points": 20,
+    "seconds": 1.566,
+    "status": 200
+   },
+   {
+    "error": null,
+    "points": 20,
+    "seconds": 1.756,
+    "status": 200
+   }
+  ],
+  "sparse": [
+   {
+    "error": null,
+    "seconds": 0.784,
+    "status": 200
+   }
+  ],
+  "structure": "2-stage vision_dense prefetch (limit 128) + vision_late MaxSim (limit 20), exact; then the exact vision sparse leg (limit 24)"
+ },
+ "rerank": {
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:16:37Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 0.2,
+  "default_fallback_fired": false,
+  "dialogs": [
+   {
+    "id": "3f2b4d627bae11f1b7217bd525589675",
+    "kb_ids": "[\"415b04a62bad11f1b4cf95d41b044d0b\"]",
+    "meta_data_filter": "{}",
+    "name": "TCM",
+    "rerank_candidates_count": "64",
+    "rerank_id": "jinaai/jina-reranker-m0@default@VLLM",
+    "similarity_threshold": "0.2",
+    "status": "1",
+    "tenant_id": "233713647ba611f188cc03463da7b543",
+    "tenant_rerank_id": "2c387d3ca7a111f19b903bcfa63b3c9b",
+    "top_k": "1024",
+    "top_n": "8",
+    "vector_similarity_weight": "0.3"
+   },
+   {
+    "id": "7e44d1a33d9411f1b9f73b0066ccd637",
+    "kb_ids": "[\"415b04a62bad11f1b4cf95d41b044d0b\"]",
+    "meta_data_filter": "{\"method\": \"disabled\", \"manual\": []}",
+    "name": "TCM",
+    "rerank_candidates_count": "64",
+    "rerank_id": "jinaai/jina-reranker-m0@default@VLLM",
+    "similarity_threshold": "0.2",
+    "status": "1",
+    "tenant_id": "18ae692a25c011f0b40b0242ac140007",
+    "tenant_rerank_id": "2c38846ca7a111f19b903bcfa63b3c9b",
+    "top_k": "1024",
+    "top_n": "50",
+    "vector_similarity_weight": "0.3"
+   },
+   {
+    "id": "9f3f7f847c6711f1b87fb7e4956d8186",
+    "kb_ids": "[\"fb3d6b9e7c4811f1b87fb7e4956d8186\"]",
+    "meta_data_filter": "{}",
+    "name": "music",
+    "rerank_candidates_count": "64",
+    "rerank_id": "jinaai/jina-reranker-m0@default@VLLM",
+    "similarity_threshold": "0.2",
+    "status": "1",
+    "tenant_id": "18ae692a25c011f0b40b0242ac140007",
+    "tenant_rerank_id": "2c38846ca7a111f19b903bcfa63b3c9b",
+    "top_k": "1024",
+    "top_n": "8",
+    "vector_similarity_weight": "0.3"
+   },
+   {
+    "id": "eae1f4a2b2af11f181271de208d4ec14",
+    "kb_ids": "[\"119fa2d4b2a511f181271de208d4ec14\"]",
+    "meta_data_filter": "{}",
+    "name": "psychology",
+    "rerank_candidates_count": "64",
+    "rerank_id": "",
+    "similarity_threshold": "0.2",
+    "status": "1",
+    "tenant_id": "18ae692a25c011f0b40b0242ac140007",
+    "tenant_rerank_id": "NULL",
+    "top_k": "1024",
+    "top_n": "20",
+    "vector_similarity_weight": "0.3"
+   }
+  ],
+  "expected": {
+   "instance_prefix": "29103927",
+   "model_prefix": "2c38846c"
+  },
+  "instance": {
+   "extra": "{\"base_url\": \"http://jina-reranker-m0:8000\"}",
+   "id": "29103927604311f19fc6e1f56dd3f4e6",
+   "instance_name": "default",
+   "keyed": "1",
+   "status": "active"
+  },
+  "instances": [
+   {
+    "extra": "{\"base_url\": \"http://vllm:8000/v1\"}",
+    "id": "0e95444264ec11f1804fb58a6625a380",
+    "instance_name": "vllm-8000",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://jina-hf-runtime:8080\"}",
+    "id": "0e95b55864ec11f1804fb58a6625a380",
+    "instance_name": "jina-hf-runtime-8080",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://qwen-vl:8000/v1\"}",
+    "id": "0e968cbc64ec11f1804fb58a6625a380",
+    "instance_name": "qwen-vl-8000",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://siglip2-emb:8000/v1\"}",
+    "id": "0e975d4064ec11f1804fb58a6625a380",
+    "instance_name": "siglip2-emb-8000",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm-emb:8000\"}",
+    "id": "0e97dde264ec11f1804fb58a6625a380",
+    "instance_name": "vllm-emb-8000",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm-embedding:8000\"}",
+    "id": "0e9867d064ec11f1804fb58a6625a380",
+    "instance_name": "vllm-embedding-8000",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm2:8000/v1\"}",
+    "id": "0e99b09064ec11f1804fb58a6625a380",
+    "instance_name": "vllm2-8000",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://qwen-vl:8000/v1\", \"region\": \"default\"}",
+    "id": "1bbdaaac841211f1846ce9b6364af647",
+    "instance_name": "vllm-graph",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm-emb:8000\"}",
+    "id": "23c6710ea7a111f19b903bcfa63b3c9b",
+    "instance_name": "default-4e42a545",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://siglip2-emb:8000/v1\"}",
+    "id": "23c67136a7a111f19b903bcfa63b3c9b",
+    "instance_name": "default-7b044175",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm:8000/v1\"}",
+    "id": "23c67154a7a111f19b903bcfa63b3c9b",
+    "instance_name": "default-ec9155e2",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm-embedding:8000\"}",
+    "id": "23c6717ca7a111f19b903bcfa63b3c9b",
+    "instance_name": "default-0f86f7d5",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm2:8000/v1\"}",
+    "id": "23c671a4a7a111f19b903bcfa63b3c9b",
+    "instance_name": "default-9a2bbc52",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm-jinaai:8000\"}",
+    "id": "23c671c2a7a111f19b903bcfa63b3c9b",
+    "instance_name": "default-38870ae0",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://jina-hf-runtime:8080\"}",
+    "id": "23c671eaa7a111f19b903bcfa63b3c9b",
+    "instance_name": "default-91a2e01c",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://jina-reranker-m0:8000\"}",
+    "id": "29103927604311f19fc6e1f56dd3f4e6",
+    "instance_name": "default",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://qwen-vl:8000/v1\", \"region\": \"default\"}",
+    "id": "5ca55138840711f1846ce9b6364af647",
+    "instance_name": "vllm",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://qwen-vl-server:8000/v1\"}",
+    "id": "df153b818a8311f1b1cebefbc2628b78",
+    "instance_name": "qwen-vl-server",
+    "keyed": "1",
+    "status": "active"
+   },
+   {
+    "extra": "{\"base_url\": \"http://vllm-jinaai:8000\"}",
+    "id": "ebc3ce59604611f1ac99079def923d09",
+    "instance_name": "vllm-jinaai",
+    "keyed": "1",
+    "status": "active"
+   }
+  ],
+  "lab_vllm": [],
+  "lands_on": {
+   "instance": "29103927604311f19fc6e1f56dd3f4e6",
+   "model": "2c38846ca7a111f19b903bcfa63b3c9b"
+  },
+  "matches_expected": true,
+  "models": [
+   {
+    "extra": "{\"max_tokens\": 3096}",
+    "id": "2c38846ca7a111f19b903bcfa63b3c9b",
+    "instance_id": "29103927604311f19fc6e1f56dd3f4e6",
+    "model_name": "jinaai/jina-reranker-m0",
+    "model_type": "272",
+    "provider_id": "290efdad604311f199fde1f56dd3f4e6",
+    "status": "active"
+   }
+  ],
+  "providers": [
+   {
+    "id": "290efdad604311f199fde1f56dd3f4e6",
+    "provider_name": "VLLM",
+    "tenant_id": "18ae692a25c011f0b40b0242ac140007"
+   }
+  ],
+  "rerank_models": [
+   {
+    "extra": "{\"max_tokens\": 3096}",
+    "id": "2c38846ca7a111f19b903bcfa63b3c9b",
+    "instance_id": "29103927604311f19fc6e1f56dd3f4e6",
+    "model_name": "jinaai/jina-reranker-m0",
+    "model_type": "272",
+    "provider_id": "290efdad604311f199fde1f56dd3f4e6",
+    "status": "active"
+   }
+  ]
+ },
+ "resnapshot": {
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:19:14Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 66.1,
+  "doc_select_seconds": 0.044,
+  "documents": {
+   "differ_from_snapshot_after": [],
+   "rows": 91
+  },
+  "visual_graph_sources": {
+   "digest": "9562e2105ab69f97c0c329224a4d4b228050deebc8b4f20f046c541b6e9c4b95",
+   "equal": true,
+   "pages": 307,
+   "points": 314126,
+   "prod_seconds": 64.6,
+   "snapshot_after": "9562e2105ab69f97c0c329224a4d4b228050deebc8b4f20f046c541b6e9c4b95"
+  }
+ },
+ "segments": {
+  "Psychology": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "lab": {
+    "indexed_vectors_count": 9495,
+    "optimizer_status": "ok",
+    "points_count": 3165,
+    "segments_count": 3,
+    "status": "green"
+   },
+   "prod": {
+    "indexed_vectors_count": 10831,
+    "optimizer_status": "ok",
+    "points_count": 3165,
+    "segments_count": 8,
+    "status": "green"
+   },
+   "sparse_config": {
+    "lab": {
+     "sparse": {
+      "index": {
+       "on_disk": true
+      },
+      "modifier": "idf"
+     }
+    },
+    "prod": {
+     "sparse": {
+      "index": {
+       "on_disk": true
+      },
+      "modifier": "idf"
+     }
+    }
+   }
+  },
+  "TCM": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "lab": {
+    "indexed_vectors_count": 149964,
+    "optimizer_status": "ok",
+    "points_count": 49996,
+    "segments_count": 19,
+    "status": "green"
+   },
+   "prod": {
+    "indexed_vectors_count": 155006,
+    "optimizer_status": "ok",
+    "points_count": 49996,
+    "segments_count": 8,
+    "status": "green"
+   },
+   "sparse_config": {
+    "lab": {
+     "sparse": {
+      "index": {
+       "on_disk": true
+      },
+      "modifier": "idf"
+     }
+    },
+    "prod": {
+     "sparse": {
+      "index": {
+       "on_disk": true
+      },
+      "modifier": "idf"
+     }
+    }
+   }
+  },
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:16:37Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 0.2,
+  "music": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "lab": {
+    "indexed_vectors_count": 12606,
+    "optimizer_status": "ok",
+    "points_count": 4202,
+    "segments_count": 3,
+    "status": "green"
+   },
+   "prod": {
+    "indexed_vectors_count": 18013,
+    "optimizer_status": "ok",
+    "points_count": 4202,
+    "segments_count": 8,
+    "status": "green"
+   },
+   "sparse_config": {
+    "lab": {
+     "sparse": {
+      "index": {
+       "on_disk": true
+      },
+      "modifier": "idf"
+     }
+    },
+    "prod": {
+     "sparse": {
+      "index": {
+       "on_disk": true
+      },
+      "modifier": "idf"
+     }
+    }
+   }
+  }
+ },
+ "splade": {
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:20:42Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 1.3,
+  "libraries": {
+   "lab": {
+    "sentence-transformers": "5.6.0",
+    "tokenizers": "0.22.2",
+    "torch": "2.12.1",
+    "transformers": "5.8.1"
+   },
+   "prod": {
+    "sentence-transformers": "5.6.0",
+    "tokenizers": "0.22.2",
+    "torch": "2.12.1",
+    "transformers": "5.8.1"
+   }
+  },
+  "rag_res": {
+   "differ_or_missing_effective": [
+    "deepdoc/README.md"
+   ],
+   "differ_or_missing_image": [
+    "symbol_maps/astrology.json",
+    "symbol_maps/chemistry.json",
+    "symbol_maps/homeopathy.json",
+    "symbol_maps/math.json"
+   ],
+   "differ_read_by_code": [],
+   "equal_read_by_code": true,
+   "files": 16,
+   "lab_sha256": {
+    "deepdoc/README.md": "a083f9c317aa0bda6ceca5a1dec4055066e2d3f98c76f20be9142b45223fcc50",
+    "deepdoc/det.onnx": "30a86f5731181461d08021402766601e4302a9b9b9666be8aff402696339cdff",
+    "deepdoc/layout.laws.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/layout.manual.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/layout.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/layout.paper.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/ocr.res": "28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7",
+    "deepdoc/rec.onnx": "1c7cf60de2afd728d512f4190cf37455092b45f06175365c6fc58d8cd7e2a68b",
+    "deepdoc/tsr.onnx": "1585f88015c60209f16a079a26d944afca790ab7022fe7d0574113ccb9a6f9b4",
+    "deepdoc/updown_concat_xgb.model": "50516159cd0aab5f3499e1edccffdf1d6141f5ae513fdba003a18cbefa823f62",
+    "ner.json": "16a1f652e2fe4e568acf55421ecfc25e14bee90fbe5b2c1159e831578d9b6e86",
+    "symbol_maps/astrology.json": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e",
+    "symbol_maps/chemistry.json": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a",
+    "symbol_maps/homeopathy.json": "57199d8ada94f6ee42dbad9320ad5e22603d66cd31f943ee33409bfc938c752a",
+    "symbol_maps/math.json": "41154ad56a370b1b03292e82f87b724078b8663352396c592c0ee387349c2680",
+    "synonym.json": "f740e91e297ec225186e2e35a822df9c870c0665d7e6734eeeb58e320b728c6a"
+   },
+   "not_read_by_code": [
+    "deepdoc/README.md"
+   ],
+   "prod_effective_root": "/ragflow-src/rag/res",
+   "prod_image_root": "/ragflow/rag/res",
+   "rc": [
+    0,
+    0
+   ]
+  },
+  "splade": {
+   "equal": true,
+   "lab_commit": "2db06b86d65e316e2ca9907aa1aa8be6f8c4e739",
+   "lab_files": {
+    "1_SpladePooling/config.json": "07580f9ee2553c16b418853be6811a7b0abd7393ee96c487f32b6b0ba1a5e6b4",
+    "README.md": "ec21aad117a8f6630d1ba86d880621f23308ba04219a30cfb4fe9a582ac13bfd",
+    "config.json": "74a907fbab3a02dd98242f4e934360cd0e969c251eb0356c1de873bcb64ae335",
+    "config_sentence_transformers.json": "44e5b5295415281c3f61341f0670bf6752ce1d85880380faeebae3752889d718",
+    "modules.json": "49d17c5888db1d0f18dde2855770b5f796240df89ddf56f8589380072479e1e3",
+    "pytorch_model.bin": "ec4c6e9c997b7c61297759ad529ef7ed4f056491aa9fb536c21e26ff7f11ca77",
+    "sentence_bert_config.json": "948201d8329907aae938fa62f9ceeed53f5694dacc2b87b9f3b78b37ee986529",
+    "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+    "tokenizer.json": "2fc687b11de0bc1b3d8348f92e3b49ef1089a621506c7661fbf3248fcd54947e",
+    "tokenizer_config.json": "bb75bf4f97f4a69e71313e8f3e55b8387075b369ea2f5c75aae416ace006f2c2"
+   },
+   "prod_commit": "2db06b86d65e316e2ca9907aa1aa8be6f8c4e739",
+   "prod_files": {
+    "1_SpladePooling/config.json": "07580f9ee2553c16b418853be6811a7b0abd7393ee96c487f32b6b0ba1a5e6b4",
+    "README.md": "ec21aad117a8f6630d1ba86d880621f23308ba04219a30cfb4fe9a582ac13bfd",
+    "config.json": "74a907fbab3a02dd98242f4e934360cd0e969c251eb0356c1de873bcb64ae335",
+    "config_sentence_transformers.json": "44e5b5295415281c3f61341f0670bf6752ce1d85880380faeebae3752889d718",
+    "modules.json": "49d17c5888db1d0f18dde2855770b5f796240df89ddf56f8589380072479e1e3",
+    "pytorch_model.bin": "ec4c6e9c997b7c61297759ad529ef7ed4f056491aa9fb536c21e26ff7f11ca77",
+    "sentence_bert_config.json": "948201d8329907aae938fa62f9ceeed53f5694dacc2b87b9f3b78b37ee986529",
+    "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+    "tokenizer.json": "2fc687b11de0bc1b3d8348f92e3b49ef1089a621506c7661fbf3248fcd54947e",
+    "tokenizer_config.json": "bb75bf4f97f4a69e71313e8f3e55b8387075b369ea2f5c75aae416ace006f2c2"
+   },
+   "prod_hf_home": "/root/.cache/huggingface",
+   "prod_rc": [
+    0,
+    0
+   ]
+  },
+  "stop": false
+ },
+ "structures": {
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:16:36Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 0.6,
+  "f_q_4": "one vision model on all three datasets: ['jinaai/jina-embeddings-v4@default@HuggingFace']",
+  "legacy_vision_collection": {
+   "lab_exists": false,
+   "name": "ragflow_18ae692a25c011f0b40b0242ac140007_vision",
+   "prod_exists": false
+  },
+  "model_bases": {
+   "harness_rewrites": {
+    "jina-hf-runtime:8080": "127.0.0.1:18111",
+    "jina-reranker-m0:8000": "127.0.0.1:18112"
+   },
+   "lab": [
+    {
+     "base_url": "http://model-egress:18080",
+     "id": "2c388462a7a111f19b903bcfa63b3c9b",
+     "instance_name": "default",
+     "model_name": "jinaai/jina-embeddings-v4",
+     "model_type": "130",
+     "provider_name": "HuggingFace"
+    }
+   ],
+   "prod": [
+    {
+     "base_url": "http://jina-hf-runtime:8080",
+     "id": "2c38783ca7a111f19b903bcfa63b3c9b",
+     "instance_name": "jina-hf-runtime-8080",
+     "model_name": "jinaai/jina-embeddings-v4",
+     "model_type": "256",
+     "provider_name": "VLLM"
+    },
+    {
+     "base_url": "http://jina-hf-runtime:8080",
+     "id": "2c388462a7a111f19b903bcfa63b3c9b",
+     "instance_name": "default",
+     "model_name": "jinaai/jina-embeddings-v4",
+     "model_type": "130",
+     "provider_name": "HuggingFace"
+    },
+    {
+     "base_url": "http://jina-reranker-m0:8000",
+     "id": "2c38846ca7a111f19b903bcfa63b3c9b",
+     "instance_name": "default",
+     "model_name": "jinaai/jina-reranker-m0",
+     "model_type": "272",
+     "provider_name": "VLLM"
+    }
+   ]
+  },
+  "per_dataset": {
+   "Psychology": {
+    "equal": true,
+    "lab": {
+     "enable_vision_rag": true,
+     "tenant_vision_retrieval_id": null,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_quantization": "none",
+     "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0.0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true,
+     "visual_graph_enabled": false,
+     "visual_graph_neighbor_k": null
+    },
+    "predicted_lab": {
+     "b": [
+      "text_dense",
+      "vision_dense_expr_stage1",
+      "vision_dense_expr_maxsim"
+     ],
+     "c": [
+      "vision_sparse"
+     ],
+     "never": [
+      "vision_pooled_stage1",
+      "vision_pooled_maxsim",
+      "vision_sparse_sibling",
+      "vision_maxsim_bare"
+     ],
+     "never_reason": "the vision MaxSim query always carries prefetch_vector (search.py:527-535), so the bare and pooled-only structures are not emitted; the sparse leg is its own search call (search.py:596-607), never a sibling prefetch",
+     "visual_graph": false
+    },
+    "predicted_prod": {
+     "b": [
+      "text_dense",
+      "vision_dense_expr_stage1",
+      "vision_dense_expr_maxsim"
+     ],
+     "c": [
+      "vision_sparse"
+     ],
+     "never": [
+      "vision_pooled_stage1",
+      "vision_pooled_maxsim",
+      "vision_sparse_sibling",
+      "vision_maxsim_bare"
+     ],
+     "never_reason": "the vision MaxSim query always carries prefetch_vector (search.py:527-535), so the bare and pooled-only structures are not emitted; the sparse leg is its own search call (search.py:596-607), never a sibling prefetch",
+     "visual_graph": false
+    },
+    "prod": {
+     "enable_vision_rag": true,
+     "tenant_vision_retrieval_id": null,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_quantization": "none",
+     "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0.0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true,
+     "visual_graph_enabled": false,
+     "visual_graph_neighbor_k": null
+    }
+   },
+   "TCM": {
+    "equal": true,
+    "lab": {
+     "enable_vision_rag": true,
+     "tenant_vision_retrieval_id": null,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_quantization": "none",
+     "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0.0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true,
+     "visual_graph_enabled": true,
+     "visual_graph_neighbor_k": 2
+    },
+    "predicted_lab": {
+     "b": [
+      "text_dense",
+      "vision_dense_expr_stage1",
+      "vision_dense_expr_maxsim"
+     ],
+     "c": [
+      "vision_sparse"
+     ],
+     "never": [
+      "vision_pooled_stage1",
+      "vision_pooled_maxsim",
+      "vision_sparse_sibling",
+      "vision_maxsim_bare"
+     ],
+     "never_reason": "the vision MaxSim query always carries prefetch_vector (search.py:527-535), so the bare and pooled-only structures are not emitted; the sparse leg is its own search call (search.py:596-607), never a sibling prefetch",
+     "visual_graph": true
+    },
+    "predicted_prod": {
+     "b": [
+      "text_dense",
+      "vision_dense_expr_stage1",
+      "vision_dense_expr_maxsim"
+     ],
+     "c": [
+      "vision_sparse"
+     ],
+     "never": [
+      "vision_pooled_stage1",
+      "vision_pooled_maxsim",
+      "vision_sparse_sibling",
+      "vision_maxsim_bare"
+     ],
+     "never_reason": "the vision MaxSim query always carries prefetch_vector (search.py:527-535), so the bare and pooled-only structures are not emitted; the sparse leg is its own search call (search.py:596-607), never a sibling prefetch",
+     "visual_graph": true
+    },
+    "prod": {
+     "enable_vision_rag": true,
+     "tenant_vision_retrieval_id": null,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_quantization": "none",
+     "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0.0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true,
+     "visual_graph_enabled": true,
+     "visual_graph_neighbor_k": 2
+    }
+   },
+   "music": {
+    "equal": true,
+    "lab": {
+     "enable_vision_rag": true,
+     "tenant_vision_retrieval_id": null,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_quantization": "none",
+     "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0.0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true,
+     "visual_graph_enabled": false,
+     "visual_graph_neighbor_k": null
+    },
+    "predicted_lab": {
+     "b": [
+      "text_dense",
+      "vision_dense_expr_stage1",
+      "vision_dense_expr_maxsim"
+     ],
+     "c": [
+      "vision_sparse"
+     ],
+     "never": [
+      "vision_pooled_stage1",
+      "vision_pooled_maxsim",
+      "vision_sparse_sibling",
+      "vision_maxsim_bare"
+     ],
+     "never_reason": "the vision MaxSim query always carries prefetch_vector (search.py:527-535), so the bare and pooled-only structures are not emitted; the sparse leg is its own search call (search.py:596-607), never a sibling prefetch",
+     "visual_graph": false
+    },
+    "predicted_prod": {
+     "b": [
+      "text_dense",
+      "vision_dense_expr_stage1",
+      "vision_dense_expr_maxsim"
+     ],
+     "c": [
+      "vision_sparse"
+     ],
+     "never": [
+      "vision_pooled_stage1",
+      "vision_pooled_maxsim",
+      "vision_sparse_sibling",
+      "vision_maxsim_bare"
+     ],
+     "never_reason": "the vision MaxSim query always carries prefetch_vector (search.py:527-535), so the bare and pooled-only structures are not emitted; the sparse leg is its own search call (search.py:596-607), never a sibling prefetch",
+     "visual_graph": false
+    },
+    "prod": {
+     "enable_vision_rag": true,
+     "tenant_vision_retrieval_id": null,
+     "vision_candidate_k": 128,
+     "vision_global_prefetch_k": 512,
+     "vision_quantization": "none",
+     "vision_retrieval_id": "jinaai/jina-embeddings-v4@default@HuggingFace",
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_score_threshold": 0.0,
+     "vision_search_stages": 2,
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20,
+     "vision_use_toolkit": true,
+     "visual_graph_enabled": false,
+     "visual_graph_neighbor_k": null
+    }
+   }
+  },
+  "toolkit": {
+   "lab": {
+    "dist": [
+     "visual_rag",
+     "visual_rag_toolkit-0.2.0.dist-info"
+    ],
+    "found": true
+   },
+   "prod": {
+    "found": true,
+    "version": "0.2.0"
+   }
+  }
+ },
+ "summary": {
+  "at": "2026-10-13T09:22:38Z",
+  "f_q_4": "unexercised: one vision model (jinaai/jina-embeddings-v4@default@HuggingFace) on all three datasets",
+  "gate_c_expectation": "segment and indexed-vector counts differ on all three vision collections (idf modifier on both): recorded drift expected on (c), pending the stored-vector check",
+  "heading_rule_change": "the heading scroll adds must_not available_int < 1 (retrievable points only): TCM's text collection carries 314,126 visual-graph rows without doc_id that the unfiltered scroll would return (and heading_questions cannot sort a None doc_id). Psychology's first two questions are unchanged by it (Q1-e2b's).",
+  "headings": {
+   "Psychology": {
+    "gold": 0,
+    "heading_yield_after_dedup": 8,
+    "manifest_docs": 17,
+    "scroll_seconds": 4.44
+   },
+   "TCM": {
+    "gold": 3,
+    "heading_yield_after_dedup": 16,
+    "manifest_docs": 55,
+    "scroll_seconds": 12.87
+   },
+   "music": {
+    "gold": 13,
+    "heading_yield_after_dedup": 0,
+    "manifest_docs": 19,
+    "scroll_seconds": 1.389
+   }
+  },
+  "legacy_vision_collection_absent_both": true,
+  "libraries": {
+   "lab": {
+    "sentence-transformers": "5.6.0",
+    "tokenizers": "0.22.2",
+    "torch": "2.12.1",
+    "transformers": "5.8.1"
+   },
+   "prod": {
+    "sentence-transformers": "5.6.0",
+    "tokenizers": "0.22.2",
+    "torch": "2.12.1",
+    "transformers": "5.8.1"
+   }
+  },
+  "manifest": {
+   "docs": {
+    "Psychology": 17,
+    "TCM": 55,
+    "music": 19
+   },
+   "path": "/mnt/backup/ragflow-go-lab/exports/2026-10-11-prod4/manifest.json",
+   "sha256": "f725a3d55f38b1d688ec04d6e1c504f2f9fdffbf296f7524494ac4b74a90f71f",
+   "total": 91
+  },
+  "rag_res": {
+   "effective_root": "/ragflow-src/rag/res",
+   "files": 16,
+   "image_tree_lacks": [
+    "symbol_maps/astrology.json",
+    "symbol_maps/chemistry.json",
+    "symbol_maps/homeopathy.json",
+    "symbol_maps/math.json"
+   ],
+   "not_read_by_code_missing_in_effective_tree": [
+    "deepdoc/README.md"
+   ]
+  },
+  "rerank": {
+   "default_fallback_fired": false,
+   "instance_extra": "{\"base_url\": \"http://jina-reranker-m0:8000\"}",
+   "instance_keyed": "1",
+   "lab_vllm_rows_for_tenant": [],
+   "lands_on": {
+    "instance": "29103927604311f19fc6e1f56dd3f4e6",
+    "model": "2c38846ca7a111f19b903bcfa63b3c9b"
+   },
+   "model_extra": "{\"max_tokens\": 3096}",
+   "tcm_dialog_meta_data_filter_7e44": "{\"method\": \"disabled\", \"manual\": []} (disabled: admitted)",
+   "usage": "provider-instance config carries no id (tenant_model_service.py:580-607), so llm_service.py:313's `if self.model_config.get(\"id\")` skips increase_usage_by_id: 0 production usage writes expected"
+  },
+  "resnapshot": {
+   "decision": "R2 is feasible per phase: the TCM source digest (314,126 points, 307 pages) takes about 65 s on production, recomputed with a port of labdata's Digester that reproduces the manifest's value",
+   "documents_equal_snapshot_after": true,
+   "visual_graph_sources_equal": true
+  },
+  "segments": {
+   "Psychology": {
+    "lab": [
+     3,
+     9495
+    ],
+    "points": 3165,
+    "prod": [
+     8,
+     10831
+    ]
+   },
+   "TCM": {
+    "lab": [
+     19,
+     149964
+    ],
+    "points": 49996,
+    "prod": [
+     8,
+     155006
+    ]
+   },
+   "music": {
+    "lab": [
+     3,
+     12606
+    ],
+    "points": 4202,
+    "prod": [
+     8,
+     18013
+    ]
+   }
+  },
+  "splade": {
+   "commit": "2db06b86d65e316e2ca9907aa1aa8be6f8c4e739",
+   "equal": true,
+   "files": 10
+  },
+  "stop_conditions": {
+   "1_manifest_found": true,
+   "5_rag_res_equal_read_by_code": true,
+   "5_splade_equal": true,
+   "any_stop": false
+  },
+  "structures": {
+   "Psychology": {
+    "b": [
+     "text_dense",
+     "vision_dense_expr_stage1",
+     "vision_dense_expr_maxsim"
+    ],
+    "c": [
+     "vision_sparse"
+    ],
+    "settings_equal_both_sides": true,
+    "visual_graph": false,
+    "visual_graph_neighbor_k": null
+   },
+   "TCM": {
+    "b": [
+     "text_dense",
+     "vision_dense_expr_stage1",
+     "vision_dense_expr_maxsim"
+    ],
+    "c": [
+     "vision_sparse"
+    ],
+    "settings_equal_both_sides": true,
+    "visual_graph": true,
+    "visual_graph_neighbor_k": 2
+   },
+   "music": {
+    "b": [
+     "text_dense",
+     "vision_dense_expr_stage1",
+     "vision_dense_expr_maxsim"
+    ],
+    "c": [
+     "vision_sparse"
+    ],
+    "settings_equal_both_sides": true,
+    "visual_graph": false,
+    "visual_graph_neighbor_k": null
+   }
+  },
+  "timings": {
+   "q1e2b_case_seconds_psychology": {
+    "p1": [
+     3.47,
+     4.4
+    ],
+    "p2": [
+     1.39,
+     2.36
+    ],
+    "p3_lab": [
+     2.25,
+     2.66
+    ],
+    "p3_prod": [
+     1.18,
+     1.28
+    ],
+    "p4_lab": [
+     0.64,
+     0.98
+    ],
+    "p4_prod": [
+     0.32,
+     1.39
+    ]
+   },
+   "q1e2b_phase_wall_s": {
+    "p1": 34.1,
+    "p2": 55.2,
+    "p3": 48.3,
+    "p4": 72.4,
+    "probe": 18.8
+   },
+   "resnapshot_prod_s": 64.6,
+   "tcm_exact_maxsim_s": [
+    1.566,
+    1.756
+   ],
+   "tcm_exact_sparse_s": [
+    0.784
+   ],
+   "tcm_retrieval_s_ledger": {
+    "cold": 13.0,
+    "warm": 10.6
+   },
+   "timeouts": "P3 per-request 300 s and the heading scroll 300 s per page / 1800 s total are above 3x every measured value (exact TCM MaxSim 1.8 s, TCM heading scroll 12.9 s); left unchanged"
+  },
+  "unexercised_structures": [
+   "vision_pooled_stage1",
+   "vision_pooled_maxsim",
+   "vision_3stage_global",
+   "vision_3stage_pooled",
+   "vision_3stage_maxsim",
+   "vision_sparse_sibling",
+   "vision_maxsim_bare"
+  ],
+  "universe": {
+   "decision": "the universe data gate counts the reachable out-of-universe points (doc_id absent or foreign AND not available_int < 1) per dataset and side, records the literal counts beside them, and takes the has_id clause over the reachable union (empty at step 0, so P3 bodies are unchanged); the gate fails if the reachable counts change. A literal clause would add 38,757 ids (about 1.5 MB) to every music and TCM text stage body to exclude points the body's own filter already excludes.",
+   "finding": "every out-of-universe point (doc_id absent or foreign) on either side is a GraphRAG/visual-graph row (knowledge_graph_kwd relation/entity/subgraph, no doc_id, available_int 0): music 38,753 production only (24,014 visual-graph + 14,739 GraphRAG), TCM 314,126 visual-graph rows on both sides + 4 production-only GraphRAG subgraph rows; none in any vision collection. Every retrieval filter the fork emits (text prefetches, vision prefetch, vision sparse, the S21 scroll) carries must_not available_int < 1, so none of them is reachable: the reachable out-of-universe set is empty and equal on both sides (0/0 for every dataset and leg).",
+   "literal_out_of_universe": {
+    "Psychology": {
+     "text_all": {
+      "lab": 0,
+      "prod": 0
+     },
+     "text_graph": {
+      "lab": 0,
+      "prod": 0
+     },
+     "text_plain": {
+      "lab": 0,
+      "prod": 0
+     },
+     "vision": {
+      "lab": 0,
+      "prod": 0
+     }
+    },
+    "TCM": {
+     "text_all": {
+      "lab": 314126,
+      "prod": 314130
+     },
+     "text_graph": {
+      "lab": 314126,
+      "prod": 314126
+     },
+     "text_plain": {
+      "lab": 0,
+      "prod": 4
+     },
+     "vision": {
+      "lab": 0,
+      "prod": 0
+     }
+    },
+    "music": {
+     "text_all": {
+      "lab": 0,
+      "prod": 38753
+     },
+     "text_graph": {
+      "lab": 0,
+      "prod": 24014
+     },
+     "text_plain": {
+      "lab": 0,
+      "prod": 14739
+     },
+     "vision": {
+      "lab": 0,
+      "prod": 0
+     }
+    }
+   }
+  }
+ },
+ "timings": {
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:16:37Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_seconds": 0.0,
+  "p1": {
+   "psy-q1-r0": 3.928,
+   "psy-q1-r1": 4.398,
+   "psy-q2-r0": 3.468,
+   "psy-q2-r1": 3.751
+  },
+  "p2": {
+   "psy-q1-r0": 2.165,
+   "psy-q1-r1": 2.359,
+   "psy-q2-r0": 1.393,
+   "psy-q2-r1": 2.049
+  },
+  "p3": {
+   "lab": {
+    "psy-q1-r0": 2.662,
+    "psy-q1-r1": 2.405,
+    "psy-q2-r0": 2.246,
+    "psy-q2-r1": 2.344
+   },
+   "prod": {
+    "psy-q1-r0": 1.276,
+    "psy-q1-r1": 1.224,
+    "psy-q2-r0": 1.227,
+    "psy-q2-r1": 1.183
+   }
+  },
+  "p4_lab": {
+   "psy-q1-r0": 0.798,
+   "psy-q1-r1": 0.975,
+   "psy-q2-r0": 0.644,
+   "psy-q2-r1": 0.846
+  },
+  "p4_prod": {
+   "psy-q1-r0": 1.385,
+   "psy-q1-r1": 0.539,
+   "psy-q2-r0": 0.321,
+   "psy-q2-r1": 0.405
+  },
+  "phase_wall_s": {
+   "p1": 34.1,
+   "p2": 55.2,
+   "p3": 48.3,
+   "p4": 72.4,
+   "probe": 18.8
+  },
+  "probe": {
+   "psy-q1-r1": 1.286,
+   "psy-q2-r1": 1.142
+  }
+ },
+ "universe": {
+  "Psychology": {
+   "graph_row_sample": [],
+   "text_all": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "lab": 0,
+    "lab_error": null,
+    "lab_seconds": 1.54,
+    "prod": 0,
+    "prod_seconds": 2.156
+   },
+   "text_graph": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "lab": 0,
+    "lab_error": null,
+    "lab_seconds": 1.515,
+    "prod": 0,
+    "prod_seconds": 2.141
+   },
+   "text_plain": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "ids_counts": {
+     "lab_only": 0,
+     "prod_only": 0,
+     "union": 0
+    },
+    "lab": 0,
+    "lab_error": null,
+    "lab_ids": 0,
+    "lab_seconds": 1.617,
+    "prod": 0,
+    "prod_ids": 0,
+    "prod_seconds": 2.292,
+    "scroll_seconds": {
+     "lab": 1.025,
+     "prod": 0.502
+    }
+   },
+   "vision": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+    "ids_counts": {
+     "lab_only": 0,
+     "prod_only": 0,
+     "union": 0
+    },
+    "lab": 0,
+    "lab_error": null,
+    "lab_ids": 0,
+    "lab_seconds": 0.098,
+    "prod": 0,
+    "prod_ids": 0,
+    "prod_seconds": 0.117,
+    "scroll_seconds": {
+     "lab": 0.031,
+     "prod": 0.006
+    }
+   }
+  },
+  "TCM": {
+   "graph_row_sample": [
+    {
+     "id": "000024d1-d504-56eb-9f1f-c37ff5456e6f",
+     "payload": {
+      "available_int": 0,
+      "knowledge_graph_kwd": "relation",
+      "visual_graph_kwd": "vg1"
+     },
+     "vectors": [
+      "dense",
+      "sparse",
+      "text_lexical"
+     ]
+    },
+    {
+     "id": "0000344a-a28e-50e8-b345-bba85e602d1d",
+     "payload": {
+      "available_int": 0,
+      "knowledge_graph_kwd": "relation",
+      "visual_graph_kwd": "vg1"
+     },
+     "vectors": [
+      "dense",
+      "sparse",
+      "text_lexical"
+     ]
+    },
+    {
+     "id": "00009072-f0c0-565b-98b1-59ab522a5204",
+     "payload": {
+      "available_int": 0,
+      "knowledge_graph_kwd": "relation",
+      "visual_graph_kwd": "vg1"
+     },
+     "vectors": [
+      "dense",
+      "sparse",
+      "text_lexical"
+     ]
+    }
+   ],
+   "text_all": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "lab": 314126,
+    "lab_error": null,
+    "lab_seconds": 2.709,
+    "prod": 314130,
+    "prod_seconds": 3.263
+   },
+   "text_graph": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "lab": 314126,
+    "lab_error": null,
+    "lab_seconds": 3.451,
+    "prod": 314126,
+    "prod_seconds": 4.063
+   },
+   "text_plain": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "ids_counts": {
+     "lab_only": 0,
+     "prod_only": 4,
+     "union": 4
+    },
+    "lab": 0,
+    "lab_error": null,
+    "lab_ids": 0,
+    "lab_seconds": 2.954,
+    "prod": 4,
+    "prod_ids": 4,
+    "prod_seconds": 3.593,
+    "scroll_seconds": {
+     "lab": 2.259,
+     "prod": 0.806
+    }
+   },
+   "vision": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+    "ids_counts": {
+     "lab_only": 0,
+     "prod_only": 0,
+     "union": 0
+    },
+    "lab": 0,
+    "lab_error": null,
+    "lab_ids": 0,
+    "lab_seconds": 1.27,
+    "prod": 0,
+    "prod_ids": 0,
+    "prod_seconds": 1.265,
+    "scroll_seconds": {
+     "lab": 0.183,
+     "prod": 0.067
+    }
+   }
+  },
+  "_idle": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T09:16:57Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "_literal_ids_file": {
+   "note": "retained, git-ignored (R14: larger than 1 MB is committed as sha256 + size + path)",
+   "path": ".runtime/q1e/q1e3/step0_universe_literal_ids.json",
+   "sha256": "fe708fd2fc47c24bd1309a09fd4a0313a38f3852fb3949fa94b5f3d776361f1f",
+   "size": 1179834
+  },
+  "_seconds": 64.8,
+  "music": {
+   "graph_row_sample": [
+    {
+     "id": "0000e048-8f7b-557d-921e-6cd966dbcda1",
+     "payload": {
+      "available_int": 0,
+      "knowledge_graph_kwd": "relation",
+      "visual_graph_kwd": "vg1"
+     },
+     "vectors": [
+      "dense",
+      "sparse",
+      "text_lexical"
+     ]
+    },
+    {
+     "id": "000265cb-f031-51a3-960b-dae7252a9fdc",
+     "payload": {
+      "available_int": 0,
+      "knowledge_graph_kwd": "relation",
+      "visual_graph_kwd": "vg1"
+     },
+     "vectors": [
+      "dense",
+      "sparse",
+      "text_lexical"
+     ]
+    },
+    {
+     "id": "000448c9-321d-52f1-9ae8-19636cb6373a",
+     "payload": {
+      "available_int": 0,
+      "knowledge_graph_kwd": "relation",
+      "visual_graph_kwd": "vg1"
+     },
+     "vectors": [
+      "dense",
+      "sparse",
+      "text_lexical"
+     ]
+    }
+   ],
+   "text_all": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "lab": 0,
+    "lab_error": null,
+    "lab_seconds": 4.76,
+    "prod": 38753,
+    "prod_seconds": 7.159
+   },
+   "text_graph": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "lab": 0,
+    "lab_error": null,
+    "lab_seconds": 1.463,
+    "prod": 24014,
+    "prod_seconds": 2.304
+   },
+   "text_plain": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+    "ids_counts": {
+     "lab_only": 0,
+     "prod_only": 14739,
+     "union": 14739
+    },
+    "lab": 0,
+    "lab_error": null,
+    "lab_ids": 0,
+    "lab_seconds": 1.497,
+    "prod": 14739,
+    "prod_ids": 14739,
+    "prod_seconds": 2.269,
+    "scroll_seconds": {
+     "lab": 0.944,
+     "prod": 2.623
+    }
+   },
+   "vision": {
+    "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+    "ids_counts": {
+     "lab_only": 0,
+     "prod_only": 0,
+     "union": 0
+    },
+    "lab": 0,
+    "lab_error": null,
+    "lab_ids": 0,
+    "lab_seconds": 0.127,
+    "prod": 0,
+    "prod_ids": 0,
+    "prod_seconds": 0.194,
+    "scroll_seconds": {
+     "lab": 0.049,
+     "prod": 0.017
+    }
+   }
+  }
+ }
+}

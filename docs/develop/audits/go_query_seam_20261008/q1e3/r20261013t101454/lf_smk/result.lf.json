@@ -1,0 +1,56 @@
+{
+ "block": "smoke",
+ "derivation": {
+  "psy-q1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-doc-r0": {
+   "changed": [],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  }
+ },
+ "ok": true,
+ "problems": [],
+ "run": "r20261013t101454",
+ "stores": {
+  "reads": [
+   "LSMK.r20261013t101454"
+  ],
+  "writes": [
+   "FSMK.r20261013t101454"
+  ]
+ }
+}

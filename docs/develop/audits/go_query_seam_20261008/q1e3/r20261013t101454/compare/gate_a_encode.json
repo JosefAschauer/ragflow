@@ -1,0 +1,82 @@
+[
+ {
+  "M": {
+   "embedding": 1,
+   "visual": 1
+  },
+  "block": "smoke",
+  "case": "psy-q1-r0",
+  "equal": true,
+  "exercised": 2,
+  "misses": [],
+  "outcome": "passed",
+  "replayed": {
+   "embedding": 1,
+   "visual": 1
+  }
+ },
+ {
+  "M": {
+   "embedding": 1,
+   "visual": 1
+  },
+  "block": "smoke",
+  "case": "psy-q1-r1",
+  "equal": true,
+  "exercised": 2,
+  "misses": [],
+  "outcome": "passed",
+  "replayed": {
+   "embedding": 1,
+   "visual": 1
+  }
+ },
+ {
+  "M": {
+   "embedding": 1,
+   "visual": 1
+  },
+  "block": "smoke",
+  "case": "psy-q2-r0",
+  "equal": true,
+  "exercised": 2,
+  "misses": [],
+  "outcome": "passed",
+  "replayed": {
+   "embedding": 1,
+   "visual": 1
+  }
+ },
+ {
+  "M": {
+   "embedding": 1,
+   "visual": 1
+  },
+  "block": "smoke",
+  "case": "psy-q2-r1",
+  "equal": true,
+  "exercised": 2,
+  "misses": [],
+  "outcome": "passed",
+  "replayed": {
+   "embedding": 1,
+   "visual": 1
+  }
+ },
+ {
+  "M": {
+   "embedding": 1,
+   "visual": 1
+  },
+  "block": "smoke",
+  "case": "tcm-q1-doc-r0",
+  "equal": true,
+  "exercised": 2,
+  "misses": [],
+  "outcome": "passed",
+  "replayed": {
+   "embedding": 1,
+   "visual": 1
+  }
+ }
+]

@@ -1,0 +1,40 @@
+{
+ "blocks": {
+  "smoke": {
+   "cases": [
+    "psy-q1-r0",
+    "psy-q1-r1",
+    "psy-q2-r0",
+    "psy-q2-r1",
+    "tcm-q1-doc-r0"
+   ],
+   "cases_file": {
+    "path": "docs/develop/audits/go_query_seam_20261008/q1e3/cases_step1.json",
+    "sha256": "977823cbcd3cc533866f297b845331e665638eebb7841bdc4c4b250d1917b251"
+   },
+   "cases_file_note": "backfilled in fix round 2: the smoke's P1 ran cases_step1.json (its tcm-q1-doc-r0 response names 98f51b90/69f1d25c, that file's subset)",
+   "labels": {
+    "D": "SMK",
+    "F": "SMK",
+    "L": "SMK",
+    "M": "SMK",
+    "P": "SMK",
+    "Pstartup": "SMK",
+    "R": "SMK",
+    "T4H": "SMK2",
+    "T4L": "SMK2",
+    "T4M": "SMK2",
+    "T4P": "SMK2",
+    "XL": "SMK",
+    "XP": "SMK"
+   },
+   "run": "r20261013t101454"
+  }
+ },
+ "runs": {
+  "r20261013t101454": {
+   "proof": "SMK",
+   "rundir": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454"
+  }
+ }
+}

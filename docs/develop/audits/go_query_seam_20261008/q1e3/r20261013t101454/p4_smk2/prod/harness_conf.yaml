@@ -1,0 +1,87 @@
+ragflow:
+  host: 0.0.0.0
+  http_port: 9380
+  web_port: 3000
+admin:
+  host: 0.0.0.0
+  http_port: 9381
+mysql:
+  name: rag_flow
+  user: root
+  host: 127.0.0.1
+  port: 3306
+  max_connections: 900
+  stale_timeout: 300
+  max_allowed_packet: 1073741824
+minio:
+  host: 127.0.0.1:9000
+  bucket: ragflow
+  prefix_path: ''
+es:
+  hosts: http://es:9200
+  username: elastic
+os:
+  hosts: http://opensearch01:9201
+  username: admin
+infinity:
+  uri: infinity:23817
+  postgres_port: 5432
+  db_name: default_db
+qdrant:
+  host: 127.0.0.1
+  http_port: 16333
+  grpc_port: 6334
+  https: false
+  prefer_grpc: false
+  timeout: 10
+  sparse_model: token
+  sparse_vocab_size: 4294967296
+  text_index_tokenizer: multilingual
+oceanbase:
+  scheme: oceanbase
+  config:
+    db_name: test
+    user: root@ragflow
+    host: oceanbase
+    port: 2881
+seekdb:
+  scheme: oceanbase
+  config:
+    db_name: ragflow_doc
+    user: root
+    host: seekdb
+    port: 2881
+redis:
+  db: 1
+  username: ''
+  host: redis:6379
+kvrocks:
+  db: 1
+  username: ''
+  host: kvrocks-rc1:6379
+nats:
+  host: nats-rc1
+  port: 4222
+task_executor:
+  message_queue_type: redis
+user_default_llm:
+  factory: ''
+  base_url: ''
+  default_models:
+    chat_model:
+      name: openbmb/MiniCPM-V-2_6-int4___VLLM
+      factory: VLLM
+      base_url: http://qwen-vl:8000/v1
+    embedding_model:
+      name: jinaai/jina-embeddings-v4___HuggingFace
+      factory: HuggingFace
+      base_url: http://jina-hf-runtime:8080
+    rerank_model: ''
+    asr_model: ''
+    image2text_model:
+      name: gemini-2.5-pro___OpenAI-API
+      factory: OpenAI-API-Compatible
+      base_url: http://192.168.178.70:4000/v1
+mcp:
+  enabled: true
+  config_path: /ragflow/conf/mcp_config.json

@@ -1,0 +1,67 @@
+[
+ {
+  "block": "smoke",
+  "case": "psy-q1-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "smoke",
+  "case": "psy-q1-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "smoke",
+  "case": "psy-q2-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "smoke",
+  "case": "psy-q2-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "smoke",
+  "case": "tcm-q1-doc-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ }
+]

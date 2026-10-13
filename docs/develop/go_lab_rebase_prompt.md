@@ -438,14 +438,20 @@ Q1-e2 amendment (Gate Q1 slice Q1-e2a, plan `q1e2_plan_v2.md` + `_v2_1` + `_v2_2
   admitted reads to `qdrant-go:6333`; its control is on `127.0.0.1:18299` inside the container. Hardening as
   `q1e-model`. The window conf sets `qdrant.host: q1e-lab-proxy` (port unchanged) next to the two query endpoints, so
   the api's Qdrant traffic passes the proxy; the ingestor is stopped for the whole window;
-- the window's provider-instance changes: the dataset tenant's `default` instance points at `q1e-model:18101`; a
-  `VLLM` provider (reused if present), an instance `q1e-reranker` (`base_url http://q1e-model:18102`, empty
-  `api_key`) and a `tenant_model` `jinaai/jina-reranker-m0___VLLM` (rerank, `extra` = production row 98's
-  `max_tokens` and `runtime_model_name`) are added; every before-row and insert id is journaled first and restored at
-  leave. `enter` refuses unless the lab's served reranker equals the fork config of production row 98
-  (`llm_factory`, `llm_name`, `runtime_model_name`, `max_tokens`). `needs_key` is not compared (operator ruling
-  2026-10-12, a recorded deviation): row 98 stores a placeholder key, so the fork's `needs_key` is true while the lab
-  instance has none; store keys never include headers, and both values are recorded in `pre_p1_check.json`;
+- the window's provider-instance changes (Q1-e3 amendment, `q1e3_plan_v2.md` blocker 2, `_v2_1` N11, `_v2_2` R9):
+  the dataset tenant's `default` HuggingFace instance points at `q1e-model:18101`; a `VLLM` provider (reused if
+  present), an instance `default` (`base_url http://q1e-model:18102`, empty `api_key`) and a `tenant_model`
+  `jinaai/jina-reranker-m0` (rerank) are added, so both sides take the dialogs' verbatim ref
+  `jinaai/jina-reranker-m0@default@VLLM`. The two rows' `extra` mirror every key the lab's `buildConfig` reads
+  (`max_tokens`, `runtime_model_name`, `profile`) from production's `tenant_model` `2c38846c…` and instance
+  `29103927…`. Every before-row and insert id is journaled first and restored at leave. `enter` resolves the ref in
+  production by read-only SELECTs (provider, instance with the single-active `default` fallback, model with the rerank
+  bit; each exactly one row) and refuses unless it lands on those two rows, refuses when the lab tenant's `VLLM`
+  provider already has an instance `default`, and refuses unless the lab's served reranker equals the fork config of
+  those rows (`llm_factory`, `llm_name`, `runtime_model_name`, `max_tokens`, `profile`). `needs_key` is not compared
+  (operator ruling 2026-10-12, a recorded deviation): production's instance stores a key, the lab instance has none;
+  store keys never include headers, and both values are recorded in `pre_p1_check.json`. Window evidence is written
+  to `docs/develop/audits/go_query_seam_20261008/q1e3/window/<run>/`;
 - probes (`vision_sidecar/harness/q1e_l14_window_probes.sh up|down <state.json>`, every lab address read with
   `docker inspect` at run time):
   - up, from the real api: `q1e-model:18101/18102`, `q1e-lab-proxy:6333` and `model-egress:18080` reachable; the

@@ -68,7 +68,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SIDECAR = os.path.dirname(HERE)
 LOOPBACK = "127.0.0.1"
 NAMED_DENIALS = {6379: "redis", 6333: "qdrant (bypasses ro)", 8081: "jina runtime", 8002: "reranker"}
-# Production's model base URLs on the retrieval path (tenant_model_instance `default` and tenant_llm 98) mapped to the
+# Production's model base URLs on the retrieval path (the HuggingFace and VLLM `default` instances) mapped to the
 # q1e-model-host listener names; the driver passes the listener ports.
 MODEL_HOSTS = {("jina-hf-runtime", 8080): "embed", ("jina-reranker-m0", 8000): "rerank"}
 READ_ONLY_INIT = "SET SESSION TRANSACTION READ ONLY"

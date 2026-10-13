@@ -4,6 +4,14 @@ Plan: docs/develop/audits/go_query_seam_20261008/q1e2_plan_v2.md "Window", as am
 q1e2_plan_v2_2.md; the final leave list L1-L10 of v2.2's addendum is authoritative. A host process, standard library
 only (Python 3.10). Every docker and mysql call runs under `timeout N`.
 
+Q1-e3 (q1e3_plan_v2.md blocker 2, v2.1 N11, v2.2 R9): db_change adds, for the dataset tenant, a VLLM provider (or
+reuses it), an instance named `default` and the model jinaai/jina-reranker-m0, whose extras mirror every buildConfig
+key of production's tenant_model PROD_RERANK_MODEL_ID and instance PROD_RERANK_INSTANCE_ID (the base_url is
+q1e-model:18102), so both sides take the dialogs' verbatim ref jinaai/jina-reranker-m0@default@VLLM. preconditions
+resolves that ref in production by read-only SELECTs (it must land on those two rows), refuses an existing `default`
+VLLM instance of the tenant in the lab, and refuses the labelled L/M stores of this run's blocks (q1e3/blocks.json).
+Window evidence goes to docs/develop/audits/go_query_seam_20261008/q1e3/window/<run>/.
+
 State: /home/jo/rf/ragflow-go-lab/q1e-window/state.json (0600), written before the first change. It holds the run
 id, the original conf sha256/mode/owner/inode, the containers' running state and image ids, and one ordered step log
 of {step, started, done} entries, each written and fsynced before the step acts (enter and leave share the log).
@@ -43,7 +51,7 @@ sys.path.insert(0, HERE)
 import q1e_driver as drv  # noqa: E402
 
 STATE_DIR = "/home/jo/rf/ragflow-go-lab/q1e-window"
-EVIDENCE = os.path.join(REPO, "docs", "develop", "audits", "go_query_seam_20261008", "q1e2a")
+EVIDENCE = os.path.join(drv.EVIDENCE_ROOT, "window")       # q1e3/window/<run>/ (q1e3_plan_v2.md minor 15)
 CONF = "/home/jo/rf/config_go/service_conf.go-lab.yaml"
 CONF_MODE = 0o640
 BACKUP_DIR = "/mnt/backup/ragflow-go-lab/db-backups"
@@ -68,12 +76,17 @@ DEFAULT_INSTANCE = "290fe40f604311f1a650e1f56dd3f4e6"      # the dataset tenant'
 KNOWN_STATUSES = ("CREATED", "SCHEDULED", "RUNNING", "STOPPING", "COMPLETED", "FAILED", "STOPPED")
 ACTIVE_STATUSES = ("CREATED", "SCHEDULED", "RUNNING", "STOPPING")   # common.ActiveTaskStatuses
 ENTER_STEPS = drv.ENTER_STEPS
-# needs_key is not compared (operator ruling 2026-10-12): production row 98 stores a placeholder key, so the fork's
-# needs_key is true; the lab instance has none. Store keys never include headers, so the comparison is unaffected. Both
-# values are recorded in pre_p1_check.json as a deviation.
-RERANK_FIELDS = ("llm_factory", "llm_name", "runtime_model_name", "max_tokens")
-ROW98_SQL = (
-    "SELECT tenant_id, llm_factory, model_type, llm_name, runtime_model_name, max_tokens, status, "
+# needs_key is not compared (operator ruling 2026-10-12): production's instance stores a key, so the fork's needs_key
+# is true; the lab instance has none. Store keys never include headers, so the comparison is unaffected. Both values
+# are recorded in pre_p1_check.json as a deviation.
+RERANK_FIELDS = ("llm_factory", "llm_name", "runtime_model_name", "max_tokens", "profile")
+# The model and instance extra keys the lab's buildConfig reads (route/models.go:149-190), mirrored from production's
+# rows when present; the instance base_url is the window's q1e-model listener.
+MODEL_EXTRA_KEYS = ("max_tokens", "runtime_model_name", "profile")
+INSTANCE_EXTRA_KEYS = ("runtime_model_name", "profile")
+LAB_RERANK_BASE = "http://q1e-model:18102"
+# storedKey of a provider instance's api_key column, computed in SQL (the key is never read).
+KEYED_SQL = (
     "CASE WHEN api_key IS NULL OR api_key = '' THEN 0 WHEN NOT JSON_VALID(api_key) THEN 1 "
     "WHEN JSON_TYPE(CAST(api_key AS JSON)) <> 'OBJECT' THEN 1 "
     "WHEN JSON_LENGTH(JSON_REMOVE(CAST(api_key AS JSON), '$.api_key', '$.is_tools')) > 0 THEN 1 "
@@ -85,8 +98,7 @@ ROW98_SQL = (
     "THEN JSON_EXTRACT(CAST(api_key AS JSON), '$.api_key') = CAST('true' AS JSON) "
     "WHEN JSON_TYPE(JSON_EXTRACT(CAST(api_key AS JSON), '$.api_key')) IN ('ARRAY', 'OBJECT') "
     "THEN JSON_LENGTH(JSON_EXTRACT(CAST(api_key AS JSON), '$.api_key')) > 0 "
-    "ELSE CAST(JSON_UNQUOTE(JSON_EXTRACT(CAST(api_key AS JSON), '$.api_key')) AS DOUBLE) <> 0 END AS keyed "
-    "FROM tenant_llm WHERE id = 98")
+    "ELSE CAST(JSON_UNQUOTE(JSON_EXTRACT(CAST(api_key AS JSON), '$.api_key')) AS DOUBLE) <> 0 END")
 
 
 # The lab dump; the root password reaches mysqldump through MYSQL_PWD, never its argv.
@@ -166,24 +178,78 @@ def catalog_max_tokens(factory, model, path=CATALOG):
 def served_rerank(provider_name, model_name, model_extra, instance_extra, api_key, ref_provider=None):
     """The lab's served rerank config (route/models.go providerInstance + buildConfig): factory = the provider name,
     max_tokens = a truthy extra.max_tokens else the catalog's, runtime = model extra, then instance extra, else the
-    model name; needs_key = storedKey(instance api_key)."""
+    model name; profile = model extra, else instance extra; needs_key = storedKey(instance api_key)."""
     mx = json.loads(model_extra or "{}")
     ix = json.loads(instance_extra or "{}")
     max_tokens = mx.get("max_tokens") or catalog_max_tokens(ref_provider or provider_name, model_name)
     runtime = mx.get("runtime_model_name") or ix.get("runtime_model_name") or model_name
     return {"llm_factory": provider_name, "llm_name": model_name, "runtime_model_name": runtime,
-            "max_tokens": int(max_tokens) if max_tokens is not None else None, "needs_key": stored_key(api_key),
+            "max_tokens": int(max_tokens) if max_tokens is not None else None,
+            "profile": mx.get("profile", ix.get("profile")), "needs_key": stored_key(api_key),
             "api_base": ix.get("base_url")}
 
 
-def fork_rerank_from_row98(row):
-    """The fork's config from production tenant_llm 98 (_get_legacy_model_config_by_id): llm_factory, llm_name,
-    runtime_model_name = the column or llm_name, max_tokens; needs_key = storedKey of the api_key column, computed in
-    SQL (ROW98_SQL `keyed`), never read."""
-    return {"llm_factory": row["llm_factory"], "llm_name": row["llm_name"],
-            "runtime_model_name": (row.get("runtime_model_name") if row.get("runtime_model_name") not in (None, "", "NULL")
-                                   else row["llm_name"]),
-            "max_tokens": int(row["max_tokens"]), "needs_key": str(row["keyed"]) == "1"}
+def fork_rerank(resolved):
+    """The fork's config for the resolved production rows (tenant_model_service.py
+    get_model_config_from_provider_instance:525-607): llm_factory = the provider name, llm_name = the model name,
+    max_tokens = model extra or the catalog's, runtime_model_name = model extra, instance extra, else the model name,
+    profile = model extra, else instance extra; needs_key = storedKey of the instance key, computed in SQL."""
+    mx = json.loads(resolved["model"]["extra"] or "{}")
+    ix = json.loads(resolved["instance"]["extra"] or "{}")
+    max_tokens = mx.get("max_tokens") or catalog_max_tokens(resolved["provider"]["provider_name"],
+                                                           resolved["model"]["model_name"])
+    return {"llm_factory": resolved["provider"]["provider_name"], "llm_name": resolved["model"]["model_name"],
+            "runtime_model_name": mx.get("runtime_model_name") or ix.get("runtime_model_name")
+            or resolved["model"]["model_name"],
+            "max_tokens": int(max_tokens), "profile": mx.get("profile", ix.get("profile")),
+            "needs_key": str(resolved["instance"]["keyed"]) == "1"}
+
+
+def resolve_prod_rerank(select, tenant=drv.TENANT):
+    """resolve_model_id for RERANK_REF under kb.tenant_id (tenant_model_service.py:492-512, 678-703) as read-only
+    SELECTs, each lookup asserting exactly one row: the provider by (tenant, name); the instance by (provider, name),
+    or the single active instance when the name is `default` and none matches (the fallback, recorded); the model by
+    (provider, instance, name) with the rerank type bit. StepFailed unless it lands on production's model and instance
+    ids (step 0 item 8)."""
+    providers = select("SELECT id, provider_name FROM tenant_model_provider WHERE tenant_id = %s AND provider_name = "
+                       "%s" % (lit(tenant), lit(drv.RERANK_PROVIDER)))
+    if len(providers) != 1:
+        raise StepFailed("production: %d %s providers for the tenant" % (len(providers), drv.RERANK_PROVIDER))
+    provider = providers[0]
+    instances = select("SELECT id, instance_name, status, extra, %s AS keyed FROM tenant_model_instance WHERE "
+                       "provider_id = %s ORDER BY id" % (KEYED_SQL, lit(provider["id"])))
+    named = [i for i in instances if i["instance_name"] == drv.RERANK_INSTANCE]
+    active = [i for i in instances if i["status"] == "active"]
+    fallback = False
+    if len(named) == 1:
+        instance = named[0]
+    elif not named and drv.RERANK_INSTANCE == "default" and len(active) == 1:
+        instance, fallback = active[0], True
+    else:
+        raise StepFailed("production: instance %r is ambiguous (%d named, %d active)"
+                         % (drv.RERANK_INSTANCE, len(named), len(active)))
+    models = [m for m in select("SELECT id, model_name, model_type, status, extra FROM tenant_model WHERE "
+                                "provider_id = %s AND instance_id = %s AND model_name = %s"
+                                % (lit(provider["id"]), lit(instance["id"]), lit(drv.RERANK_MODEL)))
+              if int(m["model_type"]) & 16]
+    if len(models) != 1:
+        raise StepFailed("production: %d rerank model rows for %s" % (len(models), drv.RERANK_REF))
+    resolved = {"provider": provider, "instance": instance, "model": models[0], "default_fallback": fallback}
+    if (models[0]["id"], instance["id"]) != (drv.PROD_RERANK_MODEL_ID, drv.PROD_RERANK_INSTANCE_ID):
+        raise StepFailed("production resolves %s to model %s / instance %s, not %s / %s"
+                         % (drv.RERANK_REF, models[0]["id"], instance["id"], drv.PROD_RERANK_MODEL_ID,
+                            drv.PROD_RERANK_INSTANCE_ID))
+    return resolved
+
+
+def mirrored_extras(resolved):
+    """The lab rows' extra columns: every buildConfig key present in production's model and instance extra, the
+    instance base_url replaced by the window's q1e-model listener."""
+    mx = json.loads(resolved["model"]["extra"] or "{}")
+    ix = json.loads(resolved["instance"]["extra"] or "{}")
+    model = {k: mx[k] for k in MODEL_EXTRA_KEYS if k in mx}
+    instance = dict({k: ix[k] for k in INSTANCE_EXTRA_KEYS if k in ix}, base_url=LAB_RERANK_BASE)
+    return model, instance
 
 
 def rerank_diffs(lab, prod):
@@ -407,12 +473,19 @@ class Ops:
         rc, out, err = self.sh([drv.PROD_RO, "idle"], 200)
         return rc, out.strip() or err.strip()
 
-    def prod_row98(self):
-        rc, out, err = self.sh([drv.PROD_RO, ROW98_SQL], 200)
-        rows = drv.parse_tsv(out)
-        if rc != 0 or len(rows) != 1:
-            raise StepFailed("row 98 read failed: %s" % err[-300:])
-        return rows[0]
+    def prod_select(self, sql):
+        """One read-only production SELECT (q1e_prod_ro.sh); rows as dicts."""
+        rc, out, err = self.sh([drv.PROD_RO, sql], 200)
+        if rc != 0:
+            raise StepFailed("production SELECT failed: %s" % err[-300:])
+        return drv.parse_tsv(out)
+
+    def lab_vllm_instances(self, tenant):
+        """The lab tenant's VLLM provider instances (name, id): the `default` guard."""
+        lines = self.lab_sql("SELECT i.instance_name, i.id FROM tenant_model_provider p JOIN tenant_model_instance i "
+                             "ON i.provider_id = p.id WHERE p.tenant_id = %s AND p.provider_name = %s"
+                             % (lit(tenant), lit(drv.RERANK_PROVIDER)))
+        return [tuple(line.split("\t")) for line in lines]
 
     # helper programs
     def probes(self, phase, state_path, log_path):
@@ -470,7 +543,7 @@ class Window:
                  owner=(1000, 1000), out=print):
         self.ops, self.state_dir, self.conf, self.evidence = ops, state_dir, conf, evidence
         self.backup_dir, self.owner, self.out = backup_dir, owner, out
-        self.store_root, self.ready_budget = drv.STORE_ROOT, 90
+        self.store_root, self.ready_budget, self.index_path = drv.STORE_ROOT, 90, drv.INDEX_FILE
         self.state_path = os.path.join(state_dir, "state.json")
         self.journal_path = os.path.join(state_dir, "journal.json")
         self.state = None
@@ -572,12 +645,19 @@ class Window:
         return statuses, problems
 
     def planned_rerank(self):
-        return served_rerank(drv.RERANK_PROVIDER, drv.RERANK_MODEL, json.dumps(self.model_extra()),
-                             json.dumps({"base_url": "http://q1e-model:18102"}), "")
+        model, instance = mirrored_extras(self.state["prod_rerank"])
+        return served_rerank(drv.RERANK_PROVIDER, drv.RERANK_MODEL, json.dumps(model), json.dumps(instance), "")
 
-    def model_extra(self):
-        return {"max_tokens": self.state["row98"]["max_tokens"],
-                "runtime_model_name": self.state["row98"]["runtime_model_name"]}
+    def run_stores(self):
+        """The stores this run's window writes: the smoke stores and, from the block index, every block of the run's
+        L and M under their labels (q1e3_plan_v2_1.md "Window precondition")."""
+        run = self.state["run"]
+        names = ["SMOKEL." + run, "SMOKEM." + run]
+        index = drv.read_json(self.index_path) or {"blocks": {}}
+        for name, block in sorted((index.get("blocks") or {}).items()):
+            if block.get("run") == run:
+                names += [drv.store_name(kind, block["labels"][kind], run) for kind in ("L", "M")]
+        return names
 
     def s_preconditions(self):
         problems = []
@@ -599,24 +679,34 @@ class Window:
         rc, idle = self.ops.prod_idle()
         if rc != 0:
             problems.append("production is not idle (q1e_prod_ro.sh idle rc=%d): %s" % (rc, idle))
-        row = self.ops.prod_row98()
-        prod = fork_rerank_from_row98(row)
-        self.state["row98"] = {"tenant_id": row["tenant_id"], "model_type": row["model_type"], "status": row["status"],
-                               **prod}
-        if row["tenant_id"] != drv.TENANT or row["model_type"] != "rerank":
-            problems.append("row 98 is not the dataset tenant's rerank row: %s/%s" % (row["tenant_id"], row["model_type"]))
-        planned = self.planned_rerank()
-        diffs = rerank_diffs(planned, prod)
-        if diffs:
-            problems.append("pre-P1 check (planned rows): the lab's served reranker differs from row 98: %s"
-                            % json.dumps(diffs, sort_keys=True))
-        for store in ("L", "M", "SMOKEL", "SMOKEM"):
-            if os.path.exists(os.path.join(self.store_root, "%s.%s" % (store, self.state["run"]))):
-                problems.append("store %s.%s exists" % (store, self.state["run"]))
+        resolved = None
+        try:
+            resolved = resolve_prod_rerank(self.ops.prod_select)
+        except StepFailed as err:
+            problems.append(str(err))
+        if resolved:
+            prod = fork_rerank(resolved)
+            self.state["prod_rerank"] = resolved
+            self.state["prod_rerank_config"] = prod
+            planned = self.planned_rerank()
+            diffs = rerank_diffs(planned, prod)
+            if diffs:
+                problems.append("pre-P1 check (planned rows): the lab's served reranker differs from production's "
+                                "%s: %s" % (drv.RERANK_REF, json.dumps(diffs, sort_keys=True)))
+        else:
+            planned = None
+        existing = [i for i in self.ops.lab_vllm_instances(drv.TENANT) if i[0] == drv.RERANK_INSTANCE]
+        if existing:
+            problems.append("the lab tenant's %s provider already has an instance named %r (%s): refused"
+                            % (drv.RERANK_PROVIDER, drv.RERANK_INSTANCE, existing))
+        for store in self.run_stores():
+            if os.path.exists(os.path.join(self.store_root, store)):
+                problems.append("store %s exists" % store)
         if os.path.exists(self.backup_path()):     # an earlier run's backup: never overwritten, never deleted by leave
             problems.append("conf backup %s exists" % self.backup_path())
-        record = {"statuses": statuses, "prod_idle": idle, "prod_idle_rc": rc, "row98": self.state["row98"],
-                  "planned_rerank": planned, "problems": problems}
+        record = {"statuses": statuses, "prod_idle": idle, "prod_idle_rc": rc,
+                  "prod_rerank": self.state.get("prod_rerank"), "prod_rerank_config": self.state.get("prod_rerank_config"),
+                  "planned_rerank": planned, "stores_checked": self.run_stores(), "problems": problems}
         self.save()
         drv.write_json(os.path.join(self.run_dir("window"), "preconditions.json"), record)
         if problems:
@@ -694,6 +784,10 @@ class Window:
         if before_instance is None:
             raise StepFailed("the default instance %s is missing" % DEFAULT_INSTANCE)
         provider = self.ops.provider_row(drv.TENANT, drv.RERANK_PROVIDER)
+        existing = [i for i in self.ops.lab_vllm_instances(drv.TENANT) if i[0] == drv.RERANK_INSTANCE]
+        if existing:      # re-read right before the inserts (v2.3 finding 13)
+            raise StepFailed("the lab tenant's %s provider has an instance named %r (%s): refused"
+                             % (drv.RERANK_PROVIDER, drv.RERANK_INSTANCE, existing))
         ids = {"provider": provider["id"] if provider else uuid.uuid4().hex, "instance": uuid.uuid4().hex,
                "model": uuid.uuid4().hex}
         extra = json.loads(before_instance["extra"] or "{}")
@@ -713,26 +807,30 @@ class Window:
         if not provider:
             self.ops.insert("tenant_model_provider", dict(base, id=ids["provider"], provider_name=drv.RERANK_PROVIDER,
                                                           tenant_id=drv.TENANT))
+        model_extra, instance_extra = mirrored_extras(self.state["prod_rerank"])
         self.ops.insert("tenant_model_instance", dict(base, id=ids["instance"], instance_name=drv.RERANK_INSTANCE,
                                                       provider_id=ids["provider"], api_key="", status="active",
-                                                      extra=json.dumps({"base_url": "http://q1e-model:18102"},
-                                                                       separators=(",", ":"))))
+                                                      extra=json.dumps(instance_extra, separators=(",", ":"))))
         self.ops.insert("tenant_model", dict(base, id=ids["model"], model_name=drv.RERANK_MODEL,
                                              provider_id=ids["provider"], instance_id=ids["instance"], model_type=16,
-                                             status="active", extra=json.dumps(self.model_extra(), separators=(",", ":"))))
-        # Pre-P1 check on the rows as written (plan v2 step 6, v2.1 N5, v2.2 M7).
+                                             status="active", extra=json.dumps(model_extra, separators=(",", ":"))))
+        # Pre-P1 check on the rows as written (q1e2_plan_v2_2.md M7, re-targeted by q1e3_plan_v2_1.md N11 and v2.2
+        # R9): the lab's served config against the fork's config for production's model and instance rows.
         prov = self.ops.row_json("tenant_model_provider", ids["provider"])
         inst = self.ops.row_json("tenant_model_instance", ids["instance"])
         model = self.ops.row_json("tenant_model", ids["model"])
         lab = served_rerank(prov["provider_name"], model["model_name"], model["extra"], inst["extra"], inst["api_key"],
                             ref_provider=drv.RERANK_PROVIDER)
-        diffs = rerank_diffs(lab, {f: self.state["row98"][f] for f in RERANK_FIELDS})
-        record = {"ids": ids, "served": lab, "row98": self.state["row98"], "diffs": diffs,
-                  "ref": drv.LAB_RERANK_REF,
-                  "deviation_needs_key": {"lab": lab.get("needs_key"), "production": self.state["row98"].get("needs_key")}}
+        prod = self.state["prod_rerank_config"]
+        diffs = rerank_diffs(lab, prod)
+        record = {"ids": ids, "served": lab, "production": prod,
+                  "production_rows": {"model": drv.PROD_RERANK_MODEL_ID, "instance": drv.PROD_RERANK_INSTANCE_ID,
+                                      "default_fallback": self.state["prod_rerank"]["default_fallback"]},
+                  "diffs": diffs, "ref": drv.RERANK_REF,
+                  "deviation_needs_key": {"lab": lab.get("needs_key"), "production": prod.get("needs_key")}}
         drv.write_json(os.path.join(self.run_dir("window"), "pre_p1_check.json"), record)
         if diffs:
-            raise StepFailed("pre-P1 check: the lab's served reranker differs from row 98: %s" % json.dumps(diffs))
+            raise StepFailed("pre-P1 check: the lab's served reranker differs from production's: %s" % json.dumps(diffs))
         return {"ids": ids}
 
     def s_profile_start(self):

@@ -1,0 +1,28 @@
+{
+ "a_downstream_needs_p4": "a P2 case with a downstream body passes gate (a) only when its P4 a_qdrant_p4 row passed",
+ "a_encode": "every case passes (embedding and visual requests replayed from M)",
+ "a_qdrant": "every gated body passes, or is downstream under the operator's tighter rule (2026-10-12, fix round 3); on document_ids cases only the exchanges up to and including the S25 fetch are gated",
+ "a_qdrant_p4": "every case passes (P4 inputs equal; production replays F)",
+ "acceptance": "every production phase's acceptance all_pass (usage calls 0, zero forwarded writes, ro refused 0, storage GET/HEAD only, refused statements 0, socket refusals only from the probes, process refusals 0)",
+ "b": "every exercised stage passes exactly (ids and scores)",
+ "c": "every exercised stage passes exactly, or is recorded_drift with equal stored sparse vectors (operator 2026-10-12)",
+ "d": "every case passes (http/code, total, doc_aggs, ranked chunk ids, similarity, vector_similarity, term_similarity, highlight), with no P4 replay miss",
+ "data_gates": "SPLADE and rag/res files equal; the reachable universe and the re-snapshot unchanged before and after every phase; the lab's counters equal the import's recomputation",
+ "fq16": {
+  "asserted_deviation": "X (the S25 points F removed) is non-empty, no lab API response names a document outside document_ids, and the P4 F gate (d, a_qdrant_p4, rerank transcript) passed in full",
+  "failed": "a lab API response names a document outside document_ids, or the P4 F gate failed",
+  "fq16_drift": "every P2 body difference after the S25 fetch of a document_ids case is listed with X; never passed, never excused, never a gate outcome",
+  "unexercised": "X is empty"
+ },
+ "otherwise": "anything else fails and gets an F-Q-n entry or a production bug register entry",
+ "plan": [
+  "q1e3_plan.md",
+  "q1e3_plan_v2.md",
+  "q1e3_plan_v2_1.md",
+  "q1e3_plan_v2_2.md"
+ ],
+ "proof": "each run's production proof after equals its proof before",
+ "registered": "2026-10-13T10:14:54Z",
+ "rerank_determinism": "the probe is clean (two sends of each picked request score equal) before live rerank scores are compared; otherwise live rerank scores are drift",
+ "rerank_transcript_d": "every rerank-on case's P4 rerank transcript (T4M vs T4H keys) is equal"
+}

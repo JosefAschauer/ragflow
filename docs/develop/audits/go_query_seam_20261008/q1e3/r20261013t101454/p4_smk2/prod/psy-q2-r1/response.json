@@ -1,0 +1,1541 @@
+{
+ "adapter_logs": {
+  "model": [
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "embedding",
+    "to": "http://127.0.0.1:18111"
+   },
+   {
+    "from": "http://jina-reranker-m0:8000",
+    "id": null,
+    "llm_name": "jinaai/jina-reranker-m0",
+    "model_type": "rerank",
+    "to": "http://127.0.0.1:18112"
+   },
+   {
+    "from": "http://jina-hf-runtime:8080",
+    "id": null,
+    "llm_name": "jinaai/jina-embeddings-v4",
+    "model_type": "vision_retrieval",
+    "to": "http://127.0.0.1:18111"
+   }
+  ],
+  "storage": [
+   {
+    "args": [],
+    "op": "get",
+    "result": 48159,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 5393,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 80253,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 44546,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 18369,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 50340,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 29016,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 7642,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 52694,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 40795,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 36388,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 25334,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 40975,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 34465,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 30218,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 41848,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 148240,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 42292,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 29045,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 39410,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 194865,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 194865,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 69804,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 307822,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 212421,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 49449,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 49177,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 61316,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 152287,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 210056,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 86730,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 26377,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 4908,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 41514,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 156876,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 20850,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 49954,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 162407,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 44343,
+    "seconds": 0.001
+   },
+   {
+    "args": [],
+    "op": "get",
+    "result": 19587,
+    "seconds": 0.001
+   }
+  ]
+ },
+ "adapters": {
+  "langfuse.filter_by_tenant": 3,
+  "model.rewritten.embed": 2,
+  "model.rewritten.rerank": 1,
+  "socket.admitted.connect": 16,
+  "socket.admitted.resolve": 16,
+  "sql.admitted": 18,
+  "storage.get": 40,
+  "storage.http.GET": 40
+ },
+ "body": {
+  "code": 0,
+  "data": {
+   "aggregation_scope": "candidate_window",
+   "chunks": [
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nE.  F.\n1  Die  Sigel »(1941 a )« etc. beziehen sich auf  die Zitationsweise  in den Gesamt­ ausgaben von Erich Fromm und Sigmund Freud.",
+     "content_ltks": "e f1 die sigel 1941 a etc beziehen sich auf die zitationsweis in den gesamt ausgaben von erich fromm und sigmund freud",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "41b7d28ffb006895",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-41b7d28ffb006895",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      12
+     ],
+     "positions": [
+      [
+       12,
+       254,
+       276,
+       148,
+       157
+      ],
+      [
+       12,
+       20,
+       275,
+       195,
+       213
+      ]
+     ],
+     "similarity": 0.8759916944774577,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "41b7d28ffb006895"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.8759916944774577,
+     "vector_similarity": 0.8759916944774577,
+     "vision_region_chunk_id_kwd": "41b7d28ffb006895",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nE.  F.\n1  Die  Sigel »(1941 a )« etc. beziehen sich auf  die Zitationsweise  in den Gesamt­ ausgaben von Erich Fromm und Sigmund Freud.",
+     "content_ltks": "e f1 die sigel 1941 a etc beziehen sich auf die zitationsweis in den gesamt ausgaben von erich fromm und sigmund freud",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "41b7d28ffb006895",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-49f70bd8bebd8918",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      12
+     ],
+     "positions": [
+      [
+       12,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.8695908483267955,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "41b7d28ffb006895"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.8695908483267955,
+     "vector_similarity": 0.8695908483267955,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-06b96710b811685a",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       16,
+       135,
+       66,
+       121
+      ],
+      [
+       1,
+       17,
+       87,
+       140,
+       192
+      ],
+      [
+       1,
+       17,
+       132,
+       248,
+       266
+      ],
+      [
+       1,
+       44,
+       149,
+       284,
+       293
+      ],
+      [
+       2,
+       203,
+       308,
+       47,
+       55
+      ],
+      [
+       2,
+       138,
+       299,
+       68,
+       132
+      ],
+      [
+       2,
+       137,
+       307,
+       137,
+       244
+      ],
+      [
+       2,
+       177,
+       286,
+       289,
+       300
+      ],
+      [
+       3,
+       156,
+       276,
+       91,
+       104
+      ],
+      [
+       4,
+       21,
+       131,
+       44,
+       165
+      ],
+      [
+       4,
+       21,
+       120,
+       177,
+       290
+      ],
+      [
+       4,
+       21,
+       77,
+       302,
+       318
+      ],
+      [
+       4,
+       22,
+       102,
+       330,
+       347
+      ],
+      [
+       4,
+       22,
+       68,
+       353,
+       360
+      ],
+      [
+       4,
+       22,
+       141,
+       363,
+       379
+      ],
+      [
+       4,
+       21,
+       84,
+       382,
+       389
+      ],
+      [
+       4,
+       22,
+       107,
+       392,
+       398
+      ],
+      [
+       4,
+       22,
+       71,
+       401,
+       408
+      ],
+      [
+       4,
+       29,
+       131,
+       411,
+       427
+      ],
+      [
+       4,
+       29,
+       96,
+       430,
+       437
+      ],
+      [
+       4,
+       29,
+       143,
+       440,
+       446
+      ],
+      [
+       4,
+       29,
+       97,
+       449,
+       456
+      ],
+      [
+       5,
+       19,
+       83,
+       43,
+       79
+      ],
+      [
+       5,
+       159,
+       256,
+       43,
+       79
+      ],
+      [
+       5,
+       159,
+       207,
+       94,
+       127
+      ],
+      [
+       9,
+       56,
+       240,
+       137,
+       248
+      ]
+     ],
+     "similarity": 0.8299862766136679,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 302,
+      "kind": "unknown",
+      "source_images": 2,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.8299862766136679,
+     "vector_similarity": 0.8299862766136679,
+     "vision_region_chunk_id_kwd": "06b96710b811685a",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "fb452ca3cb8b5389",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-75b6d09b2d02d396",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      1
+     ],
+     "positions": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.8182515759732305,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "fb452ca3cb8b5389",
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.8182515759732305,
+     "vector_similarity": 0.8182515759732305,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-947d4b6af37c6ba1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      5
+     ],
+     "positions": [
+      [
+       5,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.7927789028170997,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.7927789028170997,
+     "vector_similarity": 0.7927789028170997,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n# Erich Fromm Gesamtausgabe\nSämtliche Schriften in deutscher Sprache\nherausgegeben und kommentiert von Rainer Funk\nSie haben verschiedene Möglichkeiten, auf die insgesamt 250 Schriften zuzugreifen:\n1. Bücher\nHier finden Sie alle Bücher, wie z. B. „Die Kunst des Liebens“ oder „Haben oder Sein“.\n2. Artikel\nHier sind die kleineren Beiträge nach Themen sortiert zu finden, also etwa die Beiträge zur Psychoanalyse oder zum Menschenbild oder alle Interviews\n3. Sammelbände\nHier sind alle Einzelpublikationen zu finden, die in Printform oder als E-Book in Sammelbänden enthalten sind.\n4. alle Titel alphabetisch geordnet\n5. alle Titel chronologisch nach dem Jahr der Erstpublikation geordnet\n6. Titelfolge der Gesamtausgabe (Inhaltsverzeichnis)\nZunächst folgen in chronologischer Reihung nach dem Jahr der Erstveröffentlichung die 22 Bücher, die die Erich Fromm Gesamtausgabe enthält - beginnend mit „Die Furcht vor der Freiheit“ aus dem Jahr 1941; dann folgend neun Artikelsammlungen zu bestimmten Themenbereichen. Diese Sammlungen sind ebenfalls jeweils chronologisch sortiert, allerdings nach dem Jahr ihrer Entstehung.\nAlternativ steht Ihnen auch der Zugang über die normale Inhaltsverzeichnisfunktion Ihres eReaders zur Verfügung.\nCopyright © 2016 by The Estate of Erich Fromm.\nCopyright © Edition Erich Fromm 2016 by Rainer Funk\n### Hinweise zur Nutzung der\n### Erich Fromm Gesamtausgabe\nDiese elektronische Erich Fromm Gesamtausgabe enthält nicht nur alle 250 in deutscher Sprache zugänglichen Schriften von Erich Fromm, sondern realisiert auch die Möglichkeiten einer digitalen Gesamtausgabe. Es kann nach Titeln, Stichworten und Namen gesucht werden und es kann an Verweisstellen direkt auf andere Schriften Fromms zugegriffen werden. Hierzu wurden vom Herausgeber Rainer Funk zahlreiche Querverweise mit entsprechenden Links eingebracht.",
+     "content_ltks": "erich fromm gesamtausgab s ä mtlich schriften in deutscher sprach herausgegeben und kommentiert von rainer funk sie haben verschieden mö glichkeiten auf die insgesamt 250 schriften zuzugreifen 1 b ü cher hier finden sie all b ü cher wie z b die kunst de lieben oder haben oder sein 2 artikel hier sind die kleineren beitr ä ge nach themen sortiert zu finden also etwa die beitr ä ge zur psychoanalys oder zum menschenbild oder all interview 3 sammelb ä nde hier sind all einzelpublikationen zu finden die in printform oder al e book in sammelb ä nden enthalten sind 4 all titel alphabetisch geordnet 5 all titel chronologisch nach dem jahr der erstpublik geordnet 6 titelfolg der gesamtausgab inhaltsverzeichni zun ä chst folgen in chronologisch reihung nach dem jahr der erstver ö ffentlichung die 22 b ü cher die die erich fromm gesamtausgab enth ä lt beginnend mit die furcht vor der freiheit au dem jahr 1941 dann folgend neun artikelsammlungen zu bestimmten themenbereichen dies sammlungen sind ebenfal jeweil chronologisch sortiert allerd nach dem jahr ihrer entstehung alternativ steht ihnen auch der zugang ü ber die normal inhaltsverzeichnisfunkt ihr eread zur verf ü gung copyright 2016 by the estat of erich fromm copyright edit erich fromm 2016 by rainer funk hinweis zur nutzung der erich fromm gesamtausgab dies elektronisch erich fromm gesamtausgab enth ä lt nicht nur all 250 in deutscher sprach zug ä nglichen schriften von erich fromm sondern realisiert auch die mö glichkeiten einer digitalen gesamtausgab e kann nach titeln stichworten und namen gesucht werden und e kann an verweisstellen direkt auf ander schriften fromm zugegriffen werden hierzu wurden vom herausgeb rainer funk zahlreich querverweis mit entsprechenden link eingebracht",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "0f27801e08c0b0a5",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.7747530000424034,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7747530000424034,
+     "vector_similarity": 0.7747530000424034,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nLiteraturverzeichnis\nAristoteles: Metaphysik, herausgegeben und  übertragen von Paul  Gohlke, Paderborn 1951 (F. Schönigh).\nBabel, 1.,  1955: The  Collected  Stories, New York 1955  (Criterion  Book); deutsch: Zwei Welten.  Die Geschichten des  lsaak Babel, 46 Erzählungen, Wien  1960 (Desch Verlag).\nCalvin, J  .,  1955: Unterricht in der christlichen Religion.  Institutio  Christianae Religionis, übersetzt und  bearbeitet von  Otto  Weber,  Neukirchen  1955 (Verlag der Buchhandlung des Erziehungsvereins).\nCohen, H., 1929: Die Religion der Vernunftaus den  Quellen des Judentums, Frankfurt 1929 (E.  Kaufmann Verlag).\nForest, I. de,  1954: The  Heaven of Love, New York 1954 (Harper).\nFreud, S.: Gesammelte  Werke (G.  W.),  Bände  1-17, London  1940-1952 (Imago Publishing Co.) und Frankfurt 1960 (S.  Fischer Verlag);\n-, 1905d: Drei Abhandlungen zur Sexualtheorie, G. W. Band 5, S.  27-145;\n-, 1915a: Bemerkungen über die  Obertragungsliebe.  Weitere  Ratschläge zur Technik  der  Psychoanalyse l/1, G.  W.  Band  10, S.  305-321;\n-, 1930a: Das Unbehagen in der Kultur, G. W.  Band  14, S.  419-506.\nFromm, E., 194la: Escape from  Freedom, New York (Farrar & Rinehart); deutsch: Die Furcht vor der Freiheit, Zürich 1945 (Steinberg); Frankfurt/ Köln  1966  (Europäische  Verlagsanstalt);  GA  Band  l,  Stuttgart  1980 (Deutsche Verlags-Anstalt).",
+     "content_ltks": "literaturverzeichni aristotel metaphysik herausgegeben und ü bertragen von paul gohlk paderborn 1951 f sch ö nigh babel 1 1955 the collect stori new york 1955 criterion book deutsch zwei welten die geschichten de lsaak babel 46 erz ä hlungen wien 1960 desch verlag calvin j 1955 unterricht in der christlichen religion institutio christiana religioni ü bersetzt und bearbeitet von otto weber neukirchen 1955 verlag der buchhandlung de erziehungsverein cohen h 1929 die religion der vernunftaus den quellen de judentum frankfurt 1929 e kaufmann verlag forest i de 1954 the heaven of love new york 1954 harper freud s gesammelt werk g w b ä nde 117 london 1940 1952 imago publish co und frankfurt 1960 s fischer verlag 1905d drei abhandlungen zur sexualtheori g w band 5 s 27 145 1915a bemerkungen ü ber die obertragungslieb weiter ratschl ä ge zur technik der psychoanalys l 1 g w band 10 s 305 321 1930a da unbehagen in der kultur g w band 14 s 419 506 fromm e 194la escap from freedom new york farrar rinehart deutsch die furcht vor der freiheit z ü rich 1945 steinberg frankfurt k ö ln 1966 europ ä isch verlagsanstalt ga band l stuttgart 1980 deutsch verlag anstalt",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "63df03d02f82b15f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-63df03d02f82b15f",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      152
+     ],
+     "positions": [
+      [
+       152,
+       111,
+       194,
+       146,
+       154
+      ],
+      [
+       152,
+       23,
+       279,
+       165,
+       182
+      ],
+      [
+       152,
+       23,
+       280,
+       184,
+       209
+      ],
+      [
+       152,
+       23,
+       279,
+       211,
+       237
+      ],
+      [
+       152,
+       23,
+       279,
+       239,
+       255
+      ],
+      [
+       152,
+       23,
+       260,
+       257,
+       264
+      ],
+      [
+       152,
+       23,
+       280,
+       266,
+       283
+      ],
+      [
+       152,
+       23,
+       280,
+       285,
+       292
+      ],
+      [
+       152,
+       23,
+       280,
+       294,
+       310
+      ],
+      [
+       152,
+       23,
+       266,
+       312,
+       319
+      ],
+      [
+       152,
+       23,
+       280,
+       322,
+       356
+      ]
+     ],
+     "similarity": 0.7530931299378962,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "63df03d02f82b15f"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.7530931299378962,
+     "vector_similarity": 0.7530931299378962,
+     "vision_region_chunk_id_kwd": "63df03d02f82b15f",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Anmerkungen des Herausgebers informieren über die Entstehung der einzelnen Schriften, erläutern Übersetzungsfragen, kommentieren Begriffe und Theorien Fromms und geben Hinweise auf wichtige Literatur über Erich Fromm. Änderungen einzelner Textstellen, die Fromm selbst in späteren Auflagen oder Übersetzungen vorgenommen hat, werden ebenfalls in „Anmerkungen des Herausgebers“ zur Kenntnis gebracht.\nWie man welche Schrift findet, listet die Titelseite auf. Hier kann man direkt auf ein Buch, einen Artikel oder auf den Inhalt von Sammelbänden zugreifen, die in Printform erschienen sind. Es gibt ein mit den 250 Schriften verlinktes alphabetisches Verzeichnis und ein chronologisches Verzeichnis, wobei das chronologische die Schriften nach dem Jahr der Erstpublikation auflistet. Schließlich gibt es ein Inhaltsverzeichnis der Gesamtausgabe, das die Schriften so auflistet, wie sie in der digitalen Gesamtausgabe aufeinander folgen. In der Regel lassen sich die Titel auch sowohl über die Inhaltsverzeichnis- als auch die Suchfunktion des Readers finden.\nGrundlage für die digitale Erich Fromm Gesamtausgabe ist die gedruckteErich Fromm Gesamtausgabe, die 1999 in zwölf Bänden bei der Deutschen Verlags-Anstalt und beim Deutschen Taschenbuch Verlag in München erschien. Diese Ausgabe ist eine um zwei Bände erweiterte Ausgabe der 1980/1081 veröffentlichten Erich Fromm Gesamtausgabe in zehn Bänden. Die Bände XI und XII enthalten auf 1430 Seiten alle erst posthum veröffentlichten Schriften Fromms.\nIn der Zwischenzeit wurden weitere 80, meist kleinere Schriften entdeckt bzw. übersetzt und damit im Deutschen zugänglich. Sie fanden ebenso Eingang in die Erich Fromm Edition wie sämtliche Schriften der zwölfbändigen Gesamtausgabe von 1999. Die Erich Fromm Edition ist eine aus 157 E-Book-Einzelpublikationen (http://books.openpublishing.com/fromm) bestehende Sammlung mit Schriften Fromms. Mit der digitalen Erich Fromm Gesamtausgabe sind nun alle digitalen Einzelpublikationen in einem einzigen E-Book zugänglich.",
+     "content_ltks": "die anmerkungen de herausgeb informieren ü ber die entstehung der einzelnen schriften erl ä utern ü bersetzungsfragen kommentieren begriff und theorien fromm und geben hinweis auf wichtig literatur ü ber erich fromm ä nderungen einzeln textstellen die fromm selbst in sp ä teren auflagen oder ü bersetzungen vorgenommen hat werden ebenfal in anmerkungen de herausgeb zur kenntni gebracht wie man welch schrift findet listet die titelseit auf hier kann man direkt auf ein buch einen artikel oder auf den inhalt von sammelb ä nden zugreifen die in printform erschienen sind e gibt ein mit den 250 schriften verlinkt alphabetisch verzeichni und ein chronologisch verzeichni wobei da chronologisch die schriften nach dem jahr der erstpublik auflistet schlie ß lich gibt e ein inhaltsverzeichni der gesamtausgab da die schriften so auflistet wie sie in der digitalen gesamtausgab aufeinand folgen in der regel lassen sich die titel auch sowohl ü ber die inhaltsverzeichni al auch die suchfunkt de reader finden grundlag f ü r die digital erich fromm gesamtausgab ist die gedruckteerich fromm gesamtausgab die 1999 in zw ö lf b ä nden bei der deutschen verlag anstalt und beim deutschen taschenbuch verlag in m ü nchen erschien dies ausgab ist ein um zwei b ä nde erweitert ausgab der 1980 1081 ver ö ffentlichten erich fromm gesamtausgab in zehn b ä nden die b ä nde xi und xii enthalten auf 1430 seiten all erst posthum ver ö ffentlichten schriften fromm in der zwischenzeit wurden weiter 80 meist kleiner schriften entdeckt bzw ü bersetzt und damit im deutschen zug ä nglich sie fanden ebenso eingang in die erich fromm edit wie s ä mtlich schriften der zw ö lfb ä ndigen gesamtausgab von 1999 die erich fromm edit ist ein au 157 e book einzelpublikationen http book openpublish com fromm bestehend sammlung mit schriften fromm mit der digitalen erich fromm gesamtausgab sind nun all digitalen einzelpublikationen in einem einzigen e book zug ä nglich",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "5eee4509e3d7c1ad",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       2,
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "similarity": 0.7505699415719016,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7505699415719016,
+     "vector_similarity": 0.7505699415719016,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDie Kunst des Liebens\nNeu übersetzte Ausgabe\nWeltperspektiven\nUllstein Materialien\nDM 5.80  ISBN 3 548 35258 &\nWir Menschen sind meistens nicht imstande, unsere Fähigkeit zum Lieben zu entwickeln: zu  einer Lie die Reife,Selbsterkenntnis und Mut umfaßt.\nErich Fromm diskutiert in diesem Buch die Liebe in all ihren Aspekten, nicht nur die romantische  von so vielen falschen Vorstellungen umgebene Liebe sondern auch die Elternliebe, Nächstenliebe, erotische Liebe,Selbstliebe und die Liebe zu  Gott.\nUllstein Materialien\nUllstein Materialien\nUllstein Materialien Ullstein Buch Nr. 35258 im Verlag Ullstein GmbH, Frankfurt/M- Berlin- Wien AmerikaDiseher Originaltitel: The Art of  Loving Erschienen iin Verlag Rarper and Row, New York als Band IX der World Perspectives, geplant und herausgegeben von Ruth Nanda Anshen. Übersetzt  von Liselotte und Ernst Mickel\nUmschlagentwurf: Kurt Weidemann Alle Rechte vorbehalten Neue Übersetzung  mit freundlicher Genehmigung der Deutschen Verlags-Anstalt, Stuttgart © 1956 by Erich Fromm Printed in Germany 1981 Druck und Verarbeitung: EbnerUlm ISBN 3 548 35258 8\nJuni 1981 1344.-1493. Tsd.\nCIPKurztitelaufnahme der Deutschen Bibliothek\nFromm, Erich:\nDie Kunst des Liebens I Erich Fromm. (Übers.  von Liselotte u. Ernst Mickel).\n-Neu übers. Ausg. -\nFrankfurt/M, Berlin, Wien:\nUllstein, 1980. -\n(Ullstein-Bücher) Ullstein-Buch, Nr. 35258:\nUllstein-Materialien)\nEinheitssacht.: The art of loving <dt.>\nISBN 3-548-35258-8\nErich Fromm\nDieKunst des Liebens\nNeu übersetzte Ausgabe\nWer nichts weiß, liebt nichts. Wer nichts tun kann, versteht nichts. Wer nichts versteht, ist nichts wert. Aber wer versteht, der liebt, bemerkt und sieht auch ... Je mehr Erkenntnis einem Ding innewohnt, desto größer ist die Liebe ... Wer meint, alle Früchte würden gleichzeitig mit den Erdbeeren reif, versteht nichts von den Trauben.",
+     "content_ltks": "die kunst de lieben neu ü bersetzt ausgab weltperspektiven ullstein materialien dm 580 isbn 3 548 35258 wir menschen sind meisten nicht imstand unser f ä higkeit zum lieben zu entwickeln zu einer lie die reif selbsterkenntni und mut umfa ß t erich fromm diskutiert in diesem buch die lieb in all ihren aspekten nicht nur die romantisch von so vielen falschen vorstellungen umgeben lieb sondern auch die elternlieb n ä chstenlieb erotisch lieb selbstlieb und die lieb zu gott ullstein materialien ullstein materialien ullstein materialien ullstein buch nr 35258 im verlag ullstein gmbh frankfurt m berlin wien amerikadiseh originaltitel the art of love erschienen iin verlag rarper and row new york al band ix der world perspect geplant und herausgegeben von ruth nanda anshen ü bersetzt von liselott und ernst mickel umschlagentwurf kurt weidemann all recht vorbehalten neue ü bersetzung mit freundlich genehmigung der deutschen verlag anstalt stuttgart 1956 by erich fromm print in germani 1981 druck und verarbeitung ebnerulm isbn 3 548 35258 8 juni 1981 1344 1493 tsd cipkurztitelaufnahm der deutschen bibliothek fromm erich die kunst de lieben i erich fromm ü ber von liselott u ernst mickel neu ü ber ausg frankfurt m berlin wien ullstein 1980 ullstein b ü cher ullstein buch nr 35258 ullstein materialien einheitssacht the art of love dt isbn 3 548 35258 8 erich fromm diekunst de lieben neu ü bersetzt ausgab wer nicht wei ß liebt nicht wer nicht tun kann versteht nicht wer nicht versteht ist nicht wert aber wer versteht der liebt bemerkt und sieht auch je mehr erkenntni einem ding innewohnt desto gr öß er ist die lieb wer meint all fr ü chte w ü rden gleichzeitig mit den erdbeeren reif versteht nicht von den trauben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "06b96710b811685a",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-7a5d091f694952fd",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      4
+     ],
+     "positions": [
+      [
+       4,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.746704269067402,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "06b96710b811685a"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.746704269067402,
+     "vector_similarity": 0.746704269067402,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "cited_content_with_weight": "\n-, 194  7a: Man for Himself. An Inquiry into  the  Psychology of Ethics, New York 1947 (Rinehart & Co.);\ndeutsch: Psychoanalyse und Ethik, Zürich 1954 (Diana Verlag); Stuttgart 1979 (Deutsche Verlags-Anstalt); GA Band li, Stuttgart 1980 (Deutsche Verlags-Anstalt).\n-, 1955a: The Sane Society, New York 1955 (Rinehart and Winston, Inc.); deutsch: Der moderne Mensch und seine Zukunft.  Eine sozialpsychologi­ sche Untersuchung, Frankfurt/Köln 1960 (Europäische Verlagsanstalt);\nin neuer Übersetzung: Wege aus einer kranken Gesellschaft, GA Band IV, Stuttgart 1980 (Deutsche Verlags-Anstalt).\nHeraklit, 1953: Fragmente, in: W. Capelle (Hrsg.), Die Vorsokratiker, Stutt­ gart  1953 (Aifred Kröner Verlag).\nHerrigel, E., 1960: Zen in der Kunst des Bogenschießens, 9. Auflage, Mün­ chen-Planegg 1960 (0. W. Barth Verlag); eng!.: Zen in the Art  of  Archery, New York 1953 (Pantheon).\nHuxley,A., 1946: Brave New World, London 1946 (The Vanguard Library); deutsch: Schöne neue Welt, Frankfurt/Harnburg 1955 (S. Fischer Verlag).\nLao-tse: Tao-te-king, Das heilige Buch vom Weg und von der Tugend, Ober-· setzung,  Einleitung  und  Anmerkungen  von  Günther  Debon,  Stuttgart 1967 (Philipp  Reclam  jun.).\nMaimonides, M., 1972: Führer der  Unschlüssigen, Übersetzung  und Kom­ mentar von Adolf Weiss, mit einer Einleitung von Johann Maier, Band I (Erstes Buch), Band li (Zweites und Drittes Buch), Harnburg 1972 (Ver­ lag Felix Meiner).\nMarcuse, H., 1955: The Social lmplications of  Freudian  »Revisionism«, in: Dissent, New York 1 (Summer 1955), S. 221-240; deutsch (leicht verän­ dert): Epilog: Kritik des neofreudianischen Revisionismus, in:  H. Marcuse, Triebstruktur und Gesellschaft. Ein philosophischer Beitrag zu  Sigmund Freud, Frankfurt 1970, S.  234-269 (Suhrkamp Verlag).",
+     "content": "\n-, 194  7a: Man for Himself. An Inquiry into  the  Psychology of Ethics, New York 1947 (Rinehart & Co.);\ndeutsch: Psychoanalyse und Ethik, Zürich 1954 (Diana Verlag); Stuttgart 1979 (Deutsche Verlags-Anstalt); GA Band li, Stuttgart 1980 (Deutsche Verlags-Anstalt).\n-, 1955a: The Sane Society, New York 1955 (Rinehart and Winston, Inc.); deutsch: Der moderne Mensch und seine Zukunft.  Eine sozialpsychologi­ sche Untersuchung, Frankfurt/Köln 1960 (Europäische Verlagsanstalt);\nin neuer Übersetzung: Wege aus einer kranken Gesellschaft, GA Band IV, Stuttgart 1980 (Deutsche Verlags-Anstalt).\nHeraklit, 1953: Fragmente, in: W. Capelle (Hrsg.), Die Vorsokratiker, Stutt­ gart  1953 (Aifred Kröner Verlag).\nHerrigel, E., 1960: Zen in der Kunst des Bogenschießens, 9. Auflage, Mün­ chen-Planegg 1960 (0. W. Barth Verlag); eng!.: Zen in the Art  of  Archery, New York 1953 (Pantheon).\nHuxley,A., 1946: Brave New World, London 1946 (The Vanguard Library); deutsch: Schöne neue Welt, Frankfurt/Harnburg 1955 (S. Fischer Verlag).\nLao-tse: Tao-te-king, Das heilige Buch vom Weg und von der Tugend, Ober-· setzung,  Einleitung  und  Anmerkungen  von  Günther  Debon,  Stuttgart 1967 (Philipp  Reclam  jun.).\nMaimonides, M., 1972: Führer der  Unschlüssigen, Übersetzung  und Kom­ mentar von Adolf Weiss, mit einer Einleitung von Johann Maier, Band I (Erstes Buch), Band li (Zweites und Drittes Buch), Harnburg 1972 (Ver­ lag Felix Meiner).\nMarcuse, H., 1955: The Social lmplications of  Freudian  »Revisionism«, in: Dissent, New York 1 (Summer 1955), S. 221-240; deutsch (leicht verän­ dert): Epilog: Kritik des neofreudianischen Revisionismus, in:  H. Marcuse, Triebstruktur und Gesellschaft. Ein philosophischer Beitrag zu  Sigmund Freud, Frankfurt 1970, S.  234-269 (Suhrkamp Verlag).\n\nLiteraturverzeichnis\nAristoteles: Metaphysik, herausgegeben und  übertragen von Paul  Gohlke, Paderborn 1951 (F. Schönigh).\nBabel, 1.,  1955: The  Collected  Stories, New York 1955  (Criterion  Book); deutsch: Zwei Welten.  Die Geschichten des  lsaak Babel, 46 Erzählungen, Wien  1960 (Desch Verlag).\nCalvin, J  .,  1955: Unterricht in der christlichen Religion.  Institutio  Christianae Religionis, übersetzt und  bearbeitet von  Otto  Weber,  Neukirchen  1955 (Verlag der Buchhandlung des Erziehungsvereins).\nCohen, H., 1929: Die Religion der Vernunftaus den  Quellen des Judentums, Frankfurt 1929 (E.  Kaufmann Verlag).\nForest, I. de,  1954: The  Heaven of Love, New York 1954 (Harper).\nFreud, S.: Gesammelte  Werke (G.  W.),  Bände  1-17, London  1940-1952 (Imago Publishing Co.) und Frankfurt 1960 (S.  Fischer Verlag);\n-, 1905d: Drei Abhandlungen zur Sexualtheorie, G. W. Band 5, S.  27-145;\n-, 1915a: Bemerkungen über die  Obertragungsliebe.  Weitere  Ratschläge zur Technik  der  Psychoanalyse l/1, G.  W.  Band  10, S.  305-321;\n-, 1930a: Das Unbehagen in der Kultur, G. W.  Band  14, S.  419-506.\nFromm, E., 194la: Escape from  Freedom, New York (Farrar & Rinehart); deutsch: Die Furcht vor der Freiheit, Zürich 1945 (Steinberg); Frankfurt/ Köln  1966  (Europäische  Verlagsanstalt);  GA  Band  l,  Stuttgart  1980 (Deutsche Verlags-Anstalt).",
+     "content_ltks": "194 7a man for himself an inquiri into the psycholog of ethic new york 1947 rinehart co deutsch psychoanalys und ethik z ü rich 1954 diana verlag stuttgart 1979 deutsch verlag anstalt ga band li stuttgart 1980 deutsch verlag anstalt 1955a the sane societi new york 1955 rinehart and winston inc deutsch der modern mensch und sein zukunft ein sozialpsycholog sche untersuchung frankfurt k ö ln 1960 europ ä isch verlagsanstalt in neuer ü bersetzung wege au einer kranken gesellschaft ga band iv stuttgart 1980 deutsch verlag anstalt heraklit 1953 fragment in w capell hrsg die vorsokratik stutt gart 1953 aifr kr ö ner verlag herrigel e 1960 zen in der kunst de bogenschi ß en 9 auflag m ü n chen planegg 1960 0 w barth verlag eng zen in the art of archeri new york 1953 pantheon huxley a 1946 brave new world london 1946 the vanguard librari deutsch sch ö ne neue welt frankfurt harnburg 1955 s fischer verlag lao tse tao te king da heilig buch vom weg und von der tugend ober setzung einleitung und anmerkungen von gü nther debon stuttgart 1967 philipp reclam jun maimonid m 1972 f ü hrer der unschl ü ssigen ü bersetzung und kom mentar von adolf weiss mit einer einleitung von johann maier band i erst buch band li zweit und dritt buch harnburg 1972 ver lag felix meiner marcus h 1955 the social lmplicat of freudian revision in dissent new york 1 summer 1955 s 221 240 deutsch leicht ver ä n dert epilog kritik de neofreudianischen revisionismus in h marcus triebstruktur und gesellschaft ein philosophisch beitrag zu sigmund freud frankfurt 1970 s 234 269 suhrkamp verlag literaturverzeichni aristotel metaphysik herausgegeben und ü bertragen von paul gohlk paderborn 1951 f sch ö nigh babel 1 1955 the collect stori new york 1955 criterion book deutsch zwei welten die geschichten de lsaak babel 46 erz ä hlungen wien 1960 desch verlag calvin j 1955 unterricht in der christlichen religion institutio christiana religioni ü bersetzt und bearbeitet von otto weber neukirchen 1955 verlag der buchhandlung de erziehungsverein cohen h 1929 die religion der vernunftaus den quellen de judentum frankfurt 1929 e kaufmann verlag forest i de 1954 the heaven of love new york 1954 harper freud s gesammelt werk g w b ä nde 117 london 1940 1952 imago publish co und frankfurt 1960 s fischer verlag 1905d drei abhandlungen zur sexualtheori g w band 5 s 27 145 1915a bemerkungen ü ber die obertragungslieb weiter ratschl ä ge zur technik der psychoanalys l 1 g w band 10 s 305 321 1930a da unbehagen in der kultur g w band 14 s 419 506 fromm e 194la escap from freedom new york farrar rinehart deutsch die furcht vor der freiheit z ü rich 1945 steinberg frankfurt k ö ln 1966 europ ä isch verlagsanstalt ga band l stuttgart 1980 deutsch verlag anstalt",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "vision_page",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "grounded_bbox": [],
+     "id": "fe71aa5599bdee0f",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-e1bf552ae499fec3",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      152
+     ],
+     "positions": [
+      [
+       152,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "similarity": 0.7459214423489201,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "fe71aa5599bdee0f",
+      "63df03d02f82b15f"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.7459214423489201,
+     "vector_similarity": 0.7459214423489201,
+     "vision_scope": "page"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nMarx, K., 1971: Die Frühschriften, hrsg. von Siegfried Landshut (  =  Kröners Taschenausgabe 209), Stuttgart 1971 (Aifred Kröner Verlag).\nMeister Eckhart, 1934: Schriften, herausgegeben von HermanBüttner, Jena 1934 (Eugen Diederichs Verlag).\nNicholson, R. A., 1950: Rümi, London 1950 (Allen and Unwin Ltd.).\nNietzsche, F., 1910: Zur Genealogie der Moral, in:  ders., Nietzsches Werke, 1. Abteilung, Band VII, Leipzig 1910 (Aifred Kröner Verlag).\nQuint, J.,  1977: Meister Eckhart.  Deutsche Predigten und Traktate, heraus­ gegeben und übersetzt von Josef Quint, 4.  Auflage, München 1977 (Carl Hanser Verlag).\nSpinoza: Die Ethik. Schriften und Briefe, herausgegeben von Friedrich Bü­ low, Stuttgart 1966 (Aifred Kröner Verlag).\nSullivan, H. S.,  1953: Interpersonal Theory of Psychiatry, New  York  1953 (Norton).\nTillich, P., 1955: Review ofErichFromm, The Sane Society, in: Pastoral Psy­ chology, New York 6 (1955), S.  13-16.\nWeil, S.,  1952: Gravity and Grace, New York 1952 (G. P. Putnam's Sons); deutsch: Schwerkraft und Gnade, 2.  Auflage, München  1954 (Kösel).\nZimmer, H., 1973: Philosophie und Religion Indiens, Frankfurt 1973 (Suhr­ kamp Taschenbuch Verlag); eng!.: Philosophies of  lndia, New York 1951 (Pantheon Books).\nRegister\nund Liebe 36, 38f., 43, 58, 71 f. -\nund Liebe  18f., 21f., 27,  36, 61, 101,111\nund Bedürfnis nach Einssein 27f.",
+     "content_ltks": "marx k 1971 die fr ü hschriften hrsg von siegfri landshut kr ö ner taschenausgab 209 stuttgart 1971 aifr kr ö ner verlag meister eckhart 1934 schriften herausgegeben von hermanb ü ttner jena 1934 eugen diederich verlag nicholson r a 1950 r ü mi london 1950 allen and unwin ltd nietzsch f 1910 zur genealogi der moral in der nietzsch werk 1 abteilung band vii leipzig 1910 aifr kr ö ner verlag quint j 1977 meister eckhart deutsch predigten und traktat heraus gegeben und ü bersetzt von josef quint 4 auflag m ü nchen 1977 carl hanser verlag spinoza die ethik schriften und brief herausgegeben von friedrich b ü low stuttgart 1966 aifr kr ö ner verlag sullivan h s 1953 interperson theori of psychiatri new york 1953 norton tillich p 1955 review oferichfromm the sane societi in pastor psi cholog new york 6 1955 s 13 16 weil s 1952 graviti and grace new york 1952 g p putnam s son deutsch schwerkraft und gnade 2 auflag m ü nchen 1954 k ö sel zimmer h 1973 philosophi und religion indien frankfurt 1973 suhr kamp taschenbuch verlag eng philosophi of lndia new york 1951 pantheon book regist und lieb 36 38f 43 58 71 f und lieb 18f 21f 27 36 61 101 111 und bed ü rfnis nach einssein 27f",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "image",
+     "document_id": "5960f780b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf",
+     "id": "8c5bd4b612abedb1",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-8c5bd4b612abedb1",
+     "important_keywords": [],
+     "modality": "vision",
+     "mom_id": "",
+     "page_num": [
+      153
+     ],
+     "positions": [
+      [
+       153,
+       18,
+       274,
+       237,
+       253
+      ],
+      [
+       153,
+       18,
+       275,
+       255,
+       271
+      ],
+      [
+       153,
+       19,
+       257,
+       273,
+       280
+      ],
+      [
+       153,
+       18,
+       274,
+       282,
+       299
+      ],
+      [
+       153,
+       18,
+       273,
+       300,
+       326
+      ],
+      [
+       153,
+       18,
+       271,
+       328,
+       344
+      ],
+      [
+       153,
+       17,
+       273,
+       346,
+       362
+      ],
+      [
+       153,
+       17,
+       271,
+       364,
+       380
+      ],
+      [
+       153,
+       17,
+       273,
+       382,
+       399
+      ],
+      [
+       153,
+       17,
+       272,
+       401,
+       426
+      ],
+      [
+       154,
+       132,
+       166,
+       52,
+       60
+      ],
+      [
+       154,
+       20,
+       156,
+       108,
+       115
+      ],
+      [
+       154,
+       21,
+       145,
+       172,
+       189
+      ],
+      [
+       154,
+       21,
+       145,
+       200,
+       207
+      ]
+     ],
+     "similarity": 0.7453998444500451,
+     "source_branch": "vision",
+     "source_chunk_ids_kwd": [
+      "8c5bd4b612abedb1"
+     ],
+     "source_pdf_sha256": "7c9c7ea27348af67862273473e8e1360e65720011354c7652ee03243db71ca23",
+     "source_region_provenance": {
+      "invisible_glyphs": 0,
+      "kind": "unknown",
+      "source_images": 0,
+      "unresolved": true,
+      "version": 1,
+      "visible_glyphs": 0
+     },
+     "term_similarity": 0.7453998444500451,
+     "vector_similarity": 0.7453998444500451,
+     "vision_region_chunk_id_kwd": "8c5bd4b612abedb1",
+     "vision_scope": "region"
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nIn Vorbereitung ist eine elektronische Erich Fromm Gesamtausgabe als CD-ROM. Sie ist für den Gebrauch auf Rechnern gedacht und enthält über die digitale Gesamtausgabe hinaus als großes Plus ein Gesamtregister mit mehr als 400 000 Verlinkungen. Dieses Gesamtregister zeigt so gut wie alle Zusammenhänge auf, die Fromm reflektiert hat. So weist etwa der Begriff „Mutter“ 140 Untereintragungen mit etwa 700 verlinkten Seitenzahlangaben auf: von der „Angst vor der Mutter“ bis zur „pathologischen Sehnsucht nach der Mutter“. Mit ein paar Klicks lässt sich aber auch ermitteln, ob und was Erich Fromm über die Bedeutung der Gewerkschaften oder was er über den Narzissmus von Hitler geschrieben hat.\n### Bücher (Monografien)\nDie Furcht vor der Freiheit (1941a)\nPsychoanalyse und Ethik. Bausteine zu einer humanistischen Charakterologie (1947a)\nPsychoanalyse und Religion (1950a)\nMärchen, Mythen, Träume. Eine Einführung in das Verständnis einer vergessenen Sprache (1951a)\nWege aus einer kranken Gesellschaft (1955a)\nDie Kunst des Liebens (1956a)\nSigmund Freud. Seine Persönlichkeit und Wirkung (1959a)\nPsychoanalyse und Zen-Buddhismus (1960a)\nEs geht um den Menschen! Eine Untersuchung der Tatsachen und Fiktionen in der Außenpolitik (1961a)\nDas Menschenbild bei Marx (1961b)\nJenseits der Illusionen. Die Bedeutung von Marx und Freud (1962a)\nDie Seele des Menschen. Ihre Fähigkeit zum Guten und zum Bösen (1964a)\nIhr werdet sein wie Gott. Eine radikale Interpretation des Alten Testaments und seiner Tradition (1966a)\nDie Revolution der Hoffnung. Für eine Humanisierung der Technik (1968a)\nDer Gesellschafts-Charakter eines mexikanischen Dorfes. Psychoanalytische Charakterologie in Theorie und Praxis (mit Michael Maccoby) (1970b)",
+     "content_ltks": "in vorbereitung ist ein elektronisch erich fromm gesamtausgab al cd rom sie ist f ü r den gebrauch auf rechnern gedacht und enth ä lt ü ber die digital gesamtausgab hinaus al gro ß e plus ein gesamtregist mit mehr al 400 000 verlinkungen diesi gesamtregist zeigt so gut wie all zusammenh ä nge auf die fromm reflektiert hat so weist etwa der begriff mutter 140 untereintragungen mit etwa 700 verlinkten seitenzahlangaben auf von der angst vor der mutter bi zur pathologischen sehnsucht nach der mutter mit ein paar klick l ä sst sich aber auch ermitteln ob und wa erich fromm ü ber die bedeutung der gewerkschaften oder wa er ü ber den narzissmus von hitler geschrieben hat b ü cher monografien die furcht vor der freiheit 1941a psychoanalys und ethik baustein zu einer humanistischen charakterologi 1947a psychoanalys und religion 1950a m ä rchen mythen tr ä ume ein einf ü hrung in da verst ä ndnis einer vergessenen sprach 1951a wege au einer kranken gesellschaft 1955a die kunst de lieben 1956a sigmund freud sein per ö nlichkeit und wirkung 1959a psychoanalys und zen buddhismus 1960a e geht um den menschen ein untersuchung der tatsachen und fiktionen in der au ß enpolitik 1961a da menschenbild bei marx 1961b jenseit der illusionen die bedeutung von marx und freud 1962a die seel de menschen ihr f ä higkeit zum guten und zum b ö sen 1964a ihr werdet sein wie gott ein radikal interpret de alten testament und seiner tradit 1966a die revolut der hoffnung f ü r ein humanisierung der technik 1968a der gesellschaft charakt ein mexikanischen dorf psychoanalytisch charakterologi in theori und praxi mit michael maccobi 1970b",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "65ab0b295b5d9406",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       4,
+       3,
+       3,
+       3,
+       3
+      ]
+     ],
+     "similarity": 0.7417759934419951,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7417759934419951,
+     "vector_similarity": 0.7417759934419951,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nFromm, E., 2016k: Aggression und menschliche Destruktivität. Erich Fromm E-Book-Edition, München (Open Publishing).\nFromm, E., 2016l: Locarneser Interviews. Erich Fromm E-Book-Edition, München (Open Publishing).\nFromm, E., Gesamtausgabe in 12 Bänden (GA), hg. von Rainer Funk, Stuttgart / München 1999, Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag; die Bände I bis X erschienen 1980/1981 bei der Deutsche Verlags-Anstalt sowie 1989 beim Deutscher Taschenbuch Verlag; Band XI und XII der Ausgabe von 1999 enthalten nachgelassene Schriften.\nFromm, E., Suzuki, D. T., und De Martino, R. (Hg.) 1960h: Zen Buddhism and Psychoanalysis, New York (Harper and Row) 1960.\nFromm, E., und Ramón Xirau, 1968b: The Nature of Man. Readings selected, edited and furnished with an introductionary essay by Erich Fromm and Ramón Yirau, New York 1968 (Macmillan).\nFromm-Reichmann, F., 1939: Transference Problems in Schizophrenics, in: The Psychoanalytic Quarterly, New York 8 (1939) Nr. 4, S. 412-426.\nFromm-Reichmann, F., 1940: Notes on the Mother Role in the Family Group, in: Bulletin of the Menninger Clinic 4 (1940), S. 132-148.\nFulbright, J. W., 1975: Opening Statement, in: Détente. Hearings before the Committee on Foreign Relations, United States Senate, 93rd Congress, Second Session: On United States Relations with Communist Countries, August-October 1974, Washington 1975, S. 1-3 (U.S. Government Printing Office).\nFuld, L., 1881: Der Einfluss der Lebensmittelpreise auf die Bewegung der strafbaren Handlungen, Mainz (Diemer Verlag).\nFunk, R. (Hg.), 2009: Erich Fromm als Therapeut. Einblicke in seine psychoanalytische Praxis aus Sicht seiner Schüler, Gießen (Psychosozial-Verlag).",
+     "content_ltks": "fromm e 2016k aggress und menschlich destruktivit ä t erich fromm e book edit m ü nchen open publish fromm e 2016l locarnes interview erich fromm e book edit m ü nchen open publish fromm e gesamtausgab in 12 b ä nden ga hg von rainer funk stuttgart m ü nchen 1999 deutsch verlag anstalt und deutscher taschenbuch verlag die b ä nde i bi x erschienen 1980 1981 bei der deutsch verlag anstalt sowi 1989 beim deutscher taschenbuch verlag band xi und xii der ausgab von 1999 enthalten nachgelassen schriften fromm e suzuki d t und de martino r hg 1960h zen buddhism and psychoanalysi new york harper and row 1960 fromm e und ram ón xirau 1968b the natur of man read select edit and furnish with an introductionari essay by erich fromm and ram ón yirau new york 1968 macmillan fromm reichmann f 1939 transfer problem in schizophren in the psychoanalyt quarter new york 8 1939 nr 4s 412 426 fromm reichmann f 1940 note on the mother role in the famili group in bulletin of the menning clinic 4 1940 s 132 148 fulbright j w 1975 open statement in d é tent hear befor the committe on foreign relat unit state senat 93rd congress second session on unit state relat with communist countri august octob 1974 washington 1975 s 13 u s govern print offic fuld l 1881 der einfluss der lebensmittelpreis auf die bewegung der strafbaren handlungen mainz diemer verlag funk r hg 2009 erich fromm al therapeut einblick in sein psychoanalytisch praxi au sicht seiner sch ü ler gie ß en psychosozi verlag",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "64a4990ad9dde94f",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       8133,
+       8132,
+       8132,
+       8132,
+       8132
+      ]
+     ],
+     "similarity": 0.7398652129170357,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7398652129170357,
+     "vector_similarity": 0.7398652129170357,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n### Literaturverzeichnis\nFromm, E., Gesamtausgabe in 12 Bänden (GA), hg. von Rainer Funk, Stuttgart / München 1999, Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag; die Bände I bis X erschienen 1980/1981 bei der Deutsche Verlags-Anstalt sowie 1989 beim Deutscher Taschenbuch Verlag; Band XI und XII der Ausgabe von 1999 enthalten sämtliche nachgelassenen Schriften.\nFromm, E., 1943b: Geschlecht und Charakter (Sex and Character), in: E. Fromm, Das Christusdogma und andere Essays, München (Szczesny Verlag) 1965, S. 101-120; GA VIII, S. 365-376.\nFromm, E., 1947a: Psychoanalyse und Ethik (Man for Himself. An Inquiry into the Psychology of Ethics), Zürich 1954 (Diana Verlag); Stuttgart 1979 (Deutsche Verlags-Anstalt); Psychoanalyse und Ethik. Bausteine zu einer humanistischen Charakterologie, GA II, S. 1-157.\nFromm, E., 1948b: Sexualität und Charakter.Psychoanalytische Bemerkungen zum Kinsey-Report (Sex and Character: The Kinsey Report Viewed from the Standpoint of Psychoanalysis), GA VIII, S. 377-385.\nFromm, E., 1951a: Märchen, Mythen, Träume. Eine Einführung zum Verständnis von Träumen, Märchen und Mythen (The Forgotten Language. An Introduction to the Understanding of Dreams, Fairy Tales and Myths), Zürich 1957 (Diana Verlag); neu übersetzt unter dem Titel Märchen, Mythen, Träume. Eine Einführung in das Verständnis einer vergessenen Sprache, Stuttgart 1979 (Deutsche Verlags-Anstalt); GA IX, S. 169-309.\nFromm, E., 1951b: Mann und Frau (Man-Woman), GA VIII, S. 387-400.\nFromm, E., 1956a: Die Kunst des Liebens (The Art of Loving. An Inquiry into the Nature of Love), Frankfurt 1959 (Ullstein); neue Übersetzung; Stuttgart 1980 (Deutsche Verlags-Anstalt); GA IX, S. 437-518.",
+     "content_ltks": "literaturverzeichni fromm e gesamtausgab in 12 b ä nden ga hg von rainer funk stuttgart m ü nchen 1999 deutsch verlag anstalt und deutscher taschenbuch verlag die b ä nde i bi x erschienen 1980 1981 bei der deutsch verlag anstalt sowi 1989 beim deutscher taschenbuch verlag band xi und xii der ausgab von 1999 enthalten s ä mtlich nachgelassenen schriften fromm e 1943b geschlecht und charakt sex and charact in e fromm da christusdogma und ander essay m ü nchen szczesni verlag 1965 s 101 120 ga viii s 365 376 fromm e 1947a psychoanalys und ethik man for himself an inquiri into the psycholog of ethic z ü rich 1954 diana verlag stuttgart 1979 deutsch verlag anstalt psychoanalys und ethik baustein zu einer humanistischen charakterologi ga ii s 1 157 fromm e 1948b sexualit ä t und charakt psychoanalytisch bemerkungen zum kinsey report sex and charact the kinsey report view from the standpoint of psychoanalysi ga viii s 377 385 fromm e 1951a m ä rchen mythen tr ä ume ein einf ü hrung zum verst ä ndnis von tr ä umen m ä rchen und mythen the forgotten languag an introduct to the understand of dream fairi tale and myth z ü rich 1957 diana verlag neu ü bersetzt unter dem titel m ä rchen mythen tr ä ume ein einf ü hrung in da verst ä ndnis einer vergessenen sprach stuttgart 1979 deutsch verlag anstalt ga ix s 169 309 fromm e 1951b mann und frau man woman ga viii s 387 400 fromm e 1956a die kunst de lieben the art of love an inquiri into the natur of love frankfurt 1959 ullstein neue ü bersetzung stuttgart 1980 deutsch verlag anstalt ga ix s 437 518",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "598653aeb32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Mann und Frau_ Man - Woman (1282)/Mann und Frau_ Man - Woman - Fromm, Erich.epub",
+     "id": "9a8f2a9d51b5766f",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       21,
+       20,
+       20,
+       20,
+       20
+      ]
+     ],
+     "similarity": 0.7320180773481438,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7320180773481438,
+     "vector_similarity": 0.7320180773481438,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nCopyright © 1961 by Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[27] [Anmerkung des Herausgebers: Der Beitrag Die Zukunft eines Neuen Europas entspricht dem englischen Manuskript The Future of the New Europe aus dem Jahr 1961, dessen Veröffentlichung bisher nicht belegt ist. Eine Erstveröffentlichung in deutscher Sprache auf Grund einer Übersetzung von Rainer Funk erfolgte in: E. Fromm, Ethik und Politik. Antworten auf aktuelle politische Fragen, Schriften aus dem Nachlass, Band 4, Weinheim / Basel (Beltz Verlag) 1990 und München (Heyne Taschenbuch) 1996, S. 143-154. Wieder abgedruckt in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 467-473. - Die E-Book-Ausgabe orientiert sich an der von Rainer Funk herausgegebenen und kommentierten Textfassung in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 467-473. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.\nCopyright © 1961 by Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[28] [Anmerkung des Herausgebers: Alternatives to Nuclear War lautete der Titel eines Vortrags, den Erich Fromm im Jahr 1961 hielt und dessen Transkript Fromm er selbst (vermutlich für eine Veröffentlichung) korrigierte. Eine Veröffentlichung damals konnte jedoch nicht ermittelt werden. Die Erstveröffentlichung erfolgte in einer von Rainer Funk besorgten Übersetzung unter dem Titel Alternativen zum Atomkrieg in: E. Fromm, Ethik und Politik. Antworten auf aktuelle politische Fragen (Schriften aus dem Nachlass, Band 4), Weinheim / Basel (Beltz Verlag) 1990 und München (Heyne Taschenbuch) 1996, S. 195-204. Der Beitrag wurde 1999 in die Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag), GA XI, S. 501-506, übernommen. - Die E-Book-Ausgabe orientiert sich an der von Rainer Funk herausgegebenen und kommentierten Textfassung in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 501-506. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.",
+     "content_ltks": "copyright 1961 by erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 27 anmerkung de herausgeb der beitrag die zukunft ein neuen europa entspricht dem englischen manuskript the futur of the new europ au dem jahr 1961 dessen ver ö ffentlichung bisher nicht belegt ist ein erstver ö ffentlichung in deutscher sprach auf grund einer ü bersetzung von rainer funk erfolgt in e fromm ethik und politik antworten auf aktuell politisch fragen schriften au dem nachlass band 4 weinheim basel beltz verlag 1990 und m ü nchen heyn taschenbuch 1996 s 143 154 wieder abgedruckt in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 467 473 die e book ausgab orientiert sich an der von rainer funk herausgegebenen und kommentierten textfassung in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 467 473 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder copyright 1961 by erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 28 anmerkung de herausgeb altern to nuclear war lautet der titel ein vortrag den erich fromm im jahr 1961 hielt und dessen transkript fromm er selbst vermutlich f ü r ein ver ö ffentlichung korrigiert ein ver ö ffentlichung damal konnt jedoch nicht ermittelt werden die erstver ö ffentlichung erfolgt in einer von rainer funk besorgten ü bersetzung unter dem titel alternativen zum atomkrieg in e fromm ethik und politik antworten auf aktuell politisch fragen schriften au dem nachlass band 4 weinheim basel beltz verlag 1990 und m ü nchen heyn taschenbuch 1996 s 195 204 der beitrag wurd 1999 in die erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag ga xi s 501 506 ü bernommen die e book ausgab orientiert sich an der von rainer funk herausgegebenen und kommentierten textfassung in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 501 506 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "02eee9bc42522356",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6638,
+       6637,
+       6637,
+       6637,
+       6637
+      ]
+     ],
+     "similarity": 0.7314190553108827,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7314190553108827,
+     "vector_similarity": 0.7314190553108827,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDarüber hinaus bestimmte er Funk testamentarisch zu seinem Rechteverwalter. 1980/1981 gab Funk eine zehnbändige, 1999 eine zwölfbändige „Erich Fromm Gesamtausgabe“ heraus. Die Texte dieser Gesamtausgabe liegen auch der von Funk mit editorischen Hinweisen versehenen „Edition Erich Fromm“ als E-Book zugrunde.\n### Der Autor\nErich Fromm, Psychoanalytiker, Sozialpsychologe und Autor zahlreicher aufsehenerregender Werke, wurde 1900 in Frankfurt am Main geboren. Der promovierte Soziologe und praktizierende Psychoanalytiker widmete sich zeitlebens der Frage, was Menschen ähnlich denken, fühlen und handeln lässt. Er verband soziologisches und psychologisches Denken. Anfang der Dreißiger Jahre war er mit seinen Theorien zum autoritären Charakter der wichtigste Ideengeber der sogenannten „Frankfurter Schule“ um Max Horkheimer.\n1934 emigrierte Fromm in die USA. Dort hatte er verschiedene Professuren inne und wurde 1941 mit seinem Buch „Die Furcht vor der Freiheit“ weltbekannt. Von 1950 bis 1973 lebte und lehrte er in Mexiko, von wo aus er nicht nur das Buch „Die Kunst des Liebens“ schrieb, sondern auch das Buch „Wege aus einer kranken Gesellschaft“. Immer stärker nahm der humanistische Denker Fromm auf die Politik der Vereinigten Staaten Einfluss und engagierte sich in der Friedensbewegung.\nDie letzten sieben Jahre seines Lebens verbrachte er in Locarno in der Schweiz. Dort entstand das Buch „Haben oder Sein“. In ihm resümierte Fromm seine Erkenntnisse über die seelischen Grundlagen einer neuen Gesellschaft. Am 18. März 1980 ist Fromm in Locarno gestorben.",
+     "content_ltks": "dar ü ber hinaus bestimmt er funk testamentarisch zu seinem rechteverwalt 1980 1981 gab funk ein zehnb ä ndige 1999 ein zw ö lfb ä ndige erich fromm gesamtausgab heraus die text dieser gesamtausgab liegen auch der von funk mit editorischen hinweisen versehenen edit erich fromm al e book zugrund der autor erich fromm psychoanalytik sozialpsycholog und autor zahlreich aufsehenerregend werk wurd 1900 in frankfurt am main geboren der promoviert soziolog und praktizierend psychoanalytik widmet sich zeitleben der frage wa menschen ä hnlich denken f ü hlen und handeln l ä sst er verband soziologisch und psychologisch denken anfang der drei ß iger jahr war er mit seinen theorien zum autorit ä ren charakt der wichtigst ideengeb der sogenannten frankfurt schule um max horkheim 1934 emigriert fromm in die usa dort hatt er verschieden professuren inn und wurd 1941 mit seinem buch die furcht vor der freiheit weltbekannt von 1950 bi 1973 lebt und lehrt er in mexiko von wo au er nicht nur da buch die kunst de lieben schrieb sondern auch da buch wege au einer kranken gesellschaft immer st ä rker nahm der humanistisch denker fromm auf die politik der vereinigten staaten einfluss und engagiert sich in der friedensbewegung die letzten sieben jahr sein leben verbracht er in locarno in der schweiz dort entstand da buch haben oder sein in ihm re ü miert fromm sein erkenntniss ü ber die seelischen grundlagen einer neuen gesellschaft am 18 m ä rz 1980 ist fromm in locarno gestorben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "598653aeb32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Mann und Frau_ Man - Woman (1282)/Mann und Frau_ Man - Woman - Fromm, Erich.epub",
+     "id": "4c6375b49568c6ab",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-4c6375b49568c6ab",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       25,
+       24,
+       24,
+       24,
+       24
+      ]
+     ],
+     "similarity": 0.7278950116298051,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7278950116298051,
+     "vector_similarity": 0.7278950116298051,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nDarüber hinaus bestimmte er Funk testamentarisch zu seinem Rechteverwalter. 1980/1981 gab Funk eine zehnbändige, 1999 eine zwölfbändige „Erich Fromm Gesamtausgabe“ heraus. Die Texte dieser Gesamtausgabe liegen auch der von Funk mit editorischen Hinweisen versehenen „Edition Erich Fromm“ als E-Book zugrunde.\n### Der Autor\nErich Fromm, Psychoanalytiker, Sozialpsychologe und Autor zahlreicher aufsehenerregender Werke, wurde 1900 in Frankfurt am Main geboren. Der promovierte Soziologe und praktizierende Psychoanalytiker widmete sich zeitlebens der Frage, was Menschen ähnlich denken, fühlen und handeln lässt. Er verband soziologisches und psychologisches Denken. Anfang der Dreißiger Jahre war er mit seinen Theorien zum autoritären Charakter der wichtigste Ideengeber der sogenannten „Frankfurter Schule“ um Max Horkheimer.\n1934 emigrierte Fromm in die USA. Dort hatte er verschiedene Professuren inne und wurde 1941 mit seinem Buch „Die Furcht vor der Freiheit“ weltbekannt. Von 1950 bis 1973 lebte und lehrte er in Mexiko, von wo aus er nicht nur das Buch „Die Kunst des Liebens“ schrieb, sondern auch das Buch „Wege aus einer kranken Gesellschaft“. Immer stärker nahm der humanistische Denker Fromm auf die Politik der Vereinigten Staaten Einfluss und engagierte sich in der Friedensbewegung.\nDie letzten sieben Jahre seines Lebens verbrachte er in Locarno in der Schweiz. Dort entstand das Buch „Haben oder Sein“. In ihm resümierte Fromm seine Erkenntnisse über die seelischen Grundlagen einer neuen Gesellschaft. Am 18. März 1980 ist Fromm in Locarno gestorben.",
+     "content_ltks": "dar ü ber hinaus bestimmt er funk testamentarisch zu seinem rechteverwalt 1980 1981 gab funk ein zehnb ä ndige 1999 ein zw ö lfb ä ndige erich fromm gesamtausgab heraus die text dieser gesamtausgab liegen auch der von funk mit editorischen hinweisen versehenen edit erich fromm al e book zugrund der autor erich fromm psychoanalytik sozialpsycholog und autor zahlreich aufsehenerregend werk wurd 1900 in frankfurt am main geboren der promoviert soziolog und praktizierend psychoanalytik widmet sich zeitleben der frage wa menschen ä hnlich denken f ü hlen und handeln l ä sst er verband soziologisch und psychologisch denken anfang der drei ß iger jahr war er mit seinen theorien zum autorit ä ren charakt der wichtigst ideengeb der sogenannten frankfurt schule um max horkheim 1934 emigriert fromm in die usa dort hatt er verschieden professuren inn und wurd 1941 mit seinem buch die furcht vor der freiheit weltbekannt von 1950 bi 1973 lebt und lehrt er in mexiko von wo au er nicht nur da buch die kunst de lieben schrieb sondern auch da buch wege au einer kranken gesellschaft immer st ä rker nahm der humanistisch denker fromm auf die politik der vereinigten staaten einfluss und engagiert sich in der friedensbewegung die letzten sieben jahr sein leben verbracht er in locarno in der schweiz dort entstand da buch haben oder sein in ihm re ü miert fromm sein erkenntniss ü ber die seelischen grundlagen einer neuen gesellschaft am 18 m ä rz 1980 ist fromm in locarno gestorben",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "59a90f16b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Sexualitat und Charakter. Psychoana (1287)/Sexualitat und Charakter. Psych - Fromm, Erich.epub",
+     "id": "1b72f62bd60d510c",
+     "image_id": "119fa2d4b2a511f181271de208d4ec14-1b72f62bd60d510c",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       15,
+       14,
+       14,
+       14,
+       14
+      ]
+     ],
+     "similarity": 0.7251827031169885,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7251827031169885,
+     "vector_similarity": 0.7251827031169885,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nCopyright © 1961 by Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[25] [Anmerkung des Herausgebers: Der Beitrag Chruschtschow und der Kalte Krieg (1990k) ist die Übersetzung eines Manuskripts aus dem Jahr 1961 mit dem Titel Khrushchev and the Cold War, das sich im Nachlass Erich Fromms fand und dessen Veröffentlichung bisher nicht nachgewiesen ist. Die deutsche Erstveröffentlichung in einer von Rainer Funk besorgten Übersetzung erfolgte 1990 in: E. Fromm, Ethik und Politik. Antworten auf aktuelle politische Fragen (Schriften aus dem Nachlass, Band 4), Weinheim / Basel (Beltz Verlag) 1990 und München (Heyne Taschenbuch) 1996, S. 79-86. Sie wurde 1999 in die Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 427-430, übernommen. - Die E-Book-Ausgabe orientiert sich an der von Rainer Funk herausgegebenen und kommentierten Textfassung in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 427-430. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.\nCopyright © 1961 by Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[26] [Anmerkung des Herausgebers: Erstveröffentlichung 1961 unter dem Titel Is There an Alternative to the Policy of Force? in Committee of Correspondence - Newsletter. - In einer Übersetzung von Elfrun Rebstock und Rainer Funk erschien der Beitrag erstmals in deutscher Sprache unter dem Titel Die Herausforderung durch Castro in: E. Fromm, Ethik und Politik. Antworten auf aktuelle politische Fragen (Schriften aus dem Nachlass, Band 4), Weinheim / Basel (Beltz Verlag) 1990 und München (Heyne Taschenbuch) 1996, S. 94-98. Wieder abgedruckt in: Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 436-438. - Die E-Book-Ausgabe orientiert sich an der von Rainer Funk herausgegebenen und kommentierten Textfassung in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 436-438. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.",
+     "content_ltks": "copyright 1961 by erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 25 anmerkung de herausgeb der beitrag chruschtschow und der kalt krieg 1990k ist die ü bersetzung ein manuskript au dem jahr 1961 mit dem titel khrushchev and the cold war da sich im nachlass erich fromm fand und dessen ver ö ffentlichung bisher nicht nachgewiesen ist die deutsch erstver ö ffentlichung in einer von rainer funk besorgten ü bersetzung erfolgt 1990 in e fromm ethik und politik antworten auf aktuell politisch fragen schriften au dem nachlass band 4 weinheim basel beltz verlag 1990 und m ü nchen heyn taschenbuch 1996 s 79 86 sie wurd 1999 in die erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 427 430 ü bernommen die e book ausgab orientiert sich an der von rainer funk herausgegebenen und kommentierten textfassung in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 427 430 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder copyright 1961 by erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 26 anmerkung de herausgeb erstver ö ffentlichung 1961 unter dem titel is there an altern to the polici of forc in committe of correspond newslett in einer ü bersetzung von elfrun rebstock und rainer funk erschien der beitrag erstmal in deutscher sprach unter dem titel die herausforderung durch castro in e fromm ethik und politik antworten auf aktuell politisch fragen schriften au dem nachlass band 4 weinheim basel beltz verlag 1990 und m ü nchen heyn taschenbuch 1996 s 94 98 wieder abgedruckt in erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 436 438 die e book ausgab orientiert sich an der von rainer funk herausgegebenen und kommentierten textfassung in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 436 438 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "1d097180d5f33d7d",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6637,
+       6636,
+       6636,
+       6636,
+       6636
+      ]
+     ],
+     "similarity": 0.7233072705205892,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7233072705205892,
+     "vector_similarity": 0.7233072705205892,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\n[120] [Anmerkung des Herausgebers: Fromm spielt hier auf Moses Maimonides Führer der Unschlüssigen (M. Maimonides, 1972) an. Dieses Werk aus dem Zwölften Jahrhundert hat nicht nur das Denken jüdischer Religionsphilosophen bis in die Gegenwart geprägt, sondern auch die philosophische und religiös-ethische Reflexion nachhaltig beeinflusst.]\n[121] [Anmerkung des Herausgebers: Von Fromm deutsch verfasst und zuerst unter dem Titel Religion und Gesellschaft als Nachwort veröffentlicht in R. Funk: Mut zum Menschen. Erich Fromms Denken und Werk, seine humanistische Religion und Ethik, Stuttgart (Deutsche Verlags-Anstalt) 1978, S. 359 f. - Die E-Book-Ausgabe orientiert sich am (virtuellen) Band X der von Rainer Funk herausgegebenen und kommentierten Textfassung in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA X, S. 299 f. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.\nCopyright © 1978 by Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[122] [Anmerkung des Herausgebers: Da Erich Fromm von 1972 meine Dissertation über Erich Fromms Sozialpsychologie und humanistische Ethik mit großem Interesse verfolgte und mich ab 1974 mit Assistentenaufgaben betraute, kam er gerne der Bitte nach, für die Publikation der Dissertation (R. Funk, 1978) dieses Nachwort zu schreiben.]\n[123] [Anmerkung des Herausgebers: Manuskript aus dem Jahr 1978 mit dem Titel Remarks on the Relation Between Germans and Jews. Erstveröffentlichung in deutscher Sprache unter dem Titel Bemerkungen zu den Beziehungen zwischen Juden und Deutschen in: E. Fromm, Humanismus als reale Utopie. Der Glaube an den Menschen (Schriften aus dem Nachlass, Band 8), Weinheim (Beltz Verlag), S. 120-126. Übersetzung aus dem Amerikanischen von Rainer Funk nach einer Vorlage von Marianne Koch. Reprint als Heyne Sachbuch 1995 beim Heyne Taschenbuchverlag in München. Überarbeitet fand der Beitrag 1999 Aufnahme in Band XI, S. 597-600, der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag). - Die Erstpublikation in der englischen Originalsprache erfolgte 1994 unter dem Titel Remarks on the Relation Between Germans and Jews beim Verlag The Continuum Publishing Corporation in New York. - Die E-Book-Ausgabe orientiert sich an der von Rainer Funk herausgegebenen und kommentierten Textfassung der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 597-600. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.",
+     "content_ltks": "120 anmerkung de herausgeb fromm spielt hier auf mose maimonid f ü hrer der unschl ü ssigen m maimonid 1972 an diesi werk au dem zw ö lften jahrhundert hat nicht nur da denken j ü discher religionsphilosophen bi in die gegenwart gepr ä gt sondern auch die philosophisch und religi ö s ethisch reflexion nachhaltig beeinflusst 121 anmerkung de herausgeb von fromm deutsch verfasst und zuerst unter dem titel religion und gesellschaft al nachwort ver ö ffentlicht in r funk mut zum menschen erich fromm denken und werk sein humanistisch religion und ethik stuttgart deutsch verlag anstalt 1978 s 359 f die e book ausgab orientiert sich am virtuellen band x der von rainer funk herausgegebenen und kommentierten textfassung in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga x s 299 f die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder copyright 1978 by erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 122 anmerkung de herausgeb da erich fromm von 1972 mein dissert ü ber erich fromm sozialpsychologi und humanistisch ethik mit gro ß em interess verfolgt und mich ab 1974 mit assistentenaufgaben betraut kam er gern der bitt nach f ü r die publik der dissert r funk 1978 diesi nachwort zu schreiben 123 anmerkung de herausgeb manuskript au dem jahr 1978 mit dem titel remark on the relat between german and jew erstver ö ffentlichung in deutscher sprach unter dem titel bemerkungen zu den beziehungen zwischen juden und deutschen in e fromm humanismus al real utopi der glaub an den menschen schriften au dem nachlass band 8 weinheim beltz verlag s 120 126 ü bersetzung au dem amerikanischen von rainer funk nach einer vorlag von mariann koch reprint al heyn sachbuch 1995 beim heyn taschenbuchverlag in m ü nchen ü berarbeitet fand der beitrag 1999 aufnahm in band xi s 597 600 der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag die erstpublik in der englischen originalsprach erfolgt 1994 unter dem titel remark on the relat between german and jew beim verlag the continuum publish corpor in new york die e book ausgab orientiert sich an der von rainer funk herausgegebenen und kommentierten textfassung der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 597 600 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "5cf3e2e6a2df04c7",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       8043,
+       8042,
+       8042,
+       8042,
+       8042
+      ]
+     ],
+     "similarity": 0.720165735297825,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.720165735297825,
+     "vector_similarity": 0.720165735297825,
+     "vision_scope": ""
+    },
+    {
+     "artifact_boundary_json": null,
+     "artifact_group_id": "",
+     "artifact_group_region_ids": [],
+     "artifact_label": "",
+     "artifact_relation": "",
+     "artifact_relation_ver": null,
+     "content": "\nCopyright © 1962 by Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[31] [Anmerkung des Herausgebers: Der Text Die Spiegelaffäre - ein altes Muster? entspricht dem englischen Manuskript The Spiegel Affair - An Old Pattern?, das Erich Fromm im November 1962 für Council of Correspondence Newsletter (New York) verfasst hat, dessen Veröffentlichung aber bisher nicht belegt ist. Eine deutsche Erstveröffentlichung erfolgte in einer von Rainer Funk besorgten Übersetzung in: E. Fromm, Ethik und Politik. Antworten auf aktuelle politische Fragen, Schriften aus dem Nachlass, Band 4, Weinheim / Basel (Beltz Verlag) 1990 und München (Heyne Taschenbuch) 1996, S. 172-177. Wieder abgedruckt in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 486-488. - Die E-Book-Ausgabe orientiert sich an der von Rainer Funk herausgegebenen und kommentierten Textfassung in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 486-488. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.\nCopyright © 1962 by Erich Fromm; Copyright © als E-Book 2016 by The Estate of Erich Fromm. Copyright © E-Book Erich Fromm Gesamtausgabe 2016 by Rainer Funk.]\n[32] [Anmerkung des Herausgebers: Erstveröffentlichung unter dem Titel United States Foreign Policy After Cuba in Council for Correspondence Newsletter, Nr. 23 (Februar 1963), S. 8-21. Erste deutsche Veröffentlichung in einer in von Elfrun Rebstock und Rainer Funk besorgten Übersetzung erschien in: E. Fromm, Ethik und Politik. Antworten auf aktuelle politische Fragen, Schriften aus dem Nachlass, Band 4, Weinheim/Basel (Beltz Verlag) 1990 und München (Heyne Taschenbuch) 1996, S. 98-122. Wieder abgedruckt in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 439-452. - Die E-Book-Ausgabe orientiert sich an der von Rainer Funk herausgegebenen und kommentierten Textfassung in der Erich Fromm Gesamtausgabe in zwölf Bänden, München (Deutsche Verlags-Anstalt und Deutscher Taschenbuch Verlag) 1999, GA XI, S. 439-452. Die Zahlen in [eckigen Klammern] geben die Seitenwechsel in der Erich Fromm Gesamtausgabe in zwölf Bänden wieder.",
+     "content_ltks": "copyright 1962 by erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 31 anmerkung de herausgeb der text die spiegelaff ä re ein alt muster entspricht dem englischen manuskript the spiegel affair an old pattern da erich fromm im novemb 1962 f ü r council of correspond newslett new york verfasst hat dessen ver ö ffentlichung aber bisher nicht belegt ist ein deutsch erstver ö ffentlichung erfolgt in einer von rainer funk besorgten ü bersetzung in e fromm ethik und politik antworten auf aktuell politisch fragen schriften au dem nachlass band 4 weinheim basel beltz verlag 1990 und m ü nchen heyn taschenbuch 1996 s 172 177 wieder abgedruckt in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 486 488 die e book ausgab orientiert sich an der von rainer funk herausgegebenen und kommentierten textfassung in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 486 488 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder copyright 1962 by erich fromm copyright al e book 2016 by the estat of erich fromm copyright e book erich fromm gesamtausgab 2016 by rainer funk 32 anmerkung de herausgeb erstver ö ffentlichung unter dem titel unit state foreign polici after cuba in council for correspond newslett nr 23 februar 1963 s 8 21 erst deutsch ver ö ffentlichung in einer in von elfrun rebstock und rainer funk besorgten ü bersetzung erschien in e fromm ethik und politik antworten auf aktuell politisch fragen schriften au dem nachlass band 4 weinheim basel beltz verlag 1990 und m ü nchen heyn taschenbuch 1996 s 98 122 wieder abgedruckt in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 439 452 die e book ausgab orientiert sich an der von rainer funk herausgegebenen und kommentierten textfassung in der erich fromm gesamtausgab in zw ö lf b ä nden m ü nchen deutsch verlag anstalt und deutscher taschenbuch verlag 1999 ga xi s 439 452 die zahlen in eckigen klammern geben die seitenwechsel in der erich fromm gesamtausgab in zw ö lf b ä nden wieder",
+     "dataset_id": "119fa2d4b2a511f181271de208d4ec14",
+     "display_image_id": "",
+     "display_positions": [],
+     "doc_type_kwd": "",
+     "document_id": "597b0f58b32c11f181271de208d4ec14",
+     "document_keyword": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub",
+     "id": "e84ea189090cc491",
+     "image_id": "",
+     "important_keywords": [],
+     "modality": "text",
+     "mom_id": "",
+     "positions": [
+      [
+       6640,
+       6639,
+       6639,
+       6639,
+       6639
+      ]
+     ],
+     "similarity": 0.7188275607632629,
+     "source_branch": "text",
+     "source_chunk_ids_kwd": [],
+     "term_similarity": 0.7188275607632629,
+     "vector_similarity": 0.7188275607632629,
+     "vision_scope": ""
+    }
+   ],
+   "doc_aggs": [
+    {
+     "count": 56,
+     "doc_id": "597b0f58b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Erich Fromm Gesamtausgabe_ herausge (1515)/Erich Fromm Gesamtausgabe_ hera - Fromm, Erich.epub"
+    },
+    {
+     "count": 29,
+     "doc_id": "5960f780b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Kunst des Liebens. Neu ubersetz (753)/Die Kunst des Liebens. Neu uber - Fromm, Erich.pdf"
+    },
+    {
+     "count": 5,
+     "doc_id": "9689a5b2b32c11f181271de208d4ec14",
+     "doc_name": "Jung, C G/Psychology and the Occult (680)/Psychology and the Occult - Jung, C G.pdf"
+    },
+    {
+     "count": 3,
+     "doc_id": "5921fa1cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Die Furcht vor der Freiheit (362)/Die Furcht vor der Freiheit - Fromm, Erich.pdf"
+    },
+    {
+     "count": 3,
+     "doc_id": "59b37ceeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Wege aus einer kranken Gesellschaft (1195)/Wege aus einer kranken Gesellsc - Fromm, Erich.epub"
+    },
+    {
+     "count": 2,
+     "doc_id": "598653aeb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Mann und Frau_ Man - Woman (1282)/Mann und Frau_ Man - Woman - Fromm, Erich.epub"
+    },
+    {
+     "count": 1,
+     "doc_id": "59a90f16b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Sexualitat und Charakter. Psychoana (1287)/Sexualitat und Charakter. Psych - Fromm, Erich.epub"
+    },
+    {
+     "count": 1,
+     "doc_id": "598877d8b32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Marchen, Mythen, Traume_ Eine Einfuh (48)/Marchen, Mythen, Traume_ Eine E - Fromm, Erich.pdf"
+    },
+    {
+     "count": 1,
+     "doc_id": "591a391cb32c11f181271de208d4ec14",
+     "doc_name": "Fromm, Erich/Das Unbewusste und die psychoanalyt (1197)/Das Unbewusste und die psychoan - Fromm, Erich.epub"
+    }
+   ],
+   "total": 101,
+   "total_relation": "gte",
+   "total_scope": "candidate_window"
+  }
+ },
+ "case": null,
+ "http": 200,
+ "seconds": 0.622
+}

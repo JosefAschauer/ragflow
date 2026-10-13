@@ -1,0 +1,22 @@
+lab visual-graph relation rows per TCM manifest document (source_id), read-only, 2026-10-13T10:50:53Z
+documents with relations: 54 of 55
+  98f51b907e0911f1acc2755379fdd7ca relations 26066 chunks 3715
+  69f1d25c7e0911f1acc2755379fdd7ca relations 25453 chunks 3318
+  99569ec47e0911f1acc2755379fdd7ca relations 20870 chunks 2967
+  f9478b05a1cf759d821e6dc2856ab2d4 relations 18322 chunks 2603
+  1ea7cf83ca6a3ff853d67e8435855d03 relations 17059 chunks 2320
+  c804462fa9da19bbc863ab4f3c847288 relations 17027 chunks 1787
+  9a20eeb87e0911f1acc2755379fdd7ca relations 13155 chunks 1442
+  9af982827e0911f1acc2755379fdd7ca relations 13061 chunks 1442
+  1d68adfb1c2b905477a7725a383d92bf relations 10622 chunks 1067
+  16c0ee6c3456720f76638c2588f6eafe relations 10184 chunks 1355
+  0870d1fe282afa29f72971e46c8a96d8 relations 9994 chunks 1215
+  40c7f1847ec911f1993b31a3871b2b61 relations 7922 chunks 1042
+subset doc 98f51b907e0911f1acc2755379fdd7ca relations 26066 chunks 3715
+subset doc 69f1d25c7e0911f1acc2755379fdd7ca relations 25453 chunks 3318
+P1 S24 relation scroll -> 0 points
+P1 S24 relation scroll -> 0 points
+P2 S24 relation scroll -> 0 points
+P2 S24 relation scroll -> 0 points
+S24 names (first 3): ['fig:69f1d25c7e0911f1acc2755379fdd7ca:1119:61e3c62c7315d234', 'fig:69f1d25c7e0911f1acc2755379fdd7ca:1130:27e1898a3a6d8606', 'fig:69f1d25c7e0911f1acc2755379fdd7ca:1125:1d05de1aba7a8d8b']
+stored relation names (lab, 3 rows): [{'from_entity_kwd': 'fig:69f1d25c7e0911f1acc2755379fdd7ca:541:83e1df2a92f629c3', 'important_kwd': ['adjacent'], 'to_entity_kwd': 'txt:69f1d25c7e0911f1acc2755379fdd7ca:541:2684e3ff4d9a3ba9', 'visual_graph_kwd': 'vg1'}, {'from_entity_kwd': 'txt:69f1d25c7e0911f1acc2755379fdd7ca:1198:1011b7d2086e0fc0', 'important_kwd': ['textually_similar'], 'to_entity_kwd': 'txt:69f1d25c7e0911f1acc2755379fdd7ca:1201:6e1674e54781864d', 'visual_graph_kwd': 'vg1'}, {'from_entity_kwd': 'fig:69f1d25c7e0911f1acc2755379fdd7ca:1151:45d06952b97c132e', 'important_kwd': ['adjacent'], 'to_entity_kwd': 'fig:69f1d25c7e0911f1acc2755379fdd7ca:1150:ea379939795023ee', 'visual_graph_kwd': 'vg1'}]

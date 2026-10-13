@@ -34,8 +34,32 @@ fork_sidecar:
     endpoints: ["model-egress:18080"]
     max_content_length: 1000000000
 """
-ROW98 = {"tenant_id": drv.TENANT, "llm_factory": "VLLM", "model_type": "rerank", "llm_name": drv.RERANK_MODEL,
-         "runtime_model_name": "jinaai/jina-reranker-m0", "max_tokens": "3096", "status": "1", "keyed": "0"}
+# Production's rows behind RERANK_REF (step 0 item 8): the tenant's VLLM provider, its instances, the rerank model.
+PROD_RERANK = {"provider": {"id": "pp", "provider_name": "VLLM"},
+               "instances": [{"id": "0e95", "instance_name": "vllm-8000", "status": "active",
+                              "extra": '{"base_url": "http://vllm:8000/v1"}', "keyed": "1"},
+                             {"id": drv.PROD_RERANK_INSTANCE_ID, "instance_name": "default", "status": "active",
+                              "extra": '{"base_url": "http://jina-reranker-m0:8000"}', "keyed": "1"}],
+               "models": [{"id": drv.PROD_RERANK_MODEL_ID, "model_name": "jinaai/jina-reranker-m0",
+                           "model_type": "272", "status": "active", "extra": '{"max_tokens": 3096}',
+                           "instance_id": drv.PROD_RERANK_INSTANCE_ID}]}
+
+
+def prod_select_fake(prod, sqls=None):
+    """Answers resolve_prod_rerank's three lookups from `prod` (the SQL text selects the table)."""
+    def select(sql):
+        if sqls is not None:
+            sqls.append(sql)
+        if "FROM tenant_model_provider" in sql:
+            return [dict(prod["provider"])]
+        if "FROM tenant_model_instance" in sql:
+            return [dict(i) for i in prod["instances"]]
+        if "FROM tenant_model WHERE" in sql:
+            inst = re.search(r"instance_id = '([^']+)'", sql).group(1)
+            return [{k: v for k, v in m.items() if k != "instance_id"} for m in prod["models"]
+                    if m["instance_id"] == inst]
+        raise AssertionError(sql)
+    return select
 
 
 class Injected(Exception):
@@ -69,7 +93,7 @@ class FakeOps:
                    "other": {"x": {"id": "x"}}}
         self.statuses = [{"COMPLETED": 112, "FAILED": 8, "STOPPED": 2}]   # successive task_statuses answers (last repeats)
         self.prod_idle_rc = 0
-        self.row98 = dict(ROW98)
+        self.prod = copy.deepcopy(PROD_RERANK)
         self.calls = []
         self.fail = {}          # op name -> number of calls to fail (raises Injected)
         self.probes_rc = {"up": 0, "down": 0}
@@ -199,8 +223,15 @@ class FakeOps:
         self.calls.append(("prod_idle",))
         return self.prod_idle_rc, '{"check":"prod_idle","active":%d}' % (0 if self.prod_idle_rc == 0 else 11)
 
-    def prod_row98(self):
-        return dict(self.row98)
+    def prod_select(self, sql):
+        self.calls.append(("prod_select",))
+        return prod_select_fake(self.prod)(sql)
+
+    def lab_vllm_instances(self, tenant):
+        providers = {r["id"] for r in self.db["tenant_model_provider"].values()
+                     if r["tenant_id"] == tenant and r["provider_name"] == "VLLM"}
+        return [(r["instance_name"], r["id"]) for r in self.db["tenant_model_instance"].values()
+                if r["provider_id"] in providers]
 
     # helpers
     def probes(self, phase, state_path, log_path):
@@ -246,6 +277,7 @@ class WindowTestBase(unittest.TestCase):
                       evidence=os.path.join(self.tmp, "evidence"), backup_dir=os.path.join(self.tmp, "backup"),
                       owner=(os.getuid(), os.getgid()), out=self.lines.append)
         w.store_root = os.path.join(self.tmp, "stores")
+        w.index_path = os.path.join(self.tmp, "blocks.json")
         self.ops.journal_path = w.journal_path
         w.ready_budget = 1
         return w
@@ -292,8 +324,10 @@ class EnterLeaveTests(WindowTestBase):
                          "http://q1e-model:18101")
         models = [r for r in self.ops.db["tenant_model"].values() if r["model_type"] == 16]
         self.assertEqual(len(models), 1)
-        self.assertEqual(models[0]["model_name"], "jinaai/jina-reranker-m0___VLLM")
-        self.assertEqual(json.loads(models[0]["extra"]), {"max_tokens": 3096, "runtime_model_name": "jinaai/jina-reranker-m0"})
+        self.assertEqual(models[0]["model_name"], "jinaai/jina-reranker-m0")
+        self.assertEqual(json.loads(models[0]["extra"]), {"max_tokens": 3096})
+        inst = self.ops.db["tenant_model_instance"][models[0]["instance_id"]]
+        self.assertEqual((inst["instance_name"], json.loads(inst["extra"])), ("default", {"base_url": lw.LAB_RERANK_BASE}))
         self.assertEqual(self.ops.containers[lw.INGESTOR]["status"], "exited")
         self.assertEqual(w.leave(), 0, self.lines)
         self.assertRestored()
@@ -457,16 +491,127 @@ class EnterLeaveTests(WindowTestBase):
         self.assertEqual(self.window().leave(), 0)
         self.assertRestored()
 
-    def test_a_reranker_that_differs_from_row_98_refuses_enter(self):
-        self.ops.row98["llm_factory"] = "OpenAI-API-Compatible"   # differs from the lab provider VLLM
-        self.assertEqual(self.window().enter("rkey"), 1)
+    def test_a_reranker_that_differs_from_production_refuses_enter(self):
+        def runtime_not_mirrored():
+            # a production key the mirror does not copy: the planned lab config differs (runtime_model_name)
+            self.ops.prod["models"][0]["extra"] = '{"max_tokens": 3096, "runtime_model_name": "served-m0"}'
+            lw.MODEL_EXTRA_KEYS = ("max_tokens",)
+
+        def other_factory():
+            self.ops.prod["provider"]["provider_name"] = "OpenAI-API-Compatible"   # the fork's llm_factory
+        orig = lw.MODEL_EXTRA_KEYS
+        for case, change, field in (("runtime", runtime_not_mirrored, "runtime_model_name"),
+                                    ("factory", other_factory, "llm_factory")):
+            with self.subTest(case=case):
+                self.setUp()
+                change()
+                try:
+                    self.assertEqual(self.window().enter("rkey"), 1)
+                finally:
+                    lw.MODEL_EXTRA_KEYS = orig
+                with open(self.state_path) as stream:
+                    error = json.load(stream)["enter_failed"]["error"]
+                self.assertIn("pre-P1 check", error)
+                self.assertIn(field, error)
+                self.assertEqual(self.calls("insert"), [])
+                self.assertEqual(self.window().leave(), 0)
+                self.assertRestored()
+                self.tearDown()
+
+    def test_every_buildconfig_extra_key_is_mirrored_and_the_check_passes(self):
+        self.ops.prod["models"][0]["extra"] = '{"max_tokens": 2048, "runtime_model_name": "served-m0", "profile": "p1"}'
+        self.ops.prod["instances"][1]["extra"] = ('{"base_url": "http://jina-reranker-m0:8000", '
+                                                  '"runtime_model_name": "inst-rt", "profile": "ip"}')
+        w = self.window()
+        self.assertEqual(w.enter("rmirror"), 0, self.lines)
+        model = [r for r in self.ops.db["tenant_model"].values() if r["model_type"] == 16][0]
+        inst = self.ops.db["tenant_model_instance"][model["instance_id"]]
+        self.assertEqual(json.loads(model["extra"]), {"max_tokens": 2048, "runtime_model_name": "served-m0",
+                                                      "profile": "p1"})
+        self.assertEqual(json.loads(inst["extra"]), {"runtime_model_name": "inst-rt", "profile": "ip",
+                                                     "base_url": lw.LAB_RERANK_BASE})
+        with open(os.path.join(self.tmp, "evidence", "rmirror", "window", "pre_p1_check.json")) as stream:
+            check = json.load(stream)
+        self.assertEqual(check["diffs"], {})
+        self.assertEqual((check["served"]["profile"], check["production"]["profile"]), ("p1", "p1"))
+        self.assertEqual(check["deviation_needs_key"], {"lab": False, "production": True})
+        self.assertEqual(self.window().leave(), 0, self.lines)
+        self.assertRestored()
+
+    def test_an_existing_default_vllm_instance_refuses_enter(self):
+        self.ops.db["tenant_model_provider"]["pv"] = {"id": "pv", "provider_name": "VLLM", "tenant_id": drv.TENANT,
+                                                      "create_time": 2, "create_date": None, "update_time": 2,
+                                                      "update_date": None}
+        self.ops.db["tenant_model_instance"]["iv"] = {"id": "iv", "instance_name": "default", "provider_id": "pv",
+                                                      "api_key": "", "status": "active", "extra": "{}"}
+        self.initial_db = copy.deepcopy(self.ops.db)
+        self.assertEqual(self.window().enter("rguard"), 1)
         with open(self.state_path) as stream:
-            error = json.load(stream)["enter_failed"]["error"]
-        self.assertIn("pre-P1 check", error)
-        self.assertIn("llm_factory", error)
+            failed = json.load(stream)["enter_failed"]
+        self.assertEqual(failed["step"], "preconditions")
+        self.assertIn("already has an instance named 'default'", failed["error"])
         self.assertEqual(self.calls("insert"), [])
         self.assertEqual(self.window().leave(), 0)
         self.assertRestored()
+
+    def test_db_change_rereads_the_default_guard_right_before_it_inserts(self):     # v2.3 finding 13
+        calls = []
+        original = self.ops.lab_vllm_instances
+
+        def appears_later(tenant):
+            calls.append(tenant)
+            return [("default", "late")] if len(calls) > 1 else original(tenant)
+        self.ops.lab_vllm_instances = appears_later
+        self.assertEqual(self.window().enter("rlate"), 1)
+        with open(self.state_path) as stream:
+            state = json.load(stream)
+        self.assertEqual(state["enter_failed"]["step"], "db_change")
+        self.assertEqual(self.calls("insert"), [])
+        self.assertEqual(self.calls("set_extra"), [])
+        self.assertEqual(self.window().leave(), 0)
+        self.assertRestored()
+
+    def test_a_production_lookup_that_does_not_land_on_the_measured_rows_refuses_enter(self):
+        for case, change in (("other model", lambda p: p["models"][0].update(id="2c38zzzz")),
+                             ("two default instances", lambda p: p["instances"].append(dict(p["instances"][1],
+                                                                                            id="dup"))),
+                             ("no rerank bit", lambda p: p["models"][0].update(model_type="2"))):
+            with self.subTest(case=case):
+                self.setUp()
+                change(self.ops.prod)
+                self.assertEqual(self.window().enter("rland"), 1)
+                with open(self.state_path) as stream:
+                    self.assertIn("production", json.load(stream)["enter_failed"]["error"])
+                self.assertEqual(self.calls("insert"), [])
+                self.assertEqual(self.window().leave(), 0)
+                self.tearDown()
+
+    def test_the_single_active_default_fallback_is_recorded(self):
+        prod = copy.deepcopy(PROD_RERANK)
+        prod["instances"] = [dict(prod["instances"][1], instance_name="rerank-8000")]
+        resolved = lw.resolve_prod_rerank(prod_select_fake(prod))
+        self.assertTrue(resolved["default_fallback"])
+        two = copy.deepcopy(prod)
+        two["instances"].append(dict(prod["instances"][0], id="other", instance_name="rerank-9000"))
+        with self.assertRaises(lw.StepFailed):                    # the fallback needs exactly one active instance
+            lw.resolve_prod_rerank(prod_select_fake(two))
+        self.assertFalse(lw.resolve_prod_rerank(prod_select_fake(PROD_RERANK))["default_fallback"])
+
+    def test_the_run_stores_of_every_block_of_the_run_refuse_enter(self):
+        index = {"runs": {"rst": {"rundir": "/x", "proof": "PSY"}},
+                 "blocks": {"psy": {"run": "rst", "cases": ["k"], "labels": {k: "PSY" for k in drv.BLOCK_KINDS}},
+                            "other": {"run": "rzz", "cases": ["j"], "labels": {k: "OT" for k in drv.BLOCK_KINDS}}}}
+        with open(os.path.join(self.tmp, "blocks.json"), "w") as stream:
+            json.dump(index, stream)
+        os.makedirs(os.path.join(self.tmp, "stores", "MPSY.rst"))
+        self.assertEqual(self.window().enter("rst"), 1)
+        with open(self.state_path) as stream:
+            state = json.load(stream)
+        self.assertIn("store MPSY.rst exists", state["enter_failed"]["error"])
+        self.assertEqual(self.window().leave(), 0)
+        w = self.window()
+        w.state = {"run": "rst"}
+        self.assertEqual(w.run_stores(), ["SMOKEL.rst", "SMOKEM.rst", "LPSY.rst", "MPSY.rst"])
 
     def test_an_existing_vllm_provider_is_reused_and_never_inserted_or_deleted(self):
         self.ops.db["tenant_model_provider"]["pv"] = {"id": "pv", "provider_name": "VLLM", "tenant_id": drv.TENANT,
@@ -475,8 +620,9 @@ class EnterLeaveTests(WindowTestBase):
         self.initial_db = copy.deepcopy(self.ops.db)
         self.assertEqual(self.window().enter("rreuse"), 0, self.lines)
         self.assertNotIn(("insert", "tenant_model_provider"), self.ops.calls)
-        inst = [r for r in self.ops.db["tenant_model_instance"].values() if r["instance_name"] == drv.RERANK_INSTANCE]
-        self.assertEqual(inst[0]["provider_id"], "pv")
+        inst = [r for r in self.ops.db["tenant_model_instance"].values()
+                if r["instance_name"] == drv.RERANK_INSTANCE and r["id"] != lw.DEFAULT_INSTANCE]
+        self.assertEqual([r["provider_id"] for r in inst], ["pv"])
         self.assertEqual(self.window().leave(), 0, self.lines)
         self.assertRestored()
         self.assertFalse(any(c[0] == "delete" and c[1] == "tenant_model_provider" for c in self.ops.calls))
@@ -797,16 +943,25 @@ class ProdRoGuardTests(ScriptStubBase):
                 self.assertEqual(self.docker_calls(), [])
 
     def test_the_in_tree_statements_pass_and_run_without_the_system_command(self):
-        dialog = ("SELECT id, name, similarity_threshold, vector_similarity_weight, top_n, top_k, "
-                  "rerank_candidates_count, rerank_id, tenant_rerank_id, meta_data_filter, status FROM dialog "
-                  "WHERE JSON_LENGTH(kb_ids) = 1 AND JSON_CONTAINS(kb_ids, '\"%s\"') AND status = '1' "
-                  "ORDER BY id" % drv.PSYCHOLOGY)
-        for q in (lw.ROW98_SQL, dialog):
+        sqls = []
+        lw.resolve_prod_rerank(prod_select_fake(PROD_RERANK, sqls))
+        g0_sqls = []
+        import q1e_data_gates as gates
+
+        def g0_select(sql):
+            g0_sqls.append(sql)
+            return [{"id": "a"}] if sql.startswith(("SELECT * ", "DESCRIBE")) else \
+                [{"id": "a", "enable_vision_rag": "true", "visual_graph_enabled": "false",
+                  "visual_graph_neighbor_k": "NULL"}]
+        gates.g0(["a"], select=g0_select, sql=lambda q: [])
+        statements = sqls + g0_sqls + ["SELECT %s FROM dialog WHERE id IN ('a', 'b') ORDER BY id"
+                                       % ", ".join(drv.DIALOG_COLUMNS)]
+        for q in statements:
             with self.subTest(q=q[:40]):
                 r = self.script("q1e_prod_ro.sh", [q])
                 self.assertEqual(r.returncode, 0, r.stderr)
         mysql = [c for c in self.docker_calls() if "rf-mysql-1" in c]
-        self.assertEqual(len(mysql), 2)
+        self.assertEqual(len(mysql), len(statements))
         for call in mysql:
             self.assertIn("--skip-system-command", call)
             self.assertIn('--init-command="SET SESSION TRANSACTION READ ONLY"', call)
@@ -915,18 +1070,17 @@ class ConfAndRerankTests(unittest.TestCase):
         self.assertTrue(lw.stored_key('{"api_key": "k"}'))
         self.assertTrue(lw.stored_key('{"other": ""}'))
 
-    def test_served_config_equals_row_98_only_with_the_planned_extra(self):
-        prod = lw.fork_rerank_from_row98(ROW98)
-        lab = lw.served_rerank("VLLM", drv.RERANK_MODEL, '{"max_tokens":3096,"runtime_model_name":"jinaai/jina-reranker-m0"}',
-                               '{"base_url":"http://q1e-model:18102"}', "")
+    def test_served_config_equals_the_fork_config_only_with_the_mirrored_extra(self):
+        resolved = lw.resolve_prod_rerank(prod_select_fake(PROD_RERANK))
+        prod = lw.fork_rerank(resolved)
+        model, instance = lw.mirrored_extras(resolved)
+        lab = lw.served_rerank("VLLM", drv.RERANK_MODEL, json.dumps(model), json.dumps(instance), "")
         self.assertEqual(lw.rerank_diffs(lab, prod), {})
+        self.assertEqual((lab["needs_key"], prod["needs_key"]), (False, True))   # recorded deviation, not compared
         bare = lw.served_rerank("VLLM", drv.RERANK_MODEL, "{}", '{"base_url":"http://q1e-model:18102"}', "")
-        self.assertEqual(set(lw.rerank_diffs(bare, prod)), {"runtime_model_name", "max_tokens"})
-        keyed = lw.fork_rerank_from_row98(dict(ROW98, keyed="1"))
-        self.assertEqual(lw.rerank_diffs(lab, keyed), {})              # needs_key: a recorded deviation, not compared
-        self.assertEqual((lab["needs_key"], keyed["needs_key"]), (False, True))
-        self.assertEqual(lw.fork_rerank_from_row98(dict(ROW98, runtime_model_name="NULL"))["runtime_model_name"],
-                         drv.RERANK_MODEL)
+        with_profile = dict(resolved, model=dict(resolved["model"], extra='{"max_tokens": 3096, "profile": "x"}'))
+        self.assertEqual(set(lw.rerank_diffs(bare, lw.fork_rerank(with_profile))), {"max_tokens", "profile"})
+        self.assertIn("profile", lw.RERANK_FIELDS)
 
 
 if __name__ == "__main__":

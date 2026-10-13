@@ -1,0 +1,154 @@
+{
+ "acceptance_all_pass": {
+  "smoke": true
+ },
+ "criteria": {
+  "path": "docs/develop/audits/go_query_seam_20261008/q1e3/criteria.json",
+  "sha256": "ff18845ac881e8b01aab3350c93e4201e13d2d547cc21599b25aaefafe13b498"
+ },
+ "deviation_outcomes": {
+  "F-Q-16 (S25 answers under document_ids)": "unexercised",
+  "F-Q-4 (mirrored)": "unexercised",
+  "Qdrant client timeout 10 s (production) vs 60 s (lab worker), V3": "asserted_deviation",
+  "RAGFLOW_SYMBOL_MAP_PATHS not mirrored": "asserted_deviation",
+  "by-name refusals (Q1-d goldens)": "unexercised",
+  "index exchange (production PUT .../index canned by ro; the lab gateway sends a collection-info GET)": "asserted_deviation",
+  "legacy rerank_id refusal": "unexercised",
+  "no query-body rewrite by the gateway": "passed",
+  "reranker needs_key (operator ruling 2026-10-12; instance 29103927604311f19fc6e1f56dd3f4e6)": "asserted_deviation",
+  "usage writes (provider-instance path: production 0, lab 0)": "passed"
+ },
+ "files": [
+  "blocks.json",
+  "deviations.json",
+  "drift.json",
+  "fq16.json",
+  "fq16_drift.json",
+  "gate_a_encode.json",
+  "gate_a_qdrant.json",
+  "gate_a_qdrant_p4.json",
+  "gate_b.json",
+  "gate_c.json",
+  "gate_d.json",
+  "gate_rerank_transcript_d.json",
+  "v3_flags.json"
+ ],
+ "gate_c_vectors": [
+  "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454/gate_c_vectors.json"
+ ],
+ "rerank_determinism": {
+  "clean": false,
+  "note": "live rerank scores are drift unless the probe is clean",
+  "probe": {
+   "psy-q1-r1": {
+    "bytes_equal": false,
+    "equal_to_M": false,
+    "max_abs_diff": 0.0006474852561950684,
+    "scores_equal": false,
+    "sent_twice": true,
+    "statuses": [
+     200,
+     200
+    ]
+   }
+  }
+ },
+ "rulings": {
+  "a": "operator 2026-10-12 (tightened in fix round 3): a differing body is downstream only when every value present on one side only comes from preceding answers that this side has and the other does not, and never occurs in the other side's preceding answers (string lists: the differing members only; a pure reordering needs unique preceding answers on both sides); otherwise it fails. Trade-off: a shared id dropped because of a score difference fails. With equal inputs (P4, a_qdrant_p4) bodies are gated fully. On document_ids cases only the exchanges up to and including the S25 fetch are gated; every later difference is fq16_drift (q1e3_plan_v2_2.md)",
+  "c": "operator 2026-10-12: the exact vision SPLADE leg with equal stored vectors is recorded drift (vector evidence for runs ['r20261013t101454'])"
+ },
+ "runs": {
+  "r20261013t101454": {
+   "lab_window_digest": {
+    "equal": true
+   },
+   "proof": {
+    "after": true,
+    "before": true,
+    "equal": true,
+    "label": "SMK"
+   },
+   "rundir": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454"
+  }
+ },
+ "summary": {
+  "a_encode": {
+   "downstream": 0,
+   "exercised": 5,
+   "failed": 0,
+   "passed": 5,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "a_qdrant": {
+   "downstream": 4,
+   "exercised": 5,
+   "failed": 0,
+   "passed": 1,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "a_qdrant_p4": {
+   "downstream": 0,
+   "exercised": 5,
+   "failed": 0,
+   "passed": 5,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "b": {
+   "downstream": 0,
+   "exercised": 15,
+   "failed": 2,
+   "passed": 13,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "unexercised_structures": [
+    "vision_3stage_global",
+    "vision_3stage_maxsim",
+    "vision_3stage_pooled",
+    "vision_maxsim_bare",
+    "vision_pooled_maxsim",
+    "vision_pooled_stage1"
+   ],
+   "vacuous": 0
+  },
+  "c": {
+   "downstream": 0,
+   "exercised": 5,
+   "failed": 0,
+   "passed": 0,
+   "recorded_drift": 5,
+   "unexercised": 0,
+   "unexercised_structures": [
+    "vision_sparse_sibling"
+   ],
+   "vacuous": 0
+  },
+  "d": {
+   "downstream": 0,
+   "exercised": 5,
+   "failed": 0,
+   "passed": 5,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "fq16_drift": {
+   "cases": 1,
+   "rows": 0
+  },
+  "rerank_transcript_d": {
+   "downstream": 0,
+   "exercised": 2,
+   "failed": 0,
+   "passed": 2,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  }
+ }
+}

@@ -1,0 +1,82 @@
+{
+ "late_failures": [],
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 2,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 10,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ },
+ "summary": {
+  "case": "tcm-q1-doc-r0",
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 0,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 2,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "elapsed_s": 9.413,
+  "entries": {
+   "RSMK.r20261013t101454": 0
+  },
+  "failures": [],
+  "inflight_at_close": 0,
+  "occurrences": [
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "5771cd5a12ff4c25247daac8b36026063328a8589aba42d9825b6863e62ad8dc",
+    "latency_ms": 0,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/embed",
+    "query": "",
+    "source": "replay:MSMK.r20261013t101454",
+    "status": 200
+   },
+   {
+    "endpoint": "embed",
+    "failure": null,
+    "key": "c013a9320c115f49a7afb7670bc6b9d93b5bf476c470d1e751c8575b99dd6e04",
+    "latency_ms": 0,
+    "method": "POST",
+    "occurrence": 1,
+    "path": "/pooling",
+    "query": "",
+    "source": "replay:MSMK.r20261013t101454",
+    "status": 200
+   }
+  ],
+  "slow": [],
+  "timeout_candidates": [],
+  "unconsumed": []
+ }
+}

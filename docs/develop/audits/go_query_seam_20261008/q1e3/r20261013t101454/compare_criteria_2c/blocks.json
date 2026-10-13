@@ -1,0 +1,150 @@
+{
+ "smoke": {
+  "acceptance": {
+   "all_pass": true,
+   "process_refusals_zero": {
+    "harness": {
+     "p2": {},
+     "p4": {}
+    },
+    "pass": true,
+    "status": "pass"
+   },
+   "ro_refused_zero": {
+    "pass": true,
+    "refused": {
+     "p2": 0,
+     "p3": 0,
+     "p4": 0
+    },
+    "status": "pass"
+   },
+   "socket_refusals_only_from_probes": {
+    "harness": {
+     "p2": {},
+     "p4": {}
+    },
+    "pass": true,
+    "probes_ok": true,
+    "status": "pass"
+   },
+   "sql_refused_zero": {
+    "admitted": {
+     "p2": 81,
+     "p4": 81
+    },
+    "pass": true,
+    "read_only_checked": {
+     "p2": 1,
+     "p4": 1
+    },
+    "refused": {
+     "p2": {},
+     "p4": {}
+    },
+    "status": "pass"
+   },
+   "storage_get_head_only": {
+    "ops": {
+     "p2": {
+      "storage.get": 77,
+      "storage.http.GET": 78
+     },
+     "p4": {
+      "storage.get": 77,
+      "storage.http.GET": 78
+     }
+    },
+    "other": {
+     "p2": [],
+     "p4": []
+    },
+    "pass": true,
+    "status": "pass"
+   },
+   "usage_calls_zero": {
+    "calls": 0,
+    "pass": true,
+    "sites": [],
+    "status": "pass"
+   },
+   "zero_forwarded_writes": {
+    "entries_checked": 167,
+    "missing": [],
+    "pass": true,
+    "status": "pass",
+    "stores": [
+     "PSMK.r20261013t101454",
+     "XPSMK.r20261013t101454",
+     "T4PSMK2.r20261013t101454"
+    ],
+    "writes": []
+   }
+  },
+  "cases": 5,
+  "phases": {
+   "lf": {
+    "aborted": null,
+    "data_gate_after": null,
+    "data_gate_before": null,
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454/lf_smk/result.lf.json"
+   },
+   "p1": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454/p1_smk/result.p1.json"
+   },
+   "p2": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454/p2_smk/result.p2.json"
+   },
+   "p3": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454/p3_smk/result.p3.json"
+   },
+   "p4": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454/p4_smk2/result.p4.json"
+   },
+   "probe": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t101454/probe_smk/result.probe_rerank.json"
+   }
+  },
+  "phases_ok": true,
+  "rerank_live_R_vs_M": {
+   "psy-q1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   }
+  },
+  "run": "r20261013t101454"
+ }
+}

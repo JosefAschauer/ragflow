@@ -1,0 +1,95 @@
+{
+ "at": "2026-10-13T15:43:32Z",
+ "attempts": {
+  "Psychology": [
+   {
+    "detail": {
+     "q1": {
+      "chunks": 20,
+      "code": 0,
+      "http": 200,
+      "problems": [],
+      "seconds": 3.1
+     },
+     "q2": {
+      "chunks": 20,
+      "code": 0,
+      "http": 200,
+      "problems": [],
+      "seconds": 2.283
+     }
+    },
+    "ok": true,
+    "subset": [
+     "597b0f58b32c11f181271de208d4ec14",
+     "bf6b490eb2a511f181271de208d4ec14"
+    ]
+   }
+  ],
+  "TCM": [
+   {
+    "detail": {
+     "q1": {
+      "chunks": 50,
+      "code": 0,
+      "http": 200,
+      "problems": [],
+      "seconds": 9.647
+     },
+     "q2": {
+      "chunks": 50,
+      "code": 0,
+      "http": 200,
+      "problems": [],
+      "seconds": 8.604
+     }
+    },
+    "ok": true,
+    "subset": [
+     "69f1d25c7e0911f1acc2755379fdd7ca",
+     "9a20eeb87e0911f1acc2755379fdd7ca"
+    ]
+   }
+  ],
+  "music": [
+   {
+    "detail": {
+     "q1": {
+      "chunks": 8,
+      "code": 0,
+      "http": 200,
+      "problems": [],
+      "seconds": 4.055
+     },
+     "q2": {
+      "chunks": 8,
+      "code": 0,
+      "http": 200,
+      "problems": [],
+      "seconds": 3.94
+     }
+    },
+    "ok": true,
+    "subset": [
+     "10f9814ebfeab3d1befd0afb6ca7791c",
+     "f24c97a388272453dcfaeb81a66758ba"
+    ]
+   }
+  ]
+ },
+ "rule": "the dataset's 2 manifest documents with the most chunks (manifest chunk_counts), then the next 2, until both page-1 document_ids cases answer at least one chunk at the dialog's threshold (lab API, rerank off, before the window)",
+ "subsets": {
+  "Psychology": [
+   "597b0f58b32c11f181271de208d4ec14",
+   "bf6b490eb2a511f181271de208d4ec14"
+  ],
+  "TCM": [
+   "69f1d25c7e0911f1acc2755379fdd7ca",
+   "9a20eeb87e0911f1acc2755379fdd7ca"
+  ],
+  "music": [
+   "10f9814ebfeab3d1befd0afb6ca7791c",
+   "f24c97a388272453dcfaeb81a66758ba"
+  ]
+ }
+}

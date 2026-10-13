@@ -1,0 +1,68 @@
+{
+ "assertions": 30,
+ "auth": {
+  "role": "owner",
+  "user": "18ae692a25c011f0b40b0242ac140007"
+ },
+ "counters": {
+  "process.admitted": 4,
+  "redis.calls": 3,
+  "socket.admitted.connect": 3,
+  "socket.admitted.resolve": 3,
+  "sql.admitted": 2,
+  "sql.read_only_checked": 1
+ },
+ "env": [
+  "DOC_ENGINE",
+  "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT",
+  "MAX_CONCURRENT_CHATS",
+  "MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK",
+  "MAX_CONCURRENT_TASKS",
+  "MAX_CONTENT_LENGTH",
+  "SANDBOX_ENABLED",
+  "VISION_RETRIEVAL_FACTORY",
+  "VISION_RETRIEVAL_MODEL",
+  "VISION_SPARSE_MODE",
+  "VISION_SPARSE_MODEL"
+ ],
+ "peewee": "3.19.0",
+ "process_guard": [
+  {
+   "argv": [
+    "/sbin/ldconfig",
+    "-p"
+   ],
+   "env": {
+    "LANG": "C",
+    "LC_ALL": "C"
+   },
+   "program": "/sbin/ldconfig",
+   "realpath": "/usr/sbin/ldconfig"
+  },
+  {
+   "argv": [
+    "uname",
+    "-p"
+   ],
+   "env": null,
+   "program": "/usr/bin/uname",
+   "realpath": "/usr/bin/uname"
+  }
+ ],
+ "processes": [
+  {
+   "count": 3,
+   "program": "/sbin/ldconfig"
+  },
+  {
+   "count": 1,
+   "program": "uname"
+  }
+ ],
+ "python": "3.13.11",
+ "qdrant_client": "1.18.0",
+ "qdrant_url": "http://127.0.0.1:16333",
+ "ready": true,
+ "startup_seconds": 26.965,
+ "storage": "RAGFlowMinio"
+}

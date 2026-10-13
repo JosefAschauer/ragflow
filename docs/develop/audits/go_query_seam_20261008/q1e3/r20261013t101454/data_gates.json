@@ -1,0 +1,135 @@
+{
+ "at": "2026-10-13T10:15:39Z",
+ "files": {
+  "equal": true,
+  "rag_res": {
+   "differ_or_missing": [
+    "deepdoc/README.md"
+   ],
+   "equal_read_by_code": true,
+   "files": {
+    "deepdoc/README.md": "a083f9c317aa0bda6ceca5a1dec4055066e2d3f98c76f20be9142b45223fcc50",
+    "deepdoc/det.onnx": "30a86f5731181461d08021402766601e4302a9b9b9666be8aff402696339cdff",
+    "deepdoc/layout.laws.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/layout.manual.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/layout.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/layout.paper.onnx": "de401c03ee30b1c120416dc06f0705237f0c36d3cdb692c9bfefe8a8f98a4b70",
+    "deepdoc/ocr.res": "28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7",
+    "deepdoc/rec.onnx": "1c7cf60de2afd728d512f4190cf37455092b45f06175365c6fc58d8cd7e2a68b",
+    "deepdoc/tsr.onnx": "1585f88015c60209f16a079a26d944afca790ab7022fe7d0574113ccb9a6f9b4",
+    "deepdoc/updown_concat_xgb.model": "50516159cd0aab5f3499e1edccffdf1d6141f5ae513fdba003a18cbefa823f62",
+    "ner.json": "16a1f652e2fe4e568acf55421ecfc25e14bee90fbe5b2c1159e831578d9b6e86",
+    "symbol_maps/astrology.json": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e",
+    "symbol_maps/chemistry.json": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a",
+    "symbol_maps/homeopathy.json": "57199d8ada94f6ee42dbad9320ad5e22603d66cd31f943ee33409bfc938c752a",
+    "symbol_maps/math.json": "41154ad56a370b1b03292e82f87b724078b8663352396c592c0ee387349c2680",
+    "synonym.json": "f740e91e297ec225186e2e35a822df9c870c0665d7e6734eeeb58e320b728c6a"
+   },
+   "not_read_by_code": [
+    "deepdoc/README.md"
+   ],
+   "prod_root": "/ragflow-src/rag/res"
+  },
+  "splade": {
+   "differ": [],
+   "equal": true,
+   "files": {
+    "1_SpladePooling/config.json": "07580f9ee2553c16b418853be6811a7b0abd7393ee96c487f32b6b0ba1a5e6b4",
+    "README.md": "ec21aad117a8f6630d1ba86d880621f23308ba04219a30cfb4fe9a582ac13bfd",
+    "config.json": "74a907fbab3a02dd98242f4e934360cd0e969c251eb0356c1de873bcb64ae335",
+    "config_sentence_transformers.json": "44e5b5295415281c3f61341f0670bf6752ce1d85880380faeebae3752889d718",
+    "modules.json": "49d17c5888db1d0f18dde2855770b5f796240df89ddf56f8589380072479e1e3",
+    "pytorch_model.bin": "ec4c6e9c997b7c61297759ad529ef7ed4f056491aa9fb536c21e26ff7f11ca77",
+    "sentence_bert_config.json": "948201d8329907aae938fa62f9ceeed53f5694dacc2b87b9f3b78b37ee986529",
+    "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+    "tokenizer.json": "2fc687b11de0bc1b3d8348f92e3b49ef1089a621506c7661fbf3248fcd54947e",
+    "tokenizer_config.json": "bb75bf4f97f4a69e71313e8f3e55b8387075b369ea2f5c75aae416ace006f2c2"
+   },
+   "lab_commit": "2db06b86d65e316e2ca9907aa1aa8be6f8c4e739",
+   "prod_commit": "2db06b86d65e316e2ca9907aa1aa8be6f8c4e739"
+  }
+ },
+ "has_id": {},
+ "has_id_counts": {},
+ "idle": {
+  "err": "",
+  "label": "data-gates",
+  "out": "{\"check\":\"prod_idle\",\"at\":\"2026-10-13T10:15:04Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}",
+  "rc": 0
+ },
+ "lab_recount": [],
+ "manifest": {
+  "path": "/mnt/backup/ragflow-go-lab/exports/2026-10-11-prod4/manifest.json",
+  "sha256": "f725a3d55f38b1d688ec04d6e1c504f2f9fdffbf296f7524494ac4b74a90f71f"
+ },
+ "stop": [],
+ "universe": {
+  "Psychology/text": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "lab": {
+    "literal": 0,
+    "reachable": 0
+   },
+   "prod": {
+    "literal": 0,
+    "reachable": 0
+   }
+  },
+  "Psychology/vision": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "lab": {
+    "literal": 0,
+    "reachable": 0
+   },
+   "prod": {
+    "literal": 0,
+    "reachable": 0
+   }
+  },
+  "TCM/text": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "lab": {
+    "literal": 314126,
+    "reachable": 0
+   },
+   "prod": {
+    "literal": 314130,
+    "reachable": 0
+   }
+  },
+  "TCM/vision": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "lab": {
+    "literal": 0,
+    "reachable": 0
+   },
+   "prod": {
+    "literal": 0,
+    "reachable": 0
+   }
+  },
+  "music/text": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "lab": {
+    "literal": 0,
+    "reachable": 0
+   },
+   "prod": {
+    "literal": 38753,
+    "reachable": 0
+   }
+  },
+  "music/vision": {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "lab": {
+    "literal": 0,
+    "reachable": 0
+   },
+   "prod": {
+    "literal": 0,
+    "reachable": 0
+   }
+  }
+ },
+ "universe_rule": "reachable = doc_id absent/empty/foreign and not available_int < 1; has_id = the union of both sides' reachable ids per collection (step0.json summary.universe)"
+}

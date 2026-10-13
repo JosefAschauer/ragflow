@@ -1,0 +1,411 @@
+{
+ "files": [
+  {
+   "case": "psy-q1-r1",
+   "path": "DSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "9cdb841938960f42aa225b61f77c89911c3681c6ef4a63e4c4a1c1d40125abce",
+   "size": 16033312,
+   "store": "DSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "FSMK.r20261013t101454/psy-q1-r0.json",
+   "sha256": "64d50411b0af326144bb8369ed6f7cb7ea49e236dff6bc00da020ed250a3437b",
+   "size": 9899170,
+   "store": "FSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "FSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "a0b60ed04b0dfe391ac88c5bae759bd973367e79c7157a29b99c518b5ce18bf9",
+   "size": 9899179,
+   "store": "FSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "FSMK.r20261013t101454/psy-q2-r0.json",
+   "sha256": "28f37a6b434bc6053977a0a931411244d640fd0c4a1c9b45cb85ba670f571566",
+   "size": 7759118,
+   "store": "FSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "FSMK.r20261013t101454/psy-q2-r1.json",
+   "sha256": "1f594b234eada1aef4e3e29dfeb5924e8fe341cb2b9a098c77dfc86a2e673b30",
+   "size": 7759129,
+   "store": "FSMK.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "FSMK.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "d9d008332b31ec29f75663e89f2c9d608a53f819ae044f07f6ab5bd0b3fcd014",
+   "size": 11484593,
+   "store": "FSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "LSMK.r20261013t101454/psy-q1-r0.json",
+   "sha256": "c00b0d00ee44e465dc05ee0b58f8705c328c6cc06f6a24b4c8452fd374278c1e",
+   "size": 9899005,
+   "store": "LSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "LSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "a967e4dfffea293ccf63ce05f0d1ebf1c87b7f9b14fee3eedd55ad29aea55b7f",
+   "size": 9899014,
+   "store": "LSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "LSMK.r20261013t101454/psy-q2-r0.json",
+   "sha256": "00404112fb882b8affef40a7a81ba4a51f79ef16c6e2215e20d0e09b4db731d7",
+   "size": 7758953,
+   "store": "LSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "LSMK.r20261013t101454/psy-q2-r1.json",
+   "sha256": "19f0fd7114abb8b93b2f17f3c659c44afbabd21a9217a751d1f666536c9a2567",
+   "size": 7758964,
+   "store": "LSMK.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "LSMK.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "ed70a23333c10a521dedf3898caafd2b83e3352fd863ef426b25a36d8f018ba5",
+   "size": 11484429,
+   "store": "LSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "MSMK.r20261013t101454/psy-q1-r0.json",
+   "sha256": "c37e5aac668154e8ed3d38254c7fc1b5dd71686155671cb6304c5a9b75db0720",
+   "size": 86062,
+   "store": "MSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "MSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "2ca1ba8fa61a62dc08ec5f252129d54434b82eb254885cc46724dce2353412b5",
+   "size": 8102419,
+   "store": "MSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "MSMK.r20261013t101454/psy-q2-r0.json",
+   "sha256": "a01f03c417093ebee58f86a2b0c6876736216905d36dbde14768f91ba4947dd3",
+   "size": 75352,
+   "store": "MSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "MSMK.r20261013t101454/psy-q2-r1.json",
+   "sha256": "b57e1e91bb8002d2d768e112bcebd79f3e1a3b1d947325f2404f0b0b063f9fd9",
+   "size": 8147087,
+   "store": "MSMK.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "MSMK.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "d1cc653e9008a6b747e3668c71a563b3ae95d9362070d78fbbb1d754c0231ef7",
+   "size": 78117,
+   "store": "MSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "PSMK.r20261013t101454/psy-q1-r0.json",
+   "sha256": "149e5de33a044998237238c4e4377d4862eaba3a4e73d24d831d8aa17c957934",
+   "size": 9940376,
+   "store": "PSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "PSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "5583e6e1d729b545d31e11433c84bfb3751144b19195f4fbad2188ab81c37864",
+   "size": 9940376,
+   "store": "PSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "PSMK.r20261013t101454/psy-q2-r0.json",
+   "sha256": "b0a7d9f25e57f07abf050c868d813c772cc3b04ed5cb16decc57787bc59858a6",
+   "size": 7762885,
+   "store": "PSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "PSMK.r20261013t101454/psy-q2-r1.json",
+   "sha256": "f7c54666969c4fd85196e0bf1bc54def0f0c04de89c3b1dfc57b324736fc9279",
+   "size": 7762883,
+   "store": "PSMK.r20261013t101454"
+  },
+  {
+   "case": "startup",
+   "path": "PSMK.r20261013t101454/startup.json",
+   "sha256": "d07102ba0601075af0c5b0f25b8d2f4d783dfff33fd94d77d486cc0f9ebd939c",
+   "size": 2866,
+   "store": "PSMK.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "PSMK.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "9aeed3f5fabefe340ccbe8d61ba21c473dcb66a6ca42919d1d161e0805f1064e",
+   "size": 11643126,
+   "store": "PSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "RSMK.r20261013t101454/psy-q1-r0.json",
+   "sha256": "ff9ae975d8f373f3185186869840abe24829d72eb9cd82e18cab3bc36ea0cd0c",
+   "size": 1113,
+   "store": "RSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "RSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "b39950de8cff3529e67166ed115afe4699e711a7b21d21d2fe4b760120d2a0ad",
+   "size": 8020334,
+   "store": "RSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "RSMK.r20261013t101454/psy-q2-r0.json",
+   "sha256": "1fb82c9f1f177ae1935646a6d160d24cee66a11f21b56820aa27ddbd43471914",
+   "size": 1113,
+   "store": "RSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "RSMK.r20261013t101454/psy-q2-r1.json",
+   "sha256": "a7ebe6fd29960c0f2a39f34bb9039f887ca578f75cb0707495e8991aef117d17",
+   "size": 8074071,
+   "store": "RSMK.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "RSMK.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "f692d7b93a5462fd24b74b9c4c6cfd95857146e7976809188aa510e1e8597267",
+   "size": 1121,
+   "store": "RSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "T4HSMK2.r20261013t101454/psy-q1-r0.json",
+   "sha256": "c343e61cbb88f5a8b9afd18b9181437e52f08a07f5f77ed325e230ee672c8c60",
+   "size": 86180,
+   "store": "T4HSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "T4HSMK2.r20261013t101454/psy-q1-r1.json",
+   "sha256": "9431c7410e9da1a0cf9ff9cca21320315079dbda19c317f2018ed535be9a43bb",
+   "size": 8102592,
+   "store": "T4HSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "T4HSMK2.r20261013t101454/psy-q2-r0.json",
+   "sha256": "4c9d4024e555cf764bf1a74b63510a9190c53f29e146103975977cde8526f057",
+   "size": 75472,
+   "store": "T4HSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "T4HSMK2.r20261013t101454/psy-q2-r1.json",
+   "sha256": "b4a03dcc82a2924af784a03867a7a3bf8f33b3f93ba03f5357aab639588ea647",
+   "size": 8147260,
+   "store": "T4HSMK2.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "T4HSMK2.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "700e0aff8afc8f069d060546a3e827158e6134ba0e6c32e4a53486c2803f24ce",
+   "size": 78236,
+   "store": "T4HSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "T4LSMK2.r20261013t101454/psy-q1-r0.json",
+   "sha256": "bbbdfcec8541917f6a8a0d0cb5837902ad512582af092763b3ead8bffbcf21a7",
+   "size": 9899765,
+   "store": "T4LSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "T4LSMK2.r20261013t101454/psy-q1-r1.json",
+   "sha256": "b6ee76d7ab898054527fb703659d63c7fc8eb790cf5d8a272d4e0ccf15837ea0",
+   "size": 9899774,
+   "store": "T4LSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "T4LSMK2.r20261013t101454/psy-q2-r0.json",
+   "sha256": "687181abf0b6eb4b47176e8de9809df78c39478e2f7ff986edd90cc474b76d02",
+   "size": 7759713,
+   "store": "T4LSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "T4LSMK2.r20261013t101454/psy-q2-r1.json",
+   "sha256": "cf7c1ac80e7d9cb7572375b5780167ccff143104bfabf95524df70f6505c17c8",
+   "size": 7759726,
+   "store": "T4LSMK2.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "T4LSMK2.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "c1e3c4514afb53846fbba8ded62b69a1cbfe9563c0d4ee8ec508aae6ce609387",
+   "size": 11485410,
+   "store": "T4LSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "T4MSMK2.r20261013t101454/psy-q1-r0.json",
+   "sha256": "951824fe3238d09ed6a12ce3a84f380dc622bb8807c4d9cf61ee8f7928c6d6d8",
+   "size": 86180,
+   "store": "T4MSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "T4MSMK2.r20261013t101454/psy-q1-r1.json",
+   "sha256": "e14b4d75682380a6654e8098d5042c4610a3edcab9eef3a758516ff50b00d6b1",
+   "size": 8102592,
+   "store": "T4MSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "T4MSMK2.r20261013t101454/psy-q2-r0.json",
+   "sha256": "0380ddde794fd86fd1124f32f97ddf6851fc75128a40a808289a177019e34b08",
+   "size": 75471,
+   "store": "T4MSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "T4MSMK2.r20261013t101454/psy-q2-r1.json",
+   "sha256": "0010850d0b102b641c44e144da7245325baad4c69643062513a745fddcf427a7",
+   "size": 8147260,
+   "store": "T4MSMK2.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "T4MSMK2.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "394c3665ebb53ed49bfbcd98608095a24f07ce1abc3d0dc1e06099bbf9a2e3a7",
+   "size": 78236,
+   "store": "T4MSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "T4PSMK2.r20261013t101454/psy-q1-r0.json",
+   "sha256": "cacad04af04e31f55dbcce10b2888e234fc223f05694fa6dbdf81593ba2bf8cf",
+   "size": 9898967,
+   "store": "T4PSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "T4PSMK2.r20261013t101454/psy-q1-r1.json",
+   "sha256": "26152d9388cf1ec71fda99b0100e54088df08591eaa06307c379590ecbc3d8ff",
+   "size": 9898977,
+   "store": "T4PSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "T4PSMK2.r20261013t101454/psy-q2-r0.json",
+   "sha256": "1e2319100aeb95b189399287867ebef5338c8068f83b48f56d693d9bc578e328",
+   "size": 7758916,
+   "store": "T4PSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "T4PSMK2.r20261013t101454/psy-q2-r1.json",
+   "sha256": "fbadfd0af75f67bfd58537cbc06a0f0a983eb440f99ef758ea43ca25ed3486ae",
+   "size": 7758929,
+   "store": "T4PSMK2.r20261013t101454"
+  },
+  {
+   "case": "startup",
+   "path": "T4PSMK2.r20261013t101454/startup.json",
+   "sha256": "432eda6772373fdfeb52bddcc4053108e8d83a74c317b0fea61e5a12c5b59662",
+   "size": 2990,
+   "store": "T4PSMK2.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "T4PSMK2.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "4fe9b61d99211c2164fd6567e0bcc820fff849c2b92f575ecc9c338a7d8927b5",
+   "size": 11484613,
+   "store": "T4PSMK2.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "XLSMK.r20261013t101454/psy-q1-r0.json",
+   "sha256": "96a83d6c72fa78d77129c40f7842bb2e6e11983a537bb9fb6969e860acab37c9",
+   "size": 698973,
+   "store": "XLSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "XLSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "cec1109eaaf7d514b1fb48832140632a29f4acaf9e30da79d631f9e8cb2e1bee",
+   "size": 698975,
+   "store": "XLSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "XLSMK.r20261013t101454/psy-q2-r0.json",
+   "sha256": "a995ddb6912ec73232855f878c72053b9422d87a448d063e1b9e4fea5502a4f5",
+   "size": 601502,
+   "store": "XLSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "XLSMK.r20261013t101454/psy-q2-r1.json",
+   "sha256": "5d5779e26de3d5ea6c53a62890eea035def5127ca32e058e55a8c71b48494388",
+   "size": 601502,
+   "store": "XLSMK.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "XLSMK.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "ca17a0c0dfc6fd6307e3f664efc56089c3554a79dd75b80e6e193bb386141faa",
+   "size": 630515,
+   "store": "XLSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r0",
+   "path": "XPSMK.r20261013t101454/psy-q1-r0.json",
+   "sha256": "71b88d03528b429f6140b38465fd5f486c049a4cdaa9af54ebdffbc2f38134d9",
+   "size": 709361,
+   "store": "XPSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q1-r1",
+   "path": "XPSMK.r20261013t101454/psy-q1-r1.json",
+   "sha256": "a974693b59185782078043b2db98f22c56586005c52a1baadec4c14cc9eadd81",
+   "size": 709361,
+   "store": "XPSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r0",
+   "path": "XPSMK.r20261013t101454/psy-q2-r0.json",
+   "sha256": "b5ebe9a66a80515890d96cd7d8be6be8921b19e26631ec37eb5a6ef5a6faf057",
+   "size": 611455,
+   "store": "XPSMK.r20261013t101454"
+  },
+  {
+   "case": "psy-q2-r1",
+   "path": "XPSMK.r20261013t101454/psy-q2-r1.json",
+   "sha256": "a7c4574ea88ebd5560c3c9b44f43688fd95e512be164a9bdc8b07593048b5f8f",
+   "size": 611456,
+   "store": "XPSMK.r20261013t101454"
+  },
+  {
+   "case": "tcm-q1-doc-r0",
+   "path": "XPSMK.r20261013t101454/tcm-q1-doc-r0.json",
+   "sha256": "6e01171db243e12c63d193385aef780b67ce0dd32b05bdd916030502eeb0f3e9",
+   "size": 639119,
+   "store": "XPSMK.r20261013t101454"
+  }
+ ],
+ "root": ".runtime/q1e/stores"
+}

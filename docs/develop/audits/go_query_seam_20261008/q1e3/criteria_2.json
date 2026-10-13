@@ -1,0 +1,13 @@
+{
+ "amends": "ff18845ac881e8b01aab3350c93e4201e13d2d547cc21599b25aaefafe13b498",
+ "amends_path": "criteria.json",
+ "changed": {
+  "gate_b.exact_tie_order": [
+   null,
+   "set"
+  ]
+ },
+ "n": 2,
+ "registered": "2026-10-13T13:13:10Z",
+ "ruling": "2026-10-13 operator: exact-score tie groups in gate (b) compare as sets; order free within a run of bit-identical scores"
+}

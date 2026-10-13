@@ -24,6 +24,11 @@ import q1e_model_server as ms  # noqa: E402
 import q1e_qdrant_proxy as qp  # noqa: E402
 
 
+def blk(run, label="", rundir="/nonexistent"):
+    """A block entry with one label on every kind ("" gives the unlabelled names <kind>.<run>)."""
+    return {"name": "b", "run": run, "cases": [], "labels": {k: label for k in drv.BLOCK_KINDS}, "rundir": rundir}
+
+
 class Upstream:
     """A fake upstream: 200 JSON for everything, or the status in `self.status_for[path]` (popped per call)."""
 
@@ -231,12 +236,12 @@ class PhaseContractTests(DriverTestBase):
 
     def test_a_clean_run_passes_writes_the_stores_and_turns_every_class_off(self):
         servers = self.real.driver_servers()
-        result = drv.Phase("p1", servers, drv.p1_modes("r1"), self.request(), self.out, sleep=self.slept.append).run(
+        result = drv.Phase("p1", servers, drv.p1_modes(blk("r1")), self.request(), self.out, sleep=self.slept.append).run(
             [("k1", {"question": "a"}), ("k2", {"question": "a", "rerank_id": "x"})])
         self.assertTrue(result["ok"], json.dumps(result)[:3000])
         self.assertEqual(self.slept, [drv.SETTLE_S])
-        self.assertEqual(drv.p1_store_acceptance(self.root, "r1", "k1", False), ([], []))
-        self.assertEqual(drv.p1_store_acceptance(self.root, "r1", "k2", True), ([], []))
+        self.assertEqual(drv.p1_store_acceptance(self.root, "L.r1", "M.r1", "k1", False), ([], []))
+        self.assertEqual(drv.p1_store_acceptance(self.root, "L.r1", "M.r1", "k2", True), ([], []))
         for core in (self.real.proxy, self.real.model):
             self.assertTrue(all(cfg["mode"] == "off" for cfg in core.config.values()))
         for f in ("request.json", "response.json", "begin.proxy.json", "end.model.json"):
@@ -246,7 +251,7 @@ class PhaseContractTests(DriverTestBase):
         def refused(real):
             post("http://127.0.0.1:%d/collections/c1/points/delete" % real.proxy_port, b"{}")
         result = self.phase(self.real.driver_servers(), self.request(extra=refused),
-                            modes=drv.p1_modes("r2")).run([("k1", {"question": "a"})])
+                            modes=drv.p1_modes(blk("r2"))).run([("k1", {"question": "a"})])
         self.assertFalse(result["ok"])
         failures = result["cases"]["k1"]["failures"]
         self.assertTrue(any(f.get("rule") == 1 and f.get("server") == "proxy" for f in failures), failures)
@@ -260,18 +265,18 @@ class PhaseContractTests(DriverTestBase):
                 shutil.rmtree(self.root)
                 os.makedirs(self.root)
                 result = self.phase(self.real.driver_servers(), self.request(answer=answer),
-                                    modes=drv.p1_modes("r3")).run([("k1", {"question": "a"})])
+                                    modes=drv.p1_modes(blk("r3"))).run([("k1", {"question": "a"})])
                 self.assertFalse(result["ok"])
                 self.assertTrue(any("api" in f for f in result["cases"]["k1"]["failures"]))
 
     def test_store_acceptance_names_what_is_missing(self):
-        result = drv.Phase("p1", self.real.driver_servers(), drv.p1_modes("r4"),
+        result = drv.Phase("p1", self.real.driver_servers(), drv.p1_modes(blk("r4")),
                            lambda payload: (self.real.lab_traffic(rerank=False), OK_ANSWER)[1], self.out,
                            sleep=self.slept.append).run([("k1", {"rerank_id": "x"})])
         self.assertTrue(result["ok"])
-        problems, _ = drv.p1_store_acceptance(self.root, "r4", "k1", True)
+        problems, _ = drv.p1_store_acceptance(self.root, "L.r4", "M.r4", "k1", True)
         self.assertEqual(problems, ["M.r4/k1 has no rerank exchange"])
-        problems, _ = drv.p1_store_acceptance(self.root, "r4", "k9", False)
+        problems, _ = drv.p1_store_acceptance(self.root, "L.r4", "M.r4", "k9", False)
         self.assertEqual(problems, ["L.r4/k9 missing", "M.r4/k9 missing"])
 
     def test_store_acceptance_requires_pooling_and_points_query(self):
@@ -279,19 +284,19 @@ class PhaseContractTests(DriverTestBase):
             post("http://127.0.0.1:%d/collections/c1" % self.real.proxy_port, b"", "GET")
             post("http://127.0.0.1:%d/embed" % self.real.embed_port, b'{"inputs": ["q"]}')
             return OK_ANSWER
-        drv.Phase("p1", self.real.driver_servers(), drv.p1_modes("r5"), only_embed, self.out,
+        drv.Phase("p1", self.real.driver_servers(), drv.p1_modes(blk("r5")), only_embed, self.out,
                   sleep=self.slept.append).run([("k1", {})])
-        problems, _ = drv.p1_store_acceptance(self.root, "r5", "k1", False)
+        problems, _ = drv.p1_store_acceptance(self.root, "L.r5", "M.r5", "k1", False)
         self.assertEqual(problems, ["L.r5/k1 has no points/query", "M.r5/k1 has no /pooling"])
 
     def test_p1_fails_on_a_non_2xx_upstream_answer(self):
         # finding 4 (main-session ruling): a recorded 5xx fails P1 although the API answered code 0 with chunks
         self.real.upstream.status_for["/embed"] = [503]
         cases = [{"id": "k1", "rerank": False}]
-        result = drv.Phase("p1", self.real.driver_servers(), drv.p1_modes("r7"), self.request(), self.out,
+        result = drv.Phase("p1", self.real.driver_servers(), drv.p1_modes(blk("r7")), self.request(), self.out,
                            sleep=self.slept.append).run([("k1", {})])
         self.assertTrue(result["ok"], result)                 # the phase itself (rules 1/2/6, the API answer) is clean
-        acceptance, ok = drv.p1_acceptance(self.root, "r7", self.out, cases, result)
+        acceptance, ok = drv.p1_acceptance(self.root, blk("r7"), self.out, cases, result)
         self.assertFalse(ok)
         self.assertEqual(acceptance["k1"]["store_problems"], [])
         self.assertEqual([(e["path"], e["status"]) for e in acceptance["k1"]["non2xx"]], [("/embed", 503)])
@@ -322,7 +327,7 @@ class PhaseContractTests(DriverTestBase):
 
         def straggle(seconds):
             post("http://127.0.0.1:%d/collections/c1/points/query" % self.real.proxy_port, b"{}")
-        phase = drv.Phase("p1", servers, drv.p1_modes("r6"), self.request(), self.out, sleep=straggle)
+        phase = drv.Phase("p1", servers, drv.p1_modes(blk("r6")), self.request(), self.out, sleep=straggle)
         result = phase.run([("k1", {})])
         self.assertFalse(result["ok"])
         self.assertTrue(any(f["rule"] == 2 and f.get("after") == "settle" and f["server"] == "proxy"
@@ -438,7 +443,7 @@ class P1AcceptanceTests(unittest.TestCase):
             {"method": "POST", "path": "/embed", "status": occurrence_status}]}})
 
     def accept(self):
-        return drv.p1_acceptance(self.root, "r", self.out, [{"id": "k1", "rerank": False}],
+        return drv.p1_acceptance(self.root, blk("r"), self.out, [{"id": "k1", "rerank": False}],
                                  {"ok": True, "cases": {"k1": {"failures": []}}})
 
     def test_clean_stores_and_occurrences_pass(self):
@@ -477,21 +482,15 @@ class CasesTests(unittest.TestCase):
         got = drv.heading_questions(points)
         self.assertEqual([(g["doc_id"], g["question"]) for g in got], [("d2", "Die Angst"), ("d3", "Third doc title")])
 
-    def test_four_cases_with_byte_equal_payloads_except_the_rerank_ref(self):
-        dialog = {"similarity_threshold": 0.2, "vector_similarity_weight": 0.3, "top_k": 1024,
-                  "rerank_candidates_count": 64}
-        cases = drv.build_cases(["a", "b"], dialog)
-        self.assertEqual([c["id"] for c in cases], ["psy-q1-r0", "psy-q1-r1", "psy-q2-r0", "psy-q2-r1"])
-        for c in cases:
-            self.assertTrue(qc.CASE_ID.match(c["id"]))
-            lab, prod = dict(c["lab"]), dict(c["prod"])
-            if c["rerank"]:
-                self.assertEqual((lab.pop("rerank_id"), prod.pop("rerank_id")), (drv.LAB_RERANK_REF, "98"))
-            else:
-                self.assertNotIn("rerank_id", lab)
-            self.assertEqual(json.dumps(lab, sort_keys=True), json.dumps(prod, sort_keys=True))
-            self.assertEqual((lab["page"], lab["page_size"], lab["highlight"]), (1, 10, False))
-        self.assertEqual(drv.LAB_RERANK_REF, "jinaai/jina-reranker-m0___VLLM@q1e-reranker@VLLM")
+    def test_both_sides_get_the_same_payload_with_the_dialogs_verbatim_rerank_ref(self):
+        dialog = {"id": "d1", "kb_ids": ["kb"], "similarity_threshold": 0.2, "vector_similarity_weight": 0.3,
+                  "top_k": 1024, "top_n": 8, "rerank_candidates_count": 64, "rerank_id": drv.RERANK_REF}
+        for rerank in (False, True):
+            case = drv.matrix_case("mus-q1-r%d" % rerank, "music", 1, {"question": "a", "source": "gold_set"}, dialog,
+                                   rerank)
+            self.assertEqual(case["lab"], case["prod"])
+            self.assertEqual(case["lab"].get("rerank_id"), drv.RERANK_REF if rerank else None)
+        self.assertEqual(drv.RERANK_REF, "jinaai/jina-reranker-m0@default@VLLM")
 
     def test_entered_run_needs_every_enter_step_done(self):
         log = [{"step": s, "started": "t", "done": "t"} for s in drv.ENTER_STEPS]

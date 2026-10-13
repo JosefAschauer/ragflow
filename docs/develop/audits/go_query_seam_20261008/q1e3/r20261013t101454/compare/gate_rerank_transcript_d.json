@@ -1,0 +1,18 @@
+[
+ {
+  "block": "smoke",
+  "case": "psy-q1-r1",
+  "equal": true,
+  "lab": 1,
+  "outcome": "passed",
+  "prod": 1
+ },
+ {
+  "block": "smoke",
+  "case": "psy-q2-r1",
+  "equal": true,
+  "lab": 1,
+  "outcome": "passed",
+  "prod": 1
+ }
+]
