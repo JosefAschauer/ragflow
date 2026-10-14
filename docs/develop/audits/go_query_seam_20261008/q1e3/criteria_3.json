@@ -1,0 +1,38 @@
+{
+ "amends": "ddf2aa7e18edc63ba05e0e169b8203c0b91180e2ad45ce1a6c79fa99f0d70e17",
+ "amends_path": "criteria_2.json",
+ "changed": {
+  "fq19": [
+   null,
+   "F-Q-19 (PB-1): production's P4 /score request with its images over the Qwen2-VL bound removed (keyed on the transformed body) replays the lab's 2xx answer, the lab's missing images are exactly those, and gate (d) and the rerank transcript pass; a refused candidate without OCR text is incomparable; P2's 400 is exempt only when R's own entry names Qwen2VLProcessor and holds an image over the bound"
+  ],
+  "fq20": [
+   null,
+   "F-Q-20 (PB-2): a highlight case's gate (d) difference passes as asserted_deviation only when every diff is a highlight of a chunk with equal id and content and the seed-pinned recomputation reproduces both sides' recorded highlights"
+  ],
+  "fq21": [
+   null,
+   "F-Q-21 (PB-3): every lab text similarity body carries exactly one unembedded-text clause per leaf and is otherwise equal (normalised before gate (a) in P2 and P4); a lab-only zero-hit document scroll is downstream_fq21_s16 only when bound to its query and production answered only rows the clause excludes"
+  ],
+  "plan": [
+   [
+    "q1e3_plan.md",
+    "q1e3_plan_v2.md",
+    "q1e3_plan_v2_1.md",
+    "q1e3_plan_v2_2.md"
+   ],
+   [
+    "q1e3_plan.md",
+    "q1e3_plan_v2.md",
+    "q1e3_plan_v2_1.md",
+    "q1e3_plan_v2_2.md",
+    "q1e3_plan_v2_3.md",
+    "q1e3_plan_v2_4.md",
+    "q1e3_prodbug_fix_plan.md"
+   ]
+  ]
+ },
+ "n": 3,
+ "registered": "2026-10-14T20:11:24Z",
+ "ruling": "2026-10-14 operator: F-Q-19, F-Q-20 and F-Q-21 are production bugs (PB-1..PB-3, production_bug_register.md), fixed in the lab at c1c88e247. P2 runs from the pre-fix oracle tree, so its fq19/fq20/fq21 rows are expected lab-vs-production differences explained by these fixes, not lab defects."
+}
