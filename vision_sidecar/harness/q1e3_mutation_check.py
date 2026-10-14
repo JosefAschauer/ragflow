@@ -22,6 +22,10 @@ FILES = {"vision_sidecar/test_q1e3.py": os.path.join(SIDECAR, "test_q1e3.py"),
 for name in ("q1e_common.py", "q1e_qdrant_proxy.py", "q1e_model_server.py", "q1e_driver.py", "q1e_data_gates.py",
              "q1e_lab_window.py", "q1e_prod_ro.sh", "q1e_l14_window_probes.sh"):
     FILES["vision_sidecar/harness/" + name] = os.path.join(HARNESS, name)
+# q1e_driver imports q1e_prodbug, which reads the shared F-Q-21 clause fixture (q1e3_prodbug_fix_plan.md v3)
+FILES["vision_sidecar/harness/q1e_prodbug.py"] = os.path.join(HARNESS, "q1e_prodbug.py")
+FILES["vision_sidecar/testdata/fq21_unembedded_clause.json"] = os.path.join(SIDECAR, "testdata",
+                                                                           "fq21_unembedded_clause.json")
 W = "test_q1e_window."
 LW = "q1e_lab_window.py"
 T = "test_q1e3."
@@ -252,7 +256,7 @@ MUTANTS = [
   '            if b["documents"].get(doc_id) != a["documents"].get(doc_id):\n', "            if False:\n",
   T + "DataGateTests.test_before_and_after_each_phase_compares_both_sides"),
  ("G5 universe counts not compared before/after", G,
-  '        for key in ("counters", "universe", "graph"):\n', '        for key in ("counters", "graph"):\n',
+  '        for key in ("counters", "universe", "graph", "fq21"):\n', '        for key in ("counters", "graph", "fq21"):\n',
   T + "DataGateTests.test_before_and_after_each_phase_compares_both_sides"),
  ("G6 a snapshot file is overwritten", G,
   '    if os.path.exists(path):\n        raise drv.DriverAbort("%s exists (never overwritten)" % path)',
@@ -459,8 +463,8 @@ MUTANTS = [
   T + "CriteriaBaseAndCompareInputTests.test_compare_binds_the_cases_file_and_needs_criteria_when_full"),
  ("F2-10 the verdict ignores the data gates", D,
   '                "full_matrix_verdict": names is None and not missing and all(r["pass"] for r in gates_rows.values())\n'
-  '                and phases_all}',
-  '                "full_matrix_verdict": names is None and not missing\n                and phases_all}',
+  '                and phases_all and not incomparable}',
+  '                "full_matrix_verdict": names is None and not missing\n                and phases_all and not incomparable}',
   T + "CoverageAndRowOrderTests.test_every_case_without_a_block_gets_an_unexercised_row_and_the_compare_is_partial"),
  ("F2-11 a relation scroll outside the gated datasets passes", D,
   "    if outside:\n        return dict(row, outcome=\"failed\", outside=outside,",
@@ -489,8 +493,9 @@ MUTANTS = [
  # fix round 3 (review_q1e3_fix2.md): the route "a phase failed its data gate -> the verdict fails"
  ("F3-1 the verdict ignores the phase results", D,
   '                "full_matrix_verdict": names is None and not missing and all(r["pass"] for r in gates_rows.values())\n'
-  '                and phases_all}',
-  '                "full_matrix_verdict": names is None and not missing and all(r["pass"] for r in gates_rows.values())}',
+  '                and phases_all and not incomparable}',
+  '                "full_matrix_verdict": names is None and not missing and all(r["pass"] for r in gates_rows.values())\n'
+  '                and not incomparable}',
   T + P + "test_a_failed_after_fails_the_verdict_and_the_acceptance"),
  ("F3-2 the windowed P4 is not read when the labels split", D,
   '        rows["p4_lab"] = phase_result_row(windowed, side="lab")\n',

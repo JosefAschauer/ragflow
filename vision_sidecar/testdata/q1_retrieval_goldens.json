@@ -11903,11 +11903,10 @@
    }
   },
   {
-   "exact": false,
+   "exact": true,
    "fixture": {},
    "group": "validation",
    "name": "highlight string true",
-   "note": "the highlight markup depends on the order of the query terms, which varies with the hash seed (PYTHONHASHSEED=4 nests <em> inside <em>); the chunk set and order do not",
    "request": {
     "authenticated": true,
     "body": {
@@ -11948,7 +11947,7 @@
         "doc_type_kwd": "",
         "document_id": "<D1>",
         "document_keyword": "doc-c00001.pdf",
-        "highlight": "<em>Cold</em> <em>herb</em> <em>decoction</em> is boiled twice",
+        "highlight": "<em>Cold <em>herb</em> decoction</em> is boiled twice",
         "id": "c1",
         "image_id": "",
         "important_keywords": [],
@@ -19806,11 +19805,10 @@
    }
   },
   {
-   "exact": false,
+   "exact": true,
    "fixture": {},
    "group": "success",
    "name": "T5 highlight",
-   "note": "the highlight markup depends on the order of the query terms, which varies with the hash seed (PYTHONHASHSEED=4 nests <em> inside <em>); the chunk set and order do not",
    "request": {
     "authenticated": true,
     "body": {
@@ -19851,7 +19849,7 @@
         "doc_type_kwd": "",
         "document_id": "<D1>",
         "document_keyword": "doc-c00001.pdf",
-        "highlight": "<em>Cold</em> <em>herb</em> <em>decoction</em> is boiled twice",
+        "highlight": "<em>Cold <em>herb</em> decoction</em> is boiled twice",
         "id": "c1",
         "image_id": "",
         "important_keywords": [],

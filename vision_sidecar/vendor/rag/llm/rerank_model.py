@@ -58,6 +58,16 @@ def is_multimodal_rerank_model(model_name: str) -> bool:
     return any(needle in name for needle in _MULTIMODAL_RERANK_MODEL_SUBSTRINGS)
 
 
+# The one refusal of the Qwen2-VL image processor that vLLM applies to
+# jina-reranker-m0 inputs: transformers
+# models/qwen2_vl/image_processing_qwen2_vl.smart_resize raises "absolute aspect
+# ratio must be smaller than 200" when max(h, w) / min(h, w) > 200. Every other
+# size is resized, never refused. Verified on transformers 5.13.1, vLLM 0.25.1,
+# jinaai/jina-reranker-m0 revision 94bfe0aeb2d4dd7978362699cddd5893d4e0adc8.
+# One such image makes the whole /score request answer 400.
+QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO = 200
+
+
 MAX_RERANK_TOKEN = 8196
 # Fork (invariant 95): the default is "passthrough", not upstream's "truncate".
 # Rerank input is submitted evidence; a provider context limit must surface as
@@ -277,6 +287,28 @@ class JinaRerank(Base):
             )
         return rank, token_count
 
+    def image_refusal(self, image) -> str | None:
+        """Why the model's image processor would refuse ``image``, or None.
+
+        Applies only to the vLLM ``/score`` path (jina-reranker-m0 behind vLLM's
+        Qwen2-VL processor). The hosted ``/v1/rerank`` preprocessing is not
+        observable and always answers None. Only PIL images (``.size``) are
+        measured; any other input answers None and, if refused, still surfaces
+        as the server's 400.
+        """
+        if not (self.supports_multimodal() and _looks_like_local_vllm_score_endpoint(self.base_url)):
+            return None
+        size = getattr(image, "size", None)
+        if not isinstance(size, tuple) or len(size) != 2:
+            return None
+        width, height = size
+        if min(width, height) <= 0:
+            return "zero-sized image %dx%d" % (width, height)
+        ratio = max(width, height) / min(width, height)
+        if ratio > QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:
+            return "%dx%d px, aspect ratio %.1f > %d" % (width, height, ratio, QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO)
+        return None
+
     def score_multimodal(self, query: str, candidates: List[dict]) -> Tuple[np.ndarray, int]:
         """Multimodal rerank via Jina's ``/v1/rerank`` endpoint.
 
@@ -348,6 +380,9 @@ class JinaRerank(Base):
         ``{"content": [image_1, image_2]}`` payload describes ONE
         multi-image document and therefore returns one score, not one score
         per candidate.
+
+        Images the Qwen2-VL processor would refuse never reach this method from
+        retrieval: ``search.py`` drops them first through ``image_refusal``.
 
         The response must contain exactly one finite score under every unique
         submitted document index. A malformed response raises explicitly;

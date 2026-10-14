@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"ragflow/internal/common"
 	"regexp"
-	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -176,29 +175,22 @@ func (s *Synonym) Lookup(tk string, topN int) []string {
 
 	// 2) If not found and tk is purely alphabetical, fallback to WordNet
 	if matched, _ := regexp.MatchString(`^[a-z]+$`, tk); matched && s.wordNet != nil {
-		wnSet := make(map[string]struct{})
-		synsets := s.wordNet.Synsets(tk, "")
-		for _, syn := range synsets {
+		// WordNet sense order (frequency-led), first occurrence of each synset
+		// head word, the token itself dropped: the same order as the lab's
+		// vendored synonym.py (F-Q-20; shared golden
+		// vision_sidecar/testdata/synonym_order_golden.json).
+		seen := map[string]struct{}{tk: {}}
+		wnRes := make([]string, 0)
+		for _, syn := range s.wordNet.Synsets(tk, "") {
 			// Extract word from synset name (format: word.pos.num)
-			parts := strings.Split(syn.Name, ".")
-			if len(parts) > 0 {
-				word := strings.ReplaceAll(parts[0], "_", " ")
-				wnSet[word] = struct{}{}
+			// Lower-cased as NLTK names synsets ("Inner_Light" -> inner_light.n.01).
+			word := strings.ToLower(strings.ReplaceAll(strings.Split(syn.Name, ".")[0], "_", " "))
+			if _, dup := seen[word]; dup || word == "" {
+				continue
 			}
+			seen[word] = struct{}{}
+			wnRes = append(wnRes, word)
 		}
-		// Remove the original token itself
-		delete(wnSet, tk)
-
-		// Convert to slice
-		wnRes := make([]string, 0, len(wnSet))
-		for w := range wnSet {
-			if w != "" {
-				wnRes = append(wnRes, w)
-			}
-		}
-
-		// Sort for deterministic results (map iteration order is non-deterministic in Go)
-		sort.Strings(wnRes)
 
 		if len(wnRes) > topN {
 			return wnRes[:topN]

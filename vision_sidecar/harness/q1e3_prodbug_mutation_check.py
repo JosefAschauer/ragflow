@@ -1,0 +1,506 @@
+"""Mutation check of the three lab fixes after Gate Q1-e3 (q1e3_prodbug_fix_plan.md v3; production bug register
+PB-1..PB-3). Host tool. Three groups, each on copies (the live tree is never written; its digests are checked after):
+
+  host  the comparison harness (q1e_prodbug.py, q1e_driver.py, q1e_common.py, q1e_data_gates.py) against
+        test_q1e3_prodbug.py on the system python3, with q1e2_mutation_check's run and kill rules.
+  lab   the vendored fixes (rerank_model.py, search.py, synonym.py, qdrant_conn.py) against the lab-runtime pins
+        (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
+        vision_sidecar/). The copy's manifest entry of the mutated file is re-recorded so lab_imports.verify passes:
+        a mutant must be killed by its pin, never by the integrity check.
+  go    the Go gateway, index gateway and synonym lookup, in the pinned offline builder: the mutated file is bound
+        read-only over its path in the read-only source mount; killed only when the named test reports --- FAIL
+        (a build failure is INCONCLUSIVE).
+
+Exit 0: baselines green and every mutant killed; 1: a mutant survived; 2: a baseline not green or a result
+inconclusive. Usage: python3 q1e3_prodbug_mutation_check.py host|lab|go|all [ids ...]"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HARNESS = os.path.dirname(os.path.abspath(__file__))
+SIDECAR = os.path.dirname(HARNESS)
+REPO = os.path.dirname(SIDECAR)
+sys.path.insert(0, HARNESS)
+import q1e2_mutation_check as base  # noqa: E402
+
+T = "test_q1e3_prodbug."
+P, D, C, G = "q1e_prodbug.py", "q1e_driver.py", "q1e_common.py", "q1e_data_gates.py"
+HOST_FILES = {"vision_sidecar/" + n: os.path.join(SIDECAR, n) for n in (
+    "test_q1e3_prodbug.py", "test_q1e_servers.py", "vendor_tool.py", "lab_imports.py",
+    "testdata/fq21_unembedded_clause.json", "vendor/rag/llm/rerank_model.py", "vendor/common/string_utils.py")}
+HOST_FILES["vision_sidecar/testdata/fq21_none_unmatched_baseline.json"] = os.path.join(
+    SIDECAR, "testdata", "fq21_none_unmatched_baseline.json")
+HOST_FILES.update({"vision_sidecar/harness/" + n: os.path.join(HARNESS, n) for n in (
+    P, D, C, G, "q1e_model_server.py", "q1e_qdrant_proxy.py", "q1e_prod_retrieval.py")})
+
+HOST = [
+ ("E-M10 the normaliser strips every occurrence of the clause", P,
+  '        if any(c != 1 for c in counts) or mentions != len(leaves) or \\\n'
+  '                request.count("," + FQ21_CLAUSE_TEXT) != len(leaves):',
+  '        if any(c == 0 for c in counts):', T + "NormaliserTests.test_n3_a_second_clause_in_a_leaf_is_not_stripped"),
+ ("E-M11 a variant clause reads as missing, not unexpected", P,
+  '        loose = \'"content_with_weight","match":{"value":""}\' in request or \'"key":"question_kwd"\' in request',
+  '        loose = False', T + "NormaliserTests.test_n4_a_different_clause_is_not_stripped"),
+ ("E-M12 gate (a) compares the un-normalised lab bodies", D,
+  '    lab_entries, fq21 = pb.fq21_normalise(lab_entries, "lab")',
+  '    fq21 = pb.fq21_normalise(lab_entries, "lab")[1]',
+  T + "NormaliserTests.test_n1_p4_bodies_with_the_clause_pass_after_normalisation"),
+ ("E-M13 the S16 attribution skips the clause check of production's points", P,
+  '            elif not all(is_unembedded_payload((p or {}).get("payload")) for p in prod_points):',
+  '            elif False:', T + "S16Tests.test_n7_variants_fail"),
+ ("E-M14 derive-lf keys the un-normalised body", D,
+  '            e = dict(e, fq21_from_key=e["key"], key=qc.request_key(',
+  '            e = dict(e, fq21_from_key=e["key"], key=e["key"] or qc.request_key(',
+  T + "RekeyAndRowTests.test_n9_f_entries_are_keyed_by_productions_body"),
+ ("S16-1 the scroll filter is not bound to the triggering query", P,
+  '        elif scroll_filter is None or scroll_filter != _trigger_filter(lab_seq[trigger]):',
+  '        elif scroll_filter is None:', T + "S16Tests.test_n7_variants_fail"),
+ ("S16-2 a second scroll for one query is accepted", P,
+  '        elif trigger in bound:', '        elif False:', T + "S16Tests.test_n7_variants_fail"),
+ ("S16-3 the S16 stays in the multiset for positional pairing", D,
+  '    s16_rows, lab_idx = pb.fq21_s16(lab_seq, prod_seq, lab_idx)',
+  '    s16_rows, _ = pb.fq21_s16(lab_seq, prod_seq, lab_idx)',
+  T + "S16Tests.test_n7_a_bound_lab_only_document_scroll_is_downstream"),
+ ("S16-4 the lab answer is not required to be empty", P,
+  '        elif answer_points(lab_seq[trigger]) != []:', '        elif False:', T + "S16Tests.test_n7_variants_fail"),
+ ("AGG an S16 pair is not counted as downstream", D,
+  '    elif pairs and all(p["attribution"] in ("downstream", "downstream_fq21_s16") for p in pairs):',
+  '    elif pairs and all(p["attribution"] == "downstream" for p in pairs):',
+  T + "S16Tests.test_aggregation_counts_the_s16_as_downstream"),
+ ("V3-1 the S16 count flag is labelled a body difference", D,
+  '            out.append(dict(f, label="fq21_s16"))', '            out.append(dict(f, label="body_difference"))',
+  T + "S16Tests.test_aggregation_counts_the_s16_as_downstream"),
+ ("V3-2 the lab's text calls are not re-keyed for the counts", D,
+  '    counts = {side: Counter((rekey.get(o["key"], o["key"]) if side == "p1" else o["key"]) for o in items',
+  '    counts = {side: Counter((o["key"] if side == "p1" else o["key"]) for o in items',
+  T + "RekeyAndRowTests.test_v3_counts_rekey_the_labs_text_calls"),
+ ("ROW21 a missing clause still asserts the deviation", P,
+  '    if any(v["missing"] or v["unexpected"] for v in present.values()):',
+  '    if any(v["unexpected"] for v in present.values()):',
+  T + "RekeyAndRowTests.test_n10_the_row_records_the_stripped_count"),
+ ("FT1 the transform keys the untouched body", C,
+  '                key = request_key(endpoint, method, path, query, canonical)\n                fq19 = dict(record',
+  '                fq19 = dict(record', T + "Fq19ReplayTests.test_the_transformed_body_is_the_key_and_the_audit_is_served"),
+ ("FT2 an image at exactly the bound is removed", C,
+  '            if ratio > FQ19_BOUND:', '            if ratio >= FQ19_BOUND:',
+  T + "Fq19TransformTests.test_only_images_over_the_bound_are_removed"),
+ ("FT3 a refused image without text keeps its document", C,
+  '        if len(new_parts) != len(parts) and all(', '        if len(new_parts) < 0 and all(',
+  T + "Fq19TransformTests.test_a_refused_image_without_text_drops_the_document_and_maps_indices"),
+ ("FT4 fq19 is accepted on any class and mode", C,
+  '        if cfg.get("fq19") and (mode != "replay" or name != "rerank"):',
+  '        if cfg.get("fq19") and mode not in MODES:', T + "Fq19TransformTests.test_fq19_is_only_for_rerank_replay"),
+ ("FT5 the JPEG height and width are swapped", C,
+  '            return int.from_bytes(blob[i + 7:i + 9], "big"), int.from_bytes(blob[i + 5:i + 7], "big")',
+  '            return int.from_bytes(blob[i + 5:i + 7], "big"), int.from_bytes(blob[i + 7:i + 9], "big")',
+  T + "Fq19TransformTests.test_image_sizes_come_from_the_header"),
+ ("EX1 the P2 exemption does not look at R's request", P,
+  '    return QWEN2VL_400 in body and bool(over_bound_images(_raw(entry, "request_raw")))',
+  '    return QWEN2VL_400 in body', T + "Fq19RowTests.test_the_p2_exemption_is_judged_on_r_alone"),
+ ("EX2 one R entry discounts every 400 occurrence", D,
+  '            hit = next((a for a in allowed if a not in used and item ==',
+  '            hit = next((a for a in allowed if item ==',
+  T + "Fq19RowTests.test_apply_exemption_discounts_one_occurrence_per_qualifying_entry"),
+ ("R19-1 a no-OCR refusal is judged like the others", P,
+  '        if audit.get("dropped_by_lab"):', '        if False:', T + "Fq19RowTests.test_rows"),
+ ("R19-2 the lab's missing images are not compared with the removed ones", P,
+  '        if s_lab != removed or not all(r["ratio"] > qc.FQ19_BOUND for r in audit["removed"]):',
+  '        if not all(r["ratio"] > qc.FQ19_BOUND for r in audit["removed"]):', T + "Fq19RowTests.test_rows"),
+ ("R19-3 the P4 answers are not required equal", P,
+  '    if any(v != "passed" for v in parts.values()):', '    if False:', T + "Fq19RowTests.test_rows"),
+ ("R19-4 an upstream answer counts as a replayed one", P,
+  '        if not 200 <= int(a.get("status") or 0) < 300 or not str(a.get("source", "")).startswith("replay:"):',
+  '        if not 200 <= int(a.get("status") or 0) < 300:', T + "Fq19RowTests.test_rows"),
+ ("VERD an incomparable case reads as asserted", D,
+  '    for outcome in ("failed", "incomparable", "asserted_deviation", "passed"):',
+  '    for outcome in ("failed", "asserted_deviation", "incomparable", "passed"):',
+  T + "Fq19RowTests.test_an_incomparable_case_counts_against_the_verdict"),
+ ("Z7 fq20_row skips the content check", P,
+  '            return dict(row, outcome="failed", chunk=i, reason="the differing chunk\'s id or content differs")',
+  '            pass', T + "Fq20RowTests.test_f20_3_a_content_difference_fails"),
+ ("Z8 fq20_row passes on the diagnostics", P,
+  '        if got.get("lab") != a.get("highlight") or got.get("prod") != b.get("highlight"):',
+  '        if not rec.get("diagnostics"):',
+  T + "Fq20RowTests.test_f20_2_an_unexplained_difference_fails " + T + "Fq20RowTests.test_f20_6_diagnostics_alone_never_pass"),
+ ("Z9 fq20_row skips the seed-probe check", P,
+  '    if not rec.get("seed_probe_ok"):', '    if False:', T + "Fq20RowTests.test_f20_4_a_seed_probe_mismatch_fails"),
+ ("Z10 fq20_row admits a non-highlight difference", P,
+  '    if not diffs or not all(re.fullmatch(r"chunks\\[\\d+\\]\\.highlight", f) for f in fields):',
+  '    if not diffs:', T + "Fq20RowTests.test_f20_5_a_non_highlight_difference_fails"),
+ ("O1 the production harness mounts the live sidecar", D,
+  '        tree = self.sidecar or SIDECAR_DIR', '        tree = SIDECAR_DIR',
+  T + "OracleTests.test_the_production_harness_mounts_the_oracle_with_the_seed"),
+ ("O2 the fork blob's digest is not checked", P,
+  '        if blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == sha256:',
+  '        if blob.returncode == 0:', T + "OracleTests.test_a_missing_fork_blob_refuses"),
+ ("O3 the oracle keeps the lab manifest entries", P,
+  '        oracle["files"][name] = {"bytes": len(blob), "dirty": entry.get("dirty", False),\n'
+  '                                 "sha256": hashlib.sha256(blob).hexdigest()}',
+  '        pass', T + "OracleTests.test_the_oracle_is_the_current_tree_with_the_fork_blobs"),
+ ("O4 ignored files reach the oracle", P,
+  '    for rel in files:\n',
+  '    for rel in files + [os.path.relpath(p, repo) for p in __import__("glob").glob(os.path.join(repo, '
+  'sidecar_rel, "**", "*.pyc"), recursive=True)]:\n',
+  T + "OracleTests.test_the_oracle_is_the_current_tree_with_the_fork_blobs"),
+ ("R1-a the oracle directory is keyed on the vendor manifest only", P,
+  '    path = os.path.join(out_root, tree_sha256[:16])',
+  '    path = os.path.join(out_root, hashlib.sha256(json.dumps(oracle["files"], sort_keys=True).encode()).hexdigest()[:16])',
+  T + "OracleTests.test_a_later_edit_of_any_copied_file_is_never_served_stale"),
+ ("R1-b a reused oracle directory is not checked", P,
+  '    if os.path.isdir(path) and not _tree_matches(path, contents, sidecar_rel, meta):',
+  '    if False:', T + "OracleTests.test_a_later_edit_of_any_copied_file_is_never_served_stale"),
+ ("F1-a the oracle key covers the manifest's files only", P,
+  '    meta = {k: v for k, v in oracle.items() if k != "dependencies"}\n'
+  '    lines.append("manifest " + hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest())',
+  '    meta = {k: v for k, v in oracle.items() if k != "dependencies"}\n'
+  '    lines.append("manifest " + hashlib.sha256(json.dumps(oracle["files"], sort_keys=True).encode()).hexdigest())',
+  T + "OracleTests.test_a_manifest_metadata_change_is_never_served_stale"),
+ ("F1-b a reused oracle's manifest is not compared", P,
+  '    return {k: v for k, v in on_disk.items() if k != "dependencies"} == meta',
+  '    return True', T + "OracleTests.test_a_manifest_metadata_change_is_never_served_stale"),
+ ("R2-M new missed rows agreed by both sides pass", G,
+  '    if scan:\n        known = baseline', '    if False:\n        known = baseline',
+  T + "DataGateTests.test_a_new_missed_row_stops_the_run_even_when_both_sides_agree"),
+ ("R4-M a split-label block reads the windowed P4", D,
+  '    path = os.path.join(paths["p4_prod"], "result.p4.json")\n    return path, read_json(path, {}) or {}',
+  '    path = os.path.join(os.path.dirname(paths["p4_lab"]), "result.p4.json")\n'
+  '    return path, (read_json(path, {}) or {}).get("prod") or {}',
+  T + "P4ResultTests.test_a_split_label_reads_the_prod_rerun"),
+ ("R5-M a truthy label never embeds as None", G,
+  '                                                     payload.get("artifact_label")) == "None"',
+  '                                                     payload.get("artifact_label")) == "None" and \\\n'
+  '        not payload.get("artifact_label")',
+  T + "DataGateTests.test_the_none_test_is_the_vendored_chunk_embedding_text"),
+ ("R6-a the S16 label ignores the size of p1 - p2", D,
+  '                0 < f.get("p1", 0) - f.get("p2", 0) <= s16[f.get("key")]:',
+  '                f.get("p1", 0) > f.get("p2", 0):', T + "S16Tests.test_aggregation_counts_the_s16_as_downstream"),
+ ("F2-M the attributed S16 path explains other scrolls as a body difference", D,
+  '                 if p.get("attribution") != "downstream_fq21_s16"} | \\',
+  '                 } | \\', T + "S16Tests.test_aggregation_counts_the_s16_as_downstream"),
+ ("SEED1 the hash seed is not passed to the harness", D,
+  '            cmd += ["-e", "PYTHONHASHSEED=%d" % int(self.hash_seed)]', '            cmd += []',
+  T + "OracleTests.test_the_production_harness_mounts_the_oracle_with_the_seed"),
+ ("SEED2 the start-up record drops the seed probe", D,
+  '"seed_probe": (ready or {}).get("seed_probe")}', '"seed_probe": None}',
+  T + "SeedTests.test_the_startup_record_carries_the_seed_probe"),
+ ("DG1 the count filter lacks the clause", G,
+  '    return {"must": [{"key": "kb_id", "match": {"value": kb}}, pb.FQ21_CLAUSE]}',
+  '    return {"must": [{"key": "kb_id", "match": {"value": kb}}]}',
+  T + "DataGateTests.test_counts_use_the_clause_on_both_sides"),
+ ("DG2 whitespace-only rows are not counted as missed", G,
+  '        if embeds_as_none(payload) and not pb.is_unembedded_payload(payload):',
+  '        if embeds_as_none(payload) and not pb.is_unembedded_payload(payload) and (content or "").strip():',
+  T + "DataGateTests.test_classify_finds_what_the_clause_misses"),
+ ("DG4 the per-phase counts are not compared before and after", G,
+  '        for key in ("counters", "universe", "graph", "fq21"):', '        for key in ("counters", "universe", "graph"):',
+  T + "DataGateTests.test_a_changed_count_between_phases_is_reported"),
+ ("DG3 the once-per-run scan never stops the run", G,
+  '                 for ds, v in sorted((scan or {}).items()) if v["prod"] != v["lab"]]',
+  '                 for ds, v in sorted((scan or {}).items()) if False]',
+  T + "DataGateTests.test_unequal_sides_stop_the_run"),
+]
+
+RR = "test_prodbug_rerank_refusal.RerankRefusalTests."
+SO = "test_prodbug_synonym_order.SynonymOrderTests."
+EC = "test_prodbug_empty_content.UnembeddedTextTests."
+RM, SE, SY, QC = "rag/llm/rerank_model.py", "rag/nlp/search.py", "rag/nlp/synonym.py", "rag/utils/qdrant_conn.py"
+LAB = [
+ ("R1 the bound refuses exactly 200", RM,
+  "        if ratio > QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:", "        if ratio >= QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:",
+  RR + "test_t2_the_contract_is_the_smart_resize_aspect_bound"),
+ ("R2 the bound is 300", RM, "QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO = 200\n", "QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO = 300\n",
+  RR + "test_t1_refused_images_with_text_are_scored_text_only_in_their_slots "
+  + RR + "test_t2_the_contract_is_the_smart_resize_aspect_bound"),
+ ("R3 the ratio is height over width", RM,
+  "        ratio = max(width, height) / min(width, height)", "        ratio = height / width",
+  RR + "test_t1_refused_images_with_text_are_scored_text_only_in_their_slots"),
+ ("R4 a refused candidate with text loses its payload", SE,
+  "                if not text and image_obj is None:\n", "                if image_obj is None and (not text or images_refused):\n",
+  RR + "test_t1_refused_images_with_text_are_scored_text_only_in_their_slots"),
+ ("R5 a refused candidate without text sends an empty document", SE,
+  "                if not text and image_obj is None:\n", "                if not text and image_obj is None and not images_refused:\n",
+  RR + "test_t6_a_refused_candidate_without_text_takes_the_no_payload_branch"),
+ ("R6 the per-image refusal is logged at DEBUG", SE,
+  '                        logging.warning(\n                            "Post-fusion rerank: image %s of candidate %d refused',
+  '                        logging.debug(\n                            "Post-fusion rerank: image %s of candidate %d refused',
+  RR + "test_t3_each_refusal_is_logged_and_counted"),
+ ("R7 the summary reports no refusal", SE,
+  "            images_refused,\n            refused_unscored,\n        )", "            0,\n            0,\n        )",
+  RR + "test_t3_each_refusal_is_logged_and_counted"),
+ ("R8 a /score HTTP error is retried", RM,
+  '            logging.warning("Jina M0 /score failed: %s; body=%s", exc, body)\n            raise\n',
+  '            logging.warning("Jina M0 /score failed: %s; body=%s", exc, body)\n'
+  '            response = requests.post(self.score_url, headers=self.headers, json=data, timeout=60)\n',
+  RR + "test_t5_a_score_400_still_raises_once"),
+ ("R9 the contract applies to the hosted path", RM,
+  "        if not (self.supports_multimodal() and _looks_like_local_vllm_score_endpoint(self.base_url)):",
+  "        if not self.supports_multimodal():", RR + "test_t8_the_contract_applies_to_the_vllm_path_only"),
+ ("R10 the refused image is still passed on", SE,
+  "                        image_obj = None\n                        if not text:\n",
+  "                        if not text:\n", RR + "test_t7_a_refused_image_is_closed_and_never_passed_on"),
+ ("Z1 synonyms in set order (the original bug)", SY,
+  '            heads = dict.fromkeys(re.sub("_", " ", syn.name().split(".")[0]) for syn in wordnet.synsets(tk))',
+  '            heads = dict.fromkeys({re.sub("_", " ", syn.name().split(".")[0]) for syn in wordnet.synsets(tk)})',
+  SO + "test_s1_lookup_is_the_same_under_two_hash_seeds"),
+ ("Z2 synonyms sorted alphabetically", SY,
+  "            wn_res = [t for t in heads if t]", "            wn_res = sorted(t for t in heads if t)",
+  SO + "test_s1_lookup_is_the_same_under_two_hash_seeds " + SO + "test_s2_lookup_equals_the_wordnet_order_golden"),
+ ("Z3 the token itself is kept", SY, "            heads.pop(tk, None)", "            pass",
+  SO + "test_s3_the_token_is_never_returned_and_dictionary_hits_keep_file_order"),
+ ("Z4 one synonym too many", SY, "            return wn_res[:topn]", "            return wn_res[:topn + 1]",
+  SO + "test_s2_lookup_equals_the_wordnet_order_golden"),
+ ("Z5 highlight keywords in set order (the original bug)", SE,
+  "        kwds = {}\n", '        kwds = type("S", (set,), {"setdefault": set.add})()\n',
+  SO + "test_s4_highlight_keywords_are_the_same_under_two_hash_seeds"),
+ ("E-M1 the clause only when a dense expression is set", QC,
+  "and not self._is_metadata_index(index_name) and (dense_expr is not None or sparse_expr is not None):",
+  "and not self._is_metadata_index(index_name) and (dense_expr is not None):",
+  EC + "test_e8_sparse_only_text_search_carries_the_clause"),
+ ("E-M2 scrolls get the clause too", QC,
+  "and not self._is_metadata_index(index_name) and (dense_expr is not None or sparse_expr is not None):",
+  "and not self._is_metadata_index(index_name):", EC + "test_e4_scrolls_and_by_id_reads_do_not"),
+ ("E-M3 vision searches get the clause", QC,
+  "            if not self._is_vision_index(index_name) and not self._is_metadata_index(index_name) and (",
+  "            if not self._is_metadata_index(index_name) and (", EC + "test_e3_vision_search_does_not"),
+ ("E-M4 the question part is dropped from the store filter", QC,
+  '        models.IsEmptyCondition(is_empty=models.PayloadField(key="question_kwd")),\n', "",
+  EC + "test_e1_hybrid_text_search_carries_the_clause_on_both_prefetches"),
+ ("E-M5 the in-memory label check ignores an empty-string label", QC,
+  '    return payload.get("artifact_label") in (None, "")', '    return payload.get("artifact_label") is None',
+  EC + "test_e6_the_in_memory_check_mirrors_the_store"),
+ ("R8-M an empty-string question_kwd counts as no questions", QC,
+  '    return payload.get("question_kwd") in (None, [])', '    return payload.get("question_kwd") in (None, [], "")',
+  EC + "test_e6_the_in_memory_check_mirrors_the_store"),
+ ("R10-M a partial update with empty content is logged as unembedded", QC,
+  '            kind = "content_cleared"', '            kind = "unembedded"',
+  EC + "test_e7_blank_text_rows_are_counted_never_rewritten"),
+ ("E-M15 blank-text counting rewrites whitespace content", QC,
+  "            kind = blank_text_class(row) if isinstance(row, dict) else None\n",
+  "            kind = blank_text_class(row) if isinstance(row, dict) else None\n"
+  '            row.update(content_with_weight="") if kind == "whitespace" else None\n',
+  EC + "test_e7_blank_text_rows_are_counted_never_rewritten"),
+ ("FR2 the recomputation skips remove_redundant_spaces", "harness/q1e_fq20_recompute.py",
+  'remove_redundant_spaces(marks[h["_id"]]) if h["_id"] in marks', 'marks[h["_id"]] if h["_id"] in marks',
+  SO + "test_s6_the_recomputation_tool_reproduces_highlights_and_checks_the_seed"),
+ ("FR1 the recomputation ignores the seed probe", "harness/q1e_fq20_recompute.py",
+  '            "seed_probe_ok": probe_ok and not non_english,', '            "seed_probe_ok": not non_english,',
+  SO + "test_s6_the_recomputation_tool_reproduces_highlights_and_checks_the_seed"),
+]
+
+FQ, FI, NL = "internal/forkquery/shapes.go", "internal/ingestion/forkindex/gateway.go", "internal/service/nlp/synonym.go"
+GO = [
+ ("E-M6 the text search leaf does not admit the clause", FQ, "		unembeddedText: true}", "		unembeddedText: false}",
+  "./internal/forkquery/", "TestRecordedRequestsAreAdmitted"),
+ ("E-M7 any clause value is admitted", FQ,
+  "		case spec.unembeddedText && !seenUnembedded && reflect.DeepEqual(clause, unembeddedTextValue):",
+  "		case spec.unembeddedText && !seenUnembedded:", "./internal/forkquery/", "TestRefusals"),
+ ("E-M8 the document scroll admits the clause", FQ,
+  '	documentScrollLeaf = leafSpec{anyRequired: []string{"kb_id", "doc_id"},',
+  '	documentScrollLeaf = leafSpec{unembeddedText: true, anyRequired: []string{"kb_id", "doc_id"},',
+  "./internal/forkquery/", "TestRefusals"),
+ ("E-M9 whitespace rows are not counted", FI, '		case strings.TrimSpace(content) == "":\n			counts["whitespace"]++',
+  '		case strings.TrimSpace(content) == "":', "./internal/ingestion/forkindex/",
+  "TestGatewayCountsBlankTextPointsWithoutRefusing"),
+ ("Z6 the Go lookup is not in sense order", NL, "			wnRes = append(wnRes, word)\n		}\n",
+  "			wnRes = append(wnRes, word)\n		}\n		for i, j := 0, len(wnRes)-1; i < j; i, j = i+1, j-1 {\n"
+  "			wnRes[i], wnRes[j] = wnRes[j], wnRes[i]\n		}\n", "./internal/service/nlp/",
+  "TestSynonymLookupMatchesSharedGolden"),
+ ("R7-a questions do not keep a row out of the count", FI, "	return ok && len(list) == 0",
+  "	return ok || len(list) >= 0",
+  "./internal/ingestion/forkindex/", "TestGatewayCountsBlankTextPointsWithoutRefusing"),
+ ("R7-b a label does not keep a row out of the count", FI, '	return !present || v == nil || v == ""',
+  "	return present || v == nil || !present",
+  "./internal/ingestion/forkindex/", "TestGatewayCountsBlankTextPointsWithoutRefusing"),
+ ("Z6b the Go lookup keeps the synset's case", NL,
+  '			word := strings.ToLower(strings.ReplaceAll(strings.Split(syn.Name, ".")[0], "_", " "))',
+  '			word := strings.ReplaceAll(strings.Split(syn.Name, ".")[0], "_", " ")', "./internal/service/nlp/",
+  "TestSynonymLookupMatchesSharedGolden"),
+]
+
+
+def sha(path):
+    with open(path, "rb") as stream:
+        return hashlib.sha256(stream.read()).hexdigest()
+
+
+def tree_digest(root):
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for f in filenames:
+            path = os.path.join(dirpath, f)
+            out[os.path.relpath(path, root)] = sha(path)
+    return out
+
+
+def run_host(mutants):
+    saved = sys.argv
+    sys.argv = [saved[0]]
+    try:
+        base.MUTANTS = mutants
+        return base.main()
+    finally:
+        sys.argv = saved
+
+
+LABRUN = ("timeout {t} docker run --rm --pull never --network none --read-only --tmpfs /tmp -w /sidecar "
+          "--entrypoint /lab-python/bin/python -v {s}:/sidecar:ro -v {v}/python:/lab-python:ro "
+          "-v {v}/site-packages:/lab-python/lib/python3.13/site-packages:ro -v {v}/assets:/lab-assets:ro "
+          "-v {s}/vendor/rag/prompts:/lab-assets/rag/prompts:ro -v {v}/rag-res:/lab-assets/rag/res:ro "
+          "-v {s}/vendor/conf:/lab-assets/conf:ro -v {v}/nltk-data:/lab-assets/ragflow_deps/nltk_data:ro "
+          "-v {v}/hf-cache:/lab-hf:ro ragflow-go-lab-app:local -B -m unittest -v")
+
+
+def lab_run(copy, tests):
+    cmd = LABRUN.format(t=2400, s=copy, v=os.path.join(REPO, ".runtime", "vision")).split() + tests
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    err = r.stderr
+    ran = re.search(r"^Ran (\d+) tests? in", err, re.M)
+    ran = int(ran.group(1)) if ran else None
+    tail = " | ".join(l for l in err.strip().splitlines() if l.startswith(("FAILED", "OK", "Ran")))
+    if r.returncode == 0 and ran == len(tests) and re.search(r"^OK\b", err, re.M) and "skipped" not in tail:
+        return "GREEN", r, tail
+    if r.returncode != 0 and ran == len(tests) and re.search(r"^FAILED \(", err, re.M) and \
+            all(base.failed_inside(err, t) for t in tests):
+        return "KILLED", r, tail
+    return "INCONCLUSIVE", r, tail
+
+
+def record(copy, rel):
+    sys.path.insert(0, copy)
+    path = os.path.join(copy, "manifest.json")
+    with open(path, encoding="utf-8") as stream:
+        manifest = json.load(stream)
+    blob = open(os.path.join(copy, "vendor", rel), "rb").read()
+    manifest["files"][rel].update(sha256=hashlib.sha256(blob).hexdigest(), bytes=len(blob))
+    with open(path, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+
+
+def lab(only):
+    chosen = [m for m in LAB if not only or m[0].split()[0] in only]
+    live = tree_digest(SIDECAR)
+    tmp = tempfile.mkdtemp(prefix="q1e3-prodbug-lab-")
+    copy = os.path.join(tmp, "vision_sidecar")
+    code = 0
+    try:
+        shutil.copytree(SIDECAR, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        os.chmod(tmp, 0o755)
+        tests = sorted({t for m in chosen for t in m[4].split()})
+        state, r, tail = lab_run(copy, tests)
+        print("%-74s %s exit=%d %s" % ("LAB BASELINE (%d pinning tests)" % len(tests), state, r.returncode, tail))
+        if state != "GREEN":
+            print(r.stderr[-3000:])
+            return 2
+        manifest = open(os.path.join(copy, "manifest.json"), encoding="utf-8").read()
+        for name, rel, old, new, mtests in chosen:
+            vendored = not rel.startswith("harness/")
+            path = os.path.join(copy, "vendor", rel) if vendored else os.path.join(copy, rel)
+            source = open(path, encoding="utf-8").read()
+            assert source.count(old) == 1, (name, source.count(old))
+            try:
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source.replace(old, new))
+                if vendored:
+                    record(copy, rel)
+                state, r, tail = lab_run(copy, mtests.split())
+            finally:
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                with open(os.path.join(copy, "manifest.json"), "w", encoding="utf-8") as stream:
+                    stream.write(manifest)
+            print("%-74s %s exit=%d %s" % (name, state, r.returncode, tail))
+            if state == "GREEN":
+                print("   !!! MUTANT SURVIVED")
+                code = max(code, 1)
+            elif state == "INCONCLUSIVE":
+                print("   ??? INCONCLUSIVE:", r.stderr[-1500:])
+                code = 2
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        changed = sorted(k for k, v in tree_digest(SIDECAR).items() if live.get(k) != v)
+        changed += sorted(set(live) - set(tree_digest(SIDECAR)))
+        print("live tree unchanged:", not changed, changed or "")
+        if changed:
+            code = 2
+    print("%d lab mutants; all killed: %s" % (len(chosen), code == 0))
+    return code
+
+
+BUILDER = os.environ.get("Q1E_BUILDER", os.path.join(REPO, "docker", "go-lab-test.sh"))  # WORDNET_DIR set (R9)
+
+
+def go_run(overlay, rel, pkg, test):
+    extra = "--mount type=bind,src=%s,dst=/src/%s,readonly" % (overlay, rel) if overlay else ""
+    env = dict(os.environ, BUILDER_EXTRA=extra)
+    r = subprocess.run(["bash", BUILDER, pkg, "-run", "^%s$" % test, "-count=1", "-v"], capture_output=True, text=True,
+                       env=env, timeout=1800)
+    out = r.stdout + r.stderr
+    if r.returncode == 0 and re.search(r"^--- PASS: %s " % re.escape(test), out, re.M) and \
+            not re.search(r"^--- SKIP: %s " % re.escape(test), out, re.M):
+        return "GREEN", out
+    if r.returncode != 0 and re.search(r"^--- FAIL: %s " % re.escape(test), out, re.M):
+        return "KILLED", out
+    return "INCONCLUSIVE", out
+
+
+def go(only):
+    chosen = [m for m in GO if not only or m[0].split()[0] in only]
+    live = {m[1]: sha(os.path.join(REPO, m[1])) for m in chosen}
+    if not os.path.isfile(BUILDER):
+        print("the offline builder wrapper %s is missing (docker/README.go-lab-build.md)" % BUILDER)
+        return 2
+    tmp = tempfile.mkdtemp(prefix="q1e3-prodbug-go-")
+    os.chmod(tmp, 0o755)
+    code = 0
+    try:
+        for name, rel, old, new, pkg, test in chosen:
+            source = open(os.path.join(REPO, rel), encoding="utf-8").read()
+            state, out = go_run(None, rel, pkg, test)
+            if state != "GREEN":
+                print("%-74s BASELINE %s\n%s" % (name, state, out[-2000:]))
+                code = 2
+                continue
+            assert source.count(old) == 1, (name, source.count(old))
+            overlay = os.path.join(tmp, os.path.basename(rel))
+            with open(overlay, "w", encoding="utf-8") as stream:
+                stream.write(source.replace(old, new))
+            os.chmod(overlay, 0o644)
+            state, out = go_run(overlay, rel, pkg, test)
+            print("%-74s %s" % (name, state))
+            if state == "GREEN":
+                print("   !!! MUTANT SURVIVED")
+                code = max(code, 1)
+            elif state == "INCONCLUSIVE":
+                print("   ??? INCONCLUSIVE:", out[-1500:])
+                code = 2
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        changed = [rel for rel, digest in live.items() if sha(os.path.join(REPO, rel)) != digest]
+        print("live tree unchanged:", not changed, changed or "")
+        if changed:
+            code = 2
+    print("%d go mutants; all killed: %s" % (len(chosen), code == 0))
+    return code
+
+
+def main():
+    group, only = (sys.argv[1] if len(sys.argv) > 1 else "all"), sys.argv[2:]
+    codes = []
+    if group in ("host", "all"):
+        codes.append(run_host([m for m in HOST if not only or m[0].split()[0] in only]))
+    if group in ("lab", "all"):
+        codes.append(lab(only))
+    if group in ("go", "all"):
+        codes.append(go(only))
+    return max(codes) if codes else 2
+
+
+if __name__ == "__main__":
+    base.FILES = HOST_FILES
+    sys.exit(main())

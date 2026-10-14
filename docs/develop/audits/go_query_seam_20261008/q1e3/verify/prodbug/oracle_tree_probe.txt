@@ -1,0 +1,2 @@
+seed 1 manifest 2b505a549674094e lookup ['feed', 'move over', 'collapse', 'hold', 'impart', 'grant', 'establish', 'contribute'] has_clause False has_refusal False
+seed 2 manifest 2b505a549674094e lookup ['sacrifice', 'afford', 'render', 'feed', 'collapse', 'contribute', 'move over', 'establish'] has_clause False has_refusal False

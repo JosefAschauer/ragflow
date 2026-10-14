@@ -26,6 +26,11 @@ import (
 var testSynonymWordNetDir string
 
 func init() {
+	// WORDNET_DIR: see wordnet_test.go.
+	if dir := os.Getenv("WORDNET_DIR"); dir != "" {
+		testSynonymWordNetDir = dir
+		return
+	}
 	// Find project root by locating go.mod file
 	dir, err := os.Getwd()
 	if err != nil {
@@ -441,5 +446,36 @@ func BenchmarkLookupNotFound(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		s.Lookup("nonexistent", 8)
+	}
+}
+
+// The lab's vendored synonym.py and this lookup share one order: WordNet sense
+// order, first occurrence, the token dropped, top 8. The golden was generated
+// from nltk wordnet.synsets(token) directly (F-Q-20).
+func TestSynonymLookupMatchesSharedGolden(t *testing.T) {
+	requireWordNetData(t)
+	raw, err := os.ReadFile("../../../vision_sidecar/testdata/synonym_order_golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		TopN   int                 `json:"topn"`
+		Tokens map[string][]string `json:"tokens"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatal(err)
+	}
+	if len(golden.Tokens) == 0 || golden.TopN != 8 {
+		t.Fatalf("golden %+v", golden)
+	}
+	s := NewSynonym(nil, "", testWordNetDir)
+	for token, want := range golden.Tokens {
+		got := s.Lookup(token, golden.TopN)
+		if len(want) == 0 && len(got) == 0 {
+			continue
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", token, got, want)
+		}
 	}
 }

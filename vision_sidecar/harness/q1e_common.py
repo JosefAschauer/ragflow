@@ -122,6 +122,97 @@ def _field_bytes(entry, name):
     return base64.b64decode(entry.get(name + "_b64", ""))
 
 
+# F-Q-19 (production bug register PB-1): the one refusal of the Qwen2-VL image processor vLLM applies to
+# jina-reranker-m0 inputs (transformers image_processing_qwen2_vl.smart_resize: max(h, w) / min(h, w) > 200),
+# the bound the lab's vendored rag/llm/rerank_model.py names QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO.
+FQ19_BOUND = 200
+
+
+def image_size(blob):
+    """(width, height) of a JPEG or PNG image read from its header (standard library only); None otherwise."""
+    if blob[:8] == b"\x89PNG\r\n\x1a\n" and len(blob) >= 24:
+        return int.from_bytes(blob[16:20], "big"), int.from_bytes(blob[20:24], "big")
+    if blob[:2] != b"\xff\xd8":
+        return None
+    i = 2
+    while i + 4 <= len(blob):
+        if blob[i] != 0xFF:
+            return None
+        marker = blob[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        length = int.from_bytes(blob[i + 2:i + 4], "big")
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            if i + 9 > len(blob):
+                return None
+            return int.from_bytes(blob[i + 7:i + 9], "big"), int.from_bytes(blob[i + 5:i + 7], "big")
+        i += 2 + length
+    return None
+
+
+def _data_url_bytes(url):
+    if not isinstance(url, str) or not url.startswith("data:") or ";base64," not in url:
+        return None
+    try:
+        return base64.b64decode(url.split(";base64,", 1)[1], validate=False)
+    except (ValueError, TypeError):
+        return None
+
+
+def fq19_strip(raw):
+    """The F-Q-19 replay transform of one vLLM /score request: every image part whose decoded size exceeds the
+    Qwen2-VL aspect bound is removed (the lab's vendored code never sends those images). A document left with only
+    empty text is the lab's no-payload case: it is removed too and marked `dropped_by_lab` (v3 V2-2: such a case is
+    not equalisable in P4). Returns (transformed raw bytes, record {"removed": [{index, width, height, ratio}],
+    "dropped_by_lab": [index], "index_map": [new index or None per original document], "unmeasured": [index]})."""
+    record = {"removed": [], "dropped_by_lab": [], "index_map": [], "unmeasured": []}
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return raw, record
+    docs = body.get("text_2") if isinstance(body, dict) else None
+    if not isinstance(docs, list):
+        return raw, record
+    kept = []
+    for index, doc in enumerate(docs):
+        parts = doc.get("content") if isinstance(doc, dict) else None
+        if not isinstance(parts, list):
+            record["index_map"].append(len(kept))
+            kept.append(doc)
+            continue
+        new_parts = []
+        for part in parts:
+            url = (part.get("image_url") or {}).get("url") if isinstance(part, dict) and part.get("type") == "image_url" \
+                else None
+            if url is None:
+                new_parts.append(part)
+                continue
+            blob = _data_url_bytes(url)
+            size = image_size(blob) if blob else None
+            if not size or min(size) <= 0:
+                record["unmeasured"].append(index)
+                new_parts.append(part)
+                continue
+            ratio = max(size) / min(size)
+            if ratio > FQ19_BOUND:
+                record["removed"].append({"index": index, "width": size[0], "height": size[1],
+                                          "ratio": round(ratio, 3)})
+            else:
+                new_parts.append(part)
+        if len(new_parts) != len(parts) and all(isinstance(p, dict) and p.get("type") == "text" and not p.get("text")
+                                                for p in new_parts):
+            record["dropped_by_lab"].append(index)
+            record["index_map"].append(None)
+            continue
+        record["index_map"].append(len(kept))
+        kept.append(dict(doc, content=new_parts) if len(new_parts) != len(parts) else doc)
+    if not record["removed"]:
+        return raw, record
+    body = dict(body, text_2=kept)
+    return json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"), record
+
+
 def late_key(token):
     """The late-list key of a window token (gen, case): "<case>#<gen>", or "-" for a request outside any window."""
     return "%s#%d" % (token[1], token[0]) if token else "-"
@@ -135,7 +226,7 @@ def validate_config(config, classes):
     for name, cfg in config.items():
         if not isinstance(cfg, dict) or cfg.get("mode") not in MODES:
             raise ValueError("%s: mode must be one of %s" % (name, MODES))
-        extra = set(cfg) - {"mode", "read", "write", "exact", "fallback"}
+        extra = set(cfg) - {"mode", "read", "write", "exact", "fallback", "fq19"}
         if extra:
             raise ValueError("%s: unknown keys %s" % (name, sorted(extra)))
         mode = cfg["mode"]
@@ -154,8 +245,10 @@ def validate_config(config, classes):
                     or not STORE_ID.match(str(fallback["store"])) or not CASE_ID.match(str(fallback["case"])) \
                     or not isinstance(fallback["routes"], list) or not fallback["routes"]:
                 raise ValueError("%s: fallback is {store, case, routes} and only for replay" % name)
+        if cfg.get("fq19") and (mode != "replay" or name != "rerank"):
+            raise ValueError("%s: fq19 is only for the rerank class in replay" % name)
         out[name] = {"mode": mode, "read": cfg.get("read"), "write": cfg.get("write"),
-                     "exact": bool(cfg.get("exact", False)), "fallback": fallback}
+                     "exact": bool(cfg.get("exact", False)), "fallback": fallback, "fq19": bool(cfg.get("fq19"))}
     return out
 
 
@@ -479,9 +572,21 @@ class Core:
             raise Failure("outside_window", "%s mode needs an open case window" % mode)
         canonical = canonical_body(raw)
         key = request_key(endpoint, method, path, query, canonical)
+        fq19 = None
+        if cfg.get("fq19") and mode == "replay":
+            # F-Q-19: key on the transformed body (the lab never sends the refused images); the untouched body,
+            # its key and the removed parts stay in the served log for audit.
+            transformed, record = fq19_strip(raw)
+            if record["removed"]:
+                untouched_key = key
+                canonical = canonical_body(transformed)
+                key = request_key(endpoint, method, path, query, canonical)
+                fq19 = dict(record, untouched_key=untouched_key, transformed_key=key, bound=FQ19_BOUND)
         entry = {"endpoint": endpoint, "class": klass, "method": method, "path": path, "query": query, "key": key,
                  "request": canonical}
         entry.update(_bytes_field("request_raw", raw))
+        if fq19 is not None:
+            entry["fq19"] = fq19
         if w is not None:
             w.occurrence[key] = w.occurrence.get(key, 0) + 1
             entry["occurrence"] = w.occurrence[key]

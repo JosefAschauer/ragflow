@@ -191,9 +191,13 @@ other case issued S24.
   production's reranker, 400). P4 replayed the 400 to both, and the answers were equal (gate (d) passed).
 - **Scope:** the only `/score` non-2xx in the matrix: M and R hold one each, on this case.
 - **Evidence:** `rerank_400_degenerate_images.json`, `p1_mtx/result.p1.json` (acceptance), the M/R stores.
-- **Proposed fix (main session, per the operator; not done here):** send an image only when the processor accepts it
-  (both sides at least 28 px and an aspect ratio of at most 200), and keep the OCR text, so one bad crop never fails
-  the batch. Add a production bug register entry.
+- **Correction (fix plan, main session verified):** only candidates 12 (1×213) and 13 (1×266) break the processor
+  contract. transformers 5.13.1 `smart_resize` (in `jina-reranker-m0`, read-only) refuses only
+  `max(h, w) / min(h, w) > 200`; the 23×411 image is accepted, and no minimum side length applies. Across the matrix
+  (34 `/score` requests, 1,809 images) only these two exceed the bound.
+- **Fix:** see `q1e3_prodbug_fix_plan.md`. Send an image only when it is within the processor's aspect-ratio bound,
+  and keep the OCR text and the slot, so one bad crop never fails the batch. Refusals are logged and counted. A
+  production bug register entry is added.
 
 ### F-Q-20 (proposed): synonym expansion is nondeterministic per process (production code) → gate (d) `tcm-q1-hl`
 - **The row:** gate (d) failed on `tcm-q1-hl` (question "give a TCM HERBAL treatment for sinusitis", highlight on),
@@ -206,7 +210,11 @@ other case issued S24.
 - **Impact:** highlights, and any query terms built from synonyms, are not reproducible across processes or restarts.
   The other five highlight cases passed by chance.
 - **Evidence:** `compare/gate_d.json`; `p4_mtx/{lab,prod}/tcm-q1-hl/response.json`.
-- **Proposed fix:** sort before truncating (deterministic); register entry.
+- **Correction (fix plan):** a second source of the same defect. The highlight keyword list is built from a `set`
+  (`search.py:1470`, `:1598`), and `get_highlight`'s output depends on keyword order. On the Qdrant path, synonyms
+  affect highlights only.
+- **Fix:** see `q1e3_prodbug_fix_plan.md`. Synonyms in WordNet sense order (first occurrence, then the top 8), and
+  highlight keywords in insertion order. Register entry.
 
 ### F-Q-21 (proposed): empty-content chunks are indexed with one shared dense vector → gate (b) 6 failures
 - **Rows:** gate (b) `text_dense` failed on `tcm-q7-r0`, `tcm-q7-r1`, `tcm-q8-r0`, `tcm-q8-r1`, `mus-q1-doc-r0` and
@@ -223,6 +231,15 @@ other case issued S24.
 - **But it is a production data and ingestion defect:** empty chunks take up to 328 of the 1,024 text candidates of a
   query.
 - **Evidence:** `compare/gate_b.json`, the XL/XP stores, the live L answer payloads.
+- **Correction (fix plan):** the shared vector is per document. It is `0.1·emb(document name) + 0.9·emb("None")`,
+  because `chunk_embedding_text` returns the literal "None" for blank text.
+  - The chunks are Docling pictures without a caption. They take `tokenize_table`'s list branch and get
+    `content_with_weight ""`.
+  - A third document is involved: the tcm-q8 ties come from `406660ae…`.
+  - Counts: 722 / 4,083 / 203 such points per imported dataset (music / TCM / Psychology), equal on both sides; all
+    are image chunks with an `img_id`.
+  - Vision region units reference them by id, so they must stay indexed. The fix excludes them from text similarity
+    queries only (`q1e3_prodbug_fix_plan.md`).
 - **Proposed:** an F-Q entry for the ingestion path (empty chunks should not be indexed, or should be excluded at
   query time), plus an operator decision on whether the gate keeps these rows failing.
 - **Operator ruling, 2026-10-14:** the 6 rows stay failed under the registered criteria, explained as above. F-Q-21

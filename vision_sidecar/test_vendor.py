@@ -33,6 +33,45 @@ class VendorTests(unittest.TestCase):
         for path in lab_imports.origins().values():
             self.assertTrue(Path(path).is_relative_to(lab_imports.VENDOR))
 
+    # The lab changes recorded under the operator ruling of 2026-10-08 (L1), with the fork digests they replace
+    # (q1e3_prodbug_fix_plan.md §4.1; production bug register PB-1..PB-3).
+    LAB_CHANGES = {
+        "rag/llm/rerank_model.py": ("dd2c4fbd09c2704b263d8c590e28742fbcde9db782159aec639d05e87faa94a2", ["PB-1"]),
+        "api/db/services/llm_service.py": ("931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4",
+                                           ["PB-1"]),
+        "rag/nlp/search.py": ("608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af", ["PB-1", "PB-2"]),
+        "rag/nlp/synonym.py": ("e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a", ["PB-2"]),
+        "rag/utils/qdrant_conn.py": ("dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410", ["PB-3"]),
+    }
+
+    def test_lab_changes_are_exactly_the_recorded_ones(self):
+        manifest = json.loads((vendor.BASE / "manifest.json").read_text())
+        changed = {n: e["lab_change"] for n, e in manifest["files"].items() if e.get("lab_change")}
+        self.assertEqual(set(changed), set(self.LAB_CHANGES))
+        for name, (fork, register) in self.LAB_CHANGES.items():
+            self.assertEqual(changed[name]["fork_sha256"], fork, name)
+            self.assertEqual(changed[name]["register"], register, name)
+            self.assertNotEqual(manifest["files"][name]["sha256"], fork, name)
+            self.assertEqual(set(changed[name]), set(vendor.LAB_CHANGE_KEYS))
+
+    def test_record_lab_changes_keeps_the_fork_digest_and_refuses_bad_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self.miniature(root)
+            fork = manifest["files"]["rag/example.py"]["sha256"]
+            (root / "rag/example.py").write_bytes(b"from rag import helper  # lab\n")
+            info = {"reason": "r", "register": ["PB-0"], "plan": "p"}
+            once = vendor.record_lab_changes(root, manifest, {"rag/example.py": info})
+            self.assertEqual(once["files"]["rag/example.py"]["lab_change"]["fork_sha256"], fork)
+            (root / "rag/example.py").write_bytes(b"from rag import helper  # lab 2\n")
+            twice = vendor.record_lab_changes(root, once, {"rag/example.py": info})
+            self.assertEqual(twice["files"]["rag/example.py"]["lab_change"]["fork_sha256"], fork)
+            self.assertTrue(vendor.verify(root, twice)["verified"])
+            with self.assertRaisesRegex(ValueError, "reason, register and plan"):
+                vendor.record_lab_changes(root, once, {"rag/example.py": {"reason": "", "register": [], "plan": "p"}})
+            with self.assertRaisesRegex(ValueError, "Not a vendored file"):
+                vendor.record_lab_changes(root, once, {"rag/other.py": info})
+
     def test_byte_drift_and_missing_and_unexpected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -188,6 +227,20 @@ class UpdateTests(unittest.TestCase):
         modes = {p: (self.root / p).stat().st_mode & 0o777 for p in ("rag/b.py", "test/unit_test/rag/test_new.py")}
         self.assertEqual({"rag/b.py": 0o664, "test/unit_test/rag/test_new.py": 0o644}, modes)
         self.assertEqual(0o664, self.manifest.stat().st_mode & 0o777)
+
+    def test_refuses_to_revendor_over_a_lab_change_without_the_flag(self):
+        head = self.second_commit()
+        manifest = json.loads(self.manifest.read_text())
+        manifest["files"]["rag/b.py"]["lab_change"] = {"fork_sha256": manifest["files"]["rag/b.py"]["sha256"],
+                                                       "plan": "p", "reason": "r", "register": ["PB-0"]}
+        self.manifest.write_text(vendor.render_manifest(manifest))
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "Lab-changed files need an explicit decision"):
+            self.run_update("HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"])
+        self.assertEqual(before, self.snapshot())
+        result = vendor.update(self.src, "HEAD", ["rag/b.py", "test/unit_test/rag/test_new.py"], self.root,
+                               self.manifest, allow_lab_change=True)
+        self.assertEqual(result["source_head"], head)
 
     def test_refuses_an_executable_blob(self):
         # The manifest records no modes: an executable blob would land non-executable.

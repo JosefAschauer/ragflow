@@ -88,6 +88,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import q1e_common as qc  # noqa: E402
+import q1e_prodbug as pb  # noqa: E402
 
 TENANT = "18ae692a25c011f0b40b0242ac140007"
 DATASETS = {"music": "fb3d6b9e7c4811f1b87fb7e4956d8186", "Psychology": "119fa2d4b2a511f181271de208d4ec14",
@@ -107,6 +108,7 @@ API_CONTAINER = "ragflow-go-app-api-1"
 APP_IMAGE = "ragflow-go-lab-app:local"
 TOKEN_FILE = "/home/jo/rf/config_go/secrets/identity/tcm-copy-api-token"
 STORE_ROOT = os.path.join(REPO, ".runtime", "q1e", "stores")
+ORACLE_ROOT = os.path.join(REPO, ".runtime", "q1e", "oracle")   # plan v3 §4.3: production's unmodified-fork trees
 EVIDENCE_ROOT = os.path.join(REPO, "docs", "develop", "audits", "go_query_seam_20261008", "q1e3")
 INDEX_FILE = os.path.join(EVIDENCE_ROOT, "blocks.json")
 # Committed evidence files are kept under EVIDENCE_LIMIT in full (compare/<gate>.json under COMPARE_LIMIT); a larger
@@ -1717,19 +1719,27 @@ class Harness:
                                   reverse=True)
         self.stdout_forms = [f for k in STDOUT_SECRETS for f in secret_forms((secrets or {}).get(k))]
 
+    # The tree mounted at /sidecar (plan v3 §4.3): the production oracle tree (q1e_prodbug.materialise_oracle) when
+    # set, so production's side keeps running the unmodified fork; the hash seed (F-Q-20) when set.
+    sidecar = None
+    hash_seed = None
+
     def command(self):
-        mounts = [(SIDECAR_DIR, "/sidecar"), (os.path.join(RUNTIME, "python"), "/lab-python"),
+        tree = self.sidecar or SIDECAR_DIR
+        mounts = [(tree, "/sidecar"), (os.path.join(RUNTIME, "python"), "/lab-python"),
                   (os.path.join(RUNTIME, "site-packages"), "/lab-python/lib/python3.13/site-packages"),
                   (os.path.join(RUNTIME, "assets"), "/lab-assets"),
-                  (os.path.join(SIDECAR_DIR, "vendor", "rag", "prompts"), "/lab-assets/rag/prompts"),
+                  (os.path.join(tree, "vendor", "rag", "prompts"), "/lab-assets/rag/prompts"),
                   (os.path.join(RUNTIME, "rag-res"), "/lab-assets/rag/res"),
-                  (os.path.join(SIDECAR_DIR, "vendor", "conf"), "/lab-assets/conf"),
+                  (os.path.join(tree, "vendor", "conf"), "/lab-assets/conf"),
                   (os.path.join(RUNTIME, "nltk-data"), "/lab-assets/ragflow_deps/nltk_data"),
                   (os.path.join(RUNTIME, "hf-cache"), "/lab-hf")]
         cmd = ["timeout", str(self.start_timeout + 4 * 3600), "docker", "run", "--rm", "-i", "--name", self.name,
                "--pull", "never", "--network", "host", "--user", "0:1000", "--read-only", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges", "--tmpfs", "/tmp", "-w", "/sidecar",
                "--entrypoint", "/lab-python/bin/python"]
+        if self.hash_seed is not None:
+            cmd += ["-e", "PYTHONHASHSEED=%d" % int(self.hash_seed)]
         for src, dst in mounts:
             cmd += ["-v", "%s:%s:ro" % (src, dst)]
         return cmd + [self.image, "-B", "harness/q1e_prod_retrieval.py"] + self.argv_tail
@@ -1873,7 +1883,7 @@ def run_startup(ro, mode, harness, out_dir):
     if refused:
         failures.append({"startup_refusals": refused})
     return {"process": answer.get("process") or {}, "failures": failures,
-            "occurrence_non2xx": occurrence_non2xx({"ro": answer})}
+            "occurrence_non2xx": occurrence_non2xx({"ro": answer}), "seed_probe": (ready or {}).get("seed_probe")}
 
 
 def load_cases(path):
@@ -1903,7 +1913,7 @@ def stats_refusals(stats):
 
 
 def prod_harness_phase(name, run, out, cases, ro_mode_startup, modes, secrets, conf_text, env, root=STORE_ROOT,
-                       harness_cls=None, servers=None, settle_s=SETTLE_S):
+                       harness_cls=None, servers=None, settle_s=SETTLE_S, exempt=None, oracle=None):
     """One production-side phase: ro and q1e-model-host up, the harness started in ro's start-up window, the cases,
     the settle read, the harness stats, everything stopped. Returns the result dict."""
     harness_cls = harness_cls or Harness
@@ -1911,6 +1921,14 @@ def prod_harness_phase(name, run, out, cases, ro_mode_startup, modes, secrets, c
     host = servers["host"] if servers else model_host_server(out, root)
     harness = harness_cls("q1e-prod-harness-%s-%s" % (run, name), out, harness_boot(conf_text, env), secrets)
     result = {"phase": name, "aborted": None}
+    # F-Q-20 (plan v3 §2.3, V2-8): an explicit hash seed per production phase, recorded with the ready frame's probe
+    harness.hash_seed = int.from_bytes(os.urandom(4), "big") % (2 ** 32 - 1) + 1
+    result["hash_seed"] = harness.hash_seed
+    if oracle is None and harness_cls is Harness:
+        oracle = pb.materialise_oracle(REPO, ORACLE_ROOT)
+    if oracle is not None:
+        # plan v3 §4.3: production's side runs the unmodified fork
+        harness.sidecar, result["oracle"] = oracle[0], oracle[1]
     try:
         ro.start()
         host.start()
@@ -1919,6 +1937,7 @@ def prod_harness_phase(name, run, out, cases, ro_mode_startup, modes, secrets, c
         host_prior = host.server.counts()
         startup = run_startup(ro.server, ro_mode_startup, harness, out)
         result["startup"] = startup
+        result["seed_probe"] = startup.get("seed_probe")
         phase = Phase(name, {"ro": ro.server, "host": host.server}, modes, harness.retrieve, out,
                       settle_s=settle_s, case_check=prod_case_check)
         result.update(phase.run([(c["id"], c["prod"]) for c in cases],
@@ -1932,6 +1951,10 @@ def prod_harness_phase(name, run, out, cases, ro_mode_startup, modes, secrets, c
         harness.stop()
         result["stopped"] = {"ro": ro.stop(), "host": host.stop()}
     acceptance, ok = phase_acceptance(out, cases, result, ("ro", "host")) if "cases" in result else ({}, False)
+    if exempt is not None and acceptance:
+        # F-Q-19: P2's exemption of the Qwen2-VL 400, judged on R alone (apply_fq19_exemption)
+        result["fq19_exempt"] = exempt(acceptance)
+        ok = bool(result.get("ok")) and all(not a["occurrence_non2xx"] for a in acceptance.values())
     result["acceptance"] = acceptance
     result["refusals"] = stats_refusals(result.get("harness_stats"))
     startup_bad = bool((result.get("startup") or {}).get("failures") or
@@ -1964,7 +1987,11 @@ def p4_modes(block):
                               for c in MODEL_CLASSES}},
             "prod": {"ro": {"qdrant": {"mode": "replay", "read": block_store(block, "F"), "write": t4p,
                                        "fallback": fallback}},
-                     "host": {c: {"mode": "replay", "read": m, "write": t4h} for c in MODEL_CLASSES}},
+                     # F-Q-19 (plan v3 §1.4): production's /score requests are keyed after removing the images
+                     # over the Qwen2-VL bound, which the lab never sends; T4H keeps the audit.
+                     "host": {c: dict({"mode": "replay", "read": m, "write": t4h}, **({"fq19": True}
+                                                                                       if c == "rerank" else {}))
+                              for c in MODEL_CLASSES}},
             "prod_startup": {"qdrant": {"mode": "replay", "read": p_startup, "write": t4p}}}
 
 
@@ -1992,6 +2019,32 @@ def finish(out, name, result):
     return 0 if result.get("ok") else 1
 
 
+def apply_fq19_exemption(block, cases, acceptance, root=STORE_ROOT):
+    """P2's one F-Q-19 rule (plan v3 §1.4), judged on R alone: a q1e-model-host `POST /score answered 400` occurrence
+    is discounted only against an R entry of the same case that q1e_prodbug.fq19_exempt admits (the 400 names
+    Qwen2VLProcessor and R's own request holds an image over the bound), one occurrence per entry. Updates the
+    acceptance in place; returns {case: exemptions}."""
+    exempted = {}
+    for c in cases:
+        acc = acceptance.get(c["id"])
+        if not acc or not acc.get("occurrence_non2xx"):
+            continue
+        doc = load_store(root, block_store(block, "R"), c["id"])
+        allowed = pb.fq19_exemptions((doc or {}).get("entries", []))
+        left, used = [], []
+        for item in acc["occurrence_non2xx"]:
+            hit = next((a for a in allowed if a not in used and item == "host occurrence %s %s answered %s"
+                        % (a["method"], a["path"], a["status"])), None)
+            if hit is None:
+                left.append(item)
+            else:
+                used.append(hit)
+        if used:
+            acc["occurrence_non2xx"], acc["fq19_exempt"] = left, used
+            exempted[c["id"]] = used
+    return exempted
+
+
 def p2_store_problems(block, cases, root=STORE_ROOT):
     problems = ["%s/%s missing" % (block_store(block, "P"), k) for k in [c["id"] for c in cases] + [STARTUP_CASE]
                 if load_store(root, block_store(block, "P"), k) is None]
@@ -2006,7 +2059,8 @@ def cmd_p2(args):
         conf_text, env = prepare_prod(out)
         secrets = prod_secrets()
         modes = p2_modes(block)
-        result = prod_harness_phase("p2", block["run"], out, cases, modes["ro"], modes, secrets, conf_text, env)
+        result = prod_harness_phase("p2", block["run"], out, cases, modes["ro"], modes, secrets, conf_text, env,
+                                    exempt=lambda acceptance: apply_fq19_exemption(block, cases, acceptance))
         del secrets
         result.update(run=block["run"], block=block["name"], stores=stores)
         result["store_problems"] = p2_store_problems(block, cases)
@@ -2035,7 +2089,9 @@ def cmd_prod_rerun(args):
     def body():
         conf_text, env = prepare_prod(out)
         secrets = prod_secrets()
-        result = prod_harness_phase(name, block["run"], out, cases, ro_startup, modes, secrets, conf_text, env)
+        result = prod_harness_phase(name, block["run"], out, cases, ro_startup, modes, secrets, conf_text, env,
+                                    exempt=(lambda acceptance: apply_fq19_exemption(block, cases, acceptance))
+                                    if args.phase == "p2" else None)
         del secrets
         result.update({"run": block["run"], "block": block["name"], "stores": stores})
         if args.phase == "p2":
@@ -2289,13 +2345,14 @@ def derive_filtered(entries, case):
     document_ids case every 200 S25 answer keeps only the points whose payload doc_id is in the case's document_ids,
     as the gateway does (gateway.go:355-371); a point without a string doc_id, or without a string kb_id among the
     case's datasets (shapes.go:843-849), fails the derivation. Every other entry (non-200 S25, S17, scrolls, GETs)
-    and every entry of a case without document_ids is copied unchanged (key, seq, occurrence, status, content type and
-    order are always kept). Returns (entries, record): the dropped set X (point ids and their doc_ids)."""
+    and every entry of a case without document_ids is copied unchanged (seq, occurrence, status, content type and
+    order are always kept; the key too, except that text similarity entries are re-keyed by production's body,
+    fq21_rekey). Returns (entries, record): the dropped set X (point ids and their doc_ids)."""
     docs = case_document_ids(case)
     kbs = set((case.get("lab") or {}).get("dataset_ids") or [])
     record = {"document_ids": docs is not None, "changed": [], "x": [], "x_doc_ids": [], "problems": []}
     if docs is None:
-        return [dict(e) for e in entries], record
+        return fq21_rekey([dict(e) for e in entries], record), record
     keep = set(docs)
     out = []
     for e in entries:
@@ -2332,7 +2389,25 @@ def derive_filtered(entries, case):
         record["x"] += [str(p.get("id")) for p in dropped]
         record["x_doc_ids"] += sorted({p["payload"]["doc_id"] for p in dropped})
     record["x_doc_ids"] = sorted(set(record["x_doc_ids"]))
-    return out, record
+    return fq21_rekey(out, record), record
+
+
+def fq21_rekey(entries, record):
+    """F-Q-21 (plan v3 §3.3): every lab text similarity entry is re-keyed by production's body, the same body without
+    the unembedded-text clause (q1e_prodbug.fq21_normalise), and keeps L's (filtered) answer, so production's P4 gets
+    the lab's Qdrant answers. The source key stays on the entry (`fq21_from_key`). An unexpected clause is a problem."""
+    normalised, fq21 = pb.fq21_normalise(entries, "lab")
+    out = []
+    for e in normalised:
+        if e.get("fq21_stripped"):
+            e = dict(e, fq21_from_key=e["key"], key=qc.request_key(e.get("endpoint", ""), e["method"], e["path"],
+                                                                   e.get("query", ""), e["request"]))
+            e.pop("fq21_stripped", None)
+        out.append(e)
+    record["fq21"] = {"rekeyed": fq21["bodies"], "missing": fq21["missing"], "unexpected": fq21["unexpected"]}
+    if fq21["unexpected"]:
+        record["problems"].append("an unexpected F-Q-21 clause at seq %s" % fq21["unexpected"])
+    return out
 
 
 def lab_case_refusal_free(p1_result, case_id):
@@ -2402,6 +2477,83 @@ def cmd_p4(args):
                 "run_failures": lab["run_failures"] + prod.get("run_failures", []),
                 "aborted": lab["aborted"] or prod["aborted"]}
     return finish(out, "p4", snapshotted(out, body, rundir=block["rundir"]))
+
+
+# ------------------------------------------------------------------------------------------------ F-Q-20 recompute
+def p4_prod_result(block):
+    """(path, result) of the production P4 run whose responses compare reads, chosen as block_phase_results chooses
+    (fix round 1, R4): the windowed `p4_<T4L>/result.p4.json` `prod` section when T4P's label equals T4L's, else the
+    prod-rerun `p4_<T4P>/prod/result.p4.json` at its top level."""
+    paths = block_paths(block)
+    if block["labels"]["T4P"] == block["labels"]["T4L"]:
+        path = os.path.join(os.path.dirname(paths["p4_lab"]), "result.p4.json")
+        return path, (read_json(path, {}) or {}).get("prod") or {}
+    path = os.path.join(paths["p4_prod"], "result.p4.json")
+    return path, read_json(path, {}) or {}
+
+
+def fq20_job(block, cases, root=STORE_ROOT):
+    """The recomputation job of one block (q1e_fq20_recompute.py): every highlight case's question and the chunks
+    whose P4 highlight differs, with the P4 production phase's hash seed, seed_probe and oracle tree."""
+    paths = block_paths(block)
+    source, prod = p4_prod_result(block)
+    job = {"seed": prod.get("hash_seed"), "seed_probe": prod.get("seed_probe"), "p4_result": source,
+           "prod_tree_host": (prod.get("oracle") or {}).get("path"), "cases": {}}
+    for c in cases:
+        if not (c.get("lab") or {}).get("highlight"):
+            continue
+        lab = read_json(os.path.join(paths["p4_lab"], c["id"], "response.json"))
+        prd = read_json(os.path.join(paths["p4_prod"], c["id"], "response.json"))
+        if not lab or not prd:
+            continue
+        chunks = lambda r: (((r or {}).get("body") or {}).get("data") or {}).get("chunks") or []  # noqa: E731
+        listed = []
+        for d in gate_d(lab, prd)["diffs"]:
+            m = re.fullmatch(r"chunks\[(\d+)\]\.highlight", d.get("field", ""))
+            if m:
+                a, b = chunks(lab)[int(m.group(1))], chunks(prd)[int(m.group(1))]
+                listed.append({"id": a.get("id"), "content": a.get("content_with_weight", a.get("content")),
+                               "lab": a.get("highlight"), "prod": b.get("highlight")})
+        if listed:
+            job["cases"][c["id"]] = {"question": (c.get("lab") or {}).get("question"), "chunks": listed}
+    return job
+
+
+def cmd_fq20_recompute(args):
+    """F-Q-20 (plan v3 §2.3): recompute both sides' P4 highlights in the lab image (the production harness's
+    interpreter), the lab from the live tree and production from the P4 oracle tree under the P4 hash seed; writes
+    <p4-prod>/fq20_recompute.json for compare. Read-only on production (no production process is involved)."""
+    index = load_index(args.index)
+    block = block_of(index, args.block)
+    check_cases_binding(block, args.cases)
+    cases = block_cases(block, load_cases(args.cases))
+    job = fq20_job(block, cases)
+    out_path = os.path.join(block_paths(block)["p4_prod"], "fq20_recompute.json")
+    if os.path.exists(out_path):
+        raise DriverAbort("%s exists (never overwritten)" % out_path)
+    if not job["cases"]:
+        write_json(out_path, {"cases": {}, "note": "no highlight difference to recompute"})
+        return 0
+    if job["seed"] is None or job["seed_probe"] is None or not job["prod_tree_host"]:
+        raise DriverAbort("the P4 production result lacks hash_seed, seed_probe or the oracle tree")
+    job.update(lab_tree="/sidecar", prod_tree="/oracle")
+    mounts = [(SIDECAR_DIR, "/sidecar"), (job.pop("prod_tree_host"), "/oracle"),
+              (os.path.join(RUNTIME, "python"), "/lab-python"),
+              (os.path.join(RUNTIME, "site-packages"), "/lab-python/lib/python3.13/site-packages"),
+              (os.path.join(RUNTIME, "assets"), "/lab-assets"), (os.path.join(RUNTIME, "rag-res"), "/lab-assets/rag/res"),
+              (os.path.join(SIDECAR_DIR, "vendor", "rag", "prompts"), "/lab-assets/rag/prompts"),
+              (os.path.join(SIDECAR_DIR, "vendor", "conf"), "/lab-assets/conf"),
+              (os.path.join(RUNTIME, "nltk-data"), "/lab-assets/ragflow_deps/nltk_data")]
+    cmd = ["timeout", "3600", "docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
+           "--tmpfs", "/tmp", "-w", "/sidecar", "--entrypoint", "/lab-python/bin/python"]
+    for src, dst in mounts:
+        cmd += ["-v", "%s:%s:ro" % (src, dst)]
+    done = subprocess.run(cmd + [APP_IMAGE, "-B", "harness/q1e_fq20_recompute.py"], input=json.dumps(job).encode(),
+                          capture_output=True)
+    if done.returncode != 0:
+        raise DriverAbort("fq20 recompute failed: %s" % done.stderr.decode(errors="replace")[-2000:])
+    write_json(out_path, json.loads(done.stdout.decode()))
+    return 0
 
 
 # ------------------------------------------------------------------------------------------------ rerank determinism
@@ -2719,8 +2871,13 @@ def gate_a_qdrant(lab_entries, prod_entries):
     """Gate (a) over one case: the multisets of gated POST bodies. Differing bodies are paired (route, then order) and
     attributed by input_attribution: `downstream` only when every value present in one body alone comes from preceding
     answers unique to its side and is absent from the other side's preceding answers (operator ruling 2026-10-12,
-    tightened in fix round 3: downstream of a (b)/(c) difference); `failed` otherwise, and always with equal inputs."""
+    tightened in fix round 3: downstream of a (b)/(c) difference); `failed` otherwise, and always with equal inputs.
+    F-Q-21 (plan v3 §3.3): the lab entries are normalised first (exactly one unembedded-text clause stripped per text
+    similarity leaf; q1e_prodbug.fq21_normalise), so the bodies, the inputs and the attribution compare like with like;
+    `fq21` records what was stripped, missing or unexpected (production: unexpected only)."""
     from collections import Counter
+    lab_entries, fq21 = pb.fq21_normalise(lab_entries, "lab")
+    fq21["prod_unexpected"] = pb.fq21_normalise(prod_entries, "prod")[1]["unexpected"]
     lab, prod = qdrant_bodies(lab_entries), qdrant_bodies(prod_entries)
     only_lab = [{"path": p, "count": n} for (m, p, _), n in (lab - prod).items()]
     only_prod = [{"path": p, "count": n} for (m, p, _), n in (prod - lab).items()]
@@ -2731,11 +2888,12 @@ def gate_a_qdrant(lab_entries, prod_entries):
         outcome = "passed"
     elif lab == prod:
         outcome = "vacuous"
-    elif pairs and all(p["attribution"] == "downstream" for p in pairs):
+    elif pairs and all(p["attribution"] in ("downstream", "downstream_fq21_s16") for p in pairs):
         outcome = "downstream"
     else:
         outcome = "failed"
     return {"exercised": sum(lab.values()) + sum(prod.values()), "lab": sum(lab.values()), "prod": sum(prod.values()),
+            "fq21": fq21,
             "equal": lab == prod and bool(lab), "outcome": outcome, "only_lab": only_lab, "only_prod": only_prod,
             "differ_only_in_match_any_order": lab != prod and norm(lab) == norm(prod), "differing_pairs": pairs,
             "per_route": {route: route_equal(lab, prod, route) for route in ("query", "scroll", "by_id")}}
@@ -2831,6 +2989,8 @@ def input_attribution(lab_entries, prod_entries, only_lab, only_prod):
                 picked.append(i)
         return picked
     lab_idx, prod_idx = differing(lab_seq, only_lab), differing(prod_seq, only_prod)
+    # F-Q-21 (v3 V2-3, V2-6): the lab-only zero-hit document scrolls the clause causes leave the multiset first.
+    s16_rows, lab_idx = pb.fq21_s16(lab_seq, prod_seq, lab_idx)
     by_path = {}
     for side, seq, idx in (("lab", lab_seq, lab_idx), ("prod", prod_seq, prod_idx)):
         for i in idx:
@@ -2878,7 +3038,7 @@ def input_attribution(lab_entries, prod_entries, only_lab, only_prod):
                                          "(b)/(c) difference"))
             else:
                 pairs.append(dict(row, attribution="failed", inputs_equal=False, reason=why))
-    return pairs
+    return pairs + s16_rows
 
 
 def route_equal(lab, prod, route):
@@ -2905,9 +3065,12 @@ def gate_a_encode(model_entries, host_answer):
             "equal": dict(m) == dict(hits) and not misses and bool(m)}
 
 
-def v3_flags(p1_answer, p2_answer):
-    """Contract rule 7 (with the F2 subtraction) over one case's P1 lab-proxy and P2 ro end(k) answers."""
+def v3_flags(p1_answer, p2_answer, rekey=None):
+    """Contract rule 7 (with the F2 subtraction) over one case's P1 lab-proxy and P2 ro end(k) answers. `rekey` maps a
+    lab request key to the key of the same request without the F-Q-21 clause (q1e_prodbug.fq21_key_map), so the lab's
+    text similarity calls count against production's."""
     from collections import Counter
+    rekey = rekey or {}
     flags = []
     occ = {}
     for side, answer in (("p1", p1_answer), ("p2", p2_answer)):
@@ -2921,16 +3084,19 @@ def v3_flags(p1_answer, p2_answer):
             if failure.get("failure") == "client_gone":
                 flags.append({"side": side, "flag": "client_gone", "path": failure.get("path")})
         occ[side] = summary.get("occurrences") or []
-    counts = {side: Counter(o["key"] for o in items if o.get("source") == "upstream") for side, items in occ.items()}
+    counts = {side: Counter((rekey.get(o["key"], o["key"]) if side == "p1" else o["key"]) for o in items
+                            if o.get("source") == "upstream") for side, items in occ.items()}
     canned = Counter(o["path"][:-len("/index")] for o in occ["p2"]
                      if o.get("source") == "canned" and o.get("method") == "PUT" and o["path"].endswith("/index"))
     for collection_path, n in canned.items():                # F2: the gateway's index-answer GET is lab-only
         key = qc.request_key("", "GET", collection_path, "", "")
         counts["p1"][key] = max(0, counts["p1"][key] - n)
     paths = {o["key"]: "%s %s" % (o.get("method"), o.get("path")) for items in occ.values() for o in items}
+    paths.update({rekey[o["key"]]: "%s %s" % (o.get("method"), o.get("path")) for o in occ["p1"] if o["key"] in rekey})
     for key in sorted(set(counts["p1"]) | set(counts["p2"])):
         if counts["p1"][key] != counts["p2"][key]:
-            flags.append({"flag": "count", "call": paths.get(key), "p1": counts["p1"][key], "p2": counts["p2"][key]})
+            flags.append({"flag": "count", "call": paths.get(key), "p1": counts["p1"][key], "p2": counts["p2"][key],
+                          "key": key})
     for side, items in occ.items():
         by_key = {}
         for o in items:
@@ -3127,7 +3293,7 @@ def recall_live_vs_exact(live_entries, exact_entries, stages):
     return rows
 
 
-EXERCISED_OUTCOMES = ("passed", "failed", "vacuous", "downstream", "recorded_drift")
+EXERCISED_OUTCOMES = ("passed", "failed", "vacuous", "downstream", "recorded_drift", "asserted_deviation")
 
 
 def gate_counts(rows):
@@ -3266,8 +3432,10 @@ def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact"
     gates = {"a_qdrant": [], "a_qdrant_p4": [], "a_encode": [], "b": [], "c": [], "d": [], "rerank_transcript_d": [],
              "s24_scope": []}
     out = {"gates": gates, "v3": {}, "drift_text": {}, "drift_recall": {}, "deviations_index": [], "exact_drift": [],
-           "fq16": [], "fq16_drift": {}, "stages": {}, "x": {}}
+           "fq16": [], "fq16_drift": {}, "stages": {}, "x": {}, "fq19": [], "fq20": [], "fq21": []}
     provenance = f_provenance(block, [c["id"] for c in cases], root)
+    # F-Q-20: the seed-pinned recomputation of the P4 highlights (fq20-recompute, lab image), one document per block
+    recompute = read_json(os.path.join(paths["p4_prod"], "fq20_recompute.json"), {}) or {}
     for c in cases:
         k = c["id"]
         lab_l, prod_p = store_entries(root, s["L"], k), store_entries(root, s["P"], k)
@@ -3302,7 +3470,8 @@ def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact"
             gates["a_encode"].append({"case": k, "outcome": "unexercised", "reason": "P2 host end(k) missing"})
         p1_end = read_json(os.path.join(paths["p1"], k, "end.proxy.json"))
         p2_end = read_json(os.path.join(paths["p2"], k, "end.ro.json"))
-        out["v3"][k] = v3_flags(p1_end, p2_end) if p1_end and p2_end else [{"flag": "unavailable"}]
+        out["v3"][k] = v3_flags(p1_end, p2_end, pb.fq21_key_map(lab_l)) if p1_end and p2_end else \
+            [{"flag": "unavailable"}]
         xl, xp = store_entries(root, s["XL"], k), store_entries(root, s["XP"], k)
         p3_ran = load_store(root, s["XL"], k) is not None or load_store(root, s["XP"], k) is not None
         rows = gate_bc(xl, xp, stages, tie_order) if p3_ran else \
@@ -3340,6 +3509,13 @@ def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact"
             transcript = dict(row, case=k, outcome="passed" if row["equal"] and row["lab"] else "failed") if row else \
                 {"case": k, "outcome": "unexercised", "reason": "T4 stores missing"}
             gates["rerank_transcript_d"].append(transcript)
+            out["fq19"].append(pb.fq19_row(k, t4h or [], t4m or [], gates["d"][-1], transcript))
+        out["fq21"].append(pb.fq21_row(k, a_row.get("fq21"), p4_row.get("fq21")))
+        if (c.get("lab") or {}).get("highlight") and gates["d"][-1].get("outcome") != "unexercised":
+            fq20 = pb.fq20_row(k, gates["d"][-1], lab_resp, prod_resp, (recompute.get("cases") or {}).get(k))
+            out["fq20"].append(fq20)
+            if fq20["outcome"] == "asserted_deviation":
+                gates["d"][-1].update(outcome="asserted_deviation", deviation="F-Q-20")
         if docs:
             parts = {"d": gates["d"][-1]["outcome"], "a_qdrant_p4": p4_row["outcome"]}
             if transcript is not None:
@@ -3363,15 +3539,26 @@ def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact"
 
 def v3_explained(case, flags, x, a_row, drift_rows):
     """Labels each V3 count flag of a case: `fq16_consequence` (the lab-only legacy vision `exists` GET a dropped S25
-    id causes, R10), `body_difference` (the key of a gated body that differs between the sides: gate (a) downstream
-    or fq16_drift), or `unexplained`. Every non-count flag is `unexplained`."""
+    id causes, R10), `fq21_s16` (the lab-only zero-hit document scroll gate (a) attributed to the F-Q-21 clause),
+    `body_difference` (the key of a gated body that differs between the sides: gate (a) downstream or fq16_drift), or
+    `unexplained`. Every non-count flag is `unexplained`."""
     legacy = "GET /collections/%s_vision/exists" % TEXT_COLLECTION
-    differing = {"%s %s" % ("POST", p["path"]) for p in (a_row or {}).get("differing_pairs") or []} | \
+    # the attributed S16 scrolls are labelled by key below, never by path (re-review F2)
+    differing = {"%s %s" % ("POST", p["path"]) for p in (a_row or {}).get("differing_pairs") or []
+                 if p.get("attribution") != "downstream_fq21_s16"} | \
         {"POST %s" % r["path"] for r in drift_rows or []}
+    # fix round 1 (R6): only the request keys of the attributed scrolls, and no more extra calls than scrolls
+    from collections import Counter
+    s16 = Counter(p.get("lab_key") for p in (a_row or {}).get("differing_pairs") or []
+                  if p.get("attribution") == "downstream_fq21_s16")
     out = []
     for f in flags:
         if f.get("flag") == "count" and f.get("call") == legacy and x and f.get("p1", 0) > f.get("p2", 0):
             out.append(dict(f, label="fq16_consequence"))
+        elif f.get("flag") == "count" and f.get("key") in s16 and \
+                0 < f.get("p1", 0) - f.get("p2", 0) <= s16[f.get("key")]:
+            # F-Q-21 (v3 V2-3): the lab's zero-hit document scroll, attributed by gate (a)
+            out.append(dict(f, label="fq21_s16"))
         elif f.get("flag") == "count" and f.get("call") in differing:
             out.append(dict(f, label="body_difference"))
         elif f.get("flag") == "unavailable":
@@ -3379,6 +3566,22 @@ def v3_explained(case, flags, x, a_row, drift_rows):
         else:
             out.append(dict(f, label="unexplained"))
     return out
+
+
+def prodbug_deviation_row(name, case_rows):
+    """One lab-fix deviation row (plan v3): failed if any case failed, incomparable if any case is (F-Q-19 V2-2),
+    asserted_deviation if any case asserted it, else passed (all cases equal) or unexercised."""
+    counts = {}
+    for r in case_rows:
+        counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
+    for outcome in ("failed", "incomparable", "asserted_deviation", "passed"):
+        if counts.get(outcome):
+            break
+    else:
+        outcome = "unexercised"
+    return {"row": name, "outcome": outcome, "per_outcome": counts,
+            "cases": [r for r in case_rows if r["outcome"] not in ("unexercised", "passed")],
+            "reason": None if case_rows else "no case compared"}
 
 
 def deviation_rows(cases, merged, usage, lab_digest, pre_p1, env_record, step0):
@@ -3416,6 +3619,9 @@ def deviation_rows(cases, merged, usage, lab_digest, pre_p1, env_record, step0):
                                              else "unexercised"))
     rows.append({"row": "F-Q-16 (S25 answers under document_ids)", "outcome": outcome, "per_outcome": counts,
                  "cases": fq, "reason": None if fq else "no document_ids case compared"})
+    for key, name in (("fq19", "F-Q-19 image refusal (PB-1)"), ("fq20", "F-Q-20 synonym order (PB-2)"),
+                      ("fq21", "F-Q-21 unembedded-text clause (PB-3)")):
+        rows.append(prodbug_deviation_row(name, merged.get(key) or []))
     legacy = sorted(c["id"] for c in cases if is_legacy_ref((c.get("lab") or {}).get("rerank_id"))
                     or is_legacy_ref((c.get("prod") or {}).get("rerank_id")))
     rows.append({"row": "legacy rerank_id refusal", "outcome": "failed" if legacy else "unexercised",
@@ -3585,7 +3791,7 @@ def compare(index, cases, root=STORE_ROOT, vectors_doc=None, names=None, step0=N
         for key, value in vector_evidence(doc).items():
             vectors[(doc.get("run"),) + key] = value
     merged = {"gates": {}, "v3": {}, "v3_labelled": {}, "drift_text": {}, "drift_recall": {}, "deviations_index": [],
-              "exact_drift": [], "fq16": [], "fq16_drift": {}, "x": {}}
+              "exact_drift": [], "fq16": [], "fq16_drift": {}, "x": {}, "fq19": [], "fq20": [], "fq21": []}
     present, per_block, det, usage_parts, runs = set(), {}, {}, [], {}
     for block in blocks:
         bcases = block_cases(block, cases)
@@ -3600,6 +3806,8 @@ def compare(index, cases, root=STORE_ROOT, vectors_doc=None, names=None, step0=N
         merged["deviations_index"] += part["deviations_index"]
         merged["exact_drift"] += part["exact_drift"]
         merged["fq16"] += part["fq16"]
+        for key in ("fq19", "fq20", "fq21"):
+            merged[key] += [dict(r, block=block["name"]) for r in part[key]]
         for k, flags in part["v3"].items():
             a_row = next((r for r in part["gates"]["a_qdrant"] if r["case"] == k), None)
             merged["v3_labelled"][k] = v3_explained(by_id[k], flags, part["x"].get(k), a_row,
@@ -3652,16 +3860,20 @@ def compare(index, cases, root=STORE_ROOT, vectors_doc=None, names=None, step0=N
     gates_rows = {run: run_gates_row(rundir) for run, rundir in runs.items()}
     # fix round 3: every phase result of every block (P1, P2, P3, derive-lf, both P4 results, the probe) must pass
     phases_all = all(b["phases_ok"] for b in per_block.values())
+    # F-Q-19 (plan v3 V2-2): a case the P4 replay cannot equalise counts against the verdict unless a ruling says
+    # otherwise
+    incomparable = sorted(r["case"] for r in merged["fq19"] if r["outcome"] == "incomparable")
     coverage = {"cases": len(cases), "compared": len(compared & set(by_id)), "missing": missing,
                 "partial": names is not None, "data_gates_pass": all(r["pass"] for r in gates_rows.values()),
-                "phases_pass": phases_all,
+                "phases_pass": phases_all, "fq19_incomparable": incomparable,
                 "full_matrix_verdict": names is None and not missing and all(r["pass"] for r in gates_rows.values())
-                and phases_all}
+                and phases_all and not incomparable}
     return {"coverage": coverage, "gate_b_tie_order": tie_order, "blocks": per_block,
             "runs": {run: {"rundir": os.path.relpath(rd, REPO), "proof": proofs[run], "data_gates": gates_rows[run],
                            "lab_window_digest": lab_digest[run]} for run, rd in runs.items()},
             "summary": summary, "rulings": rulings, "gates": merged["gates"], "v3_flags": merged["v3_labelled"],
             "fq16": merged["fq16"], "fq16_drift": merged["fq16_drift"],
+            "fq19": merged["fq19"], "fq20": merged["fq20"], "fq21": merged["fq21"],
             "rerank_determinism": {"probe": det, "clean": rerank_clean,
                                    "note": "live rerank scores are drift unless the probe is clean"},
             "drift": {"text_live": merged["drift_text"], "recall_live_vs_exact": merged["drift_recall"],
@@ -4044,6 +4256,7 @@ def split_compare(doc, out):
     or stubs it. cmd_compare refuses an existing summary.json before it computes anything."""
     parts = {"gate_%s" % name: rows for name, rows in doc["gates"].items()}
     parts.update({"fq16": doc["fq16"], "fq16_drift": doc["fq16_drift"], "drift": doc["drift"],
+                  "fq19": doc.get("fq19", []), "fq20": doc.get("fq20", []), "fq21": doc.get("fq21", []),
                   "v3_flags": doc["v3_flags"], "deviations": doc["deviations"], "blocks": doc["blocks"]})
     for name, part in parts.items():
         write_json(os.path.join(out, "%s.json" % name), part)
@@ -4225,6 +4438,16 @@ CRITERIA = {
     "proof": "each run's production proof after equals its proof before",
     "data_gates": "SPLADE and rag/res files equal; the reachable universe and the re-snapshot unchanged before and "
                   "after every phase; the lab's counters equal the import's recomputation",
+    "fq19": "F-Q-19 (PB-1): production's P4 /score request with its images over the Qwen2-VL bound removed (keyed on "
+            "the transformed body) replays the lab's 2xx answer, the lab's missing images are exactly those, and "
+            "gate (d) and the rerank transcript pass; a refused candidate without OCR text is incomparable; P2's "
+            "400 is exempt only when R's own entry names Qwen2VLProcessor and holds an image over the bound",
+    "fq20": "F-Q-20 (PB-2): a highlight case's gate (d) difference passes as asserted_deviation only when every diff is "
+            "a highlight of a chunk with equal id and content and the seed-pinned recomputation reproduces both "
+            "sides' recorded highlights",
+    "fq21": "F-Q-21 (PB-3): every lab text similarity body carries exactly one unembedded-text clause per leaf and is "
+            "otherwise equal (normalised before gate (a) in P2 and P4); a lab-only zero-hit document scroll is "
+            "downstream_fq21_s16 only when bound to its query and production answered only rows the clause excludes",
     "otherwise": "anything else fails and gets an F-Q-n entry or a production bug register entry",
 }
 
@@ -4448,6 +4671,10 @@ def main(argv=None):
                     help="the criteria chain in order: criteria.json, then each criteria_<n>.json")
     cp.add_argument("--label", help="a label for this evaluation (e.g. a re-evaluation under an amendment)")
     cp.add_argument("--step0", help="step0.json (structures for the F-Q-4 row)")
+    fr = sub.add_parser("fq20-recompute")
+    fr.add_argument("--cases", required=True)
+    fr.add_argument("--index", default=INDEX_FILE)
+    fr.add_argument("--block", required=True)
     ac = sub.add_parser("acceptance")
     ac.add_argument("--cases", required=True)
     ac.add_argument("--index", default=INDEX_FILE)
@@ -4462,7 +4689,7 @@ def main(argv=None):
                 "proof": cmd_proof, "probe-sockets": cmd_probe_sockets, "compare": cmd_compare,
                 "prod-rerun": cmd_prod_rerun, "gate-c-vectors": cmd_gate_c_vectors, "acceptance": cmd_acceptance,
                 "blocks": cmd_blocks, "data-gates": cmd_data_gates, "criteria": cmd_criteria,
-                "estimate": cmd_estimate, "stores-index": cmd_stores_index}
+                "estimate": cmd_estimate, "stores-index": cmd_stores_index, "fq20-recompute": cmd_fq20_recompute}
     try:
         return commands[args.cmd](args) or 0
     except DriverAbort as err:

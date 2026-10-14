@@ -1364,9 +1364,17 @@
       "sha256": "7876a0a6d938236969f47e50409637a5e0d43c9eebd59f2b0061d295b4728b3d"
     },
     "api/db/services/llm_service.py": {
-      "bytes": 31281,
+      "bytes": 31465,
       "dirty": false,
-      "sha256": "931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4"
+      "lab_change": {
+        "fork_sha256": "931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4",
+        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+        "reason": "F-Q-19: LLMBundle.image_refusal passes the model's image contract through",
+        "register": [
+          "PB-1"
+        ]
+      },
+      "sha256": "4a536b85e096c442d64dc4167b39c51b85ddd9110e5b4536862d95462b1f16cd"
     },
     "api/db/services/mcp_server_service.py": {
       "bytes": 3329,
@@ -3154,9 +3162,17 @@
       "sha256": "0b6b41d1cca286941a502fd0ae7306797c12b880fdcafda21f4bb9d7d0472b1e"
     },
     "rag/llm/rerank_model.py": {
-      "bytes": 57107,
+      "bytes": 58915,
       "dirty": false,
-      "sha256": "dd2c4fbd09c2704b263d8c590e28742fbcde9db782159aec639d05e87faa94a2"
+      "lab_change": {
+        "fork_sha256": "dd2c4fbd09c2704b263d8c590e28742fbcde9db782159aec639d05e87faa94a2",
+        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+        "reason": "F-Q-19: JinaRerank.image_refusal names the Qwen2-VL smart_resize aspect bound (200) of the vLLM /score path",
+        "register": [
+          "PB-1"
+        ]
+      },
+      "sha256": "e5ce0a450446db31830912ca56960c23b15b1092e9d7426a3895ee3c3ae3d829"
     },
     "rag/llm/retrieval_runtime_profile.py": {
       "bytes": 1785,
@@ -3209,9 +3225,18 @@
       "sha256": "f19088aa4357f5f5be079e668b5cb834c71605ec283250047f6671d10f9bc602"
     },
     "rag/nlp/search.py": {
-      "bytes": 143243,
+      "bytes": 145159,
       "dirty": false,
-      "sha256": "608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af"
+      "lab_change": {
+        "fork_sha256": "608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af",
+        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+        "reason": "F-Q-19: refused rerank images are dropped from the payload, logged and counted; F-Q-20: ordered highlight keywords",
+        "register": [
+          "PB-1",
+          "PB-2"
+        ]
+      },
+      "sha256": "ec31060753c93a38e3a35110e529d852d71f4e9e910a113c76d9dc679d1b774a"
     },
     "rag/nlp/surname.py": {
       "bytes": 9102,
@@ -3219,9 +3244,17 @@
       "sha256": "0d28d0cdd98275da8861b9ec4f55ba7ab95752a4a2cdd9bf141964f9098ac237"
     },
     "rag/nlp/synonym.py": {
-      "bytes": 3336,
+      "bytes": 3505,
       "dirty": false,
-      "sha256": "e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a"
+      "lab_change": {
+        "fork_sha256": "e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a",
+        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+        "reason": "F-Q-20: WordNet synonyms in sense order (first occurrence) instead of set order",
+        "register": [
+          "PB-2"
+        ]
+      },
+      "sha256": "4702c4c24b1a167246c47ef8cce0981dac907ae62917644b63d3295a0108e1c8"
     },
     "rag/nlp/term_weight.py": {
       "bytes": 9033,
@@ -3904,9 +3937,17 @@
       "sha256": "b7b32ae77f2d57c82625d9decc747e5cdb7856423d37f66839ac3d88bdb6910f"
     },
     "rag/utils/qdrant_conn.py": {
-      "bytes": 86147,
+      "bytes": 91171,
       "dirty": false,
-      "sha256": "dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410"
+      "lab_change": {
+        "fork_sha256": "dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410",
+        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md",
+        "reason": "F-Q-21: text similarity legs exclude rows embedded as \"None\"; blank-text rows counted on insert/update",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "52718bf6b2f97157bb3026f92a68223f5a42b771888bec37482715d8b2381ab4"
     },
     "rag/utils/querit_conn.py": {
       "bytes": 4618,

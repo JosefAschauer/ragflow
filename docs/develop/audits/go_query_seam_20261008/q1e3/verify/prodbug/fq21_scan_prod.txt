@@ -1,0 +1,8 @@
+722 ('music', 'empty', '-', '-', 'None')
+415 ('other', 'empty', '-', '-', 'None')
+203 ('psy', 'empty', '-', '-', 'None')
+4083 ('tcm', 'empty', '-', '-', 'None')
+1 ('tcm', 'markup_only', '-', '-', 'None')
+question_kwd states {'missing': 541890}
+artifact_label states {'missing': 537922, 'str': 3968}
+markup examples ["'\\n</td>\\n</tr></table>'"]

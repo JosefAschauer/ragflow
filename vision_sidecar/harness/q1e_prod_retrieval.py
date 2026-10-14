@@ -712,6 +712,9 @@ def env_conflicts(env, environ):
 
 
 # ------------------------------------------------------------------------------------------------ process
+SEED_PROBE_TEXT = "q1e-seed-probe"
+
+
 def emit(stream, doc):
     stream.write(json.dumps(doc, sort_keys=True, ensure_ascii=False, default=str) + "\n")
     stream.flush()
@@ -927,7 +930,10 @@ def main(argv=None):
                        "qdrant_client": version("qdrant-client"), "peewee": version("peewee"),
                        "qdrant_url": settings.docStoreConn.url, "storage": type(real_storage).__name__,
                        "assertions": len(VENDORED_ASSERTIONS), "processes": process_inventory(),
-                       "process_guard": guard_record})
+                       "process_guard": guard_record,
+                       # F-Q-20 (plan v3 §2.3, V2-8): the hash secret this process runs under, observable without the
+                       # environment (isolation clears it); a recomputation child must reproduce it
+                       "seed_probe": hash(SEED_PROBE_TEXT)})
 
     for line in sys.stdin:
         if not line.strip():

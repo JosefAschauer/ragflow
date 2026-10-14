@@ -26,6 +26,10 @@ for name in ("q1e_common.py", "q1e_qdrant_proxy.py", "q1e_model_server.py", "q1e
     FILES["vision_sidecar/harness/" + name] = os.path.join(HARNESS, name)
 for rel in sorted({row[1] for row in prod.VENDORED_ASSERTIONS}):
     FILES["vision_sidecar/vendor/" + rel] = os.path.join(SIDECAR, "vendor", rel)
+# q1e_driver imports q1e_prodbug, which reads the shared F-Q-21 clause fixture (q1e3_prodbug_fix_plan.md v3)
+FILES["vision_sidecar/harness/q1e_prodbug.py"] = os.path.join(HARNESS, "q1e_prodbug.py")
+FILES["vision_sidecar/testdata/fq21_unembedded_clause.json"] = os.path.join(SIDECAR, "testdata",
+                                                                           "fq21_unembedded_clause.json")
 T = "test_q1e_prod."
 MUTANTS = [
  ("H1 socket guard admits every loopback port", "q1e_prod_retrieval.py",
@@ -139,8 +143,8 @@ MUTANTS = [
   '        counts["p1"][key] = max(0, counts["p1"][key] - n)\n', "        pass\n",
   T + "GateTests.test_v3_subtracts_the_gateway_index_get_before_comparing"),
  ("B17 V3 counts canned and replayed occurrences", "q1e_driver.py",
-  '    counts = {side: Counter(o["key"] for o in items if o.get("source") == "upstream") for side, items in occ.items()}',
-  '    counts = {side: Counter(o["key"] for o in items) for side, items in occ.items()}',
+  '                            if o.get("source") == "upstream") for side, items in occ.items()}',
+  '                            ) for side, items in occ.items()}',
   T + "GateTests.test_v3_ignores_canned_and_replayed_occurrences"),
  ("B18 V3 retry after a failure not flagged", "q1e_driver.py",
   '            if prior is not None and (prior.get("failure") or int(prior.get("status") or 0) >= 500',
@@ -466,8 +470,8 @@ MUTANTS = [
   '        own = {k[1:]: v for k, v in vectors.items() if True}',
   T + "CompareTests.test_gate_c_differences_are_recorded_drift_only_with_equal_stored_vectors"),
  ("B66 recorded drift not counted as exercised", "q1e_driver.py",
-  'EXERCISED_OUTCOMES = ("passed", "failed", "vacuous", "downstream", "recorded_drift")',
-  'EXERCISED_OUTCOMES = ("passed", "failed", "vacuous", "downstream")',
+  'EXERCISED_OUTCOMES = ("passed", "failed", "vacuous", "downstream", "recorded_drift", "asserted_deviation")',
+  'EXERCISED_OUTCOMES = ("passed", "failed", "vacuous", "downstream", "asserted_deviation")',
   T + "CompareTests.test_gate_c_differences_are_recorded_drift_only_with_equal_stored_vectors"),
  ("B67 gate (a) excuses a difference with equal inputs", "q1e_driver.py",
   "            if in_lab == in_prod:\n", "            if False:\n",
@@ -486,7 +490,7 @@ MUTANTS = [
   '        p4_row = dict(gate_a_qdrant(t4l, t4l), case=k) if t4l and t4p else \\\n',
   T + "CompareTests.test_p4_bodies_are_gated_fully"),
  ("B71 a downstream body reported failed", "q1e_driver.py",
-  '    elif pairs and all(p["attribution"] == "downstream" for p in pairs):\n', "    elif False:\n",
+  '    elif pairs and all(p["attribution"] in ("downstream", "downstream_fq21_s16") for p in pairs):\n', "    elif False:\n",
   T + "GateAAttributionTests.test_a_body_from_differing_answers_is_downstream"),
  # ---- fix round 3
  ("H63 a preexec_fn not refused", "q1e_prod_retrieval.py",

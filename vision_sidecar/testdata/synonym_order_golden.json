@@ -1,0 +1,99 @@
+{
+ "provenance": "Generated 2026-10-14 from nltk.corpus.wordnet.synsets(token) in synset order (first occurrence of each synset head word, the token itself dropped, top 8), lab runtime NLTK data (.runtime/vision/nltk-data/corpora/wordnet.zip), NLTK 3.10.3. Independent of Dealer.lookup and of synonym.go (F-Q-20, production bug register PB-2).",
+ "tokens": {
+  "break": [
+   "interruption",
+   "fault",
+   "rupture",
+   "respite",
+   "breakage",
+   "pause",
+   "fracture",
+   "open frame"
+  ],
+  "cat": [
+   "guy",
+   "kat",
+   "cat-o'-nine-tails",
+   "caterpillar",
+   "big cat",
+   "computerized tomography",
+   "vomit"
+  ],
+  "establish": [
+   "prove",
+   "lay down",
+   "install",
+   "build"
+  ],
+  "give": [
+   "yield",
+   "hold",
+   "render",
+   "impart",
+   "establish",
+   "sacrifice",
+   "pass",
+   "grant"
+  ],
+  "herbal": [
+   "herb tea"
+  ],
+  "light": [
+   "luminosity",
+   "sparkle",
+   "inner light",
+   "lighter",
+   "light up",
+   "alight",
+   "ignite",
+   "fall"
+  ],
+  "make": [
+   "brand",
+   "shuffle",
+   "induce",
+   "cause",
+   "produce",
+   "draw",
+   "create",
+   "gain"
+  ],
+  "qi": [],
+  "run": [
+   "test",
+   "footrace",
+   "streak",
+   "rivulet",
+   "political campaign",
+   "discharge",
+   "scat",
+   "operate"
+  ],
+  "set": [
+   "stage set",
+   "bent",
+   "hardening",
+   "put",
+   "determine",
+   "specify",
+   "fix",
+   "arrange"
+  ],
+  "sinusitis": [],
+  "take": [
+   "return",
+   "lead",
+   "assume",
+   "bring",
+   "choose",
+   "accept",
+   "fill",
+   "consider"
+  ],
+  "treatment": [
+   "discussion"
+  ]
+ },
+ "topn": 8
+}

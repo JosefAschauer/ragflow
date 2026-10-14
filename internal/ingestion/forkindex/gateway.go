@@ -25,6 +25,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.uber.org/zap"
+
+	"ragflow/internal/common"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/pyvalue"
 )
@@ -197,6 +200,10 @@ type Gateway struct {
 	cacheValueLimit int
 	// toc is the attempt's TOC step (guarded by mu); empty without a chat model.
 	toc tocState
+	// blankText counts the canonical points the fork embeds as "None", by kind
+	// ("unembedded", "whitespace"; guarded by mu; countBlankText). Parser output
+	// is legitimate: counted and logged, never refused (F-Q-21).
+	blankText map[string]int
 }
 
 // New builds a gateway. canceled reports a cancelled or superseded attempt;
@@ -739,7 +746,79 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 		}
 	}
 	// The evidence of the points is kept only now that the whole body is admitted.
-	return g.commitTOC(ev)
+	if err := g.commitTOC(ev); err != nil {
+		return err
+	}
+	g.countBlankText(points)
+	return nil
+}
+
+// countBlankText counts and logs the canonical text points the fork embeds
+// as "None" by the same classes as the sidecar's qdrant_conn.blank_text_class:
+// "unembedded" (content "", no questions, no label: the rows text similarity
+// excludes at query time) and "whitespace" (whitespace-only content, no
+// questions, no label: embedded as "None" but not excluded). Markup-only
+// content needs strip_markup and is not counted here; the sidecar's insert()
+// log and the data gates count it. Parser output is never refused.
+func (g *Gateway) countBlankText(points []map[string]any) {
+	counts := map[string]int{}
+	for _, point := range points {
+		if _, ok := g.pointIDs[pointKey(point["id"])]; !ok {
+			continue
+		}
+		payload, _ := point["payload"].(map[string]any)
+		content, ok := payload["content_with_weight"].(string)
+		if !ok || !noQuestions(payload) || !noLabel(payload) {
+			continue
+		}
+		switch {
+		case content == "":
+			counts["unembedded"]++
+		case strings.TrimSpace(content) == "":
+			counts["whitespace"]++
+		}
+	}
+	if len(counts) == 0 {
+		return
+	}
+	g.mu.Lock()
+	if g.blankText == nil {
+		g.blankText = map[string]int{}
+	}
+	for kind, n := range counts {
+		g.blankText[kind] += n
+	}
+	g.mu.Unlock()
+	common.Info("fork index: canonical points embedded as \"None\"", zap.String("doc_id", g.attempt.DocID),
+		zap.Int("unembedded", counts["unembedded"]), zap.Int("whitespace", counts["whitespace"]))
+}
+
+// noQuestions mirrors Qdrant's is_empty on question_kwd: missing, null or [].
+func noQuestions(payload map[string]any) bool {
+	v, present := payload["question_kwd"]
+	if !present || v == nil {
+		return true
+	}
+	list, ok := v.([]any)
+	return ok && len(list) == 0
+}
+
+// noLabel mirrors the clause's label test: missing, null or "".
+func noLabel(payload map[string]any) bool {
+	v, present := payload["artifact_label"]
+	return !present || v == nil || v == ""
+}
+
+// BlankTextRows is the attempt's count of canonical points the fork embeds as
+// "None", by kind ("unembedded", "whitespace"; see countBlankText).
+func (g *Gateway) BlankTextRows() map[string]int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := make(map[string]int, len(g.blankText))
+	for kind, n := range g.blankText {
+		out[kind] = n
+	}
+	return out
 }
 
 // expectedAvailability mirrors chunk_service apply_document_availability and

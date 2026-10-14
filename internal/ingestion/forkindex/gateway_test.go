@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -603,5 +604,33 @@ func TestGatewayCheckpointReadIsNotAMutation(t *testing.T) {
 	}
 	if h.tasks.ids["task1"] != nil {
 		t.Fatalf("compensation restored a checkpoint the attempt never wrote: %v", *h.tasks.ids["task1"])
+	}
+}
+
+// Canonical points without evidence text are admitted, forwarded byte for
+// byte and counted by kind; the gateway never refuses parser output (F-Q-21).
+func TestGatewayCountsBlankTextPointsWithoutRefusing(t *testing.T) {
+	h := newHarness(t, true)
+	cases := []struct{ chunk, fields string }{
+		{"89ec5e71634ee480", `"content_with_weight":""`},
+		{"aa", `"content_with_weight":"  \n"`},
+		{"compiled", `"content_with_weight":"text"`},
+		// with questions or a label the row is not embedded as "None": not counted
+		{"89ec5e71634ee480", `"content_with_weight":"","question_kwd":["q"]`},
+		{"aa", `"content_with_weight":"","artifact_label":"Figure 1"`},
+		// an empty label and empty questions count as none, as in the query clause
+		{"compiled", `"content_with_weight":"","question_kwd":[],"artifact_label":""`},
+	}
+	for _, c := range cases {
+		body := strings.Replace(upsertFor(t, c.chunk, "kb1", "doc1", "1"), `"n":1.50`, `"n":1.50,`+c.fields, 1)
+		if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/points", body); code != 200 {
+			t.Fatalf("%s with %s refused: %d", c.chunk, c.fields, code)
+		}
+		if got := h.qdrant.requests[len(h.qdrant.requests)-1].Body; got != body {
+			t.Fatalf("%s not forwarded byte for byte: %s", c.chunk, got)
+		}
+	}
+	if got := h.gateway.BlankTextRows(); !reflect.DeepEqual(got, map[string]int{"unembedded": 2, "whitespace": 1}) {
+		t.Fatalf("blank text rows = %v", got)
 	}
 }

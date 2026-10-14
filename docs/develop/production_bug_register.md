@@ -16,4 +16,106 @@ Per entry:
 
 ## Entries
 
-None yet.
+### PB-1 (F-Q-19): one processor-refused image fails the whole multimodal rerank
+- **Where:** `rag/llm/rerank_model.py` `JinaRerank._score_multimodal_vllm` (production lines 342-395), with the
+  fallback in `rag/nlp/search.py` `_rerank_candidates_post_fusion` (2096-2115). Vendored at the same paths under
+  `vision_sidecar/vendor/`.
+- **Bug:** every candidate's image goes into one vLLM `/score` request to jina-reranker-m0. vLLM's Qwen2-VL processor
+  refuses any image with `max(h,w)/min(h,w) > 200` (transformers `image_processing_qwen2_vl.smart_resize`; strict, a
+  ratio of exactly 200 passes). One such image makes the whole request answer 400 "Failed to apply
+  Qwen2VLProcessor", so the query falls back to RRF order for every candidate. Example: a 1×213 px figure crop.
+- **Evidence:**
+  - Q1-e3 run `r20261013t200939`, case `psy-q7-r1`: lab and production both answered 400. Candidates 12 (1×213) and
+    13 (1×266) of document `a6b6a296…`; candidate 17 (23×411) is accepted.
+  - `docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/rerank_400_degenerate_images.json`.
+  - Processor probe on transformers 5.13.1 / vLLM 0.25.1 (model revision `94bfe0ae…`):
+    `q1e3_prodbug_fix_plan.md` §1.1.
+- **Lab fix:** uncommitted at the time of writing (`q1e3_prodbug_fix_report.md`).
+  - `JinaRerank.image_refusal` names the bound (`QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO = 200`, vLLM path only), and
+    `LLMBundle.image_refusal` passes it through.
+  - `search.py` drops a refused image before the request and logs and counts it (`images_refused`). A candidate
+    with OCR text is scored text-only. One without text takes the existing no-payload branch: it sorts to the end of
+    the reranked block in RRF order, the same as a no-text/no-image candidate.
+  - Pins: `vision_sidecar/test_prodbug_rerank_refusal.py`, killing mutants R1-R10
+    (`harness/q1e3_prodbug_mutation_check.py lab`).
+  - Vendored-file records in `manifest.json` (`lab_change`): `rag/llm/rerank_model.py`,
+    `api/db/services/llm_service.py`, `rag/nlp/search.py`.
+- **Comparison:** asserted deviation `F-Q-19 image refusal (PB-1)`.
+  - In P4, the model replay server strips the over-bound images from production's `/score` request and keys on the
+    transformed body. The audit sits in the T4H store entry (`fq19`), and `q1e_prodbug.fq19_row` judges it.
+  - P2's 400 is exempt only when R's own entry names Qwen2VLProcessor and holds an over-bound image.
+  - A refused candidate without OCR text is `incomparable` and counts against the full verdict.
+- **Production status:** open.
+
+### PB-2 (F-Q-20): synonym expansion and highlight keywords depend on the process hash seed
+- **Where:** `rag/nlp/synonym.py` `Dealer.lookup` (production lines 79-101) and `rag/nlp/search.py` `Dealer.search`
+  (1470, 1586-1598). Vendored at the same paths.
+- **Bug:** WordNet synonyms are collected in a `set` and cut with `list(set)[:8]`, and the highlight keywords are a
+  `set` too. Which synonyms survive, and the order `get_highlight` marks keywords in (overlapping keywords nest
+  differently), change between processes. Example: "give a TCM HERBAL treatment for sinusitis" marks `establish` in
+  one process and not in another.
+- **Evidence:**
+  - Q1-e3 run `r20261013t200939`, gate (d) `tcm-q1-hl`, `chunks[48].highlight` (chunk `e1fa3af322a4426b`).
+  - Different top-8 lists under `PYTHONHASHSEED` 1, 2 and 3.
+  - The retrieval goldens had to mark their highlight cases `exact: false`.
+- **Lab fix:** uncommitted at the time of writing.
+  - WordNet sense order, first occurrence, the token dropped; an insertion-ordered keyword set.
+  - The highlight goldens are now exact (`harness/gen_retrieval_goldens.py`, `testdata/q1_retrieval_goldens.json`).
+  - The Go lookup (`internal/service/nlp/synonym.go`) is aligned to the same order, lower-cased as NLTK names
+    synsets, against one shared golden (`vision_sidecar/testdata/synonym_order_golden.json`, generated from
+    `wordnet.synsets` order directly).
+  - Pins: `test_prodbug_synonym_order.py` (Z1-Z5) and `TestSynonymLookupMatchesSharedGolden` (Z6, Z6b).
+  - Vendored-file records: `rag/nlp/synonym.py`, `rag/nlp/search.py`.
+- **Comparison:** asserted deviation `F-Q-20 synonym order (PB-2)` on gate (d) highlight fields only, admitted only by
+  the seed-pinned recomputation (`q1e_fq20_recompute.py`, `q1e_prodbug.fq20_row`).
+- **Production status:** open.
+
+### PB-3 (F-Q-21): chunks whose embedding text is "None" compete in text similarity with one shared vector per document
+- **Where:**
+  - produced by `deepdoc/parser/docling_parser.py:1066-1081` (caption-less pictures) and `rag/nlp/__init__.py`
+    `tokenize_table` (list branch 1181-1196);
+  - embedded through `common/string_utils.py` `chunk_embedding_text` (and the refactored
+    `EmbeddingUtils.prepare_texts_for_embedding`): no questions, no label and blank text become `"None"`;
+  - retrieved by `rag/utils/qdrant_conn.py` `search` (no exclusion).
+  - Vendored at the same paths.
+- **Bug:** such a chunk's vector is `0.1·emb(document name) + 0.9·emb("None")`, identical for every such chunk of a
+  document. For any query they tie at one score and enter the text candidates as a block. Tie groups of 160-328 took
+  up to 328 of 1,024 text_dense candidates (TCM `40a0dbb2…`, `406660ae…`; music `f24c97a3…`), and which members
+  survive the limit depends on segment layout. The chunks are vision hydration targets, so they must stay indexed.
+- **Evidence:**
+  - Q1-e3 run `r20261013t200939`, gate (b) rows tcm-q7-r0/r1, tcm-q8-r0/r1, mus-q1-doc-r0, mus-q2-doc-r0.
+  - Read-only counts 2026-10-14: production 5,423 rows match the exclusion predicate (5,424 embed as `"None"`; the
+    extra row is markup-only, point `330c12bd-3870-5bf2-bd61-415bb38584fb`); lab 5,008 (5,009). Equal per imported
+    dataset.
+  - With the exclusion, the six rows' text_dense answers are equal on both sides.
+- **Lab fix:** uncommitted at the time of writing.
+  - `qdrant_conn.search` adds one nested `must_not` (empty content, no `question_kwd`, `artifact_label` empty or `""`;
+    `vision_sidecar/testdata/fq21_unembedded_clause.json`) to text-collection similarity legs only, and the in-memory
+    matcher mirrors it.
+  - `insert()`/`update()` count rows without evidence text and never rewrite them.
+  - The Go query gateway admits exactly that clause on the text search leaf (`internal/forkquery/shapes.go`).
+  - The Go index gateway counts and logs blank-text points, never refusing them.
+  - Data gates count matched rows per phase, and once per run the rows the clause cannot express (markup-only,
+    whitespace-only, blank questions).
+  - Pins: `test_prodbug_empty_content.py` (E-M1-E-M5, E-M15), forkquery/forkindex tests (E-M6-E-M9),
+    `test_q1e3_prodbug.py` (E-M10-E-M14).
+  - Vendored-file record: `rag/utils/qdrant_conn.py`.
+- **Comparison:** asserted deviation `F-Q-21 unembedded-text clause (PB-3)`.
+  - Gate (a) normalises exactly one clause per lab text similarity leaf in P2 and P4.
+  - derive-lf re-keys F by production's body.
+  - A lab-only zero-hit document scroll is `downstream_fq21_s16` when bound to its query.
+  - Gate (b) is expected equal.
+- **Production status:** open. 415 such rows are outside the lab import.
+
+## Register candidates (found while fixing the above; not fixed)
+
+- **RC-1:** `rag/nlp/search.py` `insert_citations` (1685) picks citations with `list(set([str(ii) …]))[:4]`, so the
+  choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
+  retrieval matrix.
+- **RC-2:** `rag/llm/rerank_model.py` `_encode_image_for_jina` (541-542) returns `None` on any encode exception
+  without logging. The candidate silently goes text-only, or becomes an empty-text `/score` document when it has no
+  OCR text.
+- **RC-3:** `rag/nlp/search.py` `_rerank_candidates_post_fusion` (2080-2085) logs an `id2image` failure at DEBUG only.
+  The candidate silently loses its image.
+- **RC-4:** the hosted Jina `/v1/rerank` multimodal branch of `JinaRerank.score_multimodal`: whether Jina's hosted
+  preprocessing refuses the same images is unknown. Neither the lab nor production uses it.

@@ -48,3 +48,7 @@ docker run --rm --network none --read-only --user 1000:1000 \
 ```
 
 This recipe grants no production network or Docker socket access. On October 1 the image build, separate isolated `--cpp` and `--go` builds passed. The resulting server executed help for api/admin/ingestor/syncer/deepdoc, and the CLI executed help, all without network or service startup. Server help intentionally exits 1; the check required both that exit code and usage output. The exact combined `--all` command above and application service startup remain unverified. See [the audit](../docs/develop/audits/go_migration_2026-10-01.md). The user approved the larger 8-CPU/12-GiB build budget after observing available memory; recheck headroom before each heavy run. These results do not clear product-stack or parity gates. An offline build also requires its Go module cache to have been seeded correctly; missing modules fail with `GOPROXY=off`.
+
+## Unit tests
+
+`bash docker/go-lab-test.sh <packages> [go test flags]` runs `build.sh --test` in this builder with the same mounts. It sets `WORDNET_DIR` from the lab NLTK data (`.runtime/vision/nltk-data/corpora/wordnet.zip`, unpacked once into `<build>/wordnet`). Without `WORDNET_DIR`, the WordNet-backed tests in `internal/service/nlp`, including the synonym golden shared with the sidecar, skip under `requireWordNetData`. `BUILDER_EXTRA` adds docker arguments; the Q1-e3 mutation check uses it to overlay a mutated file read-only.

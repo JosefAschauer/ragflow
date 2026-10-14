@@ -45,8 +45,8 @@ depends on another. test_retrieval_goldens.py regenerates forward, reversed and 
 sorted keys, ASCII, no timestamps; synthetic ids written as <NAME> outside the request bytes.
 Hash-dependent fork behaviour is marked `exact: false`: the tenant order (`set()`, F-Q-10) decides the parent
 lookup of `retrieval_by_children` and the order of equal-score hits across tenant collections (the fake scores
-tenant B's hits 0.01 lower so that only the case recording it has ties), and the highlight markup follows a
-hash-dependent query-term order.
+tenant B's hits 0.01 lower so that only the case recording it has ties). The highlight cases are exact: the lab's
+vendored synonym lookup and highlight keywords are ordered (F-Q-20, production bug register PB-2).
 
 Run in the lab image (stdout is the JSON; the vendored code's own prints go to stderr):
     docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \\
@@ -721,6 +721,10 @@ class RerankStub:
     def supports_multimodal(self):
         return True
 
+    def image_refusal(self, image):
+        # Not served by vLLM: the Qwen2-VL contract of JinaRerank.image_refusal never applies.
+        return None
+
     def similarity(self, query, texts):
         return np.array([0.5 + 0.01 * (len(t) % 17) for t in texts]), 11
 
@@ -1157,8 +1161,6 @@ def form(**fields):
     return urllib.parse.urlencode(fields).encode()
 
 
-HIGHLIGHT_NOTE = ("the highlight markup depends on the order of the query terms, which varies with the hash seed "
-                  "(PYTHONHASHSEED=4 nests <em> inside <em>); the chunk set and order do not")
 ROW_ORDER_NOTE = ("the message lists the datasets in KnowledgebaseService.get_by_ids row order: `WHERE id IN (...)` "
                   "without ORDER BY, recorded in primary-key order (lab MySQL 8.4.5 and production MySQL: range scan "
                   "on PRIMARY)")
@@ -1317,8 +1319,7 @@ CASES = [
     case("include_knowledge_compilation false", "validation", Q(include_knowledge_compilation=False)),
     case("highlight not a boolean", "validation", Q(highlight="yes")),
     case("highlight 1 (not a boolean)", "validation", Q(highlight=1)),
-    case("highlight string true", "validation", Q(highlight="TRUE"), exact=False,
-         note=HIGHLIGHT_NOTE),
+    case("highlight string true", "validation", Q(highlight="TRUE")),
     case("two errors: similarity_threshold and highlight", "validation", Q(similarity_threshold="x", highlight="yes")),
     # --- meta_data_filter (plan v2.2 table; chunk_api.py:444-466, metadata_utils.py:220-282)
     case("meta_data_filter null", "meta_data_filter", Q(meta_data_filter=None)),
@@ -1450,8 +1451,7 @@ CASES = [
          note="equal-score hits of two tenant collections are ordered by the tenants' set() order (F-Q-10)"),
     case("T3 document_ids", "success", Q(document_ids=[D1])),
     case("T4 rerank", "success", Q(rerank_id=RERANK_REF)),
-    case("T5 highlight", "success", Q(highlight=True), exact=False,
-         note=HIGHLIGHT_NOTE),
+    case("T5 highlight", "success", Q(highlight=True)),
     case("T6 page 2, page_size 2", "success", Q(page=2, page_size=2)),
     case("T7 zero hits (retry)", "success", Q(), zero_text=99),
     case("T7d zero hits with document_ids (filter-only scroll)", "success", Q(document_ids=[D1]), zero_text=99),

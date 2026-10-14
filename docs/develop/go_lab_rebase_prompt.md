@@ -54,6 +54,20 @@ runtime.
   from lab changes; the unmodified fork remains the oracle wherever an exact comparison is possible;
   never import or mount `/home/jo/rf/ragflow_p1` at runtime. Re-copying a later production commit
   still needs an operator decision per commit (the inv-170 precedent).
+- **Recorded lab changes (2026-10-14, Gate Q1-e3 production bugs; `audits/go_query_seam_20261008/
+  q1e3_prodbug_fix_plan.md` §4.1, production bug register PB-1..PB-3).**
+  - The first vendored files changed under the ruling above:
+    - `rag/llm/rerank_model.py` and `api/db/services/llm_service.py` (PB-1);
+    - `rag/nlp/search.py` (PB-1, PB-2);
+    - `rag/nlp/synonym.py` (PB-2);
+    - `rag/utils/qdrant_conn.py` (PB-3).
+  - Each manifest entry carries the lab bytes and digest plus `lab_change` (`fork_sha256`, `reason`, `register`,
+    `plan`), written by `vendor_tool.record_lab_changes`.
+  - `vendor_tool update` refuses to re-vendor while any `lab_change` exists unless `--allow-lab-change` records an
+    operator decision.
+  - `test_vendor.py` pins the exact set and the fork digests.
+  - The Q1-e production harness runs an oracle tree with exactly these files restored to their fork blobs
+    (`harness/q1e_prodbug.materialise_oracle`). So the comparison oracle stays the unmodified fork.
 
 ## L2 — Fork canonical rows are never normalized by Go
 

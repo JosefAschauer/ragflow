@@ -830,7 +830,7 @@ class DataGateTests(Isolated):
                       "universe": {}, "active_tasks": 0, "graph": {"kb": graph or [5, "g"]}}
         files = {"equal": files_equal, "splade": {"differ": []}, "rag_res": {"differ_or_missing": []}}
         return dict(m=m, sha="s", counts={}, ids={}, files=files, g0_record={"visual_graph_datasets": []},
-                    take=lambda m: {"prod": prod_snap, "lab": lab},
+                    take=lambda m: {"prod": prod_snap, "lab": lab}, fq21={},
                     lab_sources=sources if sources is not None else m["snapshot_after"]["visual_graph_sources"])
 
     def test_unequal_model_files_or_lab_counters_stop_the_run(self):
@@ -1127,7 +1127,7 @@ class CoverageAndRowOrderTests(TempDirs):
         cases = [PLAIN_CASE, dict(PLAIN_CASE, id="k9", rerank=True)]
         doc = drv.compare(index, cases, root=self.root, names=["b"])
         self.assertEqual(doc["coverage"], {"cases": 2, "compared": 1, "missing": ["k9"], "partial": True,
-                                           "data_gates_pass": False, "phases_pass": False,
+                                           "data_gates_pass": False, "phases_pass": False, "fq19_incomparable": [],
                                            "full_matrix_verdict": False})
         self.assertFalse(drv.compare(index, [PLAIN_CASE], root=self.root)["coverage"]["full_matrix_verdict"])
         phase_results(rundir)                                     # every phase result passes (fix round 3) ...

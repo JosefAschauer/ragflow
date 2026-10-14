@@ -38,6 +38,7 @@ import time
 import urllib.request
 
 import q1e_driver as drv
+import q1e_prodbug as pb
 
 LAB_MYSQL = "ragflow-go-stack-mysql-go-1"
 SPLADE = "models--naver--splade-v3-distilbert"
@@ -254,6 +255,110 @@ def universe_ids(m, counts, prod_ids=None, lab_ids=None):
         if found:
             has_id.setdefault(c, set()).update(found)
     return {c: sorted(v) for c, v in has_id.items()}
+
+
+# ------------------------------------------------------------------------------------------------ F-Q-21 gates
+def fq21_filter(kb):
+    """The rows the lab's text similarity legs exclude (the unembedded-text clause), in one dataset."""
+    return {"must": [{"key": "kb_id", "match": {"value": kb}}, pb.FQ21_CLAUSE]}
+
+
+def fq21_counts(m, prod_count=None, lab_counts=None):
+    """Per phase snapshot (plan v3 §3.3): {dataset: {"prod": n, "lab": n}} rows the clause matches in the text
+    collection, by exact counts."""
+    prod_count = prod_count or (lambda f: prod_qdrant("POST", "/collections/%s/points/count" % drv.TEXT_COLLECTION,
+                                                       {"exact": True, "filter": f})["count"])
+    plan = [(d["name"], d["id"]) for d in m["selection"]["datasets"]]
+    reqs = [{"method": "POST", "path": "/collections/%s/points/count" % drv.TEXT_COLLECTION,
+             "body": {"exact": True, "filter": fq21_filter(kb)}} for _, kb in plan]
+    lab = (lab_counts or (lambda r: [x["count"] for x in lab_qdrant(r)]))(reqs)
+    return {name: {"prod": prod_count(fq21_filter(kb)), "lab": n} for (name, kb), n in zip(plan, lab)}
+
+
+_STRING_UTILS = None
+
+
+def _string_utils():
+    """The vendored common/string_utils.py, executed from source (standard library only; no bytecode is written into
+    the vendor tree)."""
+    global _STRING_UTILS
+    if _STRING_UTILS is None:
+        namespace = {}
+        with open(os.path.join(drv.SIDECAR_DIR, "vendor", "common", "string_utils.py"), encoding="utf-8") as stream:
+            exec(compile(stream.read(), "string_utils.py", "exec"), namespace)
+        _STRING_UTILS = namespace
+    return _STRING_UTILS
+
+
+def strip_markup(text):
+    return _string_utils()["strip_markup"](text)
+
+
+def embeds_as_none(payload):
+    """The vendored chunk_embedding_text (common/string_utils.py:134-145) itself, on the row's questions, content and
+    label (fix round 1, R5): the row embeds as the literal "None"."""
+    questions = payload.get("question_kwd")
+    questions = questions if isinstance(questions, list) else ([questions] if questions else [])
+    return _string_utils()["chunk_embedding_text"](questions, payload.get("content_with_weight") or "",
+                                                     payload.get("artifact_label")) == "None"
+
+
+def fq21_classify(points):
+    """{"none_unmatched": ids embedded as "None" the clause misses (markup-only, whitespace-only, blank questions),
+    "whitespace": n, "empty_with_text_inputs": n} over (id, payload) pairs."""
+    unmatched, whitespace, inputs = [], 0, 0
+    for pid, payload in points:
+        payload = payload or {}
+        content = payload.get("content_with_weight")
+        if isinstance(content, str) and content and not content.strip():
+            whitespace += 1
+        if content == "" and (payload.get("question_kwd") or payload.get("artifact_label")):
+            inputs += 1
+        if embeds_as_none(payload) and not pb.is_unembedded_payload(payload):
+            unmatched.append(str(pid))
+    return {"none_unmatched": sorted(unmatched), "whitespace": whitespace, "empty_with_text_inputs": inputs}
+
+
+def fq21_scan(m, prod_points=None, lab_points=None):
+    """Once per run (plan v3 §3.3): per dataset and side, fq21_classify over the text collection's rows of that
+    dataset (a kb-scoped payload scroll)."""
+    fields = ["content_with_weight", "question_kwd", "artifact_label"]
+    body = lambda kb: {"limit": 1024, "with_payload": fields, "with_vector": False,  # noqa: E731
+                       "filter": {"must": [{"key": "kb_id", "match": {"value": kb}}]}}
+    path = "/collections/%s/points/scroll" % drv.TEXT_COLLECTION
+    prod_points = prod_points or (lambda kb: prod_scroll_payload(path, body(kb)))
+    lab_points = lab_points or (lambda kb: [(p[0], p[1]) for p in lab_qdrant([{"scroll_payload": True, "path": path,
+                                                                               "body": body(kb)}])[0]["points"]])
+    return {d["name"]: {"prod": fq21_classify(prod_points(d["id"])), "lab": fq21_classify(lab_points(d["id"]))}
+            for d in m["selection"]["datasets"]}
+
+
+FQ21_BASELINE = os.path.join(drv.SIDECAR_DIR, "testdata", "fq21_none_unmatched_baseline.json")
+
+
+def fq21_baseline(path=None):
+    """{dataset: [point ids]}: the recorded rows embedded as "None" that the clause cannot exclude (fix round 1, R2)."""
+    with open(path or FQ21_BASELINE, encoding="utf-8") as stream:
+        return json.load(stream)["datasets"]
+
+
+def fq21_problems(counts, scan=None, baseline=None):
+    """Both sides equal, and (plan §3.3) no row embedded as "None" outside the recorded baseline on either side, even
+    when both sides agree: a new id stops the run for review."""
+    problems = ["F-Q-21 %s: production %s != lab %s rows the clause matches" % (ds, v["prod"], v["lab"])
+                for ds, v in sorted((counts or {}).items()) if v["prod"] != v["lab"]]
+    problems += ["F-Q-21 %s: production %s != lab %s (rows embedded as None the clause misses)" % (ds, v["prod"],
+                                                                                                 v["lab"])
+                 for ds, v in sorted((scan or {}).items()) if v["prod"] != v["lab"]]
+    if scan:
+        known = baseline if baseline is not None else fq21_baseline()
+        for ds, v in sorted(scan.items()):
+            for side in ("prod", "lab"):
+                new = sorted(set((v.get(side) or {}).get("none_unmatched") or []) - set(known.get(ds) or []))
+                if new:
+                    problems.append("F-Q-21 %s %s: rows embedded as None the clause misses, outside the recorded "
+                                    "baseline, for review: %s" % (ds, side, new))
+    return problems
 
 
 # ------------------------------------------------------------------------------------------------ graph-row gate, G0
@@ -577,7 +682,7 @@ def before_after(before, after):
             if b["documents"].get(doc_id) != a["documents"].get(doc_id):
                 problems.append("%s document %s changed: %s -> %s" % (side, doc_id, b["documents"].get(doc_id),
                                                                      a["documents"].get(doc_id)))
-        for key in ("counters", "universe", "graph"):
+        for key in ("counters", "universe", "graph", "fq21"):
             if b.get(key) != a.get(key):
                 problems.append("%s %s changed: %s -> %s" % (side, key, b.get(key), a.get(key)))
     if after["lab"]["active_tasks"]:
@@ -592,11 +697,13 @@ def gated_datasets(m, g0_record):
                   | set((g0_record or {}).get("visual_graph_datasets") or []))
 
 
-def take_snapshot(m, counts=None, gated=None):
+def take_snapshot(m, counts=None, gated=None, fq21=None):
     counts = counts if counts is not None else universe_counts(m)
     graph = graph_values(gated if gated is not None else gated_datasets(m, None))
-    return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "prod": prod_snapshot(m, counts=counts, graph=graph), "lab": lab_snapshot(m, counts=counts, graph=graph)}
+    fq21 = fq21 if fq21 is not None else fq21_counts(m)
+    prod, lab = prod_snapshot(m, counts=counts, graph=graph), lab_snapshot(m, counts=counts, graph=graph)
+    prod["fq21"], lab["fq21"] = {k: v["prod"] for k, v in fq21.items()}, {k: v["lab"] for k, v in fq21.items()}
+    return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "prod": prod, "lab": lab}
 
 
 def phase_snapshot(out, tag, before, take=None, m=None, references=(), gated=None):
@@ -667,7 +774,7 @@ def run_references(rundir):
 
 # ------------------------------------------------------------------------------------------------ the command
 def data_gates(rundir, m=None, sha=None, counts=None, ids=None, files=None, g0_record=None, take=None,
-               lab_sources=None):
+               lab_sources=None, fq21=None):
     """The data gates before P1: G0, the universe (literal, split and reachable counts per dataset and side, the
     has_id union), the graph-row gate (count and digest per gated dataset, the lab's visual_graph_sources against the
     manifest), the SPLADE and rag/res files, the lab selection, its chunk_num/progress and its counter recount, and
@@ -695,8 +802,15 @@ def data_gates(rundir, m=None, sha=None, counts=None, ids=None, files=None, g0_r
     selection = lab_selection_problems(snap["lab"], m)
     recount = lab_recount(snap["lab"])
     stop += selection + recount
+    # F-Q-21 (plan v3 §3.3): the rows the clause matches, per phase snapshot, and once per run the rows embedded as
+    # "None" that it misses, whitespace-only content and empty content with questions or a label; both sides equal
+    scan = fq21 if fq21 is not None else fq21_scan(m)
+    fq21_now = {ds: {"prod": snap["prod"].get("fq21", {}).get(ds), "lab": snap["lab"].get("fq21", {}).get(ds)}
+                for ds in sorted(set(snap["prod"].get("fq21") or {}) | set(snap["lab"].get("fq21") or {}))}
+    stop += fq21_problems(fq21_now, scan)
     return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "manifest": {"path": drv.MANIFEST,
                                                                                    "sha256": sha},
+            "fq21": {"counts": fq21_now, "scan": scan},
             "g0": g0_record, "graph_gate": {"datasets": gated, "values": graph, "lab_visual_graph_sources": sources},
             "universe": counts, "has_id": has_id, "has_id_counts": {c: len(v) for c, v in has_id.items()},
             "universe_rule": "reachable by the chunk-retrieval filters (available_int clause); S24 reads graph rows "

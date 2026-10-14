@@ -190,7 +190,7 @@ def replace_file(path, blob):
         raise
 
 
-def plan_update(source, commit, paths, root, manifest):
+def plan_update(source, commit, paths, root, manifest, allow_lab_change=False):
     """Check everything and return (new manifest, {path: blob}) without writing to the vendor.
 
     The vendor must equal the old manifest. Blobs come only from the committed tree of
@@ -200,6 +200,10 @@ def plan_update(source, commit, paths, root, manifest):
     verify(root, manifest)
     if any(e.get("dirty") for e in manifest["files"].values()):
         raise ValueError("Old manifest records dirty files")
+    changed = sorted(n for n, e in manifest["files"].items() if e.get("lab_change"))
+    if changed and not allow_lab_change:
+        # A re-vendor would silently replace a recorded lab fix with the fork's bytes.
+        raise ValueError("Lab-changed files need an explicit decision: " + repr(changed))
     head = git(source, "rev-parse", "--verify", commit + "^{commit}").decode().strip()
     if not re.fullmatch(r"[0-9a-f]{40}", head):
         raise ValueError("Commit does not resolve: " + commit)
@@ -256,15 +260,42 @@ def plan_update(source, commit, paths, root, manifest):
     return new, blobs
 
 
-def update(source, commit, paths, root, manifest_path):
+def update(source, commit, paths, root, manifest_path, allow_lab_change=False):
     manifest = json.loads(manifest_path.read_text())
-    new, blobs = plan_update(source, commit, paths, root, manifest)
+    new, blobs = plan_update(source, commit, paths, root, manifest, allow_lab_change)
     for name, blob in blobs.items():
         replace_file(root / name, blob)
     replace_file(manifest_path, render_manifest(new).encode())
     result = verify(root, new)
     result.update({"source_head": new["source_head"], "updated": sorted(blobs)})
     return result
+
+
+LAB_CHANGE_KEYS = ("fork_sha256", "plan", "reason", "register")
+
+
+def record_lab_changes(root, manifest, changes):
+    """The manifest with lab edits of vendored files recorded (operator ruling 2026-10-08, L1).
+
+    `changes` maps a vendored path to {"reason", "register", "plan"}. The entry keeps the fork's
+    digest as `lab_change.fork_sha256` (an existing record keeps its original fork digest), takes the
+    working file's bytes and digest, and the dependency closure is recomputed. Every other file
+    must still verify."""
+    new = json.loads(json.dumps(manifest))
+    for name, info in changes.items():
+        if name not in new["files"]:
+            raise ValueError("Not a vendored file: " + name)
+        if set(info) != {"reason", "register", "plan"} or not info["reason"] or not info["register"]:
+            raise ValueError("A lab change needs reason, register and plan: " + name)
+        entry = new["files"][name]
+        fork = entry.get("lab_change", {}).get("fork_sha256", entry["sha256"])
+        blob = regular(root, name).read_bytes()
+        entry.update({"sha256": sha(blob), "bytes": len(blob),
+                      "lab_change": {"fork_sha256": fork, "plan": info["plan"], "reason": info["reason"],
+                                     "register": list(info["register"])}})
+    new["dependencies"] = dependencies(root, sorted(new["files"]))
+    verify(root, new)
+    return new
 
 
 def main():
@@ -274,6 +305,8 @@ def main():
     parser.add_argument("--commit")
     parser.add_argument("--path", action="append", default=[])
     parser.add_argument("--manifest", type=Path, default=BASE / "manifest.json")
+    parser.add_argument("--allow-lab-change", action="store_true",
+                        help="update: re-vendor although the manifest records lab changes (an operator decision)")
     args = parser.parse_args()
     if args.action == "audit":
         if args.source is None:
@@ -286,7 +319,8 @@ def main():
     elif args.action == "update":
         if args.source is None or not args.commit:
             parser.error("update requires --source, --commit and --path")
-        print(json.dumps(update(args.source, args.commit, args.path, BASE / "vendor", args.manifest)))
+        print(json.dumps(update(args.source, args.commit, args.path, BASE / "vendor", args.manifest,
+                                args.allow_lab_change)))
     else:
         manifest = json.loads(args.manifest.read_text())
         root = BASE / "vendor"

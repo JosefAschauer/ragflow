@@ -1467,7 +1467,9 @@ class Dealer:
                 "row_id()",
             ],
         )
-        kwds = set([])
+        # Ordered: get_highlight marks keywords in list order, so a set made highlights
+        # depend on the process hash seed.
+        kwds = {}
 
         qst = req.get("question", "")
         q_vec = []
@@ -1585,13 +1587,13 @@ class Dealer:
                     logging.debug("Dealer.search 2 TOTAL: {}".format(total))
 
             for k in keywords:
-                kwds.add(k)
+                kwds.setdefault(k)
                 for kk in rag_tokenizer.fine_grained_tokenize(k).split():
                     if len(kk) < 2:
                         continue
                     if kk in kwds:
                         continue
-                    kwds.add(kk)
+                    kwds.setdefault(kk)
 
         logging.debug(f"TOTAL: {total}")
         ids = self.dataStore.get_doc_ids(res)
@@ -2059,9 +2061,12 @@ class Dealer:
         # plain text strings. For multimodal rerankers, payloads are dicts
         # with optional text + image fields.
         scored_positions: list[int] = []
+        images_refused = 0
+        refused_unscored = 0
         if multimodal:
             payloads: list[dict] = []
             storage_get = partial(settings.STORAGE_IMPL.get)
+            image_refusal = getattr(rerank_mdl, "image_refusal", None)
             for idx, candidate in enumerate(to_rerank):
                 ranked_chunk = candidate.get("ranked_chunk") or {}
                 text = (
@@ -2084,13 +2089,42 @@ class Dealer:
                             image_id, exc,
                         )
                         image_obj = None
+                if image_obj is not None and callable(image_refusal):
+                    # The model's processor contract decides, before the request, whether
+                    # the image can be sent at all (jina-reranker-m0 on vLLM refuses a
+                    # whole /score batch for one image over the Qwen2-VL aspect bound).
+                    try:
+                        refusal = image_refusal(image_obj)
+                    except Exception:
+                        refusal = None
+                    if refusal:
+                        images_refused += 1
+                        logging.warning(
+                            "Post-fusion rerank: image %s of candidate %d refused by the Qwen2-VL smart_resize "
+                            "contract (%s)",
+                            image_id, idx, refusal,
+                        )
+                        if hasattr(image_obj, "close"):
+                            try:
+                                image_obj.close()
+                            except Exception:
+                                pass
+                        image_obj = None
+                        if not text:
+                            refused_unscored += 1
                 if not text and image_obj is None:
-                    # Cannot score — leave at original position, no payload.
+                    # Cannot score: no payload. The final sort puts it at the end of the
+                    # reranked block in RRF order, ahead of the RRF tail.
                     continue
                 payloads.append({"text": text, "image": image_obj})
                 scored_positions.append(idx)
 
             if not payloads:
+                if images_refused:
+                    logging.warning(
+                        "Post-fusion rerank: nothing to score; images_refused=%d refused_unscored=%d",
+                        images_refused, refused_unscored,
+                    )
                 return candidates
 
             try:
@@ -2212,7 +2246,8 @@ class Dealer:
         top_ce = candidates[0].get("rerank_score", 0.0) if candidates else 0.0
         logging.info(
             "Post-fusion cross-encoder rerank: %d/%d candidates scored, "
-            "top blended=%.4f (CE=%.4f, blend_alpha=%.2f) model=%s multimodal=%s rrf_tail=%d",
+            "top blended=%.4f (CE=%.4f, blend_alpha=%.2f) model=%s multimodal=%s rrf_tail=%d "
+            "images_refused=%d refused_unscored=%d",
             len(scored_positions),
             len(to_rerank),
             top_blended,
@@ -2221,6 +2256,8 @@ class Dealer:
             getattr(rerank_mdl, "model_name", type(rerank_mdl).__name__),
             multimodal,
             len(rrf_tail),
+            images_refused,
+            refused_unscored,
         )
         return candidates
 

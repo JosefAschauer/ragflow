@@ -261,6 +261,12 @@ func stringSliceEqual(a, b []string) bool {
 }
 
 func init() {
+	// WORDNET_DIR points the tests at an extracted WordNet dictionary
+	// (index.noun, data.noun, ...) outside the repository.
+	if dir := os.Getenv("WORDNET_DIR"); dir != "" {
+		testWordNetDir = dir
+		return
+	}
 	// Find project root by locating go.mod file
 	dir, err := os.Getwd()
 	if err != nil {

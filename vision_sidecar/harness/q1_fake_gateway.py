@@ -634,6 +634,10 @@ def model_stubs(embedding_base, sparse_vector, np, denied):
         def supports_multimodal(self):
             return True
 
+        def image_refusal(self, image):
+            # Not served by vLLM: the Qwen2-VL contract of JinaRerank.image_refusal never applies.
+            return None
+
         def similarity(self, query, texts):
             return np.array([0.5 + 0.01 * (len(t) % 17) for t in texts]), 11
 

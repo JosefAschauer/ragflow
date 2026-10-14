@@ -381,6 +381,12 @@ class LLMBundle(LLM4Tenant):
             logging.error("LLMBundle.describe can't update token usage for %s", self.tenant_id)
         return txt, logprobs_content
 
+    def image_refusal(self, image):
+        refusal = getattr(self.mdl, "image_refusal", None)
+        if not callable(refusal):
+            return None
+        return refusal(image)
+
     def transcription(self, audio):
         if self.langfuse:
             generation = self._start_langfuse_observation(trace_context=self.trace_context, as_type="generation", name="transcription", metadata={"model": self.model_config["llm_name"]})
