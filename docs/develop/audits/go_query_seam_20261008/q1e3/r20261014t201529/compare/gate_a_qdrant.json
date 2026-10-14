@@ -1,0 +1,1946 @@
+[
+ {
+  "block": "fix",
+  "case": "psy-q1-r0",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "psy-q1-r1",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "psy-q7-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 1,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "psy-q7-r1",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 1,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-r1",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "failed",
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "a value present on one side only occurs in the other side's preceding answers"
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "failed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "mus-q5-r1",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "failed",
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "a value present on one side only occurs in the other side's preceding answers"
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "failed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 4,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 4,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 4,
+     "prod": 4
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 1,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 5,
+     "prod": 5
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-r1",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 4,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 4,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 4,
+     "prod": 4
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 1,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 5,
+     "prod": 5
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q4-r1",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 4,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 4,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 4,
+     "prod": 4
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 5,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 5,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 5,
+     "prod": 5
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 12,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 6,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 6
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q7-r0",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q7-r1",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q8-r0",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 4,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 4,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 4,
+     "prod": 4
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 5,
+     "prod": 5
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q8-r1",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 4,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 4,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 4,
+     "prod": 4
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 5,
+     "prod": 5
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "psy-q1-hl",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "psy-q2-hl",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 2,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-hl",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-hl",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "failed",
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "a value present on one side only occurs in the other side's preceding answers"
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "failed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-hl",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 4,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 4,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 4,
+     "prod": 4
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 1,
+     "prod": 1,
+     "reordered": 0
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 5,
+     "prod": 5
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q2-hl",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 4,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 4,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 4,
+     "prod": 4
+    }
+   },
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 6,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 6,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 5,
+     "prod": 5
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 14,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 7,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   },
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 7
+ },
+ {
+  "block": "fix",
+  "case": "all-psyq1-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "failed",
+    "inputs_equal": false,
+    "lab_index": 7,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 7,
+    "reason": "a value present on one side only occurs in the other side's preceding answers"
+   }
+  ],
+  "equal": false,
+  "exercised": 16,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 8,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "failed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 8
+ },
+ {
+  "block": "fix",
+  "case": "all-tcmq1-r1",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 7,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 7,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 7,
+     "prod": 7
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 16,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 8,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 8
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-doc-r0",
+  "differ_only_in_match_any_order": true,
+  "differing_pairs": [
+   {
+    "attribution": "downstream",
+    "differing_values": {
+     "lab": 0,
+     "prod": 0,
+     "reordered": 1
+    },
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "drawn only from preceding answers unique to its side: downstream of a (b)/(c) difference",
+    "unique_inputs": {
+     "lab": 3,
+     "prod": 3
+    }
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "downstream",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-doc-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [
+   {
+    "attribution": "failed",
+    "inputs_equal": false,
+    "lab_index": 3,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+    "prod_index": 3,
+    "reason": "a value present on one side only occurs in the other side's preceding answers"
+   }
+  ],
+  "equal": false,
+  "exercised": 8,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 4,
+  "only_lab": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "only_prod": [
+   {
+    "count": 1,
+    "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll"
+   }
+  ],
+  "outcome": "failed",
+  "per_route": {
+   "by_id": null,
+   "query": true,
+   "scroll": false
+  },
+  "prod": 4
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-doc-r0",
+  "differ_only_in_match_any_order": false,
+  "differing_pairs": [],
+  "equal": true,
+  "exercised": 12,
+  "fq21": {
+   "bodies": 1,
+   "missing": [],
+   "prod_unexpected": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "lab": 6,
+  "only_lab": [],
+  "only_prod": [],
+  "outcome": "passed",
+  "per_route": {
+   "by_id": true,
+   "query": true,
+   "scroll": true
+  },
+  "prod": 6
+ },
+ {
+  "block": null,
+  "case": "psy-q2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q3-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q3-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q4-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q4-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q5-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q5-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q6-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q6-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q8-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q8-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q1-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q3-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q3-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q4-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q4-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q5-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q6-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q6-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q7-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q7-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q8-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q8-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q3-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q3-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q4-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q5-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q5-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q6-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q6-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q1-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q2-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q1-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q2-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q1-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q1-ps8",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-ps8",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-psyq1-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-psyq2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-psyq2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq1-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq1-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-tcmq1-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-tcmq2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-tcmq2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q1-doc-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q2-doc-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q1-doc-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-doc-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-doc-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ }
+]

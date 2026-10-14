@@ -291,3 +291,60 @@ R1-b was re-anchored to the new `_tree_matches` signature (same mutation).
   3 s: it reports to `0.0.0.0:9381`, and the admin shares only the API's network namespace. The compose file and lab
   config are unchanged since `2b805`, so the warning most likely predates this deploy; the old container's log is gone, so
   this is not confirmed.
+
+## Re-run block `r20261014t201529` (main session, 2026-10-14; plan §6)
+
+Evidence: `q1e3/r20261014t201529/` (each command's invocation is on line 1 of its `<step>.log`, which `.gitignore`
+keeps local, as in the matrix run; exit codes in `<step>.rc` are committed; per-case directories
+retained under `.runtime/q1e/q1e3/retained/r20261014t201529/`, listed in `retained_index.json`, hash-verified).
+Block `fix`, label `FIX`, 25 cases of plan §6.1, bound to `q1e3/cases.json` (`a9fb6285…`), in a separate index
+`q1e3/blocks_fix.json` (same reason as the matrix run's deviation 1: three cases overlap the smoke block).
+Criteria chain `criteria.json` → `criteria_2.json` → `criteria_3.json` (`993c52eb…`, operator ruling 2026-10-14,
+registers `fq19`/`fq20`/`fq21`).
+
+| step | result |
+|---|---|
+| oracle | `.runtime/q1e/oracle/203de1159d1f9b37/`: differs from the live tree in exactly the five `lab_change` files and `manifest.json`; each restored sha256 equals its `fork_sha256`; dependency closure equal. Mounted by P2 and P4 production |
+| data gates | stop `[]`; files equal; graph-row gate 38,796 rows, digest equal; F-Q-21 predicate counts equal on both sides (Psychology 203, TCM 4,083, music 722); one unmatched TCM `None` point, the same id on both sides |
+| proof before, probes | written; probes ok (8 socket, 15 process refusals by the guard) |
+| enter | all ten steps |
+| P1 | ok, 25/25 code 0, no non-2xx (`psy-q7-r1` included: F-Q-19 fixed in the lab); data gates clean |
+| P2 | ok, 25/25; seed 3244619130; refusals none; `psy-q7-r1` production `/score` 400 exempt on R alone (candidates 12 1×213, 13 1×266) |
+| P3 | ok, 137 stage bodies per side |
+| derive-lf | ok; X: `tcm-q1-doc-r0` 8, music 0 |
+| P4 | ok on both sides; production seed 374547977; data gates clean |
+| probe-rerank | ok, 4 picks; not clean (bytes differ), so live rerank scores stay drift (ruling) |
+| live vLLM probe | through `q1e-rerank-egress` in the window (`live_vllm_probe.py`/`.json`): 1×201 → 400 "Failed to apply Qwen2VLProcessor"; 1×200 + 23×411 → 200 with two scores. PASS |
+| leave | L1–L10; lab back on binary `9e24ea93…` (api, ingestor), conf `fb1828b7…`, no q1e container or network |
+| proof after | equal to before |
+| fq20-recompute | one case (`tcm-q1-hl`); the child's seed probe equals P4 production's |
+| gate-c-vectors | every id equal |
+| acceptance | all 7 fields pass (none vacuous) |
+| stores-index | 281 files |
+
+**Compare (partial by design, 25 of 82; `phases_pass` true, `data_gates_pass` true, proofs equal):**
+
+| gate | result |
+|---|---|
+| (a) Qdrant P2 | 1 passed, 19 downstream, 5 failed. Every outcome equals the matrix run's for the same case; the 5 failures (`mus-q2-r0`, `mus-q5-r1`, `mus-q2-hl`, `all-psyq1-r0`, `mus-q2-doc-r0`) are among the 21 kept-and-explained rows (ruling). No S16 attribution was needed |
+| (a) Qdrant P4, encode | 25/25 passed |
+| (b) | 83/83 passed (the matrix's 6 F-Q-21 failures are gone) |
+| (c) | 29 recorded drift, vectors equal |
+| (d) | 24 passed, 1 asserted deviation (`tcm-q1-hl`, F-Q-20, 5 highlight diffs, each reproduced by the seed-pinned recomputation) |
+| rerank transcript (d) | 9/9 passed |
+
+Deviation rows: F-Q-19 `asserted_deviation` (`psy-q7-r1`: removed {12, 13}, gate (d) and rerank transcript passed;
+`removed` empty on every other case); F-Q-20 `asserted_deviation` (5 passed, `tcm-q1-hl` reproduced); F-Q-21
+`asserted_deviation` on all 25 (missing = unexpected = 0 in P2 and P4); F-Q-16 `asserted_deviation` on
+`tcm-q1-doc-r0` (X = 8, `lf_gate` passed). Hydration kept: `tcm-q4-r1` 15 of 50 and `mus-q5-r1` 5 of 8 chunks are
+empty-content with an image, as in the matrix run.
+
+**Not met: "P1 times show no regression" (§6.3).** P1 request time is 242.9 s against 211.8 s for the same 25 cases
+in `r20261013t200939` (+14.7 %; max 23.1 s, `tcm-q4-r1`, against the matrix's 20.5 s). `psy-q7-r1` (+5.2 s) is the
+fix working: the rerank now runs instead of failing fast. The rest sits in the text-collection `points/query`, the
+leg that carries the F-Q-21 clause. A same-moment A/B on lab Qdrant (`fq21_clause_latency_ab.json`: the recorded body
+with and without the clause, alternating, 5 sends each, 1,024 points either way) measures the clause alone:
+`tcm-q1-r0` 3.65 → 4.5 s, `tcm-q7-r0` 1.69 → 3.96 s, `tcm-q8-r0` 2.5 → 3.46 s. The largest lab Qdrant request is
+7.4 s (6.5 s in the matrix), under production's 10 s client timeout; V3 has no slow or timeout flag. The lab text
+collection has payload indexes only on `content_with_weight` (text) and `text_lexical_generation_kwd`; the clause's
+`is_empty` conditions on `question_kwd` and `artifact_label` have none. Remedy not chosen (operator decision).

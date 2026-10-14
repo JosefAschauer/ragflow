@@ -1,0 +1,799 @@
+[
+ {
+  "block": "fix",
+  "case": "psy-q1-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q1-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q7-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q7-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q5-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q4-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q7-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q7-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q8-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q8-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q1-hl",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q2-hl",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-hl",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-hl",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-hl",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q2-hl",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": "fix",
+  "case": "all-psyq1-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "all-tcmq1-r1",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-doc-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-doc-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "unexercised",
+  "reason": "no S24 relation scroll",
+  "relation_scrolls": {
+   "lab": [],
+   "prod": []
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-doc-r0",
+  "datasets": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "outcome": "passed",
+  "relation_scrolls": {
+   "lab": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ],
+   "prod": [
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ],
+    [
+     "415b04a62bad11f1b4cf95d41b044d0b"
+    ]
+   ]
+  }
+ },
+ {
+  "block": null,
+  "case": "psy-q2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q3-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q3-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q4-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q4-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q5-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q5-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q6-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q6-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q8-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q8-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q1-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q3-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q3-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q4-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q4-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q5-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q6-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q6-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q7-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q7-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q8-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q8-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q3-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q3-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q4-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q5-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q5-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q6-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q6-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q1-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q2-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q1-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "mus-q2-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q1-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-pg2",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q1-ps8",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-ps8",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-psyq1-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-psyq2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-psyq2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq1-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq1-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-musq2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-tcmq1-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-tcmq2-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "all-tcmq2-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q1-doc-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "psy-q2-doc-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q1-doc-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-doc-r0",
+  "outcome": "unexercised",
+  "reason": "no block"
+ },
+ {
+  "block": null,
+  "case": "tcm-q2-doc-r1",
+  "outcome": "unexercised",
+  "reason": "no block"
+ }
+]

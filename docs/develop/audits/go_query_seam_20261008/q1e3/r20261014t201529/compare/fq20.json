@@ -1,0 +1,100 @@
+[
+ {
+  "block": "fix",
+  "case": "psy-q1-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "fix",
+  "case": "psy-q2-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-hl",
+  "deviation": "F-Q-20",
+  "diagnostics": {
+   "lab_keywords": [
+    "give",
+    "tcm",
+    "herbal",
+    "treatment",
+    "sinus",
+    "yield",
+    "hold",
+    "render",
+    "impart",
+    "establish",
+    "sacrific",
+    "pas",
+    "grant",
+    "herb tea",
+    "herb",
+    "tea",
+    "discuss",
+    "fistula",
+    "venous sinus",
+    "venous"
+   ],
+   "non_english": [],
+   "only_lab": [
+    "establish",
+    "impart",
+    "render"
+   ],
+   "only_prod": [
+    "afford",
+    "collaps",
+    "move",
+    "move over",
+    "over"
+   ],
+   "prod_keywords": [
+    "yield",
+    "venous sinus",
+    "over",
+    "tcm",
+    "venous",
+    "give",
+    "move over",
+    "collaps",
+    "pas",
+    "herbal",
+    "treatment",
+    "afford",
+    "hold",
+    "tea",
+    "sinus",
+    "move",
+    "herb tea",
+    "sacrific",
+    "herb",
+    "grant",
+    "discuss",
+    "fistula"
+   ]
+  },
+  "outcome": "asserted_deviation",
+  "reason": "5 highlight difference(s), each reproduced by the seed-pinned recomputation"
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q2-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ }
+]

@@ -1,0 +1,1148 @@
+{
+ "all-psyq1-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "all-tcmq1-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "mus-q1-doc-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "mus-q1-hl": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "mus-q1-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "mus-q2-doc-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "mus-q2-hl": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "mus-q2-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "mus-q5-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "psy-q1-hl": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "psy-q1-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "psy-q1-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "psy-q2-hl": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "psy-q7-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "psy-q7-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q1-doc-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q1-hl": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q1-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q1-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q2-hl": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q4-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q7-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q7-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q8-r0": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ],
+ "tcm-q8-r1": [
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_dense"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+   "gate": "drift",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/query",
+   "stage": "text_sparse"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_stage1"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "b",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_dense_expr_maxsim"
+  },
+  {
+   "collection": "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+   "gate": "c",
+   "has_id_ids": 0,
+   "has_id_nodes": [],
+   "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points/query",
+   "stage": "vision_sparse"
+  }
+ ]
+}

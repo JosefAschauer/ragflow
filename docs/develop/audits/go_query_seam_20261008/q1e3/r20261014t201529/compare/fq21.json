@@ -1,0 +1,552 @@
+[
+ {
+  "block": "fix",
+  "case": "psy-q1-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q7-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q7-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q5-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q4-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q7-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q7-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q8-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q8-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q1-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "psy-q2-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q2-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "all-psyq1-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "all-tcmq1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q1-doc-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "mus-q2-doc-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ },
+ {
+  "block": "fix",
+  "case": "tcm-q1-doc-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab's text similarity legs carry the unembedded-text clause; bodies otherwise equal",
+  "records": {
+   "p2": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   },
+   "p4": {
+    "bodies": 1,
+    "missing": [],
+    "prod_unexpected": [],
+    "stripped": 2,
+    "unexpected": []
+   }
+  }
+ }
+]
