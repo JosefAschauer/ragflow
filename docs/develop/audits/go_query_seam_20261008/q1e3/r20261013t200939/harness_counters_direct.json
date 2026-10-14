@@ -1,0 +1,30 @@
+{
+ "p2": {
+  "stats": {
+   "storage.get": 1807,
+   "storage.http.GET": 1808
+  },
+  "startup": {},
+  "usage_calls": 0,
+  "process_guard": true,
+  "refusals": {},
+  "ro": {
+   "canned": 82,
+   "forwarded": 1248
+  }
+ },
+ "p4": {
+  "stats": {
+   "storage.get": 1809,
+   "storage.http.GET": 1810
+  },
+  "startup": {},
+  "usage_calls": 0,
+  "process_guard": true,
+  "refusals": {},
+  "ro": {
+   "canned": 82,
+   "replayed": 1252
+  }
+ }
+}

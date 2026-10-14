@@ -1,0 +1,97 @@
+[
+ {
+  "candidate": 12,
+  "size": [
+   1,
+   213
+  ],
+  "ocr_text": "|\n|",
+  "chunks_with_that_text": [
+   {
+    "chunk": "54b14f7bae73e17e",
+    "doc_id": "a6b6a296b2a511f181271de208d4ec14",
+    "img_id": "119fa2d4b2a511f181271de208d4ec14-cbfa399136cfe175",
+    "page": [
+     12
+    ],
+    "point": "cf9827b7-d25d-5e39-8f45-4cd526acfee7",
+    "scope": null
+   },
+   {
+    "chunk": "cbfa399136cfe175",
+    "doc_id": "a6b6a296b2a511f181271de208d4ec14",
+    "img_id": "119fa2d4b2a511f181271de208d4ec14-cbfa399136cfe175",
+    "page": [
+     12,
+     12
+    ],
+    "point": "880a790a-715f-5662-afa2-4fd81dbf4a14",
+    "scope": null
+   }
+  ]
+ },
+ {
+  "candidate": 13,
+  "size": [
+   1,
+   266
+  ],
+  "ocr_text": "١\n0",
+  "chunks_with_that_text": [
+   {
+    "chunk": "a2f4e0fbb3a077db",
+    "doc_id": "a6b6a296b2a511f181271de208d4ec14",
+    "img_id": "119fa2d4b2a511f181271de208d4ec14-a2f4e0fbb3a077db",
+    "page": [
+     3,
+     3
+    ],
+    "point": "283c965b-d3d9-5487-98a0-ae062d5305f0",
+    "scope": null
+   },
+   {
+    "chunk": "b7061939ea2ce1e4",
+    "doc_id": "a6b6a296b2a511f181271de208d4ec14",
+    "img_id": "119fa2d4b2a511f181271de208d4ec14-a2f4e0fbb3a077db",
+    "page": [
+     3
+    ],
+    "point": "042da25f-7c93-5001-9051-37d52dceaa98",
+    "scope": null
+   }
+  ]
+ },
+ {
+  "candidate": 17,
+  "size": [
+   23,
+   411
+  ],
+  "ocr_text": "ob i‏\nب\nبصغ\nا",
+  "chunks_with_that_text": [
+   {
+    "chunk": "d9aeae0733bb3e8b",
+    "doc_id": "a6b6a296b2a511f181271de208d4ec14",
+    "img_id": "119fa2d4b2a511f181271de208d4ec14-ee303b9e88882107",
+    "page": [
+     106
+    ],
+    "point": "5122cfcf-05bb-599d-ad08-c5a685c9767d",
+    "scope": null
+   },
+   {
+    "chunk": "ee303b9e88882107",
+    "doc_id": "a6b6a296b2a511f181271de208d4ec14",
+    "img_id": "119fa2d4b2a511f181271de208d4ec14-ee303b9e88882107",
+    "page": [
+     106,
+     107,
+     107,
+     107
+    ],
+    "point": "1a6ee5f1-e605-57ed-91f3-ce553d02d4ef",
+    "scope": null
+   }
+  ]
+ }
+]

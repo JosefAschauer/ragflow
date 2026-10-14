@@ -1,0 +1,1074 @@
+[
+ {
+  "block": "matrix",
+  "case": "psy-q1-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q1-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q2-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q2-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q3-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q3-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q4-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q4-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q5-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q5-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q6-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q6-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q7-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q7-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q8-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q8-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q3-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q3-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q4-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q4-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q5-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q5-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q6-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q6-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q7-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q7-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q8-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q8-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q1-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q1-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q2-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q2-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q3-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q3-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q4-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q4-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q5-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q5-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q6-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q6-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q7-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q7-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q8-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q8-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q1-hl",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q2-hl",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q1-hl",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q2-hl",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q1-hl",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [
+   {
+    "field": "chunks[48].highlight",
+    "lab": " <em>Treatment</em> features Quick and accurate diagnosis Since most children are unable to express their complaints clearly and completely (this is more true the younger the child), so the practitioners have to use all methods of diagnosis to collect the medical history as much as possible, so as to establish an accurate diagnosis as fast as possible... Prompt <em>treatment</em> The <em>treatment</em> for children is different than that given to adults... Because their Zang-Fu organs are still tender and there is easy transformation of the disease, so the <em>treatment</em> should be prompt and correct... Generally speaking, because of Pure Yang as a physiological feature, the child's reaction to the <em>treatment</em> is usually quicker than that of the adults when a proper <em>treatment</em> is performed... Simple <em>treatment</em> Usually the aetiologies and pathologies in children are much more simple than in adults, and the duration of sickness is often shorter than in adults too... Therefore, a simple <em>TCM</em> <em>treatment</em> should be applied instead of giving a comprehensive <em>treatment</em> each time... Based upon this feature, both acupuncture and <em>herbal</em> treatments are given as simply as possible, usually not so complete as for the adults... Concerning the modifications for each <em>treatment</em>, either with acupuncture or Chinese herbs, those in the same chapter for adults could be taken as reference... During the <em>treatment</em> for Heat syndromes, the method to calm the Liver is often used in order to prevent hyperactivity of Liver Yang... When acupuncture <em>treatment</em> is given, it is usually unnecessary to apply as deep a stimulation as on adults... Non-retention of the needles As it can be difficult for the practitioner to get a child to cooperate, acupuncture <em>treatment</em> is obtained without leaving the needles inserted until the child is above 5 or 6 years or older, or until the child can stay quietly on the <em>treatment</em> bed for about 15-20 minutes... Easy <em>herbal</em> remedies should be taken In most conditions, Chinese <em>herbal</em> decoction is bitter or strong in flavour, which can be quite offensive for most of children to take orally... Therefore, the best forms of Chinese <em>herbal</em> prescriptions to be taken orally are hydrophile concentrated liquid, tincture and patent tablets or pills",
+    "prod": " <em>Treatment</em> features Quick and accurate diagnosis Since most children are unable to express their complaints clearly and completely (this is more true the younger the child), so the practitioners have to use all methods of diagnosis to collect the medical history as much as possible, so as to <em>establish</em> an accurate diagnosis as fast as possible... Prompt <em>treatment</em> The <em>treatment</em> for children is different than that given to adults... Because their Zang-Fu organs are still tender and there is easy transformation of the disease, so the <em>treatment</em> should be prompt and correct... Generally speaking, because of Pure Yang as a physiological feature, the child's reaction to the <em>treatment</em> is usually quicker than that of the adults when a proper <em>treatment</em> is performed... Simple <em>treatment</em> Usually the aetiologies and pathologies in children are much more simple than in adults, and the duration of sickness is often shorter than in adults too... Therefore, a simple <em>TCM</em> <em>treatment</em> should be applied instead of giving a comprehensive <em>treatment</em> each time... Based upon this feature, both acupuncture and <em>herbal</em> treatments are given as simply as possible, usually not so complete as for the adults... Concerning the modifications for each <em>treatment</em>, either with acupuncture or Chinese herbs, those in the same chapter for adults could be taken as reference... During the <em>treatment</em> for Heat syndromes, the method to calm the Liver is often used in order to prevent hyperactivity of Liver Yang... When acupuncture <em>treatment</em> is given, it is usually unnecessary to apply as deep a stimulation as on adults... Non-retention of the needles As it can be difficult for the practitioner to get a child to cooperate, acupuncture <em>treatment</em> is obtained without leaving the needles inserted until the child is above 5 or 6 years or older, or until the child can stay quietly on the <em>treatment</em> bed for about 15-20 minutes... Easy <em>herbal</em> remedies should be taken In most conditions, Chinese <em>herbal</em> decoction is bitter or strong in flavour, which can be quite offensive for most of children to take orally... Therefore, the best forms of Chinese <em>herbal</em> prescriptions to be taken orally are hydrophile concentrated liquid, tincture and patent tablets or pills"
+   }
+  ],
+  "equal": false,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "failed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q2-hl",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q1-pg2",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q2-pg2",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q1-pg2",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q2-pg2",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q1-pg2",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q2-pg2",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q1-ps8",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q2-ps8",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-psyq1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-psyq1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-psyq2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-psyq2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-musq1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-musq1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-musq2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-musq2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-tcmq1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-tcmq1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-tcmq2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "all-tcmq2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q1-doc-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "psy-q2-doc-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q1-doc-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "mus-q2-doc-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q1-doc-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q1-doc-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q2-doc-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix",
+  "case": "tcm-q2-doc-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ }
+]

@@ -1,0 +1,3205 @@
+[
+ {
+  "evidence": [
+   {
+    "case": "psy-q1-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q1-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q2-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q2-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q3-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q3-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q4-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q4-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q5-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q5-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q6-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q6-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q7-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q7-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q8-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q8-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "mus-q1-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q1-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q2-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q2-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q3-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q3-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q4-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q4-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q5-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q5-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q6-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q6-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q7-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q7-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q8-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q8-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q2-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q2-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q3-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q3-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q4-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q4-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q5-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q5-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q6-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q6-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q7-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q7-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q8-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q8-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "psy-q1-hl",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q2-hl",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "mus-q1-hl",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q2-hl",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-hl",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q2-hl",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "psy-q1-pg2",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q2-pg2",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "mus-q1-pg2",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q2-pg2",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-pg2",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q2-pg2",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-ps8",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q2-ps8",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "all-psyq1-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-psyq1-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-psyq2-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-psyq2-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-musq1-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-musq1-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-musq2-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-musq2-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-tcmq1-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-tcmq1-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-tcmq2-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "all-tcmq2-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "psy-q1-doc-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "psy-q2-doc-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision": 1
+    }
+   },
+   {
+    "case": "mus-q1-doc-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "mus-q2-doc-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-doc-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q1-doc-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q2-doc-r0",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   },
+   {
+    "case": "tcm-q2-doc-r1",
+    "holds": true,
+    "lab_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 2,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    },
+    "prod_canned_index_puts": [
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007/index"
+    ],
+    "prod_collection_info_gets": {
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007": 1,
+     "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision": 1
+    }
+   }
+  ],
+  "outcome": "asserted_deviation",
+  "row": "index exchange (production PUT .../index canned by ro; the lab gateway sends a collection-info GET)"
+ },
+ {
+  "evidence": "gate (a) per route `query` (bodies up to the S25 fetch on document_ids cases)",
+  "outcome": "passed",
+  "reason": null,
+  "row": "no query-body rewrite by the gateway"
+ },
+ {
+  "outcome": "vacuous",
+  "reason": "harness usage evidence incomplete",
+  "row": "usage writes"
+ },
+ {
+  "cases": [
+   {
+    "case": "psy-q1-doc-r0",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "unexercised",
+    "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+    "x": []
+   },
+   {
+    "case": "psy-q2-doc-r0",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "unexercised",
+    "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+    "x": []
+   },
+   {
+    "case": "mus-q1-doc-r0",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "unexercised",
+    "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+    "x": []
+   },
+   {
+    "case": "mus-q2-doc-r0",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "unexercised",
+    "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+    "x": []
+   },
+   {
+    "case": "tcm-q1-doc-r0",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "asserted_deviation",
+    "reason": "the lab dropped 8 out-of-subset S25 neighbour(s); production replaying F matched in full",
+    "x": [
+     "124062f6-ccaa-524a-a9cc-17570007c24a",
+     "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+     "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+     "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+     "e4644b16-45a3-5a12-a54c-833264669336",
+     "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+     "60dcd377-5648-528e-8799-f29333126107",
+     "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+    ]
+   },
+   {
+    "case": "tcm-q1-doc-r1",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed",
+      "rerank_transcript": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "asserted_deviation",
+    "reason": "the lab dropped 8 out-of-subset S25 neighbour(s); production replaying F matched in full",
+    "x": [
+     "124062f6-ccaa-524a-a9cc-17570007c24a",
+     "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+     "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+     "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+     "e4644b16-45a3-5a12-a54c-833264669336",
+     "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+     "60dcd377-5648-528e-8799-f29333126107",
+     "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+    ]
+   },
+   {
+    "case": "tcm-q2-doc-r0",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "asserted_deviation",
+    "reason": "the lab dropped 14 out-of-subset S25 neighbour(s); production replaying F matched in full",
+    "x": [
+     "ff71b87a-fc91-52dd-83c3-440c189e5f00",
+     "3c95c1ab-6f45-5033-ac61-2a80390063c2",
+     "7d2b5503-6429-5c71-83cf-d4031a1f5070",
+     "864c74f7-65c2-5a5e-93e4-51eecf6c032a",
+     "c898e965-27f0-5657-8172-3ebb0742cb57",
+     "1c7b312d-2471-5836-88d7-d0e23404c905",
+     "eb8517a0-9ae0-53c1-bd84-ca8943c7be3a",
+     "15f59c29-8fab-509a-94b7-74fe54cb7006",
+     "52c3ca15-a207-5d87-bd29-173d4b0c89bd",
+     "cb94bce7-e040-5956-b75f-71f1b7789567",
+     "6b3ca5b4-df2b-5665-925d-353ab6fe6cf4",
+     "27868ae9-ff4c-55c8-bc05-0f3150313ed8",
+     "49dbacb2-5837-5d54-a4f6-39b21e2236d9",
+     "3b83c05a-f0a3-52c8-b2a9-b27cec122451"
+    ]
+   },
+   {
+    "case": "tcm-q2-doc-r1",
+    "lab_out_of_subset": [],
+    "lf_gate": {
+     "failed": [],
+     "parts": {
+      "a_qdrant_p4": "passed",
+      "d": "passed",
+      "rerank_transcript": "passed"
+     },
+     "passed": true
+    },
+    "outcome": "asserted_deviation",
+    "reason": "the lab dropped 14 out-of-subset S25 neighbour(s); production replaying F matched in full",
+    "x": [
+     "ff71b87a-fc91-52dd-83c3-440c189e5f00",
+     "3c95c1ab-6f45-5033-ac61-2a80390063c2",
+     "7d2b5503-6429-5c71-83cf-d4031a1f5070",
+     "864c74f7-65c2-5a5e-93e4-51eecf6c032a",
+     "c898e965-27f0-5657-8172-3ebb0742cb57",
+     "1c7b312d-2471-5836-88d7-d0e23404c905",
+     "eb8517a0-9ae0-53c1-bd84-ca8943c7be3a",
+     "15f59c29-8fab-509a-94b7-74fe54cb7006",
+     "52c3ca15-a207-5d87-bd29-173d4b0c89bd",
+     "cb94bce7-e040-5956-b75f-71f1b7789567",
+     "6b3ca5b4-df2b-5665-925d-353ab6fe6cf4",
+     "27868ae9-ff4c-55c8-bc05-0f3150313ed8",
+     "49dbacb2-5837-5d54-a4f6-39b21e2236d9",
+     "3b83c05a-f0a3-52c8-b2a9-b27cec122451"
+    ]
+   }
+  ],
+  "outcome": "asserted_deviation",
+  "per_outcome": {
+   "asserted_deviation": 4,
+   "unexercised": 4
+  },
+  "reason": null,
+  "row": "F-Q-16 (S25 answers under document_ids)"
+ },
+ {
+  "outcome": "unexercised",
+  "reason": "no case carries a legacy (integer tenant_llm) rerank_id: no dialog uses one",
+  "row": "legacy rerank_id refusal"
+ },
+ {
+  "outcome": "unexercised",
+  "reason": "no case carries a by-name model ref; the Q1-d goldens cover the refusals",
+  "row": "by-name refusals (Q1-d goldens)"
+ },
+ {
+  "outcome": "unexercised",
+  "reason": "one vision model on every dataset (['jinaai/jina-embeddings-v4@default@HuggingFace'])",
+  "row": "F-Q-4 (mirrored)"
+ },
+ {
+  "outcome": "asserted_deviation",
+  "reason": null,
+  "row": "reranker needs_key (operator ruling 2026-10-12; instance 29103927604311f19fc6e1f56dd3f4e6)",
+  "values": {
+   "lab": false,
+   "production": true
+  }
+ },
+ {
+  "flags": {
+   "all-musq1-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "all-musq1-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "all-musq2-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "all-musq2-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "all-psyq1-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "all-psyq1-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "all-psyq2-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "all-psyq2-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "all-tcmq1-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "all-tcmq1-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "all-tcmq2-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "all-tcmq2-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q1-doc-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "mus-q1-hl": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q1-pg2": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q1-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q1-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q2-doc-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "mus-q2-hl": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q2-pg2": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q2-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q2-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q3-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q3-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q4-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "mus-q4-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "mus-q5-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q5-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q6-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q6-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q7-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "mus-q7-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "mus-q8-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "mus-q8-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q1-hl": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q1-pg2": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q1-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q1-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q2-hl": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q2-pg2": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q2-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q2-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q4-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q4-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q5-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q5-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "psy-q7-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q7-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q8-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "psy-q8-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q1-doc-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "GET /collections/ragflow_18ae692a25c011f0b40b0242ac140007_vision/exists",
+     "flag": "count",
+     "label": "fq16_consequence",
+     "p1": 3,
+     "p2": 2
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q1-doc-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "GET /collections/ragflow_18ae692a25c011f0b40b0242ac140007_vision/exists",
+     "flag": "count",
+     "label": "fq16_consequence",
+     "p1": 3,
+     "p2": 2
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q1-hl": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q1-pg2": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q1-ps8": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q1-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q1-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q2-doc-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "GET /collections/ragflow_18ae692a25c011f0b40b0242ac140007_vision/exists",
+     "flag": "count",
+     "label": "fq16_consequence",
+     "p1": 3,
+     "p2": 2
+    }
+   ],
+   "tcm-q2-doc-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "GET /collections/ragflow_18ae692a25c011f0b40b0242ac140007_vision/exists",
+     "flag": "count",
+     "label": "fq16_consequence",
+     "p1": 3,
+     "p2": 2
+    }
+   ],
+   "tcm-q2-hl": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q2-pg2": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q2-ps8": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q2-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q2-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q3-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q3-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q4-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q4-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q5-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q5-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q6-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q6-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q7-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q7-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    }
+   ],
+   "tcm-q8-r0": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ],
+   "tcm-q8-r1": [
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 0,
+     "p2": 1
+    },
+    {
+     "call": "POST /collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+     "flag": "count",
+     "label": "body_difference",
+     "p1": 1,
+     "p2": 0
+    }
+   ]
+  },
+  "outcome": "asserted_deviation",
+  "row": "Qdrant client timeout 10 s (production) vs 60 s (lab worker), V3"
+ },
+ {
+  "decision": "not mirrored: operator symbol-map paths in production's filesystem; neither the lab worker nor the harness can read them (recorded deviation)",
+  "outcome": "asserted_deviation",
+  "row": "RAGFLOW_SYMBOL_MAP_PATHS not mirrored"
+ }
+]

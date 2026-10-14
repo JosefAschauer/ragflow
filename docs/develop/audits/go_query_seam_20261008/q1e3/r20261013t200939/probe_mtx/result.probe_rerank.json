@@ -1,0 +1,349 @@
+{
+ "aborted": null,
+ "block": "matrix",
+ "cases": {
+  "all-psyq1-r1": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 3.493
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 6,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 2,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "DMTX.r20261013t200939": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q1-r1": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 4.998
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 2,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 2,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "DMTX.r20261013t200939": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q1-r1": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 7.23
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 2,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "DMTX.r20261013t200939": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q1-r1": {
+   "api": {
+    "chunks": 0,
+    "code": null,
+    "http": 200,
+    "seconds": 8.863
+   },
+   "begin": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 4,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "host": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 2,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "DMTX.r20261013t200939": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  }
+ },
+ "data_gate": {
+  "after": [],
+  "before": []
+ },
+ "determinism": {
+  "all-psyq1-r1": {
+   "bytes_equal": false,
+   "equal_to_M": true,
+   "max_abs_diff": 0.0005980730056762695,
+   "scores_equal": false,
+   "sent_twice": true,
+   "statuses": [
+    200,
+    200
+   ]
+  },
+  "mus-q1-r1": {
+   "bytes_equal": false,
+   "equal_to_M": true,
+   "max_abs_diff": 0.0007727146148681641,
+   "scores_equal": false,
+   "sent_twice": true,
+   "statuses": [
+    200,
+    200
+   ]
+  },
+  "psy-q1-r1": {
+   "bytes_equal": false,
+   "equal_to_M": false,
+   "max_abs_diff": 0.0006474852561950684,
+   "scores_equal": false,
+   "sent_twice": true,
+   "statuses": [
+    200,
+    200
+   ]
+  },
+  "tcm-q1-r1": {
+   "bytes_equal": false,
+   "equal_to_M": false,
+   "max_abs_diff": 0.0007273554801940918,
+   "scores_equal": false,
+   "sent_twice": true,
+   "statuses": [
+    200,
+    200
+   ]
+  }
+ },
+ "ok": true,
+ "phase": "probe-rerank",
+ "picks": {
+  "all-psyq1-r1": "all",
+  "mus-q1-r1": "music",
+  "psy-q1-r1": "Psychology",
+  "tcm-q1-r1": "TCM"
+ },
+ "run": "r20261013t200939",
+ "run_failures": [],
+ "settle": {
+  "host": {
+   "counts": {
+    "counts": {
+     "canned": 0,
+     "client_gone": 0,
+     "closing": 0,
+     "control_error": 0,
+     "control_refused": 0,
+     "end_busy": 0,
+     "forwarded": 8,
+     "internal": 0,
+     "no_upstream": 0,
+     "outside_window": 0,
+     "past_count": 0,
+     "refused": 0,
+     "replayed": 0,
+     "slow": 0,
+     "timeout_candidate": 0,
+     "unknown": 0,
+     "upstream_error": 0
+    },
+    "late": {}
+   },
+   "late": {}
+  }
+ },
+ "stores": {
+  "reads": [
+   "MMTX.r20261013t200939"
+  ],
+  "writes": [
+   "DMTX.r20261013t200939"
+  ]
+ }
+}

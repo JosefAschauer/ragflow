@@ -1,0 +1,804 @@
+{
+ "block": "matrix",
+ "derivation": {
+  "all-musq1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-musq1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-musq2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-musq2-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-psyq1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-psyq1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-psyq2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-psyq2-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-tcmq1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-tcmq1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-tcmq2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-tcmq2-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-doc-r0": {
+   "changed": [],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-pg2": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-doc-r0": {
+   "changed": [],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-pg2": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q3-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q3-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q4-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q4-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q5-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q5-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q6-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q6-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q7-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q7-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q8-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q8-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-doc-r0": {
+   "changed": [],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-pg2": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-doc-r0": {
+   "changed": [],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-pg2": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q3-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q3-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q4-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q4-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q5-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q5-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q6-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q6-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q7-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q7-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q8-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q8-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-doc-r0": {
+   "changed": [
+    {
+     "dropped": [
+      "124062f6-ccaa-524a-a9cc-17570007c24a",
+      "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+      "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+      "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+      "e4644b16-45a3-5a12-a54c-833264669336",
+      "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+      "60dcd377-5648-528e-8799-f29333126107",
+      "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+     ],
+     "kept": 1,
+     "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points",
+     "seq": 16
+    }
+   ],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [
+    "124062f6-ccaa-524a-a9cc-17570007c24a",
+    "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+    "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+    "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+    "e4644b16-45a3-5a12-a54c-833264669336",
+    "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+    "60dcd377-5648-528e-8799-f29333126107",
+    "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+   ],
+   "x_doc_ids": [
+    "9af982827e0911f1acc2755379fdd7ca"
+   ]
+  },
+  "tcm-q1-doc-r1": {
+   "changed": [
+    {
+     "dropped": [
+      "124062f6-ccaa-524a-a9cc-17570007c24a",
+      "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+      "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+      "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+      "e4644b16-45a3-5a12-a54c-833264669336",
+      "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+      "60dcd377-5648-528e-8799-f29333126107",
+      "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+     ],
+     "kept": 1,
+     "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points",
+     "seq": 16
+    }
+   ],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [
+    "124062f6-ccaa-524a-a9cc-17570007c24a",
+    "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+    "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+    "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+    "e4644b16-45a3-5a12-a54c-833264669336",
+    "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+    "60dcd377-5648-528e-8799-f29333126107",
+    "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+   ],
+   "x_doc_ids": [
+    "9af982827e0911f1acc2755379fdd7ca"
+   ]
+  },
+  "tcm-q1-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-pg2": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-ps8": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q2-doc-r0": {
+   "changed": [
+    {
+     "dropped": [
+      "ff71b87a-fc91-52dd-83c3-440c189e5f00",
+      "3c95c1ab-6f45-5033-ac61-2a80390063c2",
+      "7d2b5503-6429-5c71-83cf-d4031a1f5070",
+      "864c74f7-65c2-5a5e-93e4-51eecf6c032a",
+      "c898e965-27f0-5657-8172-3ebb0742cb57",
+      "1c7b312d-2471-5836-88d7-d0e23404c905",
+      "eb8517a0-9ae0-53c1-bd84-ca8943c7be3a",
+      "15f59c29-8fab-509a-94b7-74fe54cb7006",
+      "52c3ca15-a207-5d87-bd29-173d4b0c89bd",
+      "cb94bce7-e040-5956-b75f-71f1b7789567",
+      "6b3ca5b4-df2b-5665-925d-353ab6fe6cf4",
+      "27868ae9-ff4c-55c8-bc05-0f3150313ed8",
+      "49dbacb2-5837-5d54-a4f6-39b21e2236d9",
+      "3b83c05a-f0a3-52c8-b2a9-b27cec122451"
+     ],
+     "kept": 3,
+     "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points",
+     "seq": 16
+    }
+   ],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [
+    "ff71b87a-fc91-52dd-83c3-440c189e5f00",
+    "3c95c1ab-6f45-5033-ac61-2a80390063c2",
+    "7d2b5503-6429-5c71-83cf-d4031a1f5070",
+    "864c74f7-65c2-5a5e-93e4-51eecf6c032a",
+    "c898e965-27f0-5657-8172-3ebb0742cb57",
+    "1c7b312d-2471-5836-88d7-d0e23404c905",
+    "eb8517a0-9ae0-53c1-bd84-ca8943c7be3a",
+    "15f59c29-8fab-509a-94b7-74fe54cb7006",
+    "52c3ca15-a207-5d87-bd29-173d4b0c89bd",
+    "cb94bce7-e040-5956-b75f-71f1b7789567",
+    "6b3ca5b4-df2b-5665-925d-353ab6fe6cf4",
+    "27868ae9-ff4c-55c8-bc05-0f3150313ed8",
+    "49dbacb2-5837-5d54-a4f6-39b21e2236d9",
+    "3b83c05a-f0a3-52c8-b2a9-b27cec122451"
+   ],
+   "x_doc_ids": [
+    "9af982827e0911f1acc2755379fdd7ca"
+   ]
+  },
+  "tcm-q2-doc-r1": {
+   "changed": [
+    {
+     "dropped": [
+      "ff71b87a-fc91-52dd-83c3-440c189e5f00",
+      "3c95c1ab-6f45-5033-ac61-2a80390063c2",
+      "7d2b5503-6429-5c71-83cf-d4031a1f5070",
+      "864c74f7-65c2-5a5e-93e4-51eecf6c032a",
+      "c898e965-27f0-5657-8172-3ebb0742cb57",
+      "1c7b312d-2471-5836-88d7-d0e23404c905",
+      "eb8517a0-9ae0-53c1-bd84-ca8943c7be3a",
+      "15f59c29-8fab-509a-94b7-74fe54cb7006",
+      "52c3ca15-a207-5d87-bd29-173d4b0c89bd",
+      "cb94bce7-e040-5956-b75f-71f1b7789567",
+      "6b3ca5b4-df2b-5665-925d-353ab6fe6cf4",
+      "27868ae9-ff4c-55c8-bc05-0f3150313ed8",
+      "49dbacb2-5837-5d54-a4f6-39b21e2236d9",
+      "3b83c05a-f0a3-52c8-b2a9-b27cec122451"
+     ],
+     "kept": 3,
+     "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points",
+     "seq": 16
+    }
+   ],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [
+    "ff71b87a-fc91-52dd-83c3-440c189e5f00",
+    "3c95c1ab-6f45-5033-ac61-2a80390063c2",
+    "7d2b5503-6429-5c71-83cf-d4031a1f5070",
+    "864c74f7-65c2-5a5e-93e4-51eecf6c032a",
+    "c898e965-27f0-5657-8172-3ebb0742cb57",
+    "1c7b312d-2471-5836-88d7-d0e23404c905",
+    "eb8517a0-9ae0-53c1-bd84-ca8943c7be3a",
+    "15f59c29-8fab-509a-94b7-74fe54cb7006",
+    "52c3ca15-a207-5d87-bd29-173d4b0c89bd",
+    "cb94bce7-e040-5956-b75f-71f1b7789567",
+    "6b3ca5b4-df2b-5665-925d-353ab6fe6cf4",
+    "27868ae9-ff4c-55c8-bc05-0f3150313ed8",
+    "49dbacb2-5837-5d54-a4f6-39b21e2236d9",
+    "3b83c05a-f0a3-52c8-b2a9-b27cec122451"
+   ],
+   "x_doc_ids": [
+    "9af982827e0911f1acc2755379fdd7ca"
+   ]
+  },
+  "tcm-q2-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q2-pg2": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q2-ps8": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q2-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q3-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q3-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q4-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q4-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q5-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q5-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q6-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q6-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q7-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q7-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q8-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q8-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  }
+ },
+ "ok": true,
+ "problems": [],
+ "run": "r20261013t200939",
+ "stores": {
+  "reads": [
+   "LMTX.r20261013t200939"
+  ],
+  "writes": [
+   "FMTX.r20261013t200939"
+  ]
+ }
+}

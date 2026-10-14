@@ -1,0 +1,318 @@
+{
+ "matrix": {
+  "acceptance": {
+   "all_pass": false,
+   "process_refusals_zero": {
+    "pass": false,
+    "phases": {
+     "p2": [
+      "phase ok is False"
+     ],
+     "p4": [
+      "phase ok is False"
+     ]
+    },
+    "reason": "phase evidence incomplete",
+    "status": "vacuous"
+   },
+   "ro_refused_zero": {
+    "pass": true,
+    "refused": {
+     "p2": 0,
+     "p3": 0,
+     "p4": 0
+    },
+    "status": "pass"
+   },
+   "socket_refusals_only_from_probes": {
+    "pass": false,
+    "phases": {
+     "p2": [
+      "phase ok is False"
+     ],
+     "p4": [
+      "phase ok is False"
+     ]
+    },
+    "reason": "phase evidence incomplete",
+    "status": "vacuous"
+   },
+   "sql_refused_zero": {
+    "pass": false,
+    "phases": {
+     "p2": [
+      "phase ok is False"
+     ],
+     "p4": [
+      "phase ok is False"
+     ]
+    },
+    "reason": "phase evidence incomplete",
+    "status": "vacuous"
+   },
+   "storage_get_head_only": {
+    "pass": false,
+    "phases": {
+     "p2": [
+      "phase ok is False"
+     ],
+     "p4": [
+      "phase ok is False"
+     ]
+    },
+    "reason": "phase evidence incomplete",
+    "status": "vacuous"
+   },
+   "usage_calls_zero": {
+    "pass": false,
+    "phases": {
+     "p2": [
+      "phase ok is False"
+     ],
+     "p4": [
+      "phase ok is False"
+     ]
+    },
+    "reason": "phase evidence incomplete",
+    "status": "vacuous"
+   },
+   "zero_forwarded_writes": {
+    "entries_checked": 3146,
+    "missing": [],
+    "pass": true,
+    "status": "pass",
+    "stores": [
+     "PMTX.r20261013t200939",
+     "XPMTX.r20261013t200939",
+     "T4PMTX.r20261013t200939"
+    ],
+    "writes": []
+   }
+  },
+  "cases": 82,
+  "phases": {
+   "lf": {
+    "aborted": null,
+    "data_gate_after": null,
+    "data_gate_before": null,
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/lf_mtx/result.lf.json"
+   },
+   "p1": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": false,
+    "pass": false,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/p1_mtx/result.p1.json"
+   },
+   "p2": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": false,
+    "pass": false,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/p2_mtx/result.p2.json"
+   },
+   "p3": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/p3_mtx/result.p3.json"
+   },
+   "p4": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": false,
+    "pass": false,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/p4_mtx/result.p4.json"
+   },
+   "probe": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/probe_mtx/result.probe_rerank.json"
+   }
+  },
+  "phases_ok": false,
+  "rerank_live_R_vs_M": {
+   "all-musq1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "all-musq2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "all-psyq1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "all-psyq2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "all-tcmq1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "all-tcmq2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q3-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q4-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q5-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q6-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q7-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "mus-q8-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q3-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q4-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q5-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q6-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q7-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "psy-q8-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q1-doc-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q1-ps8": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q1-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q2-doc-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q2-ps8": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q2-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q3-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q4-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q5-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q6-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q7-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   },
+   "tcm-q8-r1": {
+    "exchanges": 1,
+    "forwarded": 1,
+    "replayed_from_M": 0
+   }
+  },
+  "run": "r20261013t200939"
+ }
+}
