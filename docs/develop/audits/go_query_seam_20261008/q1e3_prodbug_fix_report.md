@@ -273,3 +273,21 @@ R1-b was re-anchored to the new `_tree_matches` signature (same mutation).
   - mutation: host 48/48, go 8/8 through the wrapper with no override, q1e 53, q1e2 65/65, q1e2b 148/148, q1e3 140/140;
   - no `.pyc` in the vendor tree.
 - The vendored files and the lab mutation group's inputs are unchanged by this round.
+
+## Lab deploy at c1c88e247 (main session, 2026-10-14; plan §6.2 step 4)
+
+- Build: pinned `git archive c1c88e247` tree in the offline builder (`build.sh --go`), linker Ubuntu LLD 20.1.8
+  (`readelf -p .comment`). `ragflow_server` sha256 `9e24ea939b7fd526cb28d7af18c5b5a4e4cb218c20ef56bdc4289af6a1a6b90f`
+  (the `2b805` binary, `e7d74608…59054`, is kept as `build/bin/ragflow_server.2b805.bak`). `--api`, `--ingestor` and
+  `--admin --help` print their usage inside the app image, the same as the `2b805` binary.
+- App image unchanged: no Dockerfile, entity or DAO change since `2b805`; `ragflow-go-lab-app:local` is
+  `sha256:ebdc7a26ff2c89b9e4b03f93cb5725973deda55756e89cf133fe937d065ca855` (local build, no registry digest).
+- Backup `db-backups/ragflow_go-pre-c1c88-20261014T192511.sql`; no active ingestion task; `--migrate` changed nothing
+  (tables, row counts, fork profiles, document configs and settings identical before and after).
+- `up -d --force-recreate api ingestor admin` at 19:25 UTC. The API's sidecar workers (`canonical_query`,
+  `canonical_admit`, `canonical_validate`) started fresh, so the gateway and the F-Q-21 sidecar now run together.
+- Smoke through `POST /api/v1/retrieval`: music 7.1 s, Psychology 5.8 s, TCM 14.1 s, http 200 code 0, 5 chunks each.
+  No refusal, error or traceback in the API or ingestor log. The ingestor logs "Admin server is unavailable" every
+  3 s: it reports to `0.0.0.0:9381`, and the admin shares only the API's network namespace. The compose file and lab
+  config are unchanged since `2b805`, so the warning most likely predates this deploy; the old container's log is gone, so
+  this is not confirmed.
