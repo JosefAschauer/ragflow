@@ -5,8 +5,8 @@ it to the lab. Operator rule, 2026-10-12: every such bug is fixed in the lab and
 fixed later from this list. Production itself stays read-only until the operator decides to fix it there.
 
 Defects found before this rule (2026-10-03..2026-10-11), most of them mirrored or refused in the lab rather than fixed, are in
-`docs/develop/audits/fork_defects_for_production.md` (F-D6, F-V, F-T, F-R, F-L, F-Q, F-OCR, F-SET, F-ADM); further
-candidates are in `audits/go_fork_settings_20261008/fork_settings_map.md` §6.3 (F-SET-2..7) and `audits/go_ocr_multilang_20261008/ocr_multilang_map.md` (F-OCR-2..4).
+`docs/develop/audits/fork_defects_for_production.md` (F-D6, F-V, F-T, F-R, F-L, F-Q, F-OCR, F-SET, F-ADM, including the
+map candidates F-SET-2..7 and F-OCR-2..5). That file and this register together are the complete list.
 
 Per entry:
 - **Where:** the production path and line, and the vendored path when the code is vendored.
@@ -34,7 +34,7 @@ Per entry:
   - `docs/develop/audits/go_query_seam_20261008/q1e3/r20261013t200939/rerank_400_degenerate_images.json`.
   - Processor probe on transformers 5.13.1 / vLLM 0.25.1 (model revision `94bfe0ae…`):
     `q1e3_prodbug_fix_plan.md` §1.1.
-- **Lab fix:** uncommitted at the time of writing (`q1e3_prodbug_fix_report.md`).
+- **Lab fix:** `c1c88e247` (`q1e3_prodbug_fix_report.md`).
   - `JinaRerank.image_refusal` names the bound (`QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO = 200`, vLLM path only), and
     `LLMBundle.image_refusal` passes it through.
   - `search.py` drops a refused image before the request and logs and counts it (`images_refused`). A candidate
@@ -62,7 +62,7 @@ Per entry:
   - Q1-e3 run `r20261013t200939`, gate (d) `tcm-q1-hl`, `chunks[48].highlight` (chunk `e1fa3af322a4426b`).
   - Different top-8 lists under `PYTHONHASHSEED` 1, 2 and 3.
   - The retrieval goldens had to mark their highlight cases `exact: false`.
-- **Lab fix:** uncommitted at the time of writing.
+- **Lab fix:** `c1c88e247`.
   - WordNet sense order, first occurrence, the token dropped; an insertion-ordered keyword set.
   - The highlight goldens are now exact (`harness/gen_retrieval_goldens.py`, `testdata/q1_retrieval_goldens.json`).
   - The Go lookup (`internal/service/nlp/synonym.go`) is aligned to the same order, lower-cased as NLTK names
@@ -92,7 +92,7 @@ Per entry:
     extra row is markup-only, point `330c12bd-3870-5bf2-bd61-415bb38584fb`); lab 5,008 (5,009). Equal per imported
     dataset.
   - With the exclusion, the six rows' text_dense answers are equal on both sides.
-- **Lab fix:** uncommitted at the time of writing.
+- **Lab fix:** `c1c88e247`.
   - `qdrant_conn.search` adds one nested `must_not` (empty content, no `question_kwd`, `artifact_label` empty or `""`;
     `vision_sidecar/testdata/fq21_unembedded_clause.json`) to text-collection similarity legs only, and the in-memory
     matcher mirrors it.

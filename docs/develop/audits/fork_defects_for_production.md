@@ -376,6 +376,8 @@ receiving them.
 - **Evidence:** Gate Q1 goldens (`vision_sidecar/testdata/q1_retrieval_goldens.json`, cases marked `exact: false`), runs
   under `PYTHONHASHSEED` 1–14.
 - **Fix in the fork:** order highlight terms deterministically (e.g. by length, then text) and merge overlapping spans.
+- **Lab boundary:** the same mechanism is PB-2 (F-Q-20) in `production_bug_register.md`, fixed in the lab by
+  `c1c88e247` (ordered highlight keywords; the highlight goldens are now exact).
 
 ## F-Q-13 — Any error text containing "401" becomes an HTTP 401 Unauthorized (2026-10-08)
 
@@ -396,7 +398,8 @@ receiving them.
   method is unchanged. The fork UI always sends the full form, so only API/SDK callers hit it; the dataset-level path
   preserves the vision keys for this reason.
 - **Fix in the fork:** keep the stored keys; add only defaults the stored config lacks.
-- **Lab boundary:** to be fixed in the lab in Gate F (operator decision 2026-10-08), recorded deviation.
+- **Lab boundary:** fixed in the lab in Gate F (the stored keys are kept on a chunk-method-only document PATCH;
+  `go_migration_execution.md`, Gate F), recorded deviation.
 
 ## F-SET-11 — `audio` passes dataset validation but has no default config (2026-10-08)
 
@@ -626,3 +629,37 @@ Numbered F-Q-13 until 2026-10-10 (that number is the 401 defect above); records 
 - **Lab boundary:** Gate F-f drops an existing per-dataset collection when the dataset has no chunks and its recorded
   settings differ from the new ones (or vision is turned off), and reconciles `fork_dataset_profile.vision_settings`
   with every change; the gateway refuses a range whose settings differ from the record (L26).
+
+## Further candidates from the Gate F and OCR maps (report only; not fixed in the lab unless stated)
+
+Recorded in the maps below and not repeated in full there; listed here so this file is the complete list. Each is
+from reading the code unless a production count is given.
+
+From `go_fork_settings_20261008/fork_settings_map.md` §6.3:
+- **F-SET-2:** the typed dataset validation is bypassed by the UI's `ext` envelope: a value an API client is refused
+  (e.g. `overlapped_percent` 0.05, stored on production's two largest datasets) is accepted from the UI; `ocr` and
+  `ocr_override` are validated only when sent top-level.
+- **F-SET-3:** `UpdateDatasetReq` validates the partial request, so `{"parser_config": {"enable_vision_rag": true}}`
+  is refused with the model-selection error although the stored config has a model (`validation_utils.py:660-664`).
+- **F-SET-4:** `update_dataset` has no chunk-count guard on an embedding-model change (`dataset_api_service.py:769-778`;
+  only the separate `embedding/check` route, which the UI calls). Not verified against the UI flow.
+- **F-SET-5:** a dataset update whose request lacks a truthy `parent_child.use_parent_child` writes
+  `children_delimiter = ""` and `enable_children = False`, which the deep merge stores over the saved values
+  (`dataset_api_service.py:617-626`); an API update of `chunk_token_num` alone clears parent-child settings.
+- **F-SET-6:** `ParserConfig.ext` is stored as a literal key on documents (121 production documents, 51 non-empty)
+  while its content is also merged top-level, so one key can hold two diverging values.
+- **F-SET-7:** `layout_recognize: false` stored on 2 production documents (origin unknown).
+
+From `go_ocr_multilang_20261008/ocr_multilang_map.md` ("Fork-defect candidates"):
+- **F-OCR-2:** `document_api.py:349` saves the OCR override before the reset, and the reset refuses FAIL/CANCEL
+  documents that still have task rows (`document_api_service.py:126-131`) — exactly the `OCR_REVIEW_REQUIRED` state:
+  the override is saved, an error is returned, and the document is not reset.
+- **F-OCR-3:** the dataset language is passed as the OCR language hint (`chunk_builder.py:111`,
+  `docling_parser.py:1380`); a "Chinese" dataset becomes `zh-Hans` and resolves every Han document as simplified
+  without review (`ocr_language.py:298-300`, `644-645`, `709-710`). Latent: all production datasets are English.
+- **F-OCR-4:** `normalize_ocr_config` turns unknown modes and policies into `auto` silently (`ocr_config.py:42-44`,
+  `57-59`); only the REST validator guards typos.
+- **F-OCR-5:** `docling_parser.py:1396` stores `ocr_provenance` that nothing reads; `scan_policy=never` also disables
+  OCR for an explicit language (`ocr_language.py:570-579`); dataset `ocr.mode` accepts `inherit`, which the resolver
+  downgrades (`validation_utils.py:519`, `ocr_config.py:93-94`). Minor; partly by design.
+
