@@ -348,3 +348,16 @@ with and without the clause, alternating, 5 sends each, 1,024 points either way)
 7.4 s (6.5 s in the matrix), under production's 10 s client timeout; V3 has no slow or timeout flag. The lab text
 collection has payload indexes only on `content_with_weight` (text) and `text_lexical_generation_kwd`; the clause's
 `is_empty` conditions on `question_kwd` and `artifact_label` have none. Remedy not chosen (operator decision).
+
+### F-Q-21 latency: attempted remedies (main session, 2026-10-15; operator: "try, but not much effort")
+
+Timed on lab Qdrant with the recorded `tcm-q7-r0` text body (`r20261014t201529/fq21_clause_latency_variants.json`):
+no clause ≈1.7 s, full clause ≈3.95 s. Each sub-condition alone costs 1.5–2.7 s, including `is_empty(question_kwd)`,
+which matches no point (≈3.2 s, 0 results). Putting the cheap conditions first, the De Morgan form (`should` of
+`must_not`), and keyword payload indexes on `question_kwd` and `artifact_label` (created, timed, dropped again; the
+schema is back to its two indexes) all leave it at ≈3.9–4.1 s. The cost is the extra filter condition on these
+prefetch legs, not one field or a missing index. Two observations: semantically equal filters return different id
+lists at limit 1,024 (filtered HNSW is approximate), so gate (b) exactness depends on byte-equal bodies, as it
+already does. No query-side remedy found. The structural remedy is to keep the clause's rows out of the similarity
+legs at index time (no `dense`/`sparse` text vectors on those points; they stay reachable for scroll and
+hydration), which needs an ingest change and a re-index on both sides. Not done; open for the operator.

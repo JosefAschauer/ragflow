@@ -1,0 +1,46 @@
+{
+ "case": "tcm-q7-r0",
+ "note": "lab qdrant-go 1.19.0, text collection 375,306 points; 3 sends per variant; the same recorded P1 body",
+ "variants_ms": {
+  "no clause": [
+   2415,
+   1653,
+   1779
+  ],
+  "full clause": [
+   3952,
+   3939,
+   4115
+  ],
+  "content_with_weight only": [
+   4376,
+   3393,
+   3371
+  ],
+  "question_kwd only (matches nothing)": [
+   3535,
+   3199,
+   3189
+  ],
+  "artifact_label only": [
+   4656,
+   4377,
+   4390
+  ],
+  "reordered": [
+   4609,
+   4608,
+   4606
+  ],
+  "De Morgan (should of must_not)": [
+   3909,
+   4009,
+   4097
+  ],
+  "full clause with keyword indexes on question_kwd and artifact_label (created, timed, dropped)": [
+   3954,
+   3975,
+   3971
+  ]
+ }
+}
