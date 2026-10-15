@@ -204,9 +204,9 @@ type Gateway struct {
 	cacheValueLimit int
 	// toc is the attempt's TOC step (guarded by mu); empty without a chat model.
 	toc tocState
-	// textPoints maps every canonical text point an admitted upsert wrote
-	// (normalised storage id) to whether its last admitted write carried no
-	// vectors (guarded by mu); Stop logs the count once per attempt.
+	// textPoints maps every canonical text point an upsert wrote (Qdrant
+	// answered 2xx; normalised storage id) to whether its last such write
+	// carried no vectors (guarded by mu); Stop logs the count once per attempt.
 	textPoints       map[string]bool
 	textPointsLogged bool
 }
@@ -320,10 +320,10 @@ func (g *Gateway) logTextPoints() {
 }
 
 // ordinaryCollection rejects the fork's vision and metadata collections, whose
-// point construction differs (qdrant_conn.py:107-112).
+// point construction differs (qdrant_conn.py:107-112), and any name that
+// would add a path segment to the forwarded URL.
 func ordinaryCollection(name string) bool {
-	return strings.HasPrefix(name, "ragflow_") && !strings.HasPrefix(name, "ragflow_doc_meta_") &&
-		!strings.HasSuffix(name, "_vision") && !strings.Contains(name, "/")
+	return qdrant.TextCollection(name) && !strings.Contains(name, "/")
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -637,13 +637,14 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		g.refuse(w, http.StatusRequestEntityTooLarge, "request body too large")
 		return
 	}
+	var parsed any
 	if matched.mutation {
 		if !g.beginMutation() {
 			g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 			return
 		}
 		defer g.endMutation()
-		parsed, err := StrictJSON(body)
+		parsed, err = StrictJSON(body)
 		if err != nil {
 			g.refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
 			return
@@ -692,6 +693,9 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
 		return
+	}
+	if !vision && r.Method == http.MethodPut && strings.HasSuffix(path, "/points") && status/100 == 2 {
+		g.recordTextPoints(parsed)
 	}
 	if ct := header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
@@ -753,7 +757,6 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 		return err
 	}
 	ev := &tocEvidence{}
-	vectorless := make(map[string]bool, len(points))
 	for _, point := range points {
 		chunkID, ok := g.pointIDs[pointKey(point["id"])]
 		if !ok {
@@ -771,28 +774,38 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 		if !ok || available.String() != g.expectedAvailability(g.chunks[chunkID]) {
 			return errors.New("point availability differs from the fork's")
 		}
-		none, err := textVectorShape(point)
-		if err != nil {
+		if _, err := textVectorShape(point); err != nil {
 			return err
 		}
-		vectorless[pointKey(point["id"])] = none
 		if g.attempt.Chat != nil {
 			ev.recordCanonical(point)
 		}
 	}
 	// The evidence of the points is kept only now that the whole body is admitted.
-	if err := g.commitTOC(ev); err != nil {
-		return err
+	return g.commitTOC(ev)
+}
+
+// recordTextPoints notes, for each canonical point of an upsert Qdrant
+// accepted, whether it was written without vectors (the body was admitted, so
+// every canonical point has a valid shape).
+func (g *Gateway) recordTextPoints(body any) {
+	points, err := upsertPoints(body)
+	if err != nil {
+		return
 	}
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	if g.textPoints == nil {
 		g.textPoints = map[string]bool{}
 	}
-	for key, none := range vectorless {
+	for _, point := range points {
+		key := pointKey(point["id"])
+		if _, canonical := g.pointIDs[key]; !canonical {
+			continue
+		}
+		none, _ := textVectorShape(point)
 		g.textPoints[key] = none
 	}
-	g.mu.Unlock()
-	return nil
 }
 
 // textVectorShape admits the vectors of a canonical text point (remedy B, plan

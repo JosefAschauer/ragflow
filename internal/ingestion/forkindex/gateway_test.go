@@ -27,14 +27,22 @@ type recordedRequest struct{ Method, Path, Query, Body string }
 type fakeQdrant struct {
 	mu       sync.Mutex
 	requests []recordedRequest
+	// status, when set, answers every request with it.
+	status int
 }
 
 func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.requests = append(f.requests, recordedRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(body)})
+	status := f.status
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	if status != 0 {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"status":{"error":"rejected"}}`))
+		return
+	}
 	_, _ = w.Write([]byte(`{"result":{"status":"ok"},"status":"ok"}`))
 }
 
@@ -707,8 +715,8 @@ func TestGatewayTextPointVectorsAreAllThreeOrNone(t *testing.T) {
 }
 
 // G3: the attempt logs one line counting its canonical text points written
-// without vectors (the last admitted write of each point counts), when it
-// stops, and only once; refused bodies count nothing.
+// without vectors (the last write Qdrant accepted counts), when it stops, and
+// only once; refused bodies and upserts Qdrant rejects count nothing.
 func TestGatewayLogsVectorlessTextPointsOncePerAttempt(t *testing.T) {
 	core, logs := observer.New(zapcore.InfoLevel)
 	old := common.Logger
@@ -726,6 +734,14 @@ func TestGatewayLogsVectorlessTextPointsOncePerAttempt(t *testing.T) {
 	put("compiled", `{}`, marker, 200)
 	put("compiled", textVectors, marker, 200)               // the row gained evidence text: written with vectors again
 	put("89ec5e71634ee480", `{}`, "", http.StatusForbidden) // refused: no marker; the point keeps its vectors
+	// Qdrant rejects an admitted upsert: the point keeps its last accepted write.
+	h.qdrant.mu.Lock()
+	h.qdrant.status = http.StatusBadRequest
+	h.qdrant.mu.Unlock()
+	put("89ec5e71634ee480", `{}`, marker, http.StatusBadRequest)
+	h.qdrant.mu.Lock()
+	h.qdrant.status = 0
+	h.qdrant.mu.Unlock()
 	const message = "fork index: canonical text points without text similarity vectors"
 	if n := logs.FilterMessage(message).Len(); n != 0 {
 		t.Fatalf("logged before the attempt stopped: %d lines", n)

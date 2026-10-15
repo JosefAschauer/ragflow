@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/pyvalue"
@@ -110,7 +112,7 @@ func parseTextVectorSelection(data []byte) (*TextVectorSelection, error) {
 		if !hexDigest.MatchString(row.EvidenceSHA256) {
 			return fail("row %d: evidence_sha256 is not 64 lowercase hex digits", i)
 		}
-		if storage, err := qdrant.StorageID(row.ID); err != nil || fmt.Sprint(storage) != row.StorageID {
+		if storage, err := pointIDString(row.ID); err != nil || storage != row.StorageID {
 			return fail("row %d: storage_id %s is not the point id of %q", i, row.StorageID, row.ID)
 		}
 		if i > 0 && sel.Rows[i-1].StorageID >= row.StorageID {
@@ -126,6 +128,26 @@ func parseTextVectorSelection(data []byte) (*TextVectorSelection, error) {
 		return fail("sha256 %s does not recompute (%s)", sel.SHA256, digest)
 	}
 	return sel, nil
+}
+
+// pointIDString is the point id of a chunk id as Qdrant reports it and the
+// selector records it (str(point.id)): StorageID keeps a chunk id that is
+// already a UUID in its own spelling (32 hex, braces, URN, upper case), which
+// Qdrant stores in the canonical lower-case hyphenated form.
+func pointIDString(chunkID string) (string, error) {
+	storage, err := qdrant.StorageID(chunkID)
+	if err != nil {
+		return "", err
+	}
+	s, ok := storage.(string)
+	if !ok {
+		return fmt.Sprint(storage), nil
+	}
+	parsed, err := uuid.Parse(s)
+	if err != nil {
+		return "", err
+	}
+	return parsed.String(), nil
 }
 
 // exactObject returns value as an object holding exactly keys.

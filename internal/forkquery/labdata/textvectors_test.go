@@ -275,3 +275,32 @@ func TestDeleteTextVectorsDryRunWritesNothing(t *testing.T) {
 		t.Fatalf("dry run over a missing point: %v, writes %v", err, f.writes)
 	}
 }
+
+// A chunk id already in UUID form keeps its spelling in StorageID, while Qdrant
+// (and so the selector's str(point.id)) reports the canonical lower-case
+// hyphenated form: the selection check compares that form.
+func TestSelectionStorageIDIsTheCanonicalPointID(t *testing.T) {
+	for id, want := range map[string]string{
+		"0123456789ABCDEF0123456789ABCDEF":              "01234567-89ab-cdef-0123-456789abcdef",
+		"{01234567-89ab-cdef-0123-456789abcdef}":        "01234567-89ab-cdef-0123-456789abcdef",
+		"urn:uuid:01234567-89AB-cdef-0123-456789abcdef": "01234567-89ab-cdef-0123-456789abcdef",
+		"chunk-alpha": "99488333-91cb-54d5-85e8-751ef7f70f7d",
+		"URN:UUID:01234567-89ab-cdef-0123-456789abcdef": "f9925cc0-ddf2-5825-8522-e9907f092ce0",
+	} {
+		if got, err := pointIDString(id); err != nil || got != want {
+			t.Errorf("%s: %s %v, want %s", id, got, err, want)
+		}
+	}
+	rows := []any{map[string]any{"kb_id": "kb-a", "doc_id": "doc-1", "id": "0123456789ABCDEF0123456789ABCDEF",
+		"storage_id": "01234567-89ab-cdef-0123-456789abcdef", "evidence_sha256": strings.Repeat("e", 64)}}
+	predicate := strings.Repeat("ab", 32)
+	sum, err := pyCanonicalSHA256(map[string]any{"predicate_sha256": predicate, "rows": rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"collection": "ragflow_t", "generated_at": "2026-10-15T00:00:00Z",
+		"predicate_source": map[string]any{"path": "/w/string_utils.py", "sha256": predicate}, "rows": rows, "sha256": sum})
+	if _, err := parseTextVectorSelection(raw); err != nil {
+		t.Fatalf("a UUID-form chunk id with its canonical storage id was refused: %v", err)
+	}
+}
