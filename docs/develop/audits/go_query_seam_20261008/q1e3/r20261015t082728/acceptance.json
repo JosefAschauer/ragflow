@@ -1,0 +1,120 @@
+{
+ "acceptance": {
+  "all_pass": true,
+  "process_refusals_zero": {
+   "harness": {
+    "p2": {},
+    "p4": {}
+   },
+   "pass": true,
+   "status": "pass"
+  },
+  "ro_refused_zero": {
+   "pass": true,
+   "refused": {
+    "p2": 0,
+    "p3": 0,
+    "p4": 0
+   },
+   "status": "pass"
+  },
+  "socket_refusals_only_from_probes": {
+   "harness": {
+    "p2": {},
+    "p4": {}
+   },
+   "pass": true,
+   "probes_ok": true,
+   "status": "pass"
+  },
+  "sql_refused_zero": {
+   "admitted": {
+    "p2": 1302,
+    "p4": 1287
+   },
+   "pass": true,
+   "read_only_checked": {
+    "p2": 2,
+    "p4": 1
+   },
+   "refused": {
+    "p2": {},
+    "p4": {}
+   },
+   "status": "pass"
+  },
+  "storage_get_head_only": {
+   "ops": {
+    "p2": {
+     "storage.get": 1805,
+     "storage.http.GET": 1806
+    },
+    "p4": {
+     "storage.get": 1790,
+     "storage.http.GET": 1791
+    }
+   },
+   "other": {
+    "p2": [],
+    "p4": []
+   },
+   "pass": true,
+   "status": "pass"
+  },
+  "usage_calls_zero": {
+   "calls": 0,
+   "pass": true,
+   "sites": [],
+   "status": "pass"
+  },
+  "zero_forwarded_writes": {
+   "entries_checked": 3146,
+   "missing": [],
+   "pass": true,
+   "status": "pass",
+   "stores": [
+    "PMX2.r20261015t082728",
+    "XPMX2.r20261015t082728",
+    "T4PMX2.r20261015t082728"
+   ],
+   "writes": []
+  }
+ },
+ "block": "matrix2",
+ "layout": {
+  "phases": {
+   "p2": {
+    "result": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p2_mx2/result.p2.json",
+    "startup": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p2_mx2/startup/ready.json",
+    "wrap": null
+   },
+   "p4": {
+    "result": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p4_mx2/result.p4.json",
+    "startup": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p4_mx2/prod/startup/ready.json",
+    "wrap": "prod"
+   }
+  },
+  "probes": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/probes/sockets.json",
+  "ro_only": {
+   "p3": {
+    "result": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p3_mx2/result.p3.json",
+    "wrap": "prod"
+   }
+  },
+  "stores": [
+   [
+    "PMX2.r20261015t082728",
+    true
+   ],
+   [
+    "XPMX2.r20261015t082728",
+    false
+   ],
+   [
+    "T4PMX2.r20261015t082728",
+    true
+   ]
+  ]
+ },
+ "run": "r20261015t082728"
+}

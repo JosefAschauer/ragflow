@@ -361,3 +361,30 @@ lists at limit 1,024 (filtered HNSW is approximate), so gate (b) exactness depen
 already does. No query-side remedy found. The structural remedy is to keep the clause's rows out of the similarity
 legs at index time (no `dense`/`sparse` text vectors on those points; they stay reachable for scroll and
 hydration), which needs an ingest change and a re-index on both sides. Not done; open for the operator.
+
+## Full 82-case matrix `r20261015t082728` (main session, 2026-10-15; plan §6.1 recommendation)
+
+Evidence: `q1e3/r20261015t082728/` (per-case directories retained under `.runtime/q1e/q1e3/retained/r20261015t082728/`,
+2,640 files, listed in `retained_index.json`), block `matrix2` (label `MX2`) in `q1e3/blocks_matrix2.json`, bound to
+`q1e3/cases.json` (`a9fb6285…`), criteria chain `criteria.json` → `criteria_2.json` → `criteria_3.json`. Lab binary
+`9e24ea93…` (c1c88e247) before and after the window. Every phase rc 0; production idle; proof after = before; lab
+window digest equal; data gates pass (stop `[]`).
+
+**Verdict: `full_matrix_verdict` true** (82/82 compared, non-partial, `phases_pass` true, acceptance all pass).
+
+| gate | `r20261013t200939` (before the fixes) | `r20261015t082728` |
+|---|---|---|
+| (a) Qdrant P2 | 10 passed, 51 downstream, 21 failed | 10 passed, 51 downstream, 21 failed — the same 21 cases (kept and explained, ruling) |
+| (a) Qdrant P4 / encode | 82 / 82 | 82 / 82 |
+| (b) | 284 passed, 6 failed, 4 vacuous | 290 passed, 4 vacuous |
+| (c) | 104 recorded drift, 2 vacuous | 104 recorded drift, 2 vacuous |
+| (d) | 81 passed, 1 failed | 82 passed |
+| rerank transcript (d) | 34 | 34 |
+| P1 non-2xx | `psy-q7-r1` `/score` 400 | none |
+
+Deviation rows: F-Q-19 and F-Q-21 `asserted_deviation`; F-Q-20 `passed` (no highlight difference in this run's P4);
+F-Q-16 `asserted_deviation`; the rest as in the matrix run.
+
+P1 request time 757 s against 701 s (+7.9 %; max 21.8 s against 20.5 s). Mean per-case ratio: TCM 1.05–1.11 (the
+F-Q-21 clause, see the latency section), music 0.95–1.04, Psychology r0 1.03, Psychology r1 and `-hl` 1.31
+(`psy-q7-r1` now reranks instead of failing fast). The latency criterion stays not met for TCM; remedy open.

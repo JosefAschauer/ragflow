@@ -1,0 +1,1068 @@
+[
+ {
+  "block": "matrix2",
+  "case": "psy-q1-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q1-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q2-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q2-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q3-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q3-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q4-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q4-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q5-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q5-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q6-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q6-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q7-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q7-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q8-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q8-r1",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q3-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q3-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q4-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q4-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q5-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q5-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q6-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q6-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q7-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q7-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q8-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q8-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q3-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q3-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q4-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q4-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q5-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q5-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q6-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q6-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q7-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q7-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q8-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q8-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q1-hl",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q2-hl",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q1-hl",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q2-hl",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-hl",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-hl",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q1-pg2",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q2-pg2",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q1-pg2",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q2-pg2",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-pg2",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-pg2",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-ps8",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-ps8",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-psyq1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-psyq1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-psyq2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-psyq2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-musq1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-musq1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-musq2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-musq2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-tcmq1-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-tcmq1-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-tcmq2-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "all-tcmq2-r1",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q1-doc-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q2-doc-r0",
+  "chunks": [
+   20,
+   20
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q1-doc-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q2-doc-r0",
+  "chunks": [
+   8,
+   8
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-doc-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-doc-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-doc-r0",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-doc-r1",
+  "chunks": [
+   50,
+   50
+  ],
+  "diffs": [],
+  "equal": true,
+  "exercised": true,
+  "other_chunk_field_diffs": {},
+  "outcome": "passed"
+ }
+]

@@ -1,0 +1,35 @@
+{
+ "ack": "startup",
+ "config": {
+  "qdrant": {
+   "exact": false,
+   "fallback": null,
+   "fq19": false,
+   "mode": "replay",
+   "read": "PMX2.r20261015t082728",
+   "write": "T4PMX2.r20261015t082728"
+  }
+ },
+ "process": {
+  "counts": {
+   "canned": 0,
+   "client_gone": 0,
+   "closing": 0,
+   "control_error": 0,
+   "control_refused": 0,
+   "end_busy": 0,
+   "forwarded": 0,
+   "internal": 0,
+   "no_upstream": 0,
+   "outside_window": 0,
+   "past_count": 0,
+   "refused": 0,
+   "replayed": 0,
+   "slow": 0,
+   "timeout_candidate": 0,
+   "unknown": 0,
+   "upstream_error": 0
+  },
+  "late": {}
+ }
+}

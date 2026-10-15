@@ -1,0 +1,38 @@
+[
+ {
+  "block": "matrix2",
+  "case": "psy-q1-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "matrix2",
+  "case": "psy-q2-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q1-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "matrix2",
+  "case": "mus-q2-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q1-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ },
+ {
+  "block": "matrix2",
+  "case": "tcm-q2-hl",
+  "outcome": "passed",
+  "reason": "gate (d) equal"
+ }
+]

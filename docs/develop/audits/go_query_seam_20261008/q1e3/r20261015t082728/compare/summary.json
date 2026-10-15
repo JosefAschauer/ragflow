@@ -1,0 +1,334 @@
+{
+ "acceptance_all_pass": {
+  "matrix2": true
+ },
+ "cases_file": {
+  "path": "docs/develop/audits/go_query_seam_20261008/q1e3/cases.json",
+  "sha256": "a9fb6285ff6fa74dee78e9fb73f809474c7b2aa82976c9f5bdaf97ba63ba8f9a"
+ },
+ "coverage": {
+  "cases": 82,
+  "compared": 82,
+  "data_gates_pass": true,
+  "fq19_incomparable": [],
+  "full_matrix_verdict": true,
+  "missing": [],
+  "partial": false,
+  "phases_pass": true
+ },
+ "criteria": [
+  {
+   "changed": null,
+   "path": "docs/develop/audits/go_query_seam_20261008/q1e3/criteria.json",
+   "registered": "2026-10-13T10:14:54Z",
+   "ruling": null,
+   "sha256": "ff18845ac881e8b01aab3350c93e4201e13d2d547cc21599b25aaefafe13b498"
+  },
+  {
+   "changed": {
+    "gate_b.exact_tie_order": [
+     null,
+     "set"
+    ]
+   },
+   "path": "docs/develop/audits/go_query_seam_20261008/q1e3/criteria_2.json",
+   "registered": "2026-10-13T13:13:10Z",
+   "ruling": "2026-10-13 operator: exact-score tie groups in gate (b) compare as sets; order free within a run of bit-identical scores",
+   "sha256": "ddf2aa7e18edc63ba05e0e169b8203c0b91180e2ad45ce1a6c79fa99f0d70e17"
+  },
+  {
+   "changed": {
+    "fq19": [
+     null,
+     "F-Q-19 (PB-1): production's P4 /score request with its images over the Qwen2-VL bound removed (keyed on the transformed body) replays the lab's 2xx answer, the lab's missing images are exactly those, and gate (d) and the rerank transcript pass; a refused candidate without OCR text is incomparable; P2's 400 is exempt only when R's own entry names Qwen2VLProcessor and holds an image over the bound"
+    ],
+    "fq20": [
+     null,
+     "F-Q-20 (PB-2): a highlight case's gate (d) difference passes as asserted_deviation only when every diff is a highlight of a chunk with equal id and content and the seed-pinned recomputation reproduces both sides' recorded highlights"
+    ],
+    "fq21": [
+     null,
+     "F-Q-21 (PB-3): every lab text similarity body carries exactly one unembedded-text clause per leaf and is otherwise equal (normalised before gate (a) in P2 and P4); a lab-only zero-hit document scroll is downstream_fq21_s16 only when bound to its query and production answered only rows the clause excludes"
+    ],
+    "plan": [
+     [
+      "q1e3_plan.md",
+      "q1e3_plan_v2.md",
+      "q1e3_plan_v2_1.md",
+      "q1e3_plan_v2_2.md"
+     ],
+     [
+      "q1e3_plan.md",
+      "q1e3_plan_v2.md",
+      "q1e3_plan_v2_1.md",
+      "q1e3_plan_v2_2.md",
+      "q1e3_plan_v2_3.md",
+      "q1e3_plan_v2_4.md",
+      "q1e3_prodbug_fix_plan.md"
+     ]
+    ]
+   },
+   "path": "docs/develop/audits/go_query_seam_20261008/q1e3/criteria_3.json",
+   "registered": "2026-10-14T20:11:24Z",
+   "ruling": "2026-10-14 operator: F-Q-19, F-Q-20 and F-Q-21 are production bugs (PB-1..PB-3, production_bug_register.md), fixed in the lab at c1c88e247. P2 runs from the pre-fix oracle tree, so its fq19/fq20/fq21 rows are expected lab-vs-production differences explained by these fixes, not lab defects.",
+   "sha256": "993c52eb2207e72158e7036be4844cf49650c189cbaaa3489a20d0d2f58e97d2"
+  }
+ ],
+ "deviation_outcomes": {
+  "F-Q-16 (S25 answers under document_ids)": "asserted_deviation",
+  "F-Q-19 image refusal (PB-1)": "asserted_deviation",
+  "F-Q-20 synonym order (PB-2)": "passed",
+  "F-Q-21 unembedded-text clause (PB-3)": "asserted_deviation",
+  "F-Q-4 (mirrored)": "unexercised",
+  "Qdrant client timeout 10 s (production) vs 60 s (lab worker), V3": "asserted_deviation",
+  "RAGFLOW_SYMBOL_MAP_PATHS not mirrored": "asserted_deviation",
+  "by-name refusals (Q1-d goldens)": "unexercised",
+  "index exchange (production PUT .../index canned by ro; the lab gateway sends a collection-info GET)": "asserted_deviation",
+  "legacy rerank_id refusal": "unexercised",
+  "no query-body rewrite by the gateway": "passed",
+  "reranker needs_key (operator ruling 2026-10-12; instance 29103927604311f19fc6e1f56dd3f4e6)": "asserted_deviation",
+  "usage writes (provider-instance path: production 0, lab 0)": "passed"
+ },
+ "files": [
+  "blocks.json",
+  "deviations.json",
+  "drift.json",
+  "fq16.json",
+  "fq16_drift.json",
+  "fq19.json",
+  "fq20.json",
+  "fq21.json",
+  "gate_a_encode.json",
+  "gate_a_qdrant.json",
+  "gate_a_qdrant_p4.json",
+  "gate_b.json",
+  "gate_c.json",
+  "gate_d.json",
+  "gate_rerank_transcript_d.json",
+  "gate_s24_scope.json",
+  "v3_flags.json"
+ ],
+ "gate_b_tie_order": "set",
+ "gate_c_vectors": [
+  "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/gate_c_vectors.json"
+ ],
+ "phases": {
+  "matrix2": {
+   "lf": {
+    "aborted": null,
+    "data_gate_after": null,
+    "data_gate_before": null,
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/lf_mx2/result.lf.json"
+   },
+   "p1": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p1_mx2/result.p1.json"
+   },
+   "p2": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p2_mx2/result.p2.json"
+   },
+   "p3": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p3_mx2/result.p3.json"
+   },
+   "p4": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/p4_mx2/result.p4.json"
+   },
+   "probe": {
+    "aborted": null,
+    "data_gate_after": [],
+    "data_gate_before": [],
+    "ok": true,
+    "pass": true,
+    "result": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728/probe_mx2/result.probe_rerank.json"
+   }
+  }
+ },
+ "phases_ok": {
+  "matrix2": true
+ },
+ "rerank_determinism": {
+  "clean": false,
+  "note": "live rerank scores are drift unless the probe is clean",
+  "probe": {
+   "all-psyq1-r1": {
+    "bytes_equal": false,
+    "equal_to_M": true,
+    "max_abs_diff": 0.0005980730056762695,
+    "scores_equal": false,
+    "sent_twice": true,
+    "statuses": [
+     200,
+     200
+    ]
+   },
+   "mus-q1-r1": {
+    "bytes_equal": false,
+    "equal_to_M": true,
+    "max_abs_diff": 0.0007727146148681641,
+    "scores_equal": false,
+    "sent_twice": true,
+    "statuses": [
+     200,
+     200
+    ]
+   },
+   "psy-q1-r1": {
+    "bytes_equal": false,
+    "equal_to_M": true,
+    "max_abs_diff": 0.0006474852561950684,
+    "scores_equal": false,
+    "sent_twice": true,
+    "statuses": [
+     200,
+     200
+    ]
+   },
+   "tcm-q1-r1": {
+    "bytes_equal": false,
+    "equal_to_M": false,
+    "max_abs_diff": 0.0007273554801940918,
+    "scores_equal": false,
+    "sent_twice": true,
+    "statuses": [
+     200,
+     200
+    ]
+   }
+  }
+ },
+ "rulings": {
+  "a": "operator 2026-10-12 (tightened in fix round 3): a differing body is downstream only when every value present on one side only comes from preceding answers that this side has and the other does not, and never occurs in the other side's preceding answers (string lists: the differing members only; a pure reordering needs unique preceding answers on both sides); otherwise it fails. Trade-off: a shared id dropped because of a score difference fails. With equal inputs (P4, a_qdrant_p4) bodies are gated fully. On document_ids cases only the exchanges up to and including the S25 fetch are gated; every later difference is fq16_drift (q1e3_plan_v2_2.md)",
+  "c": "operator 2026-10-12: the exact vision SPLADE leg with equal stored vectors is recorded drift (vector evidence for runs ['r20261015t082728'])"
+ },
+ "runs": {
+  "r20261015t082728": {
+   "data_gates": {
+    "graph_gate": true,
+    "pass": true,
+    "present": true,
+    "snapshot": true,
+    "stop": []
+   },
+   "lab_window_digest": {
+    "equal": true
+   },
+   "proof": {
+    "after": true,
+    "before": true,
+    "equal": true,
+    "label": "MX2"
+   },
+   "rundir": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261015t082728"
+  }
+ },
+ "summary": {
+  "a_encode": {
+   "downstream": 0,
+   "exercised": 82,
+   "failed": 0,
+   "passed": 82,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "a_qdrant": {
+   "downstream": 51,
+   "exercised": 82,
+   "failed": 21,
+   "passed": 10,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "a_qdrant_p4": {
+   "downstream": 0,
+   "exercised": 82,
+   "failed": 0,
+   "passed": 82,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "b": {
+   "downstream": 0,
+   "exercised": 294,
+   "failed": 0,
+   "passed": 290,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "unexercised_structures": [
+    "vision_3stage_global",
+    "vision_3stage_maxsim",
+    "vision_3stage_pooled",
+    "vision_maxsim_bare",
+    "vision_pooled_maxsim",
+    "vision_pooled_stage1"
+   ],
+   "vacuous": 4
+  },
+  "c": {
+   "downstream": 0,
+   "exercised": 106,
+   "failed": 0,
+   "passed": 0,
+   "recorded_drift": 104,
+   "unexercised": 0,
+   "unexercised_structures": [
+    "vision_sparse_sibling"
+   ],
+   "vacuous": 2
+  },
+  "d": {
+   "downstream": 0,
+   "exercised": 82,
+   "failed": 0,
+   "passed": 82,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "fq16_drift": {
+   "cases": 8,
+   "rows": 4
+  },
+  "rerank_transcript_d": {
+   "downstream": 0,
+   "exercised": 34,
+   "failed": 0,
+   "passed": 34,
+   "recorded_drift": 0,
+   "unexercised": 0,
+   "vacuous": 0
+  },
+  "s24_scope": {
+   "downstream": 0,
+   "exercised": 26,
+   "failed": 0,
+   "passed": 26,
+   "recorded_drift": 0,
+   "unexercised": 56,
+   "vacuous": 0
+  }
+ }
+}

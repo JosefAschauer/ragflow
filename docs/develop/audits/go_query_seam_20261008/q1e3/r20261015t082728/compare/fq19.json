@@ -1,0 +1,366 @@
+[
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "psy-q1-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "psy-q2-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "psy-q3-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "psy-q4-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "psy-q5-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "psy-q6-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [
+   {
+    "dropped_by_lab": [],
+    "index_map": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     41,
+     42,
+     43,
+     44,
+     45,
+     46,
+     47,
+     48,
+     49,
+     50,
+     51,
+     52,
+     53,
+     54,
+     55,
+     56,
+     57,
+     58,
+     59,
+     60,
+     61,
+     62,
+     63,
+     64,
+     65,
+     66,
+     67,
+     68,
+     69,
+     70,
+     71,
+     72,
+     73,
+     74,
+     75,
+     76,
+     77,
+     78,
+     79,
+     80,
+     81,
+     82,
+     83,
+     84,
+     85,
+     86,
+     87,
+     88,
+     89,
+     90,
+     91,
+     92,
+     93,
+     94,
+     95,
+     96,
+     97,
+     98,
+     99
+    ],
+    "removed": [
+     {
+      "height": 213,
+      "index": 12,
+      "ratio": 213.0,
+      "width": 1
+     },
+     {
+      "height": 266,
+      "index": 13,
+      "ratio": 266.0,
+      "width": 1
+     }
+    ],
+    "transformed_key": "8e35dbe0c450b75c305c3240d2220b97cd3c7a436d19045c1a19c64b53e97433",
+    "untouched_key": "9ae0ab1bbacc924e66dd6f509eab4369ba777daa0e3e264508d552888c17c2e6"
+   }
+  ],
+  "block": "matrix2",
+  "case": "psy-q7-r1",
+  "outcome": "asserted_deviation",
+  "parts": {
+   "d": "passed",
+   "rerank_transcript": "passed"
+  },
+  "reason": "the lab sent 2 image(s) over the Qwen2-VL bound as text only; production, given the lab's scores, built the same answer"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "psy-q8-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q1-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q2-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q3-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q4-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q5-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q6-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q7-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "mus-q8-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q1-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q2-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q3-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q4-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q5-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q6-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q7-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q8-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q1-ps8",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q2-ps8",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "all-psyq1-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "all-psyq2-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "all-musq1-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "all-musq2-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "all-tcmq1-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "all-tcmq2-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q1-doc-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ },
+ {
+  "audits": [],
+  "block": "matrix2",
+  "case": "tcm-q2-doc-r1",
+  "outcome": "unexercised",
+  "reason": "the P4 transform removed no image"
+ }
+]
