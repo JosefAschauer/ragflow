@@ -34,7 +34,7 @@ class VendorTests(unittest.TestCase):
             self.assertTrue(Path(path).is_relative_to(lab_imports.VENDOR))
 
     # The lab changes recorded under the operator ruling of 2026-10-08 (L1), with the fork digests they replace
-    # (q1e3_prodbug_fix_plan.md §4.1; production bug register PB-1..PB-3).
+    # (q1e3_prodbug_fix_plan.md §4.1, fq21_remedy_b_plan.md Q10; production bug register PB-1..PB-3).
     LAB_CHANGES = {
         "rag/llm/rerank_model.py": ("dd2c4fbd09c2704b263d8c590e28742fbcde9db782159aec639d05e87faa94a2", ["PB-1"]),
         "api/db/services/llm_service.py": ("931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4",
@@ -42,6 +42,7 @@ class VendorTests(unittest.TestCase):
         "rag/nlp/search.py": ("608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af", ["PB-1", "PB-2"]),
         "rag/nlp/synonym.py": ("e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a", ["PB-2"]),
         "rag/utils/qdrant_conn.py": ("dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410", ["PB-3"]),
+        "common/string_utils.py": ("41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54", ["PB-3"]),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

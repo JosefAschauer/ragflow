@@ -133,16 +133,26 @@ def clean_markdown_block(text):
 
 def chunk_embedding_text(questions, content, artifact_label=None) -> str:
     """The text a chunk is embedded from (dense content side and model sparse):
-    its questions, else its content; the artifact label first; markup stripped;
-    ``"None"`` when nothing is left. One definition for ingestion, the chunk
-    routes and the sparse re-encode migration."""
-    text = "\n".join(questions or []) or (content or "")
+    its non-blank questions, else its content; the artifact label first; markup
+    stripped; ``""`` when nothing is left. One definition for ingestion, the
+    chunk routes and the sparse re-encode migration."""
+    questions = [q for q in (questions or []) if str(q).strip()]
+    text = "\n".join(questions) or (content or "")
     label = str(artifact_label or "")
     if label:
         text = f"{label}\n{text}"
     # Same markup gap as rag/nlp.tokenize: embedding tbody/thead/div/span text.
     text = strip_markup(text)
-    return text if text.strip() else "None"
+    return text if text.strip() else ""
+
+
+def has_evidence_text(questions, content, artifact_label=None) -> bool:
+    """Whether a chunk has evidence text: ``chunk_embedding_text`` is not empty.
+
+    This is the single rule. A chunk without evidence text carries no text
+    similarity vectors (dense, sparse, text_lexical); every writer and check
+    decides through this function, never through a copy of the rule."""
+    return bool(chunk_embedding_text(questions, content, artifact_label))
 
 
 def is_content_empty(content: str) -> bool:

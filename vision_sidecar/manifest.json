@@ -2127,9 +2127,17 @@
       "sha256": "3f506db59282c00d6d0e18df9144e94a4f43940d35311d08a67dde750a82f77e"
     },
     "common/string_utils.py": {
-      "bytes": 6448,
+      "bytes": 6963,
       "dirty": false,
-      "sha256": "41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54"
+      "lab_change": {
+        "fork_sha256": "41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+        "reason": "F-Q-21 remedy B: chunk_embedding_text drops blank questions and returns \"\" (not \"None\") when nothing is left; has_evidence_text is the single rule",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "1d27fa1983b7b731b356537bb0e5c09b430ea0d855897b4ed850a379de39f7bb"
     },
     "common/tag_feature_utils.py": {
       "bytes": 2593,
