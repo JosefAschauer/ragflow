@@ -586,10 +586,12 @@ func setAny(filter map[string]any, key string, values ...any) {
 	filter["must"] = append(filter["must"].([]any), map[string]any{"key": key, "match": map[string]any{"any": values}})
 }
 
-// unembedded is a fresh copy of the F-Q-21 clause, parsed from the shared fixture.
-func unembedded() map[string]any {
+// retiredUnembeddedClause is the PB-3 query-time clause (F-Q-21) the worker
+// sent before remedy B moved the rule to index time; the gateway refuses it.
+func retiredUnembeddedClause() map[string]any {
 	var v map[string]any
-	if err := json.Unmarshal([]byte(unembeddedTextClause), &v); err != nil {
+	if err := json.Unmarshal([]byte(`{"must":[{"key":"content_with_weight","match":{"value":""}},{"is_empty":{"key":"question_kwd"}},`+
+		`{"should":[{"is_empty":{"key":"artifact_label"}},{"key":"artifact_label","match":{"value":""}}]}]}`), &v); err != nil {
 		panic(err)
 	}
 	return v
@@ -598,28 +600,6 @@ func unembedded() map[string]any {
 func addMustNot(filter map[string]any, clause any) {
 	list, _ := filter["must_not"].([]any)
 	filter["must_not"] = append(list, clause)
-}
-
-func dropUnembedded(filter map[string]any) {
-	var out []any
-	for _, clause := range filter["must_not"].([]any) {
-		if !reflect.DeepEqual(clause, unembeddedTextValue) {
-			out = append(out, clause)
-		}
-	}
-	filter["must_not"] = out
-}
-
-// The gateway's clause is byte-equal to the shared fixture the sidecar's
-// normaliser and tests read (vision_sidecar/testdata/fq21_unembedded_clause.json).
-func TestUnembeddedClauseMatchesTheSharedFixture(t *testing.T) {
-	raw, err := os.ReadFile("../../vision_sidecar/testdata/fq21_unembedded_clause.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(raw) != unembeddedTextClause {
-		t.Fatalf("fixture %s, gateway %s", raw, unembeddedTextClause)
-	}
 }
 
 // setLimits sets a hybrid query's limit and both prefetch limits.
@@ -699,54 +679,12 @@ func TestRefusals(t *testing.T) {
 		{"availability dropped", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
 			bothFilters(b, func(f map[string]any) { delete(f, "must_not") })
 		}), nil, RefusalFilter},
-		// the unembedded-text clause (F-Q-21): exactly the nested clause, on text similarity leaves only
-		{"unembedded-text clause dropped", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
-			bothFilters(b, dropUnembedded)
+		// G1: the retired PB-3 clause is refused on the text similarity leaves
+		{"retired unembedded-text clause on the hybrid leaves", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
+			bothFilters(b, func(f map[string]any) { addMustNot(f, retiredUnembeddedClause()) })
 		}), nil, RefusalFilter},
-		{"unembedded-text clause dropped on S14", "POST", text + "/points/query", mutate(t, dense, func(b map[string]any) {
-			dropUnembedded(b["filter"].(map[string]any))
-		}), nil, RefusalFilter},
-		{"flat empty-content clause instead", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
-			bothFilters(b, func(f map[string]any) {
-				dropUnembedded(f)
-				addMustNot(f, map[string]any{"key": "content_with_weight", "match": map[string]any{"value": ""}})
-			})
-		}), nil, RefusalFilter},
-		{"unembedded clause without the question part", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
-			bothFilters(b, func(f map[string]any) {
-				dropUnembedded(f)
-				c := unembedded()
-				c["must"] = append(c["must"].([]any)[:1], c["must"].([]any)[2])
-				addMustNot(f, c)
-			})
-		}), nil, RefusalFilter},
-		{"unembedded clause with another value", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
-			bothFilters(b, func(f map[string]any) {
-				dropUnembedded(f)
-				c := unembedded()
-				c["must"].([]any)[0].(map[string]any)["match"] = map[string]any{"value": " "}
-				addMustNot(f, c)
-			})
-		}), nil, RefusalFilter},
-		{"unembedded clause with an extra key", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
-			bothFilters(b, func(f map[string]any) {
-				dropUnembedded(f)
-				c := unembedded()
-				c["should"] = []any{}
-				addMustNot(f, c)
-			})
-		}), nil, RefusalFilter},
-		{"unembedded clause twice", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
-			bothFilters(b, func(f map[string]any) { addMustNot(f, unembedded()) })
-		}), nil, RefusalFilter},
-		{"unembedded clause on the vision leaf", "POST", visionColl + "/points/query", mutate(t, vision, func(b map[string]any) {
-			addMustNot(prefetchFilter(b, 0), unembedded())
-		}), nil, RefusalFilter},
-		{"unembedded clause on the document scroll", "POST", text + "/points/scroll", mutate(t, scrollDocs, func(b map[string]any) {
-			addMustNot(b["filter"].(map[string]any), unembedded())
-		}), []string{D1}, RefusalFilter},
-		{"unembedded clause on a group lookup", "POST", text + "/points/scroll", mutate(t, group, func(b map[string]any) {
-			addMustNot(b["filter"].(map[string]any), unembedded())
+		{"retired unembedded-text clause on S14", "POST", text + "/points/query", mutate(t, dense, func(b map[string]any) {
+			addMustNot(b["filter"].(map[string]any), retiredUnembeddedClause())
 		}), nil, RefusalFilter},
 		{"extra condition", "POST", text + "/points/query", mutate(t, hybrid, func(b map[string]any) {
 			bothFilters(b, func(f map[string]any) { setAny(f, "tag_kwd", "x") })
