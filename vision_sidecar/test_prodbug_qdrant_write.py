@@ -263,6 +263,15 @@ class B6UpdateTests(unittest.TestCase):
         self.assertTrue(conn.update({"id": "c1"}, {"content_with_weight": "New text.", "content_ltks": "new text",
                                                    "q_4_vec": DENSE, "q_sparse_vec": SPARSE}, TEXT, "kb1"))
         self.assertEqual(set(self.written(conn).vector), {"dense", "sparse", f.lex.TEXT_LEXICAL_VECTOR_NAME})
+        # a dense-only patch (no sparse model) gets the shape _make_point writes: an empty sparse vector
+        conn = connection([stored(content_with_weight="<br>", content_ltks="")])
+        self.assertTrue(conn.update({"id": "c1"}, {"content_with_weight": "New text.", "content_ltks": "new text",
+                                                   "q_4_vec": DENSE}, TEXT, "kb1"))
+        vector = self.written(conn).vector
+        self.assertEqual(set(vector), {"dense", "sparse", f.lex.TEXT_LEXICAL_VECTOR_NAME})
+        self.assertEqual(list(vector["sparse"].indices), [])
+        self.assertEqual(vector, make(conn, row(content_with_weight="New text.", content_ltks="new text",
+                                                q_4_vec=list(DENSE))).vector)
 
     def test_b6_unblank_without_a_patch_fails(self):
         conn = connection([stored(content_with_weight="<br>", content_ltks="")])

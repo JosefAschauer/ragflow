@@ -4010,7 +4010,7 @@
       "sha256": "b7b32ae77f2d57c82625d9decc747e5cdb7856423d37f66839ac3d88bdb6910f"
     },
     "rag/utils/qdrant_conn.py": {
-      "bytes": 89235,
+      "bytes": 89449,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410",
@@ -4020,7 +4020,7 @@
           "PB-3"
         ]
       },
-      "sha256": "30af383be22ffc0b85308c220465b71a6c826b0daaf4ec5af678260fc6f3aec4"
+      "sha256": "795671bd4511436cde4e31916f05bb2ef6e7077eaf2f97632ad1ca495149508c"
     },
     "rag/utils/querit_conn.py": {
       "bytes": 4618,

@@ -1711,6 +1711,9 @@ class QdrantConnection(DocStoreConnection):
                     vector = {DENSE_VECTOR_NAME: list(dense_vector or self._metadata_vector())}
                     if not self._is_metadata_index(index_name) and sparse_vector is not None:
                         vector[SPARSE_VECTOR_NAME] = sparse_vector
+                    elif text_row:
+                        # the shape _make_point writes: a text row always carries the sparse name
+                        vector[SPARSE_VECTOR_NAME] = self._empty_sparse_vector()
                     if not self._is_metadata_index(index_name) and text_lexical_vector is not None and not lexical_changed:
                         vector[TEXT_LEXICAL_VECTOR_NAME] = text_lexical_vector
                     elif not self._is_metadata_index(index_name) and lexical_changed:
