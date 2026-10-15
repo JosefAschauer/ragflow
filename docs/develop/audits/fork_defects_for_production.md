@@ -5,8 +5,55 @@ vendored fork code are listed here for a production session to fix in the fork. 
 the vendored file at fork commit `3ce39fb67`, the mechanism, the lab evidence and what the lab
 does at its own boundary.
 
-The seven fork defects named in the 2026-10-05 session were handed to a production session in
-conversation and are not repeated here.
+Defects found later, while porting under the 2026-10-12 operator rule, are in
+`docs/develop/production_bug_register.md` (PB-n, RC-n).
+
+## F-L-1..F-L-8 — Parse-lifecycle findings of the Gate D map (2026-10-04)
+
+Source: `go_applier_20261003/fork_lifecycle_map.md` §6 (a subagent reading the vendored code; paths relative to
+`vision_sidecar/vendor/`). None was reproduced on a running system; F-L-5 and F-L-7 follow from the code paths only.
+They were first called "seven" and handed to a production session in conversation on 2026-10-04 (session
+`ec147f0b`); they are recorded here so the list is not lost. A production session should reproduce each one with a
+test before fixing it and drop any that does not reproduce. Line numbers cite the vendored copy and may have drifted
+in production.
+
+- **F-L-1 — Stale parent chunks after a rerun with reuse.** `insert_chunks` writes parent ("mother") chunks without
+  recording them in `task.chunk_ids`; the reuse cleanup in `queue_tasks` deletes by those ids only, so old parent
+  chunks can stay in the index. Only a `doc_id`-wide delete removes them (`api/db/services/chunk_service.py` ~396;
+  `api/db/services/task_service.py:705-710`). Lab (Gate D draft, 2026-10-04; not re-checked against the current code): the Go coordinator always deletes the whole document on a rerun
+  and has no per-task reuse, so the case does not arise.
+- **F-L-2 — TOC insertion overwrites the task's chunk-id checkpoint.** With `toc_extraction` on,
+  `insert_toc_chunk` → `insert_chunks` → `update_chunk_ids` replaces `task.chunk_ids` with the single TOC chunk id;
+  the task's real ids are lost for reuse and delete-by-id (`rag/svr/task_executor_refactor/post_processor.py:121-155`).
+  Lab (Gate D draft, 2026-10-04; not re-checked against the current code): as F-L-1.
+- **F-L-3 — Knowledge-base counters drift upward after failed parses.** The settle purge on FAIL or CANCEL
+  (`_purge_document_chunks`) zeroes the document's `chunk_num`/`token_num` but never subtracts them from the
+  knowledge base's counters; only the stop path (`release_reparse_counters`), a rerun of a DONE document and delete
+  do (`api/db/services/document_service.py:1406-1470`, `1494-1636`). Lab (Gate D draft, 2026-10-04; not re-checked against the current code): the Gate D coordinator purges with
+  knowledge-base deltas.
+- **F-L-4 — Deleting a document does not stop its running workers.** `FileService.delete_docs` deletes the task rows
+  before `remove_document`, so `cancel_all_task_of` finds none, sets no cancel flag, and running workers continue;
+  they can leave orphan chunks or fail on the counter update (`api/db/services/file_service.py:752-790`;
+  `document_service.py:733-775`). Lab (Gate D draft, 2026-10-04; not re-checked against the current code): deletes cancel running work first.
+- **F-L-5 — Redelivered tasks double-count, and the finalizers can be skipped (not verified).**
+  `increment_chunk_num` adds instead of setting, so a redelivered task counts its chunks twice
+  (`document_service.py:1083-1123`). The last-task credit is a one-time `SETNX`: a last task that dies after being
+  credited and is redelivered never runs structure compile or RAPTOR
+  (`rag/svr/task_executor_refactor/chunk_post_processor.py:1200-1290`; `task_service.py:125-141`). Lab (Gate D draft, 2026-10-04; not re-checked against the current code): absolute
+  counts in the coordinator.
+- **F-L-6 — Cancel lasts one hour in Redis (behaviour, kept).** The `{task_id}-cancel` flag expires after 3,600 s;
+  afterwards only the task row's progress -1 records the stop (`task_service.py:780-786`). The map lists it as a trap,
+  not a bug; the lab keeps it as fork behaviour.
+- **F-L-7 — A document with zero tasks stays RUNNING forever (not verified).** A 0-page PDF or an empty table yields
+  no tasks, but `begin2parse` still sets the document RUNNING, and `_sync_progress` skips documents without task rows
+  (`if not tsks: continue`) (`task_service.py:642-650`, `714`; `document_service.py:1494`). Lab (Gate D draft, 2026-10-04; not re-checked against the current code): the coordinator
+  settles zero-task documents.
+- **F-L-8 — A queue failure leaves a half-started document.** If `queue_tasks` fails after its database writes (for
+  example, Redis down), the task rows and the RUNNING state stay; only the chunking counter is aborted
+  (`task_service.py:720-729`). Lab (Gate D draft, 2026-10-04; not re-checked against the current code): does not arise; enqueueing is upstream Go's.
+
+Production status of F-L-1..F-L-8: not known from this repository. No transcript shows the production session
+receiving them.
 
 ## F-D6-1 — Docling `PARTIAL_SUCCESS` is indexed as a complete parse (2026-10-06)
 
