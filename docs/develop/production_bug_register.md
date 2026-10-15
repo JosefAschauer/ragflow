@@ -152,12 +152,12 @@ Per entry:
   joins to `"\n"`, which is truthy, so the row's real content is ignored and it embeds as `"None"`. `chunk_api.update_chunk`
   already drops blank questions (`chunk_api.py:1347`); other writers do not. Lab count 0; production count not verified.
   Fixed in the lab by the PB-3 remedy (blank questions dropped; plan v3 C1, pin B1).
-- **RC-10 (performance):** the text collection has payload indexes only on  (text) and
-   (keyword) — production and lab alike (read-only, 2026-10-15) — while every text
-  similarity leg filters on ,  and  of /.
+- **RC-10 (performance):** the text collection has payload indexes only on `content_with_weight` (text) and
+  `text_lexical_generation_kwd` (keyword) — production and lab alike (read-only, 2026-10-15) — while every text
+  similarity leg filters on `kb_id`, `available_int` and `is_empty` of `artifact_group_kind`/`navigation_kind_kwd`.
   Unindexed, Qdrant evaluates these from on-disk payload during filtered HNSW. Measured on a lab scratch copy
-  (, Qdrant time, tcm-q7): dense leg with the
-   filter only 0.29 s; with the full base filter 1.88 s (filter matches 40,764 of 375,306 points); with the PB-3
+  (`audits/go_query_seam_20261008/q1e3/fq21b_measure/r20261015t182836/`, Qdrant time, tcm-q7): dense leg with the
+  `kb_id` filter only 0.29 s; with the full base filter 1.88 s (filter matches 40,764 of 375,306 points); with the PB-3
   query clause 4.09 s; exact brute force ~4.4 s. The sparse leg is 0.2-0.3 s throughout. Candidate fix: payload
-  indexes for the filter fields at  (fork ; the Go gateway's  admits
+  indexes for the filter fields at `create_idx` (fork `qdrant_conn.py`; the Go gateway's `checkPayloadIndex` admits
   only the two current ones). Not yet measured with the indexes in place.
