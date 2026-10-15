@@ -395,6 +395,42 @@ func TestTOCPointRefusals(t *testing.T) {
 	}
 }
 
+// G4 (remedy B, plan Q3 TOC forward rule): when the range's last row was
+// written without vectors, the fork copies the last row that has text vectors.
+// That TOC is admitted under the unchanged digest; a copy of the vector-less
+// row (only the re-encoded sparse vector) is refused.
+func TestTOCFromTheLastRowWithVectorsIsAdmitted(t *testing.T) {
+	vectorless := func(p map[string]any) { p["vector"] = map[string]any{} }
+	content := tocContent("c1", tocSource)
+	withRows := func(t *testing.T) *visionHarness {
+		t.Helper()
+		h := newVisionHarness(t, tocAttempt())
+		for _, point := range []map[string]any{textPoint("c1", nil), textPoint(tocSource, nil), textPoint("c3", vectorless)} {
+			if code := h.upsertText(t, point); code != 200 {
+				t.Fatalf("row %v = %d, refusal %v", payloadOf(point)["id"], code, h.gateway.Refusal())
+			}
+		}
+		return h
+	}
+	h := withRows(t)
+	if code := h.upsertText(t, tocPointFor(t, textPoint(tocSource, nil), content, nil)); code != 200 {
+		t.Fatalf("TOC copied from the last row with vectors = %d, refusal %v", code, h.gateway.Refusal())
+	}
+	if h.gateway.AdmittedTOCID() != TOCChunkID(content, tocDoc) {
+		t.Fatal("the TOC was not admitted")
+	}
+	h = withRows(t)
+	if code := h.upsertText(t, tocPointFor(t, textPoint("c3", vectorless), content, nil)); code/100 == 2 {
+		t.Fatal("a TOC copied from a row without vectors was admitted")
+	}
+	if refusal := h.gateway.Refusal(); refusal == nil || !strings.Contains(refusal.Error(), "vectors are not the fork's dense, sparse and text_lexical") {
+		t.Fatalf("refusal = %v", refusal)
+	}
+	if h.gateway.AdmittedTOCID() != "" {
+		t.Fatal("a refused point became the admitted TOC")
+	}
+}
+
 // setSparse replaces the TOC point's sparse vector.
 func setSparse(sparse any) func(map[string]any) {
 	return func(p map[string]any) { p["vector"].(map[string]any)["sparse"] = sparse }

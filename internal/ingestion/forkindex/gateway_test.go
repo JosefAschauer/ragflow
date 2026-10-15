@@ -14,6 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
+
+	"ragflow/internal/common"
 	"ragflow/internal/engine/qdrant"
 )
 
@@ -134,10 +139,14 @@ func storage(t *testing.T, id string) string {
 	return fmt.Sprint(s)
 }
 
+// textVectors is the vector object _make_point writes for a row with evidence
+// text: dense, sparse and text_lexical.
+const textVectors = `{"dense":[0.1,0.2],"sparse":{"indices":[1,5],"values":[1.6931471805599454,2.5]},"text_lexical":{"indices":[7],"values":[1.5]}}`
+
 // upsertFor builds an upsert for canonical chunk id with the given payload fields.
 func upsertFor(t *testing.T, chunk, kb, doc, available string) string {
 	t.Helper()
-	return fmt.Sprintf(`{"points":[{"id":%q,"vector":{"dense":[0.1,0.2]},"payload":{"id":%q,"kb_id":%q,"doc_id":%q,"available_int":%s,"n":1.50}}]}`,
+	return fmt.Sprintf(`{"points":[{"id":%q,"vector":`+textVectors+`,"payload":{"id":%q,"kb_id":%q,"doc_id":%q,"available_int":%s,"n":1.50}}]}`,
 		storage(t, chunk), chunk, kb, doc, available)
 }
 
@@ -607,30 +616,132 @@ func TestGatewayCheckpointReadIsNotAMutation(t *testing.T) {
 	}
 }
 
-// Canonical points without evidence text are admitted, forwarded byte for
-// byte and counted by kind; the gateway never refuses parser output (F-Q-21).
-func TestGatewayCountsBlankTextPointsWithoutRefusing(t *testing.T) {
+// textUpsert builds an upsert of canonical chunk id (kb1, doc1, available 1)
+// with the given vector JSON and extra payload fields ("" for none).
+func textUpsert(t *testing.T, chunk, vector, fields string) string {
+	t.Helper()
+	if fields != "" {
+		fields = "," + fields
+	}
+	return fmt.Sprintf(`{"points":[{"id":%q,"vector":%s,"payload":{"id":%q,"kb_id":"kb1","doc_id":"doc1","available_int":1%s}}]}`,
+		storage(t, chunk), vector, chunk, fields)
+}
+
+const marker = `"text_lexical_generation_kwd":"rag_tokenizer-nfkc-blake2b32-logtf-v2"`
+
+// G2 (remedy B, plan Q3): a canonical text point carries exactly dense, sparse
+// and text_lexical in the fork's shapes, or no vector at all ({}) with the
+// text-lexical generation marker. Everything else is refused before Qdrant.
+func TestGatewayTextPointVectorsAreAllThreeOrNone(t *testing.T) {
+	const dense, sparse, lexical = `"dense":[0.1,0.2]`, `"sparse":{"indices":[1,5],"values":[1.6931471805599454,2.5]}`, `"text_lexical":{"indices":[7],"values":[1.5]}`
+	admitted := map[string]struct{ vector, fields string }{
+		"all three":                     {textVectors, ""},
+		"all three with the marker":     {textVectors, marker},
+		"none with the marker":          {`{}`, marker},
+		"all three, sparse lists empty": {`{"dense":[0.5],"sparse":{"indices":[],"values":[]},"text_lexical":{"indices":[],"values":[]}}`, marker},
+		"integral dense values":         {`{"dense":[1,-2,0],` + sparse + `,` + lexical + `}`, marker},
+		"largest sparse index":          {`{` + dense + `,"sparse":{"indices":[4294967295],"values":[1.7]},` + lexical + `}`, marker},
+	}
+	for name, c := range admitted {
+		t.Run("admits "+name, func(t *testing.T) {
+			h := newHarness(t, true)
+			body := textUpsert(t, "89ec5e71634ee480", c.vector, c.fields)
+			if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/points", body); code != 200 {
+				t.Fatalf("refused (%d): %v", code, h.gateway.Refusal())
+			}
+			if got := h.qdrant.requests[len(h.qdrant.requests)-1].Body; got != body {
+				t.Fatalf("not forwarded byte for byte: %s", got)
+			}
+		})
+	}
+	refused := map[string]struct{ vector, fields string }{
+		"dense only": {`{` + dense + `}`, marker},
+		"no text_lexical (#17: include_text_lexical=False)": {`{` + dense + `,` + sparse + `}`, ""},
+		"no dense":                      {`{` + sparse + `,` + lexical + `}`, marker},
+		"no sparse":                     {`{` + dense + `,` + lexical + `}`, marker},
+		"text_lexical only":             {`{` + lexical + `}`, marker},
+		"an unknown vector":             {`{` + dense + `,` + sparse + `,` + lexical + `,"late":[0.1]}`, marker},
+		"a case-variant name":           {`{"Dense":[0.1],` + sparse + `,` + lexical + `}`, marker},
+		"none without the marker":       {`{}`, ""},
+		"none with an empty marker":     {`{}`, `"text_lexical_generation_kwd":""`},
+		"none with a non-string marker": {`{}`, `"text_lexical_generation_kwd":2`},
+		"vector null":                   {`null`, marker},
+		"vector a list":                 {`[0.1,0.2]`, marker},
+		"dense empty":                   {`{"dense":[],` + sparse + `,` + lexical + `}`, marker},
+		"dense a string value":          {`{"dense":["0.1"],` + sparse + `,` + lexical + `}`, marker},
+		"dense a multivector":           {`{"dense":[[0.1]],` + sparse + `,` + lexical + `}`, marker},
+		"sparse lengths differ":         {`{` + dense + `,"sparse":{"indices":[1,2],"values":[1.7]},` + lexical + `}`, marker},
+		"sparse without values":         {`{` + dense + `,"sparse":{"indices":[]},` + lexical + `}`, marker},
+		"sparse extra key":              {`{` + dense + `,"sparse":{"indices":[],"values":[],"x":1},` + lexical + `}`, marker},
+		"sparse index 2**32":            {`{` + dense + `,"sparse":{"indices":[4294967296],"values":[1.7]},` + lexical + `}`, marker},
+		"sparse index negative":         {`{` + dense + `,"sparse":{"indices":[-1],"values":[1.7]},` + lexical + `}`, marker},
+		"sparse index a float":          {`{` + dense + `,"sparse":{"indices":[1.5],"values":[1.7]},` + lexical + `}`, marker},
+		"text_lexical a list":           {`{` + dense + `,` + sparse + `,"text_lexical":[1.5]}`, marker},
+		"text_lexical value a string":   {`{` + dense + `,` + sparse + `,"text_lexical":{"indices":[7],"values":["1.5"]}}`, marker},
+		"text_lexical null":             {`{` + dense + `,` + sparse + `,"text_lexical":null}`, marker},
+	}
+	for name, c := range refused {
+		t.Run("refuses "+name, func(t *testing.T) {
+			h := newHarness(t, true)
+			// The whole body is refused: a valid point beside the bad one is not written either.
+			good := textUpsert(t, "aa", textVectors, marker)
+			bad := textUpsert(t, "89ec5e71634ee480", c.vector, c.fields)
+			body := strings.TrimSuffix(good, "]}") + "," + strings.TrimPrefix(bad, `{"points":[`)
+			if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/points", body); code != http.StatusForbidden {
+				t.Fatalf("status %d, want 403", code)
+			}
+			if len(h.qdrant.requests) != 0 || len(h.gateway.Upserted()) != 0 {
+				t.Fatalf("a refused body reached Qdrant or the journal: %v %v", h.qdrant.requests, h.gateway.Upserted())
+			}
+			if h.gateway.Refusal() == nil {
+				t.Fatal("no refusal recorded")
+			}
+		})
+	}
+	// An upsert body without the vector key at all.
 	h := newHarness(t, true)
-	cases := []struct{ chunk, fields string }{
-		{"89ec5e71634ee480", `"content_with_weight":""`},
-		{"aa", `"content_with_weight":"  \n"`},
-		{"compiled", `"content_with_weight":"text"`},
-		// with questions or a label the row is not embedded as "None": not counted
-		{"89ec5e71634ee480", `"content_with_weight":"","question_kwd":["q"]`},
-		{"aa", `"content_with_weight":"","artifact_label":"Figure 1"`},
-		// an empty label and empty questions count as none, as in the query clause
-		{"compiled", `"content_with_weight":"","question_kwd":[],"artifact_label":""`},
+	body := fmt.Sprintf(`{"points":[{"id":%q,"payload":{"id":"aa","kb_id":"kb1","doc_id":"doc1","available_int":1,%s}}]}`, storage(t, "aa"), marker)
+	if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/points", body); code != http.StatusForbidden || len(h.qdrant.requests) != 0 {
+		t.Fatalf("point without a vector key: %d, forwarded %d", code, len(h.qdrant.requests))
 	}
-	for _, c := range cases {
-		body := strings.Replace(upsertFor(t, c.chunk, "kb1", "doc1", "1"), `"n":1.50`, `"n":1.50,`+c.fields, 1)
-		if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/points", body); code != 200 {
-			t.Fatalf("%s with %s refused: %d", c.chunk, c.fields, code)
-		}
-		if got := h.qdrant.requests[len(h.qdrant.requests)-1].Body; got != body {
-			t.Fatalf("%s not forwarded byte for byte: %s", c.chunk, got)
+}
+
+// G3: the attempt logs one line counting its canonical text points written
+// without vectors (the last admitted write of each point counts), when it
+// stops, and only once; refused bodies count nothing.
+func TestGatewayLogsVectorlessTextPointsOncePerAttempt(t *testing.T) {
+	core, logs := observer.New(zapcore.InfoLevel)
+	old := common.Logger
+	common.Logger = zap.New(core)
+	t.Cleanup(func() { common.Logger = old })
+	h := newHarness(t, true)
+	put := func(chunk, vector, fields string, want int) {
+		t.Helper()
+		if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/points", textUpsert(t, chunk, vector, fields)); code != want {
+			t.Fatalf("%s %s: %d, want %d", chunk, vector, code, want)
 		}
 	}
-	if got := h.gateway.BlankTextRows(); !reflect.DeepEqual(got, map[string]int{"unembedded": 2, "whitespace": 1}) {
-		t.Fatalf("blank text rows = %v", got)
+	put("89ec5e71634ee480", textVectors, marker, 200)
+	put("aa", `{}`, marker, 200)
+	put("compiled", `{}`, marker, 200)
+	put("compiled", textVectors, marker, 200)               // the row gained evidence text: written with vectors again
+	put("89ec5e71634ee480", `{}`, "", http.StatusForbidden) // refused: no marker; the point keeps its vectors
+	const message = "fork index: canonical text points without text similarity vectors"
+	if n := logs.FilterMessage(message).Len(); n != 0 {
+		t.Fatalf("logged before the attempt stopped: %d lines", n)
+	}
+	for i := 0; i < 2; i++ {
+		if err := h.gateway.Stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines := logs.FilterMessage(message).All()
+	if len(lines) != 1 {
+		t.Fatalf("%d log lines, want one per attempt", len(lines))
+	}
+	fields := lines[0].ContextMap()
+	want := map[string]any{"task_id": "task1", "doc_id": "doc1", "vectorless": int64(1), "text_points": int64(3)}
+	if !reflect.DeepEqual(fields, want) {
+		t.Fatalf("log fields %v, want %v", fields, want)
 	}
 }
