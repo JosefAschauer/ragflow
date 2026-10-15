@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 )
 
@@ -406,6 +407,55 @@ func (c *Client) DeleteSparseVectorsByDataset(ctx context.Context, collection, d
 		}
 	}
 	return len(ids), nil
+}
+
+// textSimilarityVectors are the text collection's similarity vectors, which a
+// chunk row without evidence text does not carry (PB-3 remedy B).
+var textSimilarityVectors = []string{DenseVector, SparseVectorName, TextLexicalVector}
+
+// DeleteTextSimilarityVectors deletes dense, sparse and text_lexical from the
+// referenced points of an ordinary text collection and keeps their payloads
+// (remedy B migration, fq21_remedy_b_plan.md Q6). Vision and metadata
+// collections are refused, and every ref must name its dataset and document.
+// Each request names at most 256 ids of one (kb_id, doc_id) scope inside that
+// scope's filter, so an id whose point lies outside its scope is not touched.
+// Deleting a vector a point does not carry is a no-op on Qdrant 1.19. It
+// returns how many refs the completed requests covered.
+func (c *Client) DeleteTextSimilarityVectors(ctx context.Context, collection string, refs []ScopedID) (int, error) {
+	if err := chunkCollection(collection); err != nil {
+		return 0, err
+	}
+	if _, _, err := validateRefs(refs); err != nil {
+		return 0, err
+	}
+	groups := map[Scope][]any{}
+	scopes := []Scope{}
+	for _, ref := range refs {
+		id, _ := StorageID(ref.ID)
+		if _, ok := groups[ref.Scope]; !ok {
+			scopes = append(scopes, ref.Scope)
+		}
+		groups[ref.Scope] = append(groups[ref.Scope], id)
+	}
+	sort.Slice(scopes, func(i, j int) bool {
+		if scopes[i].DatasetID != scopes[j].DatasetID {
+			return scopes[i].DatasetID < scopes[j].DatasetID
+		}
+		return scopes[i].DocID < scopes[j].DocID
+	})
+	sent := 0
+	for _, scope := range scopes {
+		ids := groups[scope]
+		for start := 0; start < len(ids); start += 256 {
+			end := min(start+256, len(ids))
+			body := map[string]any{"filter": scopedFilter(scope, nil, map[string]any{"has_id": ids[start:end]}), "vector": textSimilarityVectors}
+			if err := c.request(ctx, "POST", collection, "/points/vectors/delete?wait=true", body, nil); err != nil {
+				return sent, err
+			}
+			sent += end - start
+		}
+	}
+	return sent, nil
 }
 
 // UpdateNamedVectors updates only supplied names; all other vectors and the
