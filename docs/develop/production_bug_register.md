@@ -144,7 +144,11 @@ Per entry:
   the wiki storage row (`file_commit_service.py:105-125`; its `try` catches exceptions, not the returned error list).
 - **RC-7:** `api/db/services/document_service.py` `doc_upload_and_parse` ignores `insert`'s error list (2363) while
   crediting the chunk counts. Not re-verified.
-- **RC-8:** `rag/nlp/search.py` `retrieval_by_toc` starts `vector_size = 1024` (2882, 2943) and gives a fetched chunk
+- **RC-8:** `rag/nlp/search.py` `retrieval_by_toc` (2882) and `retrieval_by_children` (2943-2976) start `vector_size = 1024` and gives a fetched chunk
   without a vector a `[0.0]*vector_size` placeholder; `dialog_service` (233-264) takes `dim` from the first non-empty
   vector, so a 1024 placeholder before a 2048-dim chunk zeroes every hydrated vector of the answer's citations. Latent
   for any vector-less chunk; becomes reachable with the PB-3 remedy (fixed in that plan, pin B11). Not re-verified.
+- **RC-9:** `common/string_utils.py` `chunk_embedding_text` (139): a `question_kwd` of blank strings (e.g. `["", ""]`)
+  joins to `"\n"`, which is truthy, so the row's real content is ignored and it embeds as `"None"`. `chunk_api.update_chunk`
+  already drops blank questions (`chunk_api.py:1347`); other writers do not. Lab count 0; production count not verified.
+  Fixed in the lab by the PB-3 remedy (blank questions dropped; plan v3 C1, pin B1).
