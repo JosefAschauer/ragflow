@@ -54,6 +54,19 @@ each leaf's filter matches, whole telemetry segment objects, docker stats of qdr
 Evidence: legs_m0.json, legs_states.json, legs_timings.json, legs_summary.json (medians with and without round 0,
 exact), end.json, calls.json. Run as below with `--mode legs` added.
 
+--mode indexes (after legs run r20261015t182836 found the base filter unindexed): the legs machinery with payload
+indexes created on the scratch collection only (the guard refuses PUT /collections/<original>/index). States: pre
+(unindexed, as legs); indexed (kb_id, artifact_group_kind, navigation_kind_kwd, doc_id keyword, available_int
+integer; kb_id as a tenant index only with --kb-tenant, a refusal falling back to plain and recorded); then
+indexed_plus_clause_fields (+ question_kwd, artifact_label keyword), both measured with and without the clause;
+indexed_tombstoned (Q6 delete, verify_delete) and indexed_rebuilt (measured only after an effective rebuild),
+without the clause. Each index build waits for green and records payload_schema with Qdrant's point counts. Every
+state after pre records the exact and round-1 approximate dense answers against pre (equal before the delete; after
+it, the state's answer starts with pre's answer minus the selected ids). Whether 1.19 uses a keyword index for
+is_empty is not exposed by the API: it is read from the timings of the is_empty-bearing filters (dense_without vs
+dense_kb_only, pre vs indexed) and from the telemetry search-path counters. Evidence: indexes_m0.json,
+indexes_states.json, indexes_timings.json, indexes_summary.json, end.json, calls.json.
+
 Run (review F5: detached from the terminal; stdout and stderr to a file in the evidence directory's parent):
 
   RUN=r$(date -u +%Y%m%dt%H%M%S)
@@ -176,8 +189,19 @@ BASE_FILTER_FIELDS = ("kb_id", "available_int", "artifact_group_kind", "navigati
 REUSE_FROM = "r20261015t125812"
 
 
-def budgets_legs(rebuild_wait):
+# --mode indexes: payload indexes the base filter (and the document_ids filters) use, created on scratch only.
+INDEX_FIELDS = (("kb_id", "keyword"), ("available_int", "integer"), ("artifact_group_kind", "keyword"),
+                ("navigation_kind_kwd", "keyword"), ("doc_id", "keyword"))
+CLAUSE_INDEX_FIELDS = (("question_kwd", "keyword"), ("artifact_label", "keyword"))
+INDEX_BUDGET = {"index_build": 3600}
+DENSE_VARIANTS = ("dense_with", "dense_without", "dense_without_payload_on", "dense_kb_only")
+
+
+def budgets_legs(rebuild_wait, mode="legs"):
     total = sum(LEGS_BUDGET.values()) + rebuild_wait + 600
+    if mode == "indexes":
+        # two index builds and two more measured states (indexed, indexed_plus_clause_fields)
+        total += 2 * INDEX_BUDGET["index_build"] + 2 * LEGS_BUDGET["pre"]
     return {"with_new_snapshot_s": total, "with_reused_snapshot_s": total - LEGS_BUDGET["snapshot"]
             - LEGS_BUDGET["copy_out"], "relay_timeout_s": total + 1800}
 
@@ -1529,10 +1553,13 @@ def legs(relay, host, args, su, pb, px):
     to kb_id; approximate (5 alternating rounds, every reply) and once exact; collection info, config, payload
     indexes, cluster/telemetry detail and docker stats at each state."""
     scratch = "fq21b_scratch_%s" % args.run
+    indexes = args.mode == "indexes"
+    prefix = "indexes_" if indexes else "legs_"
     relay.phase("m0", LEGS_BUDGET["m0"])
     m0 = preconditions(relay, host, args)
     selection = select(relay, args.collection, su, args.string_utils)
     sel_ids = [r["storage_id"] for r in selection["rows"]]
+    sel_set = set(sel_ids)
     bodies = load_bodies(args.stores, CASES, args.collection, pb)
     probes = derive_probes(relay, args.collection, selection, bodies)
     reuse = reuse_decision(relay, args, m0, selection)
@@ -1542,21 +1569,23 @@ def legs(relay, host, args, su, pb, px):
         problems.append("selection %d != expected %d" % (len(sel_ids), args.expect_total))
     if m0["without_dense"]:
         problems.append("%d points already lack a dense vector" % m0["without_dense"])
-    summary = {"run": args.run, "mode": "legs", "collection": args.collection, "scratch": scratch,
+    summary = {"run": args.run, "mode": args.mode, "collection": args.collection, "scratch": scratch,
                "selection_rows": len(sel_ids), "selection_sha256": selection["sha256"],
-               "reuse": {k: v for k, v in reuse.items() if k != "snapshot"}, "budgets": budgets_legs(args.rebuild_wait),
+               "reuse": {k: v for k, v in reuse.items() if k != "snapshot"},
+               "budgets": budgets_legs(args.rebuild_wait, args.mode),
                "relay_timeout_s": args.total_timeout, "docker_stats_start": start_stats}
     if args.dry_run:
         print(json.dumps({"dry_run": True, "summary": summary, "problems": problems,
                           "m0": {k: v for k, v in m0.items() if k not in ("config", "payload_schema")},
                           "variants": {c: {"pre": sorted(leg_bodies(b, True)), "post": sorted(leg_bodies(b, False))}
                                        for c, b in bodies.items()},
-                          "planned_steps": planned_steps_legs(args, scratch, reuse)}, indent=1, sort_keys=True))
+                          "planned_steps": (planned_steps_indexes if indexes else planned_steps_legs)(
+                              args, scratch, reuse)}, indent=1, sort_keys=True))
         return 0 if not problems else 3
     if problems:
         raise Refused("preconditions fail: %s" % problems)
     ev = args.evidence
-    ev.write("legs_m0.json", dict(m0, selection_sha256=selection["sha256"], reuse=reuse,
+    ev.write(prefix + "m0.json", dict(m0, selection_sha256=selection["sha256"], reuse=reuse,
                                   docker_stats_start=start_stats))
     checksum = None
     if reuse["reuse"]:
@@ -1575,8 +1604,21 @@ def legs(relay, host, args, su, pb, px):
     relay.phase("pre", LEGS_BUDGET["pre"])
     states["pre"] = state_record(relay, host, args, scratch, pre_variants)
     timings["pre"] = measure_state(relay, host, args, scratch, pre_variants, px)
-    ev.write("legs_states.json", states)
-    ev.write("legs_timings.json", timings)
+
+    def save():
+        ev.write(prefix + "states.json", states)
+        ev.write(prefix + "timings.json", timings)
+    save()
+    if indexes:
+        for state, fields in (("indexed", INDEX_FIELDS), ("indexed_plus_clause_fields", CLAUSE_INDEX_FIELDS)):
+            relay.phase("build_" + state, INDEX_BUDGET["index_build"])
+            built = create_indexes(relay, scratch, fields, args.kb_tenant)
+            relay.phase(state, LEGS_BUDGET["pre"])
+            states[state] = dict(state_record(relay, host, args, scratch, pre_variants), indexes_built=built)
+            timings[state] = measure_state(relay, host, args, scratch, pre_variants, px)
+            states[state]["equality_vs_pre"] = equality_vs_pre(timings["pre"], timings[state], sel_set, False)
+            save()
+    post = ("indexed_" if indexes else "")
     relay.phase("m4", LEGS_BUDGET["m4"])
     statuses = delete_selection(relay, scratch, delete_batches(selection["rows"]))
     verification = verify_delete(relay, scratch, sel_ids, m0["exact_total"])
@@ -1584,11 +1626,12 @@ def legs(relay, host, args, su, pb, px):
     if not verification["ok"]:
         raise Refused("the delete is incomplete: %s" % verification)
     relay.phase("tombstoned", LEGS_BUDGET["tombstoned"])
-    states["tombstoned"] = state_record(relay, host, args, scratch, post_variants)
-    timings["tombstoned"] = measure_state(relay, host, args, scratch, post_variants, px)
+    tomb = post + "tombstoned"
+    states[tomb] = state_record(relay, host, args, scratch, post_variants)
+    timings[tomb] = measure_state(relay, host, args, scratch, post_variants, px)
+    states[tomb]["equality_vs_pre"] = equality_vs_pre(timings["pre"], timings[tomb], sel_set, True)
     tomb_probe = run_probes(relay, scratch, probes, px, ("sparse_noshare",))
-    ev.write("legs_states.json", states)
-    ev.write("legs_timings.json", timings)
+    save()
     relay.phase("rebuild", args.rebuild_wait + 600)
     pre_patch = info(relay, scratch)
     relay.call("PATCH", "/collections/%s" % scratch,
@@ -1601,19 +1644,87 @@ def legs(relay, host, args, su, pb, px):
     summary["rebuild"] = obs
     if obs.get("effective"):
         relay.phase("rebuilt", LEGS_BUDGET["rebuilt"])
-        states["rebuilt"] = state_record(relay, host, args, scratch, post_variants)
-        timings["rebuilt"] = measure_state(relay, host, args, scratch, post_variants, px)
+        reb = post + "rebuilt"
+        states[reb] = state_record(relay, host, args, scratch, post_variants)
+        timings[reb] = measure_state(relay, host, args, scratch, post_variants, px)
+        states[reb]["equality_vs_pre"] = equality_vs_pre(timings["pre"], timings[reb], sel_set, True)
     else:
         summary["rebuilt_skipped"] = "no effective rebuild observed within --rebuild-wait; no rebuilt state measured"
-    ev.write("legs_states.json", states)
-    ev.write("legs_timings.json", timings)
+    save()
     drop(relay, scratch, args.run, args.collection)
     summary.update({"table": legs_table(timings), "table_columns": TABLE_COLUMNS,
                     "docker_stats_end": {n: host.docker_stats(n) for n in (QDRANT_CONTAINER, args.watch_container)},
                     "identity_at_end": identity_now(relay, host, args.collection), "finished_at": utcnow()})
     summary["original_changed"] = identity_changed(m0, summary["identity_at_end"])
-    ev.write("legs_summary.json", summary)
+    summary["equality_vs_pre"] = {st: rec.get("equality_vs_pre") for st, rec in states.items()
+                                  if rec.get("equality_vs_pre") is not None}
+    ev.write(prefix + "summary.json", summary)
     return 0
+
+
+def create_indexes(relay, collection, fields, kb_tenant=False):
+    """Payload indexes on `collection` (guard: an own scratch collection only; the original refuses PUT .../index).
+    With `kb_tenant`, kb_id is first tried as {"type": "keyword", "is_tenant": true}; a refusal falls back to a plain
+    keyword index and is recorded. Then wait green; record payload_schema (with Qdrant's per-field point counts)."""
+    created = []
+    for field, kind in fields:
+        schema = {"type": "keyword", "is_tenant": True} if (field == "kb_id" and kb_tenant) else kind
+        r = relay.call("PUT", "/collections/%s/index?wait=true" % collection,
+                       {"field_name": field, "field_schema": schema}, timeout=3600, ok=None)
+        rec = {"field": field, "schema": schema, "status": r["status"], "error": r["error"],
+               "elapsed_ms": r["elapsed_ms"], "qdrant_time": r["time"]}
+        if r["status"] != 200 and isinstance(schema, dict):
+            r = relay.call("PUT", "/collections/%s/index?wait=true" % collection,
+                           {"field_name": field, "field_schema": kind}, timeout=3600, ok=None)
+            rec.update(tenant_refused=True, schema=kind, status=r["status"], error=r["error"],
+                       elapsed_ms=r["elapsed_ms"], qdrant_time=r["time"])
+        if r["status"] != 200:
+            raise RuntimeError("payload index %s answered %s: %s" % (field, r["status"], r["error"]))
+        created.append(rec)
+    green = wait_green(relay, collection, 3600)
+    return {"created": created, "green": green, "payload_schema": info(relay, collection).get("payload_schema")}
+
+
+def equality_vs_pre(pre, state, selected, after_delete):
+    """Per case and dense variant: the state's exact answer (deterministic) and its round-1 approximate answer
+    against pre's. Before the delete the answers must be equal; after it, the state's answer must start with pre's
+    answer minus the selected ids (the deleted rows leave; later rows move up into the limit)."""
+    out = {}
+    for case, variants in state["cases"].items():
+        out[case] = {}
+        for v in DENSE_VARIANTS:
+            if v not in variants or v not in pre["cases"][case]:
+                continue
+            row = {}
+            for kind, get in (("exact", lambda r: r["exact"]["answer"]),
+                              ("approx_round1", lambda r: r["sends"][1]["answer"] if len(r["sends"]) > 1 else [])):
+                a, b = get(pre["cases"][case][v]), get(variants[v])
+                if after_delete:
+                    a = [x for x in a if x[0] not in selected]
+                    row[kind] = {"prefix_equal": b[:len(a)] == a, "n": [len(a), len(b)],
+                                 "overlap": len({x[0] for x in a} & {x[0] for x in b})}
+                else:
+                    row[kind] = compare(a, b)
+            out[case][v] = row
+    return out
+
+
+def planned_steps_indexes(args, scratch, reuse):
+    b = budgets_legs(args.rebuild_wait, "indexes")
+    return [
+        "snapshot: %s" % ("reuse %s (%s)" % (reuse["snapshot"]["name"], reuse["from"]) if reuse["reuse"] else
+                          "new snapshot and copy-out (reuse refused: %s)" % reuse.get("checks", reuse.get("reason"))),
+        "memory gate; recover into %s; wait green; equal exact counts" % scratch,
+        "pre: as --mode legs pre (unindexed baseline)",
+        "indexed: payload indexes on %s only: %s%s; wait green; measure every legs variant with/without the clause"
+        % (scratch, ", ".join("%s %s" % f for f in INDEX_FIELDS), " (kb_id is_tenant tried)" if args.kb_tenant else ""),
+        "indexed_plus_clause_fields: + %s; wait green; measure again" % ", ".join("%s %s" % f
+                                                                                for f in CLAUSE_INDEX_FIELDS),
+        "delete the selection (Q6), verify; indexed_tombstoned: measure without the clause",
+        "PATCH optimizers_config; observe up to %ss; indexed_rebuilt measured only when effective" % args.rebuild_wait,
+        "per state: exact and round-1 approximate dense answers vs pre",
+        "drop %s; budgets %s; relay timeout %ss" % (scratch, b, args.total_timeout),
+    ]
 
 
 def planned_steps_legs(args, scratch, reuse):
@@ -1769,8 +1880,11 @@ def parse_args(argv):
     p.add_argument("--total-timeout", type=int, default=None,
                    help="the relay container's overall timeout (default: budgets(rebuild_wait)['relay_timeout_s'])")
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--mode", choices=("measure", "legs"), default="measure",
-                   help="measure: step M (Q7); legs: per-leg timing follow-up (see legs())")
+    p.add_argument("--mode", choices=("measure", "legs", "indexes"), default="measure",
+                   help="measure: step M (Q7); legs: per-leg timing follow-up; indexes: legs with payload indexes "
+                        "created on scratch (see legs())")
+    p.add_argument("--kb-tenant", action="store_true",
+                   help="indexes: try kb_id as a tenant keyword index (is_tenant: true); default a plain keyword")
     p.add_argument("--reuse-snapshot-from", default=REUSE_FROM,
                    help="legs: the run whose snapshot to reuse under the N10 criterion ('' for a new snapshot)")
     p.add_argument("--watch-container", default=WATCH_CONTAINER,
@@ -1780,7 +1894,7 @@ def parse_args(argv):
     if not re.fullmatch(r"r\d{8}t\d{6}", args.run):
         p.error("--run must look like r20261015t120000")
     if args.total_timeout is None:
-        args.total_timeout = (budgets_legs(args.rebuild_wait) if args.mode == "legs" else
+        args.total_timeout = (budgets_legs(args.rebuild_wait, args.mode) if args.mode in ("legs", "indexes") else
                               budgets(args.rebuild_wait))["relay_timeout_s"]
     args.evidence_root = os.path.abspath(args.evidence_root)
     args.evidence_dir = os.path.join(args.evidence_root, EVIDENCE_REL, args.run)
@@ -1851,7 +1965,7 @@ def main(argv=None, host=None, relay_factory=None):
                 relay.log = log
             if not args.dry_run:
                 args.evidence = Evidence(args.evidence_dir)
-            rc = (legs if args.mode == "legs" else measure)(relay, host, args, su, pb, px)
+            rc = (legs if args.mode in ("legs", "indexes") else measure)(relay, host, args, su, pb, px)
         except BaseException as e:  # noqa: BLE001 - recorded, journaled collections dropped, exit code
             failure = "%s: %s" % (type(e).__name__, e)
             rc = 2 if not isinstance(e, Refused) else 4

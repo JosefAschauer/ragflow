@@ -87,6 +87,7 @@ class Fake:
         self.recover_creates = True
         self.info_offset = 0            # info's points_count is approximate in Qdrant
         self.reject_checksum_field = False
+        self.reject_tenant = False
         self.lock = threading.Lock()
 
     @staticmethod
@@ -173,7 +174,10 @@ class Fake:
                 col["reverse_ties"] = True
             return 200, {"result": True}
         if rest == "/index" and method == "PUT":
-            col["payload_schema"][body["field_name"]] = {"data_type": body["field_schema"]}
+            if isinstance(body["field_schema"], dict) and self.reject_tenant:
+                return 400, {"status": {"error": "unknown field `is_tenant`"}}
+            col["payload_schema"][body["field_name"]] = {"data_type": body["field_schema"],
+                                                         "points": len(col["points"])}
             return 200, {"result": {"status": "completed"}}
         if rest == "/cluster" and method == "GET":
             return 200, {"result": {"peer_id": 1, "shard_count": 1, "local_shards": [
@@ -782,8 +786,8 @@ class MeasureTests(FakeQdrantCase):
         self.assertEqual(measure.dense_only(body)["using"], "dense")
 
 
-class LegsTests(FakeQdrantCase):
-    """--mode legs against the fake: snapshot reuse under N10, the variants, alternation, exact sends, states."""
+class PriorSnapshot:
+    """A previous step-M run whose snapshot --mode legs/indexes may reuse."""
     PRIOR = "r20261015t125812"
 
     def prior_snapshot(self, **identity):
@@ -810,6 +814,10 @@ class LegsTests(FakeQdrantCase):
         prior.mkdir(parents=True)
         (prior / "m0_snapshot.json").write_text(json.dumps(rec))
         return name
+
+
+class LegsTests(PriorSnapshot, FakeQdrantCase):
+    """--mode legs against the fake: snapshot reuse under N10, the variants, alternation, exact sends, states."""
 
     def run_legs(self, *extra):
         return self.run_main("--mode", "legs", "--reuse-snapshot-from", self.PRIOR, *extra)
@@ -968,6 +976,94 @@ class LegsTests(FakeQdrantCase):
         self.assertEqual(exact, [False] * 12 + [True] * 3)
         self.assertEqual(sorted(out["warmup"]), ["k1", "k2"])
         self.assertEqual([x["round"] for x in out["cases"]["k1"]["a"]["sends"]], [0, 1, 2])
+
+
+class IndexesTests(PriorSnapshot, FakeQdrantCase):
+    """--mode indexes: the legs machinery plus payload indexes on scratch only."""
+
+    def run_legs(self, *extra):
+        return self.run_main("--mode", "indexes", "--reuse-snapshot-from", self.PRIOR, *extra)
+
+    def test_indexes_measures_every_state_on_scratch_only(self):
+        self.prior_snapshot()
+        self.fake.calls.clear()
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 0, err)
+        index_puts = [p for m, p in self.fake.calls if m == "PUT" and p.split("?")[0].endswith("/index")]
+        self.assertEqual(len(index_puts), len(measure.INDEX_FIELDS) + len(measure.CLAUSE_INDEX_FIELDS))
+        self.assertTrue(all(p.startswith("/collections/fq21b_scratch_%s/" % RUN) for p in index_puts))
+        self.assertEqual(self.fake.cols[ORIG]["payload_schema"], Fake.collection({})["payload_schema"])
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+        ev = self.evidence_dir()
+        timings = json.loads((ev / "indexes_timings.json").read_text())
+        self.assertEqual(sorted(timings), ["indexed", "indexed_plus_clause_fields", "indexed_rebuilt",
+                                           "indexed_tombstoned", "pre"])
+        self.assertIn("hybrid_with", timings["indexed"]["cases"]["tcm-q7-r0"])
+        self.assertIn("hybrid_with", timings["indexed_plus_clause_fields"]["cases"]["tcm-q7-r0"])
+        self.assertNotIn("hybrid_with", timings["indexed_tombstoned"]["cases"]["tcm-q7-r0"])
+        states = json.loads((ev / "indexes_states.json").read_text())
+        built = states["indexed"]["indexes_built"]
+        self.assertEqual([c["field"] for c in built["created"]], [f for f, _ in measure.INDEX_FIELDS])
+        self.assertEqual(built["created"][0]["schema"], "keyword")          # kb_id plain by default
+        self.assertEqual(built["payload_schema"]["available_int"]["data_type"], "integer")
+        self.assertTrue(built["green"])
+        self.assertIn("points", built["payload_schema"]["doc_id"])
+        self.assertEqual(sorted(c["field"] for c in states["indexed_plus_clause_fields"]["indexes_built"]["created"]),
+                         ["artifact_label", "question_kwd"])
+        self.assertEqual(states["indexed"]["base_filter_indexes"]["navigation_kind_kwd"]["data_type"], "keyword")
+        for st in ("indexed", "indexed_plus_clause_fields"):
+            for case, rows in states[st]["equality_vs_pre"].items():
+                for v, row in rows.items():
+                    self.assertTrue(row["exact"]["equal_ids_and_scores"], (st, case, v))
+        for st in ("indexed_tombstoned", "indexed_rebuilt"):
+            for case, rows in states[st]["equality_vs_pre"].items():
+                self.assertNotIn("dense_with", rows)
+                for v, row in rows.items():
+                    self.assertTrue(row["exact"]["prefix_equal"], (st, case, v))
+        summary = json.loads((ev / "indexes_summary.json").read_text())
+        self.assertEqual(summary["mode"], "indexes")
+        self.assertIn("indexed_tombstoned", summary["equality_vs_pre"])
+
+    def test_indexes_tries_a_tenant_index_and_falls_back_when_refused(self):
+        self.prior_snapshot()
+        self.fake.reject_tenant = True
+        rc, _, err = self.run_legs("--kb-tenant")
+        self.assertEqual(rc, 0, err)
+        states = json.loads((self.evidence_dir() / "indexes_states.json").read_text())
+        kb = states["indexed"]["indexes_built"]["created"][0]
+        self.assertEqual((kb["field"], kb["schema"], kb["tenant_refused"]), ("kb_id", "keyword", True))
+
+    def test_indexes_accepted_tenant_index_is_recorded(self):
+        self.prior_snapshot()
+        rc, _, err = self.run_legs("--kb-tenant")
+        self.assertEqual(rc, 0, err)
+        states = json.loads((self.evidence_dir() / "indexes_states.json").read_text())
+        kb = states["indexed"]["indexes_built"]["created"][0]
+        self.assertEqual(kb["schema"], {"type": "keyword", "is_tenant": True})
+        self.assertNotIn("tenant_refused", kb)
+
+    def test_the_guard_refuses_an_index_on_the_original(self):
+        with self.assertRaises(measure.Refused):
+            measure.guard("PUT", "/collections/%s/index?wait=true" % ORIG, ORIG, RUN)
+        relay = self.relay()
+        try:
+            with self.assertRaises(measure.Refused):
+                measure.create_indexes(relay, ORIG, measure.INDEX_FIELDS)
+        finally:
+            relay.close()
+        self.assertFalse([c for c in self.fake.calls if c[0] == "PUT"])
+
+    def test_equality_after_the_delete_drops_the_selected_ids(self):
+        pre = {"cases": {"k": {"dense_without": {"exact": {"answer": [["a", 3], ["s", 2], ["b", 1]]},
+                                                 "sends": [{}, {"answer": [["a", 3], ["b", 1]]}]}}}}
+        post = {"cases": {"k": {"dense_without": {"exact": {"answer": [["a", 3], ["b", 1], ["c", 0.5]]},
+                                                  "sends": [{}, {"answer": [["b", 1], ["a", 3]]}]}}}}
+        row = measure.equality_vs_pre(pre, post, {"s"}, True)["k"]["dense_without"]
+        self.assertTrue(row["exact"]["prefix_equal"])
+        self.assertFalse(row["approx_round1"]["prefix_equal"])
+        self.assertEqual(row["approx_round1"]["overlap"], 2)
+        same = measure.equality_vs_pre(pre, pre, set(), False)["k"]["dense_without"]
+        self.assertTrue(same["exact"]["equal_ids_and_scores"])
 
 
 class LegBodyTests(unittest.TestCase):
