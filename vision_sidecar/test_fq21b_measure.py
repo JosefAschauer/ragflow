@@ -1,0 +1,483 @@
+"""Step M script of PB-3 remedy B (harness/fq21b_measure.py; fq21_remedy_b_plan.md Q7) against a fake Qdrant.
+
+The host driver runs in-process; the relay runs as a real subprocess (`fq21b_measure.py relay <url>`) talking HTTP to
+an in-memory fake on 127.0.0.1. Docker, memory, disk, SQL and the snapshot copy-out are faked through the Host
+interface. Stdlib only; host python3."""
+import contextlib
+import copy
+import hashlib
+import http.server
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "harness" / "fq21b_measure.py"
+_spec = importlib.util.spec_from_file_location("fq21b_measure", SCRIPT)
+measure = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(measure)
+CLAUSE = (HERE / "testdata" / "fq21_unembedded_clause.json").read_text()
+ORIG = measure.ORIGINAL
+KB, OTHER_KB = "kb1", "kb2"
+RUN = "r20261015t120000"
+READ_POSTS = re.compile(r"^/collections/[^/]+/points(/scroll|/count|/query)?$")
+
+
+# ------------------------------------------------------------------------------------------------ fake Qdrant
+def _cond(point, pid, c):
+    payload, vector = point["payload"], point["vector"]
+    if "has_id" in c:
+        return pid in {str(x) for x in c["has_id"]}
+    if "has_vector" in c:
+        return c["has_vector"] in vector
+    if "is_empty" in c:
+        return payload.get(c["is_empty"]["key"]) in (None, [], "")
+    if "key" in c:
+        v = payload.get(c["key"])
+        m = c.get("match")
+        if m is not None:
+            return v == m["value"] if "value" in m else v in m["any"]
+        r = c.get("range") or {}
+        return not (("lt" in r and not (v is not None and v < r["lt"])))
+    return _filter(point, pid, c)
+
+
+def _filter(point, pid, f):
+    if not f:
+        return True
+    if not all(_cond(point, pid, c) for c in f.get("must") or []):
+        return False
+    if any(_cond(point, pid, c) for c in f.get("must_not") or []):
+        return False
+    should = f.get("should")
+    return not should or any(_cond(point, pid, c) for c in should)
+
+
+def _score(vec, q):
+    if isinstance(q, dict):
+        d = dict(zip(vec.get("indices", []), vec.get("values", [])))
+        return sum(d.get(i, 0.0) * v for i, v in zip(q["indices"], q["values"]))
+    return sum(a * b for a, b in zip(vec, q))
+
+
+class Fake:
+    def __init__(self, points, rebuild=True, fail=None):
+        self.cols = {ORIG: self.collection(points)}
+        self.snapshots = {}
+        self.calls = []
+        self.rebuild = rebuild
+        self.fail = fail or {}
+        self.delay = 0.0
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def collection(points):
+        return {"points": points, "status": "green", "optimizer_status": "ok", "segments_count": 4,
+                "config": {"params": {"vectors": {"dense": {"size": 4, "distance": "Cosine"}},
+                                      "sparse_vectors": {"sparse": {"modifier": "idf"},
+                                                         "text_lexical": {"modifier": "idf"}}},
+                           "hnsw_config": {"m": 16}, "optimizer_config": {"deleted_threshold": 0.2}},
+                "payload_schema": {"kb_id": {"data_type": "keyword"}, "doc_id": {"data_type": "keyword"}}}
+
+    def info(self, c):
+        col = self.cols[c]
+        return {"status": col["status"], "optimizer_status": col["optimizer_status"],
+                "points_count": len(col["points"]), "segments_count": col["segments_count"],
+                "indexed_vectors_count": sum(1 for p in col["points"].values() if "dense" in p["vector"]),
+                "config": col["config"], "payload_schema": col["payload_schema"]}
+
+    @staticmethod
+    def shape(pid, p, with_vector, with_payload=True):
+        out = {"id": pid}
+        if with_payload is True:
+            out["payload"] = p["payload"]
+        elif isinstance(with_payload, list):
+            out["payload"] = {k: p["payload"][k] for k in with_payload if k in p["payload"]}
+        if with_vector is True:
+            out["vector"] = p["vector"]
+        elif isinstance(with_vector, list):
+            out["vector"] = {k: v for k, v in p["vector"].items() if k in with_vector}
+        return out
+
+    def handle(self, method, path, body):
+        self.calls.append((method, path))
+        if self.delay:
+            time.sleep(self.delay)
+        bare = path.split("?", 1)[0]
+        for (m, pattern), status in self.fail.items():
+            if m == method and re.search(pattern, bare):
+                return status, {"status": {"error": "injected"}}
+        if bare == "/collections" and method == "GET":
+            return 200, {"result": {"collections": [{"name": n} for n in self.cols]}}
+        m = re.match(r"^/collections/([^/]+)(/.*)?$", bare)
+        name, rest = m.group(1), m.group(2) or ""
+        col = self.cols.get(name)
+        if rest == "" and method == "GET":
+            return (200, {"result": self.info(name)}) if col else (404, {"status": {"error": "not found"}})
+        if rest == "" and method == "DELETE":
+            return 200, {"result": self.cols.pop(name, None) is not None}
+        if rest == "" and method == "PUT":
+            self.cols[name] = self.collection({})
+            self.cols[name]["config"]["params"] = {k: body[k] for k in ("vectors", "sparse_vectors")}
+            return 200, {"result": True}
+        if rest == "" and method == "PATCH":
+            col["config"]["optimizer_config"].update(body.get("optimizers_config") or {})
+            if self.rebuild:
+                col["segments_count"] += 1
+            return 200, {"result": True}
+        if rest == "/index" and method == "PUT":
+            col["payload_schema"][body["field_name"]] = {"data_type": body["field_schema"]}
+            return 200, {"result": {"status": "completed"}}
+        if rest == "/snapshots" and method == "POST":
+            sname = "%s-%d.snapshot" % (name, len(self.snapshots))
+            self.snapshots[(name, sname)] = copy.deepcopy(col)
+            return 200, {"result": {"name": sname, "size": 10,
+                                    "checksum": hashlib.sha256(("snap:" + sname).encode()).hexdigest()}}
+        if rest == "/snapshots/recover" and method == "PUT":
+            loc = re.match(r"^file:///qdrant/snapshots/([^/]+)/(.+)$", body["location"])
+            self.cols[name] = copy.deepcopy(self.snapshots[(loc.group(1), loc.group(2))])
+            return 200, {"result": True}
+        if rest == "/points/scroll" and method == "POST":
+            ids = sorted(pid for pid, p in col["points"].items() if _filter(p, pid, body.get("filter")))
+            if body.get("offset") is not None:
+                ids = [i for i in ids if i >= body["offset"]]
+            limit = body.get("limit", 10)
+            page, nxt = ids[:limit], (ids[limit] if len(ids) > limit else None)
+            return 200, {"result": {"points": [self.shape(i, col["points"][i], body.get("with_vector"),
+                                                          body.get("with_payload", True)) for i in page],
+                                    "next_page_offset": nxt}}
+        if rest == "/points/count" and method == "POST":
+            return 200, {"result": {"count": sum(1 for pid, p in col["points"].items()
+                                                 if _filter(p, pid, body.get("filter")))}}
+        if rest == "/points" and method == "POST":
+            return 200, {"result": [self.shape(str(i), col["points"][str(i)], body.get("with_vector"),
+                                               body.get("with_payload", True))
+                                    for i in body["ids"] if str(i) in col["points"]]}
+        if rest == "/points" and method == "PUT":
+            for p in body["points"]:
+                col["points"][str(p["id"])] = {"payload": p.get("payload") or {}, "vector": dict(p["vector"])}
+            return 200, {"result": {"status": "completed"}}
+        if rest == "/points/vectors/delete" and method == "POST":
+            if "vectors" in body:
+                return 400, {"status": {"error": "unknown field `vectors`"}}
+            targets = [str(i) for i in body["points"]] if "points" in body else \
+                [pid for pid, p in col["points"].items() if _filter(p, pid, body["filter"])]
+            for pid in targets:
+                for n in body["vector"]:
+                    col["points"][pid]["vector"].pop(n, None)
+            return 200, {"result": {"status": "completed"}}
+        if rest == "/points/query" and method == "POST":
+            return 200, {"result": {"points": self.query(col, body)}, "time": 0.001}
+        return 404, {"status": {"error": "unhandled %s %s" % (method, path)}}
+
+    def query(self, col, body):
+        def leaf(node):
+            out = []
+            for pid, p in col["points"].items():
+                if node["using"] in p["vector"] and _filter(p, pid, node.get("filter")):
+                    out.append((pid, _score(p["vector"][node["using"]], node["query"])))
+            out.sort(key=lambda x: (-x[1], x[0]))
+            return out[:node.get("limit", 10)]
+        if body.get("prefetch"):
+            fused = {}
+            for node in body["prefetch"]:
+                for rank, (pid, _) in enumerate(leaf(node)):
+                    fused[pid] = fused.get(pid, 0.0) + 1.0 / (rank + 1)
+            ranked = sorted(fused.items(), key=lambda x: (-x[1], x[0]))[:body.get("limit", 10)]
+        else:
+            ranked = leaf(body)
+        return [{"id": pid, "score": s} for pid, s in ranked]
+
+
+def serve(fake):
+    class H(http.server.BaseHTTPRequestHandler):
+        def _go(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n)) if n else None
+            with fake.lock:
+                status, out = fake.handle(self.command, self.path, body)
+            raw = json.dumps(out).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _go
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+# ------------------------------------------------------------------------------------------------ fixtures
+def point(kb, doc, content, ltks="tok", questions=None, label=None, sparse=(3, 4, 5, 6), lex=(200, 201, 202)):
+    payload = {"id": "c-" + doc, "kb_id": kb, "doc_id": doc, "available_int": 1}
+    if content is not None:
+        payload["content_with_weight"] = content
+    if ltks is not None:
+        payload["content_ltks"] = ltks
+    if questions is not None:
+        payload["question_kwd"] = questions
+    if label is not None:
+        payload["artifact_label"] = label
+    return {"payload": payload, "vector": {"dense": [0.1, 0.2, 0.3, 0.4],
+                                           "sparse": {"indices": list(sparse), "values": [1.0] * len(sparse)},
+                                           "text_lexical": {"indices": list(lex), "values": [1.0] * len(lex)}}}
+
+
+def corpus():
+    pts = {}
+
+    def add(n, p):
+        pid = "00000000-0000-0000-0000-%012d" % n
+        p["payload"]["id"] = "chunk-%d" % n
+        pts[pid] = p
+    title = dict(ltks="", sparse=(1, 2), lex=(100, 101))
+    add(1, point(KB, "d1", "", **title))                      # selected: empty content
+    add(2, point(KB, "d1", "<td></td>", **title))             # selected: markup-only
+    add(3, point(KB, "d1", "", questions=["", ""], **title))  # selected: blank questions, empty content
+    add(4, point(OTHER_KB, "d9", "   ", **title))             # selected: whitespace, other dataset
+    add(5, point(KB, "d1", "real text about qi"))            # evidence
+    add(6, point(KB, "d1", "content", questions=["", ""]))    # evidence: blank questions fall back to content
+    add(7, point(KB, "d2", "", ltks=None))                    # not a chunk row (no content_ltks)
+    add(8, point(KB, "d2", "", label="Figure 1", **title))    # evidence: label
+    for n in range(9, 20):
+        add(n, point(KB, "d3", "more text %d" % n))
+    return pts, ["00000000-0000-0000-0000-%012d" % n for n in (1, 2, 3, 4)]
+
+
+def store_body(clause=True):
+    def flt():
+        must_not = [{"key": "available_int", "range": {"lt": 1.0}}] + (["__CLAUSE__"] if clause else [])
+        return {"must": [{"key": "kb_id", "match": {"any": [KB]}}, {"is_empty": {"key": "artifact_group_kind"}}],
+                "must_not": must_not}
+    body = {"limit": 10, "prefetch": [
+        {"filter": flt(), "limit": 10, "query": [0.1, 0.2, 0.3, 0.4], "score_threshold": 0.0, "using": "dense"},
+        {"filter": flt(), "limit": 10, "query": {"indices": [1, 3], "values": [1.0, 1.0]}, "using": "sparse"}],
+        "query": {"fusion": "rrf"}, "with_payload": True, "with_vector": False}
+    return json.dumps(body, sort_keys=True, separators=(",", ":")).replace('"__CLAUSE__"', CLAUSE)
+
+
+def write_stores(root):
+    for case in measure.CASES:
+        req = store_body()
+        entry = {"class": "qdrant", "method": "POST", "path": "/collections/%s/points/query" % ORIG, "seq": "3",
+                 "request": req, "request_raw": req, "key": "k", "query": "", "endpoint": "", "status": "200"}
+        (Path(root) / (case + ".json")).write_text(json.dumps({"case": case, "entries": [entry]}))
+
+
+class FakeHost:
+    def __init__(self, used=1 * 1024 ** 3):
+        self.used = used
+
+    def docker_mem(self):
+        return {"raw": "fake", "used": self.used, "limit": 12 * 1024 ** 3}
+
+    def mem_available(self):
+        return 13 * 1000 ** 3
+
+    def disk_free(self, path):
+        return 500 * 1000 ** 3
+
+    def task_time(self):
+        return {"sql": measure.TASK_TIME_SQL, "value": "2026-10-14 20:15:29", "error": None, "verified": False}
+
+    def copy_snapshot(self, collection, name, dest_dir):
+        os.makedirs(dest_dir)
+        path = os.path.join(dest_dir, name)
+        Path(path).write_bytes(("snap:" + name).encode())
+        return path
+
+
+class MeasureTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.stores, self.evidence, self.backup = root / "stores", root / "main", root / "backups"
+        for d in (self.stores, self.evidence):
+            d.mkdir()
+        write_stores(self.stores)
+        pts, self.selected = corpus()
+        self.fake = Fake(pts)
+        self.original = copy.deepcopy(pts)
+        self.server = serve(self.fake)
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+        self.old_poll = measure.POLL_S
+        measure.POLL_S = 0.01
+
+    def tearDown(self):
+        measure.POLL_S = self.old_poll
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def relay(self, log=None):
+        return measure.Relay([sys.executable, "-I", "-B", str(SCRIPT), "relay", self.url], ORIG, RUN, log)
+
+    def run_main(self, *extra, host=None):
+        argv = ["--evidence-root", str(self.evidence), "--run", RUN, "--stores", str(self.stores),
+                "--main-harness", str(HERE / "harness"), "--backup-root", str(self.backup), "--expect-total", "4",
+                "--rebuild-wait", "1"] + list(extra)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = measure.main(argv, host=host or FakeHost(), relay_factory=lambda: self.relay())
+        return rc, out.getvalue(), err.getvalue()
+
+    def evidence_dir(self):
+        return self.evidence / measure.EVIDENCE_REL / RUN
+
+    def writes(self):
+        return [(m, p) for m, p in self.fake.calls if not (m == "GET" or (m == "POST" and READ_POSTS.match(
+            p.split("?", 1)[0])))]
+
+    def test_guard_admits_only_reads_and_the_snapshot_on_the_original(self):
+        g = lambda m, p: measure.guard(m, p, ORIG, RUN)  # noqa: E731
+        for m, p in (("GET", "/collections"), ("GET", "/collections/" + ORIG),
+                     ("POST", "/collections/%s/points/scroll" % ORIG), ("POST", "/collections/%s/points" % ORIG),
+                     ("POST", "/collections/%s/points/count" % ORIG), ("POST", "/collections/%s/points/query" % ORIG),
+                     ("POST", "/collections/%s/snapshots?wait=true" % ORIG),
+                     ("PUT", "/collections/fq21b_scratch_%s/snapshots/recover" % RUN),
+                     ("DELETE", "/collections/fq21b_compare_%s?timeout=600" % RUN),
+                     ("PATCH", "/collections/fq21b_scratch_" + RUN)):
+            g(m, p)
+        for m, p in (("PUT", "/collections/%s/points" % ORIG), ("POST", "/collections/%s/points/delete" % ORIG),
+                     ("POST", "/collections/%s/points/vectors/delete" % ORIG), ("DELETE", "/collections/" + ORIG),
+                     ("PATCH", "/collections/" + ORIG), ("PUT", "/collections/%s/snapshots/recover" % ORIG),
+                     ("DELETE", "/collections/fq21b_scratch_r20000101t000000"), ("PUT", "/collections/other"),
+                     ("GET", "/cluster"), ("PUT", "/collections/%s/index" % ORIG)):
+            with self.assertRaises(measure.Refused, msg=(m, p)):
+                g(m, p)
+        with self.assertRaises(measure.Refused):
+            measure.drop(None, ORIG, RUN, ORIG)
+
+    def test_selection_is_the_worktree_rule_on_chunk_rows_and_stable(self):
+        su = measure.load_string_utils(str(HERE / "vendor" / "common" / "string_utils.py"))
+        relay = self.relay()
+        try:
+            a = measure.select(relay, ORIG, su, str(HERE / "vendor" / "common" / "string_utils.py"))
+            b = measure.select(relay, ORIG, su, str(HERE / "vendor" / "common" / "string_utils.py"))
+        finally:
+            relay.close()
+        self.assertEqual([r["storage_id"] for r in a["rows"]], self.selected)
+        self.assertEqual(a["non_chunk_rows"], 1)
+        self.assertEqual(a["by_kb"], {KB: 3, OTHER_KB: 1})
+        self.assertEqual(a["sha256"], b["sha256"])
+        self.assertEqual(self.writes(), [])
+
+    def test_dry_run_reads_only_and_writes_no_file(self):
+        rc, out, err = self.run_main("--dry-run")
+        self.assertEqual(rc, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["summary"]["selection_rows"], 4)
+        self.assertEqual(report["problems"], [])
+        self.assertTrue(report["planned_steps"])
+        self.assertEqual(self.writes(), [])
+        self.assertFalse(self.backup.exists())
+        self.assertFalse((self.evidence / "docs").exists())
+        self.assertEqual(self.fake.cols[ORIG]["points"], self.original)
+
+    def test_refuses_to_start_when_an_fq21b_collection_exists(self):
+        self.fake.cols["fq21b_scratch_r20000101t000000"] = Fake.collection({})
+        rc, _, err = self.run_main()
+        self.assertEqual(rc, 4, err)
+        self.assertIn("fq21b_* collections exist", err)
+        self.assertEqual(self.writes(), [])
+        self.assertIn("fq21b_scratch_r20000101t000000", self.fake.cols)
+
+    def test_memory_precondition_stops_before_any_write(self):
+        rc, _, err = self.run_main(host=FakeHost(used=4 * 1024 ** 3))
+        self.assertEqual(rc, 4, err)
+        self.assertEqual(self.writes(), [])
+
+    def check_full_run(self, rc, err):
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+        self.assertEqual(self.fake.cols[ORIG]["points"], self.original)
+        on_original = [(m, p) for m, p in self.writes() if p.startswith("/collections/%s" % ORIG)]
+        self.assertEqual(on_original, [("POST", "/collections/%s/snapshots?wait=true" % ORIG)])
+        ev = self.evidence_dir()
+        for name in ("m0_preconditions.json", "fq21b_selection.json", "m0_snapshot.json", "m2_latency.json",
+                     "m3_exact_pre.json", "m4_delete.json", "m5_after_delete.json", "m5_idf.json",
+                     "m4d_upsert_probe.json", "summary.json", "calls.json", "end.json", "fq21b_measure.py"):
+            self.assertTrue((ev / name).exists(), name)
+        m4 = json.loads((ev / "m4_delete.json").read_text())
+        self.assertEqual(m4["vectors_key"]["status"], 400)
+        self.assertEqual(m4["verification"]["selected_with_vector"], {"dense": 0, "sparse": 0, "text_lexical": 0})
+        self.assertEqual(m4["verification"]["without_dense"], 4)
+        self.assertEqual(m4["idempotence"]["status"], 200)
+        m5 = json.loads((ev / "m5_after_delete.json").read_text())
+        for state in ("tombstoned", "rebuilt"):
+            for case, c in m5[state]["checks"].items():
+                self.assertTrue(c["dense_vs_m3_has_id"]["equal_ids_and_scores"], (state, case))
+                self.assertEqual(c["selected_in_answers"], [], (state, case))
+        end = json.loads((ev / "end.json").read_text())
+        self.assertEqual((end["rc"], end["failure"]), (0, None))
+        return json.loads((ev / "summary.json").read_text())
+
+    def test_full_run_with_an_observed_rebuild(self):
+        rc, _, err = self.run_main()
+        summary = self.check_full_run(rc, err)
+        self.assertTrue(summary["rebuild_observed"])
+        self.assertFalse(any("fq21b_compare_" in p for _, p in self.fake.calls))
+        sel = json.loads((self.evidence_dir() / "fq21b_selection.json").read_text())
+        self.assertEqual([r["storage_id"] for r in sel["rows"]], self.selected)
+
+    def test_full_run_falls_back_to_a_fresh_collection_without_a_rebuild(self):
+        self.fake.rebuild = False
+        rc, _, err = self.run_main()
+        summary = self.check_full_run(rc, err)
+        self.assertFalse(summary["rebuild_observed"])
+        m5 = json.loads((self.evidence_dir() / "m5_after_delete.json").read_text())
+        self.assertEqual(m5["rebuilt"]["fallback"], "fresh comparison collection")
+        self.assertEqual(m5["rebuilt"]["vector_counts"]["dense"], len(self.original) - 4)
+        # one extra collection at a time: scratch is dropped before compare is created
+        events = [(m, p.split("?")[0]) for m, p in self.fake.calls if m in ("PUT", "DELETE")
+                  and re.match(r"^/collections/fq21b_[a-z]+_%s(/snapshots/recover)?(\?.*)?$" % RUN, p)]
+        self.assertEqual([e[0] for e in events], ["PUT", "DELETE", "PUT", "DELETE", "PUT", "DELETE"])
+
+    def test_a_failure_drops_the_scratch_collection_and_is_recorded(self):
+        self.fake.fail = {("PATCH", r"^/collections/fq21b_scratch_"): 500}
+        rc, _, err = self.run_main()
+        self.assertEqual(rc, 2, err)
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+        end = json.loads((self.evidence_dir() / "end.json").read_text())
+        self.assertIn("PATCH", end["failure"])
+        self.assertEqual(end["dropped"], ["fq21b_scratch_" + RUN])
+        self.assertEqual(self.fake.cols[ORIG]["points"], self.original)
+
+    def test_every_call_is_bounded_by_its_timeout(self):
+        self.fake.delay = 1.0
+        relay = self.relay()
+        try:
+            start = time.monotonic()
+            out = relay.call("GET", "/collections", timeout=0.2, ok=None)
+        finally:
+            relay.close()
+        self.assertIsNone(out["status"])
+        self.assertIn("timed out", out["error"])
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_the_has_id_exclusion_goes_into_dense_leaves_only(self):
+        body = json.loads(store_body(clause=False))
+        out = measure.with_has_id(body, ["a", "b"])
+        dense, sparse = out["prefetch"]
+        self.assertIn({"has_id": ["a", "b"]}, dense["filter"]["must_not"])
+        self.assertNotIn({"has_id": ["a", "b"]}, sparse["filter"]["must_not"])
+        self.assertNotIn("has_id", json.dumps(body))
+        self.assertEqual(measure.dense_only(body)["using"], "dense")
+
+
+if __name__ == "__main__":
+    unittest.main()
