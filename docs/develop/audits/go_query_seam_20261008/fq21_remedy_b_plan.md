@@ -474,7 +474,12 @@ Python paths are under `vision_sidecar/vendor/`. "Measured" means a read-only qu
 
 ## 6. Open questions for the operator
 
-- **O9:** step M acceptance thresholds, from M's numbers.
+- **O9: decided (operator, 2026-10-15).** After step M run `r20261015t125812` (`q1e3/fq21b_measure/r20261015t125812/`):
+  acceptance = no selected row in any answer (met: 0); exact dense equal up to exact-tie order (met; one tie swap at
+  rank 801 in tcm-q1, covered by the criteria_2 tie ruling); approximate latency not worse than with the clause (met:
+  10-20 % faster). The target "at the no-clause baseline" is dropped (not met: tcm-q7 3.4-3.8 s vs 1.76 s). A per-leg
+  latency follow-up (operator, 2026-10-15) runs before C0. Measured IDF: tombstoned = unchanged; rebuilt = every sparse
+  score shifts 2-4 %, lexical 1-3 % (collection-wide N), about 5-7 of 1,024 results change per probe.
 - **Ruling:** the `criteria_4.json` text (draft in Q8), confirmed after M.
 - **O10:** are writers found by the C0 audit accepted as further `lab_change` files?
 
