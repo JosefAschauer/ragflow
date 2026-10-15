@@ -161,3 +161,13 @@ Per entry:
   query clause 4.09 s; exact brute force ~4.4 s. The sparse leg is 0.2-0.3 s throughout. Candidate fix: payload
   indexes for the filter fields at `create_idx` (fork `qdrant_conn.py`; the Go gateway's `checkPayloadIndex` admits
   only the two current ones). Not yet measured with the indexes in place.
+- **RC-11 (verified, 2026-10-15):** parent ("mother") chunks are never stored on Qdrant. `rag/svr/task_executor_refactor/
+  chunk_service.py` `_create_mother_chunks` (373-406) keeps only an allow-list of fields, which drops the `q_<dim>_vec`
+  vector; `_make_point` then raises `missing_dense_vector` (`rag/utils/qdrant_conn.py:957`), `insert` returns it as an
+  error list, and `_insert_mother_chunks` (408-427) ignores the result. The legacy path (`task_executor.py:2783-2801`)
+  builds them the same way. Production: 8 points lack `content_ltks` with `available_int` 0, all GraphRAG checkpoints
+  (read-only counts), so no mother chunk exists in production; any parent-child dataset retrieves no parent text.
+  Found by the PB-3 remedy C0 audit (`audits/go_query_seam_20261008/fq21_remedy_b_c0_audit.md`).
+- **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
+  `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
+  and skill meta rows fail on Qdrant with the result ignored (see the C0 audit for sites).
