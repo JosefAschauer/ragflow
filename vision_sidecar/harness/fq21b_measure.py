@@ -39,6 +39,18 @@ directory) on Qdrant 1.19; the lab task table and column for the N10 ingest time
 1.19's vacuum counts deleted vectors (D5, observed here); whether 1.19 accepts the fallback's create body built from
 the info config and an upsert with `"vector": {}` (the fallback fill writes the selection that way; M4(d) records it).
 
+--mode legs (follow-up after run r20261015t125812): where a text query's time goes. On a fresh scratch recover
+(the snapshot of --reuse-snapshot-from is reused under the N10 criterion: equal exact total, task time and selection,
+host copy sha256 unchanged, still listed by Qdrant with that checksum; otherwise a new snapshot), per case the dense
+leaf alone, the sparse leaf alone and the hybrid, with and without the clause before the delete and without it after
+the delete (tombstoned; rebuilt when an effective rebuild is observed), plus the dense leaf with its filter reduced to
+kb_id. Approximate, 5 rounds in alternating order, every reply kept with Qdrant's `time` and the relay's wall time;
+then each body once with params.exact on every leaf. At each state: collection info, hnsw/optimizer/quantization
+config, payload_schema (and which base-filter fields are indexed), GET /collections/<scratch>/cluster, the scratch
+entry of GET /telemetry?details_level=10 (segments when exposed), docker stats of qdrant-go and --watch-container.
+Evidence: legs_m0.json, legs_states.json, legs_timings.json, legs_summary.json, end.json, calls.json. Run as below with
+`--mode legs` added.
+
 Run (review F5: detached from the terminal; stdout and stderr to a file in the evidence directory's parent):
 
   RUN=r$(date -u +%Y%m%dt%H%M%S)
@@ -152,6 +164,21 @@ def budgets(rebuild_wait):
             BUDGET["fallback"] + 1800}
 
 
+# --mode legs (see legs()): per state 3 cases x (5 alternating rounds of up to 7 bodies, approximate, 1-8 s each
+# in step M) plus one exact send per body (up to tens of seconds for an exact hybrid over 375k points): 3600 s.
+LEGS_BUDGET = {"m0": 1800, "snapshot": 3600, "copy_out": 3600, "recover": 7200, "pre": 3600, "m4": 1800,
+               "tombstoned": 3600, "rebuilt": 3600, "cleanup": 900}
+WATCH_CONTAINER = "mempalace-mine"
+BASE_FILTER_FIELDS = ("kb_id", "available_int", "artifact_group_kind", "navigation_kind_kwd")
+REUSE_FROM = "r20261015t125812"
+
+
+def budgets_legs(rebuild_wait):
+    total = sum(LEGS_BUDGET.values()) + rebuild_wait + 600
+    return {"with_new_snapshot_s": total, "with_reused_snapshot_s": total - LEGS_BUDGET["snapshot"]
+            - LEGS_BUDGET["copy_out"], "relay_timeout_s": total + 1800}
+
+
 class Refused(Exception):
     pass
 
@@ -241,7 +268,7 @@ def guard(method, path, original, run):
     """Refuses any call that could write to a collection this run does not own (the original takes only reads and
     the snapshot create)."""
     p = path.split("?", 1)[0]
-    if p == "/collections" and method == "GET":
+    if p in ("/collections", "/telemetry") and method == "GET":
         return
     m = re.match(r"^/collections/([A-Za-z0-9_-]+)(/.*)?$", p)
     if not m:
@@ -428,6 +455,17 @@ class Host:
             raise RuntimeError("docker stats failed: %s" % r.stderr[-300:])
         used, limit = [parse_size(x) for x in r.stdout.strip().split("/")]
         return {"raw": r.stdout.strip(), "used": used, "limit": limit}
+
+    def docker_stats(self, name):
+        """One `docker stats` sample of a container (read-only), or the error."""
+        r = subprocess.run(["timeout", "60", "docker", "stats", "--no-stream", "--format", "{{json .}}", name],
+                           capture_output=True, text=True, timeout=90)
+        if r.returncode != 0:
+            return {"name": name, "at": utcnow(), "error": r.stderr[-300:]}
+        try:
+            return dict(json.loads(r.stdout.strip().splitlines()[-1]), at=utcnow())
+        except (ValueError, IndexError):
+            return {"name": name, "at": utcnow(), "raw": r.stdout[-300:]}
 
     def mem_available(self):
         with open("/proc/meminfo") as stream:
@@ -992,6 +1030,66 @@ def planned_steps(args, names):
     ]
 
 
+def take_snapshot(relay, host, args):
+    """The snapshot of the original (its only write) and the host copy, checked against Qdrant's checksum."""
+    snap = relay.call("POST", "/collections/%s/snapshots?wait=true" % args.collection, timeout=3600)["result"]
+    local = host.copy_snapshot(args.collection, snap["name"], os.path.join(args.backup_root, args.run))
+    snapshot = {"name": snap["name"], "size": snap.get("size"), "qdrant_checksum": snap.get("checksum"),
+                "copy": local, "copy_sha256": file_sha256(local), "copy_bytes": os.path.getsize(local)}
+    if snapshot["qdrant_checksum"] and snapshot["qdrant_checksum"] != snapshot["copy_sha256"]:
+        raise RuntimeError("snapshot copy sha256 differs from Qdrant's checksum")
+    return snapshot
+
+
+def recover_scratch(relay, host, args, m0, scratch, snapshot_name):
+    """Memory gate, journal, recover of the original's snapshot into `scratch`, wait green, equality with M0."""
+    gates = [memory_gate(relay, host, "recover scratch")]
+    location = "file:///qdrant/snapshots/%s/%s" % (args.collection, snapshot_name)
+    journal(args, scratch)
+    # Review F1: a recover whose answer never arrives keeps running server-side and creates scratch at its end.
+    # Until the relay answers, cleanup must wait for scratch to appear (bounded by the recover phase) and drop it.
+    args.recover_pending = {"name": scratch, "deadline": relay.deadline}
+    rec = relay.call("PUT", "/collections/%s/snapshots/recover?wait=true" % scratch,
+                     {"location": location, "priority": "snapshot"}, timeout=3600, ok=None)
+    if rec["status"] is not None:     # an HTTP answer: the recover is over (a relay-side timeout is not one)
+        args.recover_pending = None
+    if rec["status"] != 200:
+        raise RuntimeError("recover answered %s: %s" % (rec["status"], rec["error"]))
+    green = wait_green(relay, scratch, 3600)
+    sinfo = info(relay, scratch)
+    sinfo["exact_total"] = exact_total(relay, scratch)
+    scounts = vector_counts(relay, scratch)
+    if sinfo["exact_total"] != m0["exact_total"] or scounts != m0["vector_counts"]:
+        raise RuntimeError("scratch differs from the original: %s %s" % (sinfo["exact_total"], scounts))
+    return {"recover": {"location": location, "status": rec["status"], "verified_form": True}, "green": green,
+            "info": brief(sinfo), "vector_counts": scounts, "memory_gates": gates}
+
+
+def delete_batches(rows):
+    """The plan's Q6 delete bodies: per (kb, doc), up to 256 ids, the three text vectors under the `vector` key."""
+    groups = {}
+    for r in rows:
+        groups.setdefault((r["kb_id"], r["doc_id"]), []).append(r["storage_id"])
+    batches = []
+    for (kb, doc), ids in sorted(groups.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
+        for i in range(0, len(ids), 256):
+            batches.append({"filter": {"must": [{"key": "kb_id", "match": {"value": kb}},
+                                                {"key": "doc_id", "match": {"value": doc}},
+                                                {"has_id": ids[i:i + 256]}]}, "vector": list(TEXT_VECTORS)})
+    return batches
+
+
+def delete_selection(relay, collection, batches):
+    statuses = []
+    for b in batches:
+        r = relay.call("POST", "/collections/%s/points/vectors/delete?wait=true" % collection, b, timeout=600,
+                       ok=None)
+        statuses.append(r["status"])
+        if r["status"] != 200:
+            raise RuntimeError("vectors/delete with 'vector' answered %s: %s" % (r["status"], r["error"]))
+    return statuses
+
+
 def measure(relay, host, args, su, pb, px):
     names = {k: "fq21b_%s_%s" % (k if k != "probe" else "upsertprobe", args.run) for k in ("scratch", "compare",
                                                                                           "probe")}
@@ -1034,12 +1132,7 @@ def measure(relay, host, args, su, pb, px):
     ev.write("m1_probes.json", probes)
     # Snapshot and copy-out (the only write to the original).
     relay.phase("snapshot", BUDGET["snapshot"])
-    snap = relay.call("POST", "/collections/%s/snapshots?wait=true" % args.collection, timeout=3600)["result"]
-    local = host.copy_snapshot(args.collection, snap["name"], os.path.join(args.backup_root, args.run))
-    snapshot = {"name": snap["name"], "size": snap.get("size"), "qdrant_checksum": snap.get("checksum"),
-                "copy": local, "copy_sha256": file_sha256(local), "copy_bytes": os.path.getsize(local)}
-    if snapshot["qdrant_checksum"] and snapshot["qdrant_checksum"] != snapshot["copy_sha256"]:
-        raise RuntimeError("snapshot copy sha256 differs from Qdrant's checksum")
+    snapshot = take_snapshot(relay, host, args)
     summary["identity"] = {"points_count": m0["exact_total"], "selection_sha256": selection["sha256"],
                            "task_time": m0["task_time"], "snapshot_sha256": snapshot["copy_sha256"]}
     ev.write("m0_snapshot.json", dict(snapshot, identity=summary["identity"]))
@@ -1050,28 +1143,10 @@ def measure(relay, host, args, su, pb, px):
     ev.write("m2_latency.json", latency)
     # Scratch.
     relay.phase("recover", BUDGET["recover"])
-    gates = [memory_gate(relay, host, "recover scratch")]
     scratch = names["scratch"]
-    location = "file:///qdrant/snapshots/%s/%s" % (args.collection, snap["name"])
-    journal(args, scratch)
-    # Review F1: a recover whose answer never arrives keeps running server-side and creates scratch at its end.
-    # Until the relay answers, cleanup must wait for scratch to appear (bounded by the recover phase) and drop it.
-    args.recover_pending = {"name": scratch, "deadline": relay.deadline}
-    rec = relay.call("PUT", "/collections/%s/snapshots/recover?wait=true" % scratch,
-                     {"location": location, "priority": "snapshot"}, timeout=3600, ok=None)
-    if rec["status"] is not None:     # an HTTP answer: the recover is over (a relay-side timeout is not one)
-        args.recover_pending = None
-    if rec["status"] != 200:
-        raise RuntimeError("recover answered %s: %s" % (rec["status"], rec["error"]))
-    green = wait_green(relay, scratch, 3600)
-    sinfo = info(relay, scratch)
-    sinfo["exact_total"] = exact_total(relay, scratch)
-    scounts = vector_counts(relay, scratch)
-    if sinfo["exact_total"] != m0["exact_total"] or scounts != m0["vector_counts"]:
-        raise RuntimeError("scratch differs from the original: %s %s" % (sinfo["exact_total"], scounts))
-    ev.write("m0_scratch.json", {"recover": {"location": location, "status": rec["status"], "verified_form": True},
-                                 "green": green, "info": brief(sinfo), "vector_counts": scounts,
-                                 "memory_gates": gates})
+    recovered = recover_scratch(relay, host, args, m0, scratch, snapshot["name"])
+    gates = recovered["memory_gates"]
+    ev.write("m0_scratch.json", recovered)
     relay.phase("pre_delete", BUDGET["pre_delete"])
     latency["scratch_pre"] = {c: latency_run(relay, scratch, {"with": b["with"], "without": b["without"]})
                               for c, b in bodies.items()}
@@ -1093,21 +1168,8 @@ def measure(relay, host, args, su, pb, px):
     m4["vectors_key"] = {"status": tried["status"], "error": tried["error"],
                          "has_vector_after": {n: count(relay, scratch, {"must": [{"has_id": [one]}, {"has_vector": n}]})
                                               for n in TEXT_VECTORS}}
-    groups = {}
-    for r in selection["rows"]:
-        groups.setdefault((r["kb_id"], r["doc_id"]), []).append(r["storage_id"])
-    batches = []
-    for (kb, doc), ids in sorted(groups.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
-        for i in range(0, len(ids), 256):
-            batches.append({"filter": {"must": [{"key": "kb_id", "match": {"value": kb}},
-                                                {"key": "doc_id", "match": {"value": doc}},
-                                                {"has_id": ids[i:i + 256]}]}, "vector": list(TEXT_VECTORS)})
-    statuses = []
-    for b in batches:
-        r = relay.call("POST", "/collections/%s/points/vectors/delete?wait=true" % scratch, b, timeout=600, ok=None)
-        statuses.append(r["status"])
-        if r["status"] != 200:
-            raise RuntimeError("vectors/delete with 'vector' answered %s: %s" % (r["status"], r["error"]))
+    batches = delete_batches(selection["rows"])
+    statuses = delete_selection(relay, scratch, batches)
     m4["vector_key"] = {"batches": len(batches), "statuses": sorted(set(statuses))}
     again = relay.call("POST", "/collections/%s/points/vectors/delete?wait=true" % scratch, batches[0], timeout=600,
                        ok=None)
@@ -1230,6 +1292,230 @@ def measure(relay, host, args, su, pb, px):
                     "finished_at": utcnow()})
     ev.write("summary.json", summary)
     return 0
+
+
+# ================================================================================================ --mode legs
+def leaf_only(body, using):
+    """The `using` leaf of a hybrid body as a top-level query (approximate, as P1; no payload)."""
+    leaf = next(x for x in leaves(body) if x.get("using") == using)
+    out = {k: json.loads(json.dumps(v)) for k, v in leaf.items() if k != "params"}
+    out.update({"with_payload": False, "with_vector": False})
+    return out
+
+
+def kb_only(body):
+    """The same leaf body with its filter reduced to the kb_id condition (filter cost vs vector search cost)."""
+    out = json.loads(json.dumps(body))
+    must = [c for c in (out.get("filter") or {}).get("must") or [] if c.get("key") == "kb_id"]
+    if len(must) != 1:
+        raise Refused("expected exactly one kb_id condition in %s" % out.get("filter"))
+    out["filter"] = {"must": must}
+    return out
+
+
+def leg_bodies(b, before_delete):
+    """{variant: body} for one case. Before the delete with and without the clause; after it without only."""
+    out = {}
+    for form in (("with", "without") if before_delete else ("without",)):
+        out["hybrid_" + form] = json.loads(json.dumps(b[form]))
+        out["dense_" + form] = leaf_only(b[form], "dense")
+        out["sparse_" + form] = leaf_only(b[form], "sparse")
+    out["dense_kb_only"] = kb_only(leaf_only(b["without"], "dense"))
+    return out
+
+
+def median(values):
+    vals = sorted(v for v in values if v is not None)
+    return vals[len(vals) // 2] if vals else None
+
+
+def legs_run(relay, collection, variants, px, sends=5):
+    """`sends` rounds over every variant, the order reversed every other round so a background load affects all
+    variants alike; every reply kept (wall ms in the relay, Qdrant's `time`). Then each variant once with
+    params.exact on every leaf."""
+    names = list(variants)
+    out = {n: {"sends": []} for n in names}
+    for i in range(sends):
+        for n in (names if i % 2 == 0 else list(reversed(names))):
+            r = query(relay, collection, variants[n])
+            out[n]["sends"].append({"round": i, "ms": r["elapsed_ms"], "qdrant_time": r["qdrant_time"],
+                                    "answer": r["answer"]})
+    for n in names:
+        r = query(relay, collection, px.exact_body(variants[n]), timeout=900)
+        out[n]["exact"] = {"ms": r["elapsed_ms"], "qdrant_time": r["qdrant_time"], "answer": r["answer"]}
+        out[n]["median_ms"] = median(s["ms"] for s in out[n]["sends"])
+        out[n]["median_qdrant_s"] = median(s["qdrant_time"] for s in out[n]["sends"])
+    return out
+
+
+def telemetry_of(relay, collection):
+    """What Qdrant exposes about `collection` beyond collection info: GET /collections/<c>/cluster and the
+    collection's entry of GET /telemetry (per-segment info when the details level carries it)."""
+    out = {}
+    cl = relay.call("GET", "/collections/%s/cluster" % collection, ok=None)
+    out["cluster"] = cl["result"] if cl["status"] == 200 else {"status": cl["status"], "error": cl["error"]}
+    tel = relay.call("GET", "/telemetry?details_level=10", timeout=120, ok=None)
+    if tel["status"] != 200:
+        out["telemetry"] = {"status": tel["status"], "error": tel["error"]}
+        return out
+    cols = ((tel["result"] or {}).get("collections") or {}).get("collections") or []
+    mine = [c for c in cols if isinstance(c, dict) and c.get("id") == collection]
+    out["telemetry"] = mine[0] if mine else {"missing": True, "top_keys": sorted((tel["result"] or {}).keys())}
+    segments = []
+    for shard in (mine[0].get("shards") or []) if mine else []:
+        for seg in ((shard.get("local") or {}).get("segments") or []):
+            segments.append(seg.get("info") or seg)
+    out["segments"] = segments
+    return out
+
+
+def state_record(relay, host, args, collection):
+    i = info(relay, collection)
+    schema = i.get("payload_schema") or {}
+    return {"at": utcnow(), "info": brief(i), "exact_total": exact_total(relay, collection),
+            "config": {k: (i.get("config") or {}).get(k) for k in ("hnsw_config", "optimizer_config",
+                                                                   "quantization_config", "wal_config")},
+            "params": {k: v for k, v in ((i.get("config") or {}).get("params") or {}).items()},
+            "payload_schema": schema,
+            "base_filter_indexes": {f: schema.get(f) for f in BASE_FILTER_FIELDS},
+            "detail": telemetry_of(relay, collection),
+            "docker_stats": {n: host.docker_stats(n) for n in (QDRANT_CONTAINER, args.watch_container)}}
+
+
+def legs_table(timings):
+    """{state: {case: {variant: [median_ms, median_qdrant_s, exact_ms]}}}."""
+    return {st: {case: {v: [r["median_ms"], r["median_qdrant_s"], r["exact"]["ms"]] for v, r in vs.items()}
+                 for case, vs in cases.items()} for st, cases in timings.items()}
+
+
+def reuse_decision(relay, args, m0, selection):
+    """N10: reuse the snapshot of --reuse-snapshot-from only when the original's exact total, the task time and the
+    selection are unchanged, the host copy's sha256 still matches, and Qdrant still lists the snapshot with that
+    checksum. Reads only."""
+    if not args.reuse_snapshot_from:
+        return {"reuse": False, "reason": "not requested"}
+    path = os.path.join(args.evidence_root, EVIDENCE_REL, args.reuse_snapshot_from, "m0_snapshot.json")
+    if not os.path.isfile(path):
+        return {"reuse": False, "reason": "no " + path}
+    with open(path, encoding="utf-8") as stream:
+        rec = json.load(stream)
+    ident = rec.get("identity") or {}
+    copy_ok = os.path.isfile(rec.get("copy") or "") and file_sha256(rec["copy"]) == rec.get("copy_sha256")
+    listed = relay.call("GET", "/collections/%s/snapshots" % args.collection)["result"] or []
+    in_qdrant = any(x.get("name") == rec.get("name") and x.get("checksum") == rec.get("qdrant_checksum")
+                    for x in listed)
+    checks = {"points_count": ident.get("points_count") == m0["exact_total"],
+              "task_time": (ident.get("task_time") or {}).get("value") == m0["task_time"].get("value"),
+              "selection_sha256": ident.get("selection_sha256") == selection["sha256"],
+              "copy_sha256": copy_ok, "listed_in_qdrant": in_qdrant}
+    return {"reuse": all(checks.values()), "from": args.reuse_snapshot_from, "record": path, "checks": checks,
+            "snapshot": rec}
+
+
+def legs(relay, host, args, su, pb, px):
+    """--mode legs: where the time of a text query goes. On a scratch recover, per case: the dense leaf alone, the
+    sparse leaf alone and the hybrid, with and without the clause before the delete and without it after the delete
+    (tombstoned, then rebuilt when a rebuild is observed and effective), plus the dense leaf with the filter reduced
+    to kb_id; approximate (5 alternating rounds, every reply) and once exact; collection info, config, payload
+    indexes, cluster/telemetry detail and docker stats at each state."""
+    scratch = "fq21b_scratch_%s" % args.run
+    relay.phase("m0", LEGS_BUDGET["m0"])
+    m0 = preconditions(relay, host, args)
+    selection = select(relay, args.collection, su, args.string_utils)
+    sel_ids = [r["storage_id"] for r in selection["rows"]]
+    bodies = load_bodies(args.stores, CASES, args.collection, pb)
+    probes = derive_probes(relay, args.collection, selection, bodies)
+    reuse = reuse_decision(relay, args, m0, selection)
+    start_stats = {n: host.docker_stats(n) for n in (QDRANT_CONTAINER, args.watch_container)}
+    problems = [k for k, v in m0["checks"].items() if not v]
+    if args.expect_total is not None and len(sel_ids) != args.expect_total:
+        problems.append("selection %d != expected %d" % (len(sel_ids), args.expect_total))
+    if m0["without_dense"]:
+        problems.append("%d points already lack a dense vector" % m0["without_dense"])
+    summary = {"run": args.run, "mode": "legs", "collection": args.collection, "scratch": scratch,
+               "selection_rows": len(sel_ids), "selection_sha256": selection["sha256"],
+               "reuse": {k: v for k, v in reuse.items() if k != "snapshot"}, "budgets": budgets_legs(args.rebuild_wait),
+               "relay_timeout_s": args.total_timeout, "docker_stats_start": start_stats}
+    if args.dry_run:
+        print(json.dumps({"dry_run": True, "summary": summary, "problems": problems,
+                          "m0": {k: v for k, v in m0.items() if k not in ("config", "payload_schema")},
+                          "variants": {c: {"pre": sorted(leg_bodies(b, True)), "post": sorted(leg_bodies(b, False))}
+                                       for c, b in bodies.items()},
+                          "planned_steps": planned_steps_legs(args, scratch, reuse)}, indent=1, sort_keys=True))
+        return 0 if not problems else 3
+    if problems:
+        raise Refused("preconditions fail: %s" % problems)
+    ev = args.evidence
+    ev.write("legs_m0.json", dict(m0, selection_sha256=selection["sha256"], reuse=reuse,
+                                  docker_stats_start=start_stats))
+    if reuse["reuse"]:
+        snapshot_name = reuse["snapshot"]["name"]
+    else:
+        relay.phase("snapshot", LEGS_BUDGET["snapshot"])
+        snapshot = take_snapshot(relay, host, args)
+        snapshot_name = snapshot["name"]
+        summary["new_snapshot"] = snapshot
+    relay.phase("recover", LEGS_BUDGET["recover"])
+    summary["recover"] = recover_scratch(relay, host, args, m0, scratch, snapshot_name)
+    states, timings = {}, {}
+    relay.phase("pre", LEGS_BUDGET["pre"])
+    states["pre"] = state_record(relay, host, args, scratch)
+    timings["pre"] = {c: legs_run(relay, scratch, leg_bodies(b, True), px) for c, b in bodies.items()}
+    ev.write("legs_states.json", states)
+    ev.write("legs_timings.json", timings)
+    relay.phase("m4", LEGS_BUDGET["m4"])
+    statuses = delete_selection(relay, scratch, delete_batches(selection["rows"]))
+    verification = verify_delete(relay, scratch, sel_ids, m0["exact_total"])
+    summary["delete"] = {"statuses": sorted(set(statuses)), "verification": verification}
+    if not verification["ok"]:
+        raise Refused("the delete is incomplete: %s" % verification)
+    relay.phase("tombstoned", LEGS_BUDGET["tombstoned"])
+    states["tombstoned"] = state_record(relay, host, args, scratch)
+    timings["tombstoned"] = {c: legs_run(relay, scratch, leg_bodies(b, False), px) for c, b in bodies.items()}
+    tomb_probe = run_probes(relay, scratch, probes, px, ("sparse_noshare",))
+    ev.write("legs_states.json", states)
+    ev.write("legs_timings.json", timings)
+    relay.phase("rebuild", args.rebuild_wait + 600)
+    pre_patch = info(relay, scratch)
+    relay.call("PATCH", "/collections/%s" % scratch,
+               {"optimizers_config": {"deleted_threshold": 0.001, "vacuum_min_vector_number": 100}}, timeout=600)
+    obs = observe_rebuild(relay, scratch, pre_patch, args.rebuild_wait)
+    if obs["observed"]:
+        cross = idf_compare(tomb_probe, run_probes(relay, scratch, probes, px, ("sparse_noshare",)))["sparse_noshare"]
+        obs["noshare_cross_check"] = cross
+        obs["effective"] = rebuild_effective(cross)
+    summary["rebuild"] = obs
+    if obs.get("effective"):
+        relay.phase("rebuilt", LEGS_BUDGET["rebuilt"])
+        states["rebuilt"] = state_record(relay, host, args, scratch)
+        timings["rebuilt"] = {c: legs_run(relay, scratch, leg_bodies(b, False), px) for c, b in bodies.items()}
+    else:
+        summary["rebuilt_skipped"] = "no effective rebuild observed within --rebuild-wait; no rebuilt state measured"
+    ev.write("legs_states.json", states)
+    ev.write("legs_timings.json", timings)
+    drop(relay, scratch, args.run, args.collection)
+    summary.update({"table": legs_table(timings), "table_columns": ["median_ms", "median_qdrant_s", "exact_ms"],
+                    "docker_stats_end": {n: host.docker_stats(n) for n in (QDRANT_CONTAINER, args.watch_container)},
+                    "identity_at_end": identity_now(relay, host, args.collection), "finished_at": utcnow()})
+    summary["original_changed"] = identity_changed(m0, summary["identity_at_end"])
+    ev.write("legs_summary.json", summary)
+    return 0
+
+
+def planned_steps_legs(args, scratch, reuse):
+    b = budgets_legs(args.rebuild_wait)
+    return [
+        "snapshot: %s" % ("reuse %s (%s)" % (reuse["snapshot"]["name"], reuse["from"]) if reuse["reuse"] else
+                          "new snapshot and copy-out (reuse refused: %s)" % reuse.get("checks", reuse.get("reason"))),
+        "memory gate; recover into %s; wait green; equal exact counts" % scratch,
+        "pre: info/config/payload indexes/cluster/telemetry/docker stats; per case 5 alternating rounds of hybrid, "
+        "dense and sparse (with and without the clause) and dense kb_id-only; each once exact",
+        "delete the selection (vector key, Q6 batches); verify",
+        "tombstoned: the same without the clause, plus dense kb_id-only",
+        "PATCH optimizers_config; observe up to %ss; rebuilt state measured only when effective" % args.rebuild_wait,
+        "drop %s; docker stats of %s and %s at start and end" % (scratch, QDRANT_CONTAINER, args.watch_container),
+        "budgets: %s; relay timeout %ss" % (b, args.total_timeout),
+    ]
 
 
 def create_body(config):
@@ -1367,12 +1653,19 @@ def parse_args(argv):
     p.add_argument("--total-timeout", type=int, default=None,
                    help="the relay container's overall timeout (default: budgets(rebuild_wait)['relay_timeout_s'])")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--mode", choices=("measure", "legs"), default="measure",
+                   help="measure: step M (Q7); legs: per-leg timing follow-up (see legs())")
+    p.add_argument("--reuse-snapshot-from", default=REUSE_FROM,
+                   help="legs: the run whose snapshot to reuse under the N10 criterion ('' for a new snapshot)")
+    p.add_argument("--watch-container", default=WATCH_CONTAINER,
+                   help="legs: another container whose docker stats are recorded at every state")
     args = p.parse_args(argv)
     args.run = args.run or datetime.datetime.now(datetime.timezone.utc).strftime("r%Y%m%dt%H%M%S")
     if not re.fullmatch(r"r\d{8}t\d{6}", args.run):
         p.error("--run must look like r20261015t120000")
     if args.total_timeout is None:
-        args.total_timeout = budgets(args.rebuild_wait)["relay_timeout_s"]
+        args.total_timeout = (budgets_legs(args.rebuild_wait) if args.mode == "legs" else
+                              budgets(args.rebuild_wait))["relay_timeout_s"]
     args.evidence_root = os.path.abspath(args.evidence_root)
     args.evidence_dir = os.path.join(args.evidence_root, EVIDENCE_REL, args.run)
     args.backup_root_parent = existing_ancestor(os.path.abspath(args.backup_root))
@@ -1442,7 +1735,7 @@ def main(argv=None, host=None, relay_factory=None):
                 relay.log = log
             if not args.dry_run:
                 args.evidence = Evidence(args.evidence_dir)
-            rc = measure(relay, host, args, su, pb, px)
+            rc = (legs if args.mode == "legs" else measure)(relay, host, args, su, pb, px)
         except BaseException as e:  # noqa: BLE001 - recorded, journaled collections dropped, exit code
             failure = "%s: %s" % (type(e).__name__, e)
             rc = 2 if not isinstance(e, Refused) else 4

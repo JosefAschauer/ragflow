@@ -135,6 +135,11 @@ class Fake:
         for (m, pattern), status in self.fail.items():
             if m == method and re.search(pattern, bare):
                 return status, {"status": {"error": "injected"}}
+        if bare == "/telemetry" and method == "GET":
+            cols = [{"id": n, "shards": [{"local": {"segments": [{"info": {"segment_type": "indexed",
+                                                                           "num_points": len(c["points"])}}]}}]}
+                    for n, c in self.cols.items()]
+            return 200, {"result": {"collections": {"collections": cols}}}
         if bare == "/collections" and method == "GET":
             if self.pending is not None:
                 self.cols[self.pending[0]] = self.pending[1]
@@ -168,6 +173,12 @@ class Fake:
         if rest == "/index" and method == "PUT":
             col["payload_schema"][body["field_name"]] = {"data_type": body["field_schema"]}
             return 200, {"result": {"status": "completed"}}
+        if rest == "/cluster" and method == "GET":
+            return 200, {"result": {"peer_id": 1, "shard_count": 1, "local_shards": [
+                {"shard_id": 0, "points_count": len(col["points"]), "state": "Active"}]}}
+        if rest == "/snapshots" and method == "GET":
+            return 200, {"result": [{"name": sn, "size": 10, "checksum": hashlib.sha256(("snap:" + sn).encode())
+                                     .hexdigest()} for (cn, sn) in self.snapshots if cn == name]}
         if rest == "/snapshots" and method == "POST":
             sname = "%s-%d.snapshot" % (name, len(self.snapshots))
             self.snapshots[(name, sname)] = copy.deepcopy(col)
@@ -338,6 +349,9 @@ class FakeHost:
     def mem_available(self):
         return 13 * 1000 ** 3
 
+    def docker_stats(self, name):
+        return {"Name": name, "CPUPerc": "1.00%", "at": "now"}
+
     def disk_free(self, path):
         return 500 * 1000 ** 3
 
@@ -352,7 +366,9 @@ class FakeHost:
         return path
 
 
-class MeasureTests(unittest.TestCase):
+class FakeQdrantCase(unittest.TestCase):
+    """The fake Qdrant, the fake host and the in-process driver with a real relay subprocess."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
@@ -396,6 +412,8 @@ class MeasureTests(unittest.TestCase):
         return [(m, p) for m, p in self.fake.calls if not (m == "GET" or (m == "POST" and READ_POSTS.match(
             p.split("?", 1)[0])))]
 
+
+class MeasureTests(FakeQdrantCase):
     def test_guard_admits_only_reads_and_the_snapshot_on_the_original(self):
         g = lambda m, p: measure.guard(m, p, ORIG, RUN)  # noqa: E731
         for m, p in (("GET", "/collections"), ("GET", "/collections/" + ORIG),
@@ -755,6 +773,144 @@ class MeasureTests(unittest.TestCase):
         self.assertNotIn({"has_id": ["a", "b"]}, sparse["filter"]["must_not"])
         self.assertNotIn("has_id", json.dumps(body))
         self.assertEqual(measure.dense_only(body)["using"], "dense")
+
+
+class LegsTests(FakeQdrantCase):
+    """--mode legs against the fake: snapshot reuse under N10, the variants, alternation, exact sends, states."""
+    PRIOR = "r20261015t125812"
+
+    def prior_snapshot(self, **identity):
+        """A previous step-M run's m0_snapshot.json and its host copy, and the snapshot in the fake's list."""
+        name = ORIG + "-prior.snapshot"
+        self.fake.snapshots[(ORIG, name)] = copy.deepcopy(self.fake.cols[ORIG])
+        copy_dir = self.backup / self.PRIOR
+        copy_dir.mkdir(parents=True)
+        (copy_dir / name).write_bytes(("snap:" + name).encode())
+        digest = hashlib.sha256(("snap:" + name).encode()).hexdigest()
+        su = measure.load_string_utils(str(HERE / "vendor" / "common" / "string_utils.py"))
+        relay = self.relay()
+        try:
+            sel = measure.select(relay, ORIG, su, str(HERE / "vendor" / "common" / "string_utils.py"))
+        finally:
+            relay.close()
+        self.factory_calls.clear()
+        ident = {"points_count": len(self.original), "selection_sha256": sel["sha256"],
+                 "task_time": {"value": "2026-10-14 20:15:29"}, "snapshot_sha256": digest}
+        ident.update(identity)
+        rec = {"name": name, "qdrant_checksum": digest, "copy": str(copy_dir / name), "copy_sha256": digest,
+               "identity": ident}
+        prior = self.evidence / measure.EVIDENCE_REL / self.PRIOR
+        prior.mkdir(parents=True)
+        (prior / "m0_snapshot.json").write_text(json.dumps(rec))
+        return name
+
+    def run_legs(self, *extra):
+        return self.run_main("--mode", "legs", "--reuse-snapshot-from", self.PRIOR, *extra)
+
+    def test_legs_reuses_the_snapshot_and_measures_every_leg(self):
+        name = self.prior_snapshot()
+        self.fake.calls.clear()
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 0, err)
+        self.assertFalse([c for c in self.fake.calls if c == ("POST", "/collections/%s/snapshots?wait=true" % ORIG)])
+        self.assertTrue(any(name in json.dumps(b) for m, p, b in self.fake.bodies if "recover" in p))
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+        self.assertEqual(self.fake.cols[ORIG]["points"], self.original)
+        ev = self.evidence_dir()
+        timings = json.loads((ev / "legs_timings.json").read_text())
+        self.assertEqual(sorted(timings), ["pre", "rebuilt", "tombstoned"])
+        pre = {"hybrid_with", "hybrid_without", "dense_with", "dense_without", "sparse_with", "sparse_without",
+               "dense_kb_only"}
+        post = {"hybrid_without", "dense_without", "sparse_without", "dense_kb_only"}
+        for state, cases in timings.items():
+            self.assertEqual(sorted(cases), sorted(measure.CASES))
+            for case, variants in cases.items():
+                self.assertEqual(set(variants), pre if state == "pre" else post, (state, case))
+                for v, r in variants.items():
+                    self.assertEqual(len(r["sends"]), 5)
+                    self.assertTrue(all("qdrant_time" in x and "ms" in x and "answer" in x for x in r["sends"]))
+                    self.assertIn("exact", r)
+        states = json.loads((ev / "legs_states.json").read_text())
+        for st in states.values():
+            self.assertIn("hnsw_config", st["config"])
+            self.assertEqual(sorted(st["base_filter_indexes"]), sorted(measure.BASE_FILTER_FIELDS))
+            self.assertEqual(st["base_filter_indexes"]["kb_id"], {"data_type": "keyword"})
+            self.assertIsNone(st["base_filter_indexes"]["available_int"])
+            self.assertEqual(len(st["detail"]["segments"]), 1)
+            self.assertIn("local_shards", st["detail"]["cluster"])
+            self.assertIn(measure.WATCH_CONTAINER, st["docker_stats"])
+        summary = json.loads((ev / "legs_summary.json").read_text())
+        self.assertTrue(summary["reuse"]["reuse"])
+        self.assertIn(measure.WATCH_CONTAINER, summary["docker_stats_start"])
+        self.assertIn(measure.WATCH_CONTAINER, summary["docker_stats_end"])
+        self.assertTrue(summary["delete"]["verification"]["ok"])
+        self.assertEqual(len(summary["table"]["pre"]["tcm-q7-r0"]["dense_kb_only"]), 3)
+
+    def test_legs_takes_a_new_snapshot_when_the_task_time_changed(self):
+        self.prior_snapshot(task_time={"value": "earlier"})
+        self.fake.calls.clear()
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 0, err)
+        self.assertIn(("POST", "/collections/%s/snapshots?wait=true" % ORIG), self.fake.calls)
+        summary = json.loads((self.evidence_dir() / "legs_summary.json").read_text())
+        self.assertFalse(summary["reuse"]["reuse"])
+        self.assertFalse(summary["reuse"]["checks"]["task_time"])
+        self.assertIn("new_snapshot", summary)
+
+    def test_legs_refuses_reuse_when_the_copy_changed(self):
+        name = self.prior_snapshot()
+        (self.backup / self.PRIOR / name).write_bytes(b"tampered")
+        rc, out, err = self.run_legs("--dry-run")
+        self.assertEqual(rc, 0, err)
+        report = json.loads(out)
+        self.assertFalse(report["summary"]["reuse"]["checks"]["copy_sha256"])
+        self.assertEqual(self.writes(), [])
+
+    def test_legs_skips_the_rebuilt_state_without_an_effective_rebuild(self):
+        self.prior_snapshot()
+        self.fake.rebuild = "segments_reorder"
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 0, err)
+        timings = json.loads((self.evidence_dir() / "legs_timings.json").read_text())
+        self.assertEqual(sorted(timings), ["pre", "tombstoned"])
+        summary = json.loads((self.evidence_dir() / "legs_summary.json").read_text())
+        self.assertIn("rebuilt_skipped", summary)
+
+    def test_legs_stops_after_an_incomplete_delete(self):
+        self.prior_snapshot()
+        self.fake.noop_delete = True
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 4, err)
+        self.assertIn("delete is incomplete", err)
+        timings = json.loads((self.evidence_dir() / "legs_timings.json").read_text())
+        self.assertEqual(sorted(timings), ["pre"])
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+
+    def test_the_kb_only_body_keeps_only_the_kb_condition(self):
+        body = json.loads(store_body(clause=False))
+        dense = measure.leaf_only(body, "dense")
+        kb = measure.kb_only(dense)
+        self.assertEqual(kb["filter"], {"must": [{"key": "kb_id", "match": {"any": [KB]}}]})
+        self.assertEqual(kb["query"], dense["query"])
+        self.assertEqual(measure.leaf_only(body, "sparse")["using"], "sparse")
+        self.assertNotIn("prefetch", dense)
+
+    def test_the_send_order_alternates(self):
+        seen = []
+
+        class Rec:
+            def call(self, method, path, body=None, timeout=120, ok=(200,)):
+                seen.append((body.get("tag"), bool((body.get("params") or {}).get("exact"))))
+                return {"result": {"points": []}, "elapsed_ms": 1.0, "time": 0.001}
+
+        class Px:
+            @staticmethod
+            def exact_body(b):
+                return dict(b, params={"exact": True})
+        measure.legs_run(Rec(), "c", {"a": {"tag": "a"}, "b": {"tag": "b"}, "c": {"tag": "c"}}, Px(), sends=3)
+        order = [t for t, exact in seen if not exact]
+        self.assertEqual(order, ["a", "b", "c", "c", "b", "a", "a", "b", "c"])
+        self.assertEqual([t for t, exact in seen if exact], ["a", "b", "c"])
 
 
 if __name__ == "__main__":
