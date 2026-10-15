@@ -83,6 +83,9 @@ class Fake:
         self.noop_delete = False
         self.resurrect = None           # a name re-created at the next GET /collections after its first DELETE
         self.pending = None
+        self.recover_delay = 0.0
+        self.recover_creates = True
+        self.info_offset = 0            # info's points_count is approximate in Qdrant
         self.lock = threading.Lock()
 
     @staticmethod
@@ -106,7 +109,7 @@ class Fake:
             col["yellow_reads"] -= 1
             status = "yellow"
         return {"status": status, "optimizer_status": col["optimizer_status"],
-                "points_count": len(col["points"]), "segments_count": col["segments_count"],
+                "points_count": len(col["points"]) + self.info_offset, "segments_count": col["segments_count"],
                 "indexed_vectors_count": sum(1 for p in col["points"].values() if "dense" in p["vector"]),
                 "config": col["config"], "payload_schema": col["payload_schema"]}
 
@@ -153,12 +156,14 @@ class Fake:
             return 200, {"result": True}
         if rest == "" and method == "PATCH":
             col["config"]["optimizer_config"].update(body.get("optimizers_config") or {})
-            if self.rebuild in ("full", "segments_only"):
+            if self.rebuild in ("full", "segments_only", "segments_reorder"):
                 col["segments_count"] += 1
             if self.rebuild == "full":
                 col["n_index"] = self.live(col, "sparse")
             if self.rebuild == "status_only":
                 col["yellow_reads"] = 2
+            if self.rebuild == "segments_reorder":
+                col["reverse_ties"] = True
             return 200, {"result": True}
         if rest == "/index" and method == "PUT":
             col["payload_schema"][body["field_name"]] = {"data_type": body["field_schema"]}
@@ -217,7 +222,8 @@ class Fake:
                     score = _score(p["vector"][node["using"]], node["query"], n)
                     if score or not isinstance(node["query"], dict):   # sparse search returns overlapping points
                         out.append((pid, score))
-            out.sort(key=lambda x: (-x[1], x[0]))
+            out.sort(key=lambda x: x[0], reverse=bool(col.get("reverse_ties")))
+            out.sort(key=lambda x: -x[1])
             return out[:node.get("limit", 10)]
         if body.get("prefetch"):
             fused = {}
@@ -235,14 +241,23 @@ def serve(fake):
         def _go(self):
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n)) if n else None
+            if fake.recover_delay and self.command == "PUT" and "/snapshots/recover" in self.path:
+                # Qdrant runs the recover to its end even when the client is gone, and only then creates it
+                time.sleep(fake.recover_delay)
+                if not fake.recover_creates:
+                    fake.calls.append(("PUT", self.path + "#abandoned"))
+                    return
             with fake.lock:
                 status, out = fake.handle(self.command, self.path, body)
             raw = json.dumps(out).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            except OSError:
+                pass
 
         do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _go
 
@@ -313,8 +328,9 @@ def write_stores(root):
 
 
 class FakeHost:
-    def __init__(self, used=1 * 1024 ** 3):
+    def __init__(self, used=1 * 1024 ** 3, task_times=None):
         self.used = used
+        self.task_times = list(task_times or [])
 
     def docker_mem(self):
         return {"raw": "fake", "used": self.used, "limit": 12 * 1024 ** 3}
@@ -326,7 +342,8 @@ class FakeHost:
         return 500 * 1000 ** 3
 
     def task_time(self):
-        return {"sql": measure.TASK_TIME_SQL, "value": "2026-10-14 20:15:29", "error": None, "verified": False}
+        value = self.task_times.pop(0) if self.task_times else "2026-10-14 20:15:29"
+        return {"sql": measure.TASK_TIME_SQL, "value": value, "error": None, "verified": False}
 
     def copy_snapshot(self, collection, name, dest_dir):
         os.makedirs(dest_dir)
@@ -575,7 +592,8 @@ class MeasureTests(unittest.TestCase):
     def test_a_hung_relay_is_stopped_and_never_reused(self):
         removed = []
         hang = [sys.executable, "-I", "-B", "-c", "import time; time.sleep(60)"]
-        relay = measure.Relay(hang, ORIG, RUN, name="fq21b-relay-test", remove=lambda n: removed.append(n) or {})
+        relay = measure.Relay(hang, ORIG, RUN, name="fq21b-relay-test", remove=lambda n: removed.append(n) or {},
+                              present=lambda n: False)
         old = measure.READ_MARGIN_S
         measure.READ_MARGIN_S = 0
         try:
@@ -624,6 +642,99 @@ class MeasureTests(unittest.TestCase):
         self.assertIsNone(out["status"])
         self.assertIn("timed out", out["error"])
         self.assertLess(time.monotonic() - start, 5)
+
+    def interrupted_recover(self, creates):
+        # The host gives up on the recover after ~1 s (relay aborted) while 9 s of the recover budget remain.
+        self.fake.recover_delay, self.fake.recover_creates = 2.0, creates
+        old = (measure.READ_MARGIN_S, dict(measure.BUDGET))
+        measure.BUDGET["recover"] = 10
+        measure.READ_MARGIN_S = -9
+        try:
+            rc, _, err = self.run_main()
+        finally:
+            measure.READ_MARGIN_S = old[0]
+            measure.BUDGET.clear()
+            measure.BUDGET.update(old[1])
+        return rc, err, json.loads((self.evidence_dir() / "end.json").read_text())
+
+    def test_a_recover_that_lands_after_the_interruption_is_dropped(self):
+        # review F1
+        rc, err, end = self.interrupted_recover(creates=True)
+        self.assertEqual(rc, 2, err)
+        self.assertIn("TimeoutError", end["failure"])
+        self.assertEqual(end["recover_pending"]["name"], "fq21b_scratch_" + RUN)
+        self.assertEqual([r["name"] for r in end["reappeared"]], ["fq21b_scratch_" + RUN])
+        self.assertEqual(end["errors"], [])
+        time.sleep(0.3)
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+
+    def test_a_recover_that_never_lands_is_a_cleanup_error(self):
+        # review F1
+        rc, err, end = self.interrupted_recover(creates=False)
+        self.assertEqual(rc, 2, err)
+        self.assertTrue(any("recover may still be running" in e for e in end["errors"]), end["errors"])
+
+    def test_a_relay_side_recover_timeout_keeps_the_recover_pending(self):
+        # review F1: the relay's own HTTP timeout (status None) is no answer; the recover may still land
+        self.fake.recover_delay, self.fake.recover_creates = 2.0, True
+        old = dict(measure.BUDGET)
+        measure.BUDGET["recover"] = 1
+        try:
+            rc, _, err = self.run_main()
+        finally:
+            measure.BUDGET.clear()
+            measure.BUDGET.update(old)
+        end = json.loads((self.evidence_dir() / "end.json").read_text())
+        self.assertEqual(rc, 2, err)
+        self.assertIn("recover answered None", end["failure"])
+        self.assertEqual(end["recover_pending"]["name"], "fq21b_scratch_" + RUN)
+        self.assertTrue(any("recover may still be running" in e for e in end["errors"]), end["errors"])
+
+    def test_an_unconfirmed_relay_removal_is_a_cleanup_error_and_the_recorded_rc(self):
+        # review F2 and F4: docker rm -f fails twice, docker ps still lists the container
+        tries = []
+
+        def factory():
+            self.factory_calls.append(signal.getsignal(signal.SIGTERM))
+            return measure.Relay([sys.executable, "-I", "-B", str(SCRIPT), "relay", self.url], ORIG, RUN,
+                                 name="fq21b-relay-%s-%d" % (RUN, len(self.factory_calls)),
+                                 remove=lambda n: tries.append(n) or {"rc": 124}, present=lambda n: True)
+        argv = ["--evidence-root", str(self.evidence), "--run", RUN, "--stores", str(self.stores), "--main-harness",
+                str(HERE / "harness"), "--backup-root", str(self.backup), "--expect-total", "4", "--rebuild-wait", "1",
+                "--lock-file", str(self.lock)]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            rc = measure.main(argv, host=FakeHost(), relay_factory=factory)
+        end = json.loads((self.evidence_dir() / "end.json").read_text())
+        self.assertEqual(rc, 5)
+        self.assertEqual(end["rc"], 5)
+        self.assertTrue(any("may still exist" in e for e in end["errors"]), end["errors"])
+        self.assertEqual(tries, ["fq21b-relay-%s-1" % RUN] * 2)
+        self.assertFalse(end["old_relay_removed"]["ok"])
+
+    def test_a_tie_reorder_without_a_score_change_is_not_a_rebuild(self):
+        # review F3
+        self.fake.rebuild = "segments_reorder"
+        summary = self.fallback_run()
+        self.assertTrue(summary["rebuild_observed"])
+        self.assertFalse(summary["rebuild_effective"])
+        self.assertFalse(measure.rebuild_effective({"common": 5, "equal_scores": True, "identical": False}))
+        self.assertTrue(measure.rebuild_effective({"common": 5, "equal_scores": False, "identical": False}))
+        self.assertFalse(measure.rebuild_effective({"common": 0, "equal_scores": True, "identical": False}))
+
+    def test_a_changed_original_refuses_the_fallback(self):
+        # review F6: the task time moved between M0 and the fallback
+        self.fake.rebuild = "none"
+        rc, _, err = self.run_main(host=FakeHost(task_times=["t0", "t1"]))
+        self.assertEqual(rc, 4, err)
+        self.assertIn("original changed", err)
+        self.assertFalse([p for m, p in self.fake.calls if "fq21b_compare_" in p])
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+
+    def test_totals_are_exact_counts_not_info(self):
+        # review F7: info's points_count is approximate
+        self.fake.info_offset = 3
+        rc, _, err = self.run_main()
+        self.check_full_run(rc, err)
 
     def test_the_module_imports_without_a_temporary_directory(self):
         # The relay imports this file in a read-only container with no writable temporary directory.

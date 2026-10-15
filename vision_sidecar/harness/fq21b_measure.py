@@ -39,6 +39,45 @@ directory) on Qdrant 1.19; the lab task table and column for the N10 ingest time
 1.19's vacuum counts deleted vectors (D5, observed here); whether 1.19 accepts the fallback's create body built from
 the info config and an upsert with `"vector": {}` (the fallback fill writes the selection that way; M4(d) records it).
 
+Run (review F5: detached from the terminal; stdout and stderr to a file in the evidence directory's parent):
+
+  RUN=r$(date -u +%Y%m%dt%H%M%S)
+  OUT=/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/fq21b_measure
+  mkdir -p "$OUT"
+  nohup python3 -I -B /home/jo/rf/ragflow_go-fq21b/vision_sidecar/harness/fq21b_measure.py \
+      --evidence-root /home/jo/rf/ragflow_go --run "$RUN" > "$OUT/$RUN.log" 2>&1 < /dev/null &
+
+  (or the same python3 command inside tmux, with the same redirection). The run cannot be resumed: after any
+  interruption, clean up as below and start again from M0 with a new run id.
+
+Crash cleanup (operator):
+1. SIGTERM/SIGINT/SIGHUP: let the script finish its cleanup (up to 900 s, plus what was left of the recover budget
+   when a recover was pending, plus 60 s of settle). Read end.json: rc, errors, reappeared, recover_pending,
+   old_relay_removed. rc 5 or any error names what is left: do steps 2-4 for those names.
+2. SIGKILL of the driver or a host reboot: `docker ps -a --filter name=fq21b-relay-<run>` and `docker rm -f` every
+   match; confirm `docker ps -a -q -f name=^<container>$` prints nothing. A relay without stdin exits after its
+   current request, but an in-flight fill can run for up to 7200 s.
+3. A recover may still be running when end.json has recover_pending, or an error "recover may still be running", or
+   (no end.json) calls.json ends in phase "recover" and m0_scratch.json is missing: poll GET /collections until
+   fq21b_scratch_<run> appears, or until qdrant-go shows no recovery in progress (its log; no col-*-recovery-* temp
+   dir under /qdrant/storage). Allow tens of minutes.
+4. Drop only the collections of the abandoned run: the end.json journal, or (no end.json) every
+   fq21b_{scratch,compare,upsertprobe}_<run>. One DELETE per name through the relay, e.g.
+     echo '{"method": "DELETE", "path": "/collections/fq21b_scratch_<run>", "timeout": 600}' | timeout 700 \
+       docker run --rm -i --pull never --read-only --user 0:1000 --network ragflow-go-lab_qdrant-go-private \
+       --cap-drop ALL --entrypoint /lab-python/bin/python \
+       -v /home/jo/rf/ragflow_go-fq21b/vision_sidecar/harness:/x:ro \
+       -v /home/jo/rf/ragflow_go/.runtime/vision/python:/lab-python:ro \
+       ragflow-go-lab-app:local -I -B /x/fq21b_measure.py relay http://qdrant-go:6333
+   then GET /collections again after a few minutes.
+5. qdrant-go restarted mid-recover (compose restart "no"): start it as the ledger says, then steps 3-4. Remove an
+   abandoned col-<name>-recovery-* temp dir only while no recovery runs.
+6. Keep the evidence directory and the backup copy /home/jo/rf/ragflow-go-lab/backups/fq21b/<run>/. A copy cut
+   short by a crash during copy-out is partial: check its sha256 against m0_snapshot.json, or delete it.
+7. The snapshot under /qdrant/snapshots/<original>/ remains; removing it is a DELETE on the original's snapshot
+   endpoint and an operator decision. It does not block the next run.
+8. The lock file is released by the kernel when the process dies; do not unlink it while a driver may be running.
+
 --dry-run performs only M0's read-only preconditions (collection list and info, exact counts, a full payload scroll of
 the original for the selection, vector reads of the selected ids for the probes, docker stats, /proc/meminfo, disk
 usage, the lab SQL select), prints the planned steps and writes no file; exit 3 when a precondition fails."""
@@ -232,9 +271,19 @@ def docker_rm(name):
     return {"name": name, "rc": r.returncode, "stderr": r.stderr[-300:]}
 
 
+def docker_present(name):
+    """True when a container of exactly this name exists (running or not)."""
+    r = subprocess.run(["timeout", "60", "docker", "ps", "-a", "-q", "-f", "name=^%s$" % name], capture_output=True,
+                       text=True, timeout=90)
+    if r.returncode != 0:
+        raise RuntimeError("docker ps failed rc=%d: %s" % (r.returncode, r.stderr[-300:]))
+    return bool(r.stdout.strip())
+
+
 class Relay:
-    def __init__(self, argv, original, run, log=None, name=None, remove=docker_rm):
+    def __init__(self, argv, original, run, log=None, name=None, remove=docker_rm, present=docker_present):
         self.argv, self.original, self.run, self.log, self.name, self.remove = argv, original, run, log, name, remove
+        self.present = present
         self.err = tempfile.TemporaryFile()      # host side only; the relay's stderr, quoted when it exits
         self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err)
         self.buf = b""
@@ -321,14 +370,28 @@ class Relay:
             raise RuntimeError("copy %s -> %s failed: %s" % (src, dst, out.get("error")))
         return out["result"]
 
-    def abort(self):
-        """Stops the relay for good: removes its container (killing `timeout`/`docker run` does not stop it)."""
+    def abort(self, retry_removal=True):
+        """Stops the relay for good: removes its container (killing `timeout`/`docker run` does not stop it). A
+        failed `docker rm -f` (non-zero rc or an exception) is retried once and the container's absence is checked
+        with `docker ps`; `removed["ok"]` is False when it may still exist (review F2). A later abort retries unless
+        `retry_removal` is False (close)."""
         self.broken = True
-        if self.name and self.remove and self.removed is None:
+        if self.name and self.remove and not (self.removed or {}).get("ok") and (retry_removal or self.removed is None):
+            attempts = []
+            for _ in range(2):
+                try:
+                    r = self.remove(self.name) or {}
+                    attempts.append(r)
+                    if r.get("rc", 0) == 0 and not r.get("error"):
+                        break
+                except Exception as e:  # noqa: BLE001
+                    attempts.append({"error": "%s: %s" % (type(e).__name__, e)})
             try:
-                self.removed = self.remove(self.name)
+                still = self.present(self.name)
             except Exception as e:  # noqa: BLE001
-                self.removed = {"name": self.name, "error": "%s: %s" % (type(e).__name__, e)}
+                still = None
+                attempts.append({"present_error": "%s: %s" % (type(e).__name__, e)})
+            self.removed = {"name": self.name, "attempts": attempts, "present_after": still, "ok": still is False}
         if self.proc.poll() is None:
             self.proc.kill()
         try:
@@ -345,7 +408,7 @@ class Relay:
             except Exception:  # noqa: BLE001
                 self.abort()
         else:
-            self.abort()
+            self.abort(retry_removal=False)
         for stream in (self.proc.stdin, self.proc.stdout):
             try:
                 if stream and not stream.closed:
@@ -698,8 +761,13 @@ def brief(i):
 
 
 def count(relay, collection, flt):
-    return relay.call("POST", "/collections/%s/points/count" % collection, {"filter": flt, "exact": True},
-                      timeout=600)["result"]["count"]
+    body = {"exact": True} if flt is None else {"filter": flt, "exact": True}
+    return relay.call("POST", "/collections/%s/points/count" % collection, body, timeout=600)["result"]["count"]
+
+
+def exact_total(relay, collection):
+    """The exact point count (info's points_count is approximate; review F7)."""
+    return count(relay, collection, None)
 
 
 def vector_counts(relay, collection):
@@ -798,6 +866,7 @@ def preconditions(relay, host, args):
     return {"at": utcnow(), "collections": names, "info": brief(i), "config": i.get("config"),
             "payload_schema": i.get("payload_schema"), "vector_counts": vector_counts(relay, args.collection),
             "without_dense": count(relay, args.collection, {"must_not": [{"has_vector": "dense"}]}),
+            "exact_total": exact_total(relay, args.collection),
             "disk_free": disk, "docker_mem": mem, "host_mem_available": available, "checks": checks,
             "task_time": task_time}
 
@@ -871,12 +940,27 @@ def idf_compare(before, after):
     return out
 
 
+def rebuild_effective(cross):
+    """Review F3: a sparse-index rebuild changes N and so every common score of the no-shared-term probe; the order
+    or membership of tied answers alone (a segment merge without vacuum) is not a rebuild."""
+    return cross["common"] > 0 and not cross["equal_scores"]
+
+
+def identity_now(relay, host, collection):
+    """Review F6: the N10 values that must not change while the run reads the live original."""
+    return {"at": utcnow(), "task_time": host.task_time().get("value"), "exact_total": exact_total(relay, collection)}
+
+
+def identity_changed(m0, now):
+    return now["task_time"] != m0["task_time"].get("value") or now["exact_total"] != m0["exact_total"]
+
+
 def verify_delete(relay, collection, sel_ids, original_total):
     """Review #2: the selection carries no text vector, exactly it lacks dense, and no point was lost."""
     v = {"selected_with_vector": {n: count(relay, collection, {"must": [{"has_id": sel_ids}, {"has_vector": n}]})
                                   for n in TEXT_VECTORS},
          "without_dense": count(relay, collection, {"must_not": [{"has_vector": "dense"}]}),
-         "total": info(relay, collection)["points_count"], "selection": len(sel_ids),
+         "total": exact_total(relay, collection), "selection": len(sel_ids),
          "original_total": original_total}
     v["ok"] = all(c == 0 for c in v["selected_with_vector"].values()) and v["without_dense"] == len(sel_ids) \
         and v["total"] == original_total
@@ -956,7 +1040,7 @@ def measure(relay, host, args, su, pb, px):
                 "copy": local, "copy_sha256": file_sha256(local), "copy_bytes": os.path.getsize(local)}
     if snapshot["qdrant_checksum"] and snapshot["qdrant_checksum"] != snapshot["copy_sha256"]:
         raise RuntimeError("snapshot copy sha256 differs from Qdrant's checksum")
-    summary["identity"] = {"points_count": m0["info"]["points_count"], "selection_sha256": selection["sha256"],
+    summary["identity"] = {"points_count": m0["exact_total"], "selection_sha256": selection["sha256"],
                            "task_time": m0["task_time"], "snapshot_sha256": snapshot["copy_sha256"]}
     ev.write("m0_snapshot.json", dict(snapshot, identity=summary["identity"]))
     # M2 on the original (reads only).
@@ -970,13 +1054,21 @@ def measure(relay, host, args, su, pb, px):
     scratch = names["scratch"]
     location = "file:///qdrant/snapshots/%s/%s" % (args.collection, snap["name"])
     journal(args, scratch)
+    # Review F1: a recover whose answer never arrives keeps running server-side and creates scratch at its end.
+    # Until the relay answers, cleanup must wait for scratch to appear (bounded by the recover phase) and drop it.
+    args.recover_pending = {"name": scratch, "deadline": relay.deadline}
     rec = relay.call("PUT", "/collections/%s/snapshots/recover?wait=true" % scratch,
-                     {"location": location, "priority": "snapshot"}, timeout=3600)
+                     {"location": location, "priority": "snapshot"}, timeout=3600, ok=None)
+    if rec["status"] is not None:     # an HTTP answer: the recover is over (a relay-side timeout is not one)
+        args.recover_pending = None
+    if rec["status"] != 200:
+        raise RuntimeError("recover answered %s: %s" % (rec["status"], rec["error"]))
     green = wait_green(relay, scratch, 3600)
     sinfo = info(relay, scratch)
+    sinfo["exact_total"] = exact_total(relay, scratch)
     scounts = vector_counts(relay, scratch)
-    if sinfo["points_count"] != m0["info"]["points_count"] or scounts != m0["vector_counts"]:
-        raise RuntimeError("scratch differs from the original: %s %s" % (sinfo["points_count"], scounts))
+    if sinfo["exact_total"] != m0["exact_total"] or scounts != m0["vector_counts"]:
+        raise RuntimeError("scratch differs from the original: %s %s" % (sinfo["exact_total"], scounts))
     ev.write("m0_scratch.json", {"recover": {"location": location, "status": rec["status"], "verified_form": True},
                                  "green": green, "info": brief(sinfo), "vector_counts": scounts,
                                  "memory_gates": gates})
@@ -1029,7 +1121,7 @@ def measure(relay, host, args, su, pb, px):
                              "vector": [p.get("vector") for p in (by_id["result"] or [])]},
                    "scroll": {"status": sc["status"], "error": sc["error"],
                               "vector": [p.get("vector") for p in ((sc["result"] or {}).get("points") or [])]}}
-    m4["verification"] = verify_delete(relay, scratch, sel_ids, m0["info"]["points_count"])
+    m4["verification"] = verify_delete(relay, scratch, sel_ids, m0["exact_total"])
     ev.write("m4_delete.json", m4)
     if not m4["verification"]["ok"]:
         raise Refused("the delete is incomplete; M5 not run: %s" % m4["verification"])
@@ -1056,10 +1148,18 @@ def measure(relay, host, args, su, pb, px):
         probe_after = run_probes(relay, scratch, probes, px, ("sparse_noshare",))
         cross = idf_compare(idf["tombstoned"], probe_after)["sparse_noshare"]
         rebuilt["noshare_cross_check"] = cross
-        obs["effective"] = not cross["identical"]
+        obs["effective"] = rebuild_effective(cross)
     target = scratch
+    rebuilt["noshare_ratio_range"] = [(rebuilt.get("noshare_cross_check") or {}).get("score_ratio_min"),
+                                      (rebuilt.get("noshare_cross_check") or {}).get("score_ratio_max")]
     if not obs.get("effective"):
         relay.phase("fallback", BUDGET["fallback"])
+        ident = identity_now(relay, host, args.collection)
+        rebuilt["identity_before_fallback"] = ident
+        if identity_changed(m0, ident):
+            summary["original_changed"] = True
+            ev.write("m5_after_delete.json", dict(m5, rebuilt=rebuilt))
+            raise Refused("the original changed since M0 (task time or exact total): %s; no fallback fill" % ident)
         drop(relay, scratch, args.run, args.collection)
         gates.append(memory_gate(relay, host, "create compare"))
         target = names["compare"]
@@ -1070,7 +1170,7 @@ def measure(relay, host, args, su, pb, px):
                        {"field_name": field, "field_schema": schema.get("params") or schema["data_type"]}, timeout=600)
         filled = relay.copy(args.collection, target, sel_ids)
         green = wait_green(relay, target, 7200)
-        check = verify_delete(relay, target, sel_ids, m0["info"]["points_count"])
+        check = verify_delete(relay, target, sel_ids, m0["exact_total"])
         rebuilt.update({"collection": target, "fallback": "fresh comparison collection", "filled": filled,
                         "green": green, "verification": check, "vector_counts": vector_counts(relay, target),
                         "memory_gate": gates[-1]})
@@ -1120,6 +1220,9 @@ def measure(relay, host, args, su, pb, px):
     gates.append(memory_gate(relay, host, "upsert probe"))
     m4d = upsert_probe(relay, names["probe"], m0["config"]["params"], args)
     ev.write("m4d_upsert_probe.json", m4d)
+    ident = identity_now(relay, host, args.collection)
+    summary["identity_at_end"] = ident
+    summary["original_changed"] = summary.get("original_changed", False) or identity_changed(m0, ident)
     summary.update({"snapshot": snapshot, "memory_gates": gates, "rebuild_observed": obs["observed"],
                     "rebuild_effective": bool(obs.get("effective")), "m4_vectors_key": m4["vectors_key"],
                     "m4d_vector_empty_upsert": m4d["upsert_empty"],
@@ -1168,28 +1271,51 @@ def upsert_probe(relay, name, params, args):
 def cleanup(relay_factory, relay, args):
     """Drops the journaled collections of this invocation through a fresh relay (the old one is stopped first, since
     a request may still be in flight), then watches the collection list for SETTLE_S and drops and records any
-    journaled name that reappears. Collections this invocation did not journal are never dropped."""
+    journaled name that reappears. Collections this invocation did not journal are never dropped.
+
+    Review F1: when a recover was sent but never answered, the watch continues until that collection appears (and is
+    dropped), bounded by what was left of the recover phase; if it never appears, "recover may still be running" is a
+    cleanup error. Review F2: a relay container whose removal is not confirmed is a cleanup error."""
     out = {"journal": list(args.journal), "dropped": [], "reappeared": [], "foreign_present": [], "errors": [],
-           "old_relay_removed": None}
+           "old_relay_removed": None, "recover_pending": None}
+    pending = getattr(args, "recover_pending", None)
+    if pending:
+        out["recover_pending"] = {"name": pending["name"],
+                                  "budget_left_s": round(max(0.0, (pending["deadline"] or 0) - time.monotonic()), 1)}
+
+    def check_removed(r):
+        if r is not None and r.name and not (r.removed or {}).get("ok"):
+            out["errors"].append("relay container %s may still exist: %s" % (r.name, r.removed))
+
     if relay is not None:
         relay.abort()
         out["old_relay_removed"] = relay.removed
+        check_removed(relay)
         relay.close()
     relay = None
     if not args.journal:
         return relay, out
-    for _ in range(2):
+    for attempt in range(2):
         try:
             if relay is not None:
                 relay.abort()
+                check_removed(relay)
                 relay.close()
             relay = relay_factory()
-            relay.phase("cleanup", BUDGET["cleanup"])
+            wait_for = None
+            if pending:
+                wait_for = pending["name"]
+                left = max(0.0, (pending["deadline"] or 0) - time.monotonic())
+                relay.phase("cleanup", BUDGET["cleanup"] + left)
+                recover_deadline = time.monotonic() + left
+            else:
+                relay.phase("cleanup", BUDGET["cleanup"])
+                recover_deadline = 0.0
             for name in args.journal:
                 drop(relay, name, args.run, args.collection)
                 if name not in out["dropped"]:
                     out["dropped"].append(name)
-            deadline = time.monotonic() + SETTLE_S
+            settle = time.monotonic() + SETTLE_S
             while True:
                 present = collections(relay)
                 for name in present:
@@ -1197,11 +1323,18 @@ def cleanup(relay_factory, relay, args):
                     if name in args.journal:
                         out["reappeared"].append({"at": utcnow(), "name": name})
                         drop(relay, name, args.run, args.collection)
+                        if name == wait_for:
+                            wait_for = None
                     elif own and own.group(2) == args.run and name not in out["foreign_present"]:
                         out["foreign_present"].append(name)
-                if time.monotonic() >= deadline:
+                now = time.monotonic()
+                if now >= settle and (wait_for is None or now >= recover_deadline):
                     break
-                time.sleep(min(POLL_S, max(0.0, deadline - time.monotonic())))
+                stop = settle if wait_for is None else max(settle, recover_deadline)
+                time.sleep(min(POLL_S, max(0.0, stop - now)))
+            if wait_for is not None:
+                out["errors"].append("recover may still be running: %s did not appear within the recover budget; "
+                                     "watch GET /collections and drop it when it appears" % wait_for)
             return relay, out
         except Exception as e:  # noqa: BLE001
             out["errors"].append("%s: %s" % (type(e).__name__, e))
@@ -1244,6 +1377,14 @@ def parse_args(argv):
     args.evidence_dir = os.path.join(args.evidence_root, EVIDENCE_REL, args.run)
     args.backup_root_parent = existing_ancestor(os.path.abspath(args.backup_root))
     return args
+
+
+def say(text):
+    """stderr, tolerating a closed terminal (SIGHUP; review F5): the evidence has the same information."""
+    try:
+        print(text, file=sys.stderr)
+    except OSError:
+        pass
 
 
 def take_lock(path, run):
@@ -1294,7 +1435,7 @@ def main(argv=None, host=None, relay_factory=None):
         for s in (signal.SIGTERM, signal.SIGHUP):
             signal.signal(s, lambda n, _f: sys.exit(128 + n))
         relay, failure, rc = None, None, 2
-        args.evidence, args.journal = None, []
+        args.evidence, args.journal, args.recover_pending = None, [], None
         try:
             relay = factory()
             if relay.log is None:
@@ -1305,7 +1446,7 @@ def main(argv=None, host=None, relay_factory=None):
         except BaseException as e:  # noqa: BLE001 - recorded, journaled collections dropped, exit code
             failure = "%s: %s" % (type(e).__name__, e)
             rc = 2 if not isinstance(e, Refused) else 4
-            print("fq21b_measure failed: " + failure, file=sys.stderr)
+            say("fq21b_measure failed: " + failure)
         finally:
             # Review #11: nothing interrupts the cleanup.
             for s in SIGNALS:
@@ -1318,6 +1459,9 @@ def main(argv=None, host=None, relay_factory=None):
                 relay, end = cleanup(factory, relay, args)
                 if relay is not None:
                     relay.close()
+            # Review F4: the final rc (a cleanup problem makes a clean run 5) is what end.json records.
+            if end.get("errors") or end.get("reappeared"):
+                rc = rc or 5
             if args.evidence is not None:
                 args.evidence.write("calls.json", log)
                 args.evidence.write("end.json", dict(end, at=utcnow(), rc=rc, failure=failure))
@@ -1325,9 +1469,8 @@ def main(argv=None, host=None, relay_factory=None):
                 args.evidence.write("script.json", {"path": os.path.abspath(__file__),
                                                     "sha256": file_sha256(os.path.abspath(__file__))})
             if end.get("errors") or end.get("reappeared"):
-                print("cleanup: %s (drop %s by hand if still present)" % (
-                    {k: end[k] for k in ("errors", "reappeared")}, args.journal), file=sys.stderr)
-                rc = rc or 5
+                say("cleanup: %s (drop %s by hand if still present)" % (
+                    {k: end[k] for k in ("errors", "reappeared")}, args.journal))
         return rc
     finally:
         for s, h in previous.items():
