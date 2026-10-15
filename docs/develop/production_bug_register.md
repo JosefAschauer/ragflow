@@ -4,9 +4,9 @@ Bugs found in production code (`/home/jo/rf/ragflow_p1`, vendored under `vision_
 it to the lab. Operator rule, 2026-10-12: every such bug is fixed in the lab and recorded here, so production can be
 fixed later from this list. Production itself stays read-only until the operator decides to fix it there.
 
-Defects found before this rule (2026-10-03..2026-10-11), most of them mirrored or refused in the lab rather than fixed, are in
-`docs/develop/audits/fork_defects_for_production.md` (F-D6, F-V, F-T, F-R, F-L, F-Q, F-OCR, F-SET, F-ADM, including the
-map candidates F-SET-2..7 and F-OCR-2..5). That file and this register together are the complete list.
+**This is the central bug register (operator, 2026-10-15).** Every new production defect goes here and nowhere
+else. Entries found before 2026-10-12 are in `docs/develop/audits/fork_defects_for_production.md` (frozen; its
+state as of 2026-10-15 was handed to a production session). Do not add to that file.
 
 Per entry:
 - **Where:** the production path and line, and the vendored path when the code is vendored.

@@ -5,8 +5,8 @@ vendored fork code are listed here for a production session to fix in the fork. 
 the vendored file at fork commit `3ce39fb67`, the mechanism, the lab evidence and what the lab
 does at its own boundary.
 
-Defects found later, while porting under the 2026-10-12 operator rule, are in
-`docs/develop/production_bug_register.md` (PB-n, RC-n).
+**Frozen 2026-10-15** (state handed to a production session). The central bug register is
+`docs/develop/production_bug_register.md`; every new production defect goes there, not here.
 
 ## F-L-1..F-L-8 — Parse-lifecycle findings of the Gate D map (2026-10-04)
 
