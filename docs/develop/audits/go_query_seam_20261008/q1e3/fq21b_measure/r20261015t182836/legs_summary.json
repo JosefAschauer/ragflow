@@ -1,0 +1,766 @@
+{
+ "budgets": {
+  "relay_timeout_s": 35700,
+  "with_new_snapshot_s": 33900,
+  "with_reused_snapshot_s": 26700
+ },
+ "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+ "delete": {
+  "statuses": [
+   200
+  ],
+  "verification": {
+   "ok": true,
+   "original_total": 375306,
+   "selected_with_vector": {
+    "dense": 0,
+    "sparse": 0,
+    "text_lexical": 0
+   },
+   "selection": 5009,
+   "total": 375306,
+   "without_dense": 5009
+  }
+ },
+ "docker_stats_end": {
+  "mempalace-mine": {
+   "BlockIO": "13.6GB / 95GB",
+   "CPUPerc": "200.30%",
+   "Container": "mempalace-mine",
+   "ID": "3cc465e02311",
+   "MemPerc": "2.89%",
+   "MemUsage": "1.804GiB / 62.48GiB",
+   "Name": "mempalace-mine",
+   "NetIO": "5.02kB / 126B",
+   "PIDs": "33",
+   "at": "2026-10-15T18:59:34Z"
+  },
+  "qdrant-go": {
+   "BlockIO": "175GB / 59.3GB",
+   "CPUPerc": "0.68%",
+   "Container": "qdrant-go",
+   "ID": "f00cc9f4bfb5",
+   "MemPerc": "3.67%",
+   "MemUsage": "450.6MiB / 12GiB",
+   "Name": "qdrant-go",
+   "NetIO": "291MB / 12.6GB",
+   "PIDs": "31",
+   "at": "2026-10-15T18:59:32Z"
+  }
+ },
+ "docker_stats_start": {
+  "mempalace-mine": {
+   "BlockIO": "11.7GB / 88GB",
+   "CPUPerc": "200.78%",
+   "Container": "mempalace-mine",
+   "ID": "3cc465e02311",
+   "MemPerc": "2.59%",
+   "MemUsage": "1.616GiB / 62.48GiB",
+   "Name": "mempalace-mine",
+   "NetIO": "5.02kB / 126B",
+   "PIDs": "33",
+   "at": "2026-10-15T18:29:20Z"
+  },
+  "qdrant-go": {
+   "BlockIO": "148GB / 38.6GB",
+   "CPUPerc": "0.05%",
+   "Container": "qdrant-go",
+   "ID": "f00cc9f4bfb5",
+   "MemPerc": "4.17%",
+   "MemUsage": "512.2MiB / 12GiB",
+   "Name": "qdrant-go",
+   "NetIO": "271MB / 11.1GB",
+   "PIDs": "36",
+   "at": "2026-10-15T18:29:18Z"
+  }
+ },
+ "finished_at": "2026-10-15T18:59:34Z",
+ "identity_at_end": {
+  "at": "2026-10-15T18:59:34Z",
+  "exact_total": 375306,
+  "task_time": "1791423415868"
+ },
+ "mode": "legs",
+ "original_changed": false,
+ "rebuild": {
+  "effective": true,
+  "indexed_drop": 15027,
+  "indexed_vectors_count": [
+   811792,
+   796765
+  ],
+  "noshare_cross_check": {
+   "common": 1019,
+   "equal_scores": false,
+   "identical": false,
+   "only_after": 5,
+   "only_before": 5,
+   "score_ratio_max": 0.9832005117155976,
+   "score_ratio_min": 0.9564839661973696
+  },
+  "observed": true,
+  "states": [
+   {
+    "at": "2026-10-15T18:45:55Z",
+    "state": {
+     "indexed_vectors_count": 811792,
+     "optimizer_status": "ok",
+     "segments_count": 8,
+     "status": "green"
+    }
+   },
+   {
+    "at": "2026-10-15T18:46:00Z",
+    "state": {
+     "indexed_vectors_count": 811792,
+     "optimizer_status": "ok",
+     "segments_count": 8,
+     "status": "yellow"
+    }
+   },
+   {
+    "at": "2026-10-15T18:50:45Z",
+    "state": {
+     "indexed_vectors_count": 802300,
+     "optimizer_status": "ok",
+     "segments_count": 8,
+     "status": "yellow"
+    }
+   },
+   {
+    "at": "2026-10-15T18:52:05Z",
+    "state": {
+     "indexed_vectors_count": 796765,
+     "optimizer_status": "ok",
+     "segments_count": 8,
+     "status": "green"
+    }
+   }
+  ]
+ },
+ "recover": {
+  "green": [
+   {
+    "at": "2026-10-15T18:29:36Z",
+    "state": {
+     "indexed_vectors_count": 811792,
+     "optimizer_status": "ok",
+     "segments_count": 8,
+     "status": "green"
+    }
+   }
+  ],
+  "info": {
+   "exact_total": 375306,
+   "indexed_vectors_count": 811792,
+   "optimizer_status": "ok",
+   "points_count": 375306,
+   "segments_count": 8,
+   "status": "green",
+   "vectors_count": null
+  },
+  "memory_gates": [
+   {
+    "docker_mem": {
+     "limit": 12884901888,
+     "raw": "531.3MiB / 12GiB",
+     "used": 557108428
+    },
+    "host_mem_available": 11498225664,
+    "step": "recover scratch"
+   }
+  ],
+  "recover": {
+   "checksum_sent": true,
+   "location": "file:///qdrant/snapshots/ragflow_18ae692a25c011f0b40b0242ac140007/ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+   "retried_without_checksum": false,
+   "status": 200,
+   "verified_form": true
+  },
+  "vector_counts": {
+   "dense": 375306,
+   "sparse": 375306,
+   "text_lexical": 375306
+  }
+ },
+ "relay_timeout_s": 35700,
+ "reuse": {
+  "checks": {
+   "copy_sha256": true,
+   "listed_in_qdrant": true,
+   "listed_size": true,
+   "points_count": true,
+   "selection_sha256": true,
+   "task_time": true
+  },
+  "from": "r20261015t125812",
+  "record": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/fq21b_measure/r20261015t125812/m0_snapshot.json",
+  "reuse": true
+ },
+ "run": "r20261015t182836",
+ "scratch": "fq21b_scratch_r20261015t182836",
+ "selection_rows": 5009,
+ "selection_sha256": "249d5f2e8255603f0a1f7579d24bd557e0b96153a04c82faf686a3cd3975f4e2",
+ "table": {
+  "pre": {
+   "tcm-q1-r0": {
+    "dense_kb_only": [
+     500.1,
+     500.1,
+     0.498898972,
+     0.498898972,
+     1444.1,
+     1.442989222
+    ],
+    "dense_with": [
+     4676.4,
+     4826.2,
+     4.675300646,
+     4.824987872,
+     5351.7,
+     5.350618016
+    ],
+    "dense_without": [
+     3810.7,
+     3810.7,
+     3.809429927,
+     3.809429927,
+     4490.1,
+     4.487420418
+    ],
+    "dense_without_payload_on": [
+     3838.4,
+     4001.4,
+     3.8191646439999998,
+     3.98405298,
+     4510.2,
+     4.490768429
+    ],
+    "hybrid_with": [
+     5096.6,
+     5096.6,
+     5.085530863,
+     5.085530863,
+     5726.4,
+     5.700837173
+    ],
+    "hybrid_with_nopayload": [
+     4964.3,
+     5068.6,
+     4.962563602,
+     5.066342238,
+     5734.3,
+     5.732433621
+    ],
+    "hybrid_without": [
+     4152.2,
+     4159.2,
+     4.133700004,
+     4.133820205,
+     4725.0,
+     4.702907549
+    ],
+    "hybrid_without_nopayload": [
+     3974.4,
+     4045.7,
+     3.9729648749999997,
+     4.044338665,
+     4727.6,
+     4.72628716
+    ],
+    "sparse_with": [
+     296.6,
+     320.5,
+     0.295523789,
+     0.319378944,
+     331.0,
+     0.330153391
+    ],
+    "sparse_without": [
+     246.1,
+     246.1,
+     0.245055869,
+     0.245055869,
+     244.3,
+     0.243069806
+    ]
+   },
+   "tcm-q7-r0": {
+    "dense_kb_only": [
+     293.6,
+     294.6,
+     0.292451229,
+     0.293508492,
+     1383.6,
+     1.382436115
+    ],
+    "dense_with": [
+     4090.0,
+     4090.0,
+     4.088973047,
+     4.088973047,
+     5456.9,
+     5.455730895
+    ],
+    "dense_without": [
+     1851.6,
+     1879.9,
+     1.8505088060000001,
+     1.877876042,
+     4370.3,
+     4.368970022
+    ],
+    "dense_without_payload_on": [
+     1867.9,
+     1880.2,
+     1.866852911,
+     1.879246746,
+     4283.1,
+     4.269462163
+    ],
+    "hybrid_with": [
+     4466.3,
+     4466.3,
+     4.44945751,
+     4.44945751,
+     5960.0,
+     5.94185333
+    ],
+    "hybrid_with_nopayload": [
+     4350.2,
+     4350.2,
+     4.34895366,
+     4.34895366,
+     5812.1,
+     5.810741139
+    ],
+    "hybrid_without": [
+     1862.7,
+     1912.6,
+     1.831163452,
+     1.8958198450000001,
+     4663.3,
+     4.633461467
+    ],
+    "hybrid_without_nopayload": [
+     1882.1,
+     1882.1,
+     1.880056797,
+     1.880056797,
+     4582.0,
+     4.580545153
+    ],
+    "sparse_with": [
+     220.3,
+     228.4,
+     0.219251432,
+     0.22715291,
+     248.3,
+     0.246941996
+    ],
+    "sparse_without": [
+     182.1,
+     182.1,
+     0.181250855,
+     0.181250855,
+     179.7,
+     0.178768932
+    ]
+   },
+   "tcm-q8-r0": {
+    "dense_kb_only": [
+     118.7,
+     119.7,
+     0.117454471,
+     0.118626768,
+     1398.5,
+     1.397222978
+    ],
+    "dense_with": [
+     3434.6,
+     3434.6,
+     3.43321135,
+     3.43321135,
+     5279.3,
+     5.278239384
+    ],
+    "dense_without": [
+     2603.9,
+     2603.9,
+     2.60288702,
+     2.60288702,
+     4467.6,
+     4.466513728
+    ],
+    "dense_without_payload_on": [
+     2806.4,
+     3009.2,
+     2.793236086,
+     2.998198404,
+     4443.3,
+     4.419188209
+    ],
+    "hybrid_with": [
+     3989.7,
+     4478.9,
+     3.959326942,
+     4.466985922,
+     5963.2,
+     5.947884219
+    ],
+    "hybrid_with_nopayload": [
+     3760.2,
+     3760.2,
+     3.758523561,
+     3.758523561,
+     5877.8,
+     5.876455838
+    ],
+    "hybrid_without": [
+     2722.8,
+     2739.7,
+     2.696768357,
+     2.719593377,
+     4852.7,
+     4.832870368
+    ],
+    "hybrid_without_nopayload": [
+     2790.5,
+     2806.6,
+     2.7891441280000002,
+     2.805383296,
+     4468.4,
+     4.466332633
+    ],
+    "sparse_with": [
+     283.2,
+     300.5,
+     0.282159158,
+     0.299318494,
+     299.5,
+     0.298522467
+    ],
+    "sparse_without": [
+     241.6,
+     247.3,
+     0.240648846,
+     0.246159989,
+     225.7,
+     0.224780511
+    ]
+   }
+  },
+  "rebuilt": {
+   "tcm-q1-r0": {
+    "dense_kb_only": [
+     911.1,
+     911.1,
+     0.909956794,
+     0.909956794,
+     1303.2,
+     1.300243124
+    ],
+    "dense_without": [
+     5468.5,
+     5480.7,
+     5.467065566,
+     5.479560018,
+     4255.5,
+     4.254496907
+    ],
+    "dense_without_payload_on": [
+     5585.0,
+     6511.9,
+     5.555634048,
+     6.49493058,
+     4242.3,
+     4.218978133
+    ],
+    "hybrid_without": [
+     5701.7,
+     5801.4,
+     5.682452276,
+     5.779800934,
+     4640.9,
+     4.616892414
+    ],
+    "hybrid_without_nopayload": [
+     5763.3,
+     5773.5,
+     5.761919125,
+     5.771698951,
+     4655.6,
+     4.654125387
+    ],
+    "sparse_without": [
+     265.3,
+     265.3,
+     0.264222768,
+     0.264222768,
+     235.7,
+     0.234738431
+    ]
+   },
+   "tcm-q7-r0": {
+    "dense_kb_only": [
+     497.4,
+     497.4,
+     0.496194015,
+     0.496194015,
+     2341.1,
+     2.3397708059999998
+    ],
+    "dense_without": [
+     4070.3,
+     4070.3,
+     4.069259193,
+     4.069259193,
+     4311.6,
+     4.310534648
+    ],
+    "dense_without_payload_on": [
+     4094.9,
+     4176.8,
+     4.079299272,
+     4.162920552,
+     4399.7,
+     4.384240851
+    ],
+    "hybrid_without": [
+     4203.7,
+     4205.4,
+     4.18562947,
+     4.192360514,
+     4655.6,
+     4.64041408
+    ],
+    "hybrid_without_nopayload": [
+     4219.1,
+     4246.6,
+     4.217712851,
+     4.245106541,
+     4528.9,
+     4.527360868
+    ],
+    "sparse_without": [
+     180.2,
+     187.5,
+     0.17856412,
+     0.186593774,
+     183.2,
+     0.182265945
+    ]
+   },
+   "tcm-q8-r0": {
+    "dense_kb_only": [
+     336.1,
+     346.9,
+     0.334737867,
+     0.345733708,
+     1409.4,
+     1.408186242
+    ],
+    "dense_without": [
+     3687.9,
+     3729.3,
+     3.6868997869999998,
+     3.728213883,
+     4439.4,
+     4.437889854
+    ],
+    "dense_without_payload_on": [
+     3744.3,
+     3793.2,
+     3.727019798,
+     3.774494922,
+     4435.3,
+     4.417012976
+    ],
+    "hybrid_without": [
+     4860.1,
+     4913.4,
+     4.840703647,
+     4.898790198,
+     4474.5,
+     4.451577976
+    ],
+    "hybrid_without_nopayload": [
+     4095.2,
+     4095.2,
+     4.09389556,
+     4.09389556,
+     4630.2,
+     4.628856015
+    ],
+    "sparse_without": [
+     253.8,
+     256.2,
+     0.252721727,
+     0.255030084,
+     227.3,
+     0.225319688
+    ]
+   }
+  },
+  "tombstoned": {
+   "tcm-q1-r0": {
+    "dense_kb_only": [
+     483.4,
+     485.9,
+     0.482091522,
+     0.484685172,
+     1488.8,
+     1.487682169
+    ],
+    "dense_without": [
+     3777.5,
+     3825.2,
+     3.776476939,
+     3.82422805,
+     4266.4,
+     4.265331546
+    ],
+    "dense_without_payload_on": [
+     3889.4,
+     3916.0,
+     3.871569431,
+     3.897504621,
+     4290.4,
+     4.272205067
+    ],
+    "hybrid_without": [
+     4237.8,
+     4237.8,
+     4.219140062,
+     4.219140062,
+     4540.5,
+     4.51692482
+    ],
+    "hybrid_without_nopayload": [
+     3992.0,
+     3992.0,
+     3.990808713,
+     3.990808713,
+     4625.9,
+     4.624620574
+    ],
+    "sparse_without": [
+     258.1,
+     269.8,
+     0.257029308,
+     0.268110161,
+     254.8,
+     0.253941607
+    ]
+   },
+   "tcm-q7-r0": {
+    "dense_kb_only": [
+     293.9,
+     293.9,
+     0.292682287,
+     0.292682287,
+     1478.4,
+     1.477051655
+    ],
+    "dense_without": [
+     3241.1,
+     3266.2,
+     3.239829308,
+     3.265044001,
+     4490.3,
+     4.48887807
+    ],
+    "dense_without_payload_on": [
+     3363.4,
+     4036.8,
+     3.344853939,
+     4.024716995,
+     4463.5,
+     4.426607435
+    ],
+    "hybrid_without": [
+     4219.6,
+     4219.6,
+     4.208075046,
+     4.208075046,
+     4552.4,
+     4.53706633
+    ],
+    "hybrid_without_nopayload": [
+     3446.2,
+     3460.5,
+     3.444651362,
+     3.459231621,
+     4426.7,
+     4.425180333
+    ],
+    "sparse_without": [
+     181.1,
+     181.1,
+     0.180002153,
+     0.180002153,
+     181.4,
+     0.180376931
+    ]
+   },
+   "tcm-q8-r0": {
+    "dense_kb_only": [
+     201.1,
+     201.1,
+     0.199132941,
+     0.199132941,
+     1722.8,
+     1.720444044
+    ],
+    "dense_without": [
+     2869.9,
+     2894.0,
+     2.868292493,
+     2.892700006,
+     4470.9,
+     4.4696630840000005
+    ],
+    "dense_without_payload_on": [
+     2901.3,
+     3550.2,
+     2.8668122929999997,
+     3.532640568,
+     4546.9,
+     4.515581964
+    ],
+    "hybrid_without": [
+     3248.7,
+     3955.8,
+     3.230733246,
+     3.939599404,
+     4437.2,
+     4.420656139
+    ],
+    "hybrid_without_nopayload": [
+     3199.4,
+     3262.6,
+     3.198189862,
+     3.260280382,
+     4597.2,
+     4.595884466
+    ],
+    "sparse_without": [
+     229.6,
+     229.6,
+     0.228504131,
+     0.228504131,
+     246.1,
+     0.245108561
+    ]
+   }
+  }
+ },
+ "table_columns": [
+  "median_ms",
+  "median_ms_r1",
+  "median_qdrant_s",
+  "median_qdrant_s_r1",
+  "exact_ms",
+  "exact_qdrant_s"
+ ]
+}

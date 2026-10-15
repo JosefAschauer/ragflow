@@ -1,0 +1,27 @@
+{
+ "at": "2026-10-15T19:00:35Z",
+ "dropped": [
+  "fq21b_scratch_r20261015t182836"
+ ],
+ "errors": [],
+ "failure": null,
+ "foreign_present": [],
+ "journal": [
+  "fq21b_scratch_r20261015t182836"
+ ],
+ "old_relay_removed": {
+  "attempts": [
+   {
+    "name": "fq21b-relay-r20261015t182836-1",
+    "rc": 0,
+    "stderr": ""
+   }
+  ],
+  "name": "fq21b-relay-r20261015t182836-1",
+  "ok": true,
+  "present_after": false
+ },
+ "rc": 0,
+ "reappeared": [],
+ "recover_pending": null
+}

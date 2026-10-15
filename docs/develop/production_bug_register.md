@@ -152,3 +152,12 @@ Per entry:
   joins to `"\n"`, which is truthy, so the row's real content is ignored and it embeds as `"None"`. `chunk_api.update_chunk`
   already drops blank questions (`chunk_api.py:1347`); other writers do not. Lab count 0; production count not verified.
   Fixed in the lab by the PB-3 remedy (blank questions dropped; plan v3 C1, pin B1).
+- **RC-10 (performance):** the text collection has payload indexes only on  (text) and
+   (keyword) — production and lab alike (read-only, 2026-10-15) — while every text
+  similarity leg filters on ,  and  of /.
+  Unindexed, Qdrant evaluates these from on-disk payload during filtered HNSW. Measured on a lab scratch copy
+  (, Qdrant time, tcm-q7): dense leg with the
+   filter only 0.29 s; with the full base filter 1.88 s (filter matches 40,764 of 375,306 points); with the PB-3
+  query clause 4.09 s; exact brute force ~4.4 s. The sparse leg is 0.2-0.3 s throughout. Candidate fix: payload
+  indexes for the filter fields at  (fork ; the Go gateway's  admits
+  only the two current ones). Not yet measured with the indexes in place.

@@ -1,0 +1,10 @@
+{
+ "files": {
+  "legs_timings.json": {
+   "sha256": "1f41186957f6ad99a20321a77e417764f6d3be5300fc8a023af86c0c6f121637",
+   "size": 42429955
+  }
+ },
+ "note": "files over 1 MB of legs run r20261015t182836, retained outside the repository",
+ "retained_root": ".runtime/q1e/q1e3/retained/fq21b_measure/r20261015t182836"
+}
