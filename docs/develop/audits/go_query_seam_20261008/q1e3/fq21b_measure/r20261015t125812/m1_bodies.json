@@ -1,0 +1,41 @@
+{
+ "tcm-q1-r0": {
+  "record": {
+   "bodies": 1,
+   "missing": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "seq": 3,
+  "store": "/home/jo/rf/ragflow_go/.runtime/q1e/stores/LFIX.r20261014t201529/tcm-q1-r0.json",
+  "store_sha256": "be096bffcaae2fdfb2b7ed645dc2e2cb66b12fa28fe30d9771471587eeb02513",
+  "with_sha256": "9b8e555f9f12063796d7da1e2b9181ceb3e465b5acde1e0fec80feab44d333ef",
+  "without_sha256": "e7869851c44140cd2b344061d1fd7b81f52b2621b061647cf688decfcb33b765"
+ },
+ "tcm-q7-r0": {
+  "record": {
+   "bodies": 1,
+   "missing": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "seq": 3,
+  "store": "/home/jo/rf/ragflow_go/.runtime/q1e/stores/LFIX.r20261014t201529/tcm-q7-r0.json",
+  "store_sha256": "bcab73a505ba16040470cd1ce8599f956ef606286030d14c2783ddb46b97b8c4",
+  "with_sha256": "ab8b0033bdc08ca316a9588186cce794cb9019eb3a6e22d2ba3b7a88d074dd0b",
+  "without_sha256": "1c73cefffedd9fca8849e9363fbf93163ed5fd4c9fec1ea0a6a5b5ee53258bcd"
+ },
+ "tcm-q8-r0": {
+  "record": {
+   "bodies": 1,
+   "missing": [],
+   "stripped": 2,
+   "unexpected": []
+  },
+  "seq": 3,
+  "store": "/home/jo/rf/ragflow_go/.runtime/q1e/stores/LFIX.r20261014t201529/tcm-q8-r0.json",
+  "store_sha256": "28059ec906612b7f0c831167a80c361fb21d0c1b69e98a0a95c9a405c9503957",
+  "with_sha256": "3cb33ac0681bb9c9da761711f3e6e8ac80ad8b75cbc9df15fd9065f6e631e7b0",
+  "without_sha256": "6303103eb995cb3041eaaadf07d130ae72608ef80b26641a110cde2189cb0165"
+ }
+}

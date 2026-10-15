@@ -1,0 +1,49 @@
+{
+ "idempotence": {
+  "error": null,
+  "status": 200
+ },
+ "reads": {
+  "by_id": {
+   "error": null,
+   "status": 200,
+   "vector": [
+    {}
+   ]
+  },
+  "scroll": {
+   "error": null,
+   "status": 200,
+   "vector": [
+    {}
+   ]
+  }
+ },
+ "vector_key": {
+  "batches": 62,
+  "statuses": [
+   200
+  ]
+ },
+ "vectors_key": {
+  "error": null,
+  "has_vector_after": {
+   "dense": 0,
+   "sparse": 0,
+   "text_lexical": 0
+  },
+  "status": 200
+ },
+ "verification": {
+  "ok": true,
+  "original_total": 375306,
+  "selected_with_vector": {
+   "dense": 0,
+   "sparse": 0,
+   "text_lexical": 0
+  },
+  "selection": 5009,
+  "total": 375306,
+  "without_dense": 5009
+ }
+}

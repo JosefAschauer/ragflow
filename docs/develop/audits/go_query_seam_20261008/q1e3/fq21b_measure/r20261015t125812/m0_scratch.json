@@ -1,0 +1,43 @@
+{
+ "green": [
+  {
+   "at": "2026-10-15T13:01:29Z",
+   "state": {
+    "indexed_vectors_count": 811792,
+    "optimizer_status": "ok",
+    "segments_count": 8,
+    "status": "green"
+   }
+  }
+ ],
+ "info": {
+  "exact_total": 375306,
+  "indexed_vectors_count": 811792,
+  "optimizer_status": "ok",
+  "points_count": 375306,
+  "segments_count": 8,
+  "status": "green",
+  "vectors_count": null
+ },
+ "memory_gates": [
+  {
+   "docker_mem": {
+    "limit": 12884901888,
+    "raw": "651.6MiB / 12GiB",
+    "used": 683252121
+   },
+   "host_mem_available": 15585091584,
+   "step": "recover scratch"
+  }
+ ],
+ "recover": {
+  "location": "file:///qdrant/snapshots/ragflow_18ae692a25c011f0b40b0242ac140007/ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+  "status": 200,
+  "verified_form": true
+ },
+ "vector_counts": {
+  "dense": 375306,
+  "sparse": 375306,
+  "text_lexical": 375306
+ }
+}

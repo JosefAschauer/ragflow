@@ -1,0 +1,713 @@
+{
+ "acceptance_inputs": {
+  "rebuilt": {
+   "tcm-q1-r0": {
+    "approx": {
+     "min_overlap": 1013,
+     "per_send": [
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1013
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1013
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1013
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1013
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1013
+       }
+      }
+     ],
+     "selected_any_send": []
+    },
+    "approx_median_ms": 4878.6,
+    "baseline_with_median_ms": 4979.9,
+    "baseline_without_median_ms": 4039.9,
+    "dense_vs_m3_has_id": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "hybrid_vs_m3_has_id_both": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1013
+    },
+    "informational": {
+     "hybrid_vs_m3_has_id_dense_only": {
+      "equal_ids": false,
+      "equal_ids_and_scores": false,
+      "n": [
+       1024,
+       1024
+      ],
+      "overlap": 1013
+     }
+    },
+    "scratch_pre_with_median_ms": 5063.5,
+    "scratch_pre_without_median_ms": 4006.7,
+    "selected_in_answers": []
+   },
+   "tcm-q7-r0": {
+    "approx": {
+     "min_overlap": 1021,
+     "per_send": [
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      }
+     ],
+     "selected_any_send": []
+    },
+    "approx_median_ms": 3785.2,
+    "baseline_with_median_ms": 4205.5,
+    "baseline_without_median_ms": 1734.8,
+    "dense_vs_m3_has_id": {
+     "equal_ids": true,
+     "equal_ids_and_scores": true,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "hybrid_vs_m3_has_id_both": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "informational": {
+     "hybrid_vs_m3_has_id_dense_only": {
+      "equal_ids": false,
+      "equal_ids_and_scores": false,
+      "n": [
+       1024,
+       1024
+      ],
+      "overlap": 999
+     }
+    },
+    "scratch_pre_with_median_ms": 4218.0,
+    "scratch_pre_without_median_ms": 1758.8,
+    "selected_in_answers": []
+   },
+   "tcm-q8-r0": {
+    "approx": {
+     "min_overlap": 1021,
+     "per_send": [
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      }
+     ],
+     "selected_any_send": []
+    },
+    "approx_median_ms": 3476.0,
+    "baseline_with_median_ms": 3897.7,
+    "baseline_without_median_ms": 2791.5,
+    "dense_vs_m3_has_id": {
+     "equal_ids": true,
+     "equal_ids_and_scores": true,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "hybrid_vs_m3_has_id_both": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1023
+    },
+    "informational": {
+     "hybrid_vs_m3_has_id_dense_only": {
+      "equal_ids": false,
+      "equal_ids_and_scores": false,
+      "n": [
+       1024,
+       1024
+      ],
+      "overlap": 1023
+     }
+    },
+    "scratch_pre_with_median_ms": 3925.3,
+    "scratch_pre_without_median_ms": 2742.7,
+    "selected_in_answers": []
+   }
+  },
+  "tombstoned": {
+   "tcm-q1-r0": {
+    "approx": {
+     "min_overlap": 1023,
+     "per_send": [
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1024
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1024
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1024
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1023
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1024
+       }
+      }
+     ],
+     "selected_any_send": []
+    },
+    "approx_median_ms": 3988.6,
+    "baseline_with_median_ms": 4979.9,
+    "baseline_without_median_ms": 4039.9,
+    "dense_vs_m3_has_id": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "hybrid_vs_m3_has_id_both": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "informational": {
+     "hybrid_vs_m3_has_id_dense_only": {
+      "equal_ids": false,
+      "equal_ids_and_scores": false,
+      "n": [
+       1024,
+       1024
+      ],
+      "overlap": 1023
+     }
+    },
+    "scratch_pre_with_median_ms": 5063.5,
+    "scratch_pre_without_median_ms": 4006.7,
+    "selected_in_answers": []
+   },
+   "tcm-q7-r0": {
+    "approx": {
+     "min_overlap": 1017,
+     "per_send": [
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1017
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1017
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1017
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1017
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1017
+       }
+      }
+     ],
+     "selected_any_send": []
+    },
+    "approx_median_ms": 3380.2,
+    "baseline_with_median_ms": 4205.5,
+    "baseline_without_median_ms": 1734.8,
+    "dense_vs_m3_has_id": {
+     "equal_ids": true,
+     "equal_ids_and_scores": true,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "hybrid_vs_m3_has_id_both": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "informational": {
+     "hybrid_vs_m3_has_id_dense_only": {
+      "equal_ids": false,
+      "equal_ids_and_scores": false,
+      "n": [
+       1024,
+       1024
+      ],
+      "overlap": 999
+     }
+    },
+    "scratch_pre_with_median_ms": 4218.0,
+    "scratch_pre_without_median_ms": 1758.8,
+    "selected_in_answers": []
+   },
+   "tcm-q8-r0": {
+    "approx": {
+     "min_overlap": 1021,
+     "per_send": [
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      },
+      {
+       "selected": [],
+       "vs_reference": {
+        "equal_ids": false,
+        "equal_ids_and_scores": false,
+        "n": [
+         1024,
+         1024
+        ],
+        "overlap": 1021
+       }
+      }
+     ],
+     "selected_any_send": []
+    },
+    "approx_median_ms": 3171.9,
+    "baseline_with_median_ms": 3897.7,
+    "baseline_without_median_ms": 2791.5,
+    "dense_vs_m3_has_id": {
+     "equal_ids": true,
+     "equal_ids_and_scores": true,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "hybrid_vs_m3_has_id_both": {
+     "equal_ids": false,
+     "equal_ids_and_scores": false,
+     "n": [
+      1024,
+      1024
+     ],
+     "overlap": 1024
+    },
+    "informational": {
+     "hybrid_vs_m3_has_id_dense_only": {
+      "equal_ids": false,
+      "equal_ids_and_scores": false,
+      "n": [
+       1024,
+       1024
+      ],
+      "overlap": 1023
+     }
+    },
+    "scratch_pre_with_median_ms": 3925.3,
+    "scratch_pre_without_median_ms": 2742.7,
+    "selected_in_answers": []
+   }
+  }
+ },
+ "budgets": {
+  "fallback_s": 47700,
+  "normal_s": 32700,
+  "relay_timeout_s": 49500
+ },
+ "by_kb": {
+  "119fa2d4b2a511f181271de208d4ec14": 203,
+  "415b04a62bad11f1b4cf95d41b044d0b": 4084,
+  "fb3d6b9e7c4811f1b87fb7e4956d8186": 722
+ },
+ "checks": {
+  "disk_ok": true,
+  "memory_ok": true,
+  "task_time_ok": true
+ },
+ "collection": "ragflow_18ae692a25c011f0b40b0242ac140007",
+ "expect_total": 5009,
+ "finished_at": "2026-10-15T13:10:39Z",
+ "identity": {
+  "points_count": 375306,
+  "selection_sha256": "249d5f2e8255603f0a1f7579d24bd557e0b96153a04c82faf686a3cd3975f4e2",
+  "snapshot_sha256": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+  "task_time": {
+   "error": null,
+   "sql": "SELECT MAX(update_time) FROM task;",
+   "value": "1791423415868",
+   "verified": false
+  }
+ },
+ "identity_at_end": {
+  "at": "2026-10-15T13:10:39Z",
+  "exact_total": 375306,
+  "task_time": "1791423415868"
+ },
+ "m4_vectors_key": {
+  "error": null,
+  "has_vector_after": {
+   "dense": 0,
+   "sparse": 0,
+   "text_lexical": 0
+  },
+  "status": 200
+ },
+ "m4d_vector_empty_upsert": {
+  "error": null,
+  "status": 200
+ },
+ "memory_gates": [
+  {
+   "docker_mem": {
+    "limit": 12884901888,
+    "raw": "651.6MiB / 12GiB",
+    "used": 683252121
+   },
+   "host_mem_available": 15585091584,
+   "step": "recover scratch"
+  },
+  {
+   "docker_mem": {
+    "limit": 12884901888,
+    "raw": "2.05GiB / 12GiB",
+    "used": 2201170739
+   },
+   "host_mem_available": 15031521280,
+   "step": "upsert probe"
+  }
+ ],
+ "names": {
+  "compare": "fq21b_compare_r20261015t125812",
+  "probe": "fq21b_upsertprobe_r20261015t125812",
+  "scratch": "fq21b_scratch_r20261015t125812"
+ },
+ "original_changed": false,
+ "rebuild_effective": true,
+ "rebuild_observed": true,
+ "relay_timeout_s": 49500,
+ "run": "r20261015t125812",
+ "selection_rows": 5009,
+ "selection_sha256": "249d5f2e8255603f0a1f7579d24bd557e0b96153a04c82faf686a3cd3975f4e2",
+ "snapshot": {
+  "copy": "/home/jo/rf/ragflow-go-lab/backups/fq21b/r20261015t125812/ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+  "copy_bytes": 4392869376,
+  "copy_sha256": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+  "name": "ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+  "qdrant_checksum": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+  "size": 4392869376
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "files": {
+  "fq21b_selection.json": {
+   "sha256": "9f5f5e3799f82f4bf9d33b6b29d47764492c74cf7fde12d9b2ddc18dd0d99bff",
+   "size": 1407918
+  },
+  "m2_latency.json": {
+   "sha256": "7b4c0b3424b1454c09237e88b412b6ea64293237046be8fed7a40eb69c05d4a5",
+   "size": 5367052
+  },
+  "m3_exact_pre.json": {
+   "sha256": "a165d34a4de8e4d8020e4b58b695e2da6982429b01528f20a9aecd69add178eb",
+   "size": 1146424
+  },
+  "m5_after_delete.json": {
+   "sha256": "a040769ec3ac0e17f801e9476d5470209edc99acc7888acd52c50f38d8c9242d",
+   "size": 3833061
+  }
+ },
+ "note": "files over 1 MB of step-M run r20261015t125812, retained outside the repository (operator 2026-10-14: commit summaries only)",
+ "retained_root": ".runtime/q1e/q1e3/retained/fq21b_measure/r20261015t125812"
+}

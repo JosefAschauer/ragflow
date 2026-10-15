@@ -1,0 +1,19 @@
+{
+ "copy": "/home/jo/rf/ragflow-go-lab/backups/fq21b/r20261015t125812/ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+ "copy_bytes": 4392869376,
+ "copy_sha256": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+ "identity": {
+  "points_count": 375306,
+  "selection_sha256": "249d5f2e8255603f0a1f7579d24bd557e0b96153a04c82faf686a3cd3975f4e2",
+  "snapshot_sha256": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+  "task_time": {
+   "error": null,
+   "sql": "SELECT MAX(update_time) FROM task;",
+   "value": "1791423415868",
+   "verified": false
+  }
+ },
+ "name": "ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+ "qdrant_checksum": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+ "size": 4392869376
+}
