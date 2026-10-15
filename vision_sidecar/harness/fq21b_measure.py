@@ -55,17 +55,29 @@ Evidence: legs_m0.json, legs_states.json, legs_timings.json, legs_summary.json (
 exact), end.json, calls.json. Run as below with `--mode legs` added.
 
 --mode indexes (after legs run r20261015t182836 found the base filter unindexed): the legs machinery with payload
-indexes created on the scratch collection only (the guard refuses PUT /collections/<original>/index). States: pre
-(unindexed, as legs); indexed (kb_id, artifact_group_kind, navigation_kind_kwd, doc_id keyword, available_int
-integer; kb_id as a tenant index only with --kb-tenant, a refusal falling back to plain and recorded); then
-indexed_plus_clause_fields (+ question_kwd, artifact_label keyword), both measured with and without the clause;
-indexed_tombstoned (Q6 delete, verify_delete) and indexed_rebuilt (measured only after an effective rebuild),
-without the clause. Each index build waits for green and records payload_schema with Qdrant's point counts. Every
-state after pre records the exact and round-1 approximate dense answers against pre (equal before the delete; after
-it, the state's answer starts with pre's answer minus the selected ids). Whether 1.19 uses a keyword index for
-is_empty is not exposed by the API: it is read from the timings of the is_empty-bearing filters (dense_without vs
-dense_kb_only, pre vs indexed) and from the telemetry search-path counters. Evidence: indexes_m0.json,
-indexes_states.json, indexes_timings.json, indexes_summary.json, end.json, calls.json.
+indexes created on the scratch collection only (the guard refuses PUT /collections/<original>/index). States:
+  pre                           unindexed baseline (as legs), 10 variants with and without the clause;
+  indexed                       payload index only: kb_id, artifact_group_kind, navigation_kind_kwd, doc_id keyword,
+                                available_int integer (kb_id as a tenant index only with --kb-tenant; only a 400/422
+                                refusal falls back to plain, recorded); no HNSW rebuild;
+  indexed_plus_clause_fields    payload index only: + question_kwd, artifact_label keyword;
+  indexed_hnsw_rebuilt          ef_construct PATCHed to +1 (equivalent for search) so the segments' HNSW graphs are
+                                rebuilt with the filter-aware links of the indexed fields; observed, then measured;
+  post_unindexed                every created payload index dropped (DELETE .../index/<field>), measured (A-B-A
+                                control; the graph from the forced rebuild stays);
+  tombstoned, rebuilt           the Q6 delete without payload indexes (legs names: they hold no index), no-clause
+                                variants; rebuilt only after an effective vacuum rebuild;
+  deleted_indexed_hnsw_rebuilt  after the delete: the base-filter indexes again and a forced HNSW rebuild.
+Each index build checks qdrant-go's memory plus a 1 GiB allowance against MEM_LIMIT_BUDGET first (rc 4 if not),
+waits for green, and records payload_schema with Qdrant's point counts, the count of points where each field is not
+empty, and whether segments_count/indexed_vectors_count changed. Every state after pre records its exact and round-1
+approximate dense answers against pre; summary.equality_ok uses the exact checks only (equal before the delete, pre
+minus the selection as a prefix after it) and lists failures. The summary table puts the exact timings first.
+Note: content_with_weight has only a text index, which is not expected to serve match value "": the clause's content
+leaf stays (at least partly) unindexed even in indexed_plus_clause_fields. Whether 1.19 uses a keyword index for
+is_empty is not exposed by the API: it is read from the timings of the is_empty-bearing filters and from the
+telemetry search-path counters. Evidence: indexes_m0.json, indexes_states.json, indexes_timings.json,
+indexes_summary.json, end.json, calls.json.
 
 Run (review F5: detached from the terminal; stdout and stderr to a file in the evidence directory's parent):
 
@@ -194,14 +206,27 @@ INDEX_FIELDS = (("kb_id", "keyword"), ("available_int", "integer"), ("artifact_g
                 ("navigation_kind_kwd", "keyword"), ("doc_id", "keyword"))
 CLAUSE_INDEX_FIELDS = (("question_kwd", "keyword"), ("artifact_label", "keyword"))
 INDEX_BUDGET = {"index_build": 3600}
+INDEX_MEM_ALLOWANCE = GIB            # stated allowance for the payload indexes of one build
+CLAUSE_CONTENT_NOTE = ("content_with_weight has only a text index (payload_schema data_type text); a text index is "
+                       "not expected to serve match value \"\", so the clause's content leaf stays (at least partly) "
+                       "unindexed even in indexed_plus_clause_fields")
+STATE_LABELS = {"pre": "unindexed baseline",
+                "indexed": "payload index only (base filter fields; no HNSW rebuild)",
+                "indexed_plus_clause_fields": "payload index only (+ question_kwd, artifact_label; no HNSW rebuild)",
+                "indexed_hnsw_rebuilt": "payload indexes + forced HNSW rebuild (filter-aware links)",
+                "post_unindexed": "payload indexes dropped (control; the graph from the forced rebuild stays)",
+                "tombstoned": "after the delete, no payload index",
+                "rebuilt": "after the delete and the vacuum rebuild, no payload index",
+                "deleted_indexed_hnsw_rebuilt": "after the delete: base-filter indexes + forced HNSW rebuild"}
 DENSE_VARIANTS = ("dense_with", "dense_without", "dense_without_payload_on", "dense_kb_only")
 
 
 def budgets_legs(rebuild_wait, mode="legs"):
     total = sum(LEGS_BUDGET.values()) + rebuild_wait + 600
     if mode == "indexes":
-        # two index builds and two more measured states (indexed, indexed_plus_clause_fields)
-        total += 2 * INDEX_BUDGET["index_build"] + 2 * LEGS_BUDGET["pre"]
+        # three index builds and one index drop; two forced HNSW rebuilds; five more measured states (indexed,
+        # indexed_plus_clause_fields, indexed_hnsw_rebuilt, post_unindexed, deleted_indexed_hnsw_rebuilt)
+        total += 4 * INDEX_BUDGET["index_build"] + 2 * (rebuild_wait + 600) + 5 * LEGS_BUDGET["pre"]
     return {"with_new_snapshot_s": total, "with_reused_snapshot_s": total - LEGS_BUDGET["snapshot"]
             - LEGS_BUDGET["copy_out"], "relay_timeout_s": total + 1800}
 
@@ -1511,13 +1536,14 @@ def state_record(relay, host, args, collection, variants_by_case):
             "docker_stats": {n: host.docker_stats(n) for n in (QDRANT_CONTAINER, args.watch_container)}}
 
 
-TABLE_COLUMNS = ["median_ms", "median_ms_r1", "median_qdrant_s", "median_qdrant_s_r1", "exact_ms", "exact_qdrant_s"]
+TABLE_COLUMNS = ["exact_ms", "exact_qdrant_s", "median_ms_r1", "median_qdrant_s_r1", "median_ms", "median_qdrant_s"]
 
 
 def legs_table(timings):
-    """{state: {case: {variant: TABLE_COLUMNS}}} (the warm-up pass is excluded from every median)."""
-    return {st: {case: {v: [r["median_ms"], r["median_ms_r1"], r["median_qdrant_s"], r["median_qdrant_s_r1"],
-                            r["exact"]["ms"], r["exact"]["qdrant_time"]] for v, r in vs.items()}
+    """{state: {case: {variant: TABLE_COLUMNS}}}; exact timings first (the low-noise signal), the warm-up pass is
+    excluded from every median."""
+    return {st: {case: {v: [r["exact"]["ms"], r["exact"]["qdrant_time"], r["median_ms_r1"], r["median_qdrant_s_r1"],
+                            r["median_ms"], r["median_qdrant_s"]] for v, r in vs.items()}
                  for case, vs in rec["cases"].items()} for st, rec in timings.items()}
 
 
@@ -1609,29 +1635,36 @@ def legs(relay, host, args, su, pb, px):
         ev.write(prefix + "states.json", states)
         ev.write(prefix + "timings.json", timings)
     save()
+
+    def measured(state, variants, after_delete, **extra):
+        relay.phase(state, LEGS_BUDGET["pre"])
+        states[state] = dict(state_record(relay, host, args, scratch, variants), **extra)
+        timings[state] = measure_state(relay, host, args, scratch, variants, px)
+        states[state]["equality_vs_pre"] = equality_vs_pre(timings["pre"], timings[state], sel_set, after_delete)
+        save()
+
     if indexes:
+        created = []
         for state, fields in (("indexed", INDEX_FIELDS), ("indexed_plus_clause_fields", CLAUSE_INDEX_FIELDS)):
             relay.phase("build_" + state, INDEX_BUDGET["index_build"])
-            built = create_indexes(relay, scratch, fields, args.kb_tenant)
-            relay.phase(state, LEGS_BUDGET["pre"])
-            states[state] = dict(state_record(relay, host, args, scratch, pre_variants), indexes_built=built)
-            timings[state] = measure_state(relay, host, args, scratch, pre_variants, px)
-            states[state]["equality_vs_pre"] = equality_vs_pre(timings["pre"], timings[state], sel_set, False)
-            save()
-    post = ("indexed_" if indexes else "")
+            built = create_indexes(relay, host, scratch, fields, args.kb_tenant)
+            created += [f for f, _ in fields]
+            measured(state, pre_variants, False, indexes_built=built)
+        relay.phase("hnsw_indexed", args.rebuild_wait + 600)
+        measured("indexed_hnsw_rebuilt", pre_variants, False,
+                 hnsw_rebuild=force_hnsw_rebuild(relay, scratch, args.rebuild_wait))
+        relay.phase("unindex", INDEX_BUDGET["index_build"])
+        measured("post_unindexed", pre_variants, False, indexes_dropped=drop_indexes(relay, scratch, created))
     relay.phase("m4", LEGS_BUDGET["m4"])
     statuses = delete_selection(relay, scratch, delete_batches(selection["rows"]))
     verification = verify_delete(relay, scratch, sel_ids, m0["exact_total"])
     summary["delete"] = {"statuses": sorted(set(statuses)), "verification": verification}
     if not verification["ok"]:
         raise Refused("the delete is incomplete: %s" % verification)
-    relay.phase("tombstoned", LEGS_BUDGET["tombstoned"])
-    tomb = post + "tombstoned"
-    states[tomb] = state_record(relay, host, args, scratch, post_variants)
-    timings[tomb] = measure_state(relay, host, args, scratch, post_variants, px)
-    states[tomb]["equality_vs_pre"] = equality_vs_pre(timings["pre"], timings[tomb], sel_set, True)
+    # In --mode indexes the payload indexes were dropped (post_unindexed) before the delete: these states hold no
+    # payload index, so they keep the legs names.
+    measured("tombstoned", post_variants, True)
     tomb_probe = run_probes(relay, scratch, probes, px, ("sparse_noshare",))
-    save()
     relay.phase("rebuild", args.rebuild_wait + 600)
     pre_patch = info(relay, scratch)
     relay.call("PATCH", "/collections/%s" % scratch,
@@ -1643,13 +1676,22 @@ def legs(relay, host, args, su, pb, px):
         obs["effective"] = rebuild_effective(cross)
     summary["rebuild"] = obs
     if obs.get("effective"):
-        relay.phase("rebuilt", LEGS_BUDGET["rebuilt"])
-        reb = post + "rebuilt"
-        states[reb] = state_record(relay, host, args, scratch, post_variants)
-        timings[reb] = measure_state(relay, host, args, scratch, post_variants, px)
-        states[reb]["equality_vs_pre"] = equality_vs_pre(timings["pre"], timings[reb], sel_set, True)
+        measured("rebuilt", post_variants, True)
     else:
         summary["rebuilt_skipped"] = "no effective rebuild observed within --rebuild-wait; no rebuilt state measured"
+    if indexes:
+        # The post-delete question with indexes: the base-filter indexes again, then a forced HNSW rebuild.
+        relay.phase("build_deleted_indexed", INDEX_BUDGET["index_build"])
+        built = create_indexes(relay, host, scratch, INDEX_FIELDS, args.kb_tenant)
+        relay.phase("hnsw_deleted", args.rebuild_wait + 600)
+        hnsw = force_hnsw_rebuild(relay, scratch, args.rebuild_wait)
+        measured("deleted_indexed_hnsw_rebuilt", post_variants, True, indexes_built=built, hnsw_rebuild=hnsw)
+        summary["state_labels"] = STATE_LABELS
+        summary["note_clause_content"] = CLAUSE_CONTENT_NOTE
+        summary["indexes_rebuild_seen"] = {st: rec["indexes_built"]["rebuild_seen"] for st, rec in states.items()
+                                           if rec.get("indexes_built")}
+        summary["hnsw_rebuild_observed"] = {st: rec["hnsw_rebuild"]["observation"]["observed"]
+                                            for st, rec in states.items() if rec.get("hnsw_rebuild")}
     save()
     drop(relay, scratch, args.run, args.collection)
     summary.update({"table": legs_table(timings), "table_columns": TABLE_COLUMNS,
@@ -1658,14 +1700,26 @@ def legs(relay, host, args, su, pb, px):
     summary["original_changed"] = identity_changed(m0, summary["identity_at_end"])
     summary["equality_vs_pre"] = {st: rec.get("equality_vs_pre") for st, rec in states.items()
                                   if rec.get("equality_vs_pre") is not None}
+    summary["equality_ok"], summary["equality_failures"] = equality_ok(summary["equality_vs_pre"])
     ev.write(prefix + "summary.json", summary)
     return 0
 
 
-def create_indexes(relay, collection, fields, kb_tenant=False):
+def create_indexes(relay, host, collection, fields, kb_tenant=False):
     """Payload indexes on `collection` (guard: an own scratch collection only; the original refuses PUT .../index).
-    With `kb_tenant`, kb_id is first tried as {"type": "keyword", "is_tenant": true}; a refusal falls back to a plain
-    keyword index and is recorded. Then wait green; record payload_schema (with Qdrant's per-field point counts)."""
+
+    Before the build: qdrant-go's memory plus INDEX_MEM_ALLOWANCE must stay below MEM_LIMIT_BUDGET, else Refused.
+    With `kb_tenant`, kb_id is first tried as {"type": "keyword", "is_tenant": true}; only a 400/422 refusal falls back
+    to a plain keyword index (recorded); any other failure raises. Then wait green and record payload_schema (with
+    Qdrant's per-field point counts), per field the count of points where the field is not empty, and whether
+    segments_count/indexed_vectors_count changed during the build (a payload index alone does not rebuild HNSW)."""
+    mem = host.docker_mem()
+    memory = {"docker_mem": mem, "allowance": INDEX_MEM_ALLOWANCE, "budget": MEM_LIMIT_BUDGET,
+              "ok": mem["used"] + INDEX_MEM_ALLOWANCE < MEM_LIMIT_BUDGET}
+    if not memory["ok"]:
+        raise Refused("memory before the index build: qdrant %s + %d allowance >= %d" % (
+            mem["raw"], INDEX_MEM_ALLOWANCE, MEM_LIMIT_BUDGET))
+    before = info(relay, collection)
     created = []
     for field, kind in fields:
         schema = {"type": "keyword", "is_tenant": True} if (field == "kb_id" and kb_tenant) else kind
@@ -1673,7 +1727,7 @@ def create_indexes(relay, collection, fields, kb_tenant=False):
                        {"field_name": field, "field_schema": schema}, timeout=3600, ok=None)
         rec = {"field": field, "schema": schema, "status": r["status"], "error": r["error"],
                "elapsed_ms": r["elapsed_ms"], "qdrant_time": r["time"]}
-        if r["status"] != 200 and isinstance(schema, dict):
+        if isinstance(schema, dict) and r["status"] in (400, 422):
             r = relay.call("PUT", "/collections/%s/index?wait=true" % collection,
                            {"field_name": field, "field_schema": kind}, timeout=3600, ok=None)
             rec.update(tenant_refused=True, schema=kind, status=r["status"], error=r["error"],
@@ -1682,7 +1736,65 @@ def create_indexes(relay, collection, fields, kb_tenant=False):
             raise RuntimeError("payload index %s answered %s: %s" % (field, r["status"], r["error"]))
         created.append(rec)
     green = wait_green(relay, collection, 3600)
-    return {"created": created, "green": green, "payload_schema": info(relay, collection).get("payload_schema")}
+    after = info(relay, collection)
+    schema = after.get("payload_schema") or {}
+    coverage = {f: {"payload_schema_points": (schema.get(f) or {}).get("points"),
+                    "non_empty_count": count(relay, collection, {"must_not": [{"is_empty": {"key": f}}]})}
+                for f, _ in fields}
+    seen = any(before.get(k) != after.get(k) for k in REBUILD_KEYS) or any(
+        any(st["state"].get(k) != before.get(k) for k in REBUILD_KEYS) for st in green)
+    return {"created": created, "green": green, "payload_schema": schema, "coverage": coverage, "memory": memory,
+            "before": {k: before.get(k) for k in STATE_KEYS}, "after": {k: after.get(k) for k in STATE_KEYS},
+            "rebuild_seen": seen}
+
+
+def drop_indexes(relay, collection, fields):
+    """DELETE /collections/<scratch>/index/<field> for every field this run created; wait green (post_unindexed)."""
+    dropped = []
+    for field in fields:
+        r = relay.call("DELETE", "/collections/%s/index/%s?wait=true" % (collection, field), timeout=600, ok=None)
+        if r["status"] != 200:
+            raise RuntimeError("dropping payload index %s answered %s: %s" % (field, r["status"], r["error"]))
+        dropped.append({"field": field, "status": r["status"], "qdrant_time": r["time"]})
+    green = wait_green(relay, collection, 3600)
+    return {"dropped": dropped, "green": green, "payload_schema": info(relay, collection).get("payload_schema")}
+
+
+def force_hnsw_rebuild(relay, collection, wait_s):
+    """Review fix 1: a payload index gets its filter-aware HNSW links only when a segment's graph is built. PATCH
+    ef_construct to its value + 1 (equivalent for search) on the level that configures the dense vector (its own
+    hnsw_config when it sets ef_construct, else the collection's), then observe the rebuild."""
+    before = info(relay, collection)
+    cfg = before.get("config") or {}
+    vectors = (cfg.get("params") or {}).get("vectors")
+    dense = vectors.get("dense") if isinstance(vectors, dict) else None
+    own = ((dense or {}).get("hnsw_config") or {}).get("ef_construct")
+    if own is not None:
+        body, level = {"vectors": {"dense": {"hnsw_config": {"ef_construct": own + 1}}}}, "dense vector"
+    else:
+        ef = (cfg.get("hnsw_config") or {}).get("ef_construct") or 100
+        body, level = {"hnsw_config": {"ef_construct": ef + 1}}, "collection"
+    r = relay.call("PATCH", "/collections/%s" % collection, body, timeout=600, ok=None)
+    if r["status"] != 200:
+        raise RuntimeError("HNSW PATCH %s answered %s: %s" % (body, r["status"], r["error"]))
+    obs = observe_rebuild(relay, collection, before, wait_s)
+    if not obs["observed"]:
+        obs["wait"] = wait_green(relay, collection, 600)
+    return {"patch": body, "level": level, "status": r["status"], "observation": obs}
+
+
+def equality_ok(equality):
+    """Exact checks only (approximate answers may differ once the planner changes): pre-delete states need equal ids
+    and scores, post-delete states the prefix rule. Returns (ok, ["state/case/variant", ...])."""
+    failures = []
+    for state, cases in sorted(equality.items()):
+        for case, rows in sorted(cases.items()):
+            for variant, row in sorted(rows.items()):
+                ex = row["exact"]
+                good = ex["prefix_equal"] if "prefix_equal" in ex else ex["equal_ids_and_scores"]
+                if not good:
+                    failures.append("%s/%s/%s" % (state, case, variant))
+    return not failures, failures
 
 
 def equality_vs_pre(pre, state, selected, after_delete):
@@ -1716,13 +1828,16 @@ def planned_steps_indexes(args, scratch, reuse):
                           "new snapshot and copy-out (reuse refused: %s)" % reuse.get("checks", reuse.get("reason"))),
         "memory gate; recover into %s; wait green; equal exact counts" % scratch,
         "pre: as --mode legs pre (unindexed baseline)",
-        "indexed: payload indexes on %s only: %s%s; wait green; measure every legs variant with/without the clause"
-        % (scratch, ", ".join("%s %s" % f for f in INDEX_FIELDS), " (kb_id is_tenant tried)" if args.kb_tenant else ""),
-        "indexed_plus_clause_fields: + %s; wait green; measure again" % ", ".join("%s %s" % f
-                                                                                for f in CLAUSE_INDEX_FIELDS),
-        "delete the selection (Q6), verify; indexed_tombstoned: measure without the clause",
-        "PATCH optimizers_config; observe up to %ss; indexed_rebuilt measured only when effective" % args.rebuild_wait,
-        "per state: exact and round-1 approximate dense answers vs pre",
+        "indexed (payload index only): memory check; %s%s; wait green; coverage; measure with/without the clause"
+        % (", ".join("%s %s" % f for f in INDEX_FIELDS), " (kb_id is_tenant tried)" if args.kb_tenant else ""),
+        "indexed_plus_clause_fields (payload index only): + %s; measure again" % ", ".join(
+            "%s %s" % f for f in CLAUSE_INDEX_FIELDS),
+        "indexed_hnsw_rebuilt: PATCH ef_construct + 1, observe the HNSW rebuild (up to %ss), measure"
+        % args.rebuild_wait,
+        "post_unindexed: DELETE every created payload index, wait green, measure (control)",
+        "delete the selection (Q6), verify; tombstoned and (effective rebuild) rebuilt, no payload index",
+        "deleted_indexed_hnsw_rebuilt: base-filter indexes again, PATCH ef_construct + 1, observe, measure",
+        "per state: exact and round-1 approximate dense answers vs pre; summary equality_ok from the exact checks",
         "drop %s; budgets %s; relay timeout %ss" % (scratch, b, args.total_timeout),
     ]
 

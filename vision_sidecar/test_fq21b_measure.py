@@ -87,7 +87,8 @@ class Fake:
         self.recover_creates = True
         self.info_offset = 0            # info's points_count is approximate in Qdrant
         self.reject_checksum_field = False
-        self.reject_tenant = False
+        self.reject_tenant = 0          # an HTTP status refusing is_tenant, or 0
+        self.hnsw_rebuild = True
         self.lock = threading.Lock()
 
     @staticmethod
@@ -162,6 +163,14 @@ class Fake:
             self.cols[name] = self.collection({})
             self.cols[name]["config"]["params"] = {k: body[k] for k in ("vectors", "sparse_vectors")}
             return 200, {"result": True}
+        if rest == "" and method == "PATCH" and ("hnsw_config" in body or "vectors" in body):
+            col.setdefault("hnsw_patches", []).append(body)
+            if self.hnsw_rebuild:
+                col["segments_count"] += 1
+            return 200, {"result": True}
+        if rest.startswith("/index/") and method == "DELETE":
+            col["payload_schema"].pop(rest[len("/index/"):], None)
+            return 200, {"result": {"status": "completed"}}
         if rest == "" and method == "PATCH":
             col["config"]["optimizer_config"].update(body.get("optimizers_config") or {})
             if self.rebuild in ("full", "segments_only", "segments_reorder"):
@@ -175,7 +184,7 @@ class Fake:
             return 200, {"result": True}
         if rest == "/index" and method == "PUT":
             if isinstance(body["field_schema"], dict) and self.reject_tenant:
-                return 400, {"status": {"error": "unknown field `is_tenant`"}}
+                return self.reject_tenant, {"status": {"error": "unknown field `is_tenant`"}}
             col["payload_schema"][body["field_name"]] = {"data_type": body["field_schema"],
                                                          "points": len(col["points"])}
             return 200, {"result": {"status": "completed"}}
@@ -350,12 +359,15 @@ def write_stores(root):
 
 
 class FakeHost:
-    def __init__(self, used=1 * 1024 ** 3, task_times=None):
+    def __init__(self, used=1 * 1024 ** 3, task_times=None, later_used=None, after_calls=0):
         self.used = used
+        self.later_used, self.after_calls, self.mem_calls = later_used, after_calls, 0
         self.task_times = list(task_times or [])
 
     def docker_mem(self):
-        return {"raw": "fake", "used": self.used, "limit": 12 * 1024 ** 3}
+        self.mem_calls += 1
+        used = self.later_used if self.later_used is not None and self.mem_calls > self.after_calls else self.used
+        return {"raw": "fake", "used": used, "limit": 12 * 1024 ** 3}
 
     def mem_available(self):
         return 13 * 1000 ** 3
@@ -984,49 +996,131 @@ class IndexesTests(PriorSnapshot, FakeQdrantCase):
     def run_legs(self, *extra):
         return self.run_main("--mode", "indexes", "--reuse-snapshot-from", self.PRIOR, *extra)
 
+    STATES = ["deleted_indexed_hnsw_rebuilt", "indexed", "indexed_hnsw_rebuilt", "indexed_plus_clause_fields",
+              "post_unindexed", "pre", "rebuilt", "tombstoned"]
+
     def test_indexes_measures_every_state_on_scratch_only(self):
         self.prior_snapshot()
         self.fake.calls.clear()
         rc, _, err = self.run_legs()
         self.assertEqual(rc, 0, err)
         index_puts = [p for m, p in self.fake.calls if m == "PUT" and p.split("?")[0].endswith("/index")]
-        self.assertEqual(len(index_puts), len(measure.INDEX_FIELDS) + len(measure.CLAUSE_INDEX_FIELDS))
+        self.assertEqual(len(index_puts), 2 * len(measure.INDEX_FIELDS) + len(measure.CLAUSE_INDEX_FIELDS))
         self.assertTrue(all(p.startswith("/collections/fq21b_scratch_%s/" % RUN) for p in index_puts))
+        index_drops = [p for m, p in self.fake.calls if m == "DELETE" and "/index/" in p]
+        self.assertEqual(len(index_drops), len(measure.INDEX_FIELDS) + len(measure.CLAUSE_INDEX_FIELDS))
+        self.assertTrue(all(p.startswith("/collections/fq21b_scratch_%s/" % RUN) for p in index_drops))
         self.assertEqual(self.fake.cols[ORIG]["payload_schema"], Fake.collection({})["payload_schema"])
         self.assertEqual(sorted(self.fake.cols), [ORIG])
         ev = self.evidence_dir()
         timings = json.loads((ev / "indexes_timings.json").read_text())
-        self.assertEqual(sorted(timings), ["indexed", "indexed_plus_clause_fields", "indexed_rebuilt",
-                                           "indexed_tombstoned", "pre"])
-        self.assertIn("hybrid_with", timings["indexed"]["cases"]["tcm-q7-r0"])
-        self.assertIn("hybrid_with", timings["indexed_plus_clause_fields"]["cases"]["tcm-q7-r0"])
-        self.assertNotIn("hybrid_with", timings["indexed_tombstoned"]["cases"]["tcm-q7-r0"])
+        self.assertEqual(sorted(timings), self.STATES)
+        for st in ("pre", "indexed", "indexed_plus_clause_fields", "indexed_hnsw_rebuilt", "post_unindexed"):
+            self.assertIn("hybrid_with", timings[st]["cases"]["tcm-q7-r0"], st)
+        for st in ("tombstoned", "rebuilt", "deleted_indexed_hnsw_rebuilt"):
+            self.assertNotIn("hybrid_with", timings[st]["cases"]["tcm-q7-r0"], st)
         states = json.loads((ev / "indexes_states.json").read_text())
         built = states["indexed"]["indexes_built"]
         self.assertEqual([c["field"] for c in built["created"]], [f for f, _ in measure.INDEX_FIELDS])
         self.assertEqual(built["created"][0]["schema"], "keyword")          # kb_id plain by default
         self.assertEqual(built["payload_schema"]["available_int"]["data_type"], "integer")
         self.assertTrue(built["green"])
+        self.assertTrue(built["memory"]["ok"])
         self.assertIn("points", built["payload_schema"]["doc_id"])
-        self.assertEqual(sorted(c["field"] for c in states["indexed_plus_clause_fields"]["indexes_built"]["created"]),
-                         ["artifact_label", "question_kwd"])
+        self.assertEqual(built["coverage"]["kb_id"], {"payload_schema_points": len(self.original),
+                                                      "non_empty_count": len(self.original)})
+        self.assertFalse(built["rebuild_seen"])         # a payload index alone changes no segment in the fake
+        clause = states["indexed_plus_clause_fields"]["indexes_built"]
+        self.assertEqual(sorted(c["field"] for c in clause["created"]), ["artifact_label", "question_kwd"])
+        self.assertEqual(clause["coverage"]["question_kwd"]["non_empty_count"], 2)   # rows 3 and 6: ["", ""]
         self.assertEqual(states["indexed"]["base_filter_indexes"]["navigation_kind_kwd"]["data_type"], "keyword")
-        for st in ("indexed", "indexed_plus_clause_fields"):
+        hnsw = states["indexed_hnsw_rebuilt"]["hnsw_rebuild"]
+        self.assertEqual((hnsw["patch"], hnsw["level"]), ({"hnsw_config": {"ef_construct": 101}}, "collection"))
+        self.assertTrue(hnsw["observation"]["observed"])
+        dropped = states["post_unindexed"]["indexes_dropped"]
+        self.assertEqual(len(dropped["dropped"]), 7)
+        self.assertTrue(all(v is None for v in states["post_unindexed"]["base_filter_indexes"].values()))
+        self.assertIsNone(states["tombstoned"]["base_filter_indexes"]["kb_id"])
+        self.assertIsNotNone(states["deleted_indexed_hnsw_rebuilt"]["base_filter_indexes"]["kb_id"])
+        self.assertIn("hnsw_rebuild", states["deleted_indexed_hnsw_rebuilt"])
+        for st in ("indexed", "indexed_plus_clause_fields", "indexed_hnsw_rebuilt", "post_unindexed"):
             for case, rows in states[st]["equality_vs_pre"].items():
                 for v, row in rows.items():
                     self.assertTrue(row["exact"]["equal_ids_and_scores"], (st, case, v))
-        for st in ("indexed_tombstoned", "indexed_rebuilt"):
+        for st in ("tombstoned", "rebuilt", "deleted_indexed_hnsw_rebuilt"):
             for case, rows in states[st]["equality_vs_pre"].items():
                 self.assertNotIn("dense_with", rows)
                 for v, row in rows.items():
                     self.assertTrue(row["exact"]["prefix_equal"], (st, case, v))
         summary = json.loads((ev / "indexes_summary.json").read_text())
         self.assertEqual(summary["mode"], "indexes")
-        self.assertIn("indexed_tombstoned", summary["equality_vs_pre"])
+        self.assertEqual((summary["equality_ok"], summary["equality_failures"]), (True, []))
+        self.assertEqual(summary["state_labels"]["indexed"], measure.STATE_LABELS["indexed"])
+        self.assertIn("payload index only", summary["state_labels"]["indexed_plus_clause_fields"])
+        self.assertIn("text index", summary["note_clause_content"])
+        self.assertEqual(summary["indexes_rebuild_seen"], {"indexed": False, "indexed_plus_clause_fields": False,
+                                                           "deleted_indexed_hnsw_rebuilt": False})
+        self.assertEqual(summary["hnsw_rebuild_observed"], {"indexed_hnsw_rebuilt": True,
+                                                            "deleted_indexed_hnsw_rebuilt": True})
+        self.assertEqual(summary["table_columns"][:2], ["exact_ms", "exact_qdrant_s"])
+        row = summary["table"]["indexed"]["tcm-q7-r0"]["dense_without"]
+        self.assertEqual(row[0], timings["indexed"]["cases"]["tcm-q7-r0"]["dense_without"]["exact"]["ms"])
+
+    def test_indexes_records_an_unobserved_hnsw_rebuild_and_still_measures(self):
+        self.prior_snapshot()
+        self.fake.hnsw_rebuild = False
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 0, err)
+        summary = json.loads((self.evidence_dir() / "indexes_summary.json").read_text())
+        self.assertEqual(summary["hnsw_rebuild_observed"], {"indexed_hnsw_rebuilt": False,
+                                                            "deleted_indexed_hnsw_rebuilt": False})
+        timings = json.loads((self.evidence_dir() / "indexes_timings.json").read_text())
+        self.assertEqual(sorted(timings), self.STATES)
+
+    def test_the_hnsw_patch_goes_to_the_dense_vector_when_it_sets_ef_construct(self):
+        self.fake.cols[ORIG]["config"]["params"]["vectors"]["dense"]["hnsw_config"] = {"ef_construct": 64}
+        self.prior_snapshot()
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 0, err)
+        states = json.loads((self.evidence_dir() / "indexes_states.json").read_text())
+        hnsw = states["indexed_hnsw_rebuilt"]["hnsw_rebuild"]
+        self.assertEqual((hnsw["patch"], hnsw["level"]),
+                         ({"vectors": {"dense": {"hnsw_config": {"ef_construct": 65}}}}, "dense vector"))
+
+    def test_memory_before_an_index_build_refuses(self):
+        # passes the precondition and the recover gate, then qdrant-go grows past the index allowance
+        self.prior_snapshot()
+        host = FakeHost(later_used=int(9.5 * 1024 ** 3), after_calls=2)
+        rc, _, err = self.run_main("--mode", "indexes", "--reuse-snapshot-from", self.PRIOR, host=host)
+        self.assertEqual(rc, 4, err)
+        self.assertIn("memory before the index build", err)
+        self.assertFalse([p for m, p in self.fake.calls if m == "PUT" and "/index" in p])
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+
+    def test_a_tenant_failure_other_than_a_refusal_raises(self):
+        self.prior_snapshot()
+        self.fake.reject_tenant = 500
+        rc, _, err = self.run_legs("--kb-tenant")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("payload index kb_id answered 500", err)
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+
+    def test_equality_ok_uses_the_exact_checks_only(self):
+        eq = {"indexed": {"k": {"dense_without": {"exact": {"equal_ids_and_scores": False},
+                                                  "approx_round1": {"equal_ids_and_scores": False}},
+                                "dense_kb_only": {"exact": {"equal_ids_and_scores": True},
+                                                  "approx_round1": {"equal_ids_and_scores": False}}}},
+              "tombstoned": {"k": {"dense_without": {"exact": {"prefix_equal": True},
+                                                     "approx_round1": {"prefix_equal": False}}}}}
+        self.assertEqual(measure.equality_ok(eq), (False, ["indexed/k/dense_without"]))
+        eq["indexed"]["k"]["dense_without"]["exact"]["equal_ids_and_scores"] = True
+        self.assertEqual(measure.equality_ok(eq), (True, []))
+        eq["tombstoned"]["k"]["dense_without"]["exact"]["prefix_equal"] = False
+        self.assertEqual(measure.equality_ok(eq), (False, ["tombstoned/k/dense_without"]))
 
     def test_indexes_tries_a_tenant_index_and_falls_back_when_refused(self):
         self.prior_snapshot()
-        self.fake.reject_tenant = True
+        self.fake.reject_tenant = 400
         rc, _, err = self.run_legs("--kb-tenant")
         self.assertEqual(rc, 0, err)
         states = json.loads((self.evidence_dir() / "indexes_states.json").read_text())
@@ -1048,7 +1142,7 @@ class IndexesTests(PriorSnapshot, FakeQdrantCase):
         relay = self.relay()
         try:
             with self.assertRaises(measure.Refused):
-                measure.create_indexes(relay, ORIG, measure.INDEX_FIELDS)
+                measure.create_indexes(relay, FakeHost(), ORIG, measure.INDEX_FIELDS)
         finally:
             relay.close()
         self.assertFalse([c for c in self.fake.calls if c[0] == "PUT"])
