@@ -110,6 +110,16 @@ Per entry:
   - A lab-only zero-hit document scroll is `downstream_fq21_s16` when bound to its query.
   - Gate (b) is expected equal.
 - **Production status:** open. 415 such rows are outside the lab import.
+  - 2026-10-15: the fork commit `462a10720` (ragflow_p1, "inv-173..175") ports the lab's query-time clause; the running
+    `ragflow_test` processes date from 2026-10-08, so it is committed, not deployed (read-only check, 2026-10-15).
+  - **Superseded before deployment (operator, 2026-10-15): do not deploy the query-time clause.** It re-implements
+    `chunk_embedding_text`'s rule as a store filter, misses whitespace-only and markup-only rows, and costs 0.9–2.3 s
+    per text query on the TCM collection (`q1e3/r20261014t201529/fq21_clause_latency_variants.json`). The lab moves to
+    an index-time fix: rows whose embedding text is empty get no dense and no model-sparse text vectors (they stay
+    stored for by-id reads and vision hydration), decided from `chunk_embedding_text` alone; existing points lose those
+    vectors through `POST /points/vectors/delete`. Plan: `audits/go_query_seam_20261008/fq21_remedy_b_plan.md` (in
+    review). Production needs the same change plus that re-index of its affected points. PB-1 and PB-2 in `462a10720`
+    are unaffected.
 
 ## Register candidates (found while fixing the above; not fixed)
 
