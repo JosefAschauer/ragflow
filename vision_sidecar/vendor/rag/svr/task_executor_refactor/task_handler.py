@@ -23,6 +23,7 @@ for handling document processing tasks with refactored, testable methods.
 import asyncio
 import logging
 import json
+import re
 
 # Wiki / artifact compilation pipeline lives in
 # ``rag.svr.task_executor_refactor.dataset_wiki_generator`` — see the
@@ -81,6 +82,14 @@ _EMBEDDING_FACTORIES_REQUIRING_API_KEY = frozenset(
         "OpenAI-API-Compatible",
     }
 )
+
+
+def toc_source_row(docs: List[Dict]) -> Optional[Dict]:
+    """The chunk a TOC row is copied from: the last one carrying a dense text vector, or None."""
+    for d in reversed(docs):
+        if any(re.fullmatch(r"q_\d+_vec", str(k)) for k in d):
+            return d
+    return None
 
 
 def _embedding_config_has_missing_credentials(model_config: dict) -> bool:
@@ -1329,13 +1338,19 @@ class TaskHandler:
             if toc:
                 import copy
 
-                d = copy.deepcopy(docs[-1])
+                # The TOC row copies the last chunk carrying text vectors: a chunk without evidence
+                # text carries none (PB-3), and the TOC row has text and needs a dense vector.
+                source = toc_source_row(docs)
+                if source is None:
+                    logging.info("TOC of doc %s: no chunk carries text vectors; no TOC row written", docs[-1].get("doc_id"))
+                    return None
+                d = copy.deepcopy(source)
                 d["content_with_weight"] = json.dumps(toc, ensure_ascii=False)
                 d["toc_kwd"] = "toc"
                 d["available_int"] = 0
                 d["page_num_int"] = [100000000]
                 d["id"] = xxhash.xxh64((d["content_with_weight"] + str(d["doc_id"])).encode("utf-8", "surrogatepass")).hexdigest()
-                # Invariant 171: the deep copy inherited docs[-1]'s sparse vector, built for other
+                # Invariant 171: the deep copy inherited its source's sparse vector, built for other
                 # text; recompute it for the TOC content. (The copied dense vector is pre-existing
                 # and left alone.) Sync context, pure CPU hashing.
                 EmbeddingUtils.attach_sparse_vectors([d])

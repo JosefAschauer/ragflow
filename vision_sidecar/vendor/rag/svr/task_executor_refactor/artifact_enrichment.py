@@ -32,7 +32,7 @@ from common import settings
 from common.constants import ARTIFACT_ENRICHMENT_ANALYSIS_VERSION
 from common.doc_store.doc_store_base import OrderByExpr
 from common.misc_utils import thread_pool_exec
-from common.string_utils import strip_markup
+from common.string_utils import row_has_evidence_text, strip_markup
 from rag.nlp import search, is_english, tokenize
 from rag.prompts.template import load_prompt
 from rag.utils.base64_image import id2image, image2id, img_id_exists
@@ -857,7 +857,8 @@ def plan_heading_prefixes(ordered_chunks: list) -> list:
             continue  # an unplaced heading may be the one actually in scope → do not guess
         cid = chunk.get("id")
         text = _clean(chunk.get("content_with_weight"))
-        if cid is None or not text or _starts_with_heading(text, current):
+        # A child without evidence text carries no text vectors (PB-3) and is never a target.
+        if cid is None or not text or not row_has_evidence_text(chunk) or _starts_with_heading(text, current):
             continue
         out.append((str(cid), current))
     return out

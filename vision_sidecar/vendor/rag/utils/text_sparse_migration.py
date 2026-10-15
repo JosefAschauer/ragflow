@@ -141,9 +141,15 @@ class TextSparseSpaceMigrator:
             for point in points:
                 vectors = getattr(point, "vector", None) or {}
                 stored = vectors.get(SPARSE_VECTOR_NAME) if isinstance(vectors, dict) else None
+                text = sparse_source_text(dict(point.payload or {}))
+                if not text:
+                    # no evidence text: no sparse vector is expected, and none is recreated (PB-3)
+                    if stored is not None and list(stored.indices):
+                        raise RuntimeError(f"{self.collection_name}: point {point.id} has no evidence text but a sparse vector")
+                    continue
                 if stored is None and not self.recreate_missing:
                     continue  # points without a model sparse vector are intentionally preserved
-                expected = self.model.encode_queries(sparse_source_text(dict(point.payload or {})))[0]
+                expected = self.model.encode_queries(text)[0]
                 actual: dict[int, float] = dict(zip(stored.indices, stored.values)) if stored is not None else {}
                 wanted: dict[int, float] = dict(zip(expected.indices, expected.values or []))
                 if actual.keys() != wanted.keys() or any(
@@ -158,9 +164,16 @@ class TextSparseSpaceMigrator:
         rewrites, emptied = [], []
         for point in points:
             vectors = getattr(point, "vector", None) or {}
-            if not self.recreate_missing and not (isinstance(vectors, dict) and vectors.get(SPARSE_VECTOR_NAME) is not None):
+            stored = isinstance(vectors, dict) and vectors.get(SPARSE_VECTOR_NAME) is not None
+            text = sparse_source_text(dict(point.payload or {}))
+            if not text:
+                # no evidence text (PB-3): an existing vector is emptied, a missing one never recreated
+                if stored:
+                    emptied.append(point.id)
+                continue
+            if not self.recreate_missing and not stored:
                 continue  # never had a model sparse vector: nothing to re-encode
-            vector = self.model.encode_queries(sparse_source_text(dict(point.payload or {})))[0]
+            vector = self.model.encode_queries(text)[0]
             if vector.indices:
                 rewrites.append(models.PointVectors(
                     id=point.id,

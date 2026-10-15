@@ -23,6 +23,8 @@ from typing import Any, Callable, Protocol
 
 from qdrant_client import models
 
+from common.string_utils import is_chunk_row, row_has_evidence_text
+
 from rag.utils.text_lexical import (
     TEXT_LEXICAL_GENERATION,
     TEXT_LEXICAL_GENERATION_FIELD,
@@ -554,7 +556,10 @@ class TextLexicalMigrator:
 
     def _backfill_point(self, point: Any) -> None:
         payload = dict(getattr(point, "payload", None) or {})
-        vector = self._sparse_vector(self.vector_builder(payload))
+        # A chunk row without evidence text carries no text similarity vector (PB-3): only the
+        # marker is stamped, so a title-only lexical vector is never written.
+        without_text = is_chunk_row(payload) and not row_has_evidence_text(payload)
+        vector = models.SparseVector(indices=[], values=[]) if without_text else self._sparse_vector(self.vector_builder(payload))
         # A chunk carrying none of the tokenized lexical source fields encodes
         # to an empty sparse vector.  That is ordinary: a GraphRAG artifact
         # chunk holds only raw serialized content.  update_vectors rejects an

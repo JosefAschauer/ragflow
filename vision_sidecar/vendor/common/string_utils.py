@@ -156,5 +156,18 @@ def has_evidence_text(questions, content, artifact_label=None) -> bool:
     return bool(chunk_embedding_text(questions, content, artifact_label))
 
 
+def row_has_evidence_text(row: dict) -> bool:
+    """``has_evidence_text`` of a row's own fields (questions, content, label)."""
+    return has_evidence_text(row.get("question_kwd"), row.get("content_with_weight"), row.get("artifact_label"))
+
+
+def is_chunk_row(row) -> bool:
+    """Whether a row is a tokenized chunk: ``content_with_weight`` and
+    ``content_ltks`` are both strings. Only a chunk row without evidence text is
+    stored without text similarity vectors; any other row without a dense
+    vector is refused by the store."""
+    return isinstance(row, dict) and isinstance(row.get("content_with_weight"), str) and isinstance(row.get("content_ltks"), str)
+
+
 def is_content_empty(content: str) -> bool:
     return content is None or not str(content).strip()

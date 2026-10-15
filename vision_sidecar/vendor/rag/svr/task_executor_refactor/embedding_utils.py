@@ -31,9 +31,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from common.string_utils import strip_markup
+from common.string_utils import chunk_embedding_text
 from common.token_utils import truncate
-from rag.utils.sparse_vector import attach_sparse_vector, get_sparse_embedding_model, sparse_source_text
+from rag.utils.sparse_vector import SPARSE_VECTOR_FIELD, attach_sparse_vector, get_sparse_embedding_model, sparse_source_text
 
 
 class EmbeddingUtils:
@@ -49,23 +49,20 @@ class EmbeddingUtils:
 
     DEFAULT_TITLE_WEIGHT = 0.1
     DEFAULT_TITLE_PLACEHOLDER = "Title"
-    CONTENT_PLACEHOLDER_FOR_WHITESPACE = "None"
 
     @classmethod
     def prepare_texts_for_embedding(
         cls,
         docs: List[Dict[str, Any]],
-        use_question_kwd: bool = True,
     ) -> Tuple[List[str], List[str]]:
         """Prepare title and content texts for embedding.
 
-        Extracts titles from 'docnm_kwd' field and contents from 'question_kwd'
-        (if available and use_question_kwd is True) or 'content_with_weight'.
-        Table HTML tags are normalized to spaces.
+        The title is 'docnm_kwd'; the content is ``chunk_embedding_text`` of the
+        chunk (its questions, else its content; the artifact label first; markup
+        stripped), ``""`` for a chunk without evidence text, which is not encoded.
 
         Args:
             docs: List of chunk dictionaries.
-            use_question_kwd: Whether to use 'question_kwd' as content if available.
 
         Returns:
             Tuple of (titles, contents) lists.
@@ -73,17 +70,8 @@ class EmbeddingUtils:
         titles = []
         contents = []
         for d in docs:
-            title = d.get("docnm_kwd", cls.DEFAULT_TITLE_PLACEHOLDER)
-            titles.append(title)
-
-            content = cls._extract_content(d, use_question_kwd=use_question_kwd)
-            artifact_label = str(d.get("artifact_label") or "")
-            if artifact_label:
-                content = f"{artifact_label}\n{content}"
-            content = cls._normalize_table_html(content)
-            content = cls._handle_whitespace(content)
-
-            contents.append(content)
+            titles.append(d.get("docnm_kwd", cls.DEFAULT_TITLE_PLACEHOLDER))
+            contents.append(chunk_embedding_text(d.get("question_kwd"), d.get("content_with_weight"), d.get("artifact_label")))
         return titles, contents
 
     @classmethod
@@ -171,15 +159,24 @@ class EmbeddingUtils:
         migration rebuilds from, so ``--verify`` finds no drift. The sparse model is the global
         factory (what ``LLMBundle.supports_sparse``/``encode_sparse`` use), so no embedding model
         has to be in reach: dataflow attaches after its model context closed and TOC has none.
-        Overwrites an inherited vector (a deep-copied row). A no-op when sparse is disabled.
+        Overwrites an inherited vector (a deep-copied row). A row whose source text is ``""`` (no
+        evidence text, PB-3) is not encoded and loses an inherited vector. A no-op when sparse is
+        disabled.
         """
         model = get_sparse_embedding_model()
         if model is None:
             return
-        sparse_vectors, _ = model.encode([sparse_source_text(doc) for doc in docs])
-        if len(sparse_vectors) != len(docs):
-            raise ValueError(f"sparse vectors/docs length mismatch: {len(sparse_vectors)} != {len(docs)}")
-        for doc, vector in zip(docs, sparse_vectors):
+        texts = [sparse_source_text(doc) for doc in docs]
+        encoded = [doc for doc, text in zip(docs, texts) if text]
+        for doc, text in zip(docs, texts):
+            if not text:
+                doc.pop(SPARSE_VECTOR_FIELD, None)
+        if not encoded:
+            return
+        sparse_vectors, _ = model.encode([text for text in texts if text])
+        if len(sparse_vectors) != len(encoded):
+            raise ValueError(f"sparse vectors/docs length mismatch: {len(sparse_vectors)} != {len(encoded)}")
+        for doc, vector in zip(encoded, sparse_vectors):
             attach_sparse_vector(doc, vector)
 
     @classmethod
@@ -206,37 +203,3 @@ class EmbeddingUtils:
         if title_vecs is not None and content_vecs.ndim == 2 and title_vecs.shape == content_vecs.shape:
             return title_weight * title_vecs + (1 - title_weight) * content_vecs
         return content_vecs
-
-    @classmethod
-    def _extract_content(
-        cls,
-        doc: Dict[str, Any],
-        use_question_kwd: bool = True,
-    ) -> str:
-        """Extract content from a chunk dictionary.
-
-        Priority: question_kwd (joined by newline) -> content_with_weight.
-        """
-        if use_question_kwd:
-            question_kwd = doc.get("question_kwd", [])
-            if question_kwd:
-                return "\n".join(question_kwd)
-        return doc.get("content_with_weight", "")
-
-    @classmethod
-    def _normalize_table_html(cls, text: str) -> str:
-        """Normalize table HTML tags to spaces.
-
-        Replaces table-related HTML tags (table, td, caption, tr, th) with spaces.
-        """
-        return strip_markup(text)
-
-    @classmethod
-    def _handle_whitespace(cls, text: str) -> str:
-        """Replace whitespace-only content with a placeholder.
-
-        Prevents embedding models from receiving empty or meaningless input.
-        """
-        if not text.strip():
-            return cls.CONTENT_PLACEHOLDER_FOR_WHITESPACE
-        return text

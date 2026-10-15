@@ -3,8 +3,8 @@ PB-1..PB-3). Host tool. Three groups, each on copies (the live tree is never wri
 
   host  the comparison harness (q1e_prodbug.py, q1e_driver.py, q1e_common.py, q1e_data_gates.py) against
         test_q1e3_prodbug.py on the system python3, with q1e2_mutation_check's run and kill rules.
-  lab   the vendored fixes (rerank_model.py, search.py, synonym.py, qdrant_conn.py) against the lab-runtime pins
-        (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
+  lab   the vendored fixes (rerank_model.py, search.py, synonym.py; PB-3 remedy B: qdrant_conn.py and the writers of
+        text similarity vectors, fq21_remedy_b_plan.md §4) against the lab-runtime pins (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
         vision_sidecar/). The copy's manifest entry of the mutated file is re-recorded so lab_imports.verify passes:
         a mutant must be killed by its pin, never by the integrity check.
   go    the Go gateway, index gateway and synonym lookup, in the pinned offline builder: the mutated file is bound
@@ -210,8 +210,14 @@ HOST = [
 
 RR = "test_prodbug_rerank_refusal.RerankRefusalTests."
 SO = "test_prodbug_synonym_order.SynonymOrderTests."
-EC = "test_prodbug_empty_content.UnembeddedTextTests."
 RM, SE, SY, QC = "rag/llm/rerank_model.py", "rag/nlp/search.py", "rag/nlp/synonym.py", "rag/utils/qdrant_conn.py"
+WT, QW = "test_prodbug_index_writers.", "test_prodbug_qdrant_write."
+R = "rag/svr/task_executor_refactor/"
+ES, EU, TH, CPP, AE = R + "embedding_service.py", R + "embedding_utils.py", R + "task_handler.py", \
+    R + "chunk_post_processor.py", R + "artifact_enrichment.py"
+TE, SV, SU = "rag/svr/task_executor.py", "rag/utils/sparse_vector.py", "common/string_utils.py"
+TSM, TLM = "rag/utils/text_sparse_migration.py", "rag/utils/text_lexical_migration.py"
+DS, CA = "api/db/services/document_service.py", "api/apps/restful_apis/chunk_api.py"
 LAB = [
  ("R1 the bound refuses exactly 200", RM,
   "        if ratio > QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:", "        if ratio >= QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:",
@@ -260,39 +266,117 @@ LAB = [
  ("Z5 highlight keywords in set order (the original bug)", SE,
   "        kwds = {}\n", '        kwds = type("S", (set,), {"setdefault": set.add})()\n',
   SO + "test_s4_highlight_keywords_are_the_same_under_two_hash_seeds"),
- ("E-M1 the clause only when a dense expression is set", QC,
-  "and not self._is_metadata_index(index_name) and (dense_expr is not None or sparse_expr is not None):",
-  "and not self._is_metadata_index(index_name) and (dense_expr is not None):",
-  EC + "test_e8_sparse_only_text_search_carries_the_clause"),
- ("E-M2 scrolls get the clause too", QC,
-  "and not self._is_metadata_index(index_name) and (dense_expr is not None or sparse_expr is not None):",
-  "and not self._is_metadata_index(index_name):", EC + "test_e4_scrolls_and_by_id_reads_do_not"),
- ("E-M3 vision searches get the clause", QC,
-  "            if not self._is_vision_index(index_name) and not self._is_metadata_index(index_name) and (",
-  "            if not self._is_metadata_index(index_name) and (", EC + "test_e3_vision_search_does_not"),
- ("E-M4 the question part is dropped from the store filter", QC,
-  '        models.IsEmptyCondition(is_empty=models.PayloadField(key="question_kwd")),\n', "",
-  EC + "test_e1_hybrid_text_search_carries_the_clause_on_both_prefetches"),
- ("E-M5 the in-memory label check ignores an empty-string label", QC,
-  '    return payload.get("artifact_label") in (None, "")', '    return payload.get("artifact_label") is None',
-  EC + "test_e6_the_in_memory_check_mirrors_the_store"),
- ("R8-M an empty-string question_kwd counts as no questions", QC,
-  '    return payload.get("question_kwd") in (None, [])', '    return payload.get("question_kwd") in (None, [], "")',
-  EC + "test_e6_the_in_memory_check_mirrors_the_store"),
- ("R10-M a partial update with empty content is logged as unembedded", QC,
-  '            kind = "content_cleared"', '            kind = "unembedded"',
-  EC + "test_e7_blank_text_rows_are_counted_never_rewritten"),
- ("E-M15 blank-text counting rewrites whitespace content", QC,
-  "            kind = blank_text_class(row) if isinstance(row, dict) else None\n",
-  "            kind = blank_text_class(row) if isinstance(row, dict) else None\n"
-  '            row.update(content_with_weight="") if kind == "whitespace" else None\n',
-  EC + "test_e7_blank_text_rows_are_counted_never_rewritten"),
  ("FR2 the recomputation skips remove_redundant_spaces", "harness/q1e_fq20_recompute.py",
   'remove_redundant_spaces(marks[h["_id"]]) if h["_id"] in marks', 'marks[h["_id"]] if h["_id"] in marks',
   SO + "test_s6_the_recomputation_tool_reproduces_highlights_and_checks_the_seed"),
  ("FR1 the recomputation ignores the seed probe", "harness/q1e_fq20_recompute.py",
   '            "seed_probe_ok": probe_ok and not non_english,', '            "seed_probe_ok": not non_english,',
   SO + "test_s6_the_recomputation_tool_reproduces_highlights_and_checks_the_seed"),
+ # PB-3 remedy B (fq21_remedy_b_plan.md §4): the writers and the write path of text similarity vectors.
+ ("M0 a row without evidence text is written with an empty sparse vector", QC,
+  "            return point_id, vector_field, models.PointStruct(id=storage_point_id, vector={}, payload=payload)",
+  "            return point_id, vector_field, models.PointStruct(id=storage_point_id, "
+  "vector={SPARSE_VECTOR_NAME: self._empty_sparse_vector()}, payload=payload)",
+  QW + "B0WireTests.test_b0_qdrant_client_sends_an_empty_vector_object_and_the_marker"),
+ ("M4 embed_chunks encodes chunks without evidence text as \"None\"", ES,
+  "        embedded_docs = [d for d, text in zip(docs, all_contents) if text]\n"
+  "        contents = [text for text in all_contents if text]",
+  "        embedded_docs = list(docs)\n        contents = [text or \"None\" for text in all_contents]",
+  WT + "B2EmbedChunksTests.test_b2_only_chunks_with_evidence_text_are_encoded_and_carry_vectors"),
+ ("M5 embed_chunks gives every chunk a vector", ES,
+  "        vector_size = EmbeddingUtils.attach_vectors(embedded_docs, vects) if embedded_docs else title_size\n",
+  "        vector_size = EmbeddingUtils.attach_vectors(embedded_docs, vects) if embedded_docs else title_size\n"
+  "        [d.setdefault(\"q_4_vec\", [0.0] * 4) for d in docs]\n",
+  WT + "B2EmbedChunksTests.test_b2_only_chunks_with_evidence_text_are_encoded_and_carry_vectors"),
+ ("M6 embed_chunks without evidence text reports size 0", ES,
+  "if embedded_docs else title_size", "if embedded_docs else 0",
+  WT + "B2EmbedChunksTests.test_b2_without_any_evidence_text_the_size_is_the_titles"),
+ ("M7 legacy embedding() encodes chunks without evidence text", TE,
+  "        if not text:\n            continue\n        embedded_docs.append(d)",
+  "        text = text or \"None\"\n        embedded_docs.append(d)",
+  WT + "B3LegacyEmbeddingTests.test_b3_legacy_embedding_partitions_like_embed_chunks"),
+ ("M8 sparse_source_text is title-only without evidence text", SV,
+  "    if not text:\n        return \"\"\n    return build_sparse_text", "    return build_sparse_text",
+  WT + "B4SparseTests.test_b4_sparse_source_text_is_empty_without_evidence_text"),
+ ("M8b an inherited sparse vector survives on a row without source text", EU,
+  "            if not text:\n                doc.pop(SPARSE_VECTOR_FIELD, None)", "            if not text:\n                pass",
+  WT + "B4SparseTests.test_b4_attach_skips_rows_without_source_text"),
+ ("M8t the TOC row copies docs[-1]", TH,
+  "    for d in reversed(docs):\n        if any(", "    for d in reversed(docs):\n        return d\n        if any(",
+  WT + "B4SparseTests.test_b4_the_toc_row_copies_the_last_chunk_with_vectors_and_keeps_its_sparse"),
+ ("M9 a chunk row without evidence text fails as missing_dense_vector", QC,
+  "        if not self._is_metadata_index(collection_name) and is_chunk_row(payload) and not row_has_evidence_text(payload):",
+  "        if False:",
+  QW + "B5MakePointTests.test_b5_a_chunk_row_without_evidence_text_has_no_vectors_and_the_marker"),
+ ("M10 the reverse guard is dropped", QC,
+  "            if dense_vector is not None or sparse_vector is not None:\n                raise ValueError(f\"{point_id}:unexpected_text_vector\")",
+  "            if False:\n                raise ValueError(f\"{point_id}:unexpected_text_vector\")",
+  QW + "B5MakePointTests.test_b5_vectors_on_a_row_without_evidence_text_are_refused"),
+ ("M11 no marker on a row without vectors", QC,
+  "            if include_text_lexical:\n                payload[TEXT_LEXICAL_GENERATION_FIELD] = TEXT_LEXICAL_GENERATION\n"
+  "            return point_id, vector_field, models.PointStruct(id=storage_point_id, vector={}",
+  "            return point_id, vector_field, models.PointStruct(id=storage_point_id, vector={}",
+  QW + "B5MakePointTests.test_b5_a_chunk_row_without_evidence_text_has_no_vectors_and_the_marker"),
+ ("M12 any row without evidence text is written without vectors", QC,
+  "and is_chunk_row(payload) and not row_has_evidence_text(payload):", "and not row_has_evidence_text(payload):",
+  QW + "B5MakePointTests.test_b5_rows_that_are_not_chunk_rows_keep_missing_dense_vector"),
+ ("M12b a row without content_ltks counts as a chunk row", SU,
+  ' and isinstance(row.get("content_ltks"), str)', "",
+  QW + "B5MakePointTests.test_b5_rows_that_are_not_chunk_rows_keep_missing_dense_vector"),
+ ("M12c the reverse guard ignores a sparse vector", QC,
+  "            if dense_vector is not None or sparse_vector is not None:", "            if dense_vector is not None:",
+  QW + "B5MakePointTests.test_b5_vectors_on_a_row_without_evidence_text_are_refused"),
+ ("M13 update() writes vectors onto a row without evidence text", QC,
+  "                        if vector_changed:\n                            raise ValueError(",
+  "                        if False:\n                            raise ValueError(",
+  QW + "B6UpdateTests.test_b6_a_blank_edit_with_vectors_fails"),
+ ("M14 a question-only flip stays payload-only", QC,
+  "                    lexical_changed = lexical_changed or flipped\n", "",
+  QW + "B6UpdateTests.test_b6_a_question_only_flip_takes_the_vector_branch"),
+ ("M14b the flip logic applies to non-chunk rows", QC,
+  "                if text_row and is_chunk_row(payload):", "                if text_row:",
+  QW + "B6UpdateTests.test_b6_non_chunk_rows_keep_todays_behaviour_without_a_fabricated_vector"),
+ ("M14c update() fabricates a dense vector in a text collection", QC,
+  "                    if dense_vector is None and text_row:\n", "                    if False:\n",
+  QW + "B6UpdateTests.test_b6_unblank_without_a_patch_fails"),
+ ("M16 chunk_api encodes a chunk without evidence text", CA,
+  "    if not text:\n        return 0\n    v, title_weight, c = _encode_chunk_dense",
+  "    v, title_weight, c = _encode_chunk_dense",
+  WT + "B8ChunkApiTests.test_b8_markup_only_chunks_get_no_encode_and_no_vector_keys"),
+ ("M17 the sparse migration recreates or keeps vectors without evidence text", TSM,
+  "            if not text:\n                # no evidence text (PB-3): an existing vector is emptied, a missing one never recreated\n"
+  "                if stored:\n                    emptied.append(point.id)\n                continue\n", "",
+  WT + "B9MigrationTests.test_b9_reencode_empties_without_evidence_text_and_never_recreates"),
+ ("M17b the lexical backfill writes a title-only vector", TLM,
+  "        without_text = is_chunk_row(payload) and not row_has_evidence_text(payload)", "        without_text = False",
+  WT + "B9MigrationTests.test_b9b_lexical_backfill_stamps_only_the_marker_without_evidence_text"),
+ ("M18 RAPTOR counts rows without evidence text as missing vectors", TE,
+  "        elif not row_has_evidence_text(d):\n            without_text += 1\n", "",
+  WT + "B10RaptorTests.test_b10_rows_without_evidence_text_are_counted_apart"),
+ ("M19 retrieval_by_toc placeholder back", SE,
+  '                "term_similarity": sim,\n                # no placeholder: a chunk without a stored vector (PB-3) '
+  'must not set the citation dimension\n                "vector": [],',
+  '                "term_similarity": sim,\n                "vector": [0.0] * 1024,',
+  WT + "B11PlaceholderTests.test_b11_retrieval_by_toc_gives_a_chunk_without_vector_an_empty_one"),
+ ("M19b retrieval_by_children placeholder back", SE,
+  '                "term_similarity": np.mean([ck["similarity"] for ck in cks]),\n                # no placeholder: a chunk '
+  'without a stored vector (PB-3) must not set the citation dimension\n                "vector": [],',
+  '                "term_similarity": np.mean([ck["similarity"] for ck in cks]),\n                "vector": [0.0] * 1024,',
+  WT + "B11PlaceholderTests.test_b11_retrieval_by_children_gives_a_parent_without_vector_an_empty_one_and_dim_is_real"),
+ ("M20 rechunk encodes merged rows without evidence text", CPP,
+  "    embedded_rows = [r for r in merged_rows if row_has_evidence_text(r)]", "    embedded_rows = list(merged_rows)",
+  WT + "B12UploadAndRechunkTests.test_b12_rechunk_partitions_merged_rows_and_inserts_the_batch"),
+ ("M20b upload encodes chunks without evidence text", DS,
+  "    embedded = [c for c in cks if row_has_evidence_text(c)]", "    embedded = list(cks)",
+  WT + "B12UploadAndRechunkTests.test_b12_upload_encodes_only_chunks_with_evidence_text"),
+ ("M21 heading-prefix targets ignore evidence text", AE,
+  "not text or not row_has_evidence_text(chunk) or", "not text or",
+  WT + "B13HeadingPrefixTests.test_b13_targets_require_evidence_text"),
+ ("M41 hydrated chunks without vectors dropped from the citation candidates", SE,
+  "        chunks_tks = [rag_tokenizer.tokenize(self.qryr.rmWWW(ck)).split() for ck in chunks]",
+  "        chunks_tks = [rag_tokenizer.tokenize(self.qryr.rmWWW(ck)).split() if any(chunk_v[j]) else [] "
+  "for j, ck in enumerate(chunks)]",
+  WT + "B14CitationTests.test_b14_a_hydrated_chunk_without_vectors_is_cited_by_its_text"),
 ]
 
 FQ, FI, NL = "internal/forkquery/shapes.go", "internal/ingestion/forkindex/gateway.go", "internal/service/nlp/synonym.go"
