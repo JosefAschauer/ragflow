@@ -133,3 +133,18 @@ Per entry:
   The candidate silently loses its image.
 - **RC-4:** the hosted Jina `/v1/rerank` multimodal branch of `JinaRerank.score_multimodal`: whether Jina's hosted
   preprocessing refuses the same images is unknown. Neither the lab nor production uses it.
+- **RC-5:** `rag/svr/task_executor_refactor/dataset_structure_merger.py` `_save_build_time` (295-314) inserts a
+  `kg_build_meta` row with no content and no vector. On Qdrant `_make_point` raises `missing_dense_vector`
+  (`rag/utils/qdrant_conn.py:957`), `insert` returns it as an error list (1631-1632), and the caller ignores the
+  result (314), so `_load_build_time` never finds the row. Code read by the main session 2026-10-15; production reach
+  not verified. Found while planning the PB-3 remedy (`audits/go_query_seam_20261008/fq21_remedy_b_plan.md` §7).
+- **RC-6:** the same class (vector-less row, insert error list ignored or unchecked), code-read by the planning agent
+  and the codex review, not re-verified: deletion meta (`dataset_structure_merger.py:255-266`); the `dataset_graph`
+  meta row (`knowlege_compile/structure.py:2785-2802`); the wiki map-state marker (`wiki.py:1076-1085`, content `"{}"`);
+  the wiki storage row (`file_commit_service.py:105-125`; its `try` catches exceptions, not the returned error list).
+- **RC-7:** `api/db/services/document_service.py` `doc_upload_and_parse` ignores `insert`'s error list (2363) while
+  crediting the chunk counts. Not re-verified.
+- **RC-8:** `rag/nlp/search.py` `retrieval_by_toc` starts `vector_size = 1024` (2882, 2943) and gives a fetched chunk
+  without a vector a `[0.0]*vector_size` placeholder; `dialog_service` (233-264) takes `dim` from the first non-empty
+  vector, so a 1024 placeholder before a 2048-dim chunk zeroes every hydrated vector of the answer's citations. Latent
+  for any vector-less chunk; becomes reachable with the PB-3 remedy (fixed in that plan, pin B11). Not re-verified.
