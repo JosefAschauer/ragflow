@@ -17,4 +17,8 @@
 // loopback, host-interface and production addresses are refused. Every write
 // is journaled for resume and rollback. The manual runners (manual build tag)
 // run through build.sh in the pinned builder image.
+//
+// DeleteTextVectors is the one later migration of the imported data (PB-3
+// remedy B): it removes the text similarity vectors of the selected chunk rows
+// without evidence text, re-reading and digest-checking every batch first.
 package labdata
