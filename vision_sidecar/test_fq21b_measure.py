@@ -10,9 +10,11 @@ import http.server
 import importlib.util
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
+import signal
 import sys
 import tempfile
 import threading
@@ -61,22 +63,31 @@ def _filter(point, pid, f):
     return not should or any(_cond(point, pid, c) for c in should)
 
 
-def _score(vec, q):
+def _score(vec, q, n=0):
+    """Dense: dot. Sparse: dot times an IDF-like factor of the index's vector count `n` (a rebuild changes it)."""
     if isinstance(q, dict):
         d = dict(zip(vec.get("indices", []), vec.get("values", [])))
-        return sum(d.get(i, 0.0) * v for i, v in zip(q["indices"], q["values"]))
+        return sum(d.get(i, 0.0) * v for i, v in zip(q["indices"], q["values"])) * (1 + math.log(1 + n))
     return sum(a * b for a, b in zip(vec, q))
 
 
 class Fake:
-    def __init__(self, points, rebuild=True, fail=None):
+    def __init__(self, points, rebuild="full", fail=None):
         self.cols = {ORIG: self.collection(points)}
         self.snapshots = {}
         self.calls = []
-        self.rebuild = rebuild
+        self.bodies = []
+        self.rebuild = rebuild  # "full": segments and sparse index change; "segments_only"; "status_only"; "none"
         self.fail = fail or {}
         self.delay = 0.0
+        self.noop_delete = False
+        self.resurrect = None           # a name re-created at the next GET /collections after its first DELETE
+        self.pending = None
         self.lock = threading.Lock()
+
+    @staticmethod
+    def live(col, name):
+        return sum(1 for p in col["points"].values() if name in p["vector"])
 
     @staticmethod
     def collection(points):
@@ -85,11 +96,16 @@ class Fake:
                                       "sparse_vectors": {"sparse": {"modifier": "idf"},
                                                          "text_lexical": {"modifier": "idf"}}},
                            "hnsw_config": {"m": 16}, "optimizer_config": {"deleted_threshold": 0.2}},
-                "payload_schema": {"kb_id": {"data_type": "keyword"}, "doc_id": {"data_type": "keyword"}}}
+                "payload_schema": {"kb_id": {"data_type": "keyword"}, "doc_id": {"data_type": "keyword"}},
+                "n_index": None}
 
     def info(self, c):
         col = self.cols[c]
-        return {"status": col["status"], "optimizer_status": col["optimizer_status"],
+        status = col["status"]
+        if col.get("yellow_reads"):
+            col["yellow_reads"] -= 1
+            status = "yellow"
+        return {"status": status, "optimizer_status": col["optimizer_status"],
                 "points_count": len(col["points"]), "segments_count": col["segments_count"],
                 "indexed_vectors_count": sum(1 for p in col["points"].values() if "dense" in p["vector"]),
                 "config": col["config"], "payload_schema": col["payload_schema"]}
@@ -109,6 +125,7 @@ class Fake:
 
     def handle(self, method, path, body):
         self.calls.append((method, path))
+        self.bodies.append((method, path, body))
         if self.delay:
             time.sleep(self.delay)
         bare = path.split("?", 1)[0]
@@ -116,6 +133,9 @@ class Fake:
             if m == method and re.search(pattern, bare):
                 return status, {"status": {"error": "injected"}}
         if bare == "/collections" and method == "GET":
+            if self.pending is not None:
+                self.cols[self.pending[0]] = self.pending[1]
+                self.pending = None
             return 200, {"result": {"collections": [{"name": n} for n in self.cols]}}
         m = re.match(r"^/collections/([^/]+)(/.*)?$", bare)
         name, rest = m.group(1), m.group(2) or ""
@@ -123,15 +143,22 @@ class Fake:
         if rest == "" and method == "GET":
             return (200, {"result": self.info(name)}) if col else (404, {"status": {"error": "not found"}})
         if rest == "" and method == "DELETE":
-            return 200, {"result": self.cols.pop(name, None) is not None}
+            gone = self.cols.pop(name, None)
+            if gone is not None and name == self.resurrect:
+                self.resurrect, self.pending = None, (name, gone)
+            return 200, {"result": gone is not None}
         if rest == "" and method == "PUT":
             self.cols[name] = self.collection({})
             self.cols[name]["config"]["params"] = {k: body[k] for k in ("vectors", "sparse_vectors")}
             return 200, {"result": True}
         if rest == "" and method == "PATCH":
             col["config"]["optimizer_config"].update(body.get("optimizers_config") or {})
-            if self.rebuild:
+            if self.rebuild in ("full", "segments_only"):
                 col["segments_count"] += 1
+            if self.rebuild == "full":
+                col["n_index"] = self.live(col, "sparse")
+            if self.rebuild == "status_only":
+                col["yellow_reads"] = 2
             return 200, {"result": True}
         if rest == "/index" and method == "PUT":
             col["payload_schema"][body["field_name"]] = {"data_type": body["field_schema"]}
@@ -144,6 +171,7 @@ class Fake:
         if rest == "/snapshots/recover" and method == "PUT":
             loc = re.match(r"^file:///qdrant/snapshots/([^/]+)/(.+)$", body["location"])
             self.cols[name] = copy.deepcopy(self.snapshots[(loc.group(1), loc.group(2))])
+            self.cols[name]["n_index"] = self.live(self.cols[name], "sparse")   # the index as built
             return 200, {"result": True}
         if rest == "/points/scroll" and method == "POST":
             ids = sorted(pid for pid, p in col["points"].items() if _filter(p, pid, body.get("filter")))
@@ -168,6 +196,8 @@ class Fake:
         if rest == "/points/vectors/delete" and method == "POST":
             if "vectors" in body:
                 return 400, {"status": {"error": "unknown field `vectors`"}}
+            if self.noop_delete:
+                return 200, {"result": {"status": "completed"}}
             targets = [str(i) for i in body["points"]] if "points" in body else \
                 [pid for pid, p in col["points"].items() if _filter(p, pid, body["filter"])]
             for pid in targets:
@@ -181,9 +211,12 @@ class Fake:
     def query(self, col, body):
         def leaf(node):
             out = []
+            n = col["n_index"] if col["n_index"] is not None else self.live(col, node["using"])
             for pid, p in col["points"].items():
                 if node["using"] in p["vector"] and _filter(p, pid, node.get("filter")):
-                    out.append((pid, _score(p["vector"][node["using"]], node["query"])))
+                    score = _score(p["vector"][node["using"]], node["query"], n)
+                    if score or not isinstance(node["query"], dict):   # sparse search returns overlapping points
+                        out.append((pid, score))
             out.sort(key=lambda x: (-x[1], x[0]))
             return out[:node.get("limit", 10)]
         if body.get("prefetch"):
@@ -244,11 +277,12 @@ def corpus():
         pid = "00000000-0000-0000-0000-%012d" % n
         p["payload"]["id"] = "chunk-%d" % n
         pts[pid] = p
-    title = dict(ltks="", sparse=(1, 2), lex=(100, 101))
+    # 1, 2: the tokens every selected row shares; 7 and 9: the documents' title terms
+    title = dict(ltks="", sparse=(1, 2, 7), lex=(100, 101))
     add(1, point(KB, "d1", "", **title))                      # selected: empty content
     add(2, point(KB, "d1", "<td></td>", **title))             # selected: markup-only
     add(3, point(KB, "d1", "", questions=["", ""], **title))  # selected: blank questions, empty content
-    add(4, point(OTHER_KB, "d9", "   ", **title))             # selected: whitespace, other dataset
+    add(4, point(OTHER_KB, "d9", "   ", ltks="", sparse=(1, 2, 9), lex=(100, 102)))  # selected: other dataset
     add(5, point(KB, "d1", "real text about qi"))            # evidence
     add(6, point(KB, "d1", "content", questions=["", ""]))    # evidence: blank questions fall back to content
     add(7, point(KB, "d2", "", ltks=None))                    # not a chunk row (no content_ltks)
@@ -314,22 +348,25 @@ class MeasureTests(unittest.TestCase):
         self.original = copy.deepcopy(pts)
         self.server = serve(self.fake)
         self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
-        self.old_poll = measure.POLL_S
-        measure.POLL_S = 0.01
+        self.old = (measure.POLL_S, measure.SETTLE_S)
+        measure.POLL_S, measure.SETTLE_S = 0.01, 0.2
+        self.lock = root / "fq21b.lock"
+        self.factory_calls = []
 
     def tearDown(self):
-        measure.POLL_S = self.old_poll
+        measure.POLL_S, measure.SETTLE_S = self.old
         self.server.shutdown()
         self.server.server_close()
         self.tmp.cleanup()
 
     def relay(self, log=None):
+        self.factory_calls.append(signal.getsignal(signal.SIGTERM))
         return measure.Relay([sys.executable, "-I", "-B", str(SCRIPT), "relay", self.url], ORIG, RUN, log)
 
     def run_main(self, *extra, host=None):
         argv = ["--evidence-root", str(self.evidence), "--run", RUN, "--stores", str(self.stores),
                 "--main-harness", str(HERE / "harness"), "--backup-root", str(self.backup), "--expect-total", "4",
-                "--rebuild-wait", "1"] + list(extra)
+                "--rebuild-wait", "1", "--lock-file", str(self.lock)] + list(extra)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = measure.main(argv, host=host or FakeHost(), relay_factory=lambda: self.relay())
@@ -430,32 +467,151 @@ class MeasureTests(unittest.TestCase):
         rc, _, err = self.run_main()
         summary = self.check_full_run(rc, err)
         self.assertTrue(summary["rebuild_observed"])
+        self.assertTrue(summary["rebuild_effective"])
         self.assertFalse(any("fq21b_compare_" in p for _, p in self.fake.calls))
         sel = json.loads((self.evidence_dir() / "fq21b_selection.json").read_text())
         self.assertEqual([r["storage_id"] for r in sel["rows"]], self.selected)
+        probes = json.loads((self.evidence_dir() / "m1_probes.json").read_text())
+        # review #7: the title probe keeps only indices no selected row of another document has
+        self.assertEqual(probes["sparse_title"]["body"]["query"]["indices"], [7])
+        idf = json.loads((self.evidence_dir() / "m5_idf.json").read_text())
+        self.assertTrue(idf["compare"]["tombstoned_vs_pre"]["sparse_noshare"]["identical"])
+        self.assertFalse(idf["compare"]["rebuilt_vs_tombstoned"]["sparse_noshare"]["identical"])
+        m5 = json.loads((self.evidence_dir() / "m5_after_delete.json").read_text())
+        for state in ("tombstoned", "rebuilt"):
+            for case, c in m5[state]["checks"].items():
+                self.assertTrue(c["hybrid_vs_m3_has_id_both"]["equal_ids"], (state, case))
+                self.assertIn("hybrid_vs_m3_has_id_dense_only", c["informational"])
+                self.assertEqual(len(c["approx"]["per_send"]), 5)
+                self.assertIsNotNone(c["scratch_pre_without_median_ms"])
+        end = json.loads((self.evidence_dir() / "end.json").read_text())
+        self.assertEqual(end["journal"], ["fq21b_scratch_" + RUN, "fq21b_upsertprobe_" + RUN])
 
-    def test_full_run_falls_back_to_a_fresh_collection_without_a_rebuild(self):
-        self.fake.rebuild = False
+    def fallback_run(self):
         rc, _, err = self.run_main()
         summary = self.check_full_run(rc, err)
-        self.assertFalse(summary["rebuild_observed"])
         m5 = json.loads((self.evidence_dir() / "m5_after_delete.json").read_text())
         self.assertEqual(m5["rebuilt"]["fallback"], "fresh comparison collection")
+        self.assertTrue(m5["rebuilt"]["verification"]["ok"])
         self.assertEqual(m5["rebuilt"]["vector_counts"]["dense"], len(self.original) - 4)
+        # review #1: the selection is written as vector {} during the fill; no delete pass on compare
+        compare = "fq21b_compare_" + RUN
+        empties = [pt["id"] for m, p, b in self.fake.bodies if m == "PUT" and p.startswith(
+            "/collections/%s/points" % compare) for pt in b["points"] if pt["vector"] == {}]
+        self.assertEqual(sorted(empties), self.selected)
+        self.assertFalse([p for m, p in self.fake.calls if "vectors/delete" in p and compare in p])
         # one extra collection at a time: scratch is dropped before compare is created
-        events = [(m, p.split("?")[0]) for m, p in self.fake.calls if m in ("PUT", "DELETE")
+        events = [m for m, p in self.fake.calls if m in ("PUT", "DELETE")
                   and re.match(r"^/collections/fq21b_[a-z]+_%s(/snapshots/recover)?(\?.*)?$" % RUN, p)]
-        self.assertEqual([e[0] for e in events], ["PUT", "DELETE", "PUT", "DELETE", "PUT", "DELETE"])
+        self.assertEqual(events[:6], ["PUT", "DELETE", "PUT", "DELETE", "PUT", "DELETE"])
+        return summary
 
-    def test_a_failure_drops_the_scratch_collection_and_is_recorded(self):
+    def test_full_run_falls_back_to_a_fresh_collection_without_a_rebuild(self):
+        self.fake.rebuild = "none"
+        summary = self.fallback_run()
+        self.assertFalse(summary["rebuild_observed"])
+
+    def test_a_segment_change_without_an_index_change_is_not_a_rebuild(self):
+        # review #5: segments changed, but the no-shared-term probe's scores did not: the fallback is used
+        self.fake.rebuild = "segments_only"
+        summary = self.fallback_run()
+        self.assertTrue(summary["rebuild_observed"])
+        self.assertFalse(summary["rebuild_effective"])
+
+    def test_a_status_flip_alone_is_not_a_rebuild(self):
+        # review #5: yellow -> green after the PATCH without a segment or index change
+        self.fake.rebuild = "status_only"
+        summary = self.fallback_run()
+        self.assertFalse(summary["rebuild_observed"])
+        m5 = json.loads((self.evidence_dir() / "m5_after_delete.json").read_text())
+        self.assertIn("yellow", json.dumps(m5["rebuilt"]["observation"]["states"]))
+
+    def test_an_incomplete_delete_stops_before_m5(self):
+        # review #2
+        self.fake.noop_delete = True
+        rc, _, err = self.run_main()
+        self.assertEqual(rc, 4, err)
+        self.assertIn("delete is incomplete", err)
+        self.assertFalse([p for m, p in self.fake.calls if m == "PATCH"])
+        self.assertEqual(sorted(self.fake.cols), [ORIG])
+        m4 = json.loads((self.evidence_dir() / "m4_delete.json").read_text())
+        self.assertFalse(m4["verification"]["ok"])
+
+    def test_a_failure_drops_the_scratch_collection_through_a_fresh_relay(self):
         self.fake.fail = {("PATCH", r"^/collections/fq21b_scratch_"): 500}
+        self.fake.resurrect = "fq21b_scratch_" + RUN     # an in-flight recover lands after the cleanup DELETE
         rc, _, err = self.run_main()
         self.assertEqual(rc, 2, err)
         self.assertEqual(sorted(self.fake.cols), [ORIG])
         end = json.loads((self.evidence_dir() / "end.json").read_text())
         self.assertIn("PATCH", end["failure"])
         self.assertEqual(end["dropped"], ["fq21b_scratch_" + RUN])
+        self.assertEqual([r["name"] for r in end["reappeared"]], ["fq21b_scratch_" + RUN])
         self.assertEqual(self.fake.cols[ORIG]["points"], self.original)
+        # review #3/#11: cleanup ran through a second relay, with SIGTERM ignored
+        self.assertEqual(len(self.factory_calls), 2)
+        self.assertIs(self.factory_calls[1], signal.SIG_IGN)
+        self.assertIsNot(signal.getsignal(signal.SIGTERM), signal.SIG_IGN)
+
+    def test_a_same_run_collection_it_did_not_create_is_never_dropped(self):
+        # review #4
+        mine = "fq21b_scratch_" + RUN
+        self.fake.cols[mine] = Fake.collection({})
+        rc, _, err = self.run_main()
+        self.assertEqual(rc, 4, err)
+        self.assertIn(mine, self.fake.cols)
+        self.assertFalse([p for m, p in self.fake.calls if m == "DELETE"])
+
+    def test_a_held_lock_refuses_a_second_invocation(self):
+        held = measure.take_lock(str(self.lock), "r20261015t000000")
+        try:
+            rc, _, err = self.run_main()
+        finally:
+            held.close()
+        self.assertEqual(rc, 4)
+        self.assertIn("holds", err)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_a_hung_relay_is_stopped_and_never_reused(self):
+        removed = []
+        hang = [sys.executable, "-I", "-B", "-c", "import time; time.sleep(60)"]
+        relay = measure.Relay(hang, ORIG, RUN, name="fq21b-relay-test", remove=lambda n: removed.append(n) or {})
+        old = measure.READ_MARGIN_S
+        measure.READ_MARGIN_S = 0
+        try:
+            with self.assertRaises(TimeoutError):
+                relay.call("GET", "/collections", timeout=0.3)
+        finally:
+            measure.READ_MARGIN_S = old
+        self.assertTrue(relay.broken)
+        self.assertEqual(removed, ["fq21b-relay-test"])
+        self.assertIsNotNone(relay.proc.poll())
+        with self.assertRaises(RuntimeError):
+            relay.call("GET", "/collections")
+        relay.close()
+
+    def test_a_selected_id_in_any_approximate_send_is_reported(self):
+        # review #8
+        ref = [["a", 1.0], ["b", 0.5]]
+        run = {"sends": [{"answer": [["a", 1.0], ["s1", 0.9]]}] + [{"answer": ref}] * 4}
+        out = measure.latency_checks(run, ref, {"s1"})
+        self.assertEqual(out["selected_any_send"], ["s1"])
+        self.assertEqual([p["selected"] for p in out["per_send"]], [["s1"], [], [], [], []])
+
+    def test_the_selection_digest_ignores_the_predicate_path(self):
+        # review #13
+        rows = [{"storage_id": "x"}]
+        self.assertEqual(measure.selection_sha256(rows, "abc"), measure.selection_sha256(rows, "abc"))
+        self.assertNotEqual(measure.selection_sha256(rows, "abc"), measure.selection_sha256(rows, "abd"))
+
+    def test_a_failed_task_time_query_stops_before_the_snapshot(self):
+        # review #10
+        host = FakeHost()
+        host.task_time = lambda: {"sql": "x", "value": None, "error": "denied", "verified": False}
+        rc, _, err = self.run_main(host=host)
+        self.assertEqual(rc, 4, err)
+        self.assertIn("task_time_ok", err)
+        self.assertEqual(self.writes(), [])
 
     def test_every_call_is_bounded_by_its_timeout(self):
         self.fake.delay = 1.0
