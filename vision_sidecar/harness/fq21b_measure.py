@@ -70,7 +70,9 @@ DEFAULT_STORES = MAIN_TREE + "/.runtime/q1e/stores/LFIX.r20261014t201529"
 DEFAULT_MAIN_HARNESS = MAIN_TREE + "/vision_sidecar/harness"
 DEFAULT_LAB_PYTHON = MAIN_TREE + "/.runtime/vision/python"
 DEFAULT_BACKUP_ROOT = "/home/jo/rf/ragflow-go-lab/backups/fq21b"
-DEFAULT_LOCK = os.path.join(tempfile.gettempdir(), "fq21b_measure.lock")
+# A fixed host path, so every session and checkout contends for the same lock. Nothing at import time may touch the
+# filesystem: the relay imports this file in a read-only container without a writable temporary directory.
+DEFAULT_LOCK = "/home/jo/rf/ragflow-go-lab/fq21b_measure.lock"
 EVIDENCE_REL = "docs/develop/audits/go_query_seam_20261008/q1e3/fq21b_measure"
 NETWORK = "ragflow-go-lab_qdrant-go-private"
 IMAGE = "ragflow-go-lab-app:local"
@@ -233,7 +235,7 @@ def docker_rm(name):
 class Relay:
     def __init__(self, argv, original, run, log=None, name=None, remove=docker_rm):
         self.argv, self.original, self.run, self.log, self.name, self.remove = argv, original, run, log, name, remove
-        self.err = open(os.devnull, "wb")
+        self.err = tempfile.TemporaryFile()      # host side only; the relay's stderr, quoted when it exits
         self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err)
         self.buf = b""
         self.broken = False
@@ -260,12 +262,20 @@ class Relay:
                     raise TimeoutError("relay answer not received within %ss" % round(timeout, 1))
                 chunk = os.read(self.proc.stdout.fileno(), 1 << 20)
                 if not chunk:
-                    raise EOFError("relay exited (rc=%s)" % self.proc.poll())
+                    raise EOFError("relay exited (rc=%s): %s" % (self.proc.poll(), self.stderr_tail()))
                 self.buf += chunk
         finally:
             sel.close()
         line, self.buf = self.buf.split(b"\n", 1)
         return json.loads(line)
+
+    def stderr_tail(self):
+        try:
+            self.proc.wait(timeout=5)
+            self.err.seek(0)
+            return self.err.read()[-600:].decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            return ""
 
     def send(self, req, timeout):
         if self.broken:

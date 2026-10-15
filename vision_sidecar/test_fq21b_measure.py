@@ -625,6 +625,17 @@ class MeasureTests(unittest.TestCase):
         self.assertIn("timed out", out["error"])
         self.assertLess(time.monotonic() - start, 5)
 
+    def test_the_module_imports_without_a_temporary_directory(self):
+        # The relay imports this file in a read-only container with no writable temporary directory.
+        import tempfile
+        saved = tempfile.gettempdir
+        tempfile.gettempdir = lambda: (_ for _ in ()).throw(FileNotFoundError("no usable temporary directory"))
+        try:
+            spec = importlib.util.spec_from_file_location("fq21b_measure_import_check", SCRIPT)
+            spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        finally:
+            tempfile.gettempdir = saved
+
     def test_the_has_id_exclusion_goes_into_dense_leaves_only(self):
         body = json.loads(store_body(clause=False))
         out = measure.with_has_id(body, ["a", "b"])
