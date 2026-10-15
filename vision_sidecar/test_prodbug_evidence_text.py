@@ -1,7 +1,8 @@
 """F-Q-21 remedy B (production bug register PB-3), pin B1 (fq21_remedy_b_plan.md §4, Q1, C1).
 
 `chunk_embedding_text` returns "" when a chunk has no evidence text (it returned the literal "None"), drops blank
-question strings before choosing questions over content (N7), and `has_evidence_text` is its truthiness, the single
+question strings (no text once markup is stripped) before choosing questions over content (N7, extended by the
+main session 2026-10-15), and `has_evidence_text` is its truthiness, the single
 rule every writer of text vectors decides by. On every input with evidence text the output is byte-equal to the
 function as recorded at c1c88e247 (the fork's bytes: the manifest's lab_change.fork_sha256), except where all
 questions are blank (N7).
@@ -56,6 +57,8 @@ CORPUS = [
     (["What is Qi?"], "ignored content", None),
     (["What is Qi?", "How is it tonified?"], "", None),
     (["What is Qi?", "", "  ", "How is it tonified?"], "content", None),
+    (["What is Qi?", "<br>", "&nbsp;", "How is it tonified?"], "content", None),
+    (["<p>What is Qi?</p>", "<td></td>"], "content", "Label"),
     (["<b>bold</b> question"], "", "Label"),
     (["q"], "", "</td>"),
     ("a b", "", None),
@@ -74,6 +77,9 @@ EMPTY = [
     (["", ""], "", None),
     ([" ", "\t"], "", None),
     (["", ""], "<td></td>", "<p></p>"),
+    (["<br>"], "", None),
+    (["&nbsp;"], "", None),
+    (["<br>", "&nbsp;", "<td></td>"], "  ", None),
 ]
 
 
@@ -91,6 +97,14 @@ class EvidenceTextTests(unittest.TestCase):
         self.assertEqual(su.chunk_embedding_text([" ", "\t"], "real content", None), "real content")
         self.assertEqual(su.chunk_embedding_text(["", ""], "<p>real</p>", "Fig"), "Fig\nreal")
         self.assertIs(su.has_evidence_text(["", ""], "real content"), True)
+
+    def test_markup_or_entity_only_questions_fall_back_to_the_content(self):
+        # Main-session decision extending N7: a question with no text once markup is stripped never overrides content.
+        for questions in (["<br>"], ["&nbsp;"], ["<br>", "&nbsp;"], ["<td></td>", " "]):
+            with self.subTest(questions=questions):
+                self.assertEqual(su.chunk_embedding_text(questions, "real content", None), "real content")
+                self.assertEqual(su.chunk_embedding_text(questions, "", None), "")
+                self.assertIs(su.has_evidence_text(questions, "real content"), True)
 
     def test_has_evidence_text_is_the_truthiness_of_the_embedding_text(self):
         for questions, content, label in CORPUS + EMPTY:

@@ -25,6 +25,9 @@ import tempfile
 HARNESS = os.path.dirname(os.path.abspath(__file__))
 SIDECAR = os.path.dirname(HARNESS)
 REPO = os.path.dirname(SIDECAR)
+# The lab runtime (python, site-packages, assets) mounted read-only into the throwaway container. A git worktree has
+# no .runtime/: LAB_RUNTIME_VISION names the main tree's (e.g. /home/jo/rf/ragflow_go/.runtime/vision).
+LAB_RUNTIME = os.environ.get("LAB_RUNTIME_VISION") or os.path.join(REPO, ".runtime", "vision")
 sys.path.insert(0, HARNESS)
 import q1e2_mutation_check as base  # noqa: E402
 
@@ -357,7 +360,7 @@ LABRUN = ("timeout {t} docker run --rm --pull never --network none --read-only -
 
 
 def lab_run(copy, tests):
-    cmd = LABRUN.format(t=2400, s=copy, v=os.path.join(REPO, ".runtime", "vision")).split() + tests
+    cmd = LABRUN.format(t=2400, s=copy, v=LAB_RUNTIME).split() + tests
     r = subprocess.run(cmd, capture_output=True, text=True)
     err = r.stderr
     ran = re.search(r"^Ran (\d+) tests? in", err, re.M)

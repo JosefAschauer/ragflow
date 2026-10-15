@@ -4,9 +4,10 @@ Host tool, stdlib only. Each mutant is applied to a copy of vendor/common/string
 (the tree is never written; its digest is checked after); test_prodbug_evidence_text runs against the copy through
 FQ21B_STRING_UTILS on python3 -B. A mutant is killed when the pin fails; the baseline (unmutated copy) must pass.
 
-M3 removes the `.strip()` of the return test. strip_markup returns stripped text, so that mutant is equivalent and is
-expected to survive; it is reported as such, not counted as a survivor. M3q removes the `.strip()` of the blank-question
-filter instead (whitespace-only questions are then kept), which the pin must kill.
+M3 removes the `.strip()` of the return test and M3q the `.strip()` of the question filter. strip_markup returns
+stripped text, so both mutants are equivalent and are expected to survive; they are reported as such, not counted as
+survivors. M3s restores the plain `str(q).strip()` question filter, under which a markup- or entity-only question
+overrides real content; the pin must kill it.
 
 Exit 0: baseline green and every non-equivalent mutant killed; 1: a mutant survived; 2: the baseline failed or a
 replacement did not apply. Usage: python3 -B fq21b_b1_mutation_check.py"""
@@ -28,9 +29,13 @@ MUTANTS = [
     ("M1", 'nothing left returns "None"', RET, RET.replace('else ""', 'else "None"'), False),
     ("M2", "strip_markup dropped", "    text = strip_markup(text)\n    return text if", "    return text if", False),
     ("M3", "the .strip() of the return test dropped", RET, RET.replace("text.strip()", "text"), True),
-    ("M3q", "the .strip() of the blank-question filter dropped", "if str(q).strip()]", "if str(q)]", False),
+    ("M3q", "the .strip() of the blank-question filter dropped", "if strip_markup(str(q)).strip()]",
+     "if strip_markup(str(q))]", True),
+    ("M3s", "the question filter without strip_markup (the N7 v3 filter)", "if strip_markup(str(q)).strip()]",
+     "if str(q).strip()]", False),
     ("M3b", "blank questions not dropped",
-     "    questions = [q for q in (questions or []) if str(q).strip()]\n    text = \"\\n\".join(questions)",
+     "    questions = [q for q in (questions or []) if strip_markup(str(q)).strip()]\n"
+     "    text = \"\\n\".join(questions)",
      "    text = \"\\n\".join(questions or [])", False),
     ("M-he", "has_evidence_text decided from the content alone",
      "    return bool(chunk_embedding_text(questions, content, artifact_label))",

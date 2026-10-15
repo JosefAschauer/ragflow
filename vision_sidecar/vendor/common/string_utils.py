@@ -133,10 +133,11 @@ def clean_markdown_block(text):
 
 def chunk_embedding_text(questions, content, artifact_label=None) -> str:
     """The text a chunk is embedded from (dense content side and model sparse):
-    its non-blank questions, else its content; the artifact label first; markup
-    stripped; ``""`` when nothing is left. One definition for ingestion, the
-    chunk routes and the sparse re-encode migration."""
-    questions = [q for q in (questions or []) if str(q).strip()]
+    its questions that keep text once markup is stripped, else its content; the
+    artifact label first; markup stripped; ``""`` when nothing is left. One
+    definition for ingestion, the chunk routes and the sparse re-encode
+    migration."""
+    questions = [q for q in (questions or []) if strip_markup(str(q)).strip()]
     text = "\n".join(questions) or (content or "")
     label = str(artifact_label or "")
     if label:
