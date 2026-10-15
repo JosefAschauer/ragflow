@@ -41,15 +41,18 @@ the info config and an upsert with `"vector": {}` (the fallback fill writes the 
 
 --mode legs (follow-up after run r20261015t125812): where a text query's time goes. On a fresh scratch recover
 (the snapshot of --reuse-snapshot-from is reused under the N10 criterion: equal exact total, task time and selection,
-host copy sha256 unchanged, still listed by Qdrant with that checksum; otherwise a new snapshot), per case the dense
-leaf alone, the sparse leaf alone and the hybrid, with and without the clause before the delete and without it after
-the delete (tombstoned; rebuilt when an effective rebuild is observed), plus the dense leaf with its filter reduced to
-kb_id. Approximate, 5 rounds in alternating order, every reply kept with Qdrant's `time` and the relay's wall time;
-then each body once with params.exact on every leaf. At each state: collection info, hnsw/optimizer/quantization
-config, payload_schema (and which base-filter fields are indexed), GET /collections/<scratch>/cluster, the scratch
-entry of GET /telemetry?details_level=10 (segments when exposed), docker stats of qdrant-go and --watch-container.
-Evidence: legs_m0.json, legs_states.json, legs_timings.json, legs_summary.json, end.json, calls.json. Run as below with
-`--mode legs` added.
+host copy sha256 unchanged, still listed by Qdrant with that checksum and size, and recovered with that checksum so
+Qdrant verifies the file; otherwise a new snapshot), per case: the hybrid with and without payload, the dense and
+sparse leaves alone, with and without the clause before the delete and without it after the delete (tombstoned;
+rebuilt when an effective rebuild is observed), the dense leaf with the hybrid's with_payload, and the dense leaf
+with its filter reduced to kb_id. Per state: a warm-up pass (recorded, excluded); per case telemetry and /cluster,
+5 rounds in alternating order (every reply: Qdrant's `time` and the relay's wall time; /proc/loadavg and docker
+stats of --watch-container once per round), telemetry and /cluster again with the counter differences; after all
+cases, each body once with params.exact on every leaf. Also per state: collection info, hnsw/optimizer/quantization
+config, the full_scan_threshold settings, payload_schema (and which base-filter fields are indexed), the exact count
+each leaf's filter matches, whole telemetry segment objects, docker stats of qdrant-go and --watch-container.
+Evidence: legs_m0.json, legs_states.json, legs_timings.json, legs_summary.json (medians with and without round 0,
+exact), end.json, calls.json. Run as below with `--mode legs` added.
 
 Run (review F5: detached from the terminal; stdout and stderr to a file in the evidence directory's parent):
 
@@ -1041,18 +1044,31 @@ def take_snapshot(relay, host, args):
     return snapshot
 
 
-def recover_scratch(relay, host, args, m0, scratch, snapshot_name):
-    """Memory gate, journal, recover of the original's snapshot into `scratch`, wait green, equality with M0."""
+def recover_scratch(relay, host, args, m0, scratch, snapshot_name, checksum=None):
+    """Memory gate, journal, recover of the original's snapshot into `scratch`, wait green, equality with M0. With
+    `checksum` (a reused snapshot; legs review #5) Qdrant verifies the file before recovering; a refusal of the field
+    itself (an unknown-field error) is retried once without it and recorded."""
     gates = [memory_gate(relay, host, "recover scratch")]
     location = "file:///qdrant/snapshots/%s/%s" % (args.collection, snapshot_name)
     journal(args, scratch)
     # Review F1: a recover whose answer never arrives keeps running server-side and creates scratch at its end.
     # Until the relay answers, cleanup must wait for scratch to appear (bounded by the recover phase) and drop it.
+    body = {"location": location, "priority": "snapshot"}
+    sent = {"checksum_sent": checksum is not None, "retried_without_checksum": False}
+    if checksum is not None:
+        body["checksum"] = checksum
     args.recover_pending = {"name": scratch, "deadline": relay.deadline}
-    rec = relay.call("PUT", "/collections/%s/snapshots/recover?wait=true" % scratch,
-                     {"location": location, "priority": "snapshot"}, timeout=3600, ok=None)
+    rec = relay.call("PUT", "/collections/%s/snapshots/recover?wait=true" % scratch, body, timeout=3600, ok=None)
     if rec["status"] is not None:     # an HTTP answer: the recover is over (a relay-side timeout is not one)
         args.recover_pending = None
+    if checksum is not None and rec["status"] in (400, 422) and "unknown field" in str(rec["error"]):
+        sent.update(retried_without_checksum=True, first_status=rec["status"], first_error=rec["error"])
+        body.pop("checksum")
+        args.recover_pending = {"name": scratch, "deadline": relay.deadline}
+        rec = relay.call("PUT", "/collections/%s/snapshots/recover?wait=true" % scratch, body, timeout=3600,
+                         ok=None)
+        if rec["status"] is not None:
+            args.recover_pending = None
     if rec["status"] != 200:
         raise RuntimeError("recover answered %s: %s" % (rec["status"], rec["error"]))
     green = wait_green(relay, scratch, 3600)
@@ -1061,7 +1077,7 @@ def recover_scratch(relay, host, args, m0, scratch, snapshot_name):
     scounts = vector_counts(relay, scratch)
     if sinfo["exact_total"] != m0["exact_total"] or scounts != m0["vector_counts"]:
         raise RuntimeError("scratch differs from the original: %s %s" % (sinfo["exact_total"], scounts))
-    return {"recover": {"location": location, "status": rec["status"], "verified_form": True}, "green": green,
+    return {"recover": dict(sent, location=location, status=rec["status"], verified_form=True), "green": green,
             "info": brief(sinfo), "vector_counts": scounts, "memory_gates": gates}
 
 
@@ -1314,12 +1330,18 @@ def kb_only(body):
 
 
 def leg_bodies(b, before_delete):
-    """{variant: body} for one case. Before the delete with and without the clause; after it without only."""
+    """{variant: body} for one case. Before the delete with and without the clause; after it without only. Every
+    state also has the hybrid without payload (`*_nopayload`, review #1: the recorded hybrid fetches 1,024 full
+    payloads, the legs none), the dense leaf with the hybrid's with_payload (`dense_without_payload_on`) and the dense
+    leaf with its filter reduced to kb_id (`dense_kb_only`)."""
     out = {}
     for form in (("with", "without") if before_delete else ("without",)):
         out["hybrid_" + form] = json.loads(json.dumps(b[form]))
+        out["hybrid_%s_nopayload" % form] = dict(json.loads(json.dumps(b[form])), with_payload=False)
         out["dense_" + form] = leaf_only(b[form], "dense")
         out["sparse_" + form] = leaf_only(b[form], "sparse")
+    out["dense_without_payload_on"] = dict(leaf_only(b["without"], "dense"),
+                                           with_payload=b["without"].get("with_payload", True))
     out["dense_kb_only"] = kb_only(leaf_only(b["without"], "dense"))
     return out
 
@@ -1329,28 +1351,99 @@ def median(values):
     return vals[len(vals) // 2] if vals else None
 
 
-def legs_run(relay, collection, variants, px, sends=5):
-    """`sends` rounds over every variant, the order reversed every other round so a background load affects all
-    variants alike; every reply kept (wall ms in the relay, Qdrant's `time`). Then each variant once with
-    params.exact on every leaf."""
-    names = list(variants)
-    out = {n: {"sends": []} for n in names}
-    for i in range(sends):
-        for n in (names if i % 2 == 0 else list(reversed(names))):
-            r = query(relay, collection, variants[n])
-            out[n]["sends"].append({"round": i, "ms": r["elapsed_ms"], "qdrant_time": r["qdrant_time"],
-                                    "answer": r["answer"]})
-    for n in names:
-        r = query(relay, collection, px.exact_body(variants[n]), timeout=900)
-        out[n]["exact"] = {"ms": r["elapsed_ms"], "qdrant_time": r["qdrant_time"], "answer": r["answer"]}
-        out[n]["median_ms"] = median(s["ms"] for s in out[n]["sends"])
-        out[n]["median_qdrant_s"] = median(s["qdrant_time"] for s in out[n]["sends"])
+def leg_filters(body):
+    """{using: filter} of a body's similarity leaves (the prefetch leaves, or the top level)."""
+    nodes = leaves(body) or [body]
+    return {n.get("using"): n.get("filter") for n in nodes}
+
+
+def filter_counts(relay, collection, variants_by_case):
+    """Review #2: per case and variant, the exact count of points each leaf's filter matches (the planner compares
+    its cardinality estimate with full_scan_threshold). Equal filters are counted once."""
+    cache, out = {}, {}
+    for case, variants in variants_by_case.items():
+        out[case] = {}
+        for name, body in variants.items():
+            out[case][name] = {}
+            for using, flt in leg_filters(body).items():
+                key = canonical(flt)
+                if key not in cache:
+                    cache[key] = count(relay, collection, flt)
+                out[case][name][using] = cache[key]
+    return out
+
+
+def numeric_delta(before, after):
+    """after - before for every number at the same path (dicts by key, lists by position); other values dropped."""
+    if isinstance(before, bool) or isinstance(after, bool):
+        return None
+    if isinstance(before, (int, float)) and isinstance(after, (int, float)):
+        return after - before
+    if isinstance(before, dict) and isinstance(after, dict):
+        out = {k: numeric_delta(before[k], after[k]) for k in before if k in after}
+        out = {k: v for k, v in out.items() if v not in (None, {}, [])}
+        return out
+    if isinstance(before, list) and isinstance(after, list) and len(before) == len(after):
+        return [numeric_delta(x, y) for x, y in zip(before, after)]
+    return None
+
+
+def round_sample(host, args):
+    """Review #6: the background load once per round."""
+    try:
+        with open("/proc/loadavg", encoding="utf-8") as stream:
+            load = stream.read().strip()
+    except OSError as e:
+        load = "error: %s" % e
+    return {"at": utcnow(), "loadavg": load, "watch": host.docker_stats(args.watch_container)}
+
+
+def measure_state(relay, host, args, collection, variants_by_case, px, sends=5):
+    """One state (review #3, #4, #6, #2):
+    1. a warm-up pass over every variant of every case, recorded and excluded from the medians;
+    2. per case: telemetry and /cluster read, then `sends` approximate rounds in alternating order (every reply,
+       the load sampled once per round), then telemetry and /cluster read again, with the counter differences;
+    3. after all cases' approximate rounds, every variant once with params.exact on every leaf."""
+    out = {"warmup": {}, "cases": {}, "detail": {}}
+    for case, variants in variants_by_case.items():
+        out["warmup"][case] = {}
+        for n, body in variants.items():
+            r = query(relay, collection, body)
+            out["warmup"][case][n] = {"ms": r["elapsed_ms"], "qdrant_time": r["qdrant_time"], "answer": r["answer"]}
+    for case, variants in variants_by_case.items():
+        names = list(variants)
+        res = {n: {"sends": []} for n in names}
+        before = telemetry_of(relay, collection)
+        samples = []
+        for i in range(sends):
+            samples.append(dict(round_sample(host, args), round=i))
+            for n in (names if i % 2 == 0 else list(reversed(names))):
+                r = query(relay, collection, variants[n])
+                res[n]["sends"].append({"round": i, "ms": r["elapsed_ms"], "qdrant_time": r["qdrant_time"],
+                                        "answer": r["answer"]})
+        after = telemetry_of(relay, collection)
+        for n in names:
+            sends_ = res[n]["sends"]
+            res[n]["median_ms"] = median(x["ms"] for x in sends_)
+            res[n]["median_qdrant_s"] = median(x["qdrant_time"] for x in sends_)
+            res[n]["median_ms_r1"] = median(x["ms"] for x in sends_ if x["round"] > 0)
+            res[n]["median_qdrant_s_r1"] = median(x["qdrant_time"] for x in sends_ if x["round"] > 0)
+        out["cases"][case] = res
+        out["detail"][case] = {"before": before, "after": after, "load": samples,
+                               "telemetry_delta": numeric_delta(before.get("telemetry"), after.get("telemetry")),
+                               "cluster_delta": numeric_delta(before.get("cluster"), after.get("cluster"))}
+    for case, variants in variants_by_case.items():
+        for n, body in variants.items():
+            r = query(relay, collection, px.exact_body(body), timeout=900)
+            out["cases"][case][n]["exact"] = {"ms": r["elapsed_ms"], "qdrant_time": r["qdrant_time"],
+                                              "answer": r["answer"]}
     return out
 
 
 def telemetry_of(relay, collection):
     """What Qdrant exposes about `collection` beyond collection info: GET /collections/<c>/cluster and the
-    collection's entry of GET /telemetry (per-segment info when the details level carries it)."""
+    collection's entry of GET /telemetry, with whole segment objects (info plus whatever counters 1.19 carries,
+    e.g. vector_index_searches; review #2)."""
     out = {}
     cl = relay.call("GET", "/collections/%s/cluster" % collection, ok=None)
     out["cluster"] = cl["result"] if cl["status"] == 200 else {"status": cl["status"], "error": cl["error"]}
@@ -1363,29 +1456,45 @@ def telemetry_of(relay, collection):
     out["telemetry"] = mine[0] if mine else {"missing": True, "top_keys": sorted((tel["result"] or {}).keys())}
     segments = []
     for shard in (mine[0].get("shards") or []) if mine else []:
-        for seg in ((shard.get("local") or {}).get("segments") or []):
-            segments.append(seg.get("info") or seg)
+        segments.extend((shard.get("local") or {}).get("segments") or [])
     out["segments"] = segments
     return out
 
 
-def state_record(relay, host, args, collection):
+def thresholds(i):
+    """The full_scan_threshold settings the planner uses: collection HNSW, the dense vector's own HNSW override and
+    each sparse vector's index config."""
+    cfg = i.get("config") or {}
+    params = cfg.get("params") or {}
+    vectors = params.get("vectors") if isinstance(params.get("vectors"), dict) else {}
+    return {"collection_hnsw": (cfg.get("hnsw_config") or {}).get("full_scan_threshold"),
+            "dense_vector_hnsw": ((vectors.get("dense") or {}).get("hnsw_config") or {}).get("full_scan_threshold"),
+            "sparse_index": {n: (v or {}).get("index") for n, v in (params.get("sparse_vectors") or {}).items()}}
+
+
+def state_record(relay, host, args, collection, variants_by_case):
     i = info(relay, collection)
     schema = i.get("payload_schema") or {}
     return {"at": utcnow(), "info": brief(i), "exact_total": exact_total(relay, collection),
             "config": {k: (i.get("config") or {}).get(k) for k in ("hnsw_config", "optimizer_config",
                                                                    "quantization_config", "wal_config")},
             "params": {k: v for k, v in ((i.get("config") or {}).get("params") or {}).items()},
+            "full_scan_threshold": thresholds(i),
             "payload_schema": schema,
             "base_filter_indexes": {f: schema.get(f) for f in BASE_FILTER_FIELDS},
+            "filter_counts": filter_counts(relay, collection, variants_by_case),
             "detail": telemetry_of(relay, collection),
             "docker_stats": {n: host.docker_stats(n) for n in (QDRANT_CONTAINER, args.watch_container)}}
 
 
+TABLE_COLUMNS = ["median_ms", "median_ms_r1", "median_qdrant_s", "median_qdrant_s_r1", "exact_ms", "exact_qdrant_s"]
+
+
 def legs_table(timings):
-    """{state: {case: {variant: [median_ms, median_qdrant_s, exact_ms]}}}."""
-    return {st: {case: {v: [r["median_ms"], r["median_qdrant_s"], r["exact"]["ms"]] for v, r in vs.items()}
-                 for case, vs in cases.items()} for st, cases in timings.items()}
+    """{state: {case: {variant: TABLE_COLUMNS}}} (the warm-up pass is excluded from every median)."""
+    return {st: {case: {v: [r["median_ms"], r["median_ms_r1"], r["median_qdrant_s"], r["median_qdrant_s_r1"],
+                            r["exact"]["ms"], r["exact"]["qdrant_time"]] for v, r in vs.items()}
+                 for case, vs in rec["cases"].items()} for st, rec in timings.items()}
 
 
 def reuse_decision(relay, args, m0, selection):
@@ -1402,12 +1511,13 @@ def reuse_decision(relay, args, m0, selection):
     ident = rec.get("identity") or {}
     copy_ok = os.path.isfile(rec.get("copy") or "") and file_sha256(rec["copy"]) == rec.get("copy_sha256")
     listed = relay.call("GET", "/collections/%s/snapshots" % args.collection)["result"] or []
-    in_qdrant = any(x.get("name") == rec.get("name") and x.get("checksum") == rec.get("qdrant_checksum")
-                    for x in listed)
+    entry = next((x for x in listed if x.get("name") == rec.get("name")), None) or {}
+    in_qdrant = entry.get("checksum") == rec.get("qdrant_checksum") and entry.get("checksum") is not None
+    size_ok = entry.get("size") is not None and entry.get("size") == rec.get("size")
     checks = {"points_count": ident.get("points_count") == m0["exact_total"],
               "task_time": (ident.get("task_time") or {}).get("value") == m0["task_time"].get("value"),
               "selection_sha256": ident.get("selection_sha256") == selection["sha256"],
-              "copy_sha256": copy_ok, "listed_in_qdrant": in_qdrant}
+              "copy_sha256": copy_ok, "listed_in_qdrant": in_qdrant, "listed_size": size_ok}
     return {"reuse": all(checks.values()), "from": args.reuse_snapshot_from, "record": path, "checks": checks,
             "snapshot": rec}
 
@@ -1448,19 +1558,23 @@ def legs(relay, host, args, su, pb, px):
     ev = args.evidence
     ev.write("legs_m0.json", dict(m0, selection_sha256=selection["sha256"], reuse=reuse,
                                   docker_stats_start=start_stats))
+    checksum = None
     if reuse["reuse"]:
         snapshot_name = reuse["snapshot"]["name"]
+        checksum = reuse["snapshot"]["qdrant_checksum"]
     else:
         relay.phase("snapshot", LEGS_BUDGET["snapshot"])
         snapshot = take_snapshot(relay, host, args)
         snapshot_name = snapshot["name"]
         summary["new_snapshot"] = snapshot
     relay.phase("recover", LEGS_BUDGET["recover"])
-    summary["recover"] = recover_scratch(relay, host, args, m0, scratch, snapshot_name)
+    summary["recover"] = recover_scratch(relay, host, args, m0, scratch, snapshot_name, checksum=checksum)
     states, timings = {}, {}
+    pre_variants = {c: leg_bodies(b, True) for c, b in bodies.items()}
+    post_variants = {c: leg_bodies(b, False) for c, b in bodies.items()}
     relay.phase("pre", LEGS_BUDGET["pre"])
-    states["pre"] = state_record(relay, host, args, scratch)
-    timings["pre"] = {c: legs_run(relay, scratch, leg_bodies(b, True), px) for c, b in bodies.items()}
+    states["pre"] = state_record(relay, host, args, scratch, pre_variants)
+    timings["pre"] = measure_state(relay, host, args, scratch, pre_variants, px)
     ev.write("legs_states.json", states)
     ev.write("legs_timings.json", timings)
     relay.phase("m4", LEGS_BUDGET["m4"])
@@ -1470,8 +1584,8 @@ def legs(relay, host, args, su, pb, px):
     if not verification["ok"]:
         raise Refused("the delete is incomplete: %s" % verification)
     relay.phase("tombstoned", LEGS_BUDGET["tombstoned"])
-    states["tombstoned"] = state_record(relay, host, args, scratch)
-    timings["tombstoned"] = {c: legs_run(relay, scratch, leg_bodies(b, False), px) for c, b in bodies.items()}
+    states["tombstoned"] = state_record(relay, host, args, scratch, post_variants)
+    timings["tombstoned"] = measure_state(relay, host, args, scratch, post_variants, px)
     tomb_probe = run_probes(relay, scratch, probes, px, ("sparse_noshare",))
     ev.write("legs_states.json", states)
     ev.write("legs_timings.json", timings)
@@ -1487,14 +1601,14 @@ def legs(relay, host, args, su, pb, px):
     summary["rebuild"] = obs
     if obs.get("effective"):
         relay.phase("rebuilt", LEGS_BUDGET["rebuilt"])
-        states["rebuilt"] = state_record(relay, host, args, scratch)
-        timings["rebuilt"] = {c: legs_run(relay, scratch, leg_bodies(b, False), px) for c, b in bodies.items()}
+        states["rebuilt"] = state_record(relay, host, args, scratch, post_variants)
+        timings["rebuilt"] = measure_state(relay, host, args, scratch, post_variants, px)
     else:
         summary["rebuilt_skipped"] = "no effective rebuild observed within --rebuild-wait; no rebuilt state measured"
     ev.write("legs_states.json", states)
     ev.write("legs_timings.json", timings)
     drop(relay, scratch, args.run, args.collection)
-    summary.update({"table": legs_table(timings), "table_columns": ["median_ms", "median_qdrant_s", "exact_ms"],
+    summary.update({"table": legs_table(timings), "table_columns": TABLE_COLUMNS,
                     "docker_stats_end": {n: host.docker_stats(n) for n in (QDRANT_CONTAINER, args.watch_container)},
                     "identity_at_end": identity_now(relay, host, args.collection), "finished_at": utcnow()})
     summary["original_changed"] = identity_changed(m0, summary["identity_at_end"])
@@ -1508,8 +1622,10 @@ def planned_steps_legs(args, scratch, reuse):
         "snapshot: %s" % ("reuse %s (%s)" % (reuse["snapshot"]["name"], reuse["from"]) if reuse["reuse"] else
                           "new snapshot and copy-out (reuse refused: %s)" % reuse.get("checks", reuse.get("reason"))),
         "memory gate; recover into %s; wait green; equal exact counts" % scratch,
-        "pre: info/config/payload indexes/cluster/telemetry/docker stats; per case 5 alternating rounds of hybrid, "
-        "dense and sparse (with and without the clause) and dense kb_id-only; each once exact",
+        "pre: info/config/full_scan_threshold/payload indexes/leaf filter counts/cluster/telemetry/docker stats; "
+        "a warm-up pass (excluded); per case telemetry, 5 alternating rounds (load sampled per round) of hybrid, "
+        "hybrid without payload, dense and sparse (with and without the clause), dense with payload and dense "
+        "kb_id-only, telemetry again with counter deltas; then every body once exact",
         "delete the selection (vector key, Q6 batches); verify",
         "tombstoned: the same without the clause, plus dense kb_id-only",
         "PATCH optimizers_config; observe up to %ss; rebuilt state measured only when effective" % args.rebuild_wait,

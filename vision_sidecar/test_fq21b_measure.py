@@ -86,6 +86,7 @@ class Fake:
         self.recover_delay = 0.0
         self.recover_creates = True
         self.info_offset = 0            # info's points_count is approximate in Qdrant
+        self.reject_checksum_field = False
         self.lock = threading.Lock()
 
     @staticmethod
@@ -136,9 +137,10 @@ class Fake:
             if m == method and re.search(pattern, bare):
                 return status, {"status": {"error": "injected"}}
         if bare == "/telemetry" and method == "GET":
-            cols = [{"id": n, "shards": [{"local": {"segments": [{"info": {"segment_type": "indexed",
-                                                                           "num_points": len(c["points"])}}]}}]}
-                    for n, c in self.cols.items()]
+            cols = [{"id": n, "shards": [{"local": {"segments": [
+                {"info": {"segment_type": "indexed", "num_points": len(c["points"])},
+                 "vector_index_searches": [{"unfiltered_hnsw": {"count": c.get("searches", 0)}}]}]}}]}
+                for n, c in self.cols.items()]
             return 200, {"result": {"collections": {"collections": cols}}}
         if bare == "/collections" and method == "GET":
             if self.pending is not None:
@@ -185,7 +187,11 @@ class Fake:
             return 200, {"result": {"name": sname, "size": 10,
                                     "checksum": hashlib.sha256(("snap:" + sname).encode()).hexdigest()}}
         if rest == "/snapshots/recover" and method == "PUT":
+            if "checksum" in body and self.reject_checksum_field:
+                return 422, {"status": {"error": "Json deserialize error: unknown field `checksum`"}}
             loc = re.match(r"^file:///qdrant/snapshots/([^/]+)/(.+)$", body["location"])
+            if "checksum" in body and body["checksum"] != hashlib.sha256(("snap:" + loc.group(2)).encode()).hexdigest():
+                return 400, {"status": {"error": "Snapshot checksum mismatch"}}
             self.cols[name] = copy.deepcopy(self.snapshots[(loc.group(1), loc.group(2))])
             self.cols[name]["n_index"] = self.live(self.cols[name], "sparse")   # the index as built
             return 200, {"result": True}
@@ -221,6 +227,7 @@ class Fake:
                     col["points"][pid]["vector"].pop(n, None)
             return 200, {"result": {"status": "completed"}}
         if rest == "/points/query" and method == "POST":
+            col["searches"] = col.get("searches", 0) + 1
             return 200, {"result": {"points": self.query(col, body)}, "time": 0.001}
         return 404, {"status": {"error": "unhandled %s %s" % (method, path)}}
 
@@ -798,7 +805,7 @@ class LegsTests(FakeQdrantCase):
                  "task_time": {"value": "2026-10-14 20:15:29"}, "snapshot_sha256": digest}
         ident.update(identity)
         rec = {"name": name, "qdrant_checksum": digest, "copy": str(copy_dir / name), "copy_sha256": digest,
-               "identity": ident}
+               "size": 10, "identity": ident}
         prior = self.evidence / measure.EVIDENCE_REL / self.PRIOR
         prior.mkdir(parents=True)
         (prior / "m0_snapshot.json").write_text(json.dumps(rec))
@@ -819,19 +826,36 @@ class LegsTests(FakeQdrantCase):
         ev = self.evidence_dir()
         timings = json.loads((ev / "legs_timings.json").read_text())
         self.assertEqual(sorted(timings), ["pre", "rebuilt", "tombstoned"])
-        pre = {"hybrid_with", "hybrid_without", "dense_with", "dense_without", "sparse_with", "sparse_without",
-               "dense_kb_only"}
-        post = {"hybrid_without", "dense_without", "sparse_without", "dense_kb_only"}
-        for state, cases in timings.items():
-            self.assertEqual(sorted(cases), sorted(measure.CASES))
-            for case, variants in cases.items():
+        post = {"hybrid_without", "hybrid_without_nopayload", "dense_without", "sparse_without",
+                "dense_without_payload_on", "dense_kb_only"}
+        pre = post | {"hybrid_with", "hybrid_with_nopayload", "dense_with", "sparse_with"}
+        for state, rec in timings.items():
+            self.assertEqual(sorted(rec["cases"]), sorted(measure.CASES))
+            self.assertEqual(sorted(rec["warmup"]), sorted(measure.CASES))
+            for case, variants in rec["cases"].items():
                 self.assertEqual(set(variants), pre if state == "pre" else post, (state, case))
+                self.assertEqual(set(rec["warmup"][case]), set(variants))
                 for v, r in variants.items():
                     self.assertEqual(len(r["sends"]), 5)
                     self.assertTrue(all("qdrant_time" in x and "ms" in x and "answer" in x for x in r["sends"]))
                     self.assertIn("exact", r)
+                    self.assertIn("median_ms_r1", r)
+                detail = rec["detail"][case]
+                self.assertEqual(len(detail["load"]), 5)
+                self.assertIn("loadavg", detail["load"][0])
+                self.assertIn(measure.WATCH_CONTAINER, json.dumps(detail["load"][0]["watch"]))
+                # every variant's 5 sends counted between the before and after telemetry reads
+                searches = detail["telemetry_delta"]["shards"][0]["local"]["segments"][0]["vector_index_searches"]
+                self.assertEqual(searches[0]["unfiltered_hnsw"]["count"], 5 * len(variants))
         states = json.loads((ev / "legs_states.json").read_text())
-        for st in states.values():
+        for state_name, st in states.items():
+            self.assertIn("vector_index_searches", st["detail"]["segments"][0])
+            self.assertIn("collection_hnsw", st["full_scan_threshold"])
+            counts = st["filter_counts"]["tcm-q7-r0"]
+            self.assertEqual(sorted(counts["hybrid_without"]), ["dense", "sparse"])
+            self.assertGreater(counts["dense_kb_only"]["dense"], counts["dense_without"]["dense"] - 1)
+            if state_name == "pre":
+                self.assertLess(counts["dense_with"]["dense"], counts["dense_without"]["dense"])
             self.assertIn("hnsw_config", st["config"])
             self.assertEqual(sorted(st["base_filter_indexes"]), sorted(measure.BASE_FILTER_FIELDS))
             self.assertEqual(st["base_filter_indexes"]["kb_id"], {"data_type": "keyword"})
@@ -844,7 +868,30 @@ class LegsTests(FakeQdrantCase):
         self.assertIn(measure.WATCH_CONTAINER, summary["docker_stats_start"])
         self.assertIn(measure.WATCH_CONTAINER, summary["docker_stats_end"])
         self.assertTrue(summary["delete"]["verification"]["ok"])
-        self.assertEqual(len(summary["table"]["pre"]["tcm-q7-r0"]["dense_kb_only"]), 3)
+        self.assertEqual(len(summary["table"]["pre"]["tcm-q7-r0"]["dense_kb_only"]), len(measure.TABLE_COLUMNS))
+        self.assertTrue(summary["recover"]["recover"]["checksum_sent"])
+        self.assertFalse(summary["recover"]["recover"]["retried_without_checksum"])
+        recover = [b for m, p, b in self.fake.bodies if "recover" in p]
+        self.assertEqual(recover[0]["checksum"], hashlib.sha256(("snap:" + name).encode()).hexdigest())
+
+    def test_legs_retries_the_recover_without_a_refused_checksum_field(self):
+        self.prior_snapshot()
+        self.fake.reject_checksum_field = True
+        rc, _, err = self.run_legs()
+        self.assertEqual(rc, 0, err)
+        summary = json.loads((self.evidence_dir() / "legs_summary.json").read_text())
+        self.assertTrue(summary["recover"]["recover"]["retried_without_checksum"])
+        self.assertEqual(summary["recover"]["recover"]["first_status"], 422)
+
+    def test_legs_refuses_reuse_when_the_listed_size_differs(self):
+        self.prior_snapshot(points_count=len(self.original))
+        rec_path = self.evidence / measure.EVIDENCE_REL / self.PRIOR / "m0_snapshot.json"
+        rec = json.loads(rec_path.read_text())
+        rec["size"] = 11
+        rec_path.write_text(json.dumps(rec))
+        rc, out, err = self.run_legs("--dry-run")
+        self.assertEqual(rc, 0, err)
+        self.assertFalse(json.loads(out)["summary"]["reuse"]["checks"]["listed_size"])
 
     def test_legs_takes_a_new_snapshot_when_the_task_time_changed(self):
         self.prior_snapshot(task_time={"value": "earlier"})
@@ -895,22 +942,73 @@ class LegsTests(FakeQdrantCase):
         self.assertEqual(measure.leaf_only(body, "sparse")["using"], "sparse")
         self.assertNotIn("prefetch", dense)
 
-    def test_the_send_order_alternates(self):
+    def test_warmup_then_alternating_rounds_then_all_exact_sends(self):
         seen = []
 
         class Rec:
             def call(self, method, path, body=None, timeout=120, ok=(200,)):
-                seen.append((body.get("tag"), bool((body.get("params") or {}).get("exact"))))
-                return {"result": {"points": []}, "elapsed_ms": 1.0, "time": 0.001}
+                if path.endswith("/points/query"):
+                    seen.append((body.get("tag"), bool((body.get("params") or {}).get("exact"))))
+                    return {"result": {"points": []}, "elapsed_ms": 1.0, "time": 0.001}
+                return {"status": 200, "result": {}, "error": None}
 
         class Px:
             @staticmethod
             def exact_body(b):
                 return dict(b, params={"exact": True})
-        measure.legs_run(Rec(), "c", {"a": {"tag": "a"}, "b": {"tag": "b"}, "c": {"tag": "c"}}, Px(), sends=3)
-        order = [t for t, exact in seen if not exact]
-        self.assertEqual(order, ["a", "b", "c", "c", "b", "a", "a", "b", "c"])
-        self.assertEqual([t for t, exact in seen if exact], ["a", "b", "c"])
+
+        class Args:
+            watch_container = "w"
+        variants = {"k1": {"a": {"tag": "a"}, "b": {"tag": "b"}}, "k2": {"c": {"tag": "c"}}}
+        out = measure.measure_state(Rec(), FakeHost(), Args(), "c", variants, Px(), sends=3)
+        tags = [t for t, _ in seen]
+        exact = [e for _, e in seen]
+        # warm-up over every variant of every case, then the rounds per case (alternating), then every exact send
+        self.assertEqual(tags, ["a", "b", "c", "a", "b", "b", "a", "a", "b", "c", "c", "c", "a", "b", "c"])
+        self.assertEqual(exact, [False] * 12 + [True] * 3)
+        self.assertEqual(sorted(out["warmup"]), ["k1", "k2"])
+        self.assertEqual([x["round"] for x in out["cases"]["k1"]["a"]["sends"]], [0, 1, 2])
+
+
+class LegBodyTests(unittest.TestCase):
+    def test_payload_variants_differ_from_their_controls_only_in_with_payload(self):
+        b = {"with": json.loads(store_body(clause=True)), "without": json.loads(store_body(clause=False))}
+        out = measure.leg_bodies(b, True)
+        for form in ("with", "without"):
+            self.assertIs(out["hybrid_" + form]["with_payload"], True)
+            self.assertIs(out["hybrid_%s_nopayload" % form]["with_payload"], False)
+            self.assertEqual(dict(out["hybrid_%s_nopayload" % form], with_payload=True), out["hybrid_" + form])
+        self.assertIs(out["dense_without"]["with_payload"], False)
+        self.assertIs(out["dense_without_payload_on"]["with_payload"], True)
+        self.assertEqual(dict(out["dense_without_payload_on"], with_payload=False), out["dense_without"])
+        self.assertEqual(sorted(measure.leg_bodies(b, False)), ["dense_kb_only", "dense_without",
+                                                               "dense_without_payload_on", "hybrid_without",
+                                                               "hybrid_without_nopayload", "sparse_without"])
+
+    def test_the_r1_median_leaves_round_zero_out(self):
+        ms = iter([9.0, 0.5, 1.0, 2.0, 3.0, 4.0])          # warm-up, then rounds 0..4
+
+        class Rec:
+            def call(self, method, path, body=None, timeout=120, ok=(200,)):
+                if path.endswith("/points/query"):
+                    if (body.get("params") or {}).get("exact"):
+                        return {"result": {"points": []}, "elapsed_ms": 7.0, "time": 0.007}
+                    v = next(ms)
+                    return {"result": {"points": []}, "elapsed_ms": v, "time": v / 1000}
+                return {"status": 200, "result": {}, "error": None}
+
+        class Px:
+            @staticmethod
+            def exact_body(b):
+                return dict(b, params={"exact": True})
+
+        class Args:
+            watch_container = "w"
+        out = measure.measure_state(Rec(), FakeHost(), Args(), "c", {"k": {"a": {}}}, Px(), sends=5)
+        r = out["cases"]["k"]["a"]
+        self.assertEqual(out["warmup"]["k"]["a"]["ms"], 9.0)
+        self.assertEqual((r["median_ms"], r["median_ms_r1"]), (2.0, 3.0))
+        self.assertEqual(r["exact"]["ms"], 7.0)
 
 
 if __name__ == "__main__":
