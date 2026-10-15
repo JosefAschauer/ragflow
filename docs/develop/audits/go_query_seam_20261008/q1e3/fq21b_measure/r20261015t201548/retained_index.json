@@ -1,0 +1,14 @@
+{
+ "files": {
+  "calls.json": {
+   "sha256": "f83b7ebe8400f609ca9ca8814770ba33fa0dc20467bbeb461c7e8ce99e8d6a9e",
+   "size": 1025984
+  },
+  "indexes_timings.json": {
+   "sha256": "b4f7c475313f9f653776965569a0d5aed0875a87420faca67e009dd543ef8c86",
+   "size": 132143510
+  }
+ },
+ "note": "files over 1 MB of indexes run r20261015t201548, retained outside the repository",
+ "retained_root": ".runtime/q1e/q1e3/retained/fq21b_measure/r20261015t201548"
+}

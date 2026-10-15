@@ -1,0 +1,183 @@
+{
+ "at": "2026-10-15T20:15:50Z",
+ "checks": {
+  "disk_ok": true,
+  "memory_ok": true,
+  "task_time_ok": true
+ },
+ "collections": [
+  "ragflow_18ae692a25c011f0b40b0242ac140007",
+  "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+  "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+  "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_17ba796baf8645e88ee2798c1a63ae2d_vision",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_199eae841d3548c080fc1c8c3241e6c3_vision",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_422e48731cfb4148ba85978176e21bd7_vision",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_556143a3c88448c38f59de71c8000e62_vision",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_9bed36853e9e462e9930f03acfabb8a5_vision",
+  "ragflow_b6d5c4fe0e4445399d07b8102c27d857_a23e8bffb6184957b7a96696d1bdd321_vision",
+  "ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007",
+  "ragflow_doc_meta_b6d5c4fe0e4445399d07b8102c27d857",
+  "ragflow_trial-tenant"
+ ],
+ "config": {
+  "hnsw_config": {
+   "ef_construct": 100,
+   "full_scan_threshold": 10000,
+   "m": 16,
+   "max_indexing_threads": 0,
+   "on_disk": false
+  },
+  "optimizer_config": {
+   "default_segment_number": 0,
+   "deleted_threshold": 0.2,
+   "flush_interval_sec": 5,
+   "indexing_threshold": 10000,
+   "max_optimization_threads": null,
+   "max_segment_size": null,
+   "memmap_threshold": null,
+   "prevent_unoptimized": null,
+   "vacuum_min_vector_number": 1000
+  },
+  "params": {
+   "on_disk_payload": true,
+   "replication_factor": 1,
+   "shard_number": 1,
+   "sparse_vectors": {
+    "sparse": {
+     "index": {
+      "on_disk": true
+     },
+     "modifier": "idf"
+    },
+    "text_lexical": {
+     "index": {
+      "on_disk": true
+     },
+     "modifier": "idf"
+    }
+   },
+   "vectors": {
+    "dense": {
+     "distance": "Cosine",
+     "size": 2048
+    }
+   },
+   "write_consistency_factor": 1
+  },
+  "quantization_config": null,
+  "wal_config": {
+   "wal_capacity_mb": 32,
+   "wal_retain_closed": 1,
+   "wal_segments_ahead": 0
+  }
+ },
+ "disk_free": {
+  "/": 553392775168,
+  "/home/jo/rf/ragflow-go-lab/backups/fq21b": 553392775168,
+  "/home/jo/rf/ragflow_go": 553392775168
+ },
+ "docker_mem": {
+  "limit": 12884901888,
+  "raw": "290MiB / 12GiB",
+  "used": 304087040
+ },
+ "docker_stats_start": {
+  "mempalace-mine": {
+   "BlockIO": "18.8GB / 113GB",
+   "CPUPerc": "199.34%",
+   "Container": "mempalace-mine",
+   "ID": "3cc465e02311",
+   "MemPerc": "2.80%",
+   "MemUsage": "1.748GiB / 62.48GiB",
+   "Name": "mempalace-mine",
+   "NetIO": "6.42kB / 126B",
+   "PIDs": "32",
+   "at": "2026-10-15T20:16:31Z"
+  },
+  "qdrant-go": {
+   "BlockIO": "176GB / 59.3GB",
+   "CPUPerc": "0.01%",
+   "Container": "qdrant-go",
+   "ID": "f00cc9f4bfb5",
+   "MemPerc": "2.46%",
+   "MemUsage": "302.5MiB / 12GiB",
+   "Name": "qdrant-go",
+   "NetIO": "295MB / 13.8GB",
+   "PIDs": "38",
+   "at": "2026-10-15T20:16:29Z"
+  }
+ },
+ "exact_total": 375306,
+ "host_mem_available": 12197871616,
+ "info": {
+  "indexed_vectors_count": 811792,
+  "optimizer_status": "ok",
+  "points_count": 375306,
+  "segments_count": 8,
+  "status": "green",
+  "vectors_count": null
+ },
+ "payload_schema": {
+  "content_with_weight": {
+   "data_type": "text",
+   "params": {
+    "lowercase": true,
+    "on_disk": true,
+    "tokenizer": "multilingual",
+    "type": "text"
+   },
+   "points": 370261
+  },
+  "text_lexical_generation_kwd": {
+   "data_type": "keyword",
+   "points": 375306
+  }
+ },
+ "reuse": {
+  "checks": {
+   "copy_sha256": true,
+   "listed_in_qdrant": true,
+   "listed_size": true,
+   "points_count": true,
+   "selection_sha256": true,
+   "task_time": true
+  },
+  "from": "r20261015t125812",
+  "record": "/home/jo/rf/ragflow_go/docs/develop/audits/go_query_seam_20261008/q1e3/fq21b_measure/r20261015t125812/m0_snapshot.json",
+  "reuse": true,
+  "snapshot": {
+   "copy": "/home/jo/rf/ragflow-go-lab/backups/fq21b/r20261015t125812/ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+   "copy_bytes": 4392869376,
+   "copy_sha256": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+   "identity": {
+    "points_count": 375306,
+    "selection_sha256": "249d5f2e8255603f0a1f7579d24bd557e0b96153a04c82faf686a3cd3975f4e2",
+    "snapshot_sha256": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+    "task_time": {
+     "error": null,
+     "sql": "SELECT MAX(update_time) FROM task;",
+     "value": "1791423415868",
+     "verified": false
+    }
+   },
+   "name": "ragflow_18ae692a25c011f0b40b0242ac140007-279112450581438-2026-10-15-12-58-51.snapshot",
+   "qdrant_checksum": "11acf68638540b815887e289a98ae6e0396b2601081c1ec59ccc4cb2461f90d4",
+   "size": 4392869376
+  }
+ },
+ "selection_sha256": "249d5f2e8255603f0a1f7579d24bd557e0b96153a04c82faf686a3cd3975f4e2",
+ "task_time": {
+  "error": null,
+  "sql": "SELECT MAX(update_time) FROM task;",
+  "value": "1791423415868",
+  "verified": false
+ },
+ "vector_counts": {
+  "dense": 375306,
+  "sparse": 375306,
+  "text_lexical": 375306
+ },
+ "without_dense": 0
+}

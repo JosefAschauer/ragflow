@@ -160,7 +160,15 @@ Per entry:
   `kb_id` filter only 0.29 s; with the full base filter 1.88 s (filter matches 40,764 of 375,306 points); with the PB-3
   query clause 4.09 s; exact brute force ~4.4 s. The sparse leg is 0.2-0.3 s throughout. Candidate fix: payload
   indexes for the filter fields at `create_idx` (fork `qdrant_conn.py`; the Go gateway's `checkPayloadIndex` admits
-  only the two current ones). Not yet measured with the indexes in place.
+  only the two current ones). Measured with the indexes in place on a scratch copy (run `r20261015t201548`, same
+  directory): keyword indexes on `kb_id`, `artifact_group_kind`, `navigation_kind_kwd`, `doc_id` and an integer index
+  on `available_int` take the tcm-q7 dense leg with the base filter from 4.87 s exact / 1.92 s approximate to
+  0.06 s / 0.01 s (tcm-q8 4.71 → 0.03 s, tcm-q1 5.45 → 0.03 s exact), the sparse leg from 0.19 s to 0.01 s, and the
+  leg with the PB-3 clause from 4.5 s to about 0.9 s (its `content_with_weight` condition has only a text index).
+  Filter match counts are unchanged in every state and exact answers are equal to the unindexed ones except for which
+  of the points tied at the 1,024 cut-off are returned. Dropping the indexes again restores the slow timings.
+  Also found: in the unindexed collection the approximate tcm-q7 dense leg returned only 68 results, all PB-3 rows
+  (exact search returns 1,024); after a forced HNSW rebuild it returned 1,024.
 - **RC-11 (verified, 2026-10-15):** parent ("mother") chunks are never stored on Qdrant. `rag/svr/task_executor_refactor/
   chunk_service.py` `_create_mother_chunks` (373-406) keeps only an allow-list of fields, which drops the `q_<dim>_vec`
   vector; `_make_point` then raises `missing_dense_vector` (`rag/utils/qdrant_conn.py:957`), `insert` returns it as an
