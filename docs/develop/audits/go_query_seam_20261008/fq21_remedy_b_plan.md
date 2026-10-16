@@ -487,7 +487,13 @@ Python paths are under `vision_sidecar/vendor/`. "Measured" means a read-only qu
   latency follow-up (operator, 2026-10-15) runs before C0. Measured IDF: tombstoned = unchanged; rebuilt = every sparse
   score shifts 2-4 %, lexical 1-3 % (collection-wide N), about 5-7 of 1,024 results change per probe.
 - **Ruling:** the `criteria_4.json` text (draft in Q8), confirmed after M.
-- **O10:** are writers found by the C0 audit accepted as further `lab_change` files?
+- **O10: decided (operator, 2026-10-16).** Yes: `raptor.py`, `raptor_service.py`, `dataflow_service.py` and the flow
+  tokenizer become `lab_change` files and are partitioned by `has_evidence_text` (dataflow: review of fq21b-py #2 showed
+  the reverse guard would otherwise fail whole production dataflow batches; the lab does not reach dataflow). The
+  vendored inv-171 test pins are updated to remedy B behaviour (operator, same day).
+- **Wiki pages: follow-up (operator, 2026-10-16).** Wiki rows keep their text in `md_with_weight`, so `is_chunk_row`
+  never applies and PB-3's rule does not reach them. Out of this change; to be planned and done as soon as easily
+  possible after remedy B is merged.
 
 ## 7. Register candidates found while planning (for the main session's central register)
 

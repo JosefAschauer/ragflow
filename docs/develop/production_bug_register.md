@@ -112,6 +112,8 @@ Per entry:
 - **Production status:** open. 415 such rows are outside the lab import.
   - 2026-10-15: the fork commit `462a10720` (ragflow_p1, "inv-173..175") ports the lab's query-time clause; the running
     `ragflow_test` processes date from 2026-10-08, so it is committed, not deployed (read-only check, 2026-10-15).
+  - Known gap of the index-time fix (operator, 2026-10-16): wiki rows (text in `md_with_weight`) are not covered by the
+    evidence-text rule; follow-up planned right after the lab merge.
   - **Superseded before deployment (operator, 2026-10-15): do not deploy the query-time clause.** It re-implements
     `chunk_embedding_text`'s rule as a store filter, misses whitespace-only and markup-only rows, and costs 0.9–2.3 s
     per text query on the TCM collection (`q1e3/r20261014t201529/fq21_clause_latency_variants.json`). The lab moves to
