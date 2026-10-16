@@ -181,3 +181,13 @@ Per entry:
 - **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
   `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
   and skill meta rows fail on Qdrant with the result ignored (see the C0 audit for sites).
+- **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
+  vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
+  embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
+  fill vectors only when no chunk of the batch has one (all-or-nothing). Failing shapes: `{"text": "", "summary": ...}`
+  with full_text on, empty text with questions only, json rows with empty text, embedding-only rows with text
+  `<td></td>`. Also the legacy `run_dataflow` fails on a chunk with no text, questions or summary (fork: KeyError; lab
+  remedy B: TypeError in `truncate(None)`), while the refactored executor embeds `""`. Candidate fix: a per-chunk vector
+  fill for rows that take vectors (`dataflow_chunk_takes_vectors`) in both executors and the refactored text selector in
+  the legacy path. Lab reach: none (the lab never runs dataflow through the sidecar). Review:
+  `/tmp/.../review_fq21b_py_fix3.md` (session scratchpad); stopped after three fix-verify cycles (operator rule).
