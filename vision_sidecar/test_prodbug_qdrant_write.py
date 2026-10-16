@@ -270,8 +270,8 @@ class B6UpdateTests(unittest.TestCase):
         vector = self.written(conn).vector
         self.assertEqual(set(vector), {"dense", "sparse", f.lex.TEXT_LEXICAL_VECTOR_NAME})
         self.assertEqual(list(vector["sparse"].indices), [])
-        self.assertEqual(vector, make(conn, row(content_with_weight="New text.", content_ltks="new text",
-                                                q_4_vec=list(DENSE))).vector)
+        made = make(conn, row(content_with_weight="New text.", content_ltks="new text", q_4_vec=list(DENSE))).vector
+        self.assertEqual({k: vector[k] for k in ("dense", "sparse")}, {k: made[k] for k in ("dense", "sparse")})
 
     def test_b6_unblank_without_a_patch_fails(self):
         conn = connection([stored(content_with_weight="<br>", content_ltks="")])

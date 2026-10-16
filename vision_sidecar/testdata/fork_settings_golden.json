@@ -176,40 +176,40 @@
    "DocumentService._ENRICHMENT_CONFIG_KEYS": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1832,
-     1832
+     1833,
+     1833
     ],
     "sha256": "9b9b4dd630416ea7a4596ae73cabc7b1cb1d0fb2bd5fe72f53a3d4d688051929"
    },
    "DocumentService.apply_enrichment_override_reset": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1835,
-     1848
+     1836,
+     1849
     ],
     "sha256": "7074cc8cff4e3b7bc95cf566f3facd94a110c51cf294354c6e46a66e4c85361b"
    },
    "DocumentService.trigger_enrichment_backfill_on_config_change": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1851,
-     1878
+     1852,
+     1879
     ],
     "sha256": "d1fa5e8548757290c74cc88f48ba354ccdd5f09912c1eb0a964d7d7cdc7c8ba3"
    },
    "DocumentService.update_parser_config (lab F-SET-13: the merge without the raptor deletion)": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1410,
-     1426
+     1411,
+     1427
     ],
     "sha256": "ac243b585cd611f0f4be417df14c386c3f9b5d11db2679a65e133a89356e725f"
    },
    "DocumentService.update_parser_config (pure part)": {
     "file": "api/db/services/document_service.py",
     "lines": [
-     1410,
-     1428
+     1411,
+     1429
     ],
     "sha256": "531e8a4e15533529723eddd009545f4333b73e1dc73fc9f5f2dfe5d6b9b2ae1c"
    },
@@ -360,8 +360,8 @@
    "_parser_config_compilation_template_group_ids": {
     "file": "rag/svr/task_executor_refactor/chunk_post_processor.py",
     "lines": [
-     450,
-     475
+     451,
+     476
     ],
     "sha256": "58b4eedfbef7dbd2dc029173a273b98f15677f9d5116af73c19906ed0aa74a22"
    },
@@ -587,13 +587,13 @@
    "api/apps/services/document_api_service.py": "bee72826df0f09ce789b92dbba1261c7e3440d436748d3e91b3a3e1ab4425840",
    "api/constants.py": "29e619aca479ccee64a5f921acd236991377afeb9808041a368c6f0be1ce5ad6",
    "api/db/__init__.py": "1f4ad1d2d37cfb2c4e9546e4475227216cd84df69973cf9a0d2ba790d01fd8a1",
-   "api/db/services/document_service.py": "819345c388f2eb35813cb78a853e855aa8c9bc3cf4f1960d9e7d1b6714c52169",
+   "api/db/services/document_service.py": "10729e6e373d06a7188e194e3371196a95a9018b37f68cae073dbd8ed33c932f",
    "api/utils/api_utils.py": "ed224fd6b80084d2e5517921c2fb28d01c121613a6d57b24b3830f895a33d651",
    "api/utils/validation_utils.py": "39398c2a0ffdc7ce70a26c2ee10cb60299afc3e70d2268778384cc759eb4a5c7",
    "common/constants.py": "fabe6affbf23d95b173245590e3e9388fb7e4319234240b2c687ce48bf9d8a87",
    "common/metadata_utils.py": "a0e27b71a81ac24a30ff1cb531dc222789ab7cd89cb86eafb59a91bf1b7d722b",
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
-   "rag/svr/task_executor_refactor/chunk_post_processor.py": "ad4331f7ed03bb6ef5fd56a798ab5b84ea1f560517b08cf8fccfb05f60d420ba",
+   "rag/svr/task_executor_refactor/chunk_post_processor.py": "36064dbad8945abef208eb7e24dd310e61691a53ce1bd96377523303f10cfa39",
    "rag/utils/ocr_config.py": "3f771a46b817cfb562293c2dc040add4aa3ad1ab7df509e28b03e4cc0976735d",
    "rag/utils/vision_rag.py": "02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41"
   }
