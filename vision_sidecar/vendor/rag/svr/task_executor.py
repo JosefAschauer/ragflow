@@ -16,7 +16,7 @@ import argparse
 import time
 
 from rag.svr.task_executor_refactor.task_manager import TaskManager
-from rag.svr.task_executor_refactor.embedding_utils import dataflow_chunk_content, dataflow_chunk_questions, dataflow_row_has_evidence_text, toc_source_row
+from rag.svr.task_executor_refactor.embedding_utils import dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunk_takes_vectors, toc_source_row
 from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
 from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
 
@@ -2207,6 +2207,46 @@ async def embedding(docs, mdl, parser_config=None, callback=None):
     return tk_count, vector_size
 
 
+async def embed_dataflow_chunks(task_id, chunks, embedding_model):
+    """The legacy dataflow embedding: a chunk that will be stored as a chunk row without evidence
+    text is not encoded and carries no text similarity vectors (PB-3, the rule of every dataflow
+    writer: dataflow_chunk_takes_vectors). Returns ``(token_count, vector_size)``."""
+
+    @timeout(60)
+    def batch_encode(txts):
+        return embedding_model.encode([truncate(c, embedding_model.max_length - 10) for c in txts])
+
+    token_count = 0
+    vects_batches = []
+    embedded = [o for o in chunks if dataflow_chunk_takes_vectors(o)]
+    texts = [o.get("questions", o.get("summary", o.get("text"))) for o in embedded]
+    delta = 0.20 / (len(texts) // settings.EMBEDDING_BATCH_SIZE + 1)
+    prog = 0.8
+    for i in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
+        async with embed_limiter:
+            vts, c = await thread_pool_exec(batch_encode, texts[i : i + settings.EMBEDDING_BATCH_SIZE])
+        vects_batches.append(vts)
+        token_count += c
+        prog += delta
+        if i % (len(texts) // settings.EMBEDDING_BATCH_SIZE / 100 + 1) == 1:
+            set_progress(task_id, prog=prog, msg=f"{i + 1} / {len(texts) // settings.EMBEDDING_BATCH_SIZE}")
+    vects = np.vstack(vects_batches) if vects_batches else np.array([])
+
+    assert len(vects) == len(embedded)
+    sparse_vectors = []
+    if embedded and embedding_model.supports_sparse():
+        sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)
+    for i, ck in enumerate(embedded):
+        v = vects[i].tolist()
+        ck["q_%d_vec" % len(v)] = v
+        # ColPali/ColQwen PR hook:
+        # dataflow outputs will need to add visual vectors here once page
+        # rendering or image-region embeddings are available.
+        if sparse_vectors:
+            attach_sparse_vector(ck, sparse_vectors[i])
+    return token_count, len(vects[0]) if len(vects) > 0 else 0
+
+
 @timed_with_recording
 async def run_dataflow(task: dict):
     from api.db.services.canvas_service import UserCanvasService
@@ -2293,43 +2333,10 @@ async def run_dataflow(task: dict):
             else:
                 embd_model_config = resolve_model_config(task["tenant_id"], LLMType.EMBEDDING, embedding_id)
             embedding_model = LLMBundle(task["tenant_id"], embd_model_config)
-
-            @timeout(60)
-            def batch_encode(txts):
-                nonlocal embedding_model
-                return embedding_model.encode([truncate(c, embedding_model.max_length - 10) for c in txts])
-
-            vects_batches = []
-            # A chunk without evidence text as it will be stored is not encoded and carries no
-            # text similarity vectors (PB-3).
-            embedded = [o for o in chunks if dataflow_row_has_evidence_text(o)]
-            texts = [o.get("questions", o.get("summary", o.get("text"))) for o in embedded]
-            delta = 0.20 / (len(texts) // settings.EMBEDDING_BATCH_SIZE + 1)
-            prog = 0.8
-            for i in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
-                async with embed_limiter:
-                    vts, c = await thread_pool_exec(batch_encode, texts[i : i + settings.EMBEDDING_BATCH_SIZE])
-                vects_batches.append(vts)
-                embedding_token_consumption += c
-                prog += delta
-                if i % (len(texts) // settings.EMBEDDING_BATCH_SIZE / 100 + 1) == 1:
-                    set_progress(task_id, prog=prog, msg=f"{i + 1} / {len(texts) // settings.EMBEDDING_BATCH_SIZE}")
-            vects = np.vstack(vects_batches) if vects_batches else np.array([])
+            tokens, vector_size = await embed_dataflow_chunks(task_id, chunks, embedding_model)
+            embedding_token_consumption += tokens
             get_recording_context().record("embedding_token_consumption", embedding_token_consumption)
-            get_recording_context().record("vector_size", len(vects[0]) if len(vects) > 0 else 0)
-
-            assert len(vects) == len(embedded)
-            sparse_vectors = []
-            if embedded and embedding_model.supports_sparse():
-                sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)
-            for i, ck in enumerate(embedded):
-                v = vects[i].tolist()
-                ck["q_%d_vec" % len(v)] = v
-                # ColPali/ColQwen PR hook:
-                # dataflow outputs will need to add visual vectors here once page
-                # rendering or image-region embeddings are available.
-                if sparse_vectors:
-                    attach_sparse_vector(ck, sparse_vectors[i])
+            get_recording_context().record("vector_size", vector_size)
         except TaskCanceledException:
             raise
         except Exception as e:

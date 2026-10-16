@@ -2696,7 +2696,7 @@
       "lab_change": {
         "fork_sha256": "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): _summarize_texts: a summary without evidence text is not embedded and writes no summary row (operator O10, 2026-10-16)",
+        "reason": "F-Q-21 remedy B (PB-3): _summarize_texts: a summary without evidence text is not embedded and writes no summary row; it is also the skill generator's summarizer (dataset_skill_generator.py:206, :545), where an empty or markup-only reply now drops the skill node (operator O10, 2026-10-16)",
         "register": [
           "PB-3"
         ]
@@ -2984,17 +2984,17 @@
       "sha256": "e1a605ac5a37182262577c2453cf5d8e04be6b95f7aa847a91157f94c011e52e"
     },
     "rag/flow/tokenizer/tokenizer.py": {
-      "bytes": 9844,
+      "bytes": 9854,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): the flow tokenizer embeds only chunks with evidence text as stored (dataflow_row_has_evidence_text) (operator 2026-10-16)",
+        "reason": "F-Q-21 remedy B (PB-3): the flow tokenizer skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors) (operator 2026-10-16)",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "500c244b94e55ce0e6ac0ee0c7753c713cfabc67d678d6a4df47395bc6e3bbdb"
+      "sha256": "aeb149fbda463b80c54e69fa5190c7f5e394aa2bcdd8650cdf2fe86105cc216b"
     },
     "rag/graphrag/__init__.py": {
       "bytes": 0,
@@ -3738,17 +3738,17 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 172709,
+      "bytes": 172827,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow encodes only chunks with evidence text as stored (dataflow_row_has_evidence_text) and stores the content dataflow_chunk_content gives",
+        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow embeds through embed_dataflow_chunks, which skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors), and stores the content and questions dataflow_chunk_content/dataflow_chunk_questions give: a chunk without text stores its summary or questions (it raised KeyError), a chunk with text \"\" and a summary stores the summary (it stored \"\"), non-string text is stored as str()",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "f228832a8766d9ad7026c16ca594ef016d3e5b90536023df4598af3cf5db8838"
+      "sha256": "8771cfdd616edc901c655134d378b30f73e7a95f70e5148a55245ccf76b6dd53"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -3802,17 +3802,17 @@
       "sha256": "057110c31e610a8df259aebd0ce7502d211e34f1be5e2e93093ec70da46c42cb"
     },
     "rag/svr/task_executor_refactor/dataflow_service.py": {
-      "bytes": 17750,
+      "bytes": 17760,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): _embed_chunks encodes only chunks with evidence text as stored (dataflow_row_has_evidence_text); _process_chunks stores dataflow_chunk_content (operator 2026-10-16)",
+        "reason": "F-Q-21 remedy B (PB-3): _embed_chunks skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors); _process_chunks stores dataflow_chunk_content (operator 2026-10-16)",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "4dcae14b778e963f11711aa4fb18283c54805ddff208c231d73c8041aba39020"
+      "sha256": "1c1d8ee7f5111c4287d2d37bef5dcf0baa2cb46345ffa261cecb9606757b8989"
     },
     "rag/svr/task_executor_refactor/dataset_skill_generator.py": {
       "bytes": 25139,
@@ -3843,17 +3843,17 @@
       "sha256": "477fc67585cfe94c74321056ea81dcc587bd6b41fc2109da787d9aec80ff5105"
     },
     "rag/svr/task_executor_refactor/embedding_utils.py": {
-      "bytes": 9497,
+      "bytes": 10334,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_row_has_evidence_text, the stored view of a dataflow chunk",
+        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "478c010e0e8a112a1cb3ea074548bd371f74da06a7b9d1c9ff050fe97faca1e3"
+      "sha256": "5551e9cd712cbc4a7d7c793ad2ace32d2335ab0618c4da87cbb8c30eb9dbe9d9"
     },
     "rag/svr/task_executor_refactor/enrichment_reconstruction.py": {
       "bytes": 25987,

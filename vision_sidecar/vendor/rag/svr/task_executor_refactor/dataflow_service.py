@@ -32,7 +32,7 @@ import numpy as np
 
 from common import settings
 from rag.utils.chunk_identity import dataflow_chunk_id
-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_row_has_evidence_text
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunk_takes_vectors
 from rag.flow.pipeline import Pipeline
 
 from api.db.services.canvas_service import UserCanvasService
@@ -272,9 +272,9 @@ class DataflowService:
             from api.db.services.llm_service import LLMBundle
 
             with LLMBundle(ctx.tenant_id, embd_model_config) as embedding_model:
-                # A chunk without evidence text as it will be stored is not encoded and carries
+                # A chunk that will be stored as a chunk row without evidence text is not encoded and carries
                 # no text similarity vectors (PB-3). Prepare texts using EmbeddingUtils.
-                embedded = [c for c in chunks if dataflow_row_has_evidence_text(c)]
+                embedded = [c for c in chunks if dataflow_chunk_takes_vectors(c)]
                 texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(embedded)
                 delta = 0.20 / (len(texts) // self._embedding_batch_size + 1)
                 prog = 0.8

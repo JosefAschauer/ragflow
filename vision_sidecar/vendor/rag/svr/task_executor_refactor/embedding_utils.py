@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from common.string_utils import chunk_embedding_text, has_evidence_text
+from common.string_utils import chunk_embedding_text, is_chunk_row, row_has_evidence_text
 from common.token_utils import truncate
 from rag.utils.sparse_vector import SPARSE_VECTOR_FIELD, attach_sparse_vector, get_sparse_embedding_model, sparse_source_text
 
@@ -54,10 +54,26 @@ def dataflow_chunk_questions(ck: Dict[str, Any]):
     return ck.get("question_kwd")
 
 
-def dataflow_row_has_evidence_text(ck: Dict[str, Any]) -> bool:
-    """``has_evidence_text`` of a dataflow chunk as it will be stored, decided before the
-    dataflow writers encode it (PB-3)."""
-    return has_evidence_text(dataflow_chunk_questions(ck), dataflow_chunk_content(ck), ck.get("artifact_label"))
+def dataflow_stored_view(ck: Dict[str, Any]) -> Dict[str, Any]:
+    """The fields of a dataflow chunk the store's vector rule reads, as both executors'
+    dataflow processing will store them: content, questions, label, and ``content_ltks``
+    (processing tokenizes a ``summary`` into it when the chunk has none)."""
+    view = {"content_with_weight": dataflow_chunk_content(ck), "question_kwd": dataflow_chunk_questions(ck),
+            "artifact_label": ck.get("artifact_label")}
+    if "content_ltks" in ck:
+        view["content_ltks"] = ck["content_ltks"]
+    elif "summary" in ck:
+        view["content_ltks"] = ""
+    return view
+
+
+def dataflow_chunk_takes_vectors(ck: Dict[str, Any]) -> bool:
+    """Whether a dataflow writer encodes the chunk: not when it will be stored as a chunk row
+    without evidence text, the rows the store writes without text similarity vectors (PB-3,
+    ``is_chunk_row`` and ``row_has_evidence_text`` of the stored view). A row that will not be a
+    chunk row keeps its vector."""
+    view = dataflow_stored_view(ck)
+    return not (is_chunk_row(view) and not row_has_evidence_text(view))
 
 
 def toc_source_row(docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

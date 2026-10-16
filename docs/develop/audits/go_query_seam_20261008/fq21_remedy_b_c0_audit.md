@@ -78,12 +78,12 @@ the mother-chunk whitelist at `chunk_service.py:397`.
 
 ### Dataflow writers (Codex review #2; operator decision 2026-10-16: partitioned)
 
-Partitioned by `has_evidence_text` of the chunk as it will be stored: `embedding_utils.dataflow_row_has_evidence_text` over `dataflow_chunk_content`/`dataflow_chunk_questions`, the functions both executors' dataflow processing now store from (one rule; pin B15 checks the projection equals what `_process_chunks` stores). Pins B15; mutants M42-M45.
+Partitioned by the store's own vector rule applied to the chunk as it will be stored: `embedding_utils.dataflow_chunk_takes_vectors` is false only for a chunk that will be a chunk row (`is_chunk_row`: string `content_with_weight` and `content_ltks`, where processing tokenizes a `summary` into `content_ltks`) without evidence text (`row_has_evidence_text`), over `dataflow_stored_view` (`dataflow_chunk_content`, `dataflow_chunk_questions`, which both executors' dataflow processing now store from). A row that will not be a chunk row (no `content_ltks`: full_text-skipped or embedding-only Tokenizer output, empty-text rows without a summary, json rows with empty text) keeps its vector, as before (final review #1). One function for all three writers; the legacy embedding is the shared `embed_dataflow_chunks`. Pins B15 (incl. rows without `content_ltks` through insert, and the legacy path at runtime); mutants M42-M45, M48, M48b.
 
 | site (d4bb03af3 lines) | rows | class | evidence | reach |
 |---|---|---|---|---|
 | `rag/svr/task_executor_refactor/dataflow_service.py:258-305` (`_embed_chunks`, texts from `EmbeddingUtils.prepare_texts_for_dataflow_embedding`, `embedding_utils.py:90-109`) and the attach at :157 | dataflow output chunks | (a), partitioned | `questions`/`summary`/`text`/`content_with_weight` were encoded with no evidence-text partition; a whitespace- or markup-only chunk with a string `content_ltks` and a vector would have failed its batch with `unexpected_text_vector` | not reached in the lab, see below |
-| `rag/svr/task_executor.py:2296-2320` (legacy dataflow embedding) | dataflow output chunks | (a), partitioned | the same: `batch_encode` over every text, sparse over every text; its stored content now comes from `dataflow_chunk_content` (a chunk without `text` no longer raises KeyError) | not reached in the lab |
+| `rag/svr/task_executor.py:2296-2320` (legacy dataflow embedding) | dataflow output chunks | (a), partitioned | the same: `batch_encode` over every text, sparse over every text; its stored content now comes from `dataflow_chunk_content` (final review #2): a chunk without `text` stores its summary or questions (it raised KeyError); a chunk with `text == ""` and a summary stores the summary (it stored `""`); non-string text is stored as `str()` (it was stored raw) | not reached in the lab |
 | `rag/flow/tokenizer/tokenizer.py:74-91` (flow tokenizer) | dataflow output chunks | (a), partitioned | skipped blank text but cleaned only table tags, so a `<br>`- or entity-only text was embedded; now also skips a chunk without evidence text as stored | not reached in the lab |
 
 Reach in the lab: none through the Python sidecar.
@@ -97,7 +97,7 @@ So these sites were a production-parity defect of the same class as the legacy T
 
 | file | line | decision |
 |---|---|---|
-| `rag/advanced_rag/knowlege_compile/raptor.py` | 385-405 (`_summarize_texts`) | lab_change: a summary without evidence text is not embedded and writes no row |
+| `rag/advanced_rag/knowlege_compile/raptor.py` | 385-405 (`_summarize_texts`) | lab_change: a summary without evidence text is not embedded and writes no row. `_summarize_texts` is also the skill generator's summarizer (`dataset_skill_generator.py:206`, `:545`): an empty or markup-only reply there now drops the skill node (both callers handle None; final review #4) |
 | `rag/svr/task_executor_refactor/raptor_service.py` | 312-318 (`_load_doc_chunks`) | lab_change: `raptor_source_rows`, the one input rule of both executors |
 | `rag/svr/task_executor_refactor/raptor_service.py` | 455-468, 590-607 | unchanged: covered by the partition in `raptor.py` |
 | `rag/benchmark.py` | 71-80 | unchanged: not reachable (CLI tool) |

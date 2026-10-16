@@ -545,21 +545,28 @@ class B14CitationTests(LabCase):
 
 
 def dataflow_corpus():
-    """Dataflow output chunks; EVIDENCE_DF are those with evidence text as stored."""
+    """Dataflow output chunks. TAKES_DF are those the dataflow writers encode: every chunk except one that will be
+    stored as a chunk row (string content_with_weight and content_ltks; processing tokenizes a summary into
+    content_ltks) without evidence text. "h" and "j" carry no content_ltks: not chunk rows, so they keep their vector
+    (a full_text-skipped or embedding-only Tokenizer row)."""
     return [dict({"id": "a", "text": "Real text."}, content_ltks="real text"),
             dict({"id": "b", "text": "<br>"}, content_ltks=""),
             dict({"id": "c", "text": "  ", "summary": "Sum"}, content_ltks="sum"),
             dict({"id": "d", "text": "", "summary": "Sum"}, content_ltks="sum"),
             dict({"id": "e", "text": "<td></td>", "questions": "Why?"}, content_ltks=""),
             dict({"id": "f", "text": "x", "content_with_weight": "<br>"}, content_ltks=""),
-            dict({"id": "g", "text": "<br>", "questions": "Q", "question_tks": "q", "question_kwd": ["Q"]}, content_ltks="")]
+            dict({"id": "g", "text": "<br>", "questions": "Q", "question_tks": "q", "question_kwd": ["Q"]}, content_ltks=""),
+            {"id": "h", "text": "<br>"},
+            {"id": "i", "text": "", "summary": ""},
+            {"id": "j", "text": "Real json text."}]
 
 
-EVIDENCE_DF = {"a", "d", "e", "g"}
+TAKES_DF = {"a", "d", "e", "g", "h", "j"}
 
 
 class B15DataflowTests(LabCase):
-    """Operator 2026-10-16: the dataflow writers partition by evidence text as stored."""
+    """Operator 2026-10-16 and the final review: the dataflow writers skip exactly the chunks the store writes
+    without vectors (a chunk row without evidence text), decided from the stored view."""
 
     def service(self, embed=None):
         ds = self.f.dataflow_service.DataflowService.__new__(self.f.dataflow_service.DataflowService)
@@ -569,20 +576,28 @@ class B15DataflowTests(LabCase):
         return ds
 
     def processed(self, chunks):
-        ds = self.service()
         out = copy.deepcopy(chunks)
-        ds._process_chunks(out)
+        self.service()._process_chunks(out)
         return out
+
+    def stored_without_vectors(self, row):
+        su = self.f.string_utils
+        return su.is_chunk_row(row) and not su.row_has_evidence_text(row)
+
+    def assert_inserts(self, rows):
+        conn = self.f.qw.connection()
+        self.assertEqual(conn.insert(copy.deepcopy(rows), "ragflow_tenant1", "kb1"), [])
+        points = conn.client.calls[-1][1]["points"]
+        self.assertEqual([p.vector == {} for p in points], [r["id"] not in TAKES_DF for r in rows])
 
     def test_b15_the_stored_view_is_what_processing_stores(self):
         corpus = dataflow_corpus()
         rows = self.processed(corpus)
-        has = self.f.string_utils.row_has_evidence_text
-        projected = self.f.embedding_utils.dataflow_row_has_evidence_text
-        self.assertEqual([has(r) for r in rows], [projected(c) for c in corpus])
-        self.assertEqual({c["id"] for c in corpus if projected(c)}, EVIDENCE_DF)
+        takes = self.f.embedding_utils.dataflow_chunk_takes_vectors
+        self.assertEqual([not self.stored_without_vectors(r) for r in rows], [takes(c) for c in corpus])
+        self.assertEqual({c["id"] for c in corpus if takes(c)}, TAKES_DF)
 
-    def test_b15_embed_chunks_encodes_only_chunks_with_evidence_text(self):
+    def test_b15_embed_chunks_encodes_exactly_the_chunks_the_store_keeps_vectors_for(self):
         ds = self.service()
         model = Dense()
 
@@ -602,14 +617,13 @@ class B15DataflowTests(LabCase):
                 mock.patch("api.db.services.llm_service.LLMBundle", Bundle), \
                 mock.patch.object(type(ds), "_progress", lambda self, **k: None):
             out, _ = run(ds._embed_chunks(chunks, 0))
-        self.assertEqual({c["id"] for c in out if dense_keys(c)}, EVIDENCE_DF)
-        self.assertEqual(sum(len(call) for call in model.calls), 4)
+        self.assertEqual({c["id"] for c in out if dense_keys(c)}, TAKES_DF)
+        self.assertEqual(sum(len(call) for call in model.calls), len(TAKES_DF))
         ds._process_chunks(out)
         self.f.embedding_utils.EmbeddingUtils.attach_sparse_vectors(out)
-        conn = self.f.qw.connection()
-        self.assertEqual(conn.insert(copy.deepcopy(out), "ragflow_tenant1", "kb1"), [])
+        self.assert_inserts(out)
 
-    def test_b15_the_flow_tokenizer_embeds_only_chunks_with_evidence_text(self):
+    def test_b15_the_flow_tokenizer_embeds_only_chunks_the_store_keeps_vectors_for(self):
         tk = self.f.flow_tokenizer
         tok = tk.Tokenizer.__new__(tk.Tokenizer)
         tok._param = tk.TokenizerParam()
@@ -620,18 +634,25 @@ class B15DataflowTests(LabCase):
         with mock.patch.object(tk, "get_tenant_default_model_by_type", lambda *a, **k: {}), \
                 mock.patch.object(tk, "LLMBundle", lambda *a, **k: model):
             out, _ = run(tok._embedding("Book.pdf", chunks))
-        # "b" (markup only, no questions) is never embedded; "d" and "e" have evidence text but no "text" to
-        # embed (the tokenizer's fields), as before
-        self.assertEqual({c["id"] for c in out if dense_keys(c)}, {"a", "g"})
+        # "b" (a chunk row without evidence text) is never embedded; "h" (no content_ltks: embedding-only output)
+        # keeps its vector as before; "d" and "e" have no "text" to embed (the tokenizer's fields), as before
+        self.assertEqual({c["id"] for c in out if dense_keys(c)}, {"a", "g", "h", "j"})
+        rows = [c for c in out if c["id"] in ("b", "h", "j")]
+        self.service()._process_chunks(rows)
+        self.assert_inserts(rows)
 
     def test_b15_the_legacy_dataflow_path_takes_the_same_rule(self):
+        ex = self.f.executor
+        model = Dense()
+        chunks = dataflow_corpus()
+        tokens, size = run(ex.embed_dataflow_chunks("t1", chunks, model))
+        self.assertEqual({c["id"] for c in chunks if dense_keys(c)}, TAKES_DF)
+        self.assertEqual((tokens, size, len(model.sparse_inputs)), (len(TAKES_DF), 4, len(TAKES_DF)))
+        self.assertIs(ex.dataflow_chunk_takes_vectors, self.f.embedding_utils.dataflow_chunk_takes_vectors)
         tree = ast.parse((HERE / "vendor/rag/svr/task_executor.py").read_text())
         fn = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "run_dataflow")
         called = {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-        self.assertTrue({"dataflow_row_has_evidence_text", "dataflow_chunk_content", "dataflow_chunk_questions"}
-                        <= called)
-        self.assertIs(self.f.executor.dataflow_row_has_evidence_text,
-                      self.f.embedding_utils.dataflow_row_has_evidence_text)
+        self.assertTrue({"embed_dataflow_chunks", "dataflow_chunk_content", "dataflow_chunk_questions"} <= called)
 
 
 class B16RaptorTests(LabCase):
