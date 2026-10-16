@@ -7,7 +7,7 @@ PB-1..PB-3). Host tool. Three groups, each on copies (the live tree is never wri
         text similarity vectors, fq21_remedy_b_plan.md §4) against the lab-runtime pins (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
         vision_sidecar/). The copy's manifest entry of the mutated file is re-recorded so lab_imports.verify passes:
         a mutant must be killed by its pin, never by the integrity check.
-  go    the Go gateway, index gateway and synonym lookup, in the pinned offline builder: the mutated file is bound
+  go    the Go synonym lookup (the clause mutants retired with PB-3 remedy B), in the pinned offline builder: the mutated file is bound
         read-only over its path in the read-only source mount; killed only when the named test reports --- FAIL
         (a build failure is INCONCLUSIVE).
 
@@ -301,9 +301,15 @@ LAB = [
  ("M8b an inherited sparse vector survives on a row without source text", EU,
   "            if not text:\n                doc.pop(SPARSE_VECTOR_FIELD, None)", "            if not text:\n                pass",
   WT + "B4SparseTests.test_b4_attach_skips_rows_without_source_text"),
- ("M8t the TOC row copies docs[-1]", TH,
+ ("M8t the TOC row copies docs[-1]", EU,
   "    for d in reversed(docs):\n        if any(", "    for d in reversed(docs):\n        return d\n        if any(",
   WT + "B4SparseTests.test_b4_the_toc_row_copies_the_last_chunk_with_vectors_and_keeps_its_sparse"),
+ ("M8u the legacy TOC row copies docs[-1]", TE,
+  "        source = toc_source_row(docs)\n        if source is None:\n"
+  "            logging.info(\"TOC of doc %s: no chunk carries text vectors; no TOC row written\", docs[-1].get(\"doc_id\"))\n"
+  "            return None\n        d = copy.deepcopy(source)",
+  "        d = copy.deepcopy(docs[-1])",
+  WT + "B4SparseTests.test_b4_both_executors_take_the_toc_row_by_one_rule"),
  ("M9 a chunk row without evidence text fails as missing_dense_vector", QC,
   "        if not self._is_metadata_index(collection_name) and is_chunk_row(payload) and not row_has_evidence_text(payload):",
   "        if False:",
@@ -342,7 +348,8 @@ LAB = [
  ("M14d a dense-only un-blank is written without the sparse name", QC,
   "                    elif text_row:\n                        # the shape _make_point writes",
   "                    elif False:\n                        # the shape _make_point writes",
-  QW + "B6UpdateTests.test_b6_unblank_with_a_patch_writes_three_vectors"),
+  QW + "B6UpdateTests.test_b6_unblank_with_a_patch_writes_three_vectors "
+  + QW + "B6UpdateTests.test_b6_a_non_chunk_text_row_rewritten_without_sparse_gets_the_insert_shape"),
  ("M16 chunk_api encodes a chunk without evidence text", CA,
   "    if not text:\n        return 0\n    v, title_weight, c = _encode_chunk_dense",
   "    v, title_weight, c = _encode_chunk_dense",
@@ -351,6 +358,10 @@ LAB = [
   "            if not text:\n                # no evidence text (PB-3): an existing vector is emptied, a missing one never recreated\n"
   "                if stored:\n                    emptied.append(point.id)\n                continue\n", "",
   WT + "B9MigrationTests.test_b9_reencode_empties_without_evidence_text_and_never_recreates"),
+ ("M17v the sparse verify accepts a stored vector without evidence text", TSM,
+  "                    if stored is not None:\n                        raise RuntimeError(",
+  "                    if False:\n                        raise RuntimeError(",
+  WT + "B9MigrationTests.test_b9_verify_expects_no_sparse_vector_without_evidence_text"),
  ("M17b the lexical backfill writes a title-only vector", TLM,
   "        without_text = is_chunk_row(payload) and not row_has_evidence_text(payload)", "        without_text = False",
   WT + "B9MigrationTests.test_b9b_lexical_backfill_stamps_only_the_marker_without_evidence_text"),
@@ -383,30 +394,12 @@ LAB = [
   WT + "B14CitationTests.test_b14_a_hydrated_chunk_without_vectors_is_cited_by_its_text"),
 ]
 
-FQ, FI, NL = "internal/forkquery/shapes.go", "internal/ingestion/forkindex/gateway.go", "internal/service/nlp/synonym.go"
+NL = "internal/service/nlp/synonym.go"
 GO = [
- ("E-M6 the text search leaf does not admit the clause", FQ, "		unembeddedText: true}", "		unembeddedText: false}",
-  "./internal/forkquery/", "TestRecordedRequestsAreAdmitted"),
- ("E-M7 any clause value is admitted", FQ,
-  "		case spec.unembeddedText && !seenUnembedded && reflect.DeepEqual(clause, unembeddedTextValue):",
-  "		case spec.unembeddedText && !seenUnembedded:", "./internal/forkquery/", "TestRefusals"),
- ("E-M8 the document scroll admits the clause", FQ,
-  '	documentScrollLeaf = leafSpec{anyRequired: []string{"kb_id", "doc_id"},',
-  '	documentScrollLeaf = leafSpec{unembeddedText: true, anyRequired: []string{"kb_id", "doc_id"},',
-  "./internal/forkquery/", "TestRefusals"),
- ("E-M9 whitespace rows are not counted", FI, '		case strings.TrimSpace(content) == "":\n			counts["whitespace"]++',
-  '		case strings.TrimSpace(content) == "":', "./internal/ingestion/forkindex/",
-  "TestGatewayCountsBlankTextPointsWithoutRefusing"),
  ("Z6 the Go lookup is not in sense order", NL, "			wnRes = append(wnRes, word)\n		}\n",
   "			wnRes = append(wnRes, word)\n		}\n		for i, j := 0, len(wnRes)-1; i < j; i, j = i+1, j-1 {\n"
   "			wnRes[i], wnRes[j] = wnRes[j], wnRes[i]\n		}\n", "./internal/service/nlp/",
   "TestSynonymLookupMatchesSharedGolden"),
- ("R7-a questions do not keep a row out of the count", FI, "	return ok && len(list) == 0",
-  "	return ok || len(list) >= 0",
-  "./internal/ingestion/forkindex/", "TestGatewayCountsBlankTextPointsWithoutRefusing"),
- ("R7-b a label does not keep a row out of the count", FI, '	return !present || v == nil || v == ""',
-  "	return present || v == nil || !present",
-  "./internal/ingestion/forkindex/", "TestGatewayCountsBlankTextPointsWithoutRefusing"),
  ("Z6b the Go lookup keeps the synset's case", NL,
   '			word := strings.ToLower(strings.ReplaceAll(strings.Split(syn.Name, ".")[0], "_", " "))',
   '			word := strings.ReplaceAll(strings.Split(syn.Name, ".")[0], "_", " ")', "./internal/service/nlp/",

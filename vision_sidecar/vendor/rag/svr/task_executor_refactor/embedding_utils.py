@@ -27,6 +27,7 @@ This module centralizes:
 - Title and content vector combination with configurable weights
 """
 
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -34,6 +35,16 @@ import numpy as np
 from common.string_utils import chunk_embedding_text
 from common.token_utils import truncate
 from rag.utils.sparse_vector import SPARSE_VECTOR_FIELD, attach_sparse_vector, get_sparse_embedding_model, sparse_source_text
+
+
+def toc_source_row(docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The chunk a TOC row is copied from (both executors): the last one carrying a dense text
+    vector, or None. A chunk without evidence text carries none (PB-3), and the TOC row has
+    text and needs a dense vector."""
+    for d in reversed(docs):
+        if any(re.fullmatch(r"q_\d+_vec", str(k)) for k in d):
+            return d
+    return None
 
 
 class EmbeddingUtils:

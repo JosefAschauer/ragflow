@@ -32,6 +32,7 @@ construction kind); **(c)** not a chunk row, content-less meta, vision/metadata 
 | `task_executor.py:2792` (main chunks, legacy) | parsed chunks | (a) | vectors from legacy `embedding()` | partitioned in `embedding()` (C2) |
 | `task_executor.py:1583` | vision points | (c) | vision collection | unchanged |
 | TOC row (`task_handler.py:1329-1342`, inserted with the chunks) | deep copy of `docs[-1]` with TOC JSON | (a) | JSON content has evidence; the copied dense came from `docs[-1]` | forward rule (Q3/O5): copy the last chunk carrying a dense vector, else no TOC row (logged) |
+| legacy TOC row (`task_executor.py:2094-2101` `build_TOC`, inserted at :3222-3227 `_maybe_insert_chunks([d])`) | deep copy of `docs[-1]` with TOC JSON | (a) | as the refactored TOC; the legacy `embedding()` leaves a chunk without evidence text vector-less, so a copy of it has no dense vector and fails the task (Codex review #1, added 2026-10-16) | the same rule through the same helper, `embedding_utils.toc_source_row`; none: no TOC row (logged). Live path is TE_RUN_MODE=0 (F2), so lab reach is low |
 | `rag/svr/task_executor_refactor/chunk_post_processor.py:915` (rechunk) | merged cluster rows | (a) | `embedding_model.encode(contents)` :893 on raw `content_with_weight` | partition by `has_evidence_text` before encode (C2) |
 | `api/db/services/document_service.py:2363` (`doc_upload_and_parse`) | parsed chunks + mind map | (a) | `embd_mdl.encode` of raw content :2306-2316 | partition before encode; mind map is `json.dumps` (b). RC-c (insert result ignored) unchanged |
 | `api/apps/restful_apis/chunk_api.py:1221` (add) and the `update()` of `update_chunk` | user chunk | (a) | `_encode_chunk_dense` on `_chunk_embedding_text` | no encode and no vector keys when the text is `""` (C2) |
@@ -74,6 +75,23 @@ the mother-chunk whitelist at `chunk_service.py:397`.
 - `json.dumps(...)` of any value (dict, list, string) is non-empty and keeps text after `strip_markup` (even `"{}"`,
   `"\"\""`, or a dict whose values are only markup). Pin: `test_prodbug_index_writers.ClassBTests`.
 - A string built from `strip_markup(...).strip()` parts and skipped when empty (`_join_member_ocr`). Pin: same class.
+
+### Dataflow writers (O6; operator ruling pending, Codex review #2, added 2026-10-16)
+
+Not edited: O6 put dataflow out of lab scope, and the reverse guard's reach into it waits for the operator.
+
+| site (d4bb03af3 lines) | rows | class | evidence | reach |
+|---|---|---|---|---|
+| `rag/svr/task_executor_refactor/dataflow_service.py:258-305` (`_embed_chunks`, texts from `EmbeddingUtils.prepare_texts_for_dataflow_embedding`, `embedding_utils.py:90-109`) and the attach at :157 | dataflow output chunks | (a) | `questions`/`summary`/`text`/`content_with_weight` encoded with no evidence-text partition; a whitespace- or markup-only chunk with a string `content_ltks` and a vector would now fail its batch with `unexpected_text_vector` (it was stored before) | not reached in the lab, see below |
+| `rag/svr/task_executor.py:2296-2320` (legacy dataflow embedding) | dataflow output chunks | (a) | the same: `batch_encode` over every text, sparse over every text | not reached in the lab |
+| `rag/flow/tokenizer/tokenizer.py:74-91` (flow tokenizer) | dataflow output chunks | (a) partial | skips blank text, but cleans only table tags, not `strip_markup`, so a `<br>`- or entity-only text is still embedded | not reached in the lab |
+
+Reach in the lab: none through the Python sidecar.
+- Go refuses a custom (canvas) pipeline for every fork-profile document before any work: `refuseCustomPipeline` (`internal/ingestion/forkrun/admit.go:142-150`), called in admission (:251) and in the runner (`internal/ingestion/forkrun/runner.go:206`); `runForkDocument` (`internal/ingestion/service/fork_document.go:199-204`).
+- The sidecar runs only `ChunkService.build_chunks` (canonical mode, `canonical_bootstrap.py:288-377`) and the index-mode order `embed_chunks` → `create_idx` → `insert_chunks` (`CANONICAL.md` "Index mode", `canonical_index.py`), never `run_dataflow`. Its admission table (`CANONICAL.md` "Admission") admits only `naive`/`general` with DeepDOC/Docling on PDF.
+- A non-fork dataset's pipeline is the Go pipeline, which skips blank text (F10, `internal/ingestion/component/tokenizer.go:470-475`).
+
+So these sites are a production-parity defect of the same class as the legacy TOC (#1), not a lab break.
 
 ### Sites outside the Q10 file list (O10, not edited)
 

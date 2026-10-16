@@ -23,7 +23,6 @@ for handling document processing tasks with refactored, testable methods.
 import asyncio
 import logging
 import json
-import re
 
 # Wiki / artifact compilation pipeline lives in
 # ``rag.svr.task_executor_refactor.dataset_wiki_generator`` — see the
@@ -61,7 +60,7 @@ from rag.utils.vision_rag import is_vision_enabled_for_doc, is_artifact_enrichme
 from rag.svr.task_executor_refactor.chunk_service import ChunkService
 from rag.svr.task_executor_refactor.dataflow_service import BillingHook, DataflowService
 from rag.svr.task_executor_refactor.embedding_service import EmbeddingService
-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, toc_source_row
 from rag.svr.task_executor_refactor.post_processor import PostProcessor
 from rag.svr.task_executor_refactor.raptor_service import RaptorService
 from rag.svr.task_executor_refactor.raptor_utils import delete_raptor_chunks
@@ -82,14 +81,6 @@ _EMBEDDING_FACTORIES_REQUIRING_API_KEY = frozenset(
         "OpenAI-API-Compatible",
     }
 )
-
-
-def toc_source_row(docs: List[Dict]) -> Optional[Dict]:
-    """The chunk a TOC row is copied from: the last one carrying a dense text vector, or None."""
-    for d in reversed(docs):
-        if any(re.fullmatch(r"q_\d+_vec", str(k)) for k in d):
-            return d
-    return None
 
 
 def _embedding_config_has_missing_credentials(model_config: dict) -> bool:

@@ -273,6 +273,17 @@ class B6UpdateTests(unittest.TestCase):
         made = make(conn, row(content_with_weight="New text.", content_ltks="new text", q_4_vec=list(DENSE))).vector
         self.assertEqual({k: vector[k] for k in ("dense", "sparse")}, {k: made[k] for k in ("dense", "sparse")})
 
+    def test_b6_a_non_chunk_text_row_rewritten_without_sparse_gets_the_insert_shape(self):
+        # 579a3348a: a non-chunk text row (no content_ltks) whose stored sparse vector is absent is rewritten with an
+        # empty sparse vector, the shape _make_point writes (the Go gateway admits all three names or none)
+        f = fork()
+        stored_vectors = {"dense": list(DENSE), "text_lexical": f.q.models.SparseVector(indices=[3], values=[1.0])}
+        conn = connection([stored(vector=stored_vectors, knowledge_graph_kwd="entity", content_with_weight="{}")])
+        self.assertTrue(conn.update({"id": "c1"}, {"q_4_vec": [0.4, 0.3, 0.2, 0.1]}, TEXT, "kb1"))
+        vector = self.written(conn).vector
+        self.assertEqual(set(vector), {"dense", "sparse", f.lex.TEXT_LEXICAL_VECTOR_NAME})
+        self.assertEqual(list(vector["sparse"].indices), [])
+
     def test_b6_unblank_without_a_patch_fails(self):
         conn = connection([stored(content_with_weight="<br>", content_ltks="")])
         self.assertFalse(conn.update({"id": "c1"}, {"content_with_weight": "New text.", "content_ltks": "new text"},

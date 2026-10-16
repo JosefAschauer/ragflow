@@ -231,6 +231,24 @@ class B4SparseTests(LabCase):
         self.f.embedding_utils.EmbeddingUtils.attach_sparse_vectors([toc])
         self.assertTrue(toc["q_sparse_vec"]["indices"])
 
+    def test_b4_both_executors_take_the_toc_row_by_one_rule(self):
+        ex = self.f.executor
+        self.assertIs(ex.toc_source_row, self.f.embedding_utils.toc_source_row)
+        self.assertIs(self.f.task_handler.toc_source_row, self.f.embedding_utils.toc_source_row)
+
+        async def run_toc_from_text(texts, chat_mdl, callback=None):
+            return [{"level": "1", "title": "Intro", "chunk_id": "0"}]
+        task = {"tenant_id": "t", "llm_id": "chat@x@F", "language": "English"}
+        with mock.patch.object(ex, "resolve_model_config", lambda *a, **k: {}), \
+                mock.patch.object(ex, "LLMBundle", lambda *a, **k: None), \
+                mock.patch.object(ex, "run_toc_from_text", run_toc_from_text):
+            docs = [chunk("c1", "Alpha.", q_4_vec=[1.0] * 4), chunk("c2", "<br>")]
+            row = ex.build_TOC(task, docs, lambda **_k: None)
+            self.assertEqual(row["q_4_vec"], [1.0] * 4)
+            self.assertEqual(row["toc_kwd"], "toc")
+            self.assertEqual(self.f.qw.connection().insert([row], "ragflow_tenant1", "kb1"), [])
+            self.assertIsNone(ex.build_TOC(task, [chunk("c2", "<br>")], lambda **_k: None))
+
 
 class B8ChunkApiTests(LabCase):
     """chunk_api imports only inside the app (init_settings, the route manager); its vector helpers are taken from
@@ -323,6 +341,10 @@ class B9MigrationTests(LabCase):
         m = self.f.text_sparse_migration.TextSparseSpaceMigrator(store, "ragflow_tenant1", 2 ** 32)
         with mock.patch.object(type(m), "counts", lambda self: SimpleNamespace(pending=0)):
             with self.assertRaisesRegex(RuntimeError, "blank_stored"):
+                m.verify()
+            # an empty stored sparse vector is an error too: the rebuild would delete it (mirrors _reencode_batch)
+            store.points["blank_stored"]["sparse"] = self.sv()
+            with self.assertRaisesRegex(RuntimeError, "blank_stored has no evidence text"):
                 m.verify()
             del store.points["blank_stored"]
             m.verify()

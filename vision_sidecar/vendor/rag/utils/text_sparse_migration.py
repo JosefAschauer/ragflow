@@ -144,7 +144,7 @@ class TextSparseSpaceMigrator:
                 text = sparse_source_text(dict(point.payload or {}))
                 if not text:
                     # no evidence text: no sparse vector is expected, and none is recreated (PB-3)
-                    if stored is not None and list(stored.indices):
+                    if stored is not None:
                         raise RuntimeError(f"{self.collection_name}: point {point.id} has no evidence text but a sparse vector")
                     continue
                 if stored is None and not self.recreate_missing:

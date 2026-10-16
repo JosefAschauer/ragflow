@@ -16,6 +16,7 @@ import argparse
 import time
 
 from rag.svr.task_executor_refactor.task_manager import TaskManager
+from rag.svr.task_executor_refactor.embedding_utils import toc_source_row
 from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
 
 start_ts = time.time()
@@ -2093,7 +2094,12 @@ def build_TOC(task, docs, progress_callback):
             logging.exception(f"Index {ii}: Unexpected error - {e}")
 
     if toc:
-        d = copy.deepcopy(docs[-1])
+        # The TOC row copies the last chunk carrying text vectors (PB-3): one rule with the refactored executor.
+        source = toc_source_row(docs)
+        if source is None:
+            logging.info("TOC of doc %s: no chunk carries text vectors; no TOC row written", docs[-1].get("doc_id"))
+            return None
+        d = copy.deepcopy(source)
         d["content_with_weight"] = json.dumps(toc, ensure_ascii=False)
         d["toc_kwd"] = "toc"
         d["available_int"] = 0

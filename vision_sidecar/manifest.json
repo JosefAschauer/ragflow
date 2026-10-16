@@ -3722,17 +3722,17 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 172413,
+      "bytes": 172804,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector",
+        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged)",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "587521600f709c67a73fbc04795211e3e1f76fd10de3f566f42097c82ba82945"
+      "sha256": "34d9b0e387ac81bbcd623ce81fc3f98e967ae888efcff57031cf7e0646ff7424"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -3819,17 +3819,17 @@
       "sha256": "477fc67585cfe94c74321056ea81dcc587bd6b41fc2109da787d9aec80ff5105"
     },
     "rag/svr/task_executor_refactor/embedding_utils.py": {
-      "bytes": 7958,
+      "bytes": 8400,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text",
+        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "a79c3d33f9bba04ace12ba0bbc88c3605ab5a23295974f10099e65c4140d969f"
+      "sha256": "dad6fc9466601f7c8d424ef39a49b6711bf89a539de178c0110d3591095672c6"
     },
     "rag/svr/task_executor_refactor/enrichment_reconstruction.py": {
       "bytes": 25987,
@@ -3867,17 +3867,17 @@
       "sha256": "90bfbf145d3d21cfd8df5dfb5cfc0c542f299c50c6dc1733347d8c1065fa6a60"
     },
     "rag/svr/task_executor_refactor/task_handler.py": {
-      "bytes": 69552,
+      "bytes": 69273,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "226dab5ecf1cbbfda893504f87c2058843d8e4dbd7163db5a9432d0d1c2cab9b",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): the TOC row copies the last chunk carrying a dense vector; none: no TOC row (logged)",
+        "reason": "F-Q-21 remedy B (PB-3): the TOC row copies the row embedding_utils.toc_source_row picks (the last chunk carrying a dense vector); none: no TOC row (logged)",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "68d1a386d9d165deb0131d4d38ff828c0095970cd3eecb3eb07858fe48239893"
+      "sha256": "5af576f1cc8695fac82bc2396ad733e02da0403e125959cc8a21a864c6de024c"
     },
     "rag/svr/task_executor_refactor/task_manager.py": {
       "bytes": 7276,
@@ -4015,7 +4015,7 @@
       "lab_change": {
         "fork_sha256": "dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): the query-time clause (c1c88e247) removed; _make_point writes a chunk row without evidence text with no text vectors (unexpected_text_vector when one is attached); update() rewrites vectors on an evidence-text change and no longer fabricates a dense vector in text collections; one log line per write",
+        "reason": "F-Q-21 remedy B (PB-3): the query-time clause (c1c88e247) removed; _make_point writes a chunk row without evidence text with no text vectors (unexpected_text_vector when one is attached); update() rewrites vectors on an evidence-text change, no longer fabricates a dense vector in text collections, and writes an empty sparse vector for any text row (chunk or not) rewritten without one, the shape _make_point writes; one log line per write",
         "register": [
           "PB-3"
         ]
@@ -4119,17 +4119,17 @@
       "sha256": "79c5f3c1637a7dcbc1deedcbc06b3e20f7633c8e4b686369056cf4c365c4b555"
     },
     "rag/utils/text_sparse_migration.py": {
-      "bytes": 9899,
+      "bytes": 9874,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "f2cc1b265976dbb300dfb23e7c5f9fe0271297addf170d770ddc309a9a41313c",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): an empty sparse_source_text empties a stored sparse vector and is never recreated; verify expects none",
+        "reason": "F-Q-21 remedy B (PB-3): an empty sparse_source_text empties a stored sparse vector and is never recreated; verify refuses any stored sparse vector on such a row",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "555e1c15bd1235a5c15414f7af27ca70f246953ee7af6bfb7d3816f3b8946cad"
+      "sha256": "56a76cb1b2d78f814e792f55744a7956fb860ac8209ac343e571dbec567a9331"
     },
     "rag/utils/tts_cache.py": {
       "bytes": 3608,
