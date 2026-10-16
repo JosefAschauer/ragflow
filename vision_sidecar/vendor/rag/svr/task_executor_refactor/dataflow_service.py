@@ -32,7 +32,7 @@ import numpy as np
 
 from common import settings
 from rag.utils.chunk_identity import dataflow_chunk_id
-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_row_has_evidence_text
 from rag.flow.pipeline import Pipeline
 
 from api.db.services.canvas_service import UserCanvasService
@@ -272,8 +272,10 @@ class DataflowService:
             from api.db.services.llm_service import LLMBundle
 
             with LLMBundle(ctx.tenant_id, embd_model_config) as embedding_model:
-                # Prepare texts for embedding using EmbeddingUtils
-                texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(chunks)
+                # A chunk without evidence text as it will be stored is not encoded and carries
+                # no text similarity vectors (PB-3). Prepare texts using EmbeddingUtils.
+                embedded = [c for c in chunks if dataflow_row_has_evidence_text(c)]
+                texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(embedded)
                 delta = 0.20 / (len(texts) // self._embedding_batch_size + 1)
                 prog = 0.8
 
@@ -291,11 +293,12 @@ class DataflowService:
 
                 # Stack vectors using EmbeddingUtils
                 vects = EmbeddingUtils.stack_vectors(vects_batches)
-                if len(vects) != len(chunks):
-                    raise ValueError(f"Vector count mismatch: {len(vects)} vs {len(chunks)}")
+                if len(vects) != len(embedded):
+                    raise ValueError(f"Vector count mismatch: {len(vects)} vs {len(embedded)}")
 
                 # Attach vectors using EmbeddingUtils
-                EmbeddingUtils.attach_vectors(chunks, vects)
+                if embedded:
+                    EmbeddingUtils.attach_vectors(embedded, vects)
 
                 return chunks, token_consumption
 
@@ -319,16 +322,14 @@ class DataflowService:
             ck["docnm_kwd"] = ctx.name
             ck["create_time"] = str(datetime.now()).replace("T", " ")[:19]
             ck["create_timestamp_flt"] = datetime.now().timestamp()
-            text = ck.get("text") or ck.get("content_with_weight") or ck.get("summary") or ck.get("questions") or ""
-            if not isinstance(text, str):
-                text = str(text)
+            content = dataflow_chunk_content(ck)
 
             if not ck.get("id"):
                 ck["id"] = dataflow_chunk_id(ck, ck["doc_id"], index)
 
             if "questions" in ck:
                 if "question_tks" not in ck:
-                    ck["question_kwd"] = ck["questions"].split("\n")
+                    ck["question_kwd"] = dataflow_chunk_questions(ck)
                     ck["question_tks"] = rag_tokenizer.tokenize(str(ck["questions"]))
                 del ck["questions"]
 
@@ -348,8 +349,7 @@ class DataflowService:
                 metadata = update_metadata_to(metadata, ck["metadata"])
                 del ck["metadata"]
 
-            if "content_with_weight" not in ck:
-                ck["content_with_weight"] = text
+            ck["content_with_weight"] = content
             ck.pop("text", None)
 
             if "positions" in ck:

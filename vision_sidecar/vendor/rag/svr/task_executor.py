@@ -16,7 +16,8 @@ import argparse
 import time
 
 from rag.svr.task_executor_refactor.task_manager import TaskManager
-from rag.svr.task_executor_refactor.embedding_utils import toc_source_row
+from rag.svr.task_executor_refactor.embedding_utils import dataflow_chunk_content, dataflow_chunk_questions, dataflow_row_has_evidence_text, toc_source_row
+from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
 from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
 
 start_ts = time.time()
@@ -28,7 +29,7 @@ import os
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")  # no internet, save about 10s
 
 from common.misc_utils import thread_pool_exec
-from common.string_utils import chunk_embedding_text, row_has_evidence_text
+from common.string_utils import chunk_embedding_text
 
 import asyncio
 import socket
@@ -2299,7 +2300,10 @@ async def run_dataflow(task: dict):
                 return embedding_model.encode([truncate(c, embedding_model.max_length - 10) for c in txts])
 
             vects_batches = []
-            texts = [o.get("questions", o.get("summary", o["text"])) for o in chunks]
+            # A chunk without evidence text as it will be stored is not encoded and carries no
+            # text similarity vectors (PB-3).
+            embedded = [o for o in chunks if dataflow_row_has_evidence_text(o)]
+            texts = [o.get("questions", o.get("summary", o.get("text"))) for o in embedded]
             delta = 0.20 / (len(texts) // settings.EMBEDDING_BATCH_SIZE + 1)
             prog = 0.8
             for i in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
@@ -2314,11 +2318,11 @@ async def run_dataflow(task: dict):
             get_recording_context().record("embedding_token_consumption", embedding_token_consumption)
             get_recording_context().record("vector_size", len(vects[0]) if len(vects) > 0 else 0)
 
-            assert len(vects) == len(chunks)
+            assert len(vects) == len(embedded)
             sparse_vectors = []
-            if embedding_model.supports_sparse():
+            if embedded and embedding_model.supports_sparse():
                 sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)
-            for i, ck in enumerate(chunks):
+            for i, ck in enumerate(embedded):
                 v = vects[i].tolist()
                 ck["q_%d_vec" % len(v)] = v
                 # ColPali/ColQwen PR hook:
@@ -2341,11 +2345,12 @@ async def run_dataflow(task: dict):
         ck["docnm_kwd"] = task["name"]
         ck["create_time"] = str(datetime.now()).replace("T", " ")[:19]
         ck["create_timestamp_flt"] = datetime.now().timestamp()
+        content = dataflow_chunk_content(ck)
         if not ck.get("id"):
             ck["id"] = dataflow_chunk_id(ck, ck["doc_id"], index)
         if "questions" in ck:
             if "question_tks" not in ck:
-                ck["question_kwd"] = ck["questions"].split("\n")
+                ck["question_kwd"] = dataflow_chunk_questions(ck)
                 ck["question_tks"] = rag_tokenizer.tokenize(str(ck["questions"]))
             del ck["questions"]
         if "keywords" in ck:
@@ -2361,9 +2366,8 @@ async def run_dataflow(task: dict):
         if "metadata" in ck:
             metadata = update_metadata_to(metadata, ck["metadata"])
             del ck["metadata"]
-        if "content_with_weight" not in ck:
-            ck["content_with_weight"] = ck["text"]
-        del ck["text"]
+        ck["content_with_weight"] = content
+        ck.pop("text", None)
         if "positions" in ck:
             add_positions(ck, ck["positions"])
             del ck["positions"]
@@ -2513,24 +2517,11 @@ async def delete_raptor_chunks(doc_id: str, tenant_id: str, kb_id: str, keep_met
     return len(chunk_ids)
 
 
-RAPTOR_SOURCE_FIELDS = ["content_with_weight", "question_kwd", "artifact_label"]
-
-
 def raptor_source_chunks(rows, vctr_nm: str, doc_id: str):
-    """RAPTOR's input: ``(content, vector)`` of the chunks that carry ``vctr_nm``. A chunk
-    without evidence text carries no vectors by design (PB-3) and is counted apart from a
-    chunk missing its vector (another embedding model: re-parse). Returns
-    ``(chunks, missing_vector, without_text)``."""
-    chunks, missing_vector, without_text = [], 0, 0
-    for d in rows:
-        if vctr_nm in d and d[vctr_nm] is not None:
-            chunks.append((d["content_with_weight"], np.array(d[vctr_nm])))
-        elif not row_has_evidence_text(d):
-            without_text += 1
-        else:
-            missing_vector += 1
-            logging.warning(f"RAPTOR: Chunk missing vector field '{vctr_nm}' in doc {doc_id}, skipping")
-    return chunks, missing_vector, without_text
+    """The legacy RAPTOR input ``(content, vector)`` from ``raptor_source_rows`` (the rule both
+    executors share). Returns ``(chunks, missing_vector, without_text)``."""
+    kept, missing_vector, without_text = raptor_source_rows(rows, vctr_nm, doc_id)
+    return [(d["content_with_weight"], np.array(d[vctr_nm])) for d in kept], missing_vector, without_text
 
 
 @timeout(3600)

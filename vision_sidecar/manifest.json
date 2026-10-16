@@ -2691,9 +2691,17 @@
       "sha256": "c24dd13856ced2b7d28b643565fc356165b195f5c4316409ccfcb4c4863948bb"
     },
     "rag/advanced_rag/knowlege_compile/raptor.py": {
-      "bytes": 44481,
+      "bytes": 44838,
       "dirty": false,
-      "sha256": "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b"
+      "lab_change": {
+        "fork_sha256": "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+        "reason": "F-Q-21 remedy B (PB-3): _summarize_texts: a summary without evidence text is not embedded and writes no summary row (operator O10, 2026-10-16)",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "16f993b331d22243d4adc429abf96f51c39bcbf456f53c6899316ccc8b83efb0"
     },
     "rag/advanced_rag/knowlege_compile/runner.py": {
       "bytes": 33439,
@@ -2976,9 +2984,17 @@
       "sha256": "e1a605ac5a37182262577c2453cf5d8e04be6b95f7aa847a91157f94c011e52e"
     },
     "rag/flow/tokenizer/tokenizer.py": {
-      "bytes": 9605,
+      "bytes": 9844,
       "dirty": false,
-      "sha256": "d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad"
+      "lab_change": {
+        "fork_sha256": "d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+        "reason": "F-Q-21 remedy B (PB-3): the flow tokenizer embeds only chunks with evidence text as stored (dataflow_row_has_evidence_text) (operator 2026-10-16)",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "500c244b94e55ce0e6ac0ee0c7753c713cfabc67d678d6a4df47395bc6e3bbdb"
     },
     "rag/graphrag/__init__.py": {
       "bytes": 0,
@@ -3722,17 +3738,17 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 172804,
+      "bytes": 172709,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged)",
+        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow encodes only chunks with evidence text as stored (dataflow_row_has_evidence_text) and stores the content dataflow_chunk_content gives",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "34d9b0e387ac81bbcd623ce81fc3f98e967ae888efcff57031cf7e0646ff7424"
+      "sha256": "f228832a8766d9ad7026c16ca594ef016d3e5b90536023df4598af3cf5db8838"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -3786,9 +3802,17 @@
       "sha256": "057110c31e610a8df259aebd0ce7502d211e34f1be5e2e93093ec70da46c42cb"
     },
     "rag/svr/task_executor_refactor/dataflow_service.py": {
-      "bytes": 17616,
+      "bytes": 17750,
       "dirty": false,
-      "sha256": "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45"
+      "lab_change": {
+        "fork_sha256": "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+        "reason": "F-Q-21 remedy B (PB-3): _embed_chunks encodes only chunks with evidence text as stored (dataflow_row_has_evidence_text); _process_chunks stores dataflow_chunk_content (operator 2026-10-16)",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "4dcae14b778e963f11711aa4fb18283c54805ddff208c231d73c8041aba39020"
     },
     "rag/svr/task_executor_refactor/dataset_skill_generator.py": {
       "bytes": 25139,
@@ -3819,17 +3843,17 @@
       "sha256": "477fc67585cfe94c74321056ea81dcc587bd6b41fc2109da787d9aec80ff5105"
     },
     "rag/svr/task_executor_refactor/embedding_utils.py": {
-      "bytes": 8400,
+      "bytes": 9497,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors",
+        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_row_has_evidence_text, the stored view of a dataflow chunk",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "dad6fc9466601f7c8d424ef39a49b6711bf89a539de178c0110d3591095672c6"
+      "sha256": "478c010e0e8a112a1cb3ea074548bd371f74da06a7b9d1c9ff050fe97faca1e3"
     },
     "rag/svr/task_executor_refactor/enrichment_reconstruction.py": {
       "bytes": 25987,
@@ -3842,9 +3866,17 @@
       "sha256": "5c430e5b7396fbecec9b345341694db8fc2df61a9cd192683aec609cec592538"
     },
     "rag/svr/task_executor_refactor/raptor_service.py": {
-      "bytes": 35439,
+      "bytes": 36380,
       "dirty": false,
-      "sha256": "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3"
+      "lab_change": {
+        "fork_sha256": "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+        "reason": "F-Q-21 remedy B (PB-3): raptor_source_rows (both executors): chunks without evidence text are counted apart from chunks missing their vector; _load_doc_chunks reads question_kwd and artifact_label (operator O10, 2026-10-16)",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "9f2043bec2ffcf03fea5a1addff5392da02acee02e2b5f7eabd062dbc0baff11"
     },
     "rag/svr/task_executor_refactor/raptor_utils.py": {
       "bytes": 3873,
@@ -6190,9 +6222,17 @@
       "sha256": "ec31e17c4d3e899d6525acc519259a847b60de3bc2f5e7a923605c2a8d05d12d"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": {
-      "bytes": 15332,
+      "bytes": 15586,
       "dirty": false,
-      "sha256": "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd"
+      "lab_change": {
+        "fork_sha256": "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
+        "reason": "F-Q-21 remedy B (PB-3): pins a, c, d and d_toc_sparse_disabled follow remedy B: no sparse or dense vector for a chunk without evidence text; the TOC source chunk carries a dense vector (operator 2026-10-16)",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "5a1ebed7f0d1b36b626e897b13b17b99ab79397b16209726aa6679a6f05ed44d"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_wiki_empty_eligible_message.py": {
       "bytes": 8690,

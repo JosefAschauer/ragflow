@@ -32,9 +32,32 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from common.string_utils import chunk_embedding_text
+from common.string_utils import chunk_embedding_text, has_evidence_text
 from common.token_utils import truncate
 from rag.utils.sparse_vector import SPARSE_VECTOR_FIELD, attach_sparse_vector, get_sparse_embedding_model, sparse_source_text
+
+
+def dataflow_chunk_content(ck: Dict[str, Any]) -> str:
+    """The ``content_with_weight`` a dataflow chunk is stored with (both executors' dataflow
+    processing): its own, else its text, summary or questions."""
+    if "content_with_weight" in ck:
+        return ck["content_with_weight"]
+    text = ck.get("text") or ck.get("summary") or ck.get("questions") or ""
+    return text if isinstance(text, str) else str(text)
+
+
+def dataflow_chunk_questions(ck: Dict[str, Any]):
+    """The ``question_kwd`` a dataflow chunk is stored with: its ``questions`` split by line
+    unless the tokenizer already set them (``question_tks``)."""
+    if "questions" in ck and "question_tks" not in ck:
+        return ck["questions"].split("\n")
+    return ck.get("question_kwd")
+
+
+def dataflow_row_has_evidence_text(ck: Dict[str, Any]) -> bool:
+    """``has_evidence_text`` of a dataflow chunk as it will be stored, decided before the
+    dataflow writers encode it (PB-3)."""
+    return has_evidence_text(dataflow_chunk_questions(ck), dataflow_chunk_content(ck), ck.get("artifact_label"))
 
 
 def toc_source_row(docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

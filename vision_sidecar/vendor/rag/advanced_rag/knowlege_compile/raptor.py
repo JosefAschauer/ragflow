@@ -25,6 +25,7 @@ from sklearn.mixture import GaussianMixture
 from api.db.services.task_service import has_canceled
 from common.connection_utils import timeout
 from common.exceptions import TaskCanceledException
+from common.string_utils import has_evidence_text
 from common.token_utils import truncate
 from rag.graphrag.utils import (
     chat_limiter,
@@ -398,6 +399,10 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
                     cnt,
                 )
                 logging.debug(f"SUM: {cnt}")
+                if not has_evidence_text(None, cnt):
+                    # PB-3: a summary without evidence text is not embedded and writes no summary row.
+                    logging.warning("[RAPTOR] Skip cluster (%d chunks): the summary has no evidence text", len(texts))
+                    return None
 
                 self._check_task_canceled(task_id, "before embedding")
 

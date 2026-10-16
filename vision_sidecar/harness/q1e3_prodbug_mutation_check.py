@@ -218,6 +218,8 @@ ES, EU, TH, CPP, AE = R + "embedding_service.py", R + "embedding_utils.py", R + 
 TE, SV, SU = "rag/svr/task_executor.py", "rag/utils/sparse_vector.py", "common/string_utils.py"
 TSM, TLM = "rag/utils/text_sparse_migration.py", "rag/utils/text_lexical_migration.py"
 DS, CA = "api/db/services/document_service.py", "api/apps/restful_apis/chunk_api.py"
+RS, DF, TK = R + "raptor_service.py", R + "dataflow_service.py", "rag/flow/tokenizer/tokenizer.py"
+RA = "rag/advanced_rag/knowlege_compile/raptor.py"
 LAB = [
  ("R1 the bound refuses exactly 200", RM,
   "        if ratio > QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:", "        if ratio >= QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:",
@@ -365,9 +367,31 @@ LAB = [
  ("M17b the lexical backfill writes a title-only vector", TLM,
   "        without_text = is_chunk_row(payload) and not row_has_evidence_text(payload)", "        without_text = False",
   WT + "B9MigrationTests.test_b9b_lexical_backfill_stamps_only_the_marker_without_evidence_text"),
- ("M18 RAPTOR counts rows without evidence text as missing vectors", TE,
+ ("M18 RAPTOR counts rows without evidence text as missing vectors", RS,
   "        elif not row_has_evidence_text(d):\n            without_text += 1\n", "",
-  WT + "B10RaptorTests.test_b10_rows_without_evidence_text_are_counted_apart"),
+  WT + "B10RaptorTests.test_b10_rows_without_evidence_text_are_counted_apart "
+  + WT + "B16RaptorTests.test_b16_the_live_raptor_input_counts_rows_without_evidence_text_apart"),
+ ("M47 the live RAPTOR input does not read questions and labels", RS,
+  '        fields = ["id"] + RAPTOR_SOURCE_FIELDS + [vctr_nm]', '        fields = ["id", "content_with_weight", vctr_nm]',
+  WT + "B16RaptorTests.test_b16_the_live_raptor_input_counts_rows_without_evidence_text_apart"),
+ ("M46 a RAPTOR summary without evidence text is embedded", RA,
+  "                if not has_evidence_text(None, cnt):\n", "                if False:\n",
+  WT + "B16RaptorTests.test_b16_a_summary_without_evidence_text_is_not_embedded"),
+ ("M42 dataflow encodes chunks without evidence text", DF,
+  "                embedded = [c for c in chunks if dataflow_row_has_evidence_text(c)]", "                embedded = list(chunks)",
+  WT + "B15DataflowTests.test_b15_embed_chunks_encodes_only_chunks_with_evidence_text"),
+ ("M43 the dataflow stored view ignores a chunk's own content", EU,
+  '    if "content_with_weight" in ck:\n        return ck["content_with_weight"]\n', "",
+  WT + "B15DataflowTests.test_b15_the_stored_view_is_what_processing_stores"),
+ ("M43b the dataflow stored view ignores its questions", EU,
+  '    if "questions" in ck and "question_tks" not in ck:\n        return', '    if False:\n        return',
+  WT + "B15DataflowTests.test_b15_the_stored_view_is_what_processing_stores"),
+ ("M44 the flow tokenizer embeds chunks without evidence text", TK,
+  "            if not cleaned_txt or not dataflow_row_has_evidence_text(c):", "            if not cleaned_txt:",
+  WT + "B15DataflowTests.test_b15_the_flow_tokenizer_embeds_only_chunks_with_evidence_text"),
+ ("M45 the legacy dataflow path encodes chunks without evidence text", TE,
+  "            embedded = [o for o in chunks if dataflow_row_has_evidence_text(o)]", "            embedded = list(chunks)",
+  WT + "B15DataflowTests.test_b15_the_legacy_dataflow_path_takes_the_same_rule"),
  ("M19 retrieval_by_toc placeholder back", SE,
   '                "term_similarity": sim,\n                # no placeholder: a chunk without a stored vector (PB-3) '
   'must not set the citation dimension\n                "vector": [],',

@@ -40,8 +40,8 @@ construction kind); **(c)** not a chunk row, content-less meta, vision/metadata 
 | `artifact_enrichment.py:1591` (ordinary GROUP) | GROUP point | (b) | `joined` = `strip_markup(...).strip()` parts, `if not joined: continue` (:1323-1335, :1565) | also through `embedding()` |
 | `artifact_enrichment.py:1757` | vision GROUP | (c) | vision collection | unchanged |
 | `raptor_service.py:815` | `raptor_graph` row | (c)/(b) | not inspected beyond the insert: JSON graph row | unchanged |
-| `raptor_service.py:455-468, 590-607` (summaries, inserted with the chunks) | RAPTOR summaries | **(a), O10** | summary text from the LLM (`knowlege_compile/raptor.py:385-405`, no emptiness guard) embedded and attached as `d[vctr_nm]` | an empty or markup-only summary would carry a vector and fail the batch under the new guard. Partition belongs in `raptor.py._summarize_texts` or `raptor_service.py`; neither file is in Q10 (O10) |
-| `raptor_service.py:312-318` (input skip counting, B10) | — | **O10** | rows without evidence text now have no vector and are counted as "Consider re-parsing" | B10 implemented on the legacy path (`task_executor.py`) only |
+| `raptor_service.py:455-468, 590-607` (summaries, inserted with the chunks) | RAPTOR summaries | (a) | summary text from the LLM (`knowlege_compile/raptor.py:385-405`, no emptiness guard) embedded and attached as `d[vctr_nm]` | partitioned at the source (operator O10, 2026-10-16): `_summarize_texts` returns no summary when `has_evidence_text(None, cnt)` is false (logged, not an error), so every summary row has evidence text and these insert sites need no change. Pin B16, mutant M46 |
+| `raptor_service.py:312-318` (input skip counting, B10) | — | (counting) | rows without evidence text have no vector by design | `raptor_source_rows` (raptor_service.py) is the one rule of both executors: they are counted apart from "missing vector field"; `_load_doc_chunks` reads `question_kwd`/`artifact_label` (operator O10, 2026-10-16). Pins B10, B16; mutants M18, M47 |
 | `dataset_structure_merger.py:175` (`_index_insert`, :850) | dataset entity/relation rows | (b) | `json.dumps(payload_out)` :392; relation `json.dumps({...})` :480 | an empty `best_desc` can still carry a vector (`_embed_rows`), harmless: JSON content has evidence |
 | `dataset_structure_merger.py:266` | deletion meta | (c) | no content | RC-b; no production caller |
 | `dataset_structure_merger.py:314` | `kg_build_meta` | (c) | no content | RC-a |
@@ -64,7 +64,7 @@ construction kind); **(c)** not a chunk row, content-less meta, vision/metadata 
 | `api/apps/services/dataset_api_service.py:3825, 3836` | skill rows re-inserted | (c) | no content, no vector | fail today; the API reports success. **Register candidate** |
 | `api/db/services/file_commit_service.py:124` | wiki ES storage row | (c) | `WIKI_CONTENT_STORAGE = "minio"` (:56) | unreachable; RC-b |
 | `api/db/services/doc_metadata_service.py:469, 615` | document metadata | (c) | metadata index | unchanged |
-| `rag/benchmark.py:117-206` | benchmark passages | (a) | `encode([d["content_with_weight"]])` :71-80, no guard | CLI-only benchmark tool, not reachable in the lab; not in Q10. Listed under O10, not changed |
+| `rag/benchmark.py:117-206` | benchmark passages | (a) | `encode([d["content_with_weight"]])` :71-80, no guard | left unchanged (operator: only if reachable and needed): a CLI tool (`argparse`, `__main__` at :266), imported by nothing at runtime (the only reference is a smoke test listing entrypoints) |
 
 Spot checks of the delegated rows (by the main agent): `structure.py:983`, `graphrag/utils.py:456/:509`,
 `visual_graph.py:1314/:1396`, `dataset_nav.py:467`, `wiki.py:707/:1712/:2621/:3699`, `wiki_incremental.py:2242-2264`,
@@ -76,31 +76,31 @@ the mother-chunk whitelist at `chunk_service.py:397`.
   `"\"\""`, or a dict whose values are only markup). Pin: `test_prodbug_index_writers.ClassBTests`.
 - A string built from `strip_markup(...).strip()` parts and skipped when empty (`_join_member_ocr`). Pin: same class.
 
-### Dataflow writers (O6; operator ruling pending, Codex review #2, added 2026-10-16)
+### Dataflow writers (Codex review #2; operator decision 2026-10-16: partitioned)
 
-Not edited: O6 put dataflow out of lab scope, and the reverse guard's reach into it waits for the operator.
+Partitioned by `has_evidence_text` of the chunk as it will be stored: `embedding_utils.dataflow_row_has_evidence_text` over `dataflow_chunk_content`/`dataflow_chunk_questions`, the functions both executors' dataflow processing now store from (one rule; pin B15 checks the projection equals what `_process_chunks` stores). Pins B15; mutants M42-M45.
 
 | site (d4bb03af3 lines) | rows | class | evidence | reach |
 |---|---|---|---|---|
-| `rag/svr/task_executor_refactor/dataflow_service.py:258-305` (`_embed_chunks`, texts from `EmbeddingUtils.prepare_texts_for_dataflow_embedding`, `embedding_utils.py:90-109`) and the attach at :157 | dataflow output chunks | (a) | `questions`/`summary`/`text`/`content_with_weight` encoded with no evidence-text partition; a whitespace- or markup-only chunk with a string `content_ltks` and a vector would now fail its batch with `unexpected_text_vector` (it was stored before) | not reached in the lab, see below |
-| `rag/svr/task_executor.py:2296-2320` (legacy dataflow embedding) | dataflow output chunks | (a) | the same: `batch_encode` over every text, sparse over every text | not reached in the lab |
-| `rag/flow/tokenizer/tokenizer.py:74-91` (flow tokenizer) | dataflow output chunks | (a) partial | skips blank text, but cleans only table tags, not `strip_markup`, so a `<br>`- or entity-only text is still embedded | not reached in the lab |
+| `rag/svr/task_executor_refactor/dataflow_service.py:258-305` (`_embed_chunks`, texts from `EmbeddingUtils.prepare_texts_for_dataflow_embedding`, `embedding_utils.py:90-109`) and the attach at :157 | dataflow output chunks | (a), partitioned | `questions`/`summary`/`text`/`content_with_weight` were encoded with no evidence-text partition; a whitespace- or markup-only chunk with a string `content_ltks` and a vector would have failed its batch with `unexpected_text_vector` | not reached in the lab, see below |
+| `rag/svr/task_executor.py:2296-2320` (legacy dataflow embedding) | dataflow output chunks | (a), partitioned | the same: `batch_encode` over every text, sparse over every text; its stored content now comes from `dataflow_chunk_content` (a chunk without `text` no longer raises KeyError) | not reached in the lab |
+| `rag/flow/tokenizer/tokenizer.py:74-91` (flow tokenizer) | dataflow output chunks | (a), partitioned | skipped blank text but cleaned only table tags, so a `<br>`- or entity-only text was embedded; now also skips a chunk without evidence text as stored | not reached in the lab |
 
 Reach in the lab: none through the Python sidecar.
 - Go refuses a custom (canvas) pipeline for every fork-profile document before any work: `refuseCustomPipeline` (`internal/ingestion/forkrun/admit.go:142-150`), called in admission (:251) and in the runner (`internal/ingestion/forkrun/runner.go:206`); `runForkDocument` (`internal/ingestion/service/fork_document.go:199-204`).
 - The sidecar runs only `ChunkService.build_chunks` (canonical mode, `canonical_bootstrap.py:288-377`) and the index-mode order `embed_chunks` → `create_idx` → `insert_chunks` (`CANONICAL.md` "Index mode", `canonical_index.py`), never `run_dataflow`. Its admission table (`CANONICAL.md` "Admission") admits only `naive`/`general` with DeepDOC/Docling on PDF.
 - A non-fork dataset's pipeline is the Go pipeline, which skips blank text (F10, `internal/ingestion/component/tokenizer.go:470-475`).
 
-So these sites are a production-parity defect of the same class as the legacy TOC (#1), not a lab break.
+So these sites were a production-parity defect of the same class as the legacy TOC (#1), not a lab break.
 
-### Sites outside the Q10 file list (O10, not edited)
+### Sites outside the Q10 file list (O10; operator decision 2026-10-16)
 
-| file | line | why |
+| file | line | decision |
 |---|---|---|
-| `rag/advanced_rag/knowlege_compile/raptor.py` | 385-405 (`_summarize_texts`) | an empty or markup-only LLM summary is embedded; its summary row then carries a vector without evidence text and the reverse guard fails the summary batch. Partition: return no summary when `has_evidence_text(None, cnt)` is false |
-| `rag/svr/task_executor_refactor/raptor_service.py` | 312-318 | live (TE_RUN_MODE=0) RAPTOR input: rows without evidence text (no vectors by design) are counted as "missing vector field … consider re-parsing"; B10 needs `RAPTOR_SOURCE_FIELDS` and the separate count there |
-| `rag/svr/task_executor_refactor/raptor_service.py` | 455-468, 590-607 | summary rows: alternative place for the summary partition above |
-| `rag/benchmark.py` | 71-80 | benchmark passages embedded without a partition (CLI tool, unreachable in the lab) |
+| `rag/advanced_rag/knowlege_compile/raptor.py` | 385-405 (`_summarize_texts`) | lab_change: a summary without evidence text is not embedded and writes no row |
+| `rag/svr/task_executor_refactor/raptor_service.py` | 312-318 (`_load_doc_chunks`) | lab_change: `raptor_source_rows`, the one input rule of both executors |
+| `rag/svr/task_executor_refactor/raptor_service.py` | 455-468, 590-607 | unchanged: covered by the partition in `raptor.py` |
+| `rag/benchmark.py` | 71-80 | unchanged: not reachable (CLI tool) |
 
 ### Lab task-table identity query (N10, step D)
 

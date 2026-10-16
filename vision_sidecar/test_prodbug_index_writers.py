@@ -52,7 +52,11 @@ def fork():
                  "search": "rag.nlp.search", "reference_payload": "api.db.services.reference_payload",
                  "sparse_vector": "rag.utils.sparse_vector", "text_sparse_migration": "rag.utils.text_sparse_migration",
                  "text_lexical": "rag.utils.text_lexical", "string_utils": "common.string_utils",
-                 "settings": "common.settings"}
+                 "settings": "common.settings",
+                 "dataflow_service": "rag.svr.task_executor_refactor.dataflow_service",
+                 "flow_tokenizer": "rag.flow.tokenizer.tokenizer",
+                 "raptor_service": "rag.svr.task_executor_refactor.raptor_service",
+                 "raptor": "rag.advanced_rag.knowlege_compile.raptor"}
         ns = dict(modules, **{k: importlib.import_module(v) for k, v in names.items()})
         import nltk
         for path in NLTK_DATA.split(":"):
@@ -538,6 +542,145 @@ class B14CitationTests(LabCase):
     def test_b14_without_overlap_it_is_not_cited(self):
         _, idx = self.cite("Mountain goats climb steep granite cliffs.\n")
         self.assertNotIn("0", idx)
+
+
+def dataflow_corpus():
+    """Dataflow output chunks; EVIDENCE_DF are those with evidence text as stored."""
+    return [dict({"id": "a", "text": "Real text."}, content_ltks="real text"),
+            dict({"id": "b", "text": "<br>"}, content_ltks=""),
+            dict({"id": "c", "text": "  ", "summary": "Sum"}, content_ltks="sum"),
+            dict({"id": "d", "text": "", "summary": "Sum"}, content_ltks="sum"),
+            dict({"id": "e", "text": "<td></td>", "questions": "Why?"}, content_ltks=""),
+            dict({"id": "f", "text": "x", "content_with_weight": "<br>"}, content_ltks=""),
+            dict({"id": "g", "text": "<br>", "questions": "Q", "question_tks": "q", "question_kwd": ["Q"]}, content_ltks="")]
+
+
+EVIDENCE_DF = {"a", "d", "e", "g"}
+
+
+class B15DataflowTests(LabCase):
+    """Operator 2026-10-16: the dataflow writers partition by evidence text as stored."""
+
+    def service(self, embed=None):
+        ds = self.f.dataflow_service.DataflowService.__new__(self.f.dataflow_service.DataflowService)
+        ds._task_context = SimpleNamespace(doc_id="d1", kb_id="kb1", tenant_id="t1", name="Book.pdf",
+                                           embed_limiter=Limiter(), progress_cb=lambda **_k: None)
+        ds._embedding_batch_size = 2
+        return ds
+
+    def processed(self, chunks):
+        ds = self.service()
+        out = copy.deepcopy(chunks)
+        ds._process_chunks(out)
+        return out
+
+    def test_b15_the_stored_view_is_what_processing_stores(self):
+        corpus = dataflow_corpus()
+        rows = self.processed(corpus)
+        has = self.f.string_utils.row_has_evidence_text
+        projected = self.f.embedding_utils.dataflow_row_has_evidence_text
+        self.assertEqual([has(r) for r in rows], [projected(c) for c in corpus])
+        self.assertEqual({c["id"] for c in corpus if projected(c)}, EVIDENCE_DF)
+
+    def test_b15_embed_chunks_encodes_only_chunks_with_evidence_text(self):
+        ds = self.service()
+        model = Dense()
+
+        class Bundle:
+            def __init__(self, *a, **k):
+                pass
+
+            def __enter__(self):
+                return model
+
+            def __exit__(self, *exc):
+                return False
+        chunks = dataflow_corpus()
+        with mock.patch.object(type(ds), "_get_kb_by_id", classmethod(lambda cls, kb: (True, SimpleNamespace(
+                embd_id="e@x@F", tenant_embd_id=None)))), \
+                mock.patch.object(self.f.dataflow_service, "resolve_model_config", lambda *a, **k: {}), \
+                mock.patch("api.db.services.llm_service.LLMBundle", Bundle), \
+                mock.patch.object(type(ds), "_progress", lambda self, **k: None):
+            out, _ = run(ds._embed_chunks(chunks, 0))
+        self.assertEqual({c["id"] for c in out if dense_keys(c)}, EVIDENCE_DF)
+        self.assertEqual(sum(len(call) for call in model.calls), 4)
+        ds._process_chunks(out)
+        self.f.embedding_utils.EmbeddingUtils.attach_sparse_vectors(out)
+        conn = self.f.qw.connection()
+        self.assertEqual(conn.insert(copy.deepcopy(out), "ragflow_tenant1", "kb1"), [])
+
+    def test_b15_the_flow_tokenizer_embeds_only_chunks_with_evidence_text(self):
+        tk = self.f.flow_tokenizer
+        tok = tk.Tokenizer.__new__(tk.Tokenizer)
+        tok._param = tk.TokenizerParam()
+        tok._canvas = SimpleNamespace(_kb_id=None, _tenant_id="t1")
+        tok.callback = lambda *a, **k: None
+        model = Dense()
+        chunks = dataflow_corpus()
+        with mock.patch.object(tk, "get_tenant_default_model_by_type", lambda *a, **k: {}), \
+                mock.patch.object(tk, "LLMBundle", lambda *a, **k: model):
+            out, _ = run(tok._embedding("Book.pdf", chunks))
+        # "b" (markup only, no questions) is never embedded; "d" and "e" have evidence text but no "text" to
+        # embed (the tokenizer's fields), as before
+        self.assertEqual({c["id"] for c in out if dense_keys(c)}, {"a", "g"})
+
+    def test_b15_the_legacy_dataflow_path_takes_the_same_rule(self):
+        tree = ast.parse((HERE / "vendor/rag/svr/task_executor.py").read_text())
+        fn = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "run_dataflow")
+        called = {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+        self.assertTrue({"dataflow_row_has_evidence_text", "dataflow_chunk_content", "dataflow_chunk_questions"}
+                        <= called)
+        self.assertIs(self.f.executor.dataflow_row_has_evidence_text,
+                      self.f.embedding_utils.dataflow_row_has_evidence_text)
+
+
+class B16RaptorTests(LabCase):
+    """Operator O10 2026-10-16: RAPTOR summaries and the live input count."""
+
+    def summarizer(self, reply):
+        embedded = []
+
+        async def chat(system, history, gen_conf):
+            return reply
+
+        async def encode(txt):
+            embedded.append(txt)
+            return np.ones(4, dtype=np.float32)
+        fake = SimpleNamespace(_check_task_canceled=lambda *a: None, _llm_model=SimpleNamespace(max_length=4096),
+                               _max_token=256, _prompt="{cluster_content}", _chat=chat, _embedding_encode=encode,
+                               _error_count=0, _max_errors=3)
+        return fake, embedded
+
+    def test_b16_a_summary_without_evidence_text_is_not_embedded(self):
+        cls = self.f.raptor.RecursiveAbstractiveProcessing4TreeOrganizedRetrieval
+        for reply in ("", "  \n", "<br>&nbsp;"):
+            fake, embedded = self.summarizer(reply)
+            self.assertIsNone(run(cls._summarize_texts(fake, ["alpha", "beta"])), reply)
+            self.assertEqual((embedded, fake._error_count), ([], 0))
+        fake, embedded = self.summarizer("Title\nRivers flood.")
+        self.assertEqual(run(cls._summarize_texts(fake, ["alpha", "beta"]))[1], "Title\nRivers flood.")
+        self.assertEqual(embedded, ["Title\nRivers flood."])
+
+    def test_b16_the_live_raptor_input_counts_rows_without_evidence_text_apart(self):
+        rs = self.f.raptor_service
+        self.assertIs(self.f.executor.raptor_source_rows, rs.raptor_source_rows)
+        seen, messages = {}, []
+
+        class Retriever:
+            def chunk_list(self, doc_id, tenant_id, kb_ids, fields=None, sort_by_position=False):
+                seen["fields"] = list(fields)
+                return [{"id": "a", "content_with_weight": "Alpha.", "q_4_vec": [1.0] * 4},
+                        {"id": "b", "content_with_weight": "<br>"},
+                        {"id": "c", "content_with_weight": "Gamma."}]
+        svc = rs.RaptorService.__new__(rs.RaptorService)
+        svc._task_context = SimpleNamespace(tenant_id="t1", kb_id="kb1",
+                                            progress_cb=lambda **k: messages.append(k.get("msg", "")))
+        with mock.patch.object(self.f.settings, "retriever", Retriever(), create=True):
+            chunks = svc._load_doc_chunks("d1", "q_4_vec")
+        self.assertEqual([c[2] for c in chunks], ["a"])
+        self.assertTrue({"question_kwd", "artifact_label"} <= set(seen["fields"]))
+        self.assertTrue(any("1 chunks without evidence text" in m for m in messages), messages)
+        self.assertTrue(any("Skipped 1 chunks without vector field" in m for m in messages), messages)
 
 
 class ClassBTests(unittest.TestCase):

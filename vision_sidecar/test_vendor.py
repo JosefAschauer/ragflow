@@ -65,6 +65,15 @@ class VendorTests(unittest.TestCase):
         "api/apps/restful_apis/chunk_api.py": ("f85b09144ed7098823d94c7c546e7bb48ab5fbce8104988ffc430ef5294c22be", ["PB-3"]),
         "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": (
             "66044e337f8971d9fc75592afb50c536ef3ef99ad1a6fff8c528b7894612022d", ["PB-3"]),
+        "rag/svr/task_executor_refactor/dataflow_service.py": (
+            "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45", ["PB-3"]),
+        "rag/flow/tokenizer/tokenizer.py": ("d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad", ["PB-3"]),
+        "rag/advanced_rag/knowlege_compile/raptor.py": (
+            "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b", ["PB-3"]),
+        "rag/svr/task_executor_refactor/raptor_service.py": (
+            "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3", ["PB-3"]),
+        "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": (
+            "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd", ["PB-3"]),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
