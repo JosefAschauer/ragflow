@@ -223,6 +223,12 @@ Python paths are under `vision_sidecar/vendor/`. "Measured" means a read-only qu
 - **Step M checks this.** M4(d) verifies that an upsert with `{}` removes the existing vectors. If not, `update()` deletes the three names with `delete_vectors` after a payload overwrite, and that is re-tested.
 - **Lab reach:** none (F10). These are production and parity changes.
 
+- **N11 addendum (2026-10-16, review of fq21b-py #3).** For a non-chunk row, `update()` keeps today's behaviour with
+  two exceptions: it never fabricates `_metadata_vector()` in a text collection, and a vector rewrite of any text row
+  (chunk row or not) whose sparse vector is absent writes an empty `sparse` vector, the shape `_make_point` writes on
+  insert. Retrieval-neutral; required because the Go index gateway admits a text point only with all three vectors or
+  none. Pinned by B6 (chunk and non-chunk cases) and mutant M14d.
+
 ### Q5. Removing the clause (in the worktree; reaches the lab only at step B)
 
 - **`qdrant_conn.py`:** remove F26's ranges. Diff `search()` against the fork blob (`fork_sha256` dcaba513…).
