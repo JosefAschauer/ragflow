@@ -491,6 +491,10 @@ Python paths are under `vision_sidecar/vendor/`. "Measured" means a read-only qu
   tokenizer become `lab_change` files and are partitioned by `has_evidence_text` (dataflow: review of fq21b-py #2 showed
   the reverse guard would otherwise fail whole production dataflow batches; the lab does not reach dataflow). The
   vendored inv-171 test pins are updated to remedy B behaviour (operator, same day).
+- **Gate (b) tie membership at the limit (operator, 2026-10-17): option A.** Gate (b) passes when both sides return
+  `limit` points, the last run of equal scores has equal score and equal length on both sides, only ids inside that
+  last run differ, and the differing ids are recorded (extends the criteria_2 tie-order ruling; goes into
+  `criteria_4.json`). RC-13 (dataflow per-row vector fill) is planned after step H (operator, same day).
 - **Wiki pages: follow-up (operator, 2026-10-16).** Wiki rows keep their text in `md_with_weight`, so `is_chunk_row`
   never applies and PB-3's rule does not reach them. Out of this change; to be planned and done as soon as easily
   possible after remedy B is merged.
