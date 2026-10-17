@@ -76,6 +76,13 @@ def dataflow_chunk_takes_vectors(ck: Dict[str, Any]) -> bool:
     return not (is_chunk_row(view) and not row_has_evidence_text(view))
 
 
+def dataflow_chunks_to_embed(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The chunks a dataflow executor encodes (both executors): those that take vectors and
+    carry no dense text vector yet. The flow tokenizer skips some chunks that take vectors (no
+    text in its field), so the executor fills exactly those and keeps every vector it finds."""
+    return [c for c in chunks if dataflow_chunk_takes_vectors(c) and not any(re.fullmatch(r"q_\d+_vec", str(k)) for k in c)]
+
+
 def toc_source_row(docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """The chunk a TOC row is copied from (both executors): the last one carrying a dense text
     vector, or None. A chunk without evidence text carries none (PB-3), and the TOC row has

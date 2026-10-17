@@ -648,11 +648,239 @@ class B15DataflowTests(LabCase):
         tokens, size = run(ex.embed_dataflow_chunks("t1", chunks, model))
         self.assertEqual({c["id"] for c in chunks if dense_keys(c)}, TAKES_DF)
         self.assertEqual((tokens, size, len(model.sparse_inputs)), (len(TAKES_DF), 4, len(TAKES_DF)))
-        self.assertIs(ex.dataflow_chunk_takes_vectors, self.f.embedding_utils.dataflow_chunk_takes_vectors)
+        # RC-13: one selection rule and one text selector for both executors
+        self.assertIs(ex.dataflow_chunks_to_embed, self.f.embedding_utils.dataflow_chunks_to_embed)
+        self.assertIs(ex.EmbeddingUtils, self.f.embedding_utils.EmbeddingUtils)
+        self.assertFalse(hasattr(ex, "dataflow_chunk_takes_vectors"))
         tree = ast.parse((HERE / "vendor/rag/svr/task_executor.py").read_text())
         fn = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "run_dataflow")
         called = {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-        self.assertTrue({"embed_dataflow_chunks", "dataflow_chunk_content", "dataflow_chunk_questions"} <= called)
+        self.assertTrue({"embed_dataflow_chunks", "dataflow_chunks_to_embed", "dataflow_chunk_content",
+                         "dataflow_chunk_questions"} <= called)
+
+
+def b17_corpus():
+    """The B15 corpus plus a json row with empty text ("k") and an embedding-only row with table-tag text ("l"),
+    neither with content_ltks. The flow tokenizer embeds a, g, h, j; it skips d and e (no "text" to embed) and k, l
+    (empty after its table-tag cleanup), which take vectors all the same."""
+    return dataflow_corpus() + [{"id": "k", "text": ""}, {"id": "l", "text": "<td></td>"}]
+
+
+TAKES_B17 = TAKES_DF | {"k", "l"}
+W1_EMBEDDED = {"a", "g", "h", "j"}
+# the texts each executor encodes for the rows the tokenizer skipped, in batch order (prepare_texts_for_dataflow_embedding)
+FILLED_TEXTS = ["Sum", "Why?", "", "<td></td>"]
+
+
+class FakePipeline:
+    """Pipeline stand-in: its output is the given dataflow chunks (the tokenizer already ran)."""
+    output = None
+
+    def __init__(self, *a, **k):
+        pass
+
+    async def run(self, **_k):
+        return {"chunks": copy.deepcopy(FakePipeline.output)}
+
+    def __str__(self):
+        return "pipeline"
+
+
+class B17DataflowFillTests(LabCase):
+    """RC-13 (production bug register): both dataflow executors encode, per chunk, every chunk that takes vectors and
+    carries none yet, also in a batch where the flow tokenizer embedded other chunks; the whole batch then inserts.
+    Each executor runs end to end (run_dataflow) with stand-ins for the pipeline, the model and the store."""
+
+    def w1(self, chunks):
+        tk = self.f.flow_tokenizer
+        tok = tk.Tokenizer.__new__(tk.Tokenizer)
+        tok._param = tk.TokenizerParam()
+        tok._canvas = SimpleNamespace(_kb_id=None, _tenant_id="t1")
+        tok.callback = lambda *a, **k: None
+        with mock.patch.object(tk, "get_tenant_default_model_by_type", lambda *a, **k: {}), \
+                mock.patch.object(tk, "LLMBundle", lambda *a, **k: Dense()):
+            out, _ = run(tok._embedding("Book.pdf", chunks))
+        self.assertEqual({c["id"] for c in out if dense_keys(c)}, W1_EMBEDDED & {c["id"] for c in out})
+        return out
+
+    def outcome(self):
+        return SimpleNamespace(model=Dense(), progress=[], kb_lookups=0, inserted=None, logged=0)
+
+    def refactored(self, chunks):
+        """DataflowService.run_dataflow on the given pipeline output."""
+        dfs, res = self.f.dataflow_service, self.outcome()
+        from rag.svr.task_executor_refactor.recording_context import NullRecordingContext
+        ctx = SimpleNamespace(doc_id="d1", kb_id="kb1", tenant_id="t1", name="Book.pdf", id="t1", dataflow_id="flow",
+                              task_type="dataflow", language="English", file=None, embed_limiter=Limiter(),
+                              progress_cb=lambda **k: res.progress.append(k), has_canceled_func=lambda _id: False,
+                              recording_context=NullRecordingContext(), write_interceptor=None)
+        ds = dfs.DataflowService(ctx, embedding_batch_size=2, doc_bulk_size=4)
+
+        def kb(cls, kb_id):
+            res.kb_lookups += 1
+            return True, SimpleNamespace(embd_id="e@x@F", tenant_embd_id=None)
+
+        class Bundle:
+            def __init__(self, *a, **k):
+                pass
+
+            def __enter__(self):
+                return res.model
+
+            def __exit__(self, *exc):
+                return False
+
+        async def insert(self, task_id, tenant_id, kb_id, rows):
+            res.inserted = rows
+            return True
+
+        def log(self, *a):
+            res.logged += 1
+        FakePipeline.output = chunks
+        DS = dfs.DataflowService
+        with mock.patch.object(DS, "_load_dsl", new=mock.AsyncMock(return_value=({}, "flow"))), \
+                mock.patch.object(dfs, "Pipeline", FakePipeline), \
+                mock.patch.object(DS, "_get_kb_by_id", classmethod(kb)), \
+                mock.patch.object(dfs, "resolve_model_config", lambda *a, **k: {}), \
+                mock.patch("api.db.services.llm_service.LLMBundle", Bundle), \
+                mock.patch.object(DS, "_insert_chunks", insert), mock.patch.object(DS, "_record_pipeline_log", log), \
+                mock.patch.object(dfs.DocumentService, "credit_task_chunks", lambda *a, **k: None):
+            run(ds.run_dataflow())
+        return res
+
+    def legacy(self, chunks):
+        """The legacy run_dataflow (task_executor.py) on the given pipeline output."""
+        ex, res = self.f.executor, self.outcome()
+        task = {"dataflow_id": "flow", "doc_id": "d1", "id": "t1", "kb_id": "kb1", "task_type": "dataflow",
+                "tenant_id": "t1", "name": "Book.pdf", "language": "English"}
+
+        def kb(kb_id):
+            res.kb_lookups += 1
+            return True, SimpleNamespace(embd_id="e@x@F", tenant_embd_id=None)
+
+        async def insert(task_id, tenant_id, kb_id, rows, callback):
+            res.inserted = rows
+            return True
+
+        def log(**_k):
+            res.logged += 1
+        FakePipeline.output = chunks
+        with mock.patch("rag.flow.pipeline.Pipeline", FakePipeline), \
+                mock.patch("api.db.services.canvas_service.UserCanvasService.get_by_id",
+                           lambda *_a: (True, SimpleNamespace(dsl={}))), \
+                mock.patch.object(ex, "KnowledgebaseService", SimpleNamespace(get_by_id=kb)), \
+                mock.patch.object(ex, "resolve_model_config", lambda *a, **k: {}), \
+                mock.patch.object(ex, "LLMBundle", lambda *a, **k: res.model), \
+                mock.patch.object(ex, "set_progress", lambda _tid, **k: res.progress.append(k)), \
+                mock.patch.object(ex, "insert_chunks", insert), \
+                mock.patch.object(ex.PipelineOperationLogService, "create", log), \
+                mock.patch.object(ex.DocumentService, "credit_task_chunks", lambda *a, **k: None):
+            run(ex.run_dataflow(task))
+        return res
+
+    def executors(self):
+        return (("refactored", self.refactored), ("legacy", self.legacy))
+
+    def encoded(self, res):
+        return [t for call in res.model.calls for t in call]
+
+    def assert_inserts(self, rows, takes):
+        conn = self.f.qw.connection()
+        self.assertEqual(conn.insert(copy.deepcopy(rows), "ragflow_tenant1", "kb1"), [])
+        points = conn.client.calls[-1][1]["points"]
+        self.assertEqual([p.vector == {} for p in points], [r["id"] not in takes for r in rows])
+
+    def assert_fills_every_skipped_row(self, executor):
+        tokenized = self.w1(b17_corpus())
+        res = executor(tokenized)
+        # S1: the tokenizer's vectors are kept, not re-encoded; S2a-d: the rows it skipped are encoded, from the
+        # dataflow selector's text; S4 (b, c, f, i): rows without evidence text stay without vectors
+        self.assertEqual(self.encoded(res), FILLED_TEXTS)
+        rows = {r["id"]: r for r in res.inserted}
+        self.assertEqual({i for i, r in rows.items() if dense_keys(r)}, TAKES_B17)
+        for c in tokenized:
+            if c["id"] in W1_EMBEDDED:
+                self.assertEqual(rows[c["id"]]["q_4_vec"], c["q_4_vec"], c["id"])
+        self.assertEqual([rows[i]["q_4_vec"][0] for i in ("d", "e", "k", "l")], [float(len(t)) for t in FILLED_TEXTS])
+        self.assert_inserts(res.inserted, TAKES_B17)
+
+    def test_b17_refactored_fills_every_row_the_tokenizer_skipped(self):
+        self.assert_fills_every_skipped_row(self.refactored)
+
+    def test_b17_legacy_fills_every_row_the_tokenizer_skipped(self):
+        self.assert_fills_every_skipped_row(self.legacy)
+
+    def assert_s5(self, executor):
+        # S5: no questions, summary or text: both executors encode the content (or "") and insert
+        res = executor([{"id": "p", "content_with_weight": "x"}, {"id": "q", "answer": 42}])
+        self.assertEqual(self.encoded(res), ["x", ""])
+        self.assert_inserts(res.inserted, {"p", "q"})
+
+    def test_b17_refactored_s5_a_chunk_without_questions_summary_or_text(self):
+        self.assert_s5(self.refactored)
+
+    def test_b17_legacy_s5_a_chunk_without_questions_summary_or_text(self):
+        self.assert_s5(self.legacy)
+
+    def assert_s5b(self, executor):
+        # S5b: an empty questions or summary falls through to the text
+        res = executor([{"id": "r", "questions": "", "text": "T"}, {"id": "s", "summary": "", "text": "T"}])
+        self.assertEqual(self.encoded(res), ["T", "T"])
+        self.assert_inserts(res.inserted, {"r", "s"})
+
+    def test_b17_refactored_s5b_an_empty_questions_or_summary_takes_the_text(self):
+        self.assert_s5b(self.refactored)
+
+    def test_b17_legacy_s5b_an_empty_questions_or_summary_takes_the_text(self):
+        self.assert_s5b(self.legacy)
+
+    def assert_s6(self, executor):
+        # S6: nothing to fill: no embedding progress, no model lookup, and the batch inserts
+        chunks = [dict({"id": "a", "text": "Real text.", "content_ltks": "real text"}, q_4_vec=[3.0, 1.0, 1.0, 1.0]),
+                  {"id": "b", "text": "<br>", "content_ltks": ""}]
+        res = executor(chunks)
+        self.assertEqual((self.encoded(res), res.kb_lookups), ([], 0))
+        self.assertFalse([p for p in res.progress if "Start to embedding" in str(p.get("msg"))])
+        self.assert_inserts(res.inserted, {"a"})
+
+    def test_b17_refactored_s6_nothing_to_fill_builds_no_model(self):
+        self.assert_s6(self.refactored)
+
+    def test_b17_legacy_s6_nothing_to_fill_builds_no_model(self):
+        self.assert_s6(self.legacy)
+
+    def test_b17_s7_a_vector_on_a_row_without_evidence_text_still_fails_the_insert(self):
+        for name, executor in self.executors():
+            vec = [2.0, 2.0, 2.0, 2.0]
+            res = executor([{"id": "m", "text": "<br>", "content_ltks": "", "q_4_vec": vec}, {"id": "k", "text": ""}])
+            self.assertEqual(self.encoded(res), [""], name)
+            rows = {r["id"]: r for r in res.inserted}
+            self.assertEqual((dense_keys(rows["m"]), rows["m"]["q_4_vec"]), (["q_4_vec"], vec), name)
+            errors = self.f.qw.connection().insert(copy.deepcopy(res.inserted), "ragflow_tenant1", "kb1")
+            self.assertTrue(errors and "unexpected_text_vector" in errors[0], (name, errors))
+
+    def test_b17_s8_a_vector_of_another_dimension_is_kept_and_not_re_encoded(self):
+        for name, executor in self.executors():
+            vec = [1.0] * 8
+            res = executor([{"id": "o", "text": "Other dimension", "q_8_vec": vec}, {"id": "k", "text": ""}])
+            self.assertEqual(self.encoded(res), [""], name)
+            rows = {r["id"]: r for r in res.inserted}
+            self.assertEqual((dense_keys(rows["o"]), rows["o"]["q_8_vec"], dense_keys(rows["k"])),
+                             (["q_8_vec"], vec, ["q_4_vec"]), name)
+
+    def assert_s9(self, executor):
+        # S9: a non-string questions without question_tks is an embedding error the executor catches: progress -1,
+        # the pipeline log, no insert
+        res = executor([{"id": "n", "questions": ["Why?"], "text": "T"}, {"id": "k", "text": ""}])
+        self.assertIsNone(res.inserted)
+        self.assertTrue([p for p in res.progress if p.get("prog") == -1 and "[ERROR]" in str(p.get("msg"))])
+        self.assertEqual(res.logged, 1)
+
+    def test_b17_refactored_s9_an_unreadable_chunk_is_a_caught_embedding_error(self):
+        self.assert_s9(self.refactored)
+
+    def test_b17_legacy_s9_an_unreadable_chunk_is_a_caught_embedding_error(self):
+        self.assert_s9(self.legacy)
 
 
 class B16RaptorTests(LabCase):

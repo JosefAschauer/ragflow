@@ -4,7 +4,7 @@ PB-1..PB-3). Host tool. Three groups, each on copies (the live tree is never wri
   host  the comparison harness (q1e_prodbug.py, q1e_driver.py, q1e_common.py, q1e_data_gates.py, q1e_qdrant_proxy.py) against
         test_q1e3_prodbug.py on the system python3, with q1e2_mutation_check's run and kill rules.
   lab   the vendored fixes (rerank_model.py, search.py, synonym.py; PB-3 remedy B: qdrant_conn.py and the writers of
-        text similarity vectors, fq21_remedy_b_plan.md §4) against the lab-runtime pins (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
+        text similarity vectors, fq21_remedy_b_plan.md §4; RC-13: the per-chunk fill of the dataflow executors) against the lab-runtime pins (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
         vision_sidecar/). The copy's manifest entry of the mutated file is re-recorded so lab_imports.verify passes:
         a mutant must be killed by its pin, never by the integrity check.
   go    the Go synonym lookup (the clause mutants retired with PB-3 remedy B), in the pinned offline builder: the mutated file is bound
@@ -282,6 +282,7 @@ RR = "test_prodbug_rerank_refusal.RerankRefusalTests."
 SO = "test_prodbug_synonym_order.SynonymOrderTests."
 RM, SE, SY, QC = "rag/llm/rerank_model.py", "rag/nlp/search.py", "rag/nlp/synonym.py", "rag/utils/qdrant_conn.py"
 WT, QW = "test_prodbug_index_writers.", "test_prodbug_qdrant_write."
+B17 = WT + "B17DataflowFillTests."
 R = "rag/svr/task_executor_refactor/"
 ES, EU, TH, CPP, AE = R + "embedding_service.py", R + "embedding_utils.py", R + "task_handler.py", \
     R + "chunk_post_processor.py", R + "artifact_enrichment.py"
@@ -389,7 +390,8 @@ LAB = [
  ("M10 the reverse guard is dropped", QC,
   "            if dense_vector is not None or sparse_vector is not None:\n                raise ValueError(f\"{point_id}:unexpected_text_vector\")",
   "            if False:\n                raise ValueError(f\"{point_id}:unexpected_text_vector\")",
-  QW + "B5MakePointTests.test_b5_vectors_on_a_row_without_evidence_text_are_refused"),
+  QW + "B5MakePointTests.test_b5_vectors_on_a_row_without_evidence_text_are_refused "
+  + B17 + "test_b17_s7_a_vector_on_a_row_without_evidence_text_still_fails_the_insert"),
  ("M11 no marker on a row without vectors", QC,
   "            if include_text_lexical:\n                payload[TEXT_LEXICAL_GENERATION_FIELD] = TEXT_LEXICAL_GENERATION\n"
   "            return point_id, vector_field, models.PointStruct(id=storage_point_id, vector={}",
@@ -447,9 +449,6 @@ LAB = [
  ("M46 a RAPTOR summary without evidence text is embedded", RA,
   "                if not has_evidence_text(None, cnt):\n", "                if False:\n",
   WT + "B16RaptorTests.test_b16_a_summary_without_evidence_text_is_not_embedded"),
- ("M42 dataflow encodes chunks without evidence text", DF,
-  "                embedded = [c for c in chunks if dataflow_chunk_takes_vectors(c)]", "                embedded = list(chunks)",
-  WT + "B15DataflowTests.test_b15_embed_chunks_encodes_exactly_the_chunks_the_store_keeps_vectors_for"),
  ("M43 the dataflow stored view ignores a chunk's own content", EU,
   '    if "content_with_weight" in ck:\n        return ck["content_with_weight"]\n', "",
   WT + "B15DataflowTests.test_b15_the_stored_view_is_what_processing_stores"),
@@ -466,9 +465,54 @@ LAB = [
  ("M48b the stored view ignores the summary's content_ltks", EU,
   '    elif "summary" in ck:\n        view["content_ltks"] = ""\n', "",
   WT + "B15DataflowTests.test_b15_the_stored_view_is_what_processing_stores"),
- ("M45 the legacy dataflow path encodes chunks without evidence text", TE,
-  "    embedded = [o for o in chunks if dataflow_chunk_takes_vectors(o)]", "    embedded = list(chunks)",
-  WT + "B15DataflowTests.test_b15_the_legacy_dataflow_path_takes_the_same_rule"),
+ # RC-13: one per-chunk rule (dataflow_chunks_to_embed) and one text selector for both dataflow executors (B17)
+ ("M49 dataflow encodes chunks without evidence text (replaces M42/M45)", EU,
+  "    return [c for c in chunks if dataflow_chunk_takes_vectors(c) and not any(",
+  "    return [c for c in chunks if not any(",
+  WT + "B15DataflowTests.test_b15_embed_chunks_encodes_exactly_the_chunks_the_store_keeps_vectors_for "
+  + WT + "B15DataflowTests.test_b15_the_legacy_dataflow_path_takes_the_same_rule "
+  + B17 + "test_b17_refactored_fills_every_row_the_tokenizer_skipped "
+  + B17 + "test_b17_legacy_fills_every_row_the_tokenizer_skipped"),
+ ("M50 dataflow re-encodes chunks that carry a vector", EU,
+  ' and not any(re.fullmatch(r"q_\\d+_vec", str(k)) for k in c)]', "]",
+  B17 + "test_b17_refactored_fills_every_row_the_tokenizer_skipped "
+  + B17 + "test_b17_legacy_fills_every_row_the_tokenizer_skipped "
+  + B17 + "test_b17_s8_a_vector_of_another_dimension_is_kept_and_not_re_encoded"),
+ ("M51 the refactored executor's all-or-nothing batch gate is back", DF,
+  "            chunks, embedding_token_consumption = await self._embed_chunks(chunks, embedding_token_consumption)\n",
+  '            if not any(re.match(r"q_[0-9]+_vec", k) for o in chunks for k in o):\n'
+  "                chunks, embedding_token_consumption = await self._embed_chunks(chunks, embedding_token_consumption)\n",
+  B17 + "test_b17_refactored_fills_every_row_the_tokenizer_skipped"),
+ ("M52 the legacy executor's all-or-nothing batch gate is back", TE,
+  "        if dataflow_chunks_to_embed(chunks):\n",
+  '        if dataflow_chunks_to_embed(chunks) and not any(re.match(r"q_[0-9]+_vec", k) for o in chunks for k in o):\n',
+  B17 + "test_b17_legacy_fills_every_row_the_tokenizer_skipped"),
+ ("M53 the legacy executor's own text selector is back", TE,
+  "    texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(embedded)\n",
+  '    texts = [o.get("questions", o.get("summary", o.get("text"))) for o in embedded]\n',
+  B17 + "test_b17_legacy_s5_a_chunk_without_questions_summary_or_text "
+  + B17 + "test_b17_legacy_s5b_an_empty_questions_or_summary_takes_the_text"),
+ ("M54 the shared dataflow selector takes the first present key", EU,
+  '            text = chunk.get("questions") or chunk.get("summary") or chunk.get("text") or chunk.get("content_with_weight") or ""',
+  '            text = chunk.get("questions", chunk.get("summary", chunk.get("text")))',
+  B17 + "test_b17_refactored_s5_a_chunk_without_questions_summary_or_text "
+  + B17 + "test_b17_refactored_s5b_an_empty_questions_or_summary_takes_the_text "
+  + B17 + "test_b17_legacy_s5_a_chunk_without_questions_summary_or_text "
+  + B17 + "test_b17_legacy_s5b_an_empty_questions_or_summary_takes_the_text"),
+ ("M55 the refactored executor builds the model with nothing to fill", DF,
+  "            if not embedded:\n                return chunks, token_consumption\n", "",
+  B17 + "test_b17_refactored_s6_nothing_to_fill_builds_no_model"),
+ ("M56 the legacy executor builds the model with nothing to fill", TE,
+  "        if dataflow_chunks_to_embed(chunks):\n", "        if True:\n",
+  B17 + "test_b17_legacy_s6_nothing_to_fill_builds_no_model"),
+ ("M57 the refactored executor reads the stored view outside its try", DF,
+  "        try:\n            embedded = dataflow_chunks_to_embed(chunks)\n",
+  "        embedded = dataflow_chunks_to_embed(chunks)\n        try:\n",
+  B17 + "test_b17_refactored_s9_an_unreadable_chunk_is_a_caught_embedding_error"),
+ ("M58 the legacy executor reads the stored view outside its try", TE,
+  "    try:\n        if dataflow_chunks_to_embed(chunks):\n",
+  "    dataflow_chunks_to_embed(chunks)\n    try:\n        if dataflow_chunks_to_embed(chunks):\n",
+  B17 + "test_b17_legacy_s9_an_unreadable_chunk_is_a_caught_embedding_error"),
  ("M19 retrieval_by_toc placeholder back", SE,
   '                "term_similarity": sim,\n                # no placeholder: a chunk without a stored vector (PB-3) '
   'must not set the citation dimension\n                "vector": [],',
