@@ -1,1 +1,0 @@
-{"must":[{"key":"content_with_weight","match":{"value":""}},{"is_empty":{"key":"question_kwd"}},{"should":[{"is_empty":{"key":"artifact_label"}},{"key":"artifact_label","match":{"value":""}}]}]}
