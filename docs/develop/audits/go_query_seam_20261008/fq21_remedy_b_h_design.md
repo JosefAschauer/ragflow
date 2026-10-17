@@ -96,6 +96,9 @@ something PB-3-related).
 | `q1e_data_gates.py:345-362` `fq21_problems` | equality and baseline | rw → `pb3_problems(counts, scan, selection)` |
 | `q1e_data_gates.py:685` `before_after` | key tuple `(…, "fq21")` | rw: `"pb3"` |
 | `q1e_data_gates.py:700-705` `take_snapshot(…, fq21=None)` | per-phase `fq21` counts | rw: `pb3=None`, keys `prod["pb3"]`, `lab["pb3"]` |
+| `q1e_data_gates.py:709-737` `phase_snapshot(…, gated=None)` | default take is `take_snapshot(m, gated=gated)` | rw: also takes `selection` and passes it to `take_snapshot`; without it the per-phase `pb3` key is never filled |
+| `q1e_data_gates.py:751-775` `run_references(rundir)` | returns `(refs, gated)` from the data-gates record | rw: also returns the loaded selection from `gates_record(rundir)["pb3"]["selection"]` (path re-hashed against the record) |
+| `q1e_driver.py:1284-1317` `snapshotted` and `default_snapshot` | pass `references`, `gated` to the before/after snapshots | rw: also pass the selection from `run_references` (every phase's `finish(..., snapshotted(...))` call site is covered through this one function) |
 | `q1e_data_gates.py:776-813` `data_gates(…, fq21=None)` | scan + problems; record `fq21` | rw: argument `pb3=None` (injected scan for tests) and a required selection path from the CLI. Record `pb3` = {selection: {path, sha256, selection_sha256, by_kb}, counts, scan, n3}. `stop += pb3_problems(...)` |
 | `q1e_driver.py` `cmd_data_gates` + its argparse | no selection | rw: `--pb3-selection PATH` (required. A run without it stops: the lab is post-D, so every text_dense gate needs it) |
 | `fq21b_measure.py:581-587`, `:675-695`, `:1166`, `:1589`, `:2062`; `test_fq21b_measure.py:29`, `:350`, `:424`, `:743` | M1 bodies via `pb.fq21_normalise`; the test feeds the clause fixture and the worktree harness | see OQ1 (proposal: the script and its test become self-contained for the historical M1 bodies until they are deleted at B) |
@@ -225,12 +228,13 @@ Aggregation is `prodbug_deviation_row`, unchanged. No new outcome string. `gate_
 - **S2. Per dataset and side, scan** (kb-scoped payload scroll, fields as in §2.2):
   - the set of storage ids with `unevidenced_row` must equal the selection's ids for that kb, on **both** sides;
   - also recorded: `whitespace` (non-empty content that strips to nothing) and `blank_questions` (questions all blank), for the register; not gates.
-- **S3. N3 retrieve:** both sides, every selected row (§2.2).
+- **S3. N3 retrieve:** both sides, every selected row (§2.2). Transport: production through `prod_qdrant` (host loopback); the lab through `lab_qdrant`'s generic `{method, path, body}` request kind of the helper script (`q1e_data_gates.py:59-101`, the `else` branch), which already forwards a `POST /collections/<text>/points`; no new helper kind.
 - **S4. Lab vectors.** For each kb and each name `dense`, `sparse`, `text_lexical`, exact `count`:
   - `must [kb, has_id(sel_kb), has_vector X]` must be 0;
   - `must [kb] must_not [has_vector dense]` must equal `|sel_kb|`. This also catches a new vector-less row that is not in the selection.
 
 **Per phase snapshot (`take_snapshot`, key `pb3`; `before_after` compares it):**
+- The selection reaches the per-phase snapshots through `run_references` → `snapshotted` → `phase_snapshot` → `take_snapshot` (§1.1), the same path as the graph-row datasets (`gated`).
 - lab: the S4 counts;
 - production: `must [kb, has_id(sel_kb), has_vector dense]` (expected `|sel_kb|`: the oracle side still holds the vectors);
 - both sides: `points_count` per kb.
