@@ -16,7 +16,7 @@ import argparse
 import time
 
 from rag.svr.task_executor_refactor.task_manager import TaskManager
-from rag.svr.task_executor_refactor.embedding_utils import dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunk_takes_vectors, toc_source_row
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed, toc_source_row
 from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
 from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
 
@@ -2208,9 +2208,10 @@ async def embedding(docs, mdl, parser_config=None, callback=None):
 
 
 async def embed_dataflow_chunks(task_id, chunks, embedding_model):
-    """The legacy dataflow embedding: a chunk that will be stored as a chunk row without evidence
-    text is not encoded and carries no text similarity vectors (PB-3, the rule of every dataflow
-    writer: dataflow_chunk_takes_vectors). Returns ``(token_count, vector_size)``."""
+    """The legacy dataflow embedding: encodes the chunks dataflow_chunks_to_embed selects from the
+    full batch (they take vectors and carry none yet; a chunk that will be stored as a chunk row
+    without evidence text takes none, PB-3), with the texts of the refactored executor
+    (EmbeddingUtils.prepare_texts_for_dataflow_embedding). Returns ``(token_count, vector_size)``."""
 
     @timeout(60)
     def batch_encode(txts):
@@ -2218,8 +2219,8 @@ async def embed_dataflow_chunks(task_id, chunks, embedding_model):
 
     token_count = 0
     vects_batches = []
-    embedded = [o for o in chunks if dataflow_chunk_takes_vectors(o)]
-    texts = [o.get("questions", o.get("summary", o.get("text"))) for o in embedded]
+    embedded = dataflow_chunks_to_embed(chunks)
+    texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(embedded)
     delta = 0.20 / (len(texts) // settings.EMBEDDING_BATCH_SIZE + 1)
     prog = 0.8
     for i in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
@@ -2319,9 +2320,9 @@ async def run_dataflow(task: dict):
         get_recording_context().save_func_return_value("PipelineOperationLogService.create", ret)
         return
 
-    keys = [k for o in chunks for k in list(o.keys())]
-    if not any([re.match(r"q_[0-9]+_vec", k) for k in keys]):
-        try:
+    # The gate reads the stored view, inside the try: a chunk it cannot read is an embedding error.
+    try:
+        if dataflow_chunks_to_embed(chunks):
             set_progress(task_id, prog=0.82, msg="\n-------------------------------------\nStart to embedding...")
             e, kb = KnowledgebaseService.get_by_id(task["kb_id"])
             embedding_id = kb.embd_id
@@ -2337,13 +2338,13 @@ async def run_dataflow(task: dict):
             embedding_token_consumption += tokens
             get_recording_context().record("embedding_token_consumption", embedding_token_consumption)
             get_recording_context().record("vector_size", vector_size)
-        except TaskCanceledException:
-            raise
-        except Exception as e:
-            set_progress(task_id, prog=-1, msg=f"[ERROR]: {e}")
-            ret = PipelineOperationLogService.create(document_id=doc_id, pipeline_id=dataflow_id, task_type=PipelineTaskType.PARSE, dsl=str(pipeline))
-            get_recording_context().save_func_return_value("PipelineOperationLogService.create", ret)
-            return
+    except TaskCanceledException:
+        raise
+    except Exception as e:
+        set_progress(task_id, prog=-1, msg=f"[ERROR]: {e}")
+        ret = PipelineOperationLogService.create(document_id=doc_id, pipeline_id=dataflow_id, task_type=PipelineTaskType.PARSE, dsl=str(pipeline))
+        get_recording_context().save_func_return_value("PipelineOperationLogService.create", ret)
+        return
 
     metadata = {}
     for index, ck in enumerate(chunks):

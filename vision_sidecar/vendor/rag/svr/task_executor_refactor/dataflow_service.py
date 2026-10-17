@@ -32,7 +32,7 @@ import numpy as np
 
 from common import settings
 from rag.utils.chunk_identity import dataflow_chunk_id
-from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunk_takes_vectors
+from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils, dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunks_to_embed
 from rag.flow.pipeline import Pipeline
 
 from api.db.services.canvas_service import UserCanvasService
@@ -142,13 +142,11 @@ class DataflowService:
                 self._record_pipeline_log(doc_id, dataflow_id, pipeline)
                 return
 
-            # Embed chunks if needed
-            keys = [k for o in chunks for k in list(o.keys())]
-            if not any([re.match(r"q_[0-9]+_vec", k) for k in keys]):
-                chunks, embedding_token_consumption = await self._embed_chunks(chunks, embedding_token_consumption)
-                if chunks is None:
-                    self._record_pipeline_log(doc_id, dataflow_id, pipeline)
-                    return
+            # Embed the chunks that take vectors and carry none yet (per chunk, not per batch)
+            chunks, embedding_token_consumption = await self._embed_chunks(chunks, embedding_token_consumption)
+            if chunks is None:
+                self._record_pipeline_log(doc_id, dataflow_id, pipeline)
+                return
 
             # Process chunks
             metadata = self._process_chunks(chunks)
@@ -256,9 +254,14 @@ class DataflowService:
 
     @timeout(60)
     async def _embed_chunks(self, chunks: List[Dict], token_consumption: int) -> Tuple[Optional[List[Dict]], int]:
-        """Embed chunks using the embedding model."""
+        """Encode the chunks dataflow_chunks_to_embed selects (they take vectors and carry none yet;
+        a chunk stored as a chunk row without evidence text takes none, PB-3) and return the full
+        batch; without such chunks, return before any progress message or model construction."""
         ctx = self._task_context
         try:
+            embedded = dataflow_chunks_to_embed(chunks)
+            if not embedded:
+                return chunks, token_consumption
             self._progress(prog=0.82, msg="\n-------------------------------------\nStart to embedding...")
             e, kb = self._get_kb_by_id(ctx.kb_id)
             embedding_id = kb.embd_id
@@ -272,9 +275,6 @@ class DataflowService:
             from api.db.services.llm_service import LLMBundle
 
             with LLMBundle(ctx.tenant_id, embd_model_config) as embedding_model:
-                # A chunk that will be stored as a chunk row without evidence text is not encoded and carries
-                # no text similarity vectors (PB-3). Prepare texts using EmbeddingUtils.
-                embedded = [c for c in chunks if dataflow_chunk_takes_vectors(c)]
                 texts = EmbeddingUtils.prepare_texts_for_dataflow_embedding(embedded)
                 delta = 0.20 / (len(texts) // self._embedding_batch_size + 1)
                 prog = 0.8
@@ -297,8 +297,7 @@ class DataflowService:
                     raise ValueError(f"Vector count mismatch: {len(vects)} vs {len(embedded)}")
 
                 # Attach vectors using EmbeddingUtils
-                if embedded:
-                    EmbeddingUtils.attach_vectors(embedded, vects)
+                EmbeddingUtils.attach_vectors(embedded, vects)
 
                 return chunks, token_consumption
 
