@@ -187,7 +187,46 @@ Per entry:
   fill vectors only when no chunk of the batch has one (all-or-nothing). Failing shapes: `{"text": "", "summary": ...}`
   with full_text on, empty text with questions only, json rows with empty text, embedding-only rows with text
   `<td></td>`. Also the legacy `run_dataflow` fails on a chunk with no text, questions or summary (fork: KeyError; lab
-  remedy B: TypeError in `truncate(None)`), while the refactored executor embeds `""`. Candidate fix: a per-chunk vector
-  fill for rows that take vectors (`dataflow_chunk_takes_vectors`) in both executors and the refactored text selector in
-  the legacy path. Lab reach: none (the lab never runs dataflow through the sidecar). Review:
-  `/tmp/.../review_fq21b_py_fix3.md` (session scratchpad); stopped after three fix-verify cycles (operator rule).
+  remedy B: TypeError in `truncate(None)`), while the refactored executor embeds `""`. Lab reach: none (the lab never
+  runs dataflow through the sidecar). Found by review `/tmp/.../review_fq21b_py_fix3.md` (session scratchpad).
+  - **Lab: FIXED 2026-10-17** (`c7c089b1b`, merge `ce24f78d4`; design `audits/rc13_dataflow_vector_fill_design.md`;
+    reviews gpt-6-astra design r1 and diff r2, no code defect). One rule for both executors,
+    `embedding_utils.dataflow_chunks_to_embed`: the chunks that take vectors (`dataflow_chunk_takes_vectors`) and carry
+    no `q_<n>_vec` key (`fullmatch`, the store's rule). The batch gates are gone. `DataflowService._embed_chunks` and
+    `embed_dataflow_chunks` take and return the full batch, encode and attach only that subset, and return before any
+    progress message or model construction when it is empty. The legacy gate moved inside its try. The legacy path
+    takes its texts from `EmbeddingUtils.prepare_texts_for_dataflow_embedding` (its own selector deleted). Pins B17
+    (12, whole tokenizer output inserted through the store; shapes S1-S9 of the design), mutants M49-M58.
+    Recorded gaps: S6 is pinned for "one vectored row + one row that takes none" only (not "no row takes vectors");
+    the fill applies no title weighting (`filename_embd_weight`), so W1-embedded and filled rows of one document differ
+    (operator question open, 2026-10-17); rows filled from `""` (json rows without text) may be refused by some
+    embedding providers and then fail as a caught embedding error instead of at insert.
+  - **Production fix (to carry over; an adaptation, not a copy; fork 750acf7cb):** the fork has no
+    `dataflow_chunk_takes_vectors` (PB-3 remedy B), so its rule is "no `q_<n>_vec` key" alone (without PB-3 it then
+    encodes rows without evidence text as `""` or markup, as it already does when it embeds a whole batch).
+    1. `rag/svr/task_executor_refactor/embedding_utils.py`: add `dataflow_chunks_to_embed(chunks)` (chunks without a
+       key fullmatching `q_\d+_vec`).
+    2. `rag/svr/task_executor_refactor/dataflow_service.py`: delete the batch gate (147) and always call
+       `_embed_chunks` (258); in it, select the subset first inside the try, return `(chunks, token_consumption)` when
+       empty, and move the text preparation (276), the count check (295) and `attach_vectors` (298) to the subset;
+       still return the full batch.
+    3. `rag/svr/task_executor.py` legacy `run_dataflow`: move the gate (2284) inside the try as "subset non-empty";
+       replace the selector `o.get("questions", o.get("summary", o["text"]))` (2304, KeyError on a chunk without
+       text) by `EmbeddingUtils.prepare_texts_for_dataflow_embedding` over the subset; move the count assert (2319)
+       and the attach loop (2320-2322) to the subset.
+    Pins to port: B17's whole-output insert for both executors, S5/S5b (selector), S6 (no model built), S9 (caught
+    error).
+- **RC-14 (code-read, 2026-10-17; pre-existing in the fork; not run):** non-string dataflow chunk inputs. The
+  markdown/text/html normalization of both executors builds `{"text": [payload]}` (a list), and chunks/json output may
+  carry list text; both reach `truncate` through `prepare_texts_for_dataflow_embedding` (suspected TypeError in
+  tiktoken, not run: tiktoken did not import on the host), and `dataflow_chunk_content` stores `str(list)` as
+  `content_with_weight`. List or numeric `questions` raise in `.split` (lab `embedding_utils.py:53`
+  `dataflow_chunk_questions`) or, with `question_tks` set, reach `truncate`. In the lab (RC-13) these fail as a caught
+  embedding error in both executors. Found by the RC-13 design and review (`audits/rc13_dataflow_vector_fill_design.md`,
+  "Found while reading"; shape S10). To verify in the lab image first.
+- **RC-15 (verified by review, 2026-10-17; pre-existing in the fork's refactored executor):** the dataflow text selector
+  `EmbeddingUtils.prepare_texts_for_dataflow_embedding` takes `questions` first even when they are markup only, while
+  the embedding text rule (`chunk_embedding_text`, `common/string_utils.py`) skips markup-only questions. A chunk
+  `{"questions": "<td></td>", "text": "Real"}` takes a vector because of its content but is encoded from `"<td></td>"`.
+  Since RC-13 the legacy executor uses the same selector, so the lab now has it in both executors. Candidate fix: skip
+  questions without evidence text in the selector, as `chunk_embedding_text` does.
