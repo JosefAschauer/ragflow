@@ -22,7 +22,8 @@ State of 2026-10-17. This file collects the rules in one place for reading. The 
 2. **Impact analysis is the very first step** of every plan, implementation and review:
    `codegraph impact|callers|callees` (or MCP `codegraph_explore`) for each symbol to be changed; Serena LSP
    `find_referencing_symbols` for callbacks and method values CodeGraph misses. Grep only for literals,
-   configuration and prose, never for reachability.
+   configuration and prose, never for reachability. A new git worktree has no index: run
+   `codegraph init <worktree>` (about 20 s) right after creating it, before briefing any agent.
 3. **Audit → review → implement.** An enumeration (call sites, writers, readers) is its own deliverable, reviewed
    before any code. Never audit and implement in one brief.
 4. **A guard that can fail a write ⇒ list every writer it reaches.** Each writer is in scope or the guard is narrowed;
