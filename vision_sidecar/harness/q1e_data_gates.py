@@ -257,108 +257,217 @@ def universe_ids(m, counts, prod_ids=None, lab_ids=None):
     return {c: sorted(v) for c, v in has_id.items()}
 
 
-# ------------------------------------------------------------------------------------------------ F-Q-21 gates
-def fq21_filter(kb):
-    """The rows the lab's text similarity legs exclude (the unembedded-text clause), in one dataset."""
-    return {"must": [{"key": "kb_id", "match": {"value": kb}}, pb.FQ21_CLAUSE]}
+# ------------------------------------------------------------------------------------------------ PB-3 gates
+# PB-3 remedy B (fq21_remedy_b_h_design.md §2.3, §2.5): the recorded selection (the chunk rows without evidence text,
+# which the lab stores without text similarity vectors) against both sides, once per run (S1-S4) and per phase.
+TEXT_VECTORS = ("dense", "sparse", "text_lexical")
+N3_BATCH = 256
 
 
-def fq21_counts(m, prod_count=None, lab_counts=None):
-    """Per phase snapshot (plan v3 §3.3): {dataset: {"prod": n, "lab": n}} rows the clause matches in the text
-    collection, by exact counts."""
-    prod_count = prod_count or (lambda f: prod_qdrant("POST", "/collections/%s/points/count" % drv.TEXT_COLLECTION,
-                                                       {"exact": True, "filter": f})["count"])
-    plan = [(d["name"], d["id"]) for d in m["selection"]["datasets"]]
-    reqs = [{"method": "POST", "path": "/collections/%s/points/count" % drv.TEXT_COLLECTION,
-             "body": {"exact": True, "filter": fq21_filter(kb)}} for _, kb in plan]
-    lab = (lab_counts or (lambda r: [x["count"] for x in lab_qdrant(r)]))(reqs)
-    return {name: {"prod": prod_count(fq21_filter(kb)), "lab": n} for (name, kb), n in zip(plan, lab)}
+def _count_path():
+    return "/collections/%s/points/count" % drv.TEXT_COLLECTION
 
 
-_STRING_UTILS = None
+def pb3_count_bodies(kb, ids):
+    """The per-phase exact counts of one dataset: {name: count body}. Lab: every selected row lacks each text vector
+    (`sel_<name>` = 0) and the rows without dense are the selected ones (`without_dense`); production: the oracle
+    keeps the selected rows' dense vectors (`sel_dense`); both: the dataset's points."""
+    kb_must = {"key": "kb_id", "match": {"value": kb}}
+    lab = {"points": {"exact": True, "filter": {"must": [kb_must]}},
+           "without_dense": {"exact": True, "filter": {"must": [kb_must], "must_not": [{"has_vector": "dense"}]}}}
+    prod = {"points": {"exact": True, "filter": {"must": [kb_must]}}}
+    if ids:
+        for name in TEXT_VECTORS:
+            lab["sel_" + name] = {"exact": True, "filter": {"must": [kb_must, {"has_id": list(ids)},
+                                                                     {"has_vector": name}]}}
+        prod["sel_dense"] = {"exact": True, "filter": {"must": [kb_must, {"has_id": list(ids)},
+                                                                {"has_vector": "dense"}]}}
+    return {"prod": prod, "lab": lab}
 
 
-def _string_utils():
-    """The vendored common/string_utils.py, executed from source (standard library only; no bytecode is written into
-    the vendor tree)."""
-    global _STRING_UTILS
-    if _STRING_UTILS is None:
-        namespace = {}
-        with open(os.path.join(drv.SIDECAR_DIR, "vendor", "common", "string_utils.py"), encoding="utf-8") as stream:
-            exec(compile(stream.read(), "string_utils.py", "exec"), namespace)
-        _STRING_UTILS = namespace
-    return _STRING_UTILS
+def pb3_counts(m, selection, prod_count=None, lab_counts=None):
+    """{dataset: {"prod": {name: n}, "lab": {name: n}}} (a dataset without selected rows counts 0 for the sel_ names
+    without a query)."""
+    prod_count = prod_count or (lambda body: prod_qdrant("POST", _count_path(), body)["count"])
+    lab_counts = lab_counts or (lambda bodies: [x["count"] for x in lab_qdrant(
+        [{"method": "POST", "path": _count_path(), "body": b} for b in bodies])])
+    out = {}
+    for d in m["selection"]["datasets"]:
+        ids = selection["by_kb"].get(d["id"]) or []
+        bodies = pb3_count_bodies(d["id"], ids)
+        names = sorted(bodies["lab"])
+        lab = dict(zip(names, lab_counts([bodies["lab"][n] for n in names])))
+        prod = {n: prod_count(b) for n, b in sorted(bodies["prod"].items())}
+        if not ids:
+            lab.update({"sel_" + n: 0 for n in TEXT_VECTORS})
+            prod["sel_dense"] = 0
+        out[d["name"]] = {"prod": prod, "lab": lab}
+    return out
 
 
-def strip_markup(text):
-    return _string_utils()["strip_markup"](text)
+def pb3_count_problems(counts, m, selection):
+    """S4 (lab vectors) and production's selected dense vectors, from the per-phase counts."""
+    problems = []
+    for d in m["selection"]["datasets"]:
+        want = len(selection["by_kb"].get(d["id"]) or [])
+        v = (counts or {}).get(d["name"])
+        if v is None:
+            problems.append("PB-3 %s: no counts" % d["name"])
+            continue
+        for n in TEXT_VECTORS:
+            if v["lab"].get("sel_" + n) != 0:
+                problems.append("PB-3 %s lab: %s selected rows still carry %s"
+                                % (d["name"], v["lab"].get("sel_" + n), n))
+        if v["lab"].get("without_dense") != want:
+            problems.append("PB-3 %s lab: %s rows without dense, the selection holds %d" % (
+                d["name"], v["lab"].get("without_dense"), want))
+        if v["prod"].get("sel_dense") != want:
+            problems.append("PB-3 %s production: %s selected rows with dense, expected %d" % (
+                d["name"], v["prod"].get("sel_dense"), want))
+    return problems
 
 
-def embeds_as_none(payload):
-    """The vendored chunk_embedding_text (common/string_utils.py:134-145) itself, on the row's questions, content and
-    label (fix round 1, R5): the row embeds as the literal "None"."""
-    questions = payload.get("question_kwd")
-    questions = questions if isinstance(questions, list) else ([questions] if questions else [])
-    return _string_utils()["chunk_embedding_text"](questions, payload.get("content_with_weight") or "",
-                                                     payload.get("artifact_label")) == "None"
-
-
-def fq21_classify(points):
-    """{"none_unmatched": ids embedded as "None" the clause misses (markup-only, whitespace-only, blank questions),
-    "whitespace": n, "empty_with_text_inputs": n} over (id, payload) pairs."""
-    unmatched, whitespace, inputs = [], 0, 0
+def pb3_classify(points):
+    """Over (id, payload) pairs of one dataset and side: the chunk rows without evidence text by storage id with
+    their identity ({kb_id, doc_id, id, evidence_sha256}), chunk rows whose question_kwd is neither a list nor null
+    (the harness predicate and the selection's would differ on them: a stop), and two counts for the register."""
+    su = pb.string_utils()
+    rows, bad, whitespace, blank = {}, [], 0, 0
     for pid, payload in points:
         payload = payload or {}
+        if not su["is_chunk_row"](payload):
+            continue
+        questions = payload.get("question_kwd")
+        if questions is not None and not isinstance(questions, list):
+            bad.append(str(pid))
+            continue
         content = payload.get("content_with_weight")
-        if isinstance(content, str) and content and not content.strip():
+        if content and not content.strip():
             whitespace += 1
-        if content == "" and (payload.get("question_kwd") or payload.get("artifact_label")):
-            inputs += 1
-        if embeds_as_none(payload) and not pb.is_unembedded_payload(payload):
-            unmatched.append(str(pid))
-    return {"none_unmatched": sorted(unmatched), "whitespace": whitespace, "empty_with_text_inputs": inputs}
+        if questions and not any(su["strip_markup"](str(q)).strip() for q in questions):
+            blank += 1
+        if pb.unevidenced_row(payload):
+            rows[str(pid)] = {"kb_id": payload.get("kb_id"), "doc_id": payload.get("doc_id"), "id": payload.get("id"),
+                              "evidence_sha256": pb.evidence_sha256(payload)}
+    return {"rows": rows, "bad_questions": sorted(bad), "whitespace": whitespace, "blank_questions": blank}
 
 
-def fq21_scan(m, prod_points=None, lab_points=None):
-    """Once per run (plan v3 §3.3): per dataset and side, fq21_classify over the text collection's rows of that
-    dataset (a kb-scoped payload scroll)."""
-    fields = ["content_with_weight", "question_kwd", "artifact_label"]
-    body = lambda kb: {"limit": 1024, "with_payload": fields, "with_vector": False,  # noqa: E731
+def pb3_scan(m, prod_points=None, lab_points=None):
+    """S2, once per run: per dataset and side, pb3_classify over a kb-scoped payload scroll of the text collection."""
+    body = lambda kb: {"limit": 1024, "with_payload": pb.SELECTION_FIELDS, "with_vector": False,  # noqa: E731
                        "filter": {"must": [{"key": "kb_id", "match": {"value": kb}}]}}
     path = "/collections/%s/points/scroll" % drv.TEXT_COLLECTION
     prod_points = prod_points or (lambda kb: prod_scroll_payload(path, body(kb)))
     lab_points = lab_points or (lambda kb: [(p[0], p[1]) for p in lab_qdrant([{"scroll_payload": True, "path": path,
                                                                                "body": body(kb)}])[0]["points"]])
-    return {d["name"]: {"prod": fq21_classify(prod_points(d["id"])), "lab": fq21_classify(lab_points(d["id"]))}
+    return {d["name"]: {"prod": pb3_classify(prod_points(d["id"])), "lab": pb3_classify(lab_points(d["id"]))}
             for d in m["selection"]["datasets"]}
 
 
-FQ21_BASELINE = os.path.join(drv.SIDECAR_DIR, "testdata", "fq21_none_unmatched_baseline.json")
+def pb3_n3(selection, prod_get=None, lab_get=None):
+    """S3: every selected row retrieved by id (batches of 256) on both sides: present, with the selection's payload
+    id, kb_id, doc_id and evidence_sha256. Returns {side: [problems]}."""
+    path = "/collections/%s/points" % drv.TEXT_COLLECTION
+    prod_get = prod_get or (lambda bodies: [prod_qdrant("POST", path, b) for b in bodies])
+    lab_get = lab_get or (lambda bodies: lab_qdrant([{"method": "POST", "path": path, "body": b} for b in bodies]))
+    ids = selection["ids"]
+    bodies = [{"ids": ids[i:i + N3_BATCH], "with_payload": pb.SELECTION_FIELDS, "with_vector": False}
+              for i in range(0, len(ids), N3_BATCH)]
+    out = {}
+    for side, get in (("prod", prod_get), ("lab", lab_get)):
+        found = {str(p.get("id")): p.get("payload") or {} for result in get(bodies) for p in result or []}
+        problems = []
+        for sid in ids:
+            row, payload = selection["rows"][sid], found.get(sid)
+            if payload is None:
+                problems.append({"storage_id": sid, "problem": "missing"})
+            elif any(payload.get(k) != row[k] for k in ("id", "kb_id", "doc_id")):
+                problems.append({"storage_id": sid, "problem": "payload id/kb_id/doc_id differ"})
+            elif pb.evidence_sha256(payload) != row["evidence_sha256"]:
+                problems.append({"storage_id": sid, "problem": "evidence_sha256 differs"})
+        out[side] = problems
+    return out
 
 
-def fq21_baseline(path=None):
-    """{dataset: [point ids]}: the recorded rows embedded as "None" that the clause cannot exclude (fix round 1, R2)."""
-    with open(path or FQ21_BASELINE, encoding="utf-8") as stream:
-        return json.load(stream)["datasets"]
-
-
-def fq21_problems(counts, scan=None, baseline=None):
-    """Both sides equal, and (plan §3.3) no row embedded as "None" outside the recorded baseline on either side, even
-    when both sides agree: a new id stops the run for review."""
-    problems = ["F-Q-21 %s: production %s != lab %s rows the clause matches" % (ds, v["prod"], v["lab"])
-                for ds, v in sorted((counts or {}).items()) if v["prod"] != v["lab"]]
-    problems += ["F-Q-21 %s: production %s != lab %s (rows embedded as None the clause misses)" % (ds, v["prod"],
-                                                                                                 v["lab"])
-                 for ds, v in sorted((scan or {}).items()) if v["prod"] != v["lab"]]
-    if scan:
-        known = baseline if baseline is not None else fq21_baseline()
-        for ds, v in sorted(scan.items()):
-            for side in ("prod", "lab"):
-                new = sorted(set((v.get(side) or {}).get("none_unmatched") or []) - set(known.get(ds) or []))
-                if new:
-                    problems.append("F-Q-21 %s %s: rows embedded as None the clause misses, outside the recorded "
-                                    "baseline, for review: %s" % (ds, side, new))
+def pb3_problems(m, selection, scan, n3, predicate):
+    """S1 (predicate), S2 (both sides' sets equal the selection; non-list questions), S3 (N3). Any one stops the run;
+    S4 is checked from the snapshot's counts (pb3_count_problems)."""
+    problems = []
+    if not predicate["equal"]:
+        problems.append("PB-3 predicate digest %s != the recorded %s: the membership rule changed; derive a new "
+                        "selection (data-gates --pb3-derive-selection)"
+                        % (predicate["digest"], pb.PB3_PREDICATE_DIGEST))
+    if selection["doc"]["collection"] != drv.TEXT_COLLECTION:
+        problems.append("PB-3 selection collection %s is not %s" % (selection["doc"]["collection"],
+                                                                    drv.TEXT_COLLECTION))
+    known = {d["id"] for d in m["selection"]["datasets"]}
+    if set(selection["by_kb"]) - known:
+        problems.append("PB-3 selection rows of datasets outside the manifest: %s"
+                        % sorted(set(selection["by_kb"]) - known))
+    for d in m["selection"]["datasets"]:
+        want = set(selection["by_kb"].get(d["id"]) or [])
+        for side in ("prod", "lab"):
+            v = scan[d["name"]][side]
+            have = set(v["rows"])
+            if have != want:
+                problems.append("PB-3 %s %s: chunk rows without evidence text differ from the selection (only %s: %s; "
+                                "only selection: %s)" % (d["name"], side, side, sorted(have - want)[:5],
+                                                         sorted(want - have)[:5]))
+            if v["bad_questions"]:
+                problems.append("PB-3 %s %s: chunk rows whose question_kwd is neither a list nor null: %s"
+                                % (d["name"], side, v["bad_questions"][:5]))
+    for side in ("prod", "lab"):
+        if n3[side]:
+            problems.append("PB-3 N3 %s: %d selected rows differ: %s" % (side, len(n3[side]), n3[side][:3]))
     return problems
+
+
+def pb3_derive(selection, scan, n3, predicate, out_path, now=None):
+    """§2.3: a new selection file in the Q6 schema from the lab side of the S2 scan, with the predicate the tree runs;
+    returns the change record, every added or removed id tagged with its cause. Never overwrites."""
+    if os.path.exists(out_path):
+        raise drv.DriverAbort("%s exists (never overwritten)" % out_path)
+    lab_rows = {sid: row for ds in scan.values() for sid, row in ds["lab"]["rows"].items()}
+    rows = [dict(lab_rows[sid], storage_id=sid) for sid in sorted(lab_rows)]
+    rows = [{k: r[k] for k in pb.SELECTION_ROW_KEYS} for r in rows]
+    with open(pb.STRING_UTILS, "rb") as stream:
+        source = {"path": pb.STRING_UTILS, "sha256": hashlib.sha256(stream.read()).hexdigest()}
+    doc = {"collection": drv.TEXT_COLLECTION, "generated_at": now or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "predicate_source": source, "rows": rows, "sha256": pb.selection_sha256(rows, source["sha256"])}
+    missing = {p["storage_id"] for p in n3.get("lab") or [] if p["problem"] == "missing"}
+    changes = []
+    old = selection["rows"]
+    for sid in sorted(set(lab_rows) | set(old)):
+        if sid in lab_rows and sid in old and lab_rows[sid]["evidence_sha256"] == old[sid]["evidence_sha256"]:
+            continue
+        if not predicate["equal"]:
+            cause = "predicate"
+        elif sid not in old:
+            cause = "new_row"
+        elif sid in missing:
+            cause = "gone"
+        else:
+            cause = "edited"
+        changes.append({"storage_id": sid, "change": "added" if sid not in old else
+                        ("removed" if sid not in lab_rows else "changed"), "cause": cause})
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    with open(out_path, "x", encoding="utf-8") as stream:         # never stubbed or overwritten (not write_json)
+        stream.write(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    return {"path": out_path, "sha256": drv.file_sha256(out_path), "selection_sha256": doc["sha256"],
+            "changes": changes}
+
+
+def pb3_scan_record(scan):
+    """The scan as recorded (counts and a digest of each id set, not the ids)."""
+    return {ds: {side: {"rows": len(v["rows"]), "rows_sha256": hashlib.sha256(
+        "\n".join(sorted(v["rows"])).encode()).hexdigest(), "bad_questions": v["bad_questions"],
+        "whitespace": v["whitespace"], "blank_questions": v["blank_questions"]} for side, v in sides.items()}
+        for ds, sides in scan.items()}
+
+
+def pb3_predicate():
+    digest = pb.pb3_predicate_digest()
+    return {"digest": digest, "equal": digest == pb.PB3_PREDICATE_DIGEST}
 
 
 # ------------------------------------------------------------------------------------------------ graph-row gate, G0
@@ -682,7 +791,7 @@ def before_after(before, after):
             if b["documents"].get(doc_id) != a["documents"].get(doc_id):
                 problems.append("%s document %s changed: %s -> %s" % (side, doc_id, b["documents"].get(doc_id),
                                                                      a["documents"].get(doc_id)))
-        for key in ("counters", "universe", "graph", "fq21"):
+        for key in ("counters", "universe", "graph", "pb3"):
             if b.get(key) != a.get(key):
                 problems.append("%s %s changed: %s -> %s" % (side, key, b.get(key), a.get(key)))
     if after["lab"]["active_tasks"]:
@@ -697,20 +806,24 @@ def gated_datasets(m, g0_record):
                   | set((g0_record or {}).get("visual_graph_datasets") or []))
 
 
-def take_snapshot(m, counts=None, gated=None, fq21=None):
+def take_snapshot(m, counts=None, gated=None, selection=None, pb3=None):
+    """`selection` (a q1e_prodbug.pb3_selection_load result) adds the per-phase PB-3 counts (pb3_counts; `pb3`
+    injects them for tests). Without a selection the key is None."""
     counts = counts if counts is not None else universe_counts(m)
     graph = graph_values(gated if gated is not None else gated_datasets(m, None))
-    fq21 = fq21 if fq21 is not None else fq21_counts(m)
+    if pb3 is None and selection is not None:
+        pb3 = pb3_counts(m, selection)
     prod, lab = prod_snapshot(m, counts=counts, graph=graph), lab_snapshot(m, counts=counts, graph=graph)
-    prod["fq21"], lab["fq21"] = {k: v["prod"] for k, v in fq21.items()}, {k: v["lab"] for k, v in fq21.items()}
+    prod["pb3"], lab["pb3"] = ({k: v["prod"] for k, v in pb3.items()}, {k: v["lab"] for k, v in pb3.items()}) \
+        if pb3 is not None else (None, None)
     return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "prod": prod, "lab": lab}
 
 
-def phase_snapshot(out, tag, before, take=None, m=None, references=(), gated=None):
+def phase_snapshot(out, tag, before, take=None, m=None, references=(), gated=None, selection=None):
     """The re-snapshot of one phase boundary, written to <out>/resnapshot_<tag>.json (never overwritten). Problems:
     production against the manifest (both tags); `before` against every fixed reference (the data-gates snapshot and
     the run's latest clean `after`, fix round 2); `after` against its `before`; any failure to take the snapshot.
-    `gated` is the data-gates record's graph-row datasets (finding 8)."""
+    `gated` is the data-gates record's graph-row datasets (finding 8); `selection` the PB-3 selection (its counts)."""
     path = os.path.join(out, "resnapshot_%s.json" % tag)
     if os.path.exists(path):
         raise drv.DriverAbort("%s exists (never overwritten)" % path)
@@ -718,7 +831,7 @@ def phase_snapshot(out, tag, before, take=None, m=None, references=(), gated=Non
     try:
         if m is None:
             _, m = manifest()
-        snap = (take or (lambda m: take_snapshot(m, gated=gated)))(m)
+        snap = (take or (lambda m: take_snapshot(m, gated=gated, selection=selection)))(m)
         problems = against_manifest(snap["prod"], m)
         if tag == "after":
             problems += before_after(before["doc"], snap) if before and before.get("doc") else \
@@ -752,11 +865,19 @@ def run_references(rundir):
     """The fixed references of a run's next `before` (v2.3, fix round 2): the data-gates snapshot, always, and the
     latest clean `after` of any phase of the run, a prod-rerun's `<phase>/prod/` included (fix round 3, finding 8; an
     `after` with problems is never a reference, so a retried phase cannot launder drift). The second reference is
-    informational: a clean `after` equals the data-gates snapshot on every compared field. Returns (references, the
-    graph-row gate's datasets); DriverAbort per gates_record, or when the record has no snapshot."""
+    informational: a clean `after` equals the data-gates snapshot on every compared field. Returns {"references",
+    "gated" (the graph-row gate's datasets), "selection" (the PB-3 selection, loaded and checked against the record's
+    sha256)}; DriverAbort per gates_record, or when the record has no snapshot or no loadable PB-3 selection."""
     gates = gates_record(rundir)
     if not gates.get("snapshot"):
         raise drv.DriverAbort("the data-gates record of %s has no reference snapshot (it predates v2.3)" % rundir)
+    sel_rec = (gates.get("pb3") or {}).get("selection")
+    if not sel_rec:
+        raise drv.DriverAbort("the data-gates record of %s has no PB-3 selection (it predates step H)" % rundir)
+    try:
+        selection = pb.pb3_selection_load(os.path.join(drv.REPO, sel_rec["path"]), sel_rec["sha256"])
+    except pb.SelectionError as err:
+        raise drv.DriverAbort("the PB-3 selection of %s: %s" % (rundir, err))
     refs = [{"source": os.path.relpath(os.path.join(rundir, "data_gates.json"), drv.REPO), "doc": gates["snapshot"]}]
     latest = None
     for name in sorted(os.listdir(rundir)):
@@ -769,27 +890,39 @@ def run_references(rundir):
                     latest = (key, {"source": os.path.relpath(path, drv.REPO), "doc": doc["doc"]})
     if latest:
         refs.append(latest[1])
-    return refs, list((gates.get("graph_gate") or {}).get("datasets") or [])
+    return {"references": refs, "gated": list((gates.get("graph_gate") or {}).get("datasets") or []),
+            "selection": selection}
 
 
 # ------------------------------------------------------------------------------------------------ the command
 def data_gates(rundir, m=None, sha=None, counts=None, ids=None, files=None, g0_record=None, take=None,
-               lab_sources=None, fq21=None):
+               lab_sources=None, pb3_path=None, pb3=None, derive=None):
     """The data gates before P1: G0, the universe (literal, split and reachable counts per dataset and side, the
     has_id union), the graph-row gate (count and digest per gated dataset, the lab's visual_graph_sources against the
-    manifest), the SPLADE and rag/res files, the lab selection, its chunk_num/progress and its counter recount, and
-    the reference snapshot of the run. Returns the record; `stop` lists every failure (any one stops the run)."""
+    manifest), the SPLADE and rag/res files, the lab selection, its chunk_num/progress and its counter recount, the
+    PB-3 gates S1-S4 over the selection at `pb3_path` (repo-relative; fq21_remedy_b_h_design.md §2.5), and the
+    reference snapshot of the run. `pb3` injects {selection, scan, n3, predicate} for tests; `derive` writes a derived
+    selection (§2.3) and stops. Returns the record; `stop` lists every failure (any one stops the run)."""
     if m is None:
         sha, m = manifest()
+    pb3 = dict(pb3 or {})
+    stop = []
+    pb3_sel = pb3.get("selection")
+    if pb3_sel is None and pb3_path:
+        try:
+            pb3_sel = pb.pb3_selection_load(os.path.join(drv.REPO, pb3_path))
+        except pb.SelectionError as err:
+            stop.append("PB-3 S1: %s" % err)
+    elif pb3_sel is None:
+        stop.append("PB-3: no selection (data-gates --pb3-selection)")
     all3 = sorted(d["id"] for d in m["selection"]["datasets"])
     g0_record = g0_record if g0_record is not None else g0(all3)
     gated = gated_datasets(m, g0_record)
     counts = counts if counts is not None else universe_counts(m)
     has_id = ids if ids is not None else universe_ids(m, counts)
     files = files if files is not None else model_files()
-    snap = (take or (lambda m: take_snapshot(m, counts=counts, gated=gated)))(m)
+    snap = (take or (lambda m: take_snapshot(m, counts=counts, gated=gated, selection=pb3_sel)))(m)
     sources = lab_sources if lab_sources is not None else lab_visual_graph_sources(m)
-    stop = []
     if not files["equal"]:
         stop.append("SPLADE or rag/res files differ: %s %s" % (files["splade"]["differ"],
                                                              files["rag_res"]["differ_or_missing"]))
@@ -802,15 +935,28 @@ def data_gates(rundir, m=None, sha=None, counts=None, ids=None, files=None, g0_r
     selection = lab_selection_problems(snap["lab"], m)
     recount = lab_recount(snap["lab"])
     stop += selection + recount
-    # F-Q-21 (plan v3 §3.3): the rows the clause matches, per phase snapshot, and once per run the rows embedded as
-    # "None" that it misses, whitespace-only content and empty content with questions or a label; both sides equal
-    scan = fq21 if fq21 is not None else fq21_scan(m)
-    fq21_now = {ds: {"prod": snap["prod"].get("fq21", {}).get(ds), "lab": snap["lab"].get("fq21", {}).get(ds)}
-                for ds in sorted(set(snap["prod"].get("fq21") or {}) | set(snap["lab"].get("fq21") or {}))}
-    stop += fq21_problems(fq21_now, scan)
+    # PB-3 remedy B: S1 predicate and selection, S2 both sides' sets, S3 N3 by id, S4 the lab's vectors (snapshot)
+    record = None
+    if pb3_sel is not None:
+        predicate = pb3.get("predicate") or pb3_predicate()
+        scan = pb3["scan"] if "scan" in pb3 else pb3_scan(m)
+        n3 = pb3["n3"] if "n3" in pb3 else pb3_n3(pb3_sel)
+        pb3_now = {ds: {"prod": (snap["prod"].get("pb3") or {}).get(ds), "lab": (snap["lab"].get("pb3") or {}).get(ds)}
+                   for ds in sorted(set(snap["prod"].get("pb3") or {}) | set(snap["lab"].get("pb3") or {}))}
+        stop += pb3_problems(m, pb3_sel, scan, n3, predicate) + pb3_count_problems(pb3_now, m, pb3_sel)
+        with open(pb.STRING_UTILS, "rb") as stream:
+            file_changed = hashlib.sha256(stream.read()).hexdigest() != pb3_sel["doc"]["predicate_source"]["sha256"]
+        record = {"selection": pb.pb3_selection_record(pb3_sel, pb3_path), "predicate": dict(
+            predicate, recorded=pb.PB3_PREDICATE_DIGEST, predicate_file_changed=file_changed),
+            "counts": pb3_now, "scan": pb3_scan_record(scan), "n3": {k: v[:20] for k, v in n3.items()},
+            "n3_problems": {k: len(v) for k, v in n3.items()}}
+        if derive:
+            record["derived"] = pb3_derive(pb3_sel, scan, n3, predicate, derive)
+            stop.append("PB-3: derived a new selection at %s (%d changes); register it and run again"
+                        % (derive, len(record["derived"]["changes"])))
     return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "manifest": {"path": drv.MANIFEST,
                                                                                    "sha256": sha},
-            "fq21": {"counts": fq21_now, "scan": scan},
+            "pb3": record,
             "g0": g0_record, "graph_gate": {"datasets": gated, "values": graph, "lab_visual_graph_sources": sources},
             "universe": counts, "has_id": has_id, "has_id_counts": {c: len(v) for c, v in has_id.items()},
             "universe_rule": "reachable by the chunk-retrieval filters (available_int clause); S24 reads graph rows "

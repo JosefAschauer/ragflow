@@ -52,7 +52,8 @@ Control listener (127.0.0.1 only; in a container reached with `docker exec ... c
                                        unconsumed, inflight at close), "late_failures" of k, "process": counts
                                        snapshot}; 409 `end_busy` while another end(k) drains
   cfg = {"mode": m, "read": store, "write": store, "exact": bool, "fallback": {"store": s, "case": c,
-         "routes": ["GET /", ...]}}   (exact and fallback: Qdrant proxy only)
+         "routes": ["GET /", ...]}, "pb3": bool}   (exact, fallback and pb3: Qdrant proxy only; pb3 = the PB-3
+         production-side exclusion, record mode with exact, on a proxy started with a selection)
 """
 import base64
 import hashlib
@@ -218,15 +219,17 @@ def late_key(token):
     return "%s#%d" % (token[1], token[0]) if token else "-"
 
 
-def validate_config(config, classes):
-    """Check a {class: cfg} mode configuration; returns a normalised copy or raises ValueError."""
+def validate_config(config, classes, pb3_loaded=False):
+    """Check a {class: cfg} mode configuration; returns a normalised copy or raises ValueError. `pb3` (PB-3 remedy B,
+    the production-side gate (b) exclusion) is admitted only for the qdrant class in record mode with exact on, and
+    only on a core started with a selection (`pb3_loaded`): the lab deployment never has one."""
     if not isinstance(config, dict) or set(config) - set(classes):
         raise ValueError("classes must be a subset of %s" % (list(classes),))
     out = {}
     for name, cfg in config.items():
         if not isinstance(cfg, dict) or cfg.get("mode") not in MODES:
             raise ValueError("%s: mode must be one of %s" % (name, MODES))
-        extra = set(cfg) - {"mode", "read", "write", "exact", "fallback", "fq19"}
+        extra = set(cfg) - {"mode", "read", "write", "exact", "fallback", "fq19", "pb3"}
         if extra:
             raise ValueError("%s: unknown keys %s" % (name, sorted(extra)))
         mode = cfg["mode"]
@@ -247,8 +250,13 @@ def validate_config(config, classes):
                 raise ValueError("%s: fallback is {store, case, routes} and only for replay" % name)
         if cfg.get("fq19") and (mode != "replay" or name != "rerank"):
             raise ValueError("%s: fq19 is only for the rerank class in replay" % name)
+        if cfg.get("pb3") and (name != "qdrant" or mode != "record" or not cfg.get("exact")):
+            raise ValueError("%s: pb3 is only for the qdrant class in record mode with exact" % name)
+        if cfg.get("pb3") and not pb3_loaded:
+            raise ValueError("%s: pb3 needs a server started with a PB-3 selection" % name)
         out[name] = {"mode": mode, "read": cfg.get("read"), "write": cfg.get("write"),
-                     "exact": bool(cfg.get("exact", False)), "fallback": fallback, "fq19": bool(cfg.get("fq19"))}
+                     "exact": bool(cfg.get("exact", False)), "fallback": fallback, "fq19": bool(cfg.get("fq19")),
+                     "pb3": bool(cfg.get("pb3"))}
     return out
 
 
@@ -351,16 +359,17 @@ class Core:
     `upstreams` maps an endpoint (listener) name to a base URL or None."""
 
     def __init__(self, name, root, classes, classify, upstreams, initial=None, transform=None, slow_ms=10000,
-                 log=None):
+                 log=None, pb3_loaded=False):
         self.name, self.root, self.classes = name, root, tuple(classes)
         self.classify, self.upstreams, self.transform = classify, dict(upstreams), transform
+        self.pb3_loaded = bool(pb3_loaded)   # transform(method, path, raw, cfg) -> (bytes or None, record or None)
         self.slow_ms, self.margin_ms, self.drain_s = slow_ms, min(MARGIN_MS, slow_ms), DRAIN_S
         self.lock = threading.RLock()
         self.drained = threading.Condition(self.lock)
         self.drain_wait = self.drained.wait   # end(k)'s wait point (tests inject a hook that still calls it)
         self.gen = 0               # generation of the last window begun
         self.late = {}             # late_key(token) -> failures that arrived after that window froze
-        self.config = validate_config(initial or {c: {"mode": "off"} for c in classes}, classes)
+        self.config = validate_config(initial or {c: {"mode": "off"} for c in classes}, classes, self.pb3_loaded)
         for c in classes:
             self.config.setdefault(c, validate_config({c: {"mode": "off"}}, classes)[c])
         self.window = None
@@ -381,7 +390,7 @@ class Core:
                     if self.window is not None:
                         raise ValueError("window %s is open" % self.window.case)
                     merged = dict(self.config)
-                    merged.update(validate_config(payload, self.classes))
+                    merged.update(validate_config(payload, self.classes, self.pb3_loaded))
                     self.config = merged
                     return 200, self.state()
                 if method == "POST" and path == "/_q1e/begin":
@@ -646,11 +655,13 @@ class Core:
             raise Failure("no_upstream", "endpoint %r has no upstream" % endpoint)
         send = raw
         if cfg["exact"] and self.transform is not None:
-            transformed = self.transform(method, path, raw)
+            transformed, pb3 = self.transform(method, path, raw, cfg)
             if transformed is not None:
                 send = transformed
                 if entry is not None:
                     entry["transformed"] = canonical_body(transformed)
+                    if pb3 is not None:
+                        entry["pb3_exclusion"] = pb3      # audit note only: R4 recomputes from the stored bytes
         attempt = entry.get("occurrence", 1) if entry is not None else 1
         started = time.monotonic()
         try:

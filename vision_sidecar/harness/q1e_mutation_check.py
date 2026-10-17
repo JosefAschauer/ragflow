@@ -1,7 +1,7 @@
 """Q1-e1 mutation check of test_q1e_servers.py (host tool; runs the pinning tests in the lab runtime via docker).
 
 The live tree is never mutated (it is bind-mounted into the lab app containers). The checker copies the test, the
-three harness files and internal/forkquery/gateway.go into a temporary directory laid out like the repository,
+harness files it needs and internal/forkquery/gateway.go into a temporary directory laid out like the repository,
 mounts it read-only into a throwaway lab-runtime container, and mutates only that copy.
   1. Baseline: every pinning test runs on the unmutated copy and must report `Ran N` and `OK`.
   2. Each mutant applies exactly one textual replacement (asserting a single match) to the copy and runs only its
@@ -20,6 +20,9 @@ FILES = {"vision_sidecar/test_q1e_servers.py": os.path.join(SIDECAR, "test_q1e_s
          "vision_sidecar/harness/q1e_common.py": os.path.join(HARNESS, "q1e_common.py"),
          "vision_sidecar/harness/q1e_qdrant_proxy.py": os.path.join(HARNESS, "q1e_qdrant_proxy.py"),
          "vision_sidecar/harness/q1e_model_server.py": os.path.join(HARNESS, "q1e_model_server.py"),
+         # the proxy imports q1e_prodbug (the PB-3 exclusion), which runs the vendored string_utils on use
+         "vision_sidecar/harness/q1e_prodbug.py": os.path.join(HARNESS, "q1e_prodbug.py"),
+         "vision_sidecar/vendor/common/string_utils.py": os.path.join(SIDECAR, "vendor", "common", "string_utils.py"),
          "internal/forkquery/gateway.go": os.path.join(REPO, "internal", "forkquery", "gateway.go")}
 MUTANTS = [
  ("M1 admit a write route (POST points/* prefix)", "q1e_qdrant_proxy.py",
@@ -85,7 +88,7 @@ MUTANTS = [
   '            hit, why = w.next_answer(cfg["read"], key)\n', '            hit, why = (w.next_answer(cfg["read"], key) if mode == "replay" else (None, "unknown"))\n',
   "ModelServerTests.test_record_on_miss_replays_hits_forwards_misses_and_writes_both"),
  ("M21 key on the transformed body", "q1e_common.py",
-  '        canonical = canonical_body(raw)\n        key =', '        canonical = canonical_body((self.transform(method, path, raw) if cfg["exact"] and self.transform else None) or raw)\n        key =',
+  '        canonical = canonical_body(raw)\n        key =', '        canonical = canonical_body((self.transform(method, path, raw, cfg)[0] if cfg["exact"] and self.transform else None) or raw)\n        key =',
   "ExactTransformTests.test_proxy_stores_the_untouched_body_forwards_the_copy_and_keys_on_the_untouched"),
  ("M22 no catch-all: an internal error drops the connection", "q1e_common.py",
   '                except Exception as err:  # never', '                except ZeroDivisionError as err:  # never',
