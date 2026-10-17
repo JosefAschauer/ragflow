@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "harness"))
 import q1e_common as qc  # noqa: E402
 import q1e_data_gates as gates  # noqa: E402
 import q1e_driver as drv  # noqa: E402
+import q1e_prodbug as pb  # noqa: E402
 
 TP = "/collections/ragflow_t/points/query"
 VP = "/collections/ragflow_t_kb_vision/points/query"
@@ -717,6 +718,28 @@ def manifest_doc():
                                "visual_graph_sources": {"visual_graph/kb": gates.source_digest([("p1", ["d1"])])}}}
 
 
+PB3_SID = "00000000-0000-5000-8000-000000000001"
+
+
+def pb3_selection_bytes(kb="kb", sid=PB3_SID):
+    """A one-row PB-3 selection file (fq21_remedy_b_plan.md Q6 schema)."""
+    rows = [{"kb_id": kb, "doc_id": "d1", "id": "c1", "storage_id": sid, "evidence_sha256": "0" * 64}]
+    return json.dumps({"collection": drv.TEXT_COLLECTION, "generated_at": "2026-10-17T00:00:00Z",
+                       "predicate_source": {"path": "/w/string_utils.py", "sha256": "a" * 64}, "rows": rows,
+                       "sha256": pb.selection_sha256(rows, "a" * 64)}).encode()
+
+
+def pb3_inject(name="TCM", sid=PB3_SID):
+    """data_gates' `pb3` injection agreeing with pb3_selection_bytes, and the snapshot counts that agree with it."""
+    side = {"rows": {sid: {"kb_id": "kb", "doc_id": "d1", "id": "c1", "evidence_sha256": "0" * 64}},
+            "bad_questions": [], "whitespace": 0, "blank_questions": 0}
+    inject = {"selection": pb.pb3_selection_parse(pb3_selection_bytes()), "scan": {name: {"prod": side, "lab": side}},
+              "n3": {"prod": [], "lab": []}, "predicate": {"digest": pb.PB3_PREDICATE_DIGEST, "equal": True}}
+    counts = {"prod": {name: {"points": 7, "sel_dense": 1}},
+              "lab": {name: {"points": 7, "without_dense": 1, "sel_dense": 0, "sel_sparse": 0, "sel_text_lexical": 0}}}
+    return inject, counts
+
+
 def fake_select(m, changes=None):
     changes = changes or {}
 
@@ -824,13 +847,15 @@ class DataGateTests(Isolated):
         m = manifest_doc()
         prod_snap = gates.prod_snapshot(m, select=fake_select(m), scroll=lambda kb, ids: [("p1", ["d1"])],
                                         now_ms=10 ** 13, graph={"kb": {"prod": [5, "g"]}})
+        inject, counts = pb3_inject()
+        prod_snap["pb3"] = counts["prod"]
         lab = lab or {"documents": {"d1": {"kb_id": "kb", "chunk_num": "5", "progress": "1", "token_num": "7"},
                                     "d2": {"kb_id": "kb", "chunk_num": "2", "progress": "1", "token_num": "3"}},
                       "counters": {"kb": {"doc_num": "2", "chunk_num": "7", "token_num": "10"}},
-                      "universe": {}, "active_tasks": 0, "graph": {"kb": graph or [5, "g"]}}
+                      "universe": {}, "active_tasks": 0, "graph": {"kb": graph or [5, "g"]}, "pb3": counts["lab"]}
         files = {"equal": files_equal, "splade": {"differ": []}, "rag_res": {"differ_or_missing": []}}
         return dict(m=m, sha="s", counts={}, ids={}, files=files, g0_record={"visual_graph_datasets": []},
-                    take=lambda m: {"prod": prod_snap, "lab": lab}, fq21={},
+                    take=lambda m: {"prod": prod_snap, "lab": lab}, pb3=inject,
                     lab_sources=sources if sources is not None else m["snapshot_after"]["visual_graph_sources"])
 
     def test_unequal_model_files_or_lab_counters_stop_the_run(self):
@@ -1242,6 +1267,14 @@ class FixtureAndMatrixTests(Isolated):
 
 # ================================================================================================ fix round 2
 class ReferenceTests(TempDirs):
+    def gates_doc(self, **fields):
+        """A clean data-gates record with the reference snapshot and the PB-3 selection (a file in the tmp tree)."""
+        path = os.path.join(self.tmp, "pb3_selection.json")
+        with open(path, "wb") as stream:
+            stream.write(pb3_selection_bytes())
+        return dict({"stop": [], "snapshot": self.snap("1"), "graph_gate": {"datasets": ["kb"]},
+                     "pb3": {"selection": {"path": rel(path), "sha256": drv.file_sha256(path)}}}, **fields)
+
     def snap(self, counter):
         return {"prod": {"documents": {}, "counters": {}, "universe": {}, "graph": {}},
                 "lab": {"documents": {}, "counters": {"kb": counter}, "universe": {}, "graph": {}, "active_tasks": 0},
@@ -1249,11 +1282,12 @@ class ReferenceTests(TempDirs):
 
     def test_a_drifted_after_never_becomes_the_reference_and_a_retry_still_fails(self):     # finding 1
         rundir = os.path.join(self.tmp, "run")
-        drv.write_json(os.path.join(rundir, "data_gates.json"), {"stop": [], "snapshot": self.snap("1"),
-                                                                 "graph_gate": {"datasets": ["kb"]}})
+        drv.write_json(os.path.join(rundir, "data_gates.json"), self.gates_doc())
         drv.write_json(os.path.join(rundir, "p1_aa", "resnapshot_after.json"),
                        {"problems": ["lab counters changed"], "doc": self.snap("2")})       # P1's after drifted
-        refs, gated = gates_module().run_references(rundir)
+        found = gates_module().run_references(rundir)
+        refs, gated = found["references"], found["gated"]
+        self.assertEqual(found["selection"]["ids"], [PB3_SID])
         self.assertEqual([r["doc"]["at"] for r in refs], ["1"])                              # the drifted after is out
         self.assertEqual(gated, ["kb"])
         m = {"snapshot_after": {"documents": {}, "datasets": {}, "dataset_tasks": {}, "visual_graph_sources": {}}}
@@ -1262,24 +1296,43 @@ class ReferenceTests(TempDirs):
                                                   take=lambda m: self.snap("2"), m=m, references=refs)
         self.assertTrue(any("data_gates.json" in p for p in retry["problems"]))              # the retry fails
         drv.write_json(os.path.join(rundir, "p2_aa", "resnapshot_after.json"), {"problems": [], "doc": self.snap("1")})
-        refs, _ = gates_module().run_references(rundir)
+        refs = gates_module().run_references(rundir)["references"]
         self.assertEqual(len(refs), 2)                                                       # gates + clean after
 
     def test_a_prod_reruns_clean_after_is_a_reference(self):                                # fix round 3, finding 8
         rundir = os.path.join(self.tmp, "run")
-        drv.write_json(os.path.join(rundir, "data_gates.json"), {"stop": [], "snapshot": self.snap("1"),
-                                                                 "graph_gate": {"datasets": ["kb"]}})
+        drv.write_json(os.path.join(rundir, "data_gates.json"), self.gates_doc())
         drv.write_json(os.path.join(rundir, "p4_bb", "prod", "resnapshot_after.json"),
                        {"problems": [], "doc": dict(self.snap("1"), at="3")})
-        refs, _ = gates_module().run_references(rundir)
+        refs = gates_module().run_references(rundir)["references"]
         self.assertEqual([r["doc"]["at"] for r in refs], ["1", "3"])
         self.assertTrue(refs[1]["source"].endswith("p4_bb/prod/resnapshot_after.json"))
 
     def test_the_gated_datasets_reach_the_snapshot(self):                                   # finding 8
         seen = []
-        with mock.patch.object(gates_module(), "take_snapshot", lambda m, gated=None: seen.append(gated) or {}):
+        with mock.patch.object(gates_module(), "take_snapshot",
+                               lambda m, gated=None, selection=None: seen.append(gated) or {}):
             gates_module().phase_snapshot(self.tmp, "after", {"doc": None}, m={}, gated=["kb", "music"])
         self.assertEqual(seen, [["kb", "music"]])
+
+    def test_the_selection_reaches_the_snapshot(self):                                   # PB-3 step H
+        seen = []
+        with mock.patch.object(gates_module(), "take_snapshot",
+                               lambda m, gated=None, selection=None: seen.append(selection) or {}):
+            gates_module().phase_snapshot(self.tmp, "after", {"doc": None}, m={}, selection={"ids": ["s"]})
+        self.assertEqual(seen, [{"ids": ["s"]}])
+
+    def test_a_record_without_a_loadable_selection_stops_every_phase(self):              # PB-3 step H
+        rundir = os.path.join(self.tmp, "run")
+        doc = self.gates_doc()
+        drv.write_json(os.path.join(rundir, "data_gates.json"), dict(doc, pb3=None))
+        with self.assertRaises(drv.DriverAbort):
+            gates_module().run_references(rundir)
+        os.remove(os.path.join(rundir, "data_gates.json"))
+        drv.write_json(os.path.join(rundir, "data_gates.json"),
+                       dict(doc, pb3={"selection": dict(doc["pb3"]["selection"], sha256="0" * 64)}))
+        with self.assertRaises(drv.DriverAbort):
+            gates_module().run_references(rundir)
 
 
 def gates_module():

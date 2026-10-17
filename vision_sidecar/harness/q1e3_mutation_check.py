@@ -22,10 +22,9 @@ FILES = {"vision_sidecar/test_q1e3.py": os.path.join(SIDECAR, "test_q1e3.py"),
 for name in ("q1e_common.py", "q1e_qdrant_proxy.py", "q1e_model_server.py", "q1e_driver.py", "q1e_data_gates.py",
              "q1e_lab_window.py", "q1e_prod_ro.sh", "q1e_l14_window_probes.sh"):
     FILES["vision_sidecar/harness/" + name] = os.path.join(HARNESS, name)
-# q1e_driver imports q1e_prodbug, which reads the shared F-Q-21 clause fixture (q1e3_prodbug_fix_plan.md v3)
+# q1e_driver imports q1e_prodbug, which runs the vendored string_utils (the PB-3 predicate) on use
 FILES["vision_sidecar/harness/q1e_prodbug.py"] = os.path.join(HARNESS, "q1e_prodbug.py")
-FILES["vision_sidecar/testdata/fq21_unembedded_clause.json"] = os.path.join(SIDECAR, "testdata",
-                                                                           "fq21_unembedded_clause.json")
+FILES["vision_sidecar/vendor/common/string_utils.py"] = os.path.join(SIDECAR, "vendor", "common", "string_utils.py")
 W = "test_q1e_window."
 LW = "q1e_lab_window.py"
 T = "test_q1e3."
@@ -71,8 +70,8 @@ MUTANTS = [
   '        if False:\n            raise DriverAbort("block %s belongs to run',
   T + "BlockIndexTests.test_a_block_of_another_run_refuses_the_phase"),
  ("S11 a case is read from the first block's stores", D,
-  "        part = compare_block(block, bcases, root, own or None, tie_order, graph)\n",
-  "        part = compare_block(blocks[0], bcases, root, own or None, tie_order, graph)\n",
+  "        part = compare_block(block, bcases, root, own or None, tie_order, graph, boundary)\n",
+  "        part = compare_block(blocks[0], bcases, root, own or None, tie_order, graph, boundary)\n",
   T + "CompareBlockTests.test_each_case_is_read_from_its_own_blocks_stores"),
  # the matrix (v2 majors 4, 5; v2.1 partial 16)
  ("C1 page_size not taken from the dialog's top_n", D,
@@ -223,9 +222,9 @@ MUTANTS = [
   T + "UniverseTests.test_the_clause_is_appended_to_every_filter_bearing_node_and_never_replaces"),
  ("U3 compare rebuilds the stages without the P3 clause (clause on one side only)", D,
   "    has_id = universe_ids(read_json(os.path.join(REPO, universe_rec))) if universe_rec else {}\n"
-  '    gates = {"a_qdrant": [],',
+  "    # PB-3: the selection P3's production proxy excluded",
   "    has_id = {}\n"
-  '    gates = {"a_qdrant": [],',
+  "    # PB-3: the selection P3's production proxy excluded",
   T + "UniverseTests.test_compare_rebuilds_the_stages_with_the_p3_clause"),
  ("U4 the clause added after the stage is keyed", D,
   "        out.append(dict(stage, body=body, has_id_nodes=nodes,\n",
@@ -256,7 +255,7 @@ MUTANTS = [
   '            if b["documents"].get(doc_id) != a["documents"].get(doc_id):\n', "            if False:\n",
   T + "DataGateTests.test_before_and_after_each_phase_compares_both_sides"),
  ("G5 universe counts not compared before/after", G,
-  '        for key in ("counters", "universe", "graph", "fq21"):\n', '        for key in ("counters", "graph", "fq21"):\n',
+  '        for key in ("counters", "universe", "graph", "pb3"):\n', '        for key in ("counters", "graph", "pb3"):\n',
   T + "DataGateTests.test_before_and_after_each_phase_compares_both_sides"),
  ("G6 a snapshot file is overwritten", G,
   '    if os.path.exists(path):\n        raise drv.DriverAbort("%s exists (never overwritten)" % path)',
@@ -329,8 +328,8 @@ MUTANTS = [
   "    except (GateFailure, OSError) as err:            # v2.3 (finding 5)",
   T + "DataGateTests.test_a_phase_snapshot_difference_stops_and_an_existing_snapshot_is_never_overwritten"),
  ("G21 the after snapshot skipped when the phase body raised", D,
-  '        after = snapshot(out, "after", before, {"references": [], "gated": gated})\n',
-  '        after = snapshot(out, "after", before, {"references": [], "gated": gated}) if error is None else {"problems": []}\n',
+  '        after = snapshot(out, "after", before, dict(refs, references=[]))\n',
+  '        after = snapshot(out, "after", before, dict(refs, references=[])) if error is None else {"problems": []}\n',
   T + "DataGateTests.test_a_phase_snapshot_difference_stops_and_an_existing_snapshot_is_never_overwritten"),
  ("G22 G0 never adds the three-dataset kbs to the gate", G,
   "    reach = sorted(kbs) if selectable else []", "    reach = []",
@@ -474,8 +473,17 @@ MUTANTS = [
   "    if datasets is None:\n        return dict(row, outcome=\"failed\"", "    if False:\n        return dict(row, outcome=\"failed\"",
   T + "ScopeAndPhasesTests.test_a_relation_scroll_outside_the_gated_datasets_fails"),
  ("F2-13 the gated datasets dropped before the snapshot", G,
-  "        snap = (take or (lambda m: take_snapshot(m, gated=gated)))(m)\n", "        snap = (take or (lambda m: take_snapshot(m)))(m)\n",
+  "        snap = (take or (lambda m: take_snapshot(m, gated=gated, selection=selection)))(m)\n",
+  "        snap = (take or (lambda m: take_snapshot(m, selection=selection)))(m)\n",
   T + "ReferenceTests.test_the_gated_datasets_reach_the_snapshot"),
+ ("F2-13b the PB-3 selection dropped before the snapshot", G,
+  "        snap = (take or (lambda m: take_snapshot(m, gated=gated, selection=selection)))(m)\n",
+  "        snap = (take or (lambda m: take_snapshot(m, gated=gated)))(m)\n",
+  T + "ReferenceTests.test_the_selection_reaches_the_snapshot"),
+ ("F2-13c a data-gates record without a PB-3 selection is accepted", G,
+  '    if not sel_rec:\n        raise drv.DriverAbort("the data-gates record of %s has no PB-3 selection',
+  '    if False:\n        raise drv.DriverAbort("the data-gates record of %s has no PB-3 selection',
+  T + "ReferenceTests.test_a_record_without_a_loadable_selection_stops_every_phase"),
  ("F2-14 phases_ok without P1", D,
   'PHASE_RESULT_FILES = {"p1": "result.p1.json", "p2": "result.p2.json",',
   'PHASE_RESULT_FILES = {"p2": "result.p2.json",',

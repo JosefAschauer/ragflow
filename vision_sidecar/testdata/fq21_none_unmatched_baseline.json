@@ -1,8 +1,0 @@
-{
- "provenance": "F-Q-21 (production bug register PB-3; q1e3_prodbug_fix_plan.md §3.3, fix round 1 R2): the text-collection rows that embed as \"None\" (chunk_embedding_text) but that the query-time clause cannot exclude (markup-only, whitespace-only, blank questions), per imported dataset. Measured read-only 2026-10-14 by full scans of both stores (q1e3/verify/prodbug/fq21_scan_{lab,prod}.txt): one markup-only TCM row, the same point on both sides (document 4dcff8ae399ba379b45c4475b9fe09d8, content \"\\n</td>\\n</tr></table>\"). Any id outside this list, on either side, stops the data gates for review; a change here is a recorded review decision.",
- "datasets": {
-  "music": [],
-  "Psychology": [],
-  "TCM": ["330c12bd-3870-5bf2-bd61-415bb38584fb"]
- }
-}

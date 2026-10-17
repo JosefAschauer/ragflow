@@ -1,6 +1,8 @@
 """The comparison rules for the three lab fixes after Gate Q1-e3 (q1e3_prodbug_fix_plan.md v3; production bug register
-PB-1..PB-3): the F-Q-21 normaliser, its S16 attribution, aggregation, V3 label and F re-key (N1-N10); the F-Q-19 replay
-transform, P2 exemption and row; the F-Q-20 row; the production oracle tree; the F-Q-21 data gates; the seed pin.
+PB-1..PB-3): PB-3 remedy B (fq21_remedy_b_h_design.md pins N1-N9: gate (a) without normalisation, downstream_pb3_s16,
+the PB-3 row, the data gates, gate (b) and its boundary rule, the production proxy's exclusion and its guards, the
+selection identity and predicate); the F-Q-19 replay transform, P2 exemption and row; the F-Q-20 row; the production
+oracle tree; the seed pin.
 Host tests (system python3), no network: every store and process is a temporary fake."""
 import base64
 import copy
@@ -27,15 +29,9 @@ import vendor_tool  # noqa: E402
 TP = "/collections/ragflow_t/points/query"
 VP = "/collections/ragflow_t_kb_vision/points/query"
 SCROLL = "/collections/ragflow_t/points/scroll"
-CLAUSE = pb.FQ21_CLAUSE
 FILTER = {"must": [{"key": "kb_id", "match": {"any": ["kb"]}}, {"key": "doc_id", "match": {"any": ["d1"]}}],
           "must_not": [{"key": "available_int", "range": {"lt": 1.0}}]}
-
-
-def with_clause(flt, n=1, clause=None):
-    out = copy.deepcopy(flt)
-    out["must_not"] = out["must_not"] + [copy.deepcopy(clause or CLAUSE)] * n
-    return out
+SEL_IDS = ["00000000-0000-5000-8000-00000000000a", "00000000-0000-5000-8000-00000000000b"]
 
 
 def text(flt=FILTER, limit=1024):
@@ -44,8 +40,10 @@ def text(flt=FILTER, limit=1024):
         {"filter": flt, "limit": limit, "query": {"indices": [1], "values": [1.0]}, "using": "sparse"}]}
 
 
-def lab_text(n=1, clause=None, limit=1024):
-    return text(with_clause(FILTER, n, clause), limit)
+def dense_stage(flt=FILTER, limit=1024):
+    """A promoted text_dense stage body, as P3 sends it."""
+    return {"query": [0.1, 0.2], "using": "dense", "filter": copy.deepcopy(flt), "score_threshold": 0.2,
+            "limit": limit, "with_payload": False, "with_vector": False}
 
 
 def scroll(flt=FILTER):
@@ -59,67 +57,76 @@ def entry(path, body, response=None, status=200, seq=0):
             "content_type": "application/json", "response": json.dumps(response) if response is not None else ""}
 
 
-def answer(*payloads):
-    return {"result": {"points": [{"id": "p%d" % i, "score": 0.5, "payload": p} for i, p in enumerate(payloads)]},
-            "status": "ok"}
+def answer(*payloads, ids=None):
+    """A points/query answer; a payload of None is a point without payload."""
+    points = []
+    for i, p in enumerate(payloads):
+        point = {"id": ids[i] if ids else "p%d" % i, "score": 0.5}
+        if p is not None:
+            point["payload"] = p
+        points.append(point)
+    return {"result": {"points": points}, "status": "ok"}
 
 
-EMPTY = {"content_with_weight": "", "kb_id": "kb", "doc_id": "d1"}
-TEXTY = {"content_with_weight": "real text", "kb_id": "kb", "doc_id": "d1"}
+EMPTY = {"content_with_weight": "", "content_ltks": "", "kb_id": "kb", "doc_id": "d1"}
+MARKUP = {"content_with_weight": "\n</td>\n</tr></table>", "content_ltks": "", "kb_id": "kb", "doc_id": "d1"}
+NONCHUNK = {"content_with_weight": "", "kb_id": "kb", "doc_id": "d1"}          # no content_ltks: not a chunk row
+TEXTY = {"content_with_weight": "real text", "content_ltks": "real text", "kb_id": "kb", "doc_id": "d1"}
 
 
-class NormaliserTests(unittest.TestCase):
-    def test_n1_p4_bodies_with_the_clause_pass_after_normalisation(self):
-        row = drv.gate_a_qdrant([entry(TP, lab_text())], [entry(TP, text())])
-        self.assertEqual(row["outcome"], "passed")
-        self.assertEqual(row["fq21"]["stripped"], 2)
-        self.assertEqual((row["fq21"]["missing"], row["fq21"]["unexpected"], row["fq21"]["prod_unexpected"]),
-                         ([], [], []))
+def sent(path, body, ids=SEL_IDS, side="prod", tamper=None):
+    """A P3 entry as the proxies record it: the untouched request, and the forwarded `transformed` body (production:
+    the exclusion, then exact; the lab: exact only); `tamper` edits the forwarded body afterwards."""
+    import q1e_qdrant_proxy as qp
+    e = entry(path, body)
+    out, nodes = pb.pb3_exclusion(path, body, ids) if side == "prod" else (body, [])
+    out = qp.exact_body(out)
+    if tamper:
+        tamper(out)
+    e["transformed"] = qc.canonical_body(json.dumps(out).encode())
+    if side == "prod":
+        e["pb3_exclusion"] = {"selection_sha256": "s", "nodes": nodes, "ids": len(ids)}
+    return e
 
-    def test_n2_one_more_differing_byte_still_fails(self):
-        row = drv.gate_a_qdrant([entry(TP, lab_text(limit=1023))], [entry(TP, text())])
-        self.assertEqual(row["outcome"], "failed")
 
-    def test_n3_a_second_clause_in_a_leaf_is_not_stripped(self):
-        normalised, record = pb.fq21_normalise([entry(TP, lab_text(n=2))])
-        self.assertEqual(record["stripped"], 0)
-        self.assertEqual(record["unexpected"], [0])
-        self.assertEqual(normalised[0]["request"], entry(TP, lab_text(n=2))["request"])
-        self.assertEqual(drv.gate_a_qdrant([entry(TP, lab_text(n=2))], [entry(TP, text())])["outcome"], "failed")
+def selection_bytes(rows, predicate="a" * 64):
+    return json.dumps({"collection": drv.TEXT_COLLECTION, "generated_at": "2026-10-17T00:00:00Z",
+                       "predicate_source": {"path": "/w/string_utils.py", "sha256": predicate}, "rows": rows,
+                       "sha256": pb.selection_sha256(rows, predicate)}).encode()
 
-    def test_n4_a_different_clause_is_not_stripped(self):
-        flat = {"key": "content_with_weight", "match": {"value": ""}}
-        changed = copy.deepcopy(CLAUSE)
-        changed["must"][0]["match"]["value"] = " "
-        for clause in (flat, changed):
-            normalised, record = pb.fq21_normalise([entry(TP, lab_text(clause=clause))])
-            self.assertEqual(record["stripped"], 0, clause)
-            self.assertTrue(record["unexpected"], clause)
-            self.assertEqual(drv.gate_a_qdrant([entry(TP, lab_text(clause=clause))], [entry(TP, text())])["outcome"],
-                             "failed")
 
-    def test_n5_a_clause_on_production_or_outside_a_text_query_is_unexpected(self):
-        self.assertEqual(pb.fq21_normalise([entry(TP, lab_text())], "prod")[1]["unexpected"], [0])
-        self.assertEqual(drv.gate_a_qdrant([entry(TP, lab_text())], [entry(TP, lab_text())])["fq21"]["prod_unexpected"],
-                         [0])
-        self.assertEqual(pb.fq21_normalise([entry(SCROLL, scroll(with_clause(FILTER)))])[1]["unexpected"], [0])
-        vision = text(with_clause(FILTER))
-        self.assertEqual(pb.fq21_normalise([entry(VP, vision)])[1]["unexpected"], [0])
-        # a lab text body without the clause is missing (the F-Q-21 row fails it)
-        self.assertEqual(pb.fq21_normalise([entry(TP, text())])[1]["missing"], [0])
+def selection_rows(kb_ids=("kb", "kb")):
+    return [{"kb_id": kb, "doc_id": "d1", "id": "c%d" % i, "storage_id": sid,
+             "evidence_sha256": pb.evidence_sha256(EMPTY)} for i, (sid, kb) in enumerate(zip(SEL_IDS, kb_ids))]
 
-    def test_n6_inputs_are_compared_normalised(self):
-        lab = [entry(TP, lab_text(), answer(TEXTY)), entry(SCROLL, scroll(), seq=1)]
-        prod = [entry(TP, text(), answer(TEXTY)), entry(SCROLL, scroll(dict(FILTER, must=FILTER["must"][:1])), seq=1)]
-        row = drv.gate_a_qdrant(lab, prod)
+
+SELECTION = pb.pb3_selection_parse(selection_bytes(selection_rows()))
+# the proxy's selection spans two datasets, so a kb-scoped exclusion would differ from the whole one (M80)
+PROXY_SELECTION = pb.pb3_selection_parse(selection_bytes(selection_rows(("kb", "kb9"))))
+
+
+# ================================================================================================ PB-3 (remedy B)
+class Pb3GateATests(unittest.TestCase):
+    def test_n1a_equal_bodies_pass_and_an_extra_must_not_member_fails(self):
+        self.assertEqual(drv.gate_a_qdrant([entry(TP, text())], [entry(TP, text())])["outcome"], "passed")
+        clause = {"key": "content_with_weight", "match": {"value": ""}}
+        lab = text(dict(FILTER, must_not=FILTER["must_not"] + [clause]))
+        row = drv.gate_a_qdrant([entry(TP, lab)], [entry(TP, text())])
         self.assertEqual(row["outcome"], "failed")
         self.assertTrue(row["differing_pairs"][0]["inputs_equal"])
-        self.assertEqual(drv.gate_a_qdrant(lab, [prod[0], entry(SCROLL, scroll(), seq=1)])["outcome"], "passed")
+        self.assertNotIn("fq21", row)
+
+    def test_n1b_f_keeps_the_lab_keys(self):
+        lab = [entry(TP, text(), answer(TEXTY)), entry(SCROLL, scroll(), seq=1)]
+        out, record = drv.derive_filtered(lab, {"lab": {}})
+        self.assertEqual([e["key"] for e in out], [e["key"] for e in lab])
+        self.assertEqual([e["response"] for e in out], [e["response"] for e in lab])
+        self.assertNotIn("fq21", record)
 
 
 class S16Tests(unittest.TestCase):
     def sides(self, prod_payloads=(EMPTY, EMPTY), lab_points=(), s16_filter=FILTER, second=False, extra=None):
-        lab = [entry(TP, lab_text(), answer(*lab_points)), entry(SCROLL, scroll(s16_filter), answer(TEXTY), seq=1)]
+        lab = [entry(TP, text(), answer(*lab_points)), entry(SCROLL, scroll(s16_filter), answer(TEXTY), seq=1)]
         if second:
             lab.append(entry(SCROLL, scroll(s16_filter), answer(TEXTY), seq=2))
         prod = [entry(TP, text(), answer(*prod_payloads))]
@@ -128,17 +135,22 @@ class S16Tests(unittest.TestCase):
             prod.append(entry(SCROLL, extra[1], seq=1))
         return lab, prod
 
-    def test_n7_a_bound_lab_only_document_scroll_is_downstream(self):
+    def test_n2a_a_bound_lab_only_document_scroll_is_downstream(self):
         row = drv.gate_a_qdrant(*self.sides())
         self.assertEqual(row["outcome"], "downstream")
-        s16 = [p for p in row["differing_pairs"] if p["attribution"] == "downstream_fq21_s16"]
+        s16 = [p for p in row["differing_pairs"] if p["attribution"] == "downstream_pb3_s16"]
         self.assertEqual(len(s16), 1)
         self.assertEqual((s16[0]["trigger_lab_index"], s16[0]["prod_points"]), (0, 2))
 
-    def test_n7_variants_fail(self):
+    def test_n2a_a_markup_only_production_row_qualifies(self):
+        self.assertEqual(drv.gate_a_qdrant(*self.sides(prod_payloads=(MARKUP, EMPTY)))["outcome"], "downstream")
+
+    def test_n2b_variants_fail(self):
         narrower = dict(FILTER, must=[FILTER["must"][0], {"key": "doc_id", "match": {"any": ["d2"]}}])
         dropped = dict(FILTER, must_not=[])
-        for name, kwargs in (("production answered a non-clause row", {"prod_payloads": (EMPTY, TEXTY)}),
+        for name, kwargs in (("production answered a row with evidence text", {"prod_payloads": (EMPTY, TEXTY)}),
+                             ("production answered a non-chunk row", {"prod_payloads": (EMPTY, NONCHUNK)}),
+                             ("production answered a point without payload", {"prod_payloads": (EMPTY, None)}),
                              ("the lab answered points", {"lab_points": (TEXTY,)}),
                              ("a narrower document set", {"s16_filter": narrower}),
                              ("a dropped exclusion", {"s16_filter": dropped}),
@@ -149,55 +161,360 @@ class S16Tests(unittest.TestCase):
         lab, prod = self.sides()
         self.assertEqual(drv.gate_a_qdrant(prod, lab)["outcome"], "failed")   # production-only S16
 
-    def test_n7_the_scroll_leaves_before_positional_pairing(self):
+    def test_n2a_the_scroll_leaves_before_positional_pairing(self):
         # a second, downstream-different scroll: the S16 must not be paired with it (v3 V2-6)
         lab_extra = {"filter": {"must": [{"key": "id", "match": {"any": ["x-lab"]}}]}, "limit": 256}
         prod_extra = {"filter": {"must": [{"key": "id", "match": {"any": ["x-prod"]}}]}, "limit": 256}
         lab, prod = self.sides(extra=(lab_extra, prod_extra))
         pairs = drv.gate_a_qdrant(lab, prod)["differing_pairs"]
-        self.assertEqual([p["attribution"] for p in pairs if p.get("lab_index") == 1], ["downstream_fq21_s16"])
+        self.assertEqual([p["attribution"] for p in pairs if p.get("lab_index") == 1], ["downstream_pb3_s16"])
         other = [p for p in pairs if p.get("lab_index") == 2]
-        self.assertEqual((other[0]["prod_index"], other[0]["attribution"] != "downstream_fq21_s16"), (1, True))
+        self.assertEqual((other[0]["prod_index"], other[0]["attribution"] != "downstream_pb3_s16"), (1, True))
 
-    def test_aggregation_counts_the_s16_as_downstream(self):
+    def test_n2a_aggregation_counts_the_s16_as_downstream(self):
         self.assertEqual(drv.gate_a_qdrant(*self.sides())["outcome"], "downstream")
         lab, prod = self.sides()
         a_row = drv.gate_a_qdrant(lab, prod)
         key = lab[1]["key"]
         flag = lambda p1, k=key: {"flag": "count", "call": "POST " + SCROLL, "p1": p1, "p2": 0, "key": k}  # noqa
         label = lambda f, row=a_row: drv.v3_explained({"id": "k"}, [f], [], row, [])[0]["label"]  # noqa
-        self.assertEqual(label(flag(1)), "fq21_s16")   # N8
+        self.assertEqual(label(flag(1)), "pb3_s16")
         self.assertEqual(label(flag(1), {"differing_pairs": []}), "unexplained")
-        # fix round 1 (R6) and re-review F2: another scroll on the same path, or more extra calls than attributed
-        # scrolls, stay unexplained; the attributed S16 path never explains them as a body difference
+        # another scroll on the same path, or more extra calls than attributed scrolls, stay unexplained; the
+        # attributed S16 path never explains them as a body difference
         self.assertEqual(label(flag(1, "another-key")), "unexplained")
         self.assertEqual(label(flag(2)), "unexplained")
 
-
-class RekeyAndRowTests(unittest.TestCase):
-    def test_n9_f_entries_are_keyed_by_productions_body(self):
-        lab = [entry(TP, lab_text(), answer(TEXTY)), entry(SCROLL, scroll(), seq=1)]
-        out, record = drv.derive_filtered(lab, {"lab": {}})
-        self.assertEqual(out[0]["key"], entry(TP, text())["key"])
-        self.assertEqual(out[0]["fq21_from_key"], lab[0]["key"])
-        self.assertEqual(out[0]["response"], lab[0]["response"])
-        self.assertEqual(out[1]["key"], lab[1]["key"])
-        self.assertEqual(record["fq21"], {"rekeyed": 1, "missing": [], "unexpected": []})
-
-    def test_n10_the_row_records_the_stripped_count(self):
-        good = {"stripped": 2, "bodies": 1, "missing": [], "unexpected": [], "prod_unexpected": []}
-        self.assertEqual(pb.fq21_row("k", good, good)["outcome"], "asserted_deviation")
-        self.assertEqual(pb.fq21_row("k", dict(good, missing=[3]), good)["outcome"], "failed")
-        self.assertEqual(pb.fq21_row("k", good, dict(good, unexpected=[1]))["outcome"], "failed")
-        self.assertEqual(pb.fq21_row("k", None, None)["outcome"], "unexercised")
-
-    def test_v3_counts_rekey_the_labs_text_calls(self):
-        lab = entry(TP, lab_text())
-        prod = entry(TP, text())
+    def test_v3_counts_compare_the_keys_as_recorded(self):
         occ = lambda e: {"summary": {"occurrences": [{"key": e["key"], "source": "upstream", "method": "POST",  # noqa
                                                       "path": TP, "status": 200}]}}
-        self.assertTrue(drv.v3_flags(occ(lab), occ(prod)))
-        self.assertEqual(drv.v3_flags(occ(lab), occ(prod), pb.fq21_key_map([lab])), [])
+        self.assertEqual(drv.v3_flags(occ(entry(TP, text())), occ(entry(TP, text()))), [])
+        self.assertTrue(drv.v3_flags(occ(entry(TP, text(limit=5))), occ(entry(TP, text()))))
+
+
+class Pb3RowTests(unittest.TestCase):
+    def inputs(self, lab_payloads=(TEXTY,), lab_ids=None, prod_payloads=(TEXTY, EMPTY), t4l_body=None, xp=None,
+               xl=None):
+        p2 = pb.pb3_answers([entry(TP, text(), answer(*lab_payloads, ids=lab_ids))],
+                            [entry(TP, text(), answer(*prod_payloads))], SEL_IDS)
+        p4 = pb.pb3_answers([entry(TP, t4l_body or text(), answer(*lab_payloads, ids=lab_ids))],
+                            [entry(TP, text(), answer(*lab_payloads, ids=lab_ids))], SEL_IDS)
+        xl = xl if xl is not None else [sent(TP, dense_stage(), side="lab")]
+        xp = xp if xp is not None else [sent(TP, dense_stage())]
+        return p2, p4, pb.pb3_r4(xl, xp, SEL_IDS)
+
+    def test_n3a_exercised_and_clean_is_an_asserted_deviation(self):
+        p2, p4, r4 = self.inputs()
+        self.assertEqual((p2["prod_unevidenced"], r4["excluded"], r4["problems"]), (1, 1, []))     # R3, R4
+        self.assertEqual(pb.fq21_row("k", p2, p4, r4)["outcome"], "asserted_deviation")
+
+    def test_n3_r1_different_p4_text_bodies_fail(self):
+        self.assertEqual(pb.fq21_row("k", *self.inputs(t4l_body=text(limit=5)))["outcome"], "failed")
+
+    def test_n3c_a_lab_answer_holding_such_a_row_fails(self):
+        self.assertEqual(pb.fq21_row("k", *self.inputs(lab_payloads=(EMPTY,)))["outcome"], "failed")
+        # a selected id answered without payload
+        self.assertEqual(pb.fq21_row("k", *self.inputs(lab_payloads=(None,), lab_ids=[SEL_IDS[0]]))["outcome"],
+                         "failed")
+        # an older run: production was sent the lab's body without the exclusion
+        self.assertEqual(pb.fq21_row("k", *self.inputs(xp=[sent(TP, dense_stage(), side="lab")]))["outcome"], "failed")
+
+    def test_n3d_r4_recomputes_every_forwarded_body(self):
+        other = lambda b: b["filter"]["must_not"][-1].update(has_id=SEL_IDS[:1])  # noqa: E731
+        self.assertEqual(pb.fq21_row("k", *self.inputs(xp=[sent(TP, dense_stage(), tamper=other)]))["outcome"],
+                         "failed")
+        self.assertEqual(pb.fq21_row("k", *self.inputs(xl=[sent(TP, dense_stage())]))["outcome"], "failed")
+        self.assertIn("no PB-3 selection", pb.pb3_r4([], [sent(TP, dense_stage())], None)["problems"][0])
+
+    def test_n3g_a_correct_clause_plus_another_change_fails(self):
+        def tamper(body):
+            body["limit"] = 5
+        row = pb.fq21_row("k", *self.inputs(xp=[sent(TP, dense_stage(), tamper=tamper)]))
+        self.assertEqual(row["outcome"], "failed")
+        self.assertIn("R4", row["reason"])
+
+    def test_n3e_nothing_exercised_passes(self):
+        sparse = {"query": {"indices": [1], "values": [1.0]}, "using": "sparse", "filter": FILTER, "limit": 9}
+        p2, p4, r4 = self.inputs(prod_payloads=(TEXTY,), xp=[sent(TP, sparse)], xl=[sent(TP, sparse, side="lab")])
+        self.assertEqual(pb.fq21_row("k", p2, p4, r4)["outcome"], "passed")
+
+    def test_n3f_no_p4_text_query_is_unexercised(self):
+        self.assertEqual(pb.fq21_row("k", None, None, None)["outcome"], "unexercised")
+
+
+def stage_entries(stage, pa, pb_, ids=SEL_IDS):
+    """XL/XP entries answering one P3 stage with the given (id, score) lists."""
+    resp = lambda pts: {"result": {"points": [{"id": i, "score": s} for i, s in pts]}, "status": "ok"}  # noqa
+    xl = sent(stage["path"], stage["body"], side="lab")
+    xp = sent(stage["path"], stage["body"], ids)
+    xl["response"], xp["response"] = json.dumps(resp(pa)), json.dumps(resp(pb_))
+    return [xl], [xp]
+
+
+class Pb3GateBTests(unittest.TestCase):
+    def stage(self, limit=4):
+        stages = drv.extract_stages([entry(TP, text(limit=limit))])
+        return next(s for s in stages if s["stage"] == "text_dense")
+
+    def run_bc(self, pa, pb_, limit=4, tie="set", boundary="last_run_at_limit"):
+        st = self.stage(limit)
+        xl, xp = stage_entries(st, pa, pb_)
+        return drv.gate_bc(xl, xp, [st], tie, boundary)[0]
+
+    def test_n5a_text_dense_needs_exact_ids_and_scores(self):
+        same = [("a", 0.9), ("b", 0.8)]
+        row = self.run_bc(same, same)
+        self.assertEqual(row["outcome"], "passed")
+        self.assertEqual(row["pb3_exclusion"]["nodes"], ["$"])
+        self.assertEqual(self.run_bc(same, [("a", 0.9), ("c", 0.8)])["outcome"], "failed")
+        self.assertEqual(self.run_bc(same, [("a", 0.9), ("b", 0.7)])["outcome"], "failed")
+
+    def test_n5b_routing(self):
+        self.assertEqual((drv.STAGE_GATES["text_dense"], drv.STAGE_GATES["text_sparse"]), ("b", "drift"))
+        kinds = {s["stage"]: s["gate"] for s in drv.extract_stages([entry(TP, text())])}
+        self.assertEqual(kinds, {"text_dense": "b", "text_sparse": "drift"})
+
+    def test_n5c_s14_is_unclassified_drift(self):
+        s14 = {"query": [0.1], "using": "dense", "filter": FILTER, "limit": 3, "with_payload": True}
+        stages = drv.extract_stages([entry(TP, s14)])
+        self.assertEqual([(s["stage"], s["gate"]) for s in stages], [("text_single[dense]", "unclassified")])
+
+    def test_n5d_the_boundary_rule(self):
+        head = [("a", 0.9), ("b", 0.8)]
+        row = self.run_bc(head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.5), ("e", 0.5)])
+        self.assertEqual(row["outcome"], "passed")
+        self.assertEqual(row["boundary_tie_members"], {"score": 0.5, "only_lab": ["d"], "only_prod": ["e"]})
+        for name, pa, pb_, kw in (
+                ("fewer than limit points", head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.5), ("e", 0.5)],
+                 {"limit": 5}),
+                ("a different last-run score", head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.4), ("e", 0.4)], {}),
+                ("a different last-run start", head + [("c", 0.5), ("d", 0.5)],
+                 [("a", 0.9), ("b", 0.5), ("c", 0.5), ("e", 0.5)], {}),
+                ("an earlier run differs too", [("a", 0.9), ("b", 0.9), ("c", 0.5), ("d", 0.5)],
+                 [("a", 0.9), ("x", 0.9), ("c", 0.5), ("e", 0.5)], {}),
+                ("the exact tie order", head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.5), ("e", 0.5)],
+                 {"tie": "exact"}),
+                ("no boundary ruling", head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.5), ("e", 0.5)],
+                 {"boundary": None})):
+            self.assertEqual(self.run_bc(pa, pb_, **kw)["outcome"], "failed", name)
+
+
+class Pb3ProxyTests(ts.Harness):
+    def setUp(self):
+        super().setUp()
+        self.start(qp_module().build_core(self.root, self.upstream.url, log=self.logs.append,
+                                          pb3_selection=PROXY_SELECTION), [""])
+        self.port = self.ports[""]
+
+    def forward(self, path, body, cfg=None):
+        self.mode({"qdrant": dict({"mode": "record", "write": "XP", "exact": True, "pb3": True}, **(cfg or {}))})
+        self.begin("k")
+        ts.call(self.port, "POST", path, body)
+        self.end("k")
+        stored = self.stored("XP", "k")["entries"][-1]
+        os.remove(os.path.join(self.root, "XP", "k.json"))
+        return json.loads(self.upstream.requests[-1][2]), stored
+
+    def clauses(self, node):
+        return [c for c in (node.get("filter") or {}).get("must_not") or [] if "has_id" in c]
+
+    def test_n7a_the_clause_goes_into_the_leafs_own_must_not(self):
+        r8 = dict(FILTER, must_not=FILTER["must_not"] + [{"has_id": ["u1"]}])
+        out, _ = self.forward(TP, dense_stage(r8))
+        self.assertEqual(out["filter"]["must_not"], r8["must_not"] + [{"has_id": SEL_IDS}])   # second member
+        self.assertIs(out["params"]["exact"], True)
+        out, _ = self.forward(TP, dense_stage(dict(FILTER, must_not=None)))
+        self.assertEqual(out["filter"]["must_not"], [{"has_id": SEL_IDS}])
+        bare = {k: v for k, v in dense_stage().items() if k != "filter"}
+        self.assertEqual(self.forward(TP, bare)[0]["filter"], {"must_not": [{"has_id": SEL_IDS}]})
+
+    def test_n7b_keys_stay_the_untouched_bodys(self):
+        body = dense_stage()
+        out, stored = self.forward(TP, body)
+        self.assertEqual(stored["key"], drv.stage_request_key({"path": TP, "body": body}))
+        self.assertEqual(stored["key"], entry(TP, body)["key"])
+        self.assertEqual(json.loads(stored["request"]), body)
+        self.assertEqual(json.loads(stored["transformed"]), out)
+        self.assertEqual(stored["pb3_exclusion"]["nodes"], ["$"])
+        # the same core without pb3 in the mode: the exact copy only
+        out, stored = self.forward(TP, body, {"pb3": False})
+        self.assertEqual(out, qp_module().exact_body(body))
+        self.assertNotIn("pb3_exclusion", stored)
+
+    def test_n7c_every_kb_scope_gets_the_whole_selection(self):
+        scopes = {"one kb": {"must": [{"key": "kb_id", "match": {"any": ["kb"]}}]},
+                  "three kbs": {"must": [{"key": "kb_id", "match": {"any": ["kb", "kb2", "kb3"]}}]},
+                  "match.value": {"must": [{"key": "kb_id", "match": {"value": "kb2"}}]},
+                  "no kb": {"must": [{"key": "doc_id", "match": {"any": ["d1"]}}]},
+                  "a kb without selected rows": {"must": [{"key": "kb_id", "match": {"any": ["none"]}}]}}
+        for name, flt in scopes.items():
+            out, _ = self.forward(TP, dense_stage(flt))
+            self.assertEqual(self.clauses(out), [{"has_id": SEL_IDS}], name)
+
+    def test_n7e_a_fusion_body_touches_only_the_dense_prefetch_and_s14_gets_it(self):
+        body = dict(text(), filter={"must": [{"key": "kb_id", "match": {"any": ["kb"]}}]})
+        out, stored = self.forward(TP, body)
+        self.assertEqual(self.clauses(out["prefetch"][0]), [{"has_id": SEL_IDS}])
+        self.assertEqual(self.clauses(out["prefetch"][1]), [])
+        self.assertEqual(out["filter"], body["filter"])
+        self.assertEqual(stored["pb3_exclusion"]["nodes"], ["$.prefetch[0]"])
+        s14 = {"query": [0.1], "using": "dense", "filter": FILTER, "limit": 3, "with_payload": True}
+        self.assertEqual(self.clauses(self.forward(TP, s14)[0]), [{"has_id": SEL_IDS}])
+
+    def test_n7g_other_bodies_are_untouched(self):
+        exact = qp_module().exact_body
+        for name, path, body in (
+                ("sparse", TP, {"query": {"indices": [1], "values": [1.0]}, "using": "sparse", "filter": FILTER}),
+                ("text_lexical", TP, {"query": {"indices": [1], "values": [1.0]}, "using": "text_lexical",
+                                      "filter": FILTER}),
+                ("vision", VP, dict(dense_stage(), using="vision_dense")),
+                ("meta collection", "/collections/ragflow_doc_meta_t/points/query", dense_stage())):
+            self.assertEqual(self.forward(path, body)[0], exact(body), name)
+        self.mode({"qdrant": {"mode": "record", "write": "XP", "exact": True, "pb3": True}})
+        self.begin("k")
+        ts.call(self.port, "POST", SCROLL, scroll())
+        ts.call(self.port, "POST", "/collections/ragflow_t/points", {"ids": ["x"]})
+        self.end("k")
+        self.assertEqual([json.loads(r[2]) for r in self.upstream.requests[-2:]], [scroll(), {"ids": ["x"]}])
+
+    def test_n9b_pb3_is_only_for_qdrant_record_with_exact(self):
+        for cfg in ({"mode": "record", "write": "XP", "exact": False, "pb3": True},
+                    {"mode": "pass", "exact": True, "pb3": True},
+                    {"mode": "replay", "read": "XP", "exact": True, "pb3": True}):
+            status, _ = self.ctl("PUT", "/_q1e/mode", {"qdrant": cfg})
+            self.assertEqual(status, 409, cfg)
+        with self.assertRaises(ValueError):
+            qc.validate_config({"rerank": {"mode": "record", "write": "X", "exact": True, "pb3": True}}, ("rerank",),
+                               True)
+
+
+class Pb3LabProxyTests(ts.Harness):
+    def test_n9a_a_proxy_without_a_selection_refuses_pb3(self):
+        self.start(qp_module().build_core(self.root, self.upstream.url, log=self.logs.append), [""])
+        status, answer_ = self.ctl("PUT", "/_q1e/mode", {"qdrant": {"mode": "record", "write": "XL", "exact": True,
+                                                                     "pb3": True}})
+        self.assertEqual(status, 409, answer_)
+        self.assertIn("selection", answer_["error"])
+
+    def test_n9c_serve_refuses_a_selection_whose_sha256_differs(self):
+        path = os.path.join(self.root, "sel.json")
+        with open(path, "wb") as stream:
+            stream.write(selection_bytes(selection_rows()))
+        umask = os.umask(0o022)
+        os.umask(umask)
+        with mock.patch.object(qc, "serve", side_effect=AssertionError("must not serve")):
+            try:
+                rc = qp_module().main(["serve", "--listen", "127.0.0.1:0", "--upstream", self.upstream.url, "--control",
+                                       "0", "--stores", self.root, "--pb3-selection", path, "--pb3-sha256", "0" * 64])
+            finally:
+                os.umask(umask)
+        self.assertEqual(rc, 2)
+
+    def test_n9d_p3_sets_pb3_only_on_production(self):
+        block = {"labels": {"XL": "MX", "XP": "MX"}, "run": "r1"}
+        lab, prod = drv.p3_modes(block)
+        self.assertNotIn("pb3", lab["proxy"]["qdrant"])
+        self.assertEqual((prod["ro"]["qdrant"]["pb3"], prod["ro"]["qdrant"]["exact"]), (True, True))
+
+
+def qp_module():
+    import q1e_qdrant_proxy as qp
+    return qp
+
+
+def go_constants(path):
+    """The Go golden's string constants (raw strings joined by +) and its digest map."""
+    import re
+    source = open(path, encoding="utf-8").read()
+    consts = {}
+    for name in ("payloadC1", "payloadC2", "payloadC3", "testSelection"):
+        m = re.search(r"\b%s\s*=\s*((?:`[^`]*`\s*\+?\s*)+)" % name, source)
+        consts[name] = "".join(re.findall(r"`([^`]*)`", m.group(1)))
+    digests = dict(re.findall(r"(payloadC\d): \"([0-9a-f]{64})\"", source))
+    return consts, digests
+
+
+class Pb3SelectionTests(unittest.TestCase):
+    GO = os.path.join(os.path.dirname(HERE), "internal", "forkquery", "labdata", "textvectors_test.go")
+
+    def test_n8a_the_digests_reproduce_the_go_golden(self):
+        consts, digests = go_constants(self.GO)
+        self.assertEqual(len(digests), 3)
+        for name, want in digests.items():
+            self.assertEqual(pb.evidence_sha256(json.loads(consts[name])), want, name)
+        sel = pb.pb3_selection_parse(consts["testSelection"].encode())
+        self.assertEqual(sel["doc"]["sha256"], "02064c4de6ffdd22b45364dac69cfd492f8895fd196f5ea5ae2856982134168f")
+
+    def test_n8b_a_bad_selection_refuses(self):
+        rows = selection_rows()
+        good = json.loads(selection_bytes(rows))
+        for name, doc in (("self-digest", dict(good, sha256="1" * 64)),
+                          ("extra key", dict(good, by_kb={})),
+                          ("descending ids", dict(good, rows=rows[::-1],
+                                                  sha256=pb.selection_sha256(rows[::-1], "a" * 64))),
+                          ("row field", dict(good, rows=[dict(rows[0], extra="x")]))):
+            with self.assertRaises(pb.SelectionError, msg=name):
+                pb.pb3_selection_parse(json.dumps(doc).encode())
+        tmp = tempfile.mkdtemp(prefix="pb3-sel-")
+        try:
+            path = os.path.join(tmp, "s.json")
+            with open(path, "wb") as stream:
+                stream.write(selection_bytes(rows))
+            self.assertEqual(pb.pb3_selection_load(path)["ids"], SEL_IDS)
+            with self.assertRaises(pb.SelectionError):
+                pb.pb3_selection_load(path, "0" * 64)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_n8c_the_predicate_digest_follows_the_predicate_only(self):
+        self.assertEqual(pb.pb3_predicate_digest(), pb.PB3_PREDICATE_DIGEST)
+        source = open(pb.STRING_UTILS, encoding="utf-8").read()
+        tmp = tempfile.mkdtemp(prefix="pb3-pred-")
+        try:
+            def digest(text):
+                path = os.path.join(tmp, "su.py")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(text)
+                return pb.pb3_predicate_digest(path)
+            self.assertEqual(digest(source.replace("def remove_redundant_spaces(txt: str):",
+                                                   "def remove_redundant_spaces(txt: str):  # unrelated")),
+                             pb.PB3_PREDICATE_DIGEST)
+            self.assertNotEqual(digest(source.replace('    return text if text.strip() else ""',
+                                                      '    return text if text.strip() else "None"')),
+                                pb.PB3_PREDICATE_DIGEST)
+            self.assertNotEqual(digest(source.replace('_TAG_RE = re.compile(r"</?([A-Za-z][A-Za-z0-9]*)\\b[^>]*>")',
+                                                      '_TAG_RE = re.compile(r"</?([A-Za-z]+)\\b[^>]*>")')),
+                                pb.PB3_PREDICATE_DIGEST)
+            with self.assertRaises(ValueError):
+                digest(source.replace("    return bool(chunk_embedding_text(questions, content, artifact_label))",
+                                      "    return bool(chunk_embedding_text(questions, content, artifact_label)) "
+                                      "and UNKNOWN_GLOBAL"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_n8d_a_derived_selection_is_the_q6_schema_with_its_causes(self):
+        new_sid = "00000000-0000-5000-8000-00000000000c"
+        lab = {SEL_IDS[0]: {"kb_id": "kb", "doc_id": "d1", "id": "c0", "evidence_sha256": "1" * 64},   # edited
+               new_sid: {"kb_id": "kb", "doc_id": "d1", "id": "c9", "evidence_sha256": "2" * 64}}       # new
+        scan = {"TCM": {"lab": {"rows": lab, "bad_questions": [], "whitespace": 0, "blank_questions": 0}}}
+        n3 = {"lab": [{"storage_id": SEL_IDS[1], "problem": "missing"}], "prod": []}            # gone
+        tmp = tempfile.mkdtemp(prefix="pb3-derive-")
+        try:
+            out = os.path.join(tmp, "new.json")
+            rec = gates.pb3_derive(SELECTION, scan, n3, {"equal": True}, out, now="2026-10-17T00:00:00Z")
+            with open(out, "rb") as stream:
+                new = pb.pb3_selection_parse(stream.read())
+            self.assertEqual(new["ids"], sorted([SEL_IDS[0], new_sid]))
+            self.assertEqual(rec["selection_sha256"], new["doc"]["sha256"])
+            self.assertEqual({c["storage_id"]: c["cause"] for c in rec["changes"]},
+                             {SEL_IDS[0]: "edited", SEL_IDS[1]: "gone", new_sid: "new_row"})
+            os.remove(out)
+            rec = gates.pb3_derive(SELECTION, scan, n3, {"equal": False}, out, now="2026-10-17T00:00:00Z")
+            self.assertEqual({c["cause"] for c in rec["changes"]}, {"predicate"})
+            with self.assertRaises(drv.DriverAbort):
+                gates.pb3_derive(SELECTION, scan, n3, {"equal": True}, out)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def jpeg(width, height):
@@ -585,61 +902,101 @@ class P4ResultTests(unittest.TestCase):
         self.assertEqual((job["seed"], job["seed_probe"], job["prod_tree_host"]), (1, 10, "/oracle/w"))
 
 
-class DataGateTests(unittest.TestCase):
-    m = {"selection": {"datasets": [{"name": "TCM", "id": "kb1", "doc_ids": []}]}}
+class Pb3DataGateTests(unittest.TestCase):
+    m = {"selection": {"datasets": [{"name": "TCM", "id": "kb", "doc_ids": []}]}}
 
-    def test_counts_use_the_clause_on_both_sides(self):
-        seen = []
-        counts = gates.fq21_counts(self.m, prod_count=lambda f: seen.append(f) or 7, lab_counts=lambda r: [7])
-        self.assertEqual(counts, {"TCM": {"prod": 7, "lab": 7}})
-        self.assertIn(CLAUSE, seen[0]["must"])
+    def side(self, rows=None, bad=()):
+        rows = {sid: {"kb_id": "kb", "doc_id": "d1", "id": "c%d" % i, "evidence_sha256": pb.evidence_sha256(EMPTY)}
+                for i, sid in enumerate(SEL_IDS)} if rows is None else rows
+        return {"rows": rows, "bad_questions": list(bad), "whitespace": 0, "blank_questions": 0}
 
-    def test_classify_finds_what_the_clause_misses(self):
-        points = [("p1", {"content_with_weight": ""}), ("p2", {"content_with_weight": "\n</td>\n</tr></table>"}),
-                  ("p3", {"content_with_weight": "  \n"}), ("p4", {"content_with_weight": "", "question_kwd": ["q"]}),
-                  ("p5", {"content_with_weight": "text"}), ("p6", {"content_with_weight": "", "artifact_label": "Fig"})]
-        self.assertEqual(gates.fq21_classify(points), {"none_unmatched": ["p2", "p3"], "whitespace": 1,
-                                                      "empty_with_text_inputs": 2})
+    def problems(self, prod=None, lab=None, n3=None, predicate=True):
+        scan = {"TCM": {"prod": prod or self.side(), "lab": lab or self.side()}}
+        return gates.pb3_problems(self.m, SELECTION, scan, n3 or {"prod": [], "lab": []},
+                                  {"digest": "d", "equal": predicate})
 
-    def test_a_changed_count_between_phases_is_reported(self):
-        side = {"documents": {}, "counters": {}, "universe": {}, "graph": {}, "active_tasks": 0, "fq21": {"TCM": 7}}
+    def counts(self, **lab):
+        return {"TCM": {"prod": {"points": 9, "sel_dense": 2},
+                        "lab": dict({"points": 9, "without_dense": 2, "sel_dense": 0, "sel_sparse": 0,
+                                     "sel_text_lexical": 0}, **lab)}}
+
+    def test_n4a_equal_sets_pass(self):
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(gates.pb3_count_problems(self.counts(), self.m, SELECTION), [])
+
+    def test_n4b_a_selected_row_with_a_vector_or_a_count_off_stops(self):
+        for name in ("sel_dense", "sel_sparse", "sel_text_lexical"):
+            self.assertTrue(gates.pb3_count_problems(self.counts(**{name: 1}), self.m, SELECTION), name)
+        self.assertTrue(gates.pb3_count_problems(self.counts(without_dense=3), self.m, SELECTION))
+        prod_lost = self.counts()
+        prod_lost["TCM"]["prod"]["sel_dense"] = 1
+        self.assertTrue(gates.pb3_count_problems(prod_lost, self.m, SELECTION))
+
+    def test_n4c_set_differences_stop(self):
+        extra = dict(self.side()["rows"], **{"00000000-0000-5000-8000-0000000000ff": {"kb_id": "kb"}})
+        swapped = {"00000000-0000-5000-8000-0000000000ff" if k == SEL_IDS[0] else k: v
+                   for k, v in self.side()["rows"].items()}
+        one = {k: v for k, v in self.side()["rows"].items() if k == SEL_IDS[0]}
+        for name, kw in (("a new row in the lab", {"lab": self.side(extra)}),
+                         ("a new row on both sides", {"lab": self.side(extra), "prod": self.side(extra)}),
+                         ("a selected row now with evidence", {"lab": self.side(one), "prod": self.side(one)}),
+                         ("another row of the same count", {"prod": self.side(swapped)})):
+            self.assertTrue(self.problems(**kw), name)
+        self.assertTrue(any("predicate" in p for p in self.problems(predicate=False)))
+
+    def test_n4d_n3_failures_stop(self):
+        def found(change=None, drop=None):
+            points = [{"id": sid, "payload": dict(EMPTY, id="c%d" % i)} for i, sid in enumerate(SEL_IDS) if sid != drop]
+            if change:
+                change(points[0]["payload"])
+            return lambda bodies: [points]
+        ok = gates.pb3_n3(SELECTION, prod_get=found(), lab_get=found())
+        self.assertEqual(ok, {"prod": [], "lab": []})
+        for name, getter in (("missing", found(drop=SEL_IDS[1])),
+                             ("doc_id", found(change=lambda p: p.update(doc_id="d9"))),
+                             ("evidence", found(change=lambda p: p.update(content_with_weight="now text")))):
+            for side in ("prod", "lab"):
+                n3 = gates.pb3_n3(SELECTION, **{"prod_get": getter if side == "prod" else found(),
+                                                "lab_get": getter if side == "lab" else found()})
+                self.assertEqual(len(n3[side]), 1, (name, side))
+                self.assertTrue(self.problems(n3=n3), (name, side))
+
+    def test_n4e_a_per_phase_change_is_reported(self):
+        side = {"documents": {}, "counters": {}, "universe": {}, "graph": {}, "active_tasks": 0,
+                "pb3": self.counts()["TCM"]}
         before = {"prod": side, "lab": side}
-        after = {"prod": dict(side, fq21={"TCM": 8}), "lab": side}
+        after = {"prod": dict(side, pb3={"points": 10}), "lab": side}
         self.assertEqual(gates.before_after(before, before), [])
-        self.assertTrue([p for p in gates.before_after(before, after) if "fq21" in p])
+        self.assertTrue([p for p in gates.before_after(before, after) if "pb3" in p])
 
-    def test_the_none_test_is_the_vendored_chunk_embedding_text(self):
-        # questions-else-content: [""] joins to "" and falls back to the content (fix round 1, R5)
-        self.assertFalse(gates.embeds_as_none({"question_kwd": [""], "content_with_weight": "text"}))
-        self.assertTrue(gates.embeds_as_none({"question_kwd": [""], "content_with_weight": ""}))
-        # a markup-only label strips to nothing: the row embeds as "None"
-        self.assertTrue(gates.embeds_as_none({"artifact_label": "</td>", "content_with_weight": ""}))
-        self.assertFalse(gates.embeds_as_none({"artifact_label": "Figure 1", "content_with_weight": ""}))
+    def test_n4f_a_question_kwd_that_is_no_list_stops(self):
+        cls = gates.pb3_classify([("x", dict(EMPTY, question_kwd="<b>")), ("y", dict(EMPTY, question_kwd=None))])
+        self.assertEqual((cls["bad_questions"], sorted(cls["rows"])), (["x"], ["y"]))
+        self.assertTrue(self.problems(lab=self.side(bad=["x"])))
 
-    def test_a_new_missed_row_stops_the_run_even_when_both_sides_agree(self):
-        known = {"TCM": ["330c12bd"]}
-        same = lambda ids: {"TCM": {"prod": {"none_unmatched": ids}, "lab": {"none_unmatched": ids}}}  # noqa: E731
-        self.assertEqual(gates.fq21_problems({}, same(["330c12bd"]), known), [])
-        problems = gates.fq21_problems({}, same(["330c12bd", "new-id"]), known)
-        self.assertEqual(len(problems), 2)
-        self.assertTrue(all("new-id" in p and "for review" in p for p in problems))
-        recorded = gates.fq21_baseline()
-        self.assertEqual(recorded["TCM"], ["330c12bd-3870-5bf2-bd61-415bb38584fb"])
-        self.assertEqual((recorded["music"], recorded["Psychology"]), ([], []))
+    def test_the_scan_uses_the_vendored_predicate(self):
+        points = [("p1", EMPTY), ("p2", MARKUP), ("p3", dict(EMPTY, content_with_weight="  \n")),
+                  ("p4", dict(EMPTY, question_kwd=["q"])), ("p5", TEXTY), ("p6", dict(EMPTY, artifact_label="Fig")),
+                  ("p7", NONCHUNK), ("p8", dict(EMPTY, question_kwd=["", "<td></td>"])),
+                  ("p9", dict(TEXTY, question_kwd=[""]))]
+        cls = gates.pb3_classify(points)
+        self.assertEqual(sorted(cls["rows"]), ["p1", "p2", "p3", "p8"])
+        self.assertEqual((cls["whitespace"], cls["blank_questions"]), (1, 2))
+        self.assertEqual(cls["rows"]["p2"]["evidence_sha256"], pb.evidence_sha256(MARKUP))
+        self.assertEqual(pb.unevidenced_row(MARKUP), not pb.string_utils()["row_has_evidence_text"](MARKUP))
 
-    def test_unequal_sides_stop_the_run(self):
-        self.assertEqual(gates.fq21_problems({"TCM": {"prod": 1, "lab": 1}}, {"TCM": {"prod": {"a": 1},
-                                                                               "lab": {"a": 1}}}, {}), [])
-        self.assertTrue(gates.fq21_problems({"TCM": {"prod": 2, "lab": 1}}))
-        # the inequality alone (x is in the baseline, so only prod != lab can report it)
-        self.assertTrue(gates.fq21_problems({}, {"TCM": {"prod": {"none_unmatched": ["x"]},
-                                                         "lab": {"none_unmatched": []}}}, {"TCM": ["x"]}))
+    def test_the_counts_query_both_sides(self):
+        seen = {"prod": [], "lab": []}
+        counts = gates.pb3_counts(self.m, SELECTION, prod_count=lambda b: seen["prod"].append(b) or 2,
+                                  lab_counts=lambda bodies: seen["lab"].extend(bodies) or [0] * len(bodies))
+        self.assertEqual(sorted(counts["TCM"]["lab"]), ["points", "sel_dense", "sel_sparse", "sel_text_lexical",
+                                                        "without_dense"])
+        self.assertIn({"has_id": SEL_IDS}, seen["prod"][-1]["filter"]["must"])
+        self.assertIn({"has_vector": "sparse"}, [c for b in seen["lab"] for c in b["filter"].get("must", [])])
 
 
-class ClauseFixtureTests(unittest.TestCase):
-    def test_the_harness_clause_is_the_shared_fixture_and_the_bound_is_the_vendored_one(self):
-        with open(os.path.join(HERE, "testdata", "fq21_unembedded_clause.json")) as stream:
-            self.assertEqual(json.loads(stream.read()), CLAUSE)
+class Fq19BoundTests(unittest.TestCase):
+    def test_the_bound_is_the_vendored_one(self):
         source = open(os.path.join(HERE, "vendor", "rag", "llm", "rerank_model.py")).read()
         self.assertIn("QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO = %d\n" % qc.FQ19_BOUND, source)
 

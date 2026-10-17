@@ -1289,11 +1289,11 @@ def snapshotted(out, body, snapshot=None, rundir=None):
     own error is recorded. A difference stops the run: the phase is not started, or its result is marked failed with
     `data_gate`."""
     snapshot = snapshot or default_snapshot
-    references, gated = [], None
+    refs = {"references": [], "gated": None, "selection": None}
     if rundir is not None:
         import q1e_data_gates as gates
-        references, gated = gates.run_references(rundir)
-    before = snapshot(out, "before", None, {"references": references, "gated": gated})
+        refs = gates.run_references(rundir)
+    before = snapshot(out, "before", None, refs)
     if before["problems"]:
         return {"ok": False, "aborted": "data gate before the phase: %s" % before["problems"], "data_gate":
                 {"before": before["problems"]}, "cases": {}, "run_failures": []}
@@ -1303,7 +1303,7 @@ def snapshotted(out, body, snapshot=None, rundir=None):
     except Exception as err:            # recorded below; the after snapshot still runs
         error = "%s: %s" % (type(err).__name__, err)
     finally:
-        after = snapshot(out, "after", before, {"references": [], "gated": gated})
+        after = snapshot(out, "after", before, dict(refs, references=[]))
     if result is None:
         result = {"ok": False, "aborted": "phase body raised: %s" % error, "cases": {}, "run_failures": []}
     result["data_gate"] = {"before": [], "after": after["problems"]}
@@ -1314,7 +1314,8 @@ def snapshotted(out, body, snapshot=None, rundir=None):
 
 def default_snapshot(out, tag, before, context):
     import q1e_data_gates as gates
-    return gates.phase_snapshot(out, tag, before, references=context["references"], gated=context["gated"])
+    return gates.phase_snapshot(out, tag, before, references=context["references"], gated=context["gated"],
+                                selection=context.get("selection"))
 
 
 def cmd_p1(args):
@@ -1520,10 +1521,12 @@ class HostServer:
             return self.proc.wait(timeout=timeout)
 
 
-def ro_server(log_dir, root=STORE_ROOT, upstream=PROD_QDRANT, ports=RO_PORTS):
+def ro_server(log_dir, root=STORE_ROOT, upstream=PROD_QDRANT, ports=RO_PORTS, pb3_selection=None):
+    """`pb3_selection` = (path, sha256): the production proxy of P3 loads the PB-3 selection (and only it may)."""
+    pb3 = ["--pb3-selection", pb3_selection[0], "--pb3-sha256", pb3_selection[1]] if pb3_selection else []
     return HostServer("ro", [os.path.join(HERE, "q1e_qdrant_proxy.py"), "serve", "--listen",
                              "127.0.0.1:%d" % ports["listen"], "--upstream", upstream, "--control",
-                             str(ports["control"]), "--stores", root],
+                             str(ports["control"]), "--stores", root] + pb3,
                       ports["control"], [ports["listen"]], os.path.join(log_dir, "ro.stderr.log"),
                       control_log=os.path.join(log_dir, "control_calls.jsonl"))
 
@@ -2279,13 +2282,28 @@ def read_universe(path):
     return doc
 
 
+def p3_modes(block):
+    """P3's two mode configurations: the lab proxy records XL exact; production's `ro` records XP exact with the PB-3
+    exclusion (fq21_remedy_b_h_design.md §2.2), which only the production side ever carries."""
+    return ({"proxy": {"qdrant": {"mode": "record", "write": block_store(block, "XL"), "exact": True}}},
+            {"ro": {"qdrant": {"mode": "record", "write": block_store(block, "XP"), "exact": True, "pb3": True}}})
+
+
 def cmd_p3(args):
     block, cases, out = open_phase(args, "p3")
     stores = preflight([block_pair(block, "L")], [block_pair(block, "XL"), block_pair(block, "XP")])
     gates_path = os.path.join(block["rundir"], "data_gates.json")
     import q1e_data_gates as gates
-    gates.gates_record(block["rundir"])          # a failed data gate stops P3's has_id read too (fix round 2)
+    record = gates.gates_record(block["rundir"])  # a failed data gate stops P3's has_id read too (fix round 2)
     has_id = universe_ids(read_universe(gates_path))
+    # PB-3 (fq21_remedy_b_h_design.md §2.2): the production proxy excludes the recorded selection after keying
+    sel_rec = (record.get("pb3") or {}).get("selection")
+    if not sel_rec:
+        raise DriverAbort("the data-gates record carries no PB-3 selection (data-gates --pb3-selection)")
+    try:
+        pb.pb3_selection_load(os.path.join(REPO, sel_rec["path"]), sel_rec["sha256"])
+    except pb.SelectionError as err:
+        raise DriverAbort("the PB-3 selection of the data-gates record: %s" % err)
     plan = []
     for c in cases:
         lab = load_store(STORE_ROOT, block_store(block, "L"), c["id"])
@@ -2298,14 +2316,13 @@ def cmd_p3(args):
 
     def body():
         servers = docker_servers(os.path.join(out, "control_calls.jsonl"))
-        lab = Phase("p3-lab", {"proxy": servers["proxy"]},
-                    {"proxy": {"qdrant": {"mode": "record", "write": block_store(block, "XL"), "exact": True}}},
+        lab_modes, prod_modes = p3_modes(block)
+        lab = Phase("p3-lab", {"proxy": servers["proxy"]}, lab_modes,
                     stage_request(send_stages_lab), phase_dir(block, "p3-lab"), case_check=stage_check).run(plan)
-        ro = ro_server(out)
+        ro = ro_server(out, pb3_selection=(os.path.join(REPO, sel_rec["path"]), sel_rec["sha256"]))
         try:
             ro.start()
-            prod = Phase("p3-prod", {"ro": ro.server},
-                         {"ro": {"qdrant": {"mode": "record", "write": block_store(block, "XP"), "exact": True}}},
+            prod = Phase("p3-prod", {"ro": ro.server}, prod_modes,
                          stage_request(lambda st: send_stages_local("http://127.0.0.1:%d" % RO_PORTS["listen"], st)),
                          phase_dir(block, "p3-prod"), case_check=stage_check).run(plan)
         finally:
@@ -2314,6 +2331,7 @@ def cmd_p3(args):
                 "stages": sum(len(st) for _, st in plan), "stores": stores, "cases": {},
                 "universe": {"record": os.path.relpath(gates_path, REPO),
                              "sha256": file_sha256(gates_path), "collections": {k: len(v) for k, v in has_id.items()}},
+                "pb3_selection": sel_rec,
                 "run_failures": lab["run_failures"] + prod["run_failures"], "aborted": lab["aborted"] or prod["aborted"]}
     return finish(out, "p3", snapshotted(out, body, rundir=block["rundir"]))
 
@@ -2346,13 +2364,13 @@ def derive_filtered(entries, case):
     as the gateway does (gateway.go:355-371); a point without a string doc_id, or without a string kb_id among the
     case's datasets (shapes.go:843-849), fails the derivation. Every other entry (non-200 S25, S17, scrolls, GETs)
     and every entry of a case without document_ids is copied unchanged (seq, occurrence, status, content type and
-    order are always kept; the key too, except that text similarity entries are re-keyed by production's body,
-    fq21_rekey). Returns (entries, record): the dropped set X (point ids and their doc_ids)."""
+    order are always kept, and so is the key: lab and production send byte-equal bodies). Returns (entries,
+    record): the dropped set X (point ids and their doc_ids)."""
     docs = case_document_ids(case)
     kbs = set((case.get("lab") or {}).get("dataset_ids") or [])
     record = {"document_ids": docs is not None, "changed": [], "x": [], "x_doc_ids": [], "problems": []}
     if docs is None:
-        return fq21_rekey([dict(e) for e in entries], record), record
+        return [dict(e) for e in entries], record
     keep = set(docs)
     out = []
     for e in entries:
@@ -2389,25 +2407,7 @@ def derive_filtered(entries, case):
         record["x"] += [str(p.get("id")) for p in dropped]
         record["x_doc_ids"] += sorted({p["payload"]["doc_id"] for p in dropped})
     record["x_doc_ids"] = sorted(set(record["x_doc_ids"]))
-    return fq21_rekey(out, record), record
-
-
-def fq21_rekey(entries, record):
-    """F-Q-21 (plan v3 §3.3): every lab text similarity entry is re-keyed by production's body, the same body without
-    the unembedded-text clause (q1e_prodbug.fq21_normalise), and keeps L's (filtered) answer, so production's P4 gets
-    the lab's Qdrant answers. The source key stays on the entry (`fq21_from_key`). An unexpected clause is a problem."""
-    normalised, fq21 = pb.fq21_normalise(entries, "lab")
-    out = []
-    for e in normalised:
-        if e.get("fq21_stripped"):
-            e = dict(e, fq21_from_key=e["key"], key=qc.request_key(e.get("endpoint", ""), e["method"], e["path"],
-                                                                   e.get("query", ""), e["request"]))
-            e.pop("fq21_stripped", None)
-        out.append(e)
-    record["fq21"] = {"rekeyed": fq21["bodies"], "missing": fq21["missing"], "unexpected": fq21["unexpected"]}
-    if fq21["unexpected"]:
-        record["problems"].append("an unexpected F-Q-21 clause at seq %s" % fq21["unexpected"])
-    return out
+    return out, record
 
 
 def lab_case_refusal_free(p1_result, case_id):
@@ -2872,12 +2872,8 @@ def gate_a_qdrant(lab_entries, prod_entries):
     attributed by input_attribution: `downstream` only when every value present in one body alone comes from preceding
     answers unique to its side and is absent from the other side's preceding answers (operator ruling 2026-10-12,
     tightened in fix round 3: downstream of a (b)/(c) difference); `failed` otherwise, and always with equal inputs.
-    F-Q-21 (plan v3 §3.3): the lab entries are normalised first (exactly one unembedded-text clause stripped per text
-    similarity leaf; q1e_prodbug.fq21_normalise), so the bodies, the inputs and the attribution compare like with like;
-    `fq21` records what was stripped, missing or unexpected (production: unexpected only)."""
+    Bodies compare as recorded (PB-3 remedy B: the lab sends production's bodies byte for byte)."""
     from collections import Counter
-    lab_entries, fq21 = pb.fq21_normalise(lab_entries, "lab")
-    fq21["prod_unexpected"] = pb.fq21_normalise(prod_entries, "prod")[1]["unexpected"]
     lab, prod = qdrant_bodies(lab_entries), qdrant_bodies(prod_entries)
     only_lab = [{"path": p, "count": n} for (m, p, _), n in (lab - prod).items()]
     only_prod = [{"path": p, "count": n} for (m, p, _), n in (prod - lab).items()]
@@ -2888,12 +2884,11 @@ def gate_a_qdrant(lab_entries, prod_entries):
         outcome = "passed"
     elif lab == prod:
         outcome = "vacuous"
-    elif pairs and all(p["attribution"] in ("downstream", "downstream_fq21_s16") for p in pairs):
+    elif pairs and all(p["attribution"] in ("downstream", "downstream_pb3_s16") for p in pairs):
         outcome = "downstream"
     else:
         outcome = "failed"
     return {"exercised": sum(lab.values()) + sum(prod.values()), "lab": sum(lab.values()), "prod": sum(prod.values()),
-            "fq21": fq21,
             "equal": lab == prod and bool(lab), "outcome": outcome, "only_lab": only_lab, "only_prod": only_prod,
             "differ_only_in_match_any_order": lab != prod and norm(lab) == norm(prod), "differing_pairs": pairs,
             "per_route": {route: route_equal(lab, prod, route) for route in ("query", "scroll", "by_id")}}
@@ -2989,8 +2984,8 @@ def input_attribution(lab_entries, prod_entries, only_lab, only_prod):
                 picked.append(i)
         return picked
     lab_idx, prod_idx = differing(lab_seq, only_lab), differing(prod_seq, only_prod)
-    # F-Q-21 (v3 V2-3, V2-6): the lab-only zero-hit document scrolls the clause causes leave the multiset first.
-    s16_rows, lab_idx = pb.fq21_s16(lab_seq, prod_seq, lab_idx)
+    # PB-3 (v3 V2-3, V2-6): the lab-only zero-hit document scrolls leave the multiset first.
+    s16_rows, lab_idx = pb.pb3_s16(lab_seq, prod_seq, lab_idx)
     by_path = {}
     for side, seq, idx in (("lab", lab_seq, lab_idx), ("prod", prod_seq, prod_idx)):
         for i in idx:
@@ -3065,12 +3060,9 @@ def gate_a_encode(model_entries, host_answer):
             "equal": dict(m) == dict(hits) and not misses and bool(m)}
 
 
-def v3_flags(p1_answer, p2_answer, rekey=None):
-    """Contract rule 7 (with the F2 subtraction) over one case's P1 lab-proxy and P2 ro end(k) answers. `rekey` maps a
-    lab request key to the key of the same request without the F-Q-21 clause (q1e_prodbug.fq21_key_map), so the lab's
-    text similarity calls count against production's."""
+def v3_flags(p1_answer, p2_answer):
+    """Contract rule 7 (with the F2 subtraction) over one case's P1 lab-proxy and P2 ro end(k) answers."""
     from collections import Counter
-    rekey = rekey or {}
     flags = []
     occ = {}
     for side, answer in (("p1", p1_answer), ("p2", p2_answer)):
@@ -3084,15 +3076,13 @@ def v3_flags(p1_answer, p2_answer, rekey=None):
             if failure.get("failure") == "client_gone":
                 flags.append({"side": side, "flag": "client_gone", "path": failure.get("path")})
         occ[side] = summary.get("occurrences") or []
-    counts = {side: Counter((rekey.get(o["key"], o["key"]) if side == "p1" else o["key"]) for o in items
-                            if o.get("source") == "upstream") for side, items in occ.items()}
+    counts = {side: Counter(o["key"] for o in items if o.get("source") == "upstream") for side, items in occ.items()}
     canned = Counter(o["path"][:-len("/index")] for o in occ["p2"]
                      if o.get("source") == "canned" and o.get("method") == "PUT" and o["path"].endswith("/index"))
     for collection_path, n in canned.items():                # F2: the gateway's index-answer GET is lab-only
         key = qc.request_key("", "GET", collection_path, "", "")
         counts["p1"][key] = max(0, counts["p1"][key] - n)
     paths = {o["key"]: "%s %s" % (o.get("method"), o.get("path")) for items in occ.values() for o in items}
-    paths.update({rekey[o["key"]]: "%s %s" % (o.get("method"), o.get("path")) for o in occ["p1"] if o["key"] in rekey})
     for key in sorted(set(counts["p1"]) | set(counts["p2"])):
         if counts["p1"][key] != counts["p2"][key]:
             flags.append({"flag": "count", "call": paths.get(key), "p1": counts["p1"][key], "p2": counts["p2"][key],
@@ -3141,12 +3131,31 @@ def tie_order_equal(pa, pb):
     return reordered
 
 
-def gate_bc(xl_entries, xp_entries, stages, tie_order="exact"):
+def boundary_tie(pa, pb, limit):
+    """The boundary rule (operator ruling 2026-10-17, criteria gate_b.boundary_tie = last_run_at_limit): both answers
+    hold exactly `limit` points, every run of equal score before the last compares as under the set rule
+    (tie_order_equal), the last runs have the same score, start and length, and only ids inside that last run differ.
+    Returns {score, only_lab, only_prod} or None."""
+    if not isinstance(limit, int) or isinstance(limit, bool) or len(pa) != limit or len(pb) != limit or not pa:
+        return None
+    ra, rb = tie_runs(pa), tie_runs(pb)
+    if len(ra) != len(rb) or tie_order_equal(pa[:ra[-1][1]], pb[:rb[-1][1]]) is None:
+        return None
+    (sa, ia, ida), (sb, ib, idb) = ra[-1], rb[-1]
+    if sa != sb or ia != ib or len(ida) != len(idb) or sorted(ida, key=str) == sorted(idb, key=str):
+        return None
+    return {"score": sa, "only_lab": sorted(set(ida) - set(idb), key=str),
+            "only_prod": sorted(set(idb) - set(ida), key=str)}
+
+
+def gate_bc(xl_entries, xp_entries, stages, tie_order="exact", boundary=None):
     """Per stage (in send order): the exact answers of both sides, paired by request key (the n-th send of a key with
     the n-th recorded entry of that key on each side), compared by ids and scores. A stage without a 2xx answer on a
     side is failed; an unparsable or result-less answer is failed; two empty answers are vacuous. `tie_order` comes
     from the criteria (`gate_b.exact_tie_order`): "set" passes answers that differ only in the order inside runs of
-    bit-identical scores (tie_order_equal), recording `tie_groups_reordered`."""
+    bit-identical scores (tie_order_equal), recording `tie_groups_reordered`. With `boundary` = "last_run_at_limit"
+    (criteria gate_b.boundary_tie; set rule only) a different membership of the last tie run at the stage's limit
+    passes (boundary_tie), recording `boundary_tie_members`. A text_dense row carries production's PB-3 audit note."""
     def by_key(entries):
         out = {}
         for e in entries:
@@ -3163,6 +3172,8 @@ def gate_bc(xl_entries, xp_entries, stages, tie_order="exact"):
         seen[key] = n + 1
         a = xl[key][n] if n < len(xl.get(key, [])) else None
         b = xp[key][n] if n < len(xp.get(key, [])) else None
+        if stage["stage"] == "text_dense" and b is not None:
+            row["pb3_exclusion"] = b.get("pb3_exclusion")
         ok_a = a is not None and 200 <= int(a.get("status") or 0) < 300
         ok_b = b is not None and 200 <= int(b.get("status") or 0) < 300
         if not (ok_a and ok_b):
@@ -3195,6 +3206,11 @@ def gate_bc(xl_entries, xp_entries, stages, tie_order="exact"):
             row.update(outcome="passed", tie_groups_reordered=tie_order_equal(pa, pb),
                        reason="order differs only inside runs of bit-identical scores (criteria "
                               "gate_b.exact_tie_order = set)")
+        elif tie_order == "set" and boundary == "last_run_at_limit" and \
+                boundary_tie(pa, pb, stage["body"].get("limit")) is not None:
+            row.update(outcome="passed", boundary_tie_members=boundary_tie(pa, pb, stage["body"].get("limit")),
+                       reason="tie membership at the limit (operator ruling 2026-10-17, criteria "
+                              "gate_b.boundary_tie = last_run_at_limit)")
         else:
             row.update(outcome="failed", reason="ids or scores differ")
         out.append(row)
@@ -3422,13 +3438,23 @@ def f_provenance(block, case_ids, root=STORE_ROOT):
     return out
 
 
-def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact", graph_datasets=None):
+def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact", graph_datasets=None,
+                  boundary=None):
     """Every gate row of one block's cases, read from the block's own stores and phase directories."""
     paths = block_paths(block)
     s = {k: block_store(block, k) for k in ("L", "P", "M", "R", "XL", "XP", "F", "T4L", "T4M", "T4P", "T4H")}
     p3_result = read_json(os.path.join(paths["p3"], "result.p3.json"), {}) or {}
     universe_rec = (p3_result.get("universe") or {}).get("record")
     has_id = universe_ids(read_json(os.path.join(REPO, universe_rec))) if universe_rec else {}
+    # PB-3: the selection P3's production proxy excluded (R4 recomputes every forwarded body from it)
+    selection, selection_problem = None, None
+    sel_rec = p3_result.get("pb3_selection")
+    if sel_rec:
+        try:
+            selection = pb.pb3_selection_load(os.path.join(REPO, sel_rec["path"]), sel_rec["sha256"])
+        except (pb.SelectionError, KeyError, TypeError) as err:
+            selection_problem = "the P3 selection record does not load: %s" % err
+    sel_ids = selection["ids"] if selection else None
     gates = {"a_qdrant": [], "a_qdrant_p4": [], "a_encode": [], "b": [], "c": [], "d": [], "rerank_transcript_d": [],
              "s24_scope": []}
     out = {"gates": gates, "v3": {}, "drift_text": {}, "drift_recall": {}, "deviations_index": [], "exact_drift": [],
@@ -3470,11 +3496,11 @@ def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact"
             gates["a_encode"].append({"case": k, "outcome": "unexercised", "reason": "P2 host end(k) missing"})
         p1_end = read_json(os.path.join(paths["p1"], k, "end.proxy.json"))
         p2_end = read_json(os.path.join(paths["p2"], k, "end.ro.json"))
-        out["v3"][k] = v3_flags(p1_end, p2_end, pb.fq21_key_map(lab_l)) if p1_end and p2_end else \
+        out["v3"][k] = v3_flags(p1_end, p2_end) if p1_end and p2_end else \
             [{"flag": "unavailable"}]
         xl, xp = store_entries(root, s["XL"], k), store_entries(root, s["XP"], k)
         p3_ran = load_store(root, s["XL"], k) is not None or load_store(root, s["XP"], k) is not None
-        rows = gate_bc(xl, xp, stages, tie_order) if p3_ran else \
+        rows = gate_bc(xl, xp, stages, tie_order, boundary) if p3_ran else \
             [{"stage": st["stage"], "gate": st["gate"], "collection": st["collection"], "outcome": "unexercised",
               "reason": "P3 stores missing"} for st in stages]
         for i, row in enumerate(rows):
@@ -3510,7 +3536,12 @@ def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact"
                 {"case": k, "outcome": "unexercised", "reason": "T4 stores missing"}
             gates["rerank_transcript_d"].append(transcript)
             out["fq19"].append(pb.fq19_row(k, t4h or [], t4m or [], gates["d"][-1], transcript))
-        out["fq21"].append(pb.fq21_row(k, a_row.get("fq21"), p4_row.get("fq21")))
+        r4 = pb.pb3_r4(xl, xp, sel_ids) if p3_ran else None
+        if r4 is not None and selection_problem:
+            r4["problems"].insert(0, selection_problem)
+        out["fq21"].append(pb.fq21_row(k, pb.pb3_answers(lab_l, prod_p, sel_ids) if lab_l and prod_p else None,
+                                       pb.pb3_answers(t4l, t4p, sel_ids) if t4l and t4p else None, r4,
+                                       [r for r in rows if r["stage"] == "text_dense"]))
         if (c.get("lab") or {}).get("highlight") and gates["d"][-1].get("outcome") != "unexercised":
             fq20 = pb.fq20_row(k, gates["d"][-1], lab_resp, prod_resp, (recompute.get("cases") or {}).get(k))
             out["fq20"].append(fq20)
@@ -3539,26 +3570,26 @@ def compare_block(block, cases, root=STORE_ROOT, vectors=None, tie_order="exact"
 
 def v3_explained(case, flags, x, a_row, drift_rows):
     """Labels each V3 count flag of a case: `fq16_consequence` (the lab-only legacy vision `exists` GET a dropped S25
-    id causes, R10), `fq21_s16` (the lab-only zero-hit document scroll gate (a) attributed to the F-Q-21 clause),
+    id causes, R10), `pb3_s16` (the lab-only zero-hit document scroll gate (a) attributed to PB-3, downstream_pb3_s16),
     `body_difference` (the key of a gated body that differs between the sides: gate (a) downstream or fq16_drift), or
     `unexplained`. Every non-count flag is `unexplained`."""
     legacy = "GET /collections/%s_vision/exists" % TEXT_COLLECTION
     # the attributed S16 scrolls are labelled by key below, never by path (re-review F2)
     differing = {"%s %s" % ("POST", p["path"]) for p in (a_row or {}).get("differing_pairs") or []
-                 if p.get("attribution") != "downstream_fq21_s16"} | \
+                 if p.get("attribution") != "downstream_pb3_s16"} | \
         {"POST %s" % r["path"] for r in drift_rows or []}
     # fix round 1 (R6): only the request keys of the attributed scrolls, and no more extra calls than scrolls
     from collections import Counter
     s16 = Counter(p.get("lab_key") for p in (a_row or {}).get("differing_pairs") or []
-                  if p.get("attribution") == "downstream_fq21_s16")
+                  if p.get("attribution") == "downstream_pb3_s16")
     out = []
     for f in flags:
         if f.get("flag") == "count" and f.get("call") == legacy and x and f.get("p1", 0) > f.get("p2", 0):
             out.append(dict(f, label="fq16_consequence"))
         elif f.get("flag") == "count" and f.get("key") in s16 and \
                 0 < f.get("p1", 0) - f.get("p2", 0) <= s16[f.get("key")]:
-            # F-Q-21 (v3 V2-3): the lab's zero-hit document scroll, attributed by gate (a)
-            out.append(dict(f, label="fq21_s16"))
+            # PB-3 (v3 V2-3): the lab's zero-hit document scroll, attributed by gate (a)
+            out.append(dict(f, label="pb3_s16"))
         elif f.get("flag") == "count" and f.get("call") in differing:
             out.append(dict(f, label="body_difference"))
         elif f.get("flag") == "unavailable":
@@ -3620,7 +3651,7 @@ def deviation_rows(cases, merged, usage, lab_digest, pre_p1, env_record, step0):
     rows.append({"row": "F-Q-16 (S25 answers under document_ids)", "outcome": outcome, "per_outcome": counts,
                  "cases": fq, "reason": None if fq else "no document_ids case compared"})
     for key, name in (("fq19", "F-Q-19 image refusal (PB-1)"), ("fq20", "F-Q-20 synonym order (PB-2)"),
-                      ("fq21", "F-Q-21 unembedded-text clause (PB-3)")):
+                      ("fq21", "F-Q-21 PB-3 index-time (remedy B)")):
         rows.append(prodbug_deviation_row(name, merged.get(key) or []))
     legacy = sorted(c["id"] for c in cases if is_legacy_ref((c.get("lab") or {}).get("rerank_id"))
                     or is_legacy_ref((c.get("prod") or {}).get("rerank_id")))
@@ -3786,6 +3817,7 @@ def compare(index, cases, root=STORE_ROOT, vectors_doc=None, names=None, step0=N
     blocks = authoritative_blocks(index, names)
     by_id = {c["id"]: c for c in cases}
     tie_order = criteria_value(rules, "gate_b.exact_tie_order", "exact")
+    boundary = criteria_value(rules, "gate_b.boundary_tie", None)
     vectors = {}
     for doc in (vectors_doc if isinstance(vectors_doc, list) else [vectors_doc] if vectors_doc else []):
         for key, value in vector_evidence(doc).items():
@@ -3798,7 +3830,7 @@ def compare(index, cases, root=STORE_ROOT, vectors_doc=None, names=None, step0=N
         own = {k[1:]: v for k, v in vectors.items() if k[0] == block["run"]}   # only this run's vector evidence
         run_gates = read_json(os.path.join(block["rundir"], "data_gates.json")) or {}
         graph = (run_gates.get("graph_gate") or {}).get("datasets")
-        part = compare_block(block, bcases, root, own or None, tie_order, graph)
+        part = compare_block(block, bcases, root, own or None, tie_order, graph, boundary)
         for name, rows in part["gates"].items():
             merged["gates"].setdefault(name, []).extend(dict(r, block=block["name"]) for r in rows)
         for key in ("v3", "drift_text", "drift_recall", "fq16_drift", "x"):
@@ -3868,7 +3900,7 @@ def compare(index, cases, root=STORE_ROOT, vectors_doc=None, names=None, step0=N
                 "phases_pass": phases_all, "fq19_incomparable": incomparable,
                 "full_matrix_verdict": names is None and not missing and all(r["pass"] for r in gates_rows.values())
                 and phases_all and not incomparable}
-    return {"coverage": coverage, "gate_b_tie_order": tie_order, "blocks": per_block,
+    return {"coverage": coverage, "gate_b_tie_order": tie_order, "gate_b_boundary_tie": boundary, "blocks": per_block,
             "runs": {run: {"rundir": os.path.relpath(rd, REPO), "proof": proofs[run], "data_gates": gates_rows[run],
                            "lab_window_digest": lab_digest[run]} for run, rd in runs.items()},
             "summary": summary, "rulings": rulings, "gates": merged["gates"], "v3_flags": merged["v3_labelled"],
@@ -4394,7 +4426,7 @@ def cmd_data_gates(args):
     if not idle:
         sys.exit("production is not idle: %s" % record["out"])
     try:
-        doc = gates.data_gates(args.rundir)
+        doc = gates.data_gates(args.rundir, pb3_path=args.pb3_selection, derive=args.pb3_derive_selection)
     except gates.GateFailure as err:
         doc = {"stop": ["data gates failed: %s" % err]}
     doc["idle"] = record
@@ -4404,7 +4436,8 @@ def cmd_data_gates(args):
                              ((doc.get("g0") or {}).get("sides") or {}).items()},
                       "graph_gate": (doc.get("graph_gate") or {}).get("values"),
                       "universe": {k: {s: v[s] for s in ("prod", "lab")} for k, v in (doc.get("universe") or {}).items()},
-                      "files_equal": (doc.get("files") or {}).get("equal")}))
+                      "files_equal": (doc.get("files") or {}).get("equal"),
+                      "pb3": {k: (doc.get("pb3") or {}).get(k) for k in ("selection", "predicate", "n3_problems")}}))
     return 3 if doc["stop"] else 0
 
 
@@ -4417,7 +4450,7 @@ CRITERIA = {
     "a_downstream_needs_p4": "a P2 case with a downstream body passes gate (a) only when its P4 a_qdrant_p4 row passed",
     "a_encode": "every case passes (embedding and visual requests replayed from M)",
     "b": "every exercised stage passes exactly (ids and scores)",
-    "gate_b": {"exact_tie_order": "exact"},
+    "gate_b": {"exact_tie_order": "exact", "boundary_tie": None},
     "c": "every exercised stage passes exactly, or is recorded_drift with equal stored sparse vectors (operator "
          "2026-10-12)",
     "d": "every case passes (http/code, total, doc_aggs, ranked chunk ids, similarity, vector_similarity, "
@@ -4445,9 +4478,14 @@ CRITERIA = {
     "fq20": "F-Q-20 (PB-2): a highlight case's gate (d) difference passes as asserted_deviation only when every diff is "
             "a highlight of a chunk with equal id and content and the seed-pinned recomputation reproduces both "
             "sides' recorded highlights",
-    "fq21": "F-Q-21 (PB-3): every lab text similarity body carries exactly one unembedded-text clause per leaf and is "
-            "otherwise equal (normalised before gate (a) in P2 and P4); a lab-only zero-hit document scroll is "
-            "downstream_fq21_s16 only when bound to its query and production answered only rows the clause excludes",
+    "fq21": "F-Q-21 (PB-3, remedy B, index time): chunk rows without evidence text carry no text similarity vectors "
+            "in the lab; production keeps them. Bodies compare as recorded. Gate (b) sends production every "
+            "text_dense stage with the whole recorded selection excluded by id inside each dense leaf's own filter, "
+            "added by the read-only proxy after request keying; the PB-3 row recomputes every P3 forwarded body "
+            "from the stored bytes and fails on a lab answer holding such a row. S14 bodies receive the same "
+            "exclusion and stay recorded drift; text_dense must be exactly equal; text_sparse stays recorded drift. "
+            "A lab-only zero-hit document scroll is downstream_pb3_s16 only when bound to its query and production "
+            "answered only chunk rows without evidence text",
     "otherwise": "anything else fails and gets an F-Q-n entry or a production bug register entry",
 }
 
@@ -4647,6 +4685,10 @@ def main(argv=None):
     ps.add_argument("--rundir", required=True)
     dg = sub.add_parser("data-gates")
     dg.add_argument("--rundir", required=True)
+    dg.add_argument("--pb3-selection", required=True,
+                    help="the PB-3 selection file (repo-relative; fq21_remedy_b_plan.md Q6 schema)")
+    dg.add_argument("--pb3-derive-selection", default=None,
+                    help="write a selection derived from the lab's payload scan to this path (the run still stops)")
     cr = sub.add_parser("criteria")
     cr.add_argument("--out", help="the registered criteria (written once, before P1)")
     cr.add_argument("--amends", help="the criteria file this ruling amends (writes criteria_<n>.json next to it)")

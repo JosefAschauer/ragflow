@@ -647,6 +647,94 @@ def select(relay, collection, su, su_path):
             "by_kb": by_kb}
 
 
+# ======================================================================================== host: the retired clause
+# The M1 bodies come from stores recorded before remedy B, whose lab text bodies carry the retired query-time clause
+# (testdata/fq21_unembedded_clause.json). The harness no longer knows it (step H); this private copy of the retired
+# normaliser serves only these historical bodies and goes with this script at step B.
+RETIRED_CLAUSE_FILE = os.path.join(SIDECAR, "testdata", "fq21_unembedded_clause.json")
+QUERY_PATH = re.compile(r"^/collections/([A-Za-z0-9_-]+)/points/query$")
+
+
+def _retired_clause():
+    with open(RETIRED_CLAUSE_FILE, encoding="utf-8") as stream:     # read on use: the relay imports this file
+        text = stream.read()
+    return text, json.loads(text)
+
+
+def _text_collection(name):
+    return not name.endswith("_vision") and not name.startswith("ragflow_doc_meta_")
+
+
+def _similarity_leaves(body):
+    prefetch = body.get("prefetch")
+    if isinstance(prefetch, dict):
+        prefetch = [prefetch]
+    if isinstance(prefetch, list) and prefetch:
+        return prefetch
+    return [body] if body.get("using") is not None and "filter" in body else []
+
+
+def strip_retired_clause(entries):
+    """(entries, record): the lab's text-collection points/query entries with exactly one retired clause stripped per
+    leaf by textual removal, checked structurally (the retired q1e_prodbug.fq21_normalise, lab side).
+    record = {"stripped", "bodies", "missing": [seq], "unexpected": [seq]}; a stripped entry carries fq21_stripped."""
+    clause_text, clause = _retired_clause()
+
+    def clauses(node):
+        flt = node.get("filter") if isinstance(node, dict) else None
+        return sum(1 for c in (flt or {}).get("must_not") or [] if c == clause)
+    record = {"stripped": 0, "bodies": 0, "missing": [], "unexpected": []}
+    out = []
+    for e in entries:
+        request = e.get("request") or ""
+        m = QUERY_PATH.match(e.get("path", "")) if e.get("method") == "POST" else None
+        mentions = request.count(clause_text)
+        loose = '"content_with_weight","match":{"value":""}' in request or '"key":"question_kwd"' in request
+        if not m or not _text_collection(m.group(1)):
+            if mentions or loose:
+                record["unexpected"].append(e.get("seq"))
+            out.append(e)
+            continue
+        try:
+            body = json.loads(request)
+        except ValueError:
+            out.append(e)
+            continue
+        found = _similarity_leaves(body) if isinstance(body, dict) else []
+        counts = [clauses(leaf) for leaf in found]
+        if not found or all(c == 0 for c in counts):
+            if mentions or loose:
+                record["unexpected"].append(e.get("seq"))
+            elif found:
+                record["missing"].append(e.get("seq"))
+            out.append(e)
+            continue
+        if any(c != 1 for c in counts) or mentions != len(found) or request.count("," + clause_text) != len(found):
+            record["unexpected" if any(c > 1 for c in counts) or mentions != sum(counts) else "missing"].append(
+                e.get("seq"))
+            out.append(e)
+            continue
+        stripped = request.replace("," + clause_text, "")
+        expected = json.loads(request)
+        for leaf in _similarity_leaves(expected):
+            leaf["filter"]["must_not"] = [c for c in leaf["filter"]["must_not"] if c != clause]
+        try:
+            ok = json.loads(stripped) == expected and '"key":"question_kwd"' not in stripped and \
+                '"content_with_weight","match":{"value":""}' not in stripped
+        except ValueError:
+            ok = False
+        if not ok:
+            record["unexpected"].append(e.get("seq"))
+            out.append(e)
+            continue
+        new = dict(e, request=stripped)
+        new["fq21_stripped"] = len(found)
+        record["stripped"] += len(found)
+        record["bodies"] += 1
+        out.append(new)
+    return out, record
+
+
 # ================================================================================================ host: bodies, probes
 def leaves(body):
     prefetch = body.get("prefetch")
@@ -683,11 +771,11 @@ def load_bodies(stores, cases, collection, pb):
                    and e.get("path") == "/collections/%s/points/query" % collection]
         if len(entries) != 1:
             raise Refused("%s: %d text points/query entries, expected 1" % (case, len(entries)))
-        normalised, record = pb.fq21_normalise(entries, "lab")
+        normalised, record = strip_retired_clause(entries)
         with_clause = json.loads(entries[0]["request"])
         if record["missing"] or record["unexpected"] or record["stripped"] != len(leaves(with_clause)) \
                 or not normalised[0].get("fq21_stripped"):
-            raise Refused("%s: fq21_normalise did not strip one clause per leaf: %s" % (case, record))
+            raise Refused("%s: the retired clause is not exactly once per leaf: %s" % (case, record))
         out[case] = {"store": path, "store_sha256": hashlib.sha256(raw).hexdigest(), "seq": entries[0].get("seq"),
                      "with": with_clause, "without": json.loads(normalised[0]["request"]), "record": record}
     return out

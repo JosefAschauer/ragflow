@@ -32,10 +32,9 @@ FILES = {"vision_sidecar/test_q1e_driver.py": os.path.join(SIDECAR, "test_q1e_dr
          "vision_sidecar/harness/q1e_prod_ro.sh": os.path.join(HARNESS, "q1e_prod_ro.sh"),
          "vision_sidecar/harness/q1e_l14_window_probes.sh": os.path.join(HARNESS, "q1e_l14_window_probes.sh"),
          "vision_sidecar/vendor/conf/llm_factories.json": os.path.join(SIDECAR, "vendor", "conf", "llm_factories.json")}
-# q1e_driver imports q1e_prodbug, which reads the shared F-Q-21 clause fixture (q1e3_prodbug_fix_plan.md v3)
+# q1e_driver imports q1e_prodbug, which runs the vendored string_utils (the PB-3 predicate) on use
 FILES["vision_sidecar/harness/q1e_prodbug.py"] = os.path.join(HARNESS, "q1e_prodbug.py")
-FILES["vision_sidecar/testdata/fq21_unembedded_clause.json"] = os.path.join(SIDECAR, "testdata",
-                                                                           "fq21_unembedded_clause.json")
+FILES["vision_sidecar/vendor/common/string_utils.py"] = os.path.join(SIDECAR, "vendor", "common", "string_utils.py")
 D = "test_q1e_driver."
 W = "test_q1e_window."
 MUTANTS = [
