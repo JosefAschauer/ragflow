@@ -1,6 +1,6 @@
 # F-Q-21 / PB-3 remedy B, step H: comparison-harness design (2026-10-17)
 
-Design only; no code changes. Worktree `/home/jo/rf/ragflow_go-fq21b-h` (branch `fq21b-h`, at `ce58cbd85`, the
+Design only; no code changes. Revision 2 (2026-10-17): review `review_fq21b_h_design.md` findings 1-12 addressed; whole-selection exclusion (main session); boundary tie rule (operator ruling 2026-10-17). Worktree `/home/jo/rf/ragflow_go-fq21b-h` (branch `fq21b-h`, at `ce58cbd85`, the
 merge of remedy B's Python part `596d742a9` and Go part). Inputs: plan `fq21_remedy_b_plan.md` (v3 + O9 + N11 + O10)
 Q8 and §4, and the harness as checked in. Line numbers are those of this worktree. `q1e_prodbug.py`,
 `q1e_driver.py`, `q1e_data_gates.py`, `q1e_qdrant_proxy.py`, `q1e_common.py` and `test_q1e3_prodbug.py` are
@@ -33,6 +33,7 @@ no `dense`/`sparse`/`text_lexical` vector. Until then it is tested with fakes on
   - gate (a) attributions: `downstream` 83, `failed` 21, **no `downstream_fq21_s16`**;
   - V3 labels: `body_difference` 216, `fq16_consequence` 4, **no `fq21_s16`**;
   - data gates: clause counts per dataset equal on both sides (Psychology 203, TCM 4,083, music 722); `none_unmatched` only `330c12bd-…` in TCM on both sides.
+  - No text_dense answer on either side ended in a run of equal scores (review, XLMX2/XPMX2).
   - So the selection's 5,009 = 5,008 + 1 per dataset on both sides. Production's 5,424 (plan F25) includes datasets outside the lab.
 - **F-H6. Qdrant versions.** Production Qdrant answers `"version":"1.19.0"` (read-only `GET /` on 127.0.0.1:6333, 2026-10-17). The lab is 1.19 too. So `has_vector` filter conditions work on both sides.
 - **F-H7. Go side.**
@@ -44,6 +45,8 @@ no `dense`/`sparse`/`text_lexical` vector. Until then it is tested with fakes on
   - `test_fq21b_measure.py` passes the worktree harness (:424, :743) and reads the clause fixture (:29, :350).
   - `measure --dry-run` loads the bodies after the selection (:1163-1177).
   - Every mode refuses when points already lack dense (:1173-1174). So step M cannot run again after D.
+- **F-H10. Production holds every selected row identically.** A read-only probe by the main session (2026-10-17, `prod_evidence_probe.json` in the session scratchpad) retrieved all 5,009 selected rows from production: 5,009 equal in `id`, `kb_id`, `doc_id` and `evidence_sha256`. The strict N3 check (§2.2) therefore passes on today's data.
+- **F-H11. Tie membership at the cut-off is real but was caused by PB-3 rows.** The payload-index run `r20261015t201548` (retained `.runtime/q1e/q1e3/retained/fq21b_measure/r20261015t201548/indexes_timings.json`, main tree) shows exact tcm-q7/q8 dense answers differing by 39-42 ids between states of the same lab collection, all at exactly the cut-off score. Those tied points were rows without evidence text (identical `"None"` embeddings), which gate (b) now excludes on production and the lab no longer indexes.
 - **F-H9. The harness predicate already has one source.** `q1e_data_gates._string_utils()` (:281-290) execs the vendored `common/string_utils.py` (stdlib only). `has_evidence_text(questions, content, label)` is the C1 predicate; `fq21b_measure.select` (:627-650) uses it with `is_chunk_row` (:594-596).
 
 ## 1. Touch-point table
@@ -58,7 +61,7 @@ something PB-3-related).
 | `q1e_prodbug.py:1-13` docstring | F-Q-21 = query-time clause, normaliser, `fq21_s16` | rw: F-Q-21 = index-time fix (remedy B). No normaliser. `downstream_pb3_s16`, the PB-3 exclusion, `fq21_row` |
 | `q1e_prodbug.py:27-30` `CLAUSE_FILE`, `FQ21_CLAUSE_TEXT`, `FQ21_CLAUSE` | reads `testdata/fq21_unembedded_clause.json` at import | del (q1e_prodbug no longer reads a fixture at import) |
 | `q1e_prodbug.py:36-37` `text_collection` | text vs vision/meta collection | keep. New users: the proxy rule (§2.2), `pb3_row` |
-| `q1e_prodbug.py:40-45` `is_unembedded_payload` | in-memory clause | del. Replaced by `unevidenced_row(payload)` = `is_chunk_row(payload) and not has_evidence_text(questions_of(payload), content, label)` (one definition, §2.6) |
+| `q1e_prodbug.py:40-45` `is_unembedded_payload` | in-memory clause | del. Replaced by `unevidenced_row(payload)` = the vendored `su.is_chunk_row(payload) and not su.row_has_evidence_text(payload)` (`vendor/common/string_utils.py:159-169`, called through the loader; no re-implementation, §2.5) |
 | `q1e_prodbug.py:48-56` `_leaves` | similarity leaves of a text body | keep (used by `_trigger_filter`) |
 | `q1e_prodbug.py:59-61` `_clauses` | counts the clause in a leaf | del |
 | `q1e_prodbug.py:64-121` `fq21_normalise` | strips one clause per lab leaf | del |
@@ -66,15 +69,15 @@ something PB-3-related).
 | `q1e_prodbug.py:136-155` `answer_points`, `_trigger_filter` | answer points; leaf filter | keep |
 | `q1e_prodbug.py:158-211` `fq21_s16` | S16 attribution, condition 3 = `is_unembedded_payload` on prod answers | ren to `pb3_s16`. Attribution string becomes `downstream_pb3_s16`. Condition 1 compares the lab's untouched bodies. Condition 3 = `unevidenced_row` on every answered payload (a point without payload does not qualify). Reason text updated |
 | `q1e_prodbug.py:214-229` `fq21_row` | clause stripped/missing/unexpected per case | rw: `fq21_row(case, inputs)` = the **PB-3 index-time** row (§2.4) |
-| `q1e_prodbug.py` (new) | — | `pb3_selection_load(path, want_sha256)`, `pb3_exclusion(body, selection)` (the one leaf rule, §2.2), `unevidenced_row`, `questions_of`, `is_chunk_row`, the selection digests (§2.5). The string_utils loader moves here from `q1e_data_gates.py:281-290`; the data gates import it from here |
+| `q1e_prodbug.py` (new) | — | `pb3_selection_load(path, want_sha256)`, `pb3_exclusion(body, selection_ids)` (the one leaf rule, §2.2), `unevidenced_row`, `pb3_predicate_digest()` and the constant `PB3_PREDICATE_DIGEST` (§2.5 S1), the selection digests `canonical`, `evidence_sha256`, `selection_sha256` (§2.5). The string_utils loader moves here from `q1e_data_gates.py:281-290`; the data gates import it from here. No `questions_of`/`is_chunk_row` copy |
 | `q1e_driver.py:2343-2392` `derive_filtered` | returns `fq21_rekey(...)` (:2355, :2392) | rw: returns the entries unchanged in key. F entries keep L's key, request and answer. `record` has no `fq21` |
 | `q1e_driver.py:2395-2410` `fq21_rekey` | re-keys F by production's body | del |
 | `q1e_driver.py:2282-2318` `cmd_p3` | `ro` cfg `{"mode": "record", "exact": true}`; records the universe | rw: reads the PB-3 selection record from `data_gates.json` (`pb3.selection`, §2.3). Starts `ro` with `--pb3-selection <path> --pb3-sha256 <sha>`. Sets `"pb3": true` on the `ro` cfg only. Writes `pb3_selection` {path, sha256, selection_sha256, by_kb} into `result.p3.json`. The lab cfg is unchanged |
 | `q1e_driver.py:1523-1528` `ro_server` | serve args | rw: optional `pb3_selection=(path, sha256)` → the two CLI args |
 | `q1e_driver.py:2870-2896` `gate_a_qdrant` | normalises lab entries (:2879-2880); returns `fq21` (:2896); aggregation accepts `downstream_fq21_s16` (:2891) | rw: no normalisation (byte comparison of untouched bodies). Returns `pb3` = {lab_unevidenced: [{seq, ids}], prod_unevidenced: n, text_query_bodies_equal: bool} (§2.4). :2891 accepts `downstream_pb3_s16` |
-| `q1e_driver.py:2968-2969` `input_attribution` | `pb.fq21_s16(...)` | ren `pb.pb3_s16` |
+| `q1e_driver.py:2993` (in `input_attribution`, def :2969) | `pb.fq21_s16(...)` | ren `pb.pb3_s16` |
 | `q1e_driver.py:3068-3100` `v3_flags(p1, p2, rekey)` | rekey of lab text keys | rw: the `rekey` parameter and the `paths.update(rekey…)` line are deleted. Keys are compared as recorded |
-| `q1e_driver.py:3144-3238` `gate_bc` | id/score compare by key | keep the comparison. Each `text_dense` row is annotated with the XP entry's `pb3_exclusion` record (audit only; the outcome is unchanged, §2.2) |
+| `q1e_driver.py:3129-3141` `tie_order_equal`, `:3144-3238` `gate_bc` | id/score compare by key; the `set` rule requires every tie run, the last included, to hold the same ids | rw: the boundary rule for the last tie run at `limit` (operator ruling 2026-10-17, §2.2), recording `boundary_tie_members`. Each `text_dense` row is annotated with the XP entry's `pb3_exclusion` record (audit only) |
 | `q1e_driver.py:3425-3436` `compare_block` init | `out["fq21"] = []` | keep the key. Also reads `p3_result["pb3_selection"]` |
 | `q1e_driver.py:3473` | `v3_flags(..., pb.fq21_key_map(lab_l))` | rw: `v3_flags(p1_end, p2_end)` |
 | `q1e_driver.py:3513` | `pb.fq21_row(k, a_row.get("fq21"), p4_row.get("fq21"))` | rw: `pb.fq21_row(k, …)` fed by the P2 and P4 `pb3` records, the case's `text_dense` gate (b) rows, the XL/XP entries and the P3 selection record. It already runs after the gate (b) loop, whose rows it now reads |
@@ -91,18 +94,18 @@ something PB-3-related).
 | `q1e_data_gates.py:278-294` `_STRING_UTILS`, `_string_utils`, `strip_markup` | vendored string_utils exec; `strip_markup` has no caller in the harness or its tests (grep, 2026-10-17) | move the loader to `q1e_prodbug`; del `strip_markup` |
 | `q1e_data_gates.py:297-303` `embeds_as_none` | `chunk_embedding_text(...) == "None"` | del. After C1 the function returns `""`, never `"None"`: this is the cause of the two expected `DataGateTests` failures |
 | `q1e_data_gates.py:306-319` `fq21_classify` | none_unmatched, whitespace, empty-with-inputs | del |
-| `q1e_data_gates.py:322-332` `fq21_scan` | per-dataset payload scroll on both sides | rw → `pb3_scan(m, selection)` (§2.5; scroll fields add `id`, `kb_id`, `doc_id`, `content_ltks`) |
+| `q1e_data_gates.py:322-332` `fq21_scan` | per-dataset payload scroll on both sides | rw → `pb3_scan(m, selection)` (§2.5; scroll fields add `id`, `kb_id`, `doc_id`, `content_ltks`). Also the source of a derived re-selection (`--pb3-derive-selection`, §2.3) |
 | `q1e_data_gates.py:336-342` `FQ21_BASELINE`, `fq21_baseline` | reads `fq21_none_unmatched_baseline.json` | del (the markup-only row is in the selection now) |
 | `q1e_data_gates.py:345-362` `fq21_problems` | equality and baseline | rw → `pb3_problems(counts, scan, selection)` |
 | `q1e_data_gates.py:685` `before_after` | key tuple `(…, "fq21")` | rw: `"pb3"` |
 | `q1e_data_gates.py:700-705` `take_snapshot(…, fq21=None)` | per-phase `fq21` counts | rw: `pb3=None`, keys `prod["pb3"]`, `lab["pb3"]` |
 | `q1e_data_gates.py:709-737` `phase_snapshot(…, gated=None)` | default take is `take_snapshot(m, gated=gated)` | rw: also takes `selection` and passes it to `take_snapshot`; without it the per-phase `pb3` key is never filled |
-| `q1e_data_gates.py:751-775` `run_references(rundir)` | returns `(refs, gated)` from the data-gates record | rw: also returns the loaded selection from `gates_record(rundir)["pb3"]["selection"]` (path re-hashed against the record) |
-| `q1e_driver.py:1284-1317` `snapshotted` and `default_snapshot` | pass `references`, `gated` to the before/after snapshots | rw: also pass the selection from `run_references` (every phase's `finish(..., snapshotted(...))` call site is covered through this one function) |
+| `q1e_data_gates.py:751-775` `run_references(rundir)` | returns `(refs, gated)` from the data-gates record | rw: returns a dict `{references, gated, selection}`; the selection is loaded from `gates_record(rundir)["pb3"]["selection"]` (path re-hashed against the record). A dict, not a 3-tuple, so later fields do not break unpacking callers again |
+| `q1e_driver.py:1284-1317` `snapshotted` and `default_snapshot` | `references, gated = gates.run_references(rundir)` (:1295); pass both to the snapshots | rw: read the dict; also pass the selection (every phase's `finish(..., snapshotted(...))` call site is covered through this one function) |
 | `q1e_data_gates.py:776-813` `data_gates(…, fq21=None)` | scan + problems; record `fq21` | rw: argument `pb3=None` (injected scan for tests) and a required selection path from the CLI. Record `pb3` = {selection: {path, sha256, selection_sha256, by_kb}, counts, scan, n3}. `stop += pb3_problems(...)` |
-| `q1e_driver.py` `cmd_data_gates` + its argparse | no selection | rw: `--pb3-selection PATH` (required. A run without it stops: the lab is post-D, so every text_dense gate needs it) |
+| `q1e_driver.py:4386` `cmd_data_gates` + its argparse (:4648) | no selection | rw: `--pb3-selection PATH` (required. A run without it stops: the lab is post-D, so every text_dense gate needs it) and `--pb3-derive-selection OUT` (writes a derived selection file and still stops, §2.3) |
 | `fq21b_measure.py:581-587`, `:675-695`, `:1166`, `:1589`, `:2062`; `test_fq21b_measure.py:29`, `:350`, `:424`, `:743` | M1 bodies via `pb.fq21_normalise`; the test feeds the clause fixture and the worktree harness | see OQ1 (proposal: the script and its test become self-contained for the historical M1 bodies until they are deleted at B) |
-| `fq21b_measure.py:590-624` selection digests | `canonical`, `evidence_sha256`, `selection_sha256`, `questions_of`, `is_chunk_row` | single home in `q1e_prodbug` (§2.5). `fq21b_measure` keeps its copy until it is deleted (OQ1). Pin N8 proves both equal the Go golden |
+| `fq21b_measure.py:590-624` selection digests | `canonical`, `evidence_sha256`, `selection_sha256`, `questions_of`, `is_chunk_row` | the three digests get one harness home in `q1e_prodbug` (§2.5); the predicate is the vendored one. `fq21b_measure` keeps its own copies until it is deleted (OQ1). Pin N8 proves the harness digests equal the Go golden |
 
 ### 1.2 Fixtures, tests, mutation scripts, criteria, Go
 
@@ -119,11 +122,16 @@ something PB-3-related).
 | `:639-645` `ClauseFixtureTests` | clause fixture == harness clause; the Qwen2-VL bound | rw: keep only the FQ19 bound assertion (rename the class `Fq19BoundTests`) |
 | new test classes in `test_q1e3_prodbug.py` | — | `Pb3ProxyTests` (N7, N9), `Pb3GateBTests` (N5), `Pb3RowTests` (N3), `Pb3SelectionTests` (N8) |
 | `test_q1e3.py:833` | `fq21={}` kwarg to `data_gates` | rw: `pb3={...}` (an injected empty-selection scan) plus a fake selection |
+| `test_q1e3.py:1250-1283` `ReferenceTests` | :1256, :1265, :1274 unpack `refs, gated = run_references(...)`; :1280 mocks `take_snapshot` as `lambda m, gated=None: …` | rw: read the dict (`r = run_references(...)`; `r["references"]`, `r["gated"]`); the mock becomes `lambda m, gated=None, selection=None: …`; new test `test_the_selection_reaches_the_snapshot` (the gated-datasets pattern) |
+| `test_q1e_servers.py:299-334` `ExactTransformTests` | exact-only transform through a real proxy | keep the exact-only assertions (cfg without `pb3`: forwarded body == `exact_body(request)`, stored `request` untouched). They now run through `transform(method, path, raw, cfg)`. N7/N9 cases live in `Pb3ProxyTests` (same `ts.Harness` pattern) |
+| `harness/q1e_mutation_check.py:19-23` FILES | copies `test_q1e_servers.py`, `q1e_common.py`, `q1e_qdrant_proxy.py`, `q1e_model_server.py`, `gateway.go` | add `harness/q1e_prodbug.py` and `vendor/common/string_utils.py` (the proxy imports `q1e_prodbug.pb3_exclusion`; without them the baseline cannot import) |
+| `harness/q1e_mutation_check.py:69-74, 87-89` M15, M16, M21 | exact-string mutants on `_forward`'s `entry["transformed"] = …` line, the transform's POST/QUERY_PATH guard, and a keying mutant calling `self.transform(method, path, raw)` as bytes | rw each against the new lines: M15 on the new storage line; M16 on the new guard; M21 keys on `self.transform(method, path, raw, cfg)[0]` (the new signature returns `(bytes, record)`), so it tests keying, not a TypeError. Same tests (`ExactTransformTests.test_proxy_stores_the_untouched_body_…`) |
 | `harness/q1e2_mutation_check.py:35-38` | FILES: `q1e_prodbug.py` + clause fixture | drop the fixture line. Add `vendor/common/string_utils.py` (gate (a) now evaluates `unevidenced_row` on answers, so the q1e2 suites import it at run time) |
 | `harness/q1e2b_mutation_check.py:29-32` | same | same as q1e2 |
 | `harness/q1e2b_mutation_check.py:492-494` B71 | old string `"downstream_fq21_s16"` | ren in the old-text string |
 | `harness/q1e3_mutation_check.py:25-28` | same FILES | same as q1e2 |
 | `harness/q1e3_mutation_check.py:258-259` G5 | key tuple with `"fq21"` | ren to `"pb3"` in both strings |
+| `harness/q1e3_mutation_check.py:476-478` F2-13 | old text `take_snapshot(m, gated=gated)` | rw: old text is the new call `take_snapshot(m, gated=gated, selection=selection)`, new text drops `gated`. Add F2-13b (drops `selection`) → `ReferenceTests.test_the_selection_reaches_the_snapshot` |
 | `harness/q1e3_prodbug_mutation_check.py:36-40` HOST_FILES | clause fixture + baseline | drop both. Keep `vendor/common/string_utils.py` |
 | `harness/q1e3_prodbug_mutation_check.py:42-…` HOST mutants | E-M10, E-M11, E-M12, E-M13, E-M14, S16-1..4, AGG, V3-1, V3-2, ROW21, R5-M, R6-a, F2-M, DG1-DG4 | see §4.2 |
 | `harness/q1e3_prodbug_mutation_check.py` `go` group | Go synonym mutants | keep (H does not touch Go) |
@@ -155,18 +163,20 @@ something PB-3-related).
 **Where.**
 - In the `ro` proxy's after-keying transform (`Core._forward`), on P3 only. P3 is the only phase with `exact: true`; the cfg guard also requires `record` mode.
 - The request key and the stored `request` are the untouched body. So production's key equals `stage_request_key(stage)` (`q1e_driver.py:3113-3115`) and the lab's key, and `gate_bc` pairs as today.
-- The forwarded bytes are `exact_body(pb3_exclusion(body))`. They are stored as `entry["transformed"]`, with `entry["pb3_exclusion"] = {selection_sha256, nodes: [{path, kb_ids, ids}], applied: n}`.
-- The lab proxy is never started with a selection and its cfg never carries `pb3`. `validate_config` refuses `pb3: true` on a core without a loaded selection.
+- The forwarded bytes are `exact_body(pb3_exclusion(body, selection_ids))`. They are stored as `entry["transformed"]`, with `entry["pb3_exclusion"] = {selection_sha256, nodes: [path], ids: n}` as an audit note only (R4 never trusts it, §2.4).
+- The lab proxy is never started with a selection and its cfg never carries `pb3`. The core refuses `pb3: true` when no selection is loaded; `--initial` is validated after the selection is loaded.
 
-**The leaf rule (one function, `q1e_prodbug.pb3_exclusion`).**
+**The leaf rule (one function, `q1e_prodbug.pb3_exclusion`; main-session decision 2026-10-17: the whole selection).**
 - Scope: POST `/collections/<c>/points/query` with `text_collection(c)` true.
-- For every node with `using == "dense"`, both the top level (what P3 sends after `promote`) and every `prefetch` node at any depth:
-  - **kb scope:** collect the `kb_id` values of the node's own `filter.must` conditions (`match.value` or `match.any`; union over conditions; union for a multi-kb leaf).
-  - **ids:** the selection's storage ids of those kbs, in selection order (sorted `storage_id`).
-    - If the node's filter has **no** `kb_id` condition, use the **whole** selection. This fails closed: every selected row is then a candidate. The fork always sends `kb_id`, so this is a fake-only shape.
-    - If the id list is empty (no selected rows in the leaf's kbs), append nothing and record `ids: 0`.
-  - **append** `{"has_id": [ids]}` as a new member of the node's own `filter.must_not` (created if absent; the filter is created if absent). It is never merged into R8's universe `has_id`, so both stay byte-visible.
-  - The condition goes into the leaf's own filter, so Qdrant applies it before that leaf's `limit` and `score_threshold`.
+- For every node with `using == "dense"`, both the top level (what P3 sends after `promote`) and every `prefetch` node at any depth: **append** `{"has_id": [all selected storage ids, selection order]}` as a new member of the node's own `filter.must_not` (created if absent; the filter is created if absent).
+  - No kb parsing, no subsets. The same clause goes on every dense node, whatever its `kb_id` condition.
+  - It is never merged into R8's universe `has_id`, so both stay byte-visible.
+  - It sits in the leaf's own filter, so Qdrant applies it before that leaf's `limit` and `score_threshold`.
+- **Why the whole selection is exact.**
+  - Step M measured exactly this form: `must_not has_id [selection]` with the whole selection inside each dense leaf (`fq21b_measure.py:994-1000`, `with_has_id(..., selection_ids)`) equals the vector-removed state, ids and scores (r20261015t125812, r20261015t201548).
+  - Data gate S4 proves the lab carries no text vector for any selected row, so excluding all of them on production removes exactly the points the lab cannot return. Ids outside a leaf's datasets cannot match its `kb_id` filter, so excluding them is a no-op.
+  - Over-exclusion cannot hide a lab defect: a lab defect on a non-selected row still shows as a difference.
+  - Size: 5,009 ids (about 195 KB per body) against 4,084 for TCM alone.
 - Untouched: nodes with any other `using` (`sparse`, `text_lexical`, `vision_*`); vision and `ragflow_doc_meta_*` collections; scroll and by-id routes; the top-level filter of a fusion body.
 
 **What is gated.**
@@ -174,30 +184,50 @@ something PB-3-related).
 - `text_single[dense]` (S14) bodies also receive the exclusion, because the proxy cannot tell them apart (F-H1). They stay `exact_drift`, not gated, as today (OQ2). None occurred in F-H5.
 - `text_sparse` stays `exact_drift`. Its differences include the IDF effect of the removed vectors after any rebuild (step M: every sparse score 2-4 %, lexical 1-3 %).
 - Exact equality of ids and scores is required for `text_dense`. Order inside exact ties is free (criteria_2 `gate_b.exact_tie_order = set`).
-- `gate_bc` keeps its logic. Each `text_dense` row gets the XP entry's `pb3_exclusion` copied onto it for audit.
-- Whether the exclusion was applied correctly is judged by the PB-3 row (§2.4), so gate (b) outcomes keep their meaning.
+- **Boundary rule (operator ruling 2026-10-17; applies to every gate (b) stage).** Qdrant returns an arbitrary subset of a run of equal scores that straddles `limit`. Under `set`, a stage also passes when all of these hold:
+  1. both sides return exactly the stage body's `limit` points;
+  2. every run of equal score before the last compares as today (same score sequence, same positions, same id sets; order free);
+  3. the last runs have the same score, the same start position and the same length on both sides;
+  4. only ids inside that last run differ.
+
+  The row records `boundary_tie_members = {score, only_lab, only_prod}` and the reason "tie membership at the limit (operator ruling 2026-10-17)". Any other membership difference fails as today.
+  - Reach: F-H11's 39-42-id differences came from PB-3 rows, which are now excluded or absent. In F-H5 none of the 82 text_dense answers ended in a tie. Expected low.
+- `gate_bc` keeps its logic otherwise. Each `text_dense` row gets the XP entry's `pb3_exclusion` copied onto it for audit.
+- Whether the exclusion was applied correctly is judged by the PB-3 row (§2.4) from the recorded bytes, so gate (b) outcomes keep their meaning.
 
 **How the selection reaches P3.**
 1. `data-gates --pb3-selection <repo-relative path>` (the committed step-D `fq21b_selection.json`; schema plan Q6) loads the file. It verifies the schema and the self-digest (recomputed `selection_sha256(rows, predicate_source.sha256)` == the `sha256` field), runs the precondition gates (§2.5), and records `pb3.selection = {path, sha256 (of the file bytes), selection_sha256, by_kb}` in `data_gates.json`.
 2. `cmd_p3` reads it through `gates_record` (a failed data gate already stops P3). It re-hashes the file, and refuses on a mismatch. It starts `ro` with `--pb3-selection/--pb3-sha256`, sets `pb3: true` on `ro`'s qdrant cfg, and writes `pb3_selection` into `result.p3.json` (next to `universe`).
 3. The `ro` proxy re-verifies both digests at start.
-4. `compare_block` reads `result.p3.json`. The PB-3 row checks every XP `text_dense` entry against that record.
+4. `compare_block` reads `result.p3.json` and loads the same file (sha256 checked). The PB-3 row recomputes every XP and XL forwarded body from it (R4).
 
-**Precondition data gate (N3 of the plan; pin N4 here).** For every selected row, one read-only `POST /collections/<text>/points` (retrieve by id, batches of 256, `with_payload: [id, kb_id, doc_id, question_kwd, content_with_weight, artifact_label, content_ltks]`, `with_vector: false`) on production, and the same on the lab. Each side must have the point with the same storage id, the same payload `id`/`kb_id`/`doc_id`, and the same `evidence_sha256` as the selection row. Comparing `evidence_sha256` on production too means a row re-ingested in production with real text at a shared storage id stops the run instead of being silently excluded.
+**Precondition data gate (N3 of the plan; pin N4 here).**
+- For every selected row, one read-only `POST /collections/<text>/points` (retrieve by id, batches of 256, `with_payload: [id, kb_id, doc_id, question_kwd, content_with_weight, artifact_label, content_ltks]`, `with_vector: false`), on production and on the lab.
+- Each side must have the point with the same storage id, the same payload `id`/`kb_id`/`doc_id`, and the same `evidence_sha256` as the selection row.
+- Comparing `evidence_sha256` on production too means a row re-ingested in production with real text at a shared storage id stops the run instead of being silently excluded.
+- Observed on today's production: all 5,009 equal (F-H10), so the strict form is kept.
 
 ### 2.3 Selection file at run time
 
 - **Input:** the committed step-D selection (the main session names the path at D). Expected `selection_sha256` `249d5f2e…f4e2` if N10 holds, by_kb TCM 4,084 / music 722 / Psychology 203.
-- **Never regenerated by the harness.** The data gates *compare* each side's current predicate set with it.
+- **Never regenerated silently.** The data gates *compare* each side's current predicate set with it.
+- **Re-selection route.** `fq21b_measure` cannot run after D (F-H8), so the harness owns it:
+  - `data-gates --pb3-selection OLD --pb3-derive-selection NEW` takes the lab side of the S2 payload scan (payloads only, no vectors needed). It writes a new file in the same Q6 schema: `predicate_source` is the tree's `string_utils.py` path and sha256, and the rows and digests are recomputed by the harness functions.
+  - It records in `data_gates.json` why the selection changed: added and removed ids per kb, each tagged with a cause.
+    - `predicate` when the S1 digest differs;
+    - `new_row` when an id is absent from OLD;
+    - `edited` when an id is in OLD with a different `evidence_sha256`;
+    - `gone` when an id from OLD has disappeared.
+  - The run still stops. The operator registers NEW (with a lab vector migration for added rows, since S4 would fail otherwise) and passes it to the next run.
 
 ### 2.4 Deviation row "F-Q-21 PB-3 index-time (remedy B)" (`fq21_row`, key `fq21`)
 
 Per case, inputs:
 - the P2 `pb3` record (L vs P answers);
 - the P4 `pb3` record (T4L vs T4P);
-- the case's `text_dense` gate (b) rows with their `pb3_exclusion` annotations;
+- the case's `text_dense` gate (b) rows;
 - the case's XL/XP entries;
-- the P3 `pb3_selection` record.
+- the P3 `pb3_selection` record and the selection file it names.
 
 Conditions:
 
@@ -206,12 +236,12 @@ Conditions:
 | R1 | the text-collection `points/query` bodies are equal as multisets in P4 (equal inputs) | T4L vs T4P |
 | R2 | no **lab** text similarity answer (L and T4L: text-collection `points/query`) holds an unevidenced row: no answered point has `unevidenced_row(payload)`, and no answered id is in the selection (this second check covers answers without payload) | L, T4L |
 | R3 | count of production answered points in P (P2) that are selected ids or `unevidenced_row` (informational: the size of PB-3 in production for this case) | P |
-| R4 | every XP `text_dense` entry carries `pb3_exclusion` with `selection_sha256` equal to the P3 record, and on each dense node the appended `has_id` equals exactly the selection subset of that node's kb scope; no XL entry carries `pb3_exclusion` or a second `has_id` | XL, XP |
-| R5 | the `text_dense` gate (b) outcomes (recorded, not re-judged) | gate (b) rows |
+| R4 | **recomputed from the stored bytes**, for every P3 `points/query` entry. XP: `json.loads(entry["transformed"]) == exact_body(pb3_exclusion(json.loads(entry["request"]), selection_ids))`. XL: `json.loads(entry["transformed"]) == exact_body(json.loads(entry["request"]))`. The `pb3_exclusion` note is audit only and never consulted. This proves the exclusion is the **only** change besides `exact`, on production, and that the lab got none | XL, XP, selection file |
+| R5 | the `text_dense` gate (b) outcomes, including any `boundary_tie_members` (recorded, not re-judged) | gate (b) rows |
 
 Outcomes:
 - `failed`: R1, R2 or R4 false.
-- `asserted_deviation`: R1, R2, R4 hold, and PB-3 was exercised (R3 > 0, or some `text_dense` exclusion had `ids > 0`).
+- `asserted_deviation`: R1, R2, R4 hold, and PB-3 was exercised (R3 > 0, or a `text_dense` stage was sent with the exclusion).
 - `passed`: all hold and nothing was exercised.
 - `unexercised`: no P4 text query, or no T4 stores.
 
@@ -219,22 +249,34 @@ Aggregation is `prodbug_deviation_row`, unchanged. No new outcome string. `gate_
 
 ### 2.5 Data gates
 
+**The predicate.** `unevidenced_row(payload) = su.is_chunk_row(payload) and not su.row_has_evidence_text(payload)`. Both functions are the vendored ones (`vendor/common/string_utils.py:159-169`), called through the loader; no re-implementation.
+- `fq21b_measure.select` wrapped a string `question_kwd` into a list (`questions_of`). `row_has_evidence_text` iterates it character by character.
+- The two rules differ only on a chunk row whose `question_kwd` is neither a list nor null. S2 stops on any such row, so the selection's identity and the harness predicate cannot diverge silently. The harness needs no `questions_of`.
+
 **Once per run, in `data_gates`. Any failure stops the run.**
 
 - **S1. Selection integrity.**
   - The schema matches plan Q6.
   - The recomputed self-digest equals the file's `sha256` field.
-  - `predicate_source.sha256` equals the sha256 of the worktree's `vendor/common/string_utils.py`, the predicate the harness itself loads. A mismatch means the selection was made by another rule.
+  - **Predicate pin by function source, not by file.**
+    - `pb3_predicate_digest()` = sha256 over the canonical JSON `{name: source}` of the AST source segments of `chunk_embedding_text`, `has_evidence_text`, `row_has_evidence_text`, `is_chunk_row` and `strip_markup`, plus the module-level names they read transitively (`_HTML_BLOCK_ELEMENTS`, `_HTML_INLINE_ELEMENTS`, `_TAG_RE`, the `html`/`re` imports).
+    - It refuses when a referenced global is not a module-level assignment, def or import, so the closure is complete.
+    - It must equal `q1e_prodbug.PB3_PREDICATE_DIGEST`, set in H from the C1 predicate that D's selection uses.
+    - `predicate_source.sha256` ≠ the current file is recorded (`predicate_file_changed: true`), not a stop.
+  - **Why the function digest.** `string_utils.py` is a shared vendored module (`remove_redundant_spaces`, `clean_markdown_block`, …). A whole-file pin would stop every run on an unrelated edit, and after D nothing could regenerate the selection. The function digest changes exactly when the rule that decides membership changes. Then the run stops and §2.3's re-selection route applies.
 - **S2. Per dataset and side, scan** (kb-scoped payload scroll, fields as in §2.2):
   - the set of storage ids with `unevidenced_row` must equal the selection's ids for that kb, on **both** sides;
+  - a chunk row whose `question_kwd` is neither a list nor null stops the run;
   - also recorded: `whitespace` (non-empty content that strips to nothing) and `blank_questions` (questions all blank), for the register; not gates.
 - **S3. N3 retrieve:** both sides, every selected row (§2.2). Transport: production through `prod_qdrant` (host loopback); the lab through `lab_qdrant`'s generic `{method, path, body}` request kind of the helper script (`q1e_data_gates.py:59-101`, the `else` branch), which already forwards a `POST /collections/<text>/points`; no new helper kind.
 - **S4. Lab vectors.** For each kb and each name `dense`, `sparse`, `text_lexical`, exact `count`:
   - `must [kb, has_id(sel_kb), has_vector X]` must be 0;
   - `must [kb] must_not [has_vector dense]` must equal `|sel_kb|`. This also catches a new vector-less row that is not in the selection.
 
+  (Counting per kb is bookkeeping only; the transform uses the whole selection.)
+
 **Per phase snapshot (`take_snapshot`, key `pb3`; `before_after` compares it):**
-- The selection reaches the per-phase snapshots through `run_references` → `snapshotted` → `phase_snapshot` → `take_snapshot` (§1.1), the same path as the graph-row datasets (`gated`).
+- The selection reaches the per-phase snapshots through `run_references` (dict) → `snapshotted` → `phase_snapshot` → `take_snapshot` (§1.1), the same path as the graph-row datasets (`gated`).
 - lab: the S4 counts;
 - production: `must [kb, has_id(sel_kb), has_vector dense]` (expected `|sel_kb|`: the oracle side still holds the vectors);
 - both sides: `points_count` per kb.
@@ -243,7 +285,7 @@ Any change between before and after is a problem, as for the other keys.
 
 **Deleted:** clause counts, `none_unmatched` and its baseline.
 
-**Single source and the golden.** `canonical`, `evidence_sha256`, `selection_sha256`, `questions_of`, `is_chunk_row` and `unevidenced_row` live in `q1e_prodbug`. N8 pins that they reproduce `textvectors_test.go`'s evidence digests for `payloadC1`-`payloadC3` and its `testSelection` sha256 `02064c4d…168f`. Go and Python therefore agree on the selection's identity.
+**Single source and the golden.** `canonical`, `evidence_sha256` and `selection_sha256` live in `q1e_prodbug`. N8 pins that they reproduce `textvectors_test.go`'s evidence digests for `payloadC1`-`payloadC3` and its `testSelection` sha256 `02064c4d…168f`. Go and Python therefore agree on the selection's identity.
 
 ### 2.6 V3
 
@@ -262,116 +304,135 @@ Code paths:
 
 Cells name the pin (§4); "—" = the path does not see the shape. **Reach** = reachable in the next real re-run (after D, on the PB-3 block):
 - Y = yes, observed in F-H5 or certain;
-- L = likely;
+- low = possible, evidence says rare;
 - F = fakes only.
+
+Observed leaf forms (LMX2.r20261015t082728, review): 70 dense leaves `match.any` with one kb, 12 with three kbs, no `match.value`, `kb_id` always in the leaf's own `must`, 8 with `doc_id`.
 
 | # | input shape | T | K | A | R | G | expected | Reach |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `text_dense` stage, single kb, filter with existing `must_not` (available_int + R8 has_id) | N7a | N7b, N5a | — | N3d | — | second `has_id` appended to the leaf's own `must_not`; keys equal; ids/scores equal | Y |
-| 2 | `text_dense` stage whose node has no `must_not` | N7a | — | — | — | — | `must_not` created with the one `has_id` | F |
-| 3 | dense node without `filter` / without a `kb_id` condition | N7c | — | — | N3d | — | whole selection appended (fail closed) | F |
-| 4 | multi-kb leaf (`match.any` of 2-3 kbs; `match.value` form) | N7d | N5a | — | N3d | — | union of those kbs' ids, selection order | Y (three-dataset cases) |
-| 5 | fusion body with prefetch (as recorded L/P, never sent at P3) | N7e | — | — | — | — | only the dense prefetch node gets the clause; top-level filter untouched | F (P3 sends promoted stages) |
-| 6 | S14 dense-only top-level body (`text_single[dense]`) | N7e | N5c | — | — | — | clause added; stays `exact_drift` | F (none in F-H5) |
-| 7 | `document_ids`-restricted leaf (`doc_id` any in `must`) | N7a | N5a | — | — | — | kb scope as row 1; doc filter kept | Y |
-| 8 | leaf of a kb without selected rows | N7f | N5a | — | N3e | — | nothing appended, `ids: 0`; equality as before | F (all three lab datasets have selected rows) |
-| 9 | vision leaves (`vision_dense`, `vision_global`, `vision_late`, sparse sibling) | N7g | N5b | — | — | — | untouched; gate (b)/(c) as today | Y |
-| 10 | `text_sparse` leaf (and `text_lexical`/other text using) | N7g | N5b | — | — | — | untouched; `exact_drift` | Y |
-| 11 | lab-side P3 send (XL) | N9a | N7b | — | N3d | — | no transform; validate refuses `pb3` on the lab core | Y |
-| 12 | `pb3` cfg in P2/P4 (mode pass/replay, exact false) or on a non-qdrant class | N9b | — | — | — | — | refused by `validate_config` | F |
-| 13 | `ro` started with a wrong `--pb3-sha256`, an edited file, or a bad self-digest | N9c | — | — | — | N8b | serve refuses to start; `cmd_p3` refuses before it | F |
-| 14 | recorded bodies from older runs (lab bodies with the retired clause; P3 without `pb3_exclusion`) | — | — | N1a | N3c | — | gate (a) fails; PB-3 row fails (R1/R4) | F (only if someone recompares an old block with H code) |
-| 15 | equal lab/prod bodies, P2 and P4 | — | — | N1a | N3a | — | gate (a) passes; F keeps L's keys | Y |
-| 16 | production P answers holding selected / unevidenced rows | — | — | N2 | N3b (R3 count) | — | counted; deviation asserted | Y |
-| 17 | lab answer holding an unevidenced row (payload) or a selected id (no payload) | — | — | — | N3c | — | PB-3 row fails | F (only if the migration or a writer regressed) |
-| 18 | S16 lab zero-hit scroll bound to a query whose production answer holds only unevidenced chunk rows (incl. markup-only) | — | — | N2a | — | — | `downstream_pb3_s16`; V3 label `pb3_s16` | F (0 in F-H5) |
-| 19 | S16 variants: production answers a row with evidence text / a non-chunk row / a point without payload; lab answered points; narrower filter; second scroll; production-only scroll | — | — | N2b | — | — | not attributed → paired positionally → failed | F |
-| 20 | data gates: lab/prod predicate set == selection per kb | — | — | — | — | N4a | pass | Y |
-| 21 | data gates: a selected row still has a lab vector (any name); `must_not has_vector dense` ≠ count | — | — | — | — | N4b | stop | F (Y only if D was incomplete) |
-| 22 | data gates: an unevidenced row not in the selection (new ingest) on either side; a selected row now with evidence; unequal sides | — | — | — | — | N4c | stop | F |
-| 23 | data gates: N3: production point missing, payload id/kb/doc mismatch, evidence digest mismatch | — | — | — | — | N4d | stop | F |
-| 24 | per-phase `pb3` counts change between before and after (either side) | — | — | — | — | N4e | problem | F |
-| 25 | selection file: schema error, self-digest mismatch, predicate_source sha ≠ worktree string_utils | — | — | — | — | N8b | stop | F |
-| 26 | gate (b) `text_dense` with an id or score difference despite the exclusion | — | N5a | — | N3d (R5 recorded) | — | failed | F |
+| 1 | `text_dense` stage, filter with existing `must_not` (available_int + R8 has_id) | N7a | N7b, N5a | — | N3d | — | whole-selection `has_id` appended as a second member of the leaf's own `must_not`; keys equal; ids/scores equal | Y |
+| 2 | `text_dense` stage whose node has no `must_not` / no `filter` | N7a | — | — | — | — | `must_not` (and filter) created with the one `has_id` | F |
+| 3 | dense node of any kb scope: `match.any` one kb / three kbs; `match.value`; no `kb_id` condition; a kb without selected rows | N7c | N5a | — | N3d | — | the identical whole-selection clause in every case | any: Y; value, no kb, kb without rows: F |
+| 4 | fusion body with prefetch (as recorded L/P, never sent at P3) | N7e | — | — | — | — | only the dense prefetch node gets the clause; top-level filter untouched | F (P3 sends promoted stages) |
+| 5 | S14 dense-only top-level body (`text_single[dense]`) | N7e | N5c | — | — | — | clause added; stays `exact_drift` | F (none in F-H5) |
+| 6 | `document_ids`-restricted leaf (`doc_id` any in `must`) | N7a | N5a | — | — | — | as row 1; doc filter kept | Y |
+| 7 | vision leaves (`vision_dense`, `vision_global`, `vision_late`, sparse sibling) | N7g | N5b | — | — | — | untouched; gate (b)/(c) as today | Y |
+| 8 | `text_sparse` leaf (and `text_lexical`/other text using) | N7g | N5b | — | — | — | untouched; `exact_drift` | Y |
+| 9 | lab-side P3 send (XL) | N9a | N7b | — | N3d | — | no transform; the lab core refuses `pb3`; R4: `transformed == exact_body(request)` | Y |
+| 10 | `pb3` cfg in P2/P4 (mode pass/replay, exact false) or on a non-qdrant class | N9b | — | — | — | — | refused by `validate_config` | F |
+| 11 | `ro` started with a wrong `--pb3-sha256`, an edited file, or a bad self-digest | N9c | — | — | — | N8b | serve refuses to start; `cmd_p3` refuses before it | F |
+| 12 | XP forwarded body with the correct clause **plus** one other change (a dropped or edited filter member, a changed limit) | — | — | — | N3g | — | PB-3 row fails (R4 recomputation) | F |
+| 13 | recorded bodies from older runs (lab bodies with the retired clause; P3 without the exclusion) | — | — | N1a | N3c | — | gate (a) fails; PB-3 row fails (R1/R4) | F (only if someone recompares an old block with H code) |
+| 14 | equal lab/prod bodies, P2 and P4 | — | — | N1a | N3a | — | gate (a) passes; F keeps L's keys | Y |
+| 15 | production P answers holding selected / unevidenced rows | — | — | N2a | N3b (R3 count) | — | counted; deviation asserted | Y |
+| 16 | lab answer holding an unevidenced row (payload) or a selected id (no payload) | — | — | — | N3c | — | PB-3 row fails | F (only if the migration or a writer regressed) |
+| 17 | S16 lab zero-hit scroll bound to a query whose production answer holds only unevidenced chunk rows (incl. markup-only) | — | — | N2a | — | — | `downstream_pb3_s16`; V3 label `pb3_s16` | F (0 in F-H5) |
+| 18 | S16 variants: production answers a row with evidence text / a non-chunk row / a point without payload; lab answered points; narrower filter; second scroll; production-only scroll | — | — | N2b | — | — | not attributed → paired positionally → failed | F |
+| 19 | gate (b) answers of `limit` points whose last run of equal scores has equal score, start and length, with different members | — | N5d | — | N3d (R5 recorded) | — | passed under the boundary rule; `boundary_tie_members` recorded | low (F-H11, F-H5) |
+| 20 | gate (b) tie difference that is not the boundary case: fewer than `limit` points, a different last-run length or score, or a membership difference in an earlier run | — | N5d | — | — | — | failed | low |
+| 21 | gate (b) `text_dense` with an id or score difference despite the exclusion | — | N5a | — | N3d (R5 recorded) | — | failed | F |
+| 22 | data gates: lab/prod predicate set == selection per kb | — | — | — | — | N4a | pass | Y |
+| 23 | data gates: a selected row still has a lab vector (any name); `must_not has_vector dense` ≠ count | — | — | — | — | N4b | stop | F (Y only if D was incomplete) |
+| 24 | data gates: an unevidenced row not in the selection (new ingest) on either side; a selected row now with evidence; unequal sides | — | — | — | — | N4c | stop | F |
+| 25 | data gates: a chunk row whose `question_kwd` is a string (or another non-list, non-null value) | — | — | — | — | N4f | stop | F |
+| 26 | data gates: N3: point missing, payload id/kb/doc mismatch, evidence digest mismatch (either side) | — | — | — | — | N4d | stop | Y for the pass (F-H10: 5,009 equal); failures F |
+| 27 | per-phase `pb3` counts change between before and after (either side) | — | — | — | — | N4e | problem | F |
+| 28 | selection file: schema error, self-digest mismatch | — | — | — | — | N8b | stop | F |
+| 29 | predicate: function digest ≠ `PB3_PREDICATE_DIGEST` (stop, re-selection route); file sha changed but functions equal (recorded, no stop); a predicate function reads a global outside the closure | — | — | — | — | N8c | as stated | F |
+| 30 | `--pb3-derive-selection`: added, removed and edited rows, each tagged with its cause | — | — | — | — | N8d | new file in the Q6 schema; run stops | F |
 
 ## 4. Pins and mutants
 
 ### 4.1 Pins (plan §4 N1-N7 revised; N6 stays dropped; N8, N9 new)
 
-Tests live in `test_q1e3_prodbug.py` (host, stdlib), unless noted otherwise.
+Tests live in `test_q1e3_prodbug.py` (host, stdlib), unless noted otherwise. New host mutants are numbered from M50, so they cannot collide with the existing LAB ids M42/M43/M43b (`q1e3_prodbug_mutation_check.py:380-388`; `main()` selects by bare id across groups, :607-614). The plan's ids are given in brackets.
 
-- **N1a gate (a) compares untouched bodies (rows 14, 15).** Equal lab/prod bodies pass. A lab body with one extra `must_not` member fails with `inputs_equal` in P4. Kills **M33** (a reintroduced normaliser in `qdrant_bodies`: strip `must_not` members that mention `content_with_weight`).
-- **N1b F keeps L's keys (row 15).** `derive_filtered` output keys and answers equal L's. The record has no `fq21` key. Kills **M33b** (F re-keyed by any rewrite).
-- **N2a `downstream_pb3_s16` (row 18).** A bound lab-only zero-hit scroll is `downstream_pb3_s16`. It leaves the multiset before positional pairing. It aggregates as downstream. The V3 flag is labelled `pb3_s16`. A markup-only production row (`"</td>"`) qualifies. Kills **M34** (condition 3 back to `content_with_weight == ""`). It also kills the renamed S16-1..4, AGG, V3-1, R6-a, F2-M.
-- **N2b S16 variants (row 19).** Each variant fails: production answers a row with evidence text, a non-chunk row without content, or a point without payload; the lab answered points; narrower filter; dropped exclusion; second scroll; nothing answered; production-only. Kills **M34b** (`is_chunk_row` dropped from `unevidenced_row`) and **M34c** (a payload-less point counted as qualifying).
-- **N3 the PB-3 row (rows 14-17, 8).**
+- **N1a gate (a) compares untouched bodies (rows 13, 14).** Equal lab/prod bodies pass. A lab body with one extra `must_not` member fails with `inputs_equal` in P4. Kills **M50** [M33] (a reintroduced normaliser in `qdrant_bodies`: strip `must_not` members that mention `content_with_weight`).
+- **N1b F keeps L's keys (row 14).** `derive_filtered` output keys and answers equal L's. The record has no `fq21` key. Kills **M51** [M33b] (F re-keyed by any rewrite).
+- **N2a `downstream_pb3_s16`, positive (rows 15, 17).** A bound lab-only zero-hit scroll is `downstream_pb3_s16`. It leaves the multiset before positional pairing. It aggregates as downstream. The V3 flag is labelled `pb3_s16`. A markup-only production row (`"</td>"`) qualifies. Kills **M52** [M34] (condition 3 back to `content_with_weight == ""`) and the renamed S16-3, AGG, V3-1, R6-a, F2-M.
+- **N2b S16 variants (row 18).** Each variant fails: production answers a row with evidence text, a non-chunk row without content, or a point without payload; the lab answered points; narrower filter; dropped exclusion; second scroll; nothing answered; production-only. Kills **M53** [M34b] (`is_chunk_row` dropped from `unevidenced_row`), **M54** [M34c] (a payload-less point counted as qualifying), and the renamed **S16-1** (filter binding), **S16-2** (second scroll), **S16-4** (non-empty lab answer). Today `test_n7_variants_fail` kills these three.
+- **N3 the PB-3 row (rows 9, 12, 13, 15, 16).**
   - (a) all conditions hold with exercised exclusions → `asserted_deviation`;
   - (b) R3 counted from P answers;
-  - (c) a lab answer with an unevidenced payload → failed; a selected id without payload → failed; an old-run shape without `pb3_exclusion` → failed;
-  - (d) an XP `text_dense` entry with a missing, wrong-sha or wrong-subset exclusion → failed; an XL entry with one → failed;
-  - (e) a kb without selected rows and no production unevidenced answers → `passed`;
-  - (f) no T4 text query → `unexercised`.
+  - (c) a lab answer with an unevidenced payload → failed; a selected id without payload → failed; an old-run shape without the exclusion → failed;
+  - (d) an XP body without the clause, or with a clause of a different id list → failed; an XL body with any change besides `exact` → failed;
+  - (e) no exercised exclusion and no production unevidenced answer → `passed`;
+  - (f) no T4 text query → `unexercised`;
+  - (g) **negative:** a correct clause and a correct audit note, plus one other change elsewhere in the forwarded XP body → failed.
 
-  Kills **M35** (R2 skipped), **M35b** (R2 by payload only), **M35c** (R4 skipped), **M35d** (R4 checks presence but not the subset).
-- **N4 data gates (rows 20-24).** Each stops the run:
+  Kills **M55** [M35] (R2 skipped), **M56** [M35b] (R2 by payload only), **M57** [M35c] (R4 skipped), **M58** [M35d] (R4 reads the audit note instead of recomputing from `transformed`; killed by (g)).
+- **N4 data gates (rows 22-27).** Each stops the run:
   - (a) equal sets pass;
   - (b) a selected row with any one of the three vectors; `must_not has_vector dense` off by one;
   - (c) a new unevidenced row on one side / both sides; a selected row with evidence;
   - (d) N3 per failure kind on production, and on the lab;
-  - (e) a per-phase `pb3` change is reported by `before_after`.
+  - (e) a per-phase `pb3` change is reported by `before_after`;
+  - (f) a chunk row with a string `question_kwd`.
 
-  Kills **M36** (vector check skipped), **M36b** (N3 retrieve skipped), **M36c** (evidence digest not compared), **M36d** (`"pb3"` dropped from the `before_after` key tuple; this replaces DG4 and q1e3 G5's string), **M36e** (a side compared only by count, not by id set).
-- **N5 gate (b) scope (rows 1, 4, 6, 7, 9, 10, 26).**
+  Kills **M59** [M36] (vector check skipped), **M60** [M36b] (N3 retrieve skipped), **M61** [M36c] (evidence digest not compared), **M62** [M36d] (`"pb3"` dropped from the `before_after` key tuple; replaces DG4 and q1e3 G5's string), **M63** [M36e] (a side compared only by count, not by id set), **M77** (the non-list `question_kwd` stop skipped).
+- **N5 gate (b) scope (rows 1, 3, 5-8, 19-21).**
   - (a) `text_dense` with the transform: an id difference fails; a score difference fails; a tie-run reorder passes only under `set`;
   - (b) `text_sparse` and vision rows unchanged in routing;
-  - (c) `text_single[dense]` goes to `exact_drift`.
+  - (c) `text_single[dense]` goes to `exact_drift`;
+  - (d) **boundary rule:** a different membership inside the last tie run of two `limit`-point answers passes and records `boundary_tie_members`. Each of these fails: fewer than `limit` points on one side; a different last-run score; a different last-run start or length; a membership difference in an earlier run; the rule under `exact_tie_order = exact`.
 
-  Kills **M37** (dense difference allowed), **M37b** (`text_sparse` gated).
-- **N7 the transform (rows 1-10).**
+  Kills **M64** [M37] (dense difference allowed), **M65** [M37b] (`text_sparse` gated), **M78** (the boundary rule without the `limit` check), **M79** (the boundary rule applied to any run, not only the last).
+- **N7 the transform (rows 1-8).**
   - (a) appended to the leaf's own `must_not`, created when absent;
   - (b) production's recorded `key`/`request` equal `stage_request_key` and the lab's key; `transformed` holds the clause; lab entries untouched;
-  - (c) no kb condition → whole selection;
-  - (d) multi-kb union in both `match` forms;
+  - (c) every kb scope (one kb, three kbs, `match.value`, none, a kb without selected rows) gets the identical whole-selection clause;
   - (e) a fusion body touches only the dense prefetch node; S14 top level gets it;
-  - (f) empty subset → nothing appended;
   - (g) sparse, `text_lexical`, vision and meta collections, scroll and by-id routes untouched.
 
-  Kills **M40** (transform on the lab side), **M40b** (before keying), **M40c** (top-level filter instead of the leaf filter), **M40d** (first kb only), **M40e** (`using` check dropped), **M40f** (collection check dropped), **M40g** (merged into R8's `has_id`), **M40h** (no-kb leaf left untouched). Test class `Pb3ProxyTests` runs a real `Core` with a stub upstream (the `Fq19ReplayTests` pattern, `ts.Harness`).
-- **N8 selection identity (rows 13, 25).**
+  Kills **M66** [M40] (transform on the lab side), **M67** [M40b] (before keying), **M68** [M40c] (top-level filter instead of the leaf filter), **M69** (`using` check dropped), **M70** (collection check dropped), **M71** (merged into R8's `has_id`), **M80** (the clause scoped to the leaf's kbs; killed by (c)'s one-kb case, whose clause would then miss the other datasets' ids). Plan M40d/M40h are moot (no kb scoping). Test class `Pb3ProxyTests` runs a real `Core` with a stub upstream (the `Fq19ReplayTests` pattern, `ts.Harness`).
+- **N8 selection identity and predicate (rows 11, 28-30).**
   - (a) `q1e_prodbug`'s digests reproduce `textvectors_test.go`'s `payloadC1`-`C3` evidence sha256s and `testSelection` sha256 (cross-boundary golden; the Go test already pins the same constants);
-  - (b) a self-digest mismatch, a schema error, or a predicate-source mismatch refuses in `data_gates`, `cmd_p3` and `ro serve`.
+  - (b) a self-digest mismatch or a schema error refuses in `data_gates`, `cmd_p3` and `ro serve`;
+  - (c) `PB3_PREDICATE_DIGEST` equals `pb3_predicate_digest()` of the vendored file. An edit inside a predicate function, or inside `_TAG_RE`/the element sets, changes it. An edit to an unrelated function does not. A function reading a global outside the closure refuses;
+  - (d) derive-selection writes the Q6 schema with correct digests and tags each change with its cause.
 
-  Kills **M42** (`canonical` without `sort_keys`), **M42b** (evidence field order changed), **M42c** (self-digest not verified).
-- **N9 cfg guards (rows 11-13).**
+  Kills **M72** [M42] (`canonical` without `sort_keys`), **M73** [M42b] (evidence field order changed), **M74** [M42c] (self-digest not verified), **M81** (the digest omits `strip_markup` or the module globals), **M82** (the digest taken over the whole file; killed by the unrelated-edit case).
+- **N9 cfg guards (rows 9-11).**
   - (a) `pb3: true` on a core without a selection is refused;
   - (b) `pb3` with `exact: false`, a non-record mode, or a non-qdrant class is refused;
   - (c) a sha256 mismatch at serve refuses;
   - (d) `cmd_p3`'s two mode JSONs: `pb3` only on `ro`.
 
-  Kills **M43** (guard removed), **M43b** (`cmd_p3` sets `pb3` on the lab cfg; with M40 this is the lab-side kill at the driver level).
+  Kills **M75** [M43] (guard removed), **M76** [M43b] (`cmd_p3` sets `pb3` on the lab cfg).
 
 ### 4.2 Mutation scripts
 
 - **`q1e3_prodbug_mutation_check.py` HOST.**
   - **Drop:** E-M10, E-M11, E-M12, E-M14, ROW21, V3-2, R5-M, DG1, DG2, DG3. Their code is deleted.
-  - **Rewrite old/new strings** (same intent, new code): E-M13 → M34; S16-1, S16-2, S16-3, S16-4, AGG, V3-1, R6-a, F2-M (`fq21_s16` → `pb3_s16`, `downstream_fq21_s16` → `downstream_pb3_s16`); DG4 → M36d.
-  - **Add:** M33, M33b, M34b, M34c, M35-M35d, M36-M36e (minus M36d, which is DG4), M37, M37b, M40-M40h, M42-M42c, M43, M43b, each naming its N-pin test.
-  - FT1-FT4, SEED1/2, the P4 result mutants and the `lab`/`go` groups stay.
+  - **Rewrite old/new strings** (same intent, new code):
+    - E-M13 → M52;
+    - S16-1, S16-2, S16-4 (now named against N2b) and S16-3, AGG, V3-1, R6-a, F2-M (N2a), all with `fq21_s16` → `pb3_s16` and `downstream_fq21_s16` → `downstream_pb3_s16`;
+    - DG4 → M62.
+  - **Add:** M50, M51, M53, M54, M55-M61, M63-M76 (minus M62, which is DG4), M77-M82, each naming its N-pin test.
+  - **Keep:** FT1-FT4, SEED1/2, the P4 result mutants and the `lab`/`go` groups.
 - **`q1e2_mutation_check.py` / `q1e2b_mutation_check.py` / `q1e3_mutation_check.py`.**
   - Drop the fixture FILES entry.
   - Add `vendor/common/string_utils.py` to FILES.
-  - q1e2b B71 and q1e3 G5 get their string updates (§1.2).
+  - q1e2b B71, q1e3 G5 and q1e3 F2-13 get their string updates; add q1e3 F2-13b (§1.2).
+- **`harness/q1e_mutation_check.py`.**
+  - FILES add `harness/q1e_prodbug.py` and `vendor/common/string_utils.py`.
+  - M15, M16, M21 are re-expressed against the new `_forward`/`transform` lines (§1.2).
+  - Its baseline must still pass `ExactTransformTests`.
 - **Baseline expectation.** Every script's unmutated run passes (the two current `DataGateTests` failures are gone). Every listed mutant is killed by its named test. `test_canonical` (StrEnum) and `test_canonical_index` (httpx) are environment-only baseline failures and are not counted.
 
 ## 5. Open questions (each with a proposed answer)
 
+Decided since the first version: the whole-selection exclusion (main session); the boundary tie rule (operator, 2026-10-17); production N3 equality (observed, F-H10).
+
 - **OQ1. `fq21b_measure.py` and its test.** H deletes `fq21_normalise`, which `fq21b_measure.load_bodies` and `test_fq21b_measure.py` use (F-H8). Step D still needs the script's selection (dry-run) before B. Options:
   - (A) reduce the script to selection only, now;
-  - (B) make it self-contained: a private `_strip_retired_clause` for the three historical M1 bodies, reading the clause fixture that only it and its test still use; then delete the script, its test and the fixture in the step-B merge commit, when the selection is recorded and M can no longer run (F-H8), with `textvectors_test.go`'s comment repointed to `q1e_prodbug`.
+  - (B) make it self-contained: a private `_strip_retired_clause` for the three historical M1 bodies, reading the clause fixture that only it and its test still use; then delete the script, its test and the fixture in the step-B merge commit, when the selection is recorded and M can no longer run (F-H8), with `textvectors_test.go`'s comment repointed to `q1e_prodbug`. After that, re-selection goes through §2.3.
 
   **Proposed: (B).** It does not change the tool D is about to run. The deletion has a fixed trigger, and the measured evidence directories already hold the exact script copies that produced them.
 - **OQ2. Promote `text_single[dense]` (S14) to gate (b)?** With the exclusion, its exact answer would equal the lab state, but that is a criteria change and S14 did not occur in F-H5. **Proposed: no.** It stays `exact_drift` with the exclusion applied. Revisit only if a case exercises S14.
-- **OQ3. criteria_4.json.**
-  - **Proposed:** amend key `fq21` (never edit criteria_3), with the plan Q8 draft ruling corrected by this design: "…Gate (b) sends production each text_dense stage with the selected rows of the leaf's datasets excluded by id inside the leaf's own filter, added by the read-only proxy after request keying (selection `<path>`, sha256 `<…>`); S14 bodies receive the same exclusion and stay recorded drift; text_dense must be exactly equal; text_sparse stays recorded drift…"
-  - The driver's `CRITERIA["fq21"]` gets the same rule text for future registrations.
-  - Register it before the re-run R's first phase so no late-ruling path is needed.
+- **OQ3. criteria_4.json (draft ruling).**
+  - Amend keys `fq21` and `gate_b.boundary_tie` (never edit criteria_3), registered before the re-run R's first phase so no late-ruling path is needed. Draft:
+
+    > "2026-10-xx operator: PB-3 is fixed in the lab at index time (remedy B, `<commit>`): chunk rows without evidence text carry no text similarity vectors; production keeps them until its fix. Gate (b) sends production every text_dense stage with the whole recorded selection (`<path>`, sha256 `<…>`) excluded by id inside each dense leaf's own filter, added by the read-only proxy after request keying; the PB-3 row recomputes every forwarded body from the stored bytes. S14 bodies receive the same exclusion and stay recorded drift; text_dense must be exactly equal; text_sparse stays recorded drift; its differences include the IDF effect of the removed vectors measured in step M (`<evidence path>`). Boundary rule (operator ruling 2026-10-17): a gate (b) stage whose two answers both hold `limit` points passes when the last run of equal scores has equal score, start and length on both sides and only ids inside that run differ; the differing ids are recorded as `boundary_tie_members`."
+  - The driver's `CRITERIA["fq21"]` gets the same text, and `CRITERIA["gate_b"]` gains `boundary_tie: "last_run_at_limit"`, for future registrations.
