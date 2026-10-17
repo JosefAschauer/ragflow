@@ -307,7 +307,8 @@ def pb3_answers(lab_entries, prod_entries, ids=None):
         return [e for e in _post_queries(entries) if text_collection(QUERY_PATH.match(e["path"]).group(1))]
     lab, prod = text(lab_entries), text(prod_entries)
     lab_bad = [{"seq": e.get("seq"), "ids": bad} for e in lab for bad in [_unevidenced_points(e, ids)] if bad]
-    return {"text_queries": len(lab), "text_queries_equal": Counter(e.get("request") for e in lab) ==
+    return {"text_queries": len(lab), "prod_text_queries": len(prod),
+            "text_queries_equal": Counter(e.get("request") for e in lab) ==
             Counter(e.get("request") for e in prod), "lab_unevidenced": lab_bad,
             "prod_unevidenced": sum(len(_unevidenced_points(e, ids)) for e in prod)}
 
@@ -396,8 +397,8 @@ def fq21_row(case_id, p2_record, p4_record, r4, dense_rows=()):
     bytes; R3 (production's count) and R5 (the text_dense gate (b) outcomes) are recorded."""
     row = {"case": case_id, "records": {"p2": p2_record, "p4": p4_record, "p3": r4},
            "text_dense": [{k: r.get(k) for k in ("outcome", "boundary_tie_members") if k in r} for r in dense_rows]}
-    if not p4_record or not p4_record.get("text_queries"):
-        return dict(row, outcome="unexercised", reason="no P4 text similarity query")
+    if not p4_record or not (p4_record.get("text_queries") or p4_record.get("prod_text_queries")):
+        return dict(row, outcome="unexercised", reason="no P4 text similarity query on either side")
     problems = []
     if not p4_record["text_queries_equal"]:
         problems.append("R1: the P4 text similarity bodies differ")

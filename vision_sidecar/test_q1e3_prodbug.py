@@ -240,6 +240,12 @@ class Pb3RowTests(unittest.TestCase):
 
     def test_n3f_no_p4_text_query_is_unexercised(self):
         self.assertEqual(pb.fq21_row("k", None, None, None)["outcome"], "unexercised")
+        none = {"text_queries": 0, "prod_text_queries": 0, "text_queries_equal": True, "lab_unevidenced": []}
+        self.assertEqual(pb.fq21_row("k", None, none, {"problems": []})["outcome"], "unexercised")
+        prod_only = dict(none, prod_text_queries=1, text_queries_equal=False)
+        row = pb.fq21_row("k", None, prod_only, {"problems": []})
+        self.assertEqual(row["outcome"], "failed")
+        self.assertIn("R1", row["reason"])
 
 
 def stage_entries(stage, pa, pb_, ids=SEL_IDS):
@@ -256,8 +262,10 @@ class Pb3GateBTests(unittest.TestCase):
         stages = drv.extract_stages([entry(TP, text(limit=limit))])
         return next(s for s in stages if s["stage"] == "text_dense")
 
-    def run_bc(self, pa, pb_, limit=4, tie="set", boundary="last_run_at_limit"):
+    def run_bc(self, pa, pb_, limit=4, tie="set", boundary="last_run_at_limit", gate=None):
         st = self.stage(limit)
+        if gate:
+            st = dict(st, gate=gate)
         xl, xp = stage_entries(st, pa, pb_)
         return drv.gate_bc(xl, xp, [st], tie, boundary)[0]
 
@@ -295,7 +303,9 @@ class Pb3GateBTests(unittest.TestCase):
                 ("the exact tie order", head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.5), ("e", 0.5)],
                  {"tie": "exact"}),
                 ("no boundary ruling", head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.5), ("e", 0.5)],
-                 {"boundary": None})):
+                 {"boundary": None}),
+                ("a gate (c) stage", head + [("c", 0.5), ("d", 0.5)], head + [("c", 0.5), ("e", 0.5)],
+                 {"gate": "c"})):
             self.assertEqual(self.run_bc(pa, pb_, **kw)["outcome"], "failed", name)
 
 

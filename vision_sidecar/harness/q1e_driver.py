@@ -3206,7 +3206,7 @@ def gate_bc(xl_entries, xp_entries, stages, tie_order="exact", boundary=None):
             row.update(outcome="passed", tie_groups_reordered=tie_order_equal(pa, pb),
                        reason="order differs only inside runs of bit-identical scores (criteria "
                               "gate_b.exact_tie_order = set)")
-        elif tie_order == "set" and boundary == "last_run_at_limit" and \
+        elif tie_order == "set" and boundary == "last_run_at_limit" and stage["gate"] == "b" and \
                 boundary_tie(pa, pb, stage["body"].get("limit")) is not None:
             row.update(outcome="passed", boundary_tie_members=boundary_tie(pa, pb, stage["body"].get("limit")),
                        reason="tie membership at the limit (operator ruling 2026-10-17, criteria "
