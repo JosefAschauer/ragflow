@@ -495,6 +495,8 @@ Python paths are under `vision_sidecar/vendor/`. "Measured" means a read-only qu
   `limit` points, the last run of equal scores has equal score and equal length on both sides, only ids inside that
   last run differ, and the differing ids are recorded (extends the criteria_2 tie-order ruling; goes into
   `criteria_4.json`). RC-13 (dataflow per-row vector fill) is planned after step H (operator, same day).
+  When RC-13 is fixed in the lab, its fix is documented in `production_bug_register.md` (RC-13 entry) as the
+  recommended production fix (operator, 2026-10-17).
 - **Wiki pages: follow-up (operator, 2026-10-16).** Wiki rows keep their text in `md_with_weight`, so `is_chunk_row`
   never applies and PB-3's rule does not reach them. Out of this change; to be planned and done as soon as easily
   possible after remedy B is merged.
