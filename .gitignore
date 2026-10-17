@@ -277,3 +277,6 @@ internal/deepdoc/native/testdata
 
 # Isolated local runtime dependencies/resources; source lives in vision_sidecar.
 /.runtime/
+
+# Tracked vendored sidecar source: index it in CodeGraph (its default ignore drops vendor/ unless negated).
+!/vision_sidecar/vendor/
