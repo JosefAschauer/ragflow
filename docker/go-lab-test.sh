@@ -5,7 +5,8 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 B=${GO_LAB_BUILD:-/home/jo/rf/ragflow-go-lab/build}
-WN_ZIP=$REPO/.runtime/vision/nltk-data/corpora/wordnet.zip
+# LAB_RUNTIME_VISION names another tree's .runtime/vision (a git worktree has none).
+WN_ZIP=${LAB_RUNTIME_VISION:-$REPO/.runtime/vision}/nltk-data/corpora/wordnet.zip
 WN=$B/wordnet
 if [ ! -f "$WN/wordnet/index.noun" ]; then
   [ -f "$WN_ZIP" ] || { echo "go-lab-test: $WN_ZIP missing (the lab NLTK data)" >&2; exit 2; }

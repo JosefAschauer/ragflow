@@ -44,12 +44,6 @@ TCM_VISION_REF = "jinaai/jina-embeddings-v4@default@HuggingFace"
 FILTER = ["available_int", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id"]
 FILTER_DOC = ["available_int", "doc_id", "is_empty:artifact_group_kind", "is_empty:navigation_kind_kwd", "kb_id"]
 FILTER_VISION = FILTER + ["vision_context_only_b"]
-# The F-Q-21 unembedded-text clause (testdata/fq21_unembedded_clause.json) on the text similarity legs only.
-UNEMBEDDED = ["artifact_label", "content_with_weight", "is_empty:artifact_label", "is_empty:question_kwd"]
-
-
-def text_sim(keys):
-    return sorted(keys + UNEMBEDDED)
 
 
 def hybrid(filter_keys, threshold=0.2):
@@ -59,12 +53,12 @@ def hybrid(filter_keys, threshold=0.2):
 
 
 SHAPES = {
-    "S2": ("query", "text", hybrid(text_sim(FILTER))),
-    "S10": ("query", "text", hybrid(text_sim(FILTER_DOC))),
-    "S13": ("query", "text", hybrid(text_sim(FILTER + ["is_empty:compile_kwd"]))),
-    "S14": ("query", "text", {"filter": text_sim(FILTER), "limit": 1024, "query": "nearest:dense2048",
-                              "score_threshold": 0.2, "using": "dense"}),
-    "S15": ("query", "text", hybrid(text_sim(FILTER), 0.17)),
+    "S2": ("query", "text", hybrid(FILTER)),
+    "S10": ("query", "text", hybrid(FILTER_DOC)),
+    "S13": ("query", "text", hybrid(sorted(FILTER + ["is_empty:compile_kwd"]))),
+    "S14": ("query", "text", {"filter": FILTER, "limit": 1024, "query": "nearest:dense2048", "score_threshold": 0.2,
+                              "using": "dense"}),
+    "S15": ("query", "text", hybrid(FILTER, 0.17)),
     "S16": ("scroll", "text", {"filter": FILTER_DOC, "limit": 256, "query": "none"}),
     "S18": ("scroll", "text", {"filter": ["doc_id", "id", "kb_id"], "limit": 256, "query": "none"}),
     "S19": ("query", "vision", {"limit": 20, "query": "nearest:multivector", "using": "vision_late", "prefetch": [

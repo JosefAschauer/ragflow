@@ -216,30 +216,13 @@ type leafSpec struct {
 	emptyOptional             []string
 	availableInt              bool // must_not available_int < 1
 	visionContextOnly         bool // must_not vision_context_only_b == true
-	// unembeddedText: must_not the rows whose embedding text is "None"
-	// (qdrant_conn.py unembedded_text_filter, F-Q-21): similarity legs only.
-	unembeddedText bool
 }
-
-// unembeddedTextClause is the exact nested must_not clause qdrant_conn.py
-// adds to text similarity legs (vision_sidecar/testdata/fq21_unembedded_clause.json):
-// empty content, no questions, no artifact label.
-const unembeddedTextClause = `{"must":[{"key":"content_with_weight","match":{"value":""}},{"is_empty":{"key":"question_kwd"}},{"should":[{"is_empty":{"key":"artifact_label"}},{"key":"artifact_label","match":{"value":""}}]}]}`
-
-var unembeddedTextValue = func() any {
-	var v any
-	if err := json.Unmarshal([]byte(unembeddedTextClause), &v); err != nil {
-		panic(err)
-	}
-	return v
-}()
 
 var (
 	// Text retrieval leaves (S2/S10/S13/S15 prefetches, S14): kb_id, the
 	// group and navigation exclusions, compile_kwd when compilation is off.
 	textSearchLeaf = leafSpec{anyRequired: []string{"kb_id"}, anyOptional: []string{"doc_id"}, docRequiredWhenRestricted: true,
-		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true,
-		unembeddedText: true}
+		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true}
 	// S16: the zero-hit retry scrolls the same filter; it runs only with doc_id.
 	documentScrollLeaf = leafSpec{anyRequired: []string{"kb_id", "doc_id"},
 		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true}
@@ -455,8 +438,8 @@ func isEmptyClause(clause any) (string, bool) {
 	return key, ok
 }
 
-// checkMustNot admits exactly the spec's must_not clauses: available_int < 1,
-// vision_context_only_b == true and the unembedded-text clause.
+// checkMustNot admits exactly the spec's must_not clauses: available_int < 1
+// and vision_context_only_b == true.
 func checkMustNot(filter map[string]any, spec leafSpec) error {
 	raw, present := filter["must_not"]
 	want := 0
@@ -464,9 +447,6 @@ func checkMustNot(filter map[string]any, spec leafSpec) error {
 		want++
 	}
 	if spec.visionContextOnly {
-		want++
-	}
-	if spec.unembeddedText {
 		want++
 	}
 	if !present {
@@ -479,15 +459,13 @@ func checkMustNot(filter map[string]any, spec leafSpec) error {
 	if !ok || len(list) != want {
 		return refuse(RefusalFilter)
 	}
-	seenAvailable, seenContext, seenUnembedded := false, false, false
+	seenAvailable, seenContext := false, false
 	for _, clause := range list {
 		switch {
 		case spec.availableInt && !seenAvailable && availableClause(clause):
 			seenAvailable = true
 		case spec.visionContextOnly && !seenContext && contextOnlyClause(clause):
 			seenContext = true
-		case spec.unembeddedText && !seenUnembedded && reflect.DeepEqual(clause, unembeddedTextValue):
-			seenUnembedded = true
 		default:
 			return refuse(RefusalFilter)
 		}

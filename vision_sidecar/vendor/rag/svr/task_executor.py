@@ -16,6 +16,8 @@ import argparse
 import time
 
 from rag.svr.task_executor_refactor.task_manager import TaskManager
+from rag.svr.task_executor_refactor.embedding_utils import dataflow_chunk_content, dataflow_chunk_questions, dataflow_chunk_takes_vectors, toc_source_row
+from rag.svr.task_executor_refactor.raptor_service import RAPTOR_SOURCE_FIELDS, raptor_source_rows
 from rag.svr.task_executor_refactor.recording_context import timed_with_recording, get_recording_context, RecordingContext, set_recording_context, NullRecordingContext
 
 start_ts = time.time()
@@ -2093,7 +2095,12 @@ def build_TOC(task, docs, progress_callback):
             logging.exception(f"Index {ii}: Unexpected error - {e}")
 
     if toc:
-        d = copy.deepcopy(docs[-1])
+        # The TOC row copies the last chunk carrying text vectors (PB-3): one rule with the refactored executor.
+        source = toc_source_row(docs)
+        if source is None:
+            logging.info("TOC of doc %s: no chunk carries text vectors; no TOC row written", docs[-1].get("doc_id"))
+            return None
+        d = copy.deepcopy(source)
         d["content_with_weight"] = json.dumps(toc, ensure_ascii=False)
         d["toc_kwd"] = "toc"
         d["available_int"] = 0
@@ -2113,17 +2120,25 @@ def init_kb(row, vector_size: int):
 async def embedding(docs, mdl, parser_config=None, callback=None):
     if parser_config is None:
         parser_config = {}
-    tts, cnts = [], []
+    # A chunk without evidence text is not encoded and carries no text similarity vectors (PB-3).
+    tts, cnts, embedded_docs = [], [], []
     for d in docs:
+        text = chunk_embedding_text(d.get("question_kwd", []), d["content_with_weight"], d.get("artifact_label"))
+        if not text:
+            continue
+        embedded_docs.append(d)
         tts.append(d.get("docnm_kwd", "Title"))
-        cnts.append(chunk_embedding_text(d.get("question_kwd", []), d["content_with_weight"], d.get("artifact_label")))
+        cnts.append(text)
     title_texts = list(tts)
     content_texts = list(cnts)
 
+    # The title is encoded once; its dimension is the vector size when no chunk has text.
     tk_count = 0
-    if len(tts) == len(cnts):
-        vts, c = await thread_pool_exec(mdl.encode, tts[0:1])
+    title_size = 0
+    if docs:
+        vts, c = await thread_pool_exec(mdl.encode, [docs[0].get("docnm_kwd", "Title")])
         tts = np.tile(vts[0], (len(cnts), 1))
+        title_size = len(vts[0])
         tk_count += c
 
     @timeout(60)
@@ -2168,19 +2183,19 @@ async def embedding(docs, mdl, parser_config=None, callback=None):
     if filename_embd_weight is None:
         filename_embd_weight = 0.1
     title_w = float(filename_embd_weight)
-    if tts.ndim == 2 and cnts.ndim == 2 and tts.shape == cnts.shape:
+    if isinstance(tts, np.ndarray) and tts.ndim == 2 and cnts.ndim == 2 and tts.shape == cnts.shape:
         vects = title_w * tts + (1 - title_w) * cnts
     else:
         vects = cnts
 
     sparse_vectors = []
-    if hasattr(mdl, "supports_sparse") and mdl.supports_sparse():
+    if embedded_docs and hasattr(mdl, "supports_sparse") and mdl.supports_sparse():
         sparse_inputs = [build_sparse_text(title, content) for title, content in zip(title_texts, content_texts)]
         sparse_vectors, _ = await thread_pool_exec(mdl.encode_sparse, sparse_inputs)
 
-    assert len(vects) == len(docs)
-    vector_size = 0
-    for i, d in enumerate(docs):
+    assert len(vects) == len(embedded_docs)
+    vector_size = title_size
+    for i, d in enumerate(embedded_docs):
         v = vects[i].tolist()
         vector_size = len(v)
         d["q_%d_vec" % len(v)] = v
@@ -2190,6 +2205,46 @@ async def embedding(docs, mdl, parser_config=None, callback=None):
         if sparse_vectors:
             attach_sparse_vector(d, sparse_vectors[i])
     return tk_count, vector_size
+
+
+async def embed_dataflow_chunks(task_id, chunks, embedding_model):
+    """The legacy dataflow embedding: a chunk that will be stored as a chunk row without evidence
+    text is not encoded and carries no text similarity vectors (PB-3, the rule of every dataflow
+    writer: dataflow_chunk_takes_vectors). Returns ``(token_count, vector_size)``."""
+
+    @timeout(60)
+    def batch_encode(txts):
+        return embedding_model.encode([truncate(c, embedding_model.max_length - 10) for c in txts])
+
+    token_count = 0
+    vects_batches = []
+    embedded = [o for o in chunks if dataflow_chunk_takes_vectors(o)]
+    texts = [o.get("questions", o.get("summary", o.get("text"))) for o in embedded]
+    delta = 0.20 / (len(texts) // settings.EMBEDDING_BATCH_SIZE + 1)
+    prog = 0.8
+    for i in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
+        async with embed_limiter:
+            vts, c = await thread_pool_exec(batch_encode, texts[i : i + settings.EMBEDDING_BATCH_SIZE])
+        vects_batches.append(vts)
+        token_count += c
+        prog += delta
+        if i % (len(texts) // settings.EMBEDDING_BATCH_SIZE / 100 + 1) == 1:
+            set_progress(task_id, prog=prog, msg=f"{i + 1} / {len(texts) // settings.EMBEDDING_BATCH_SIZE}")
+    vects = np.vstack(vects_batches) if vects_batches else np.array([])
+
+    assert len(vects) == len(embedded)
+    sparse_vectors = []
+    if embedded and embedding_model.supports_sparse():
+        sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)
+    for i, ck in enumerate(embedded):
+        v = vects[i].tolist()
+        ck["q_%d_vec" % len(v)] = v
+        # ColPali/ColQwen PR hook:
+        # dataflow outputs will need to add visual vectors here once page
+        # rendering or image-region embeddings are available.
+        if sparse_vectors:
+            attach_sparse_vector(ck, sparse_vectors[i])
+    return token_count, len(vects[0]) if len(vects) > 0 else 0
 
 
 @timed_with_recording
@@ -2278,40 +2333,10 @@ async def run_dataflow(task: dict):
             else:
                 embd_model_config = resolve_model_config(task["tenant_id"], LLMType.EMBEDDING, embedding_id)
             embedding_model = LLMBundle(task["tenant_id"], embd_model_config)
-
-            @timeout(60)
-            def batch_encode(txts):
-                nonlocal embedding_model
-                return embedding_model.encode([truncate(c, embedding_model.max_length - 10) for c in txts])
-
-            vects_batches = []
-            texts = [o.get("questions", o.get("summary", o["text"])) for o in chunks]
-            delta = 0.20 / (len(texts) // settings.EMBEDDING_BATCH_SIZE + 1)
-            prog = 0.8
-            for i in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
-                async with embed_limiter:
-                    vts, c = await thread_pool_exec(batch_encode, texts[i : i + settings.EMBEDDING_BATCH_SIZE])
-                vects_batches.append(vts)
-                embedding_token_consumption += c
-                prog += delta
-                if i % (len(texts) // settings.EMBEDDING_BATCH_SIZE / 100 + 1) == 1:
-                    set_progress(task_id, prog=prog, msg=f"{i + 1} / {len(texts) // settings.EMBEDDING_BATCH_SIZE}")
-            vects = np.vstack(vects_batches) if vects_batches else np.array([])
+            tokens, vector_size = await embed_dataflow_chunks(task_id, chunks, embedding_model)
+            embedding_token_consumption += tokens
             get_recording_context().record("embedding_token_consumption", embedding_token_consumption)
-            get_recording_context().record("vector_size", len(vects[0]) if len(vects) > 0 else 0)
-
-            assert len(vects) == len(chunks)
-            sparse_vectors = []
-            if embedding_model.supports_sparse():
-                sparse_vectors, _ = await thread_pool_exec(embedding_model.encode_sparse, texts)
-            for i, ck in enumerate(chunks):
-                v = vects[i].tolist()
-                ck["q_%d_vec" % len(v)] = v
-                # ColPali/ColQwen PR hook:
-                # dataflow outputs will need to add visual vectors here once page
-                # rendering or image-region embeddings are available.
-                if sparse_vectors:
-                    attach_sparse_vector(ck, sparse_vectors[i])
+            get_recording_context().record("vector_size", vector_size)
         except TaskCanceledException:
             raise
         except Exception as e:
@@ -2327,11 +2352,12 @@ async def run_dataflow(task: dict):
         ck["docnm_kwd"] = task["name"]
         ck["create_time"] = str(datetime.now()).replace("T", " ")[:19]
         ck["create_timestamp_flt"] = datetime.now().timestamp()
+        content = dataflow_chunk_content(ck)
         if not ck.get("id"):
             ck["id"] = dataflow_chunk_id(ck, ck["doc_id"], index)
         if "questions" in ck:
             if "question_tks" not in ck:
-                ck["question_kwd"] = ck["questions"].split("\n")
+                ck["question_kwd"] = dataflow_chunk_questions(ck)
                 ck["question_tks"] = rag_tokenizer.tokenize(str(ck["questions"]))
             del ck["questions"]
         if "keywords" in ck:
@@ -2347,9 +2373,8 @@ async def run_dataflow(task: dict):
         if "metadata" in ck:
             metadata = update_metadata_to(metadata, ck["metadata"])
             del ck["metadata"]
-        if "content_with_weight" not in ck:
-            ck["content_with_weight"] = ck["text"]
-        del ck["text"]
+        ck["content_with_weight"] = content
+        ck.pop("text", None)
         if "positions" in ck:
             add_positions(ck, ck["positions"])
             del ck["positions"]
@@ -2499,6 +2524,13 @@ async def delete_raptor_chunks(doc_id: str, tenant_id: str, kb_id: str, keep_met
     return len(chunk_ids)
 
 
+def raptor_source_chunks(rows, vctr_nm: str, doc_id: str):
+    """The legacy RAPTOR input ``(content, vector)`` from ``raptor_source_rows`` (the rule both
+    executors share). Returns ``(chunks, missing_vector, without_text)``."""
+    kept, missing_vector, without_text = raptor_source_rows(rows, vctr_nm, doc_id)
+    return [(d["content_with_weight"], np.array(d[vctr_nm])) for d in kept], missing_vector, without_text
+
+
 @timeout(3600)
 async def run_raptor_for_kb(row, kb_parser_config, chat_mdl, embd_mdl, vector_size, callback=None, doc_ids=[]):
     """Generate RAPTOR summaries for selected documents in a knowledge base."""
@@ -2628,16 +2660,12 @@ async def run_raptor_for_kb(row, kb_parser_config, chat_mdl, embd_mdl, vector_si
             if existing_methods:
                 callback(msg=f"[RAPTOR] doc:{doc_id} will migrate RAPTOR summaries to {tree_builder} after insert.")
 
-            chunks = []
-            skipped_chunks = 0
-            for d in settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=["content_with_weight", vctr_nm], sort_by_position=True):
-                # Skip chunks that don't have the required vector field (may have been indexed with different embedding model)
-                if vctr_nm not in d or d[vctr_nm] is None:
-                    skipped_chunks += 1
-                    logging.warning(f"RAPTOR: Chunk missing vector field '{vctr_nm}' in doc {doc_id}, skipping")
-                    continue
-                chunks.append((d["content_with_weight"], np.array(d[vctr_nm])))
+            chunks, skipped_chunks, without_text = raptor_source_chunks(
+                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),
+                vctr_nm, doc_id)
 
+            if without_text > 0:
+                callback(msg=f"[RAPTOR] {without_text} chunks without evidence text carry no vectors in doc {doc_id}; not summarized.")
             if skipped_chunks > 0:
                 callback(msg=f"[WARN] Skipped {skipped_chunks} chunks without vector field '{vctr_nm}' for doc {doc_id}. Consider re-parsing the document with the current embedding model.")
 
@@ -2689,17 +2717,19 @@ async def run_raptor_for_kb(row, kb_parser_config, chat_mdl, embd_mdl, vector_si
 
         chunks = []
         skipped_chunks = 0
+        without_text = 0
         for doc_id in doc_ids:
             if doc_id in skipped_doc_ids:
                 continue
-            for d in settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=["content_with_weight", vctr_nm], sort_by_position=True):
-                # Skip chunks that don't have the required vector field
-                if vctr_nm not in d or d[vctr_nm] is None:
-                    skipped_chunks += 1
-                    logging.warning(f"RAPTOR: Chunk missing vector field '{vctr_nm}' in doc {doc_id}, skipping")
-                    continue
-                chunks.append((d["content_with_weight"], np.array(d[vctr_nm])))
+            doc_chunks, doc_skipped, doc_without_text = raptor_source_chunks(
+                settings.retriever.chunk_list(doc_id, row["tenant_id"], [str(row["kb_id"])], fields=RAPTOR_SOURCE_FIELDS + [vctr_nm], sort_by_position=True),
+                vctr_nm, doc_id)
+            chunks.extend(doc_chunks)
+            skipped_chunks += doc_skipped
+            without_text += doc_without_text
 
+        if without_text > 0:
+            callback(msg=f"[RAPTOR] {without_text} chunks without evidence text carry no vectors; not summarized.")
         if skipped_chunks > 0:
             callback(msg=f"[WARN] Skipped {skipped_chunks} chunks without vector field '{vctr_nm}'. Consider re-parsing documents with the current embedding model.")
 

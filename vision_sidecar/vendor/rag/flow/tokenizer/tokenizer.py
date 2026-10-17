@@ -27,6 +27,7 @@ from rag.flow.base import ProcessBase, ProcessParamBase
 from rag.flow.parser.pdf_chunk_metadata import finalize_pdf_chunk
 from rag.flow.tokenizer.schema import TokenizerFromUpstream
 from rag.svr.task_executor_limiter import embed_limiter
+from rag.svr.task_executor_refactor.embedding_utils import dataflow_chunk_takes_vectors
 from rag.nlp import rag_tokenizer
 from common import settings
 from common.token_utils import truncate
@@ -84,7 +85,8 @@ class Tokenizer(ProcessBase):
                 elif isinstance(f, list):
                     txt += "\n".join(f)
             cleaned_txt = re.sub(r"</?(table|td|caption|tr|th)( [^<>]{0,12})?>", " ", txt).strip()
-            if not cleaned_txt:
+            # A chunk that will be stored as a chunk row without evidence text carries no text similarity vectors (PB-3).
+            if not cleaned_txt or not dataflow_chunk_takes_vectors(c):
                 continue
             texts.append(cleaned_txt)
             valid_pairs.append((i, c))

@@ -151,11 +151,13 @@ def sparse_source_text(payload: dict) -> str:
 
     Ingestion (invariant 171) and the inv-169 re-encode migration both derive the vector from
     this, so a fresh point equals what ``migrate_text_sparse_space.py --verify`` rebuilds.
+    ``""`` when the chunk has no evidence text (PB-3): such a chunk carries no sparse vector,
+    never a title-only one.
     """
-    return build_sparse_text(
-        payload.get("docnm_kwd", "Title"),
-        chunk_embedding_text(payload.get("question_kwd"), payload.get("content_with_weight"), payload.get("artifact_label")),
-    )
+    text = chunk_embedding_text(payload.get("question_kwd"), payload.get("content_with_weight"), payload.get("artifact_label"))
+    if not text:
+        return ""
+    return build_sparse_text(payload.get("docnm_kwd", "Title"), text)
 
 
 def dense_vector_field_name(vector_size: int) -> str:
