@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,7 +41,10 @@ const (
 	denseVector       = "dense"
 	sparseVector      = "sparse"
 	textLexicalVector = "text_lexical"
-	maxRequestBytes   = 64 << 20
+	// textLexicalGenerationField is the payload marker the fork stamps with
+	// every text_lexical write (text_lexical.py TEXT_LEXICAL_GENERATION_FIELD).
+	textLexicalGenerationField = "text_lexical_generation_kwd"
+	maxRequestBytes            = 64 << 20
 )
 
 // payloadIndexFields are the fields the fork indexes on ordinary collections:
@@ -200,10 +204,11 @@ type Gateway struct {
 	cacheValueLimit int
 	// toc is the attempt's TOC step (guarded by mu); empty without a chat model.
 	toc tocState
-	// blankText counts the canonical points the fork embeds as "None", by kind
-	// ("unembedded", "whitespace"; guarded by mu; countBlankText). Parser output
-	// is legitimate: counted and logged, never refused (F-Q-21).
-	blankText map[string]int
+	// textPoints maps every canonical text point an upsert wrote (Qdrant
+	// answered 2xx; normalised storage id) to whether its last such write
+	// carried no vectors (guarded by mu); Stop logs the count once per attempt.
+	textPoints       map[string]bool
+	textPointsLogged bool
 }
 
 // New builds a gateway. canceled reports a cancelled or superseded attempt;
@@ -284,17 +289,41 @@ func (g *Gateway) Stop(ctx context.Context) error {
 	}()
 	select {
 	case <-done:
+		g.logTextPoints()
 		return nil
 	case <-ctx.Done():
+		g.logTextPoints()
 		return errors.New("forkindex: mutations still in flight")
 	}
 }
 
+// logTextPoints writes the attempt's one line counting the canonical text
+// points written without text similarity vectors (rows without evidence text,
+// plan Q3); later calls write nothing.
+func (g *Gateway) logTextPoints() {
+	g.mu.Lock()
+	if g.textPointsLogged {
+		g.mu.Unlock()
+		return
+	}
+	g.textPointsLogged = true
+	vectorless := 0
+	for _, none := range g.textPoints {
+		if none {
+			vectorless++
+		}
+	}
+	total := len(g.textPoints)
+	g.mu.Unlock()
+	common.Info("fork index: canonical text points without text similarity vectors", zap.String("task_id", g.attempt.TaskID),
+		zap.String("doc_id", g.attempt.DocID), zap.Int("vectorless", vectorless), zap.Int("text_points", total))
+}
+
 // ordinaryCollection rejects the fork's vision and metadata collections, whose
-// point construction differs (qdrant_conn.py:107-112).
+// point construction differs (qdrant_conn.py:107-112), and any name that
+// would add a path segment to the forwarded URL.
 func ordinaryCollection(name string) bool {
-	return strings.HasPrefix(name, "ragflow_") && !strings.HasPrefix(name, "ragflow_doc_meta_") &&
-		!strings.HasSuffix(name, "_vision") && !strings.Contains(name, "/")
+	return qdrant.TextCollection(name) && !strings.Contains(name, "/")
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -608,13 +637,14 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 		g.refuse(w, http.StatusRequestEntityTooLarge, "request body too large")
 		return
 	}
+	var parsed any
 	if matched.mutation {
 		if !g.beginMutation() {
 			g.refuse(w, http.StatusConflict, "attempt cancelled or stopping")
 			return
 		}
 		defer g.endMutation()
-		parsed, err := StrictJSON(body)
+		parsed, err = StrictJSON(body)
 		if err != nil {
 			g.refuse(w, http.StatusForbidden, "mutation body is not strict JSON")
 			return
@@ -663,6 +693,9 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		g.refuse(w, http.StatusBadGateway, "qdrant unavailable")
 		return
+	}
+	if !vision && r.Method == http.MethodPut && strings.HasSuffix(path, "/points") && status/100 == 2 {
+		g.recordTextPoints(parsed)
 	}
 	if ct := header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
@@ -741,84 +774,122 @@ func (g *Gateway) checkUpsert(body any, _ []string) error {
 		if !ok || available.String() != g.expectedAvailability(g.chunks[chunkID]) {
 			return errors.New("point availability differs from the fork's")
 		}
+		if _, err := textVectorShape(point); err != nil {
+			return err
+		}
 		if g.attempt.Chat != nil {
 			ev.recordCanonical(point)
 		}
 	}
 	// The evidence of the points is kept only now that the whole body is admitted.
-	if err := g.commitTOC(ev); err != nil {
-		return err
-	}
-	g.countBlankText(points)
-	return nil
+	return g.commitTOC(ev)
 }
 
-// countBlankText counts and logs the canonical text points the fork embeds
-// as "None" by the same classes as the sidecar's qdrant_conn.blank_text_class:
-// "unembedded" (content "", no questions, no label: the rows text similarity
-// excludes at query time) and "whitespace" (whitespace-only content, no
-// questions, no label: embedded as "None" but not excluded). Markup-only
-// content needs strip_markup and is not counted here; the sidecar's insert()
-// log and the data gates count it. Parser output is never refused.
-func (g *Gateway) countBlankText(points []map[string]any) {
-	counts := map[string]int{}
-	for _, point := range points {
-		if _, ok := g.pointIDs[pointKey(point["id"])]; !ok {
-			continue
-		}
-		payload, _ := point["payload"].(map[string]any)
-		content, ok := payload["content_with_weight"].(string)
-		if !ok || !noQuestions(payload) || !noLabel(payload) {
-			continue
-		}
-		switch {
-		case content == "":
-			counts["unembedded"]++
-		case strings.TrimSpace(content) == "":
-			counts["whitespace"]++
-		}
-	}
-	if len(counts) == 0 {
+// recordTextPoints notes, for each canonical point of an upsert Qdrant
+// accepted, whether it was written without vectors (the body was admitted, so
+// every canonical point has a valid shape).
+func (g *Gateway) recordTextPoints(body any) {
+	points, err := upsertPoints(body)
+	if err != nil {
 		return
 	}
 	g.mu.Lock()
-	if g.blankText == nil {
-		g.blankText = map[string]int{}
-	}
-	for kind, n := range counts {
-		g.blankText[kind] += n
-	}
-	g.mu.Unlock()
-	common.Info("fork index: canonical points embedded as \"None\"", zap.String("doc_id", g.attempt.DocID),
-		zap.Int("unembedded", counts["unembedded"]), zap.Int("whitespace", counts["whitespace"]))
-}
-
-// noQuestions mirrors Qdrant's is_empty on question_kwd: missing, null or [].
-func noQuestions(payload map[string]any) bool {
-	v, present := payload["question_kwd"]
-	if !present || v == nil {
-		return true
-	}
-	list, ok := v.([]any)
-	return ok && len(list) == 0
-}
-
-// noLabel mirrors the clause's label test: missing, null or "".
-func noLabel(payload map[string]any) bool {
-	v, present := payload["artifact_label"]
-	return !present || v == nil || v == ""
-}
-
-// BlankTextRows is the attempt's count of canonical points the fork embeds as
-// "None", by kind ("unembedded", "whitespace"; see countBlankText).
-func (g *Gateway) BlankTextRows() map[string]int {
-	g.mu.Lock()
 	defer g.mu.Unlock()
-	out := make(map[string]int, len(g.blankText))
-	for kind, n := range g.blankText {
-		out[kind] = n
+	if g.textPoints == nil {
+		g.textPoints = map[string]bool{}
 	}
-	return out
+	for _, point := range points {
+		key := pointKey(point["id"])
+		if _, canonical := g.pointIDs[key]; !canonical {
+			continue
+		}
+		none, _ := textVectorShape(point)
+		g.textPoints[key] = none
+	}
+}
+
+// textVectorShape admits the vectors of a canonical text point (remedy B, plan
+// Q3): exactly dense, sparse and text_lexical in the fork's shapes, or none at
+// all ({}) on a row that carries the text-lexical generation marker, which is
+// how _make_point writes a chunk row without evidence text. A partial set, an
+// unknown name, {} without the marker or a missing text_lexical (an insert
+// with include_text_lexical=False) is refused. It reports whether the point
+// carries no vectors. The gateway checks the shape only; whether the row has
+// evidence text is the sidecar's decision (working decision O2).
+func textVectorShape(point map[string]any) (bool, error) {
+	named, err := StrictObject(point["vector"], denseVector, sparseVector, textLexicalVector)
+	if err != nil {
+		return false, errors.New("text point vectors must be the fork's dense, sparse and text_lexical")
+	}
+	if len(named) == 0 {
+		payload, _ := point["payload"].(map[string]any)
+		if marker, ok := payload[textLexicalGenerationField].(string); !ok || marker == "" {
+			return false, errors.New("text point without vectors lacks the text-lexical generation marker")
+		}
+		return true, nil
+	}
+	if len(named) != 3 {
+		return false, errors.New("text point carries some of dense, sparse and text_lexical: all three or none")
+	}
+	if !denseShape(named[denseVector]) {
+		return false, errors.New("text point dense vector is not a nonempty list of finite numbers")
+	}
+	for _, name := range []string{sparseVector, textLexicalVector} {
+		if !sparseShape(named[name]) {
+			return false, fmt.Errorf("text point %s vector is not {indices, values} of one length", name)
+		}
+	}
+	return false, nil
+}
+
+// denseShape admits a nonempty list of finite JSON numbers.
+func denseShape(value any) bool {
+	list, ok := value.([]any)
+	if !ok || len(list) == 0 {
+		return false
+	}
+	for _, item := range list {
+		if !finiteNumber(item) {
+			return false
+		}
+	}
+	return true
+}
+
+// sparseShape admits {indices, values}: two lists of one length (possibly
+// empty), indices integers in [0, 2**32), values finite numbers.
+func sparseShape(value any) bool {
+	sparse, err := StrictObject(value, "indices", "values")
+	if err != nil || len(sparse) != 2 {
+		return false
+	}
+	indices, okIndices := sparse["indices"].([]any)
+	values, okValues := sparse["values"].([]any)
+	if !okIndices || !okValues || len(indices) != len(values) {
+		return false
+	}
+	for i := range indices {
+		n, ok := indices[i].(json.Number)
+		if !ok {
+			return false
+		}
+		if index, err := strconv.ParseUint(n.String(), 10, 64); err != nil || index >= 1<<32 {
+			return false
+		}
+		if !finiteNumber(values[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func finiteNumber(value any) bool {
+	n, ok := value.(json.Number)
+	if !ok {
+		return false
+	}
+	f, err := strconv.ParseFloat(n.String(), 64)
+	return err == nil && !math.IsInf(f, 0) && !math.IsNaN(f)
 }
 
 // expectedAvailability mirrors chunk_service apply_document_availability and

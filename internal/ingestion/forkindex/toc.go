@@ -22,8 +22,9 @@ import (
 
 // The fork's TOC chunk (task_handler.py _build_toc, inserted by
 // post_processor.insert_toc_chunk) is a copy of one row of the range's chunks
-// with five fields overridden (the row it picks is the last after a stable sort
-// by page and top; the gateway does not repeat that sort) and its text sparse
+// with five fields overridden (the row it picks is the last with text vectors
+// after a stable sort by page and top; the gateway does not repeat that sort,
+// and admits only a TOC that carries all three text vectors) and its text sparse
 // vector re-encoded from the new content (task_handler.py:1341,
 // EmbeddingUtils.attach_sparse_vectors). The gateway cannot know the TOC's text
 // (the chat model wrote it), so it admits the point by what it can verify: the
@@ -465,6 +466,12 @@ func (g *Gateway) checkTOCPoint(point map[string]any, ev *tocEvidence) error {
 	defer g.mu.Unlock()
 	if !g.hasCanonicalDigest(digest, ev) {
 		return errors.New("TOC point: equals no admitted canonical row of this attempt beyond the five overrides and the sparse vector")
+	}
+	// The digest admits a copy of a row written without vectors (remedy B) with
+	// only the re-encoded sparse vector; the fork copies the last row that has
+	// text vectors instead (task_handler.py _build_toc), so the TOC carries all three.
+	if none, err := textVectorShape(point); err != nil || none {
+		return errors.New("TOC point: vectors are not the fork's dense, sparse and text_lexical")
 	}
 	if stamp, present := payload[provenanceKey]; present {
 		if !validProvenance(stamp) {

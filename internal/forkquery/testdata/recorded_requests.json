@@ -1,5 +1,5 @@
 {
- "provenance": "Recorded 2026-10-08 (Gate Q1 slice Q1-c): every request the Q1-b query worker (vision_sidecar/canonical_query.py, working tree of that day) sent to harness/q1_fake_gateway.py in image ragflow-go-lab-app:local (--network none), driven by the worker harness of test_canonical_query.py. Bodies are verbatim except numeric vectors: dense vectors keep their first 4 values and multivectors their first 2 rows of 4 (the gateway checks vector structure, not dimensions). Ids are the golden generator's (harness/q1_fake_gateway.py). Cases VG and VGdoc were recorded 2026-10-09 (slice Q1-vg) the same way: the visual-graph neighbour expansion (fake world flag visual_graph; VGdoc with document_ids [DV], which the fake gateway refuses at the by-id fetch, so the recording ends there). Re-recorded 2026-10-14 (F-Q-21, production bug register PB-3) the same way with the lab-changed vendored qdrant_conn.py: every case in one worker as the Q1-c recorder did, VG and VGdoc in a fresh worker as Q1-vg did (VGdoc kept to its first 20 requests, ending at the by-id fetch the gateway refuses). Every body equals the earlier recording except the unembedded-text clause (vision_sidecar/testdata/fq21_unembedded_clause.json) appended to the must_not of each text similarity leaf (50 leaves).",
+ "provenance": "Recorded 2026-10-08 (Gate Q1 slice Q1-c): every request the Q1-b query worker (vision_sidecar/canonical_query.py, working tree of that day) sent to harness/q1_fake_gateway.py in image ragflow-go-lab-app:local (--network none), driven by the worker harness of test_canonical_query.py. Bodies are verbatim except numeric vectors: dense vectors keep their first 4 values and multivectors their first 2 rows of 4 (the gateway checks vector structure, not dimensions). Ids are the golden generator's (harness/q1_fake_gateway.py). Cases VG and VGdoc were recorded 2026-10-09 (slice Q1-vg) the same way: the visual-graph neighbour expansion (fake world flag visual_graph; VGdoc with document_ids [DV], which the fake gateway refuses at the by-id fetch, so the recording ends there).",
  "cases": {
   "T1": [
    {
@@ -65,36 +65,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -142,36 +112,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -268,36 +208,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -346,36 +256,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -449,36 +329,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -527,36 +377,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -653,36 +473,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -738,36 +528,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -847,36 +607,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -924,36 +654,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1031,36 +731,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1108,36 +778,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1225,36 +865,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1310,36 +920,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1479,36 +1059,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1564,36 +1114,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1773,36 +1293,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1850,36 +1340,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -1972,36 +1432,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -2049,36 +1479,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -2210,36 +1610,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -2292,36 +1662,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -2383,36 +1723,6 @@
         "range": {
          "lt": 1.0
         }
-       },
-       {
-        "must": [
-         {
-          "key": "content_with_weight",
-          "match": {
-           "value": ""
-          }
-         },
-         {
-          "is_empty": {
-           "key": "question_kwd"
-          }
-         },
-         {
-          "should": [
-           {
-            "is_empty": {
-             "key": "artifact_label"
-            }
-           },
-           {
-            "key": "artifact_label",
-            "match": {
-             "value": ""
-            }
-           }
-          ]
-         }
-        ]
        }
       ]
      },
@@ -2477,36 +1787,6 @@
         "range": {
          "lt": 1.0
         }
-       },
-       {
-        "must": [
-         {
-          "key": "content_with_weight",
-          "match": {
-           "value": ""
-          }
-         },
-         {
-          "is_empty": {
-           "key": "question_kwd"
-          }
-         },
-         {
-          "should": [
-           {
-            "is_empty": {
-             "key": "artifact_label"
-            }
-           },
-           {
-            "key": "artifact_label",
-            "match": {
-             "value": ""
-            }
-           }
-          ]
-         }
-        ]
        }
       ]
      },
@@ -2581,36 +1861,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -2658,36 +1908,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -2767,36 +1987,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -2844,36 +2034,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -3414,36 +2574,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -3491,36 +2621,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -4072,36 +3172,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -4149,36 +3219,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -4738,36 +3778,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -4823,36 +3833,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -5416,36 +4396,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -5493,36 +4443,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -6056,36 +4976,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -6133,36 +5023,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -6707,36 +5567,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -6785,36 +5615,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -7366,36 +6166,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -7448,36 +6218,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -8015,36 +6755,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -8093,36 +6803,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -8196,36 +6876,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -8274,36 +6924,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -8409,36 +7029,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -8486,36 +7076,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -9209,36 +7769,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },
@@ -9294,36 +7824,6 @@
           "range": {
            "lt": 1.0
           }
-         },
-         {
-          "must": [
-           {
-            "key": "content_with_weight",
-            "match": {
-             "value": ""
-            }
-           },
-           {
-            "is_empty": {
-             "key": "question_kwd"
-            }
-           },
-           {
-            "should": [
-             {
-              "is_empty": {
-               "key": "artifact_label"
-              }
-             },
-             {
-              "key": "artifact_label",
-              "match": {
-               "value": ""
-              }
-             }
-            ]
-           }
-          ]
          }
         ]
        },

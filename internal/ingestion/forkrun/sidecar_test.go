@@ -40,7 +40,7 @@ func TestForkIndexHelperProcess(t *testing.T) {
 	}
 	_ = json.Unmarshal(request.Chunks[0], &row)
 	storage, _ := qdrant.StorageID(row.ID)
-	body := fmt.Sprintf(`{"points":[{"id":%q,"vector":{"dense":[0.1]},"payload":{"id":%q,"kb_id":%q,"doc_id":%q,"available_int":1}}]}`,
+	body := fmt.Sprintf(`{"points":[{"id":%q,"vector":{"dense":[0.1],"sparse":{"indices":[],"values":[]},"text_lexical":{"indices":[],"values":[]}},"payload":{"id":%q,"kb_id":%q,"doc_id":%q,"available_int":1}}]}`,
 		fmt.Sprint(storage), row.ID, request.Scope.KBID, request.Scope.DocID)
 	req, _ := http.NewRequest(http.MethodPut, request.GatewayURL+"/qdrant/collections/"+request.Collection+"/points?wait=true",
 		strings.NewReader(body))
@@ -587,7 +587,8 @@ func TestForkIndexTOCHelperProcess(t *testing.T) {
 	const rowID = "89ec5e71634ee480"
 	storage := func(id string) string { s, _ := qdrant.StorageID(id); return fmt.Sprint(s) }
 	source := map[string]any{"id": storage(rowID), "vector": map[string]any{"dense": []any{0.1, 0.2},
-		"sparse": map[string]any{"indices": []any{7}, "values": []any{1.6931471805599454}}},
+		"sparse":       map[string]any{"indices": []any{7}, "values": []any{1.6931471805599454}},
+		"text_lexical": map[string]any{"indices": []any{11}, "values": []any{1.5}}},
 		"payload": map[string]any{"id": rowID, "kb_id": request.Scope.KBID, "doc_id": request.Scope.DocID, "available_int": 1,
 			"page_num_int": []any{1}, "top_int": []any{1}, "content_with_weight": "text"}}
 	if !put(source) {
@@ -597,7 +598,8 @@ func TestForkIndexTOCHelperProcess(t *testing.T) {
 	id := forkindex.TOCChunkID(content, request.Scope.DocID)
 	if mode != "no-point" && mode != "no-point-no-report" {
 		// The fork re-encodes the TOC row's sparse vector from its content (invariant 171).
-		vector := map[string]any{"dense": []any{0.1, 0.2}, "sparse": map[string]any{"indices": []any{3, 9}, "values": []any{1.6931471805599454, 2.09861228866811}}}
+		vector := map[string]any{"dense": []any{0.1, 0.2}, "sparse": map[string]any{"indices": []any{3, 9}, "values": []any{1.6931471805599454, 2.09861228866811}},
+			"text_lexical": map[string]any{"indices": []any{11}, "values": []any{1.5}}}
 		toc := map[string]any{"id": storage(id), "vector": vector, "payload": map[string]any{"id": id, "kb_id": request.Scope.KBID,
 			"doc_id": request.Scope.DocID, "available_int": 0, "page_num_int": []any{100000000}, "top_int": []any{1}, "toc_kwd": "toc",
 			"content_with_weight": content}}

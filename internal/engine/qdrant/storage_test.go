@@ -3,6 +3,7 @@ package qdrant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -412,5 +413,94 @@ func TestDeleteMatchingPointsNeedsScopeAndKeepsAdditionalFilter(t *testing.T) {
 	n, err := c.DeleteMatchingPoints(context.Background(), "ragflow_t_vision", Scope{DatasetID: "kb-a"}, map[string]any{"key": "artifact_group_kind", "match": map[string]any{"value": "group"}})
 	if err != nil || n != 1 || requests != 2 {
 		t.Fatalf("bounded delete n=%d err=%v requests=%d", n, err, requests)
+	}
+}
+
+// G5: the remedy-B text vector delete reaches only ordinary text collections,
+// needs dataset- and document-scoped refs, and sends per (kb_id, doc_id) scope
+// batches of at most 256 storage ids inside that scope's filter, under the
+// body key "vector" with the three text similarity vector names.
+func TestDeleteTextSimilarityVectorsScopeAndBody(t *testing.T) {
+	type sent struct {
+		kb, doc string
+		ids     []any
+	}
+	var writes []sent
+	fail := false
+	c := fixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/collections/ragflow_t/points/vectors/delete" || r.URL.RawQuery != "wait=true" {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL)
+		}
+		body := decode(t, r)
+		if len(body) != 2 || !reflect.DeepEqual(body["vector"], []any{"dense", "sparse", "text_lexical"}) {
+			t.Fatalf("delete body: %#v", body)
+		}
+		filter := body["filter"].(map[string]any)
+		must := filter["must"].([]any)
+		if len(filter) != 1 || len(must) != 3 {
+			t.Fatalf("delete filter: %#v", filter)
+		}
+		kb := must[0].(map[string]any)
+		doc := must[1].(map[string]any)
+		if kb["key"] != "kb_id" || doc["key"] != "doc_id" {
+			t.Fatalf("delete scope: %#v", must)
+		}
+		ids := must[2].(map[string]any)["has_id"].([]any)
+		writes = append(writes, sent{kb["match"].(map[string]any)["value"].(string), doc["match"].(map[string]any)["value"].(string), ids})
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"status":{"error":"x"}}`))
+			return
+		}
+		respond(w, map[string]any{"status": "completed"})
+	})
+	ctx := context.Background()
+	ref := func(kb, doc string, i int) ScopedID {
+		return ScopedID{ID: fmt.Sprintf("chunk-%s-%d", doc, i), Scope: Scope{DatasetID: kb, DocID: doc}}
+	}
+	for _, collection := range []string{"ragflow_t_vision", "ragflow_doc_meta_t", "other_t", "ragflow_t/x", ""} {
+		if _, err := c.DeleteTextSimilarityVectors(ctx, collection, []ScopedID{ref("kb-a", "doc-a", 0)}); err == nil {
+			t.Fatalf("collection %q admitted", collection)
+		}
+	}
+	for name, refs := range map[string][]ScopedID{
+		"no refs":       nil,
+		"no document":   {{ID: "c", Scope: Scope{DatasetID: "kb-a"}}},
+		"no dataset":    {{ID: "c", Scope: Scope{DocID: "doc-a"}}},
+		"duplicate ids": {ref("kb-a", "doc-a", 1), ref("kb-a", "doc-a", 1)},
+	} {
+		if _, err := c.DeleteTextSimilarityVectors(ctx, "ragflow_t", refs); err == nil {
+			t.Fatalf("%s admitted", name)
+		}
+	}
+	if len(writes) != 0 {
+		t.Fatalf("refused calls wrote: %v", writes)
+	}
+	var refs []ScopedID
+	for i := 0; i < 300; i++ {
+		refs = append(refs, ref("kb-b", "doc-a", i))
+		if i < 2 {
+			refs = append(refs, ref("kb-a", "doc-b", i))
+		}
+	}
+	n, err := c.DeleteTextSimilarityVectors(ctx, "ragflow_t", refs)
+	if err != nil || n != 302 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	wantIDs := func(doc string, from, to int) []any {
+		var ids []any
+		for i := from; i < to; i++ {
+			id, _ := StorageID(fmt.Sprintf("chunk-%s-%d", doc, i))
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	want := []sent{{"kb-a", "doc-b", wantIDs("doc-b", 0, 2)}, {"kb-b", "doc-a", wantIDs("doc-a", 0, 256)}, {"kb-b", "doc-a", wantIDs("doc-a", 256, 300)}}
+	if !reflect.DeepEqual(writes, want) {
+		t.Fatalf("batches %v, want %v", writes, want)
+	}
+	writes, fail = nil, true
+	if n, err := c.DeleteTextSimilarityVectors(ctx, "ragflow_t", refs); err == nil || n != 0 || len(writes) != 1 {
+		t.Fatalf("a failed batch: n=%d err=%v writes=%d", n, err, len(writes))
 	}
 }
