@@ -39,10 +39,41 @@ class VendorTests(unittest.TestCase):
         "rag/llm/rerank_model.py": ("dd2c4fbd09c2704b263d8c590e28742fbcde9db782159aec639d05e87faa94a2", ["PB-1"]),
         "api/db/services/llm_service.py": ("931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4",
                                            ["PB-1"]),
-        "rag/nlp/search.py": ("608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af", ["PB-1", "PB-2"]),
+        "rag/nlp/search.py": ("608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af",
+                              ["PB-1", "PB-2", "PB-3"]),
         "rag/nlp/synonym.py": ("e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a", ["PB-2"]),
         "rag/utils/qdrant_conn.py": ("dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410", ["PB-3"]),
         "common/string_utils.py": ("41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54", ["PB-3"]),
+        "rag/utils/sparse_vector.py": ("fa04b35472a4b20baedcb83a5237896b5d7d0ccfc7671cddcd1ee61c45c548c5", ["PB-3"]),
+        "rag/utils/text_sparse_migration.py": ("f2cc1b265976dbb300dfb23e7c5f9fe0271297addf170d770ddc309a9a41313c",
+                                               ["PB-3"]),
+        "rag/utils/text_lexical_migration.py": ("6a1edc2998c9b1a40b4ab0308c37acd98597048a6c5daad999a153e0118f0b67",
+                                                ["PB-3"]),
+        "rag/svr/task_executor.py": ("c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a", ["PB-3"]),
+        "rag/svr/task_executor_refactor/embedding_utils.py": (
+            "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd", ["PB-3"]),
+        "rag/svr/task_executor_refactor/embedding_service.py": (
+            "4b28bee7609281984967f60c34ddbecf1712cae72ef4d3267037c34ff506bdb6", ["PB-3"]),
+        "rag/svr/task_executor_refactor/chunk_post_processor.py": (
+            "ad4331f7ed03bb6ef5fd56a798ab5b84ea1f560517b08cf8fccfb05f60d420ba", ["PB-3"]),
+        "rag/svr/task_executor_refactor/artifact_enrichment.py": (
+            "a6ea54092d698ea400c60be55ee96ba05cb44f8a3ec3ce3e59d094d81b123c7a", ["PB-3"]),
+        "rag/svr/task_executor_refactor/task_handler.py": (
+            "226dab5ecf1cbbfda893504f87c2058843d8e4dbd7163db5a9432d0d1c2cab9b", ["PB-3"]),
+        "api/db/services/document_service.py": ("819345c388f2eb35813cb78a853e855aa8c9bc3cf4f1960d9e7d1b6714c52169",
+                                                ["PB-3"]),
+        "api/apps/restful_apis/chunk_api.py": ("f85b09144ed7098823d94c7c546e7bb48ab5fbce8104988ffc430ef5294c22be", ["PB-3"]),
+        "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": (
+            "66044e337f8971d9fc75592afb50c536ef3ef99ad1a6fff8c528b7894612022d", ["PB-3"]),
+        "rag/svr/task_executor_refactor/dataflow_service.py": (
+            "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45", ["PB-3"]),
+        "rag/flow/tokenizer/tokenizer.py": ("d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad", ["PB-3"]),
+        "rag/advanced_rag/knowlege_compile/raptor.py": (
+            "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b", ["PB-3"]),
+        "rag/svr/task_executor_refactor/raptor_service.py": (
+            "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3", ["PB-3"]),
+        "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": (
+            "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd", ["PB-3"]),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

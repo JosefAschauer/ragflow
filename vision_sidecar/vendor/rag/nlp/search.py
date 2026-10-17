@@ -2879,7 +2879,6 @@ class Dealer:
         if not ids:
             return chunks
 
-        vector_size = 1024
         id2idx = {ck["chunk_id"]: i for i, ck in enumerate(chunks)}
         for cid, sim in ids:
             if cid in id2idx:
@@ -2903,7 +2902,8 @@ class Dealer:
                 "similarity": sim,
                 "vector_similarity": sim,
                 "term_similarity": sim,
-                "vector": [0.0] * vector_size,
+                # no placeholder: a chunk without a stored vector (PB-3) must not set the citation dimension
+                "vector": [],
                 "positions": chunk.get("position_int", []),
                 "doc_type_kwd": chunk.get("doc_type_kwd", ""),
                 # invariant 157: a TOC-added group member keeps its stamp so it gets its panel below
@@ -2912,7 +2912,6 @@ class Dealer:
             for k in chunk.keys():
                 if k[-4:] == "_vec":
                     d["vector"] = chunk[k]
-                    vector_size = len(chunk[k])
                     break
             chunks.append(d)
 
@@ -2940,7 +2939,6 @@ class Dealer:
         if not chunks:
             chunks = []
 
-        vector_size = 1024
         for id, cks in mom_chunks.items():
             chunk = self.dataStore.get(id, idx_nms[0], [ck["kb_id"] for ck in cks])
             if chunk is None:
@@ -2966,14 +2964,14 @@ class Dealer:
                 "similarity": np.mean([ck["similarity"] for ck in cks]),
                 "vector_similarity": np.mean([ck["similarity"] for ck in cks]),
                 "term_similarity": np.mean([ck["similarity"] for ck in cks]),
-                "vector": [0.0] * vector_size,
+                # no placeholder: a chunk without a stored vector (PB-3) must not set the citation dimension
+                "vector": [],
                 "positions": chunk.get("position_int", []),
                 "doc_type_kwd": chunk.get("doc_type_kwd", ""),
             }
             for k in cks[0].keys():
                 if k[-4:] == "_vec":
                     d["vector"] = cks[0][k]
-                    vector_size = len(cks[0][k])
                     break
             chunks.append(d)
 

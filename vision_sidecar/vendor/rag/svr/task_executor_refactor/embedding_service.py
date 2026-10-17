@@ -77,15 +77,20 @@ class EmbeddingService:
         if parser_config is None:
             parser_config = {}
 
-        # Prepare text for embedding using EmbeddingUtils
-        titles, contents = EmbeddingUtils.prepare_texts_for_embedding(docs)
+        # Prepare text for embedding using EmbeddingUtils. A chunk without evidence text ("") is
+        # not encoded and carries no text similarity vectors (PB-3).
+        titles, all_contents = EmbeddingUtils.prepare_texts_for_embedding(docs)
+        embedded_docs = [d for d, text in zip(docs, all_contents) if text]
+        contents = [text for text in all_contents if text]
 
-        # Encode titles using EmbeddingUtils for truncation
+        # Encode the title once; its dimension is the vector size when no chunk has text.
         tk_count = 0
-        if len(titles) > 0 and len(titles) == len(contents):
+        title_size = 0
+        if len(titles) > 0:
             async with self._task_context.embed_limiter:
                 vts, c = await thread_pool_exec(embedding_model.encode, titles[0:1])
             tts = np.tile(vts[0], (len(contents), 1))
+            title_size = len(vts[0])
             tk_count += c
         else:
             tts = None
@@ -108,10 +113,10 @@ class EmbeddingService:
         title_weight = parser_config.get("filename_embd_weight", EmbeddingUtils.DEFAULT_TITLE_WEIGHT)
         vects = EmbeddingUtils.combine_title_content_vectors(tts, cnts, title_weight)
 
-        assert len(vects) == len(docs)
+        assert len(vects) == len(embedded_docs)
 
-        # Attach vectors to docs using EmbeddingUtils
-        vector_size = EmbeddingUtils.attach_vectors(docs, vects)
+        # Attach vectors to the chunks with evidence text using EmbeddingUtils
+        vector_size = EmbeddingUtils.attach_vectors(embedded_docs, vects) if embedded_docs else title_size
         # Invariant 171: the text sparse vector, from sparse_source_text(doc) like the migration.
         await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, docs)
 

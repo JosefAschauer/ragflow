@@ -26,6 +26,7 @@ from qdrant_client import QdrantClient, models
 
 from common import settings
 from common.constants import PAGERANK_FLD, TAG_FLD
+from common.string_utils import is_chunk_row, row_has_evidence_text
 from common.doc_store.doc_store_base import DocStoreConnection, FusionExpr, MatchDenseExpr, MatchExpr, MatchMultiVectorExpr, MatchSparseExpr, MatchTextExpr, OrderByExpr, SparseVector
 from rag.utils.sparse_vector import (
     DENSE_VECTOR_NAME,
@@ -50,58 +51,8 @@ from rag.utils.vision_rag import (
     VISION_LATE_VECTOR_NAME,
 )
 from rag.nlp import is_english, rag_tokenizer
-from common.string_utils import strip_markup
 
 ATTEMPT_TIME = 2
-# Condition key search() adds on text-collection similarity legs: rows whose
-# embedding text is "None" (chunk_embedding_text: no questions, no label, blank
-# content) share one vector per document and must not compete as evidence. They
-# stay fetchable by id (vision hydration targets).
-UNEMBEDDED_TEXT_CONDITION = "exclude_unembedded_text"
-
-
-def _no_questions(payload: dict) -> bool:
-    # IsEmptyCondition semantics: missing, null or [] (an empty string is a value)
-    return payload.get("question_kwd") in (None, [])
-
-
-def _no_label(payload: dict) -> bool:
-    # the store filter's should: is_empty (missing, null) or the value ""
-    return payload.get("artifact_label") in (None, "")
-
-
-def unembedded_text_filter():
-    """The store-side form of UNEMBEDDED_TEXT_CONDITION: empty content, no
-    questions (is_empty: missing, null or []), no label (missing, null or "")."""
-    return models.Filter(must=[
-        models.FieldCondition(key="content_with_weight", match=models.MatchValue(value="")),
-        models.IsEmptyCondition(is_empty=models.PayloadField(key="question_kwd")),
-        models.Filter(should=[
-            models.IsEmptyCondition(is_empty=models.PayloadField(key="artifact_label")),
-            models.FieldCondition(key="artifact_label", match=models.MatchValue(value="")),
-        ]),
-    ])
-
-
-def is_unembedded_text(payload: dict) -> bool:
-    """The in-memory form of unembedded_text_filter (one condition, one answer)."""
-    return payload.get("content_with_weight") == "" and _no_questions(payload) and _no_label(payload)
-
-
-def blank_text_class(payload: dict) -> str | None:
-    """Why a text row embeds as "None": `unembedded` (matched by the query
-    condition), `whitespace` or `markup_only` (not expressible as a payload
-    condition: counted, never rewritten), or None."""
-    if is_unembedded_text(payload):
-        return "unembedded"
-    content = payload.get("content_with_weight")
-    if not isinstance(content, str) or content == "" or not _no_label(payload) or not _no_questions(payload):
-        return None
-    if not content.strip():
-        return "whitespace"
-    if not strip_markup(content).strip():
-        return "markup_only"
-    return None
 INIT_ATTEMPT_TIME = 24
 DEFAULT_SCROLL_BATCH_SIZE = 256
 METADATA_VECTOR_SIZE = 1
@@ -518,10 +469,6 @@ class QdrantConnection(DocStoreConnection):
                 if payload.get(str(value)) in (None, []):
                     return False
                 continue
-            if key == UNEMBEDDED_TEXT_CONDITION:
-                if value and is_unembedded_text(payload):
-                    return False
-                continue
             if key == "must_not":
                 if not isinstance(value, dict):
                     continue
@@ -612,10 +559,6 @@ class QdrantConnection(DocStoreConnection):
                             must_not.append(models.FieldCondition(key=sub_key, match=models.MatchAny(any=sub_value)))
                         elif isinstance(sub_value, (str, int, float, bool)):
                             must_not.append(models.FieldCondition(key=sub_key, match=models.MatchValue(value=sub_value)))
-                continue
-            if key == UNEMBEDDED_TEXT_CONDITION:
-                if value:
-                    must_not.append(unembedded_text_filter())
                 continue
             if key == "available_int":
                 if value == 0:
@@ -938,6 +881,14 @@ class QdrantConnection(DocStoreConnection):
                     vision_global_vector.tolist() if hasattr(vision_global_vector, "tolist") else vision_global_vector
                 )
             return point_id, VISION_DENSE_VECTOR_FIELD, models.PointStruct(id=storage_point_id, vector=vector, payload=payload)
+        if not self._is_metadata_index(collection_name) and is_chunk_row(payload) and not row_has_evidence_text(payload):
+            # PB-3: a tokenized chunk without evidence text carries no text similarity vectors
+            # (no dense, sparse or text_lexical); a writer that attached one embedded no text.
+            if dense_vector is not None or sparse_vector is not None:
+                raise ValueError(f"{point_id}:unexpected_text_vector")
+            if include_text_lexical:
+                payload[TEXT_LEXICAL_GENERATION_FIELD] = TEXT_LEXICAL_GENERATION
+            return point_id, vector_field, models.PointStruct(id=storage_point_id, vector={}, payload=payload)
         if dense_vector is None:
             if self._is_metadata_index(collection_name):
                 dense_vector = self._metadata_vector()
@@ -1442,10 +1393,6 @@ class QdrantConnection(DocStoreConnection):
                 # Context images remain fetchable by identity for grounding and
                 # document navigation, but cannot compete as answer evidence.
                 condition = {**condition, "must_not": {**condition.get("must_not", {}), "vision_context_only_b": True}}
-            if not self._is_vision_index(index_name) and not self._is_metadata_index(index_name) and (dense_expr is not None or sparse_expr is not None):
-                # Rows embedded as "None" tie per document and crowd the candidate
-                # window; similarity legs only, by-id and scroll reads keep them.
-                condition = {**condition, UNEMBEDDED_TEXT_CONDITION: True}
             if multivector_expr is not None:
                 query_limit = max(limit + offset, multivector_expr.topn, dense_expr.topn if dense_expr else 0, sparse_expr.topn if sparse_expr else 0, 1)
                 if sparse_expr is not None and not self._is_metadata_index(index_name):
@@ -1630,7 +1577,10 @@ class QdrantConnection(DocStoreConnection):
                 points.append(point)
         except Exception as error:
             return [str(error)]
-        self._log_blank_text_rows("insert", index_name, documents)
+        without_text = sum(1 for point in points if point.vector == {})
+        if without_text:
+            self.logger.info("QdrantConnection.insert %s: chunk rows without evidence text written without text vectors=%d",
+                             index_name, without_text)
 
         for _ in range(ATTEMPT_TIME):
             try:
@@ -1646,45 +1596,9 @@ class QdrantConnection(DocStoreConnection):
                 continue
         return res
 
-    def _log_blank_text_rows(self, operation: str, index_name: str, rows: list[dict]) -> dict:
-        """Counts the text rows that embed as "None" (never rewrites them) and logs one line."""
-        counts = {"unembedded": 0, "whitespace": 0, "markup_only": 0}
-        if self._is_vision_index(index_name) or self._is_metadata_index(index_name):
-            return counts
-        for row in rows:
-            kind = blank_text_class(row) if isinstance(row, dict) else None
-            if kind:
-                counts[kind] += 1
-        if any(counts.values()):
-            self.logger.info(
-                "QdrantConnection.%s %s: rows without evidence text unembedded=%d whitespace=%d markup_only=%d "
-                "(kept for by-id reads; unembedded rows are excluded from text similarity)",
-                operation, index_name, counts["unembedded"], counts["whitespace"], counts["markup_only"],
-            )
-        return counts
-
-    def _log_cleared_content(self, index_name: str, content) -> str | None:
-        """An update carries only the changed fields, so its row's questions and label are unknown here: blank new
-        content is logged by its content alone ("content_cleared", "whitespace", "markup_only"), never as unembedded."""
-        if self._is_vision_index(index_name) or self._is_metadata_index(index_name) or not isinstance(content, str):
-            return None
-        if content == "":
-            kind = "content_cleared"
-        elif not content.strip():
-            kind = "whitespace"
-        elif not strip_markup(content).strip():
-            kind = "markup_only"
-        else:
-            return None
-        self.logger.info("QdrantConnection.update %s: content without evidence text (%s); the row's questions and "
-                         "label decide whether text similarity excludes it", index_name, kind)
-        return kind
-
     def update(self, condition: dict, new_value: dict, index_name: str, knowledgebase_id: str) -> bool:
         doc = copy.deepcopy(new_value)
         doc.pop("id", None)
-        if "content_with_weight" in doc:
-            self._log_cleared_content(index_name, doc["content_with_weight"])
         full_condition = copy.deepcopy(condition)
         self._assert_text_lexical_writable(index_name)
         if not self._is_metadata_index(index_name) and knowledgebase_id:
@@ -1714,6 +1628,7 @@ class QdrantConnection(DocStoreConnection):
 
             updated_points = []
             payload_only_updates = []
+            without_text_counts = {"written": 0, "to_without_text": 0, "to_with_text": 0}
             is_vision = self._is_vision_index(index_name)
             for point in matched:
                 payload = self._extract_payload(point)
@@ -1759,6 +1674,25 @@ class QdrantConnection(DocStoreConnection):
                         continue
                     payload[key] = value
                 lexical_changed = any(payload.get(field) != old_payload.get(field) for field in TEXT_LEXICAL_SOURCE_FIELD_NAMES)
+                text_row = not is_vision and not self._is_metadata_index(index_name)
+                if text_row and is_chunk_row(payload):
+                    # PB-3: a chunk row without evidence text carries no text similarity vectors;
+                    # a change of that state (content, questions or label) rewrites the vectors.
+                    has_text = row_has_evidence_text(payload)
+                    flipped = has_text != row_has_evidence_text(old_payload)
+                    if flipped:
+                        without_text_counts["to_with_text" if has_text else "to_without_text"] += 1
+                    lexical_changed = lexical_changed or flipped
+                    if not has_text:
+                        if vector_changed:
+                            raise ValueError(f"{self._extract_point_id(point)}:unexpected_text_vector")
+                        if not lexical_changed:
+                            payload_only_updates.append((self._extract_storage_point_id(point), payload))
+                            continue
+                        payload[TEXT_LEXICAL_GENERATION_FIELD] = TEXT_LEXICAL_GENERATION
+                        updated_points.append(models.PointStruct(id=self._extract_storage_point_id(point), vector={}, payload=payload))
+                        without_text_counts["written"] += 1
+                        continue
                 if not vector_changed and not lexical_changed:
                     payload_only_updates.append((self._extract_storage_point_id(point), payload))
                     continue
@@ -1772,9 +1706,14 @@ class QdrantConnection(DocStoreConnection):
                     if vision_global is not None:
                         vector[VISION_GLOBAL_VECTOR_NAME] = vision_global if isinstance(vision_global, list) else (vision_global.tolist() if hasattr(vision_global, "tolist") else list(vision_global))
                 else:
+                    if dense_vector is None and text_row:
+                        raise ValueError(f"{self._extract_point_id(point)}:missing_dense_vector")
                     vector = {DENSE_VECTOR_NAME: list(dense_vector or self._metadata_vector())}
                     if not self._is_metadata_index(index_name) and sparse_vector is not None:
                         vector[SPARSE_VECTOR_NAME] = sparse_vector
+                    elif text_row:
+                        # the shape _make_point writes: a text row always carries the sparse name
+                        vector[SPARSE_VECTOR_NAME] = self._empty_sparse_vector()
                     if not self._is_metadata_index(index_name) and text_lexical_vector is not None and not lexical_changed:
                         vector[TEXT_LEXICAL_VECTOR_NAME] = text_lexical_vector
                     elif not self._is_metadata_index(index_name) and lexical_changed:
@@ -1797,6 +1736,13 @@ class QdrantConnection(DocStoreConnection):
                 )
             if updated_points:
                 self._retry(self.client.upsert, collection_name=index_name, points=updated_points, wait=True)
+            if any(without_text_counts.values()):
+                self.logger.info(
+                    "QdrantConnection.update %s: chunk rows without evidence text written without text vectors=%d "
+                    "(lost evidence text=%d, gained evidence text=%d)",
+                    index_name, without_text_counts["written"], without_text_counts["to_without_text"],
+                    without_text_counts["to_with_text"],
+                )
             return True
         except Exception as error:
             self.logger.error("QdrantConnection.update got exception: " + str(error))

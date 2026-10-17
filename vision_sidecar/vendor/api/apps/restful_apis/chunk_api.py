@@ -113,6 +113,20 @@ def _attach_chunk_sparse_vector(embd_mdl, d, title, text):
         attach_sparse_vector(d, sparse_vectors[0])
 
 
+def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weighted=True):
+    """Give a hand-written chunk its dense and sparse vectors from its embedding
+    ``text``. A chunk without evidence text (``text == ""``, e.g. markup-only
+    content) is not encoded and gets no vector keys (PB-3). Returns the token
+    count."""
+    if not text:
+        return 0
+    v, title_weight, c = _encode_chunk_dense(embd_mdl, model_config, doc, text, req)
+    v = title_weight * v[0] + (1 - title_weight) * v[1] if title_weighted else v[1]
+    d[f"q_{len(v)}_vec"] = v.tolist()
+    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, text)
+    return c
+
+
 DOC_STOP_PARSING_INVALID_STATE_MESSAGE = "Can't stop parsing document that has not started or already completed"
 DOC_STOP_PARSING_INVALID_STATE_ERROR_CODE = "DOC_STOP_PARSING_INVALID_STATE"
 
@@ -1213,11 +1227,7 @@ async def add_chunk(tenant_id, dataset_id, document_id):
 
     model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
     embd_mdl = TenantLLMService.model_instance(model_config)
-    embedded_text = _chunk_embedding_text(d)
-    v, title_weight, c = _encode_chunk_dense(embd_mdl, model_config, doc, embedded_text, req)
-    v = title_weight * v[0] + (1 - title_weight) * v[1]
-    d[f"q_{len(v)}_vec"] = v.tolist()
-    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, embedded_text)
+    c = _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d), req)
     settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
 
     DocumentService.increment_chunk_num(doc.id, doc.kb_id, c, 1, 0)
@@ -1383,11 +1393,8 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
         q, a = rmPrefix(arr[0]), rmPrefix(arr[1])
         d = beAdoc(d, arr[0], arr[1], not any([rag_tokenizer.is_chinese(t) for t in q + a]))
 
-    embedded_text = _chunk_embedding_text(d, stored=chunk)
-    v, title_weight, _ = _encode_chunk_dense(embd_mdl, model_config, doc, embedded_text, req)
-    v = title_weight * v[0] + (1 - title_weight) * v[1] if doc.parser_id != ParserType.QA else v[1]
-    d[f"q_{len(v)}_vec"] = v.tolist()
-    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, embedded_text)
+    _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d, stored=chunk), req,
+                          title_weighted=doc.parser_id != ParserType.QA)
     settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id)
     # The chunk's vision region/page points are derived from its text and follow
     # its availability, as in switch_chunks (invariant 168).

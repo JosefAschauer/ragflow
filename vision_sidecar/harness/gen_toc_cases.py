@@ -48,8 +48,9 @@ def build(docs, toc, doc_ctx=None):
 
 
 def row(index, doc_id="doc"):
+    # An embedded chunk: the TOC row copies the last chunk carrying a dense vector (PB-3 remedy B, Q3).
     return dict(id="%016x" % (0xABC000 + index), doc_id=doc_id, kb_id="kb", content_with_weight="text %d" % index,
-                marker=index)
+                marker=index, q_4_vec=[0.0] * 4)
 
 
 def id_cases():
