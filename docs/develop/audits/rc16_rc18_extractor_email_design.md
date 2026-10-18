@@ -1,4 +1,4 @@
-# RC-16 / RC-18 — extractor TOC None, email attachments (design, 2026-10-18)
+# RC-16 / RC-18 — extractor TOC None, email attachments and date (design, 2026-10-18; review r1 gpt-6.1-sol folded in)
 
 Register: `docs/develop/production_bug_register.md` RC-16, RC-18. Both pre-existing in the fork (750acf7cb); the lab
 carries the vendored copy under `vision_sidecar/vendor/` (bind-mounted live into the lab app containers; lab reach
@@ -8,8 +8,8 @@ today: none, the lab does not run dataflow through the sidecar). Production stay
 ## Facts (verified 2026-10-18)
 
 - RC-16: `rag/flow/extractor/extractor.py:107-108` (`field_name == "toc"`) appends `await self._build_TOC(chunks)`,
-  which returns None when the model's TOC is empty (`:78`). The flow tokenizer drops None items
-  (`tokenizer.py:133`), but when the extractor is the last component both executors receive None:
+  which returns None when the model's TOC is empty (`:76`). The flow tokenizer drops None items
+  (vendored `tokenizer.py:133`, fork `:131`), but when the extractor is the last component both executors receive None:
   `dataflow_stored_view` fails on `"content_with_weight" in None` (caught embedding error, document not indexed).
   Upstream's last Python extractor (`git show 670e68872^:rag/flow/extractor/extractor.py:105-106`, the same two lines) has the same lines.
 - RC-18, attachments: the `.eml` branch decodes every attachment as `part.get_payload(decode=True).decode(
@@ -19,8 +19,15 @@ today: none, the lab does not run dataflow through the sidecar). Production stay
   attachment (`t.data` not bytes) raises AttributeError. Upstream fixed both in `16b8f9bf8` (#19406): `.eml` decodes
   only `text/*` attachments, `.msg` keeps a payload only when it is valid UTF-8; otherwise the payload is `""` and the
   filename is kept.
-- RC-18, `date`: not a defect on Qdrant. The `.msg` `date` is a datetime; the Qdrant client serializes the point with
-  pydantic (`PointStruct.model_dump_json()` gives `"2026-10-01T12:00:00Z"`, lab image probe). Recorded, not changed.
+- RC-18, `date` (review r1 finding 1, verified): the `.msg` branch stores `msg.date`, a datetime, and `date` is in the
+  email parser's default fields (`parser.py:230`). `Pipeline.run` calls `json.dumps(<last component output>)` with no
+  `default` (`rag/flow/pipeline.py:171`, outside any try), so a `.msg` json row that reaches the last component
+  unchunked (Parser last, Parser→Tokenizer, Parser→Extractor) fails the whole pipeline with `TypeError: Object of type
+  datetime is not JSON serializable`, before either executor. Parser→Chunker drops the key and is unaffected. The text
+  output silently drops the date (a datetime is not str/dict/list, `parser.py:1374-1389`). The Qdrant client itself
+  would store it as an ISO string (pydantic), but no row gets there. Upstream's last parser (`670e68872^`
+  `parser.py:1338`) has the same raw `msg.date`: this part of the fix is lab-original. The `.eml` branch stores the raw
+  `Date` header, an RFC 2822 string.
 - Upstream `16b8f9bf8` also fixed RC-17 (the multipart `.eml` body) with a decoder that returns `""` for an empty or
   absent payload and skips a missing charset: `_decode_payload(payload, charset)`, nested at the top of `_email`. The
   lab's RC-17 fix (`3d4bae995`) uses a module-level `_decode_email_bytes` that refuses None. Upstream does not decode
@@ -43,12 +50,13 @@ today: none, the lab does not run dataflow through the sidecar). Production stay
    deleted. The `.eml` body parts call it as upstream does; `.eml` attachments: `""` unless
    `part.get_content_maintype() == "text"`, then decoded; `.msg` attachments: `t.data.decode("utf-8")` when `t.data`
    is bytes and valid UTF-8, else `""`. The `.msg` HTML bytes body (RC-14 b) is decoded with `_decode_payload(...,
-   "utf-8")`.
+   "utf-8")`. The `.msg` `date` becomes `email.utils.format_datetime(msg.date)` (RFC 2822, the `.eml` header's format)
+   when it is a datetime; None stays None.
 3. Records: `lab_change` reasons of `extractor.py` (new record) and `parser.py` gain the RC-16/RC-18 text and
    `register` `RC-16` / `RC-18`; manifest sha256/bytes; `test_vendor.py` pins; register entries RC-16 and RC-18
    (status plus the production fix to carry over), RC-17's production fix pointing at the upstream shape.
 
-Not changed: the `.msg` `date` value (stored as an ISO string); the text-output join (an empty attachment payload
+Not changed: the text-output join (an empty attachment payload
 gives a `filename:` line, as upstream).
 
 ## Input shapes × paths (one pin per cell)
@@ -62,24 +70,31 @@ gives a `filename:` line, as upstream).
 | A3 | `.eml` application/pdf attachment | TypeError, parse fails | payload `""`, filename kept |
 | A4 | `.msg` attachment, valid UTF-8 bytes | decoded | unchanged |
 | A5 | `.msg` attachment, binary (invalid UTF-8) | UnicodeDecodeError, parse fails | payload `""`, filename kept |
-| A6 | `.msg` attachment whose `data` is not bytes (embedded message) | AttributeError, parse fails | payload `""` |
-| D1 | `.eml` single-part text/plain with an empty body | `""` | unchanged |
+| A6 | `.msg` attachment whose `data` is not bytes (embedded message) or None (Broken/Unsupported/Web attachment, extract_msg 0.55.0) | AttributeError, parse fails | payload `""` |
+| A7 | `.eml` `message/rfc822` attachment (payload None) | AttributeError, parse fails | payload `""` (maintype is not text) |
+| M1 | `.msg` json output with the default fields (`date` a datetime), through `Pipeline.run`'s END `json.dumps` | TypeError, pipeline fails | `date` is the RFC 2822 string; serializes |
+| M2 | `.msg` text output | date line dropped | `date:<RFC 2822>` line |
+| M3 | `.msg` without a date (`msg.date` None) | None | unchanged |
+| D1 | `.eml` single-part text/plain with an empty body | `""` | unchanged (the decoder's `if not payload` arm for None is unreachable at the lab's call sites: `text/*` parts give `b""`, `message/rfc822` is excluded by the maintype check; a mutant removing the guard is equivalent and not listed) |
 | E1-E7 | B18 email cells (RC-14 b, RC-17) | — | unchanged (pins kept) |
 
 ## Pins and mutants
 
 Pins (B19 in `vision_sidecar/test_prodbug_index_writers.py`; lab-only like B18): T1/T2 through the extractor with a
-stubbed `_build_TOC`, T1 also through each executor (B17/B18 drivers, raw `{"chunks": ...}` output); A1-A6 through
-`Parser._email` (json output; A3 and A5 also text output); D1. B18 E-pins stay.
+stubbed `_build_TOC`, T1 also through each executor (B17/B18 drivers, raw `{"chunks": ...}` output); A1-A7 and M1-M3
+through `Parser._email`, every json-output cell also asserting that `json.dumps(output)` succeeds (the END callback's
+call, review r1 finding 2), and M1 once through `Pipeline.run` with the parser as the last component; A3 and A5 also
+text output; D1. B18 E-pins stay.
 
-Mutants: drop the `if toc` guard (T1); decode every `.eml` attachment (A3); drop the `text` maintype check's decode
-(A1/A2); `.msg` decode without the UnicodeDecodeError catch (A5); without the bytes check (A6); re-target M96-M100 to
-the new decoder lines (same mutations: no `.msg` body decode, no append per `.eml` part, `msg` for `m`, ignore the
-declared charset).
+Mutants: drop the `if toc` guard (T1); decode every `.eml` attachment (A3, A7); drop the `text` maintype check's
+decode (A1/A2); `.msg` decode without the UnicodeDecodeError catch (A5); without the bytes check (A6); keep the `.msg`
+date raw (M1/M2). Re-target M96-M100 to the new decoder lines, same mutations (no `.msg` body decode, no append per
+`.eml` part, `msg` for `m`, ignore the declared charset).
 
 ## Production fix to record in the register
 
 RC-16: `rag/flow/extractor/extractor.py:107-108` (fork 750acf7cb), `if toc:` before the append. RC-18: take upstream
 `16b8f9bf8`'s attachment handling into `rag/flow/parser/parser.py` (fork `.eml` attachments `:1324`, `.msg`
-attachments `:1364`), together with its decoder and the RC-17 body fix (fork `:1285-1304`); the fork's RC-14 b `.msg`
-HTML bytes decode (`:1355-1356`) uses the same decoder.
+attachments `:1364`), together with its decoder and the RC-17 body fix (fork `:1285-1304`); the RC-14 b decode of the
+`.msg` HTML bytes body is added after fork `:1356` with the same decoder; the `.msg` `date` conversion (fork `.msg`
+header block, `"date": msg.date`) is lab-original, not from upstream.
