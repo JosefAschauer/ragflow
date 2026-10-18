@@ -305,3 +305,18 @@ Per entry:
   any code that relies on `json.dumps` refusing a non-JSON value is silently changed. Probed in the lab image and
   checked read-only in `ragflow_test`. Candidate fix: patch only `requests` (assign a module-level function to the
   requests JSON hook, or pass `cls` where requests bodies are built), never the stdlib module.
+  - **Lab: in progress 2026-10-18.** Caller audit (an enumeration reviewed before any design) round 1 rejected by
+    review (gpt-6-astra): the sidecar's own encoders `canonical_query.encode_frame`, `canonical_index.py:869` and
+    `canonical_plan.py:455` call the patched `json.dumps` (only `canonical.py:326` uses `json.JSONEncoder` directly),
+    and CodeExec sandbox arguments, its `requests` body and RDBMS datetime lists were misclassified as safe. Correction
+    round pending; the design follows the reviewed audit.
+- **RC-20 (probed 2026-10-18 in the lab interpreter; pre-existing in the fork and upstream; not fixed):** ExcelProcessor
+  date cells. `agent/component/excel_processor.py` outputs `DataFrame.to_dict(orient="records")` (fork `:210`, `:260`,
+  `:292`, `:296`, `:383`), whose date cells are `pandas.Timestamp` and, for an empty cell, `NaT`. The canvas renders a
+  non-string variable with `json.dumps(v)` (`agent/canvas.py:228`). A fully populated date column serializes only
+  because of RC-19's process-wide patch (stock `json.dumps`: `TypeError: Object of type Timestamp is not JSON
+  serializable`); one empty date cell raises `ValueError: NaTType does not support strftime` even with the patch
+  (`NaT` is a `datetime` instance, `CustomJSONEncoder.default` calls `strftime`), and fallbacks that catch only
+  `TypeError` do not catch it. Probe: an xlsx with one date and one empty cell, `pd.read_excel` → `to_dict` →
+  `json.dumps(..., cls=CustomJSONEncoder)` and stock `json.dumps`, lab `/lab-python` 3.13. Fix with RC-19 (format
+  dates in the producer, `NaT` → `None`); production fix to be recorded with the lab fix.
