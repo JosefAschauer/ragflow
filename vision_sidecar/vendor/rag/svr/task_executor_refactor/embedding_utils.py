@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from common.string_utils import chunk_embedding_text, is_chunk_row, row_has_evidence_text
+from common.string_utils import chunk_embedding_text, has_evidence_text, is_chunk_row, row_has_evidence_text
 from common.token_utils import truncate
 from rag.utils.sparse_vector import SPARSE_VECTOR_FIELD, attach_sparse_vector, get_sparse_embedding_model, sparse_source_text
 
@@ -138,8 +138,10 @@ class EmbeddingUtils:
     ) -> List[str]:
         """Prepare texts for dataflow embedding.
 
-        Extracts content from 'questions', 'summary', 'text', or 'content_with_weight' fields
-        (in priority order).
+        Takes the first of 'questions', 'summary', 'text', 'content_with_weight' (in priority
+        order) that has evidence text (``has_evidence_text``, the single rule, of that value as
+        content); when none has, the first truthy one, else ``""``. The text is the raw field
+        (markup not stripped).
 
         Args:
             chunks: List of chunk dictionaries from dataflow output.
@@ -149,7 +151,10 @@ class EmbeddingUtils:
         """
         texts = []
         for chunk in chunks:
-            text = chunk.get("questions") or chunk.get("summary") or chunk.get("text") or chunk.get("content_with_weight") or ""
+            fields = [chunk.get(k) for k in ("questions", "summary", "text", "content_with_weight")]
+            text = next((v for v in fields if has_evidence_text(None, v)), None)
+            if text is None:
+                text = next((v for v in fields if v), "")
             texts.append(text)
         return texts
 

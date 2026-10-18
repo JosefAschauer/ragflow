@@ -2299,13 +2299,13 @@ async def run_dataflow(task: dict):
         chunks = copy.deepcopy(chunks["json"])
         output_type = "json"
     elif "markdown" in chunks:
-        chunks = [{"text": [chunks["markdown"]]}] if chunks["markdown"] else []
+        chunks = [{"text": chunks["markdown"]}] if chunks["markdown"] else []
         output_type = "markdown"
     elif "text" in chunks:
-        chunks = [{"text": [chunks["text"]]}] if chunks["text"] else []
+        chunks = [{"text": chunks["text"]}] if chunks["text"] else []
         output_type = "text"
     elif "html" in chunks:
-        chunks = [{"text": [chunks["html"]]}] if chunks["html"] else []
+        chunks = [{"text": chunks["html"]}] if chunks["html"] else []
         output_type = "html"
     else:
         chunks = []

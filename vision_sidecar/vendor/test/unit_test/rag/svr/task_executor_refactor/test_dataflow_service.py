@@ -206,17 +206,17 @@ class TestDataflowServiceNormalizeChunks:
     def test_normalize_chunks_from_markdown_key(self):
         """Test normalization from 'markdown' key."""
         result = DataflowService._normalize_chunks({"markdown": "# Title"})
-        assert result == [{"text": ["# Title"]}]
+        assert result == [{"text": "# Title"}]
 
     def test_normalize_chunks_from_text_key(self):
         """Test normalization from 'text' key."""
         result = DataflowService._normalize_chunks({"text": "plain text"})
-        assert result == [{"text": ["plain text"]}]
+        assert result == [{"text": "plain text"}]
 
     def test_normalize_chunks_from_html_key(self):
         """Test normalization from 'html' key."""
         result = DataflowService._normalize_chunks({"html": "<p>content</p>"})
-        assert result == [{"text": ["<p>content</p>"]}]
+        assert result == [{"text": "<p>content</p>"}]
 
     def test_normalize_chunks_unknown_key(self):
         """Test normalization with unknown key returns empty."""
