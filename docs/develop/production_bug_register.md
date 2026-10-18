@@ -317,7 +317,36 @@ Per entry:
     U 21 / P3 11 / D 19 / S 309 = 375 non-test call sites; 63 `json=` bodies. The design must keep byte-equal output
     where producers are fixed (RDBMS content feeds content-hash document ids) and declare the oracle divergence
     (`q1e_prodbug.materialise_oracle` restores the fork file). Audit, reviews and gaps:
-    `audits/rc19_json_dumps_20261018/`. Next: operator decision (design on the corrected audit, or a further round).
+    `audits/rc19_json_dumps_20261018/`.
+  - **Round 3 (operator 2026-10-18: another audit round, measured at runtime instead of re-read).**
+    - Design: `round3_design.md` v3. Design review r1 REJECT; r2 (the cap) ACCEPT-WITH-CHANGES, F1-F11 written into
+      v3.
+    - Detector built on branch `rc19/detector`, not merged; head `68df33914`; worktree
+      `/home/jo/rf/ragflow_go_rc19_detector`. It is a sidecar-owned `vision_sidecar/rc19_detector.py`, armed by
+      `/tmp/rc19_detector.on` inside a container and inert otherwise.
+    - Diff review r1 and r2 (the cap): ACCEPT-WITH-CHANGES, all findings fixed. Mutants 24/25 killed; the survivor
+      is equivalent on Python 3.13.
+    - W1 (the lab suite with the detector armed): same 19 `test_q1e_window` failures as the baseline. No vendor or
+      sidecar site fired under test input.
+    - Probe P: validate never loads `api_utils`. httpx keeps the stock `dumps`. curl_cffi and httpx2 bind the
+      patched one in chunk and index.
+    - Lab reach: the R and U sites are agent and API code the Go lab never runs. They stay classified by reading.
+  - **PARKED 2026-10-18 (operator: not on the vision critical path; do not forget).**
+    - To resume, run the live epochs E0-E3 of `round3_design.md` (merge `rc19/detector`, arm both containers, W3
+      ingest and re-parses, W4 retrievals, harvest, revert). Then write `audit_v3.md` and the corrected `rows.json`.
+      Then write the fix design and get it reviewed.
+    - Fix outline (advisor; `default()` is CustomJSONEncoder's only override, so this is byte-identical on native
+      input):
+      - delete the patch at `api_utils.py:54`;
+      - add `cls=CustomJSONEncoder` at every R and U site, but never next to an explicit `default=`, which shadows
+        it;
+      - send `json=` bodies as `data=json.dumps(..., cls=CustomJSONEncoder)` with a JSON content type, and give
+        `invoke.py:87` the same `cls=`;
+      - pin that the stdlib `json.dumps(datetime)` still raises `TypeError` after the fork is imported.
+    - **Production fix (to carry over; fork 750acf7cb):** the same outline, in the fork files that match the vendored
+      ones. Before rollout, run the detector (or an equivalent wrapper of `CustomJSONEncoder.default`) in production
+      once. Production runs the agent, API, sandbox, Invoke, CodeExec, rdbms and graphrag paths the lab cannot
+      measure.
 - **RC-20 (probed 2026-10-18 in the lab interpreter; pre-existing in the fork and upstream; not fixed):** ExcelProcessor
   date cells. `agent/component/excel_processor.py` outputs `DataFrame.to_dict(orient="records")` (fork `:210`, `:260`,
   `:292`, `:296`, `:383`), whose date cells are `pandas.Timestamp` and, for an empty cell, `NaT`. The canvas renders a
