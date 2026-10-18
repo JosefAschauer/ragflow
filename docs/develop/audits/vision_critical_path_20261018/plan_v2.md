@@ -4,7 +4,8 @@ Repository `/home/jo/rf/ragflow_go`, branch `spike/go-qdrant-rc1`, 2026-10-18. R
 
 v2 folds in the operator decisions (`decisions.md`, D1-D5) and review round 1 (`review_plan_v1_r1.md`, codex
 gpt-6-astra, verdict REWORK, 14 findings, all verified against the code by the main agent). The change log
-is §6.
+is §6. Review round 2 (`review_plan_v2_r2.md`, ACCEPT WITH CHANGES, 4 findings) is folded in as §7; the review cap
+is reached.
 
 ## 0. Summary
 
@@ -33,16 +34,16 @@ This is derived from RFC :37 (working-stack acceptance), RFC :35 (full product g
 | # | Acceptance item | Concrete check |
 |---|---|---|
 | A1 | Egress is bounded | The L14 probe script runs from the api container (admin shares its namespace, D2). Reachable: `model-egress:18080`, the standing rerank forwarder (`jina-reranker-m0:8000`, §W1), and `openrouter.ai:443` through the cloud forwarder's static IP. Blocked: every production IP, host gateway, published port and other internet host. The forwarders are standing services (D2); a bounded fault-injection step stops one forwarder, shows that a chat answers a named model error and never an empty answer, restarts it and re-runs the probes. |
-| A2 | Lab models are exactly production's | A JSON diff between the lab dialog row and the production TCM dialog row (`7e44d1a3…`, read-only SELECT) is empty for `llm_id`, `llm_setting`, `prompt_config`, `rerank_id`, `vision_grounding_id` and `vision_grounding_enabled`. The lab model instance for `qwen/qwen3-vl-235b-a22b-instruct@def@OpenAI-API-Compatible` has base_url `https://openrouter.ai/api/v1`, max_tokens 262144, is_tools false. The api log shows real OpenRouter calls (response ids) and no request to `chat-stub`. |
+| A2 | Lab models are exactly production's | A JSON diff between the lab dialog row and the production TCM dialog row (`7e44d1a3…`, read-only SELECT) is empty for the columns `llm_id`, `rerank_id`, `top_n`, `top_k`, `similarity_threshold`, `vector_similarity_weight`, `rerank_candidates_count`, `meta_data_filter`, `kb_ids` and the JSON `llm_setting` (which carries `vision_grounding_id`, `vision_grounding_enabled` and the other `vision_*` keys; they are not dialog columns, production schema read 2026-10-18) and `prompt_config`. The lab model instance for `qwen/qwen3-vl-235b-a22b-instruct@def@OpenAI-API-Compatible` has base_url `https://openrouter.ai/api/v1`, max_tokens 262144, is_tools false. The lab rerank instance has base_url `http://jina-reranker-m0:8000` and carries production's stored key unchanged (non-empty, so Go sends `needs_key: true`, review r2 #2). The api log shows real OpenRouter calls (response ids) and no request to `chat-stub`. |
 | A3 | Fork dataset create and edit from the lab UI | In the browser: create a fork dataset with a chunk method and vision settings (vision on, collection settings). `GET /api/v1/datasets/:id` returns the fork profile and config. A page reload shows the same values. A value the backend refuses (Gate F refusal) appears in the form with the backend's text. |
 | A4 | Ingestion of a recorded mixed document | A native plus scanned PDF fixture is uploaded and parsed from the UI. It produces chunks and vision points in `qdrant-go` and objects in the lab MinIO. A mutation audit is recorded (counts and ids). |
 | A5 | Streaming chat answer over fork datasets | `POST /api/v1/chat/completions` (stream) on the TCM-equivalent dialog: SSE deltas, then one final event with a reference carrying the fork fields (`canonical_image_id`, `display_positions`, `vision_scope`, `vision_hit`, `members`, `group_display_*`, `turn_state`). The api log shows the answer worker's frames and the grounding batches (`vision_grounding_parallel_batches` 6). The same flow is repeated stream and non-stream through rf-chat (`/api/v1/chats/:id/completions`, rf-chat sends `stream: False`, `app.py:483`) and in the lab web (D1). |
 | A6 | Exact citations persist and reload | The persisted `conversation.reference[-1]` equals the worker's terminal reference (`sanitize_reference_for_persistence` output, `reference_payload.py:104`; `dialog_service.py:3355,3555,4562`) under the W0 comparison rule (JSON value equality: same keys, values, types and array order; Go re-serializes the stored map, so byte equality is not the criterion). The stored assistant message is the worker's final answer (with `insert_citations` markers), not the concatenated deltas. `GET /chats/:id/sessions/:sid` (and the other `buildSessionPayload` responses) returns the same reference with every fork field present (`canonical_image_id`, `display_positions`, `vision_scope`, `vision_hit`, `members`, `group_display_*`, `turn_state`). Turn 2 sends `prior_reference = reference[-1]` (fork `chat_api.py:1672-1676`). Citation crops render through `/api/v1/documents/images/:image_id` (`router.go:249`) in both UIs. |
 | A7 | Restart | Restart the api container. Completed sessions reload equal under the A6 rule and a new turn works. For a turn in flight during the restart: no partial assistant message or reference is stored, and the next turn on that session works. |
 | A8 | Cancel and delete | A client disconnect mid-stream ends the worker call (worker killed and replaced, logged). Ingestion cancel and rerun of the fixture document succeed. After the document is deleted, a chat cannot cite it: the gateway refuses it as out of scope and no stale chunk appears. |
-| A9 | Two users and revocation | User B on user A's private chat gets "no authorization" (`chat_session.go:1421-1422`). B as a Team member on a Team dataset may chat. Revoking B's membership mid-run makes the terminal recheck reject the answer, which is not persisted (RFC :29). Repeated over a direct API token. |
+| A9 | Two users and revocation | User B on user A's private chat gets "no authorization" (`chat_session.go:1421-1422`). B as a Team member on a Team dataset may chat. Revoking B's membership mid-run makes the terminal recheck reject the answer before the terminal event is accepted (RFC :29): the client receives a named error instead of the final event and its reference, and nothing is persisted. Deltas already streamed cannot be recalled (recorded). Repeated over a direct API token. |
 | A10 | Frontend wiring | Both halves of the frontend↔backend wire suite are green for the dataset slice and the chat slice. A Playwright `channel=chrome` run is recorded for A3 in the lab web and for A5 and A6 in both rf-chat and the lab web (D1). |
-| A11 | Named refusals | Features not served on the chat path are refused by name before any model call: `use_kg`, the SQL/field_map path, web search, reasoning/deep research, keyword, cross_languages, toc_enhance, auto meta filter. Fork chats on the surfaces the W0 route table keeps refused (OpenAI-compatible, chatbot/agent-bot, chat channels) answer `fork_profile_chat` by name. Never a silent skip. |
+| A11 | Named refusals | Features not served on the chat path are refused by name before any model call: `use_kg`, the SQL/field_map path, web search, reasoning/deep research, keyword, cross_languages, toc_enhance, auto meta filter. Fork chats on the surfaces the W0 route table keeps refused (OpenAI-compatible, chatbot, chat channels) answer `fork_profile_chat` by name; agent canvases and agent-bot keep their `ErrForkRetrieval` refusal ("fork datasets are retrieved through POST /api/v1/retrieval (Gate Q1)"). Never a silent skip. |
 | A12 | Evidence | The acceptance report records the fixture, commands, image digests and binary sha, outputs, mutation audit and register entries. |
 
 ## 2. Work items in dependency order
@@ -78,9 +79,15 @@ Go tests run via `bash build.sh --test ./…`; sidecar tests run in the lab imag
     | rf-chat alias | new `POST /api/v1/chats/:chat_id/completions` (W6 f3) → same `ChatCompletions` | same | **served** |
     | Chat channels | `ChatChannelService.HandleIncomingMessage` (`chat_channel.go:308`) → `ChatCompletions` non-stream | same | refused by name in the caller (parked) |
     | OpenAI-compatible | `OpenAIChatCompletions` (`openai_chat.go:342`), references via `formatChunks` (:665) | own | refused by name in the caller (parked) |
-    | Chatbot / agent bot | `ChatbotCompletion` (`bot_completion.go:445`), writes `api4_conversation` (:514-526, :661) without a terminal recheck | own | refused by name in the caller (parked) |
+    | Chatbot | `ChatbotCompletion` (`bot_completion.go:445`), writes `api4_conversation` (:514-526, :661) without a terminal recheck | own | refused by name in the caller (parked) |
+    | Agent bot | `AgentbotCompletion` (`handler/bot.go:141`) → `RunAgent`; never reaches `AsyncChat`; fork datasets refused by `ErrForkRetrieval` (`retrieval_nlp.go:229`, `dataset_navigation.go:99`) | — | unchanged |
     | Agent retrieval | own `ErrForkRetrieval` guards (`retrieval_nlp.go:165`, `dataset_navigation.go:99`) | — | unchanged |
 
+  - **the recheck outcome** (review r2 #3): the terminal recheck runs before the final event is sent. On failure the
+    client gets a named error instead of the final event and its reference, and nothing is persisted; deltas already
+    streamed cannot be recalled (recorded deviation from "accepting the terminal event" in RFC :29 only for deltas).
+  - **one stream-loop design for W3 and W4** (review r2 #4): the final-event handling (W4) and the save (W3) live in
+    the same loop (`chat_session.go:1530-1623`); W0 designs them as one rewrite, implemented in S3 with W4.
   - **the persistence rule** (review r1 #4, #6): after the terminal recheck, Go stores the worker's final answer text
     and its terminal reference together, in one `updateSessionMessages` call; never the concatenated deltas. The
     reference is stored as the decoded map; equality with the worker frame is JSON value equality (decode both with
@@ -101,6 +108,7 @@ Go tests run via `bash build.sh --test ./…`; sidecar tests run in the lab imag
 ### W1 (a) — Q3 egress and live models for the api (critical path)
 - **Infra:**
   - Cloud forwarder for the api, modelled on `chat-cloud-egress` (`compose.go-egress.yml:71-117`): TLS end to end; `extra_hosts: ["openrouter.ai:<static ip>"]` on the **api** service; key mounted at `/run/secrets/chat-model-api-key` (already allowlisted in `canonical_bootstrap.py:140`; `decodeChatKey` keeps the key out of frames, `internal/ingestion/forkrun/chatmodel.go:231-253`).
+  - Rerank key (review r2 #2): production's rerank instance stores a non-empty key (length 1, read 2026-10-18), so `storedKey` (`route/models.go:85-107`) makes `needs_key: true` and, without `/run/secrets/rerank-model-api-key`, every reranked fork retrieval is refused `rerank_model_key` (QUERY.md :83-91). W1 enrolls the key unchanged (A2) and mounts it at `/run/secrets/rerank-model-api-key` in the api. W0/W2b: answer mode needs read admission for both the chat and the rerank key (`canonical_bootstrap` `_MODE_READS`).
   - A **standing** rerank forwarder (`golabegress`, same hardening as `jina-egress`) listening on `:8000` with the network alias `jina-reranker-m0` on a lab internal network the api joins, target `jina-reranker-m0:8000` on `rf_ragflow-network`. The lab rerank instance then keeps production's base_url `http://jina-reranker-m0:8000` unchanged (A2). The existing `q1e-rerank-egress` (profile q1e, `:18080`, alias `q1e-rerank-egress`, `q1e-egress` network) is not reused.
   - Both forwarders are **standing services** (D2): no profile gating, started with the lab, not stopped after sessions. A spend cap on the OpenRouter key is recorded as a recommendation, not a gate.
   - Allow lists (review r1 #8): `Shell.reachable` (`internal/forkquery/route/route.go:581-583`, `modelEndpoint` checks) refuses a retrieval whose rerank `host:port` is not in `fork_sidecar.query.endpoints`. Add `jina-reranker-m0:8000` to `query.endpoints` (rerank is a retrieval model too) and to the new `answer.endpoints` (W2d); the answer list also carries `openrouter.ai:443`.
@@ -117,7 +125,7 @@ Go tests run via `bash build.sh --test ./…`; sidecar tests run in the lab imag
   - OpenRouter's edge resolves to multiple IPs; the raw TCP forwarder targets the hostname, which is fine, but the probes must be re-run;
   - token spend on a 235B VLM with `vision_grounding_topk` 25 [I: tens of cents per turn];
   - L14 needs an amendment for two new destination classes (D2, always on).
-- **Verification:** L14 probes from the api container (reachable and blocked lists of A1); a curl through each forwarder from the api (OpenRouter `GET /api/v1/models` with the key header read from the secret file, reranker `GET /health` or equivalent); the A2 JSON diff against the production dialog row (read-only SELECT); one fork retrieval per test dataset and a log scan for `byte drift|traceback|panic`.
+- **Verification:** L14 probes from the api container (reachable and blocked lists of A1); a curl through each forwarder from the api (OpenRouter `GET /api/v1/models` with the key header read from the secret file, reranker `GET /health` or equivalent); the A2 JSON diff against the production dialog row (read-only SELECT); one fork retrieval per test dataset plus one reranked fork retrieval on the TCM dataset, and a log scan for `byte drift|traceback|panic`.
 - **Effort:** 8–14 h. **Reviews:** 1–2, complex tier (topology and invariant).
 
 ### W2 (b) — Q2 fork chat: sidecar answer mode, Go seam, new gateway shapes (critical path, biggest)
@@ -256,7 +264,7 @@ Go tests run via `bash build.sh --test ./…`; sidecar tests run in the lab imag
 | `citation_feedback`, `eval/citation_feedback`, `gold_cases`, `evaluation`, `coverage`, `symbol_maps` | Not needed to show vision working. rf-chat must degrade gracefully. |
 | Q1-e-style record/replay oracle for chat | Budget; see D3. |
 | `use_kg`, SQL/field_map, web search, reasoning, TTS on fork chats | Not in TCM's config; refused by name (A11). |
-| Fork chats on the OpenAI-compatible, chatbot/agent-bot and chat-channel surfaces | Not needed by either acceptance UI (rf-chat calls only `/chats/:id/completions`); each keeps a named `fork_profile_chat` refusal in its caller (W0 route table). |
+| Fork chats on the OpenAI-compatible, chatbot and chat-channel surfaces | Not needed by either acceptance UI (rf-chat calls only `/chats/:id/completions`); each keeps a named `fork_profile_chat` refusal in its caller (W0 route table). Agent canvases keep `ErrForkRetrieval`. |
 
 ## 4. Total estimate, critical path, session splits
 
@@ -294,7 +302,7 @@ Go tests run via `bash build.sh --test ./…`; sidecar tests run in the lab imag
 |---|---|---|
 | S1 | W0 design, review; W1 egress and models live; L14 probes | `handover_s1_design_egress.md` |
 | S2 | W2a inventory, W2b sidecar answer mode and `ANSWER.md` | `handover_s2_answer_mode.md` |
-| S3 | W2c gateway shapes, W2d Go seam, W4 streaming | `handover_s3_go_chat_stream.md` |
+| S3 | W2c gateway shapes, W2d Go seam, W4 streaming with W3's stream-path save (one stream-loop rewrite) | `handover_s3_go_chat_stream.md` |
 | S4 | W3 persistence, recheck, RC-1 plus register | `handover_s4_citations.md` |
 | S5 (parallel lane) | W6 f1, f2 and dataset-half wire tests | `handover_s5_frontend_datasets.md` |
 | S6 | W6 f3 rf-chat wiring, f4 chat half (rf-chat) | `handover_s6_chat_ui.md` |
@@ -345,3 +353,17 @@ tolerates the missing feedback and gold routes.
 | r1 #13 (Low) | Six `ErrForkChat` tests, not four |
 | r1 #14 (Low) | W3 facts corrected (non-stream formatter is `chat_session.go:2325`; `structureAnswer` passes through) |
 | main agent | W6 f3 lists the other rf-chat routes to check (clone, notes KB documents) |
+
+## 7. Review round 2 changes (cap reached)
+
+| Finding | Change | Regression or pre-existing |
+|---|---|---|
+| r2 #1 (Medium) | Route table splits Chatbot (refused in caller) from Agent bot (unchanged, `ErrForkRetrieval`); A11 and parking row follow | regression introduced by v2, fixed |
+| r2 #2 (Medium) | W1 enrolls production's rerank key unchanged and mounts `/run/secrets/rerank-model-api-key`; reranked retrieval in W1 verification; answer mode reads both keys | pre-existing gap in v1, made blocking by the r1 #8 fix |
+| r2 #3 (Low) | W0 recheck outcome and A9: named error instead of the final event; deltas cannot be recalled | pre-existing in v1 |
+| r2 #4 (Low) | W3 stream-path save designed in W0 with W4 and implemented in S3 | pre-existing in v1 |
+| main agent | A2 lists real dialog columns; `vision_grounding_*` are `llm_setting` keys (production schema read 2026-10-18). Note: `llm_setting.answer_faithfulness_check` is true in production, so each turn makes an extra model call (spend) | v1 fact error |
+
+Remaining risk (operator decides): the lossy reference formatters and the stream-delta save are defects in the
+current code, scheduled in W3/W4, not yet fixed; answer-worker RSS, gateway-shape count and production turn latency
+are open measurements (W2a).
