@@ -69,20 +69,6 @@ from rag.llm.cv_model import Base as VLM
 from rag.utils.base64_image import image2id
 
 
-def _decode_email_bytes(payload: bytes, charset: str) -> str:
-    """An email body payload as text: its charset, else the first of utf-8, gb2312, gbk, gb18030, latin1 that
-    decodes it, else utf-8 ignoring errors."""
-    try:
-        return payload.decode(charset)
-    except (UnicodeDecodeError, LookupError):
-        for enc in ["utf-8", "gb2312", "gbk", "gb18030", "latin1"]:
-            try:
-                return payload.decode(enc)
-            except UnicodeDecodeError:
-                continue
-        return payload.decode("utf-8", errors="ignore")
-
-
 class ParserParam(ProcessParamBase):
     def __init__(self):
         super().__init__()
@@ -1275,6 +1261,20 @@ class Parser(ProcessBase):
         self.set_output("output_format", conf["output_format"])
         target_fields = conf["fields"]
 
+        def _decode_payload(payload, charset):
+            """Decode a MIME payload, falling back through the encodings mislabelled
+            mail actually uses. Empty or absent payloads decode to an empty string."""
+            if not payload:
+                return ""
+            for enc in [charset, "utf-8", "gb2312", "gbk", "gb18030", "latin1"]:
+                if not enc:
+                    continue
+                try:
+                    return payload.decode(enc)
+                except (UnicodeDecodeError, LookupError):
+                    continue
+            return payload.decode("utf-8", errors="ignore")
+
         _, ext = os.path.splitext(name)
         if ext == ".eml":
             # handle eml file
@@ -1296,14 +1296,16 @@ class Parser(ProcessBase):
                 body_text, body_html = [], []
 
                 def _add_content(m, content_type):
+                    # Read the part that was handed in, not the top-level message:
+                    # get_payload(decode=True) on a multipart container returns None,
+                    # so any message with an attachment used to fail here.
                     if content_type == "text/plain":
-                        body_text.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))
+                        body_text.append(_decode_payload(m.get_payload(decode=True), m.get_content_charset()))
                     elif content_type == "text/html":
-                        body_html.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))
-                    elif "multipart" in content_type:
-                        if m.is_multipart():
-                            for part in m.iter_parts():
-                                _add_content(part, part.get_content_type())
+                        body_html.append(_decode_payload(m.get_payload(decode=True), m.get_content_charset()))
+                    elif "multipart" in content_type and m.is_multipart():
+                        for part in m.iter_parts():
+                            _add_content(part, part.get_content_type())
 
                 _add_content(msg, msg.get_content_type())
 
@@ -1318,7 +1320,12 @@ class Parser(ProcessBase):
                         dispositions = content_disposition.strip().split(";")
                         if dispositions[0].lower() == "attachment":
                             filename = part.get_filename()
-                            payload = part.get_payload(decode=True).decode(part.get_content_charset())
+                            # A binary attachment carries no charset, so decoding its
+                            # bytes as text would only push mojibake into the indexed
+                            # content. Keep the name and leave the payload empty.
+                            payload = ""
+                            if part.get_content_maintype() == "text":
+                                payload = _decode_payload(part.get_payload(decode=True), part.get_content_charset())
                             attachments.append(
                                 {
                                     "filename": filename,
@@ -1328,6 +1335,9 @@ class Parser(ProcessBase):
                 email_content["attachments"] = attachments
         else:
             # handle msg file
+            import datetime
+            from email.utils import format_datetime
+
             import extract_msg
 
             msg = extract_msg.Message(blob)
@@ -1337,7 +1347,8 @@ class Parser(ProcessBase):
                 "to": msg.to,
                 "cc": msg.cc,
                 "bcc": msg.bcc,
-                "date": msg.date,
+                # RFC 2822, the format of the .eml Date header; a datetime is not JSON and the text output drops it
+                "date": format_datetime(msg.date) if isinstance(msg.date, datetime.datetime) else msg.date,
                 "subject": msg.subject,
             }
             email_content.update({k: v for k, v in basic_content.items() if k in target_fields})
@@ -1353,15 +1364,25 @@ class Parser(ProcessBase):
                     email_content["text"] = msg.htmlBody[0] if isinstance(msg.htmlBody, list) and msg.htmlBody else msg.htmlBody
                 if isinstance(email_content["text"], bytes):
                     # extract_msg gives the HTML body as bytes, without a body charset
-                    email_content["text"] = _decode_email_bytes(email_content["text"], "utf-8")
+                    email_content["text"] = _decode_payload(email_content["text"], "utf-8")
             # get attachments
             if "attachments" in target_fields:
                 attachments = []
                 for t in msg.attachments:
+                    # extract_msg exposes no charset for an attachment, so treat only
+                    # payloads that are valid UTF-8 as text and skip the rest. An embedded
+                    # message's data is not bytes; a web attachment's data raises.
+                    payload = ""
+                    try:
+                        data = t.data
+                        if isinstance(data, bytes):
+                            payload = data.decode("utf-8")
+                    except (UnicodeDecodeError, NotImplementedError):
+                        pass
                     attachments.append(
                         {
                             "filename": t.name,
-                            "payload": t.data.decode("utf-8"),
+                            "payload": payload,
                         }
                     )
                 email_content["attachments"] = attachments

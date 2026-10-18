@@ -2894,9 +2894,17 @@
       "sha256": "2bd0302d6bf7fbe78c6ed439868c9f1c80dd227aa6bb583605463875bbe87407"
     },
     "rag/flow/extractor/extractor.py": {
-      "bytes": 5151,
+      "bytes": 5179,
       "dirty": false,
-      "sha256": "0d71837d2270b829a31e17bf3c14a2cc9d5c002726cffc596713bdf66571a632"
+      "lab_change": {
+        "fork_sha256": "0d71837d2270b829a31e17bf3c14a2cc9d5c002726cffc596713bdf66571a632",
+        "plan": "docs/develop/audits/rc16_rc18_extractor_email_design.md",
+        "reason": "RC-16: the toc extractor appends the table of contents only when _build_TOC returns one (it returns None for an empty model TOC, and a None chunk failed both dataflow executors when the extractor was the last component)",
+        "register": [
+          "RC-16"
+        ]
+      },
+      "sha256": "43d071064a92deb439707726b533faa38c705961995588486f1d16bb9b139d5c"
     },
     "rag/flow/extractor/schema.py": {
       "bytes": 1612,
@@ -2914,18 +2922,19 @@
       "sha256": "5db16e757631c9eced5f9dcc24ea90becdd5ff0604159197d406b117147fd713"
     },
     "rag/flow/parser/parser.py": {
-      "bytes": 61869,
+      "bytes": 63312,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "88b5b87c64ed5ab7b814e29c88e5f3ba56ec9cc4e27e5441d70af8944ec5fb79",
-        "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md",
-        "reason": "RC-14: the email branch's .eml body decoder is the module-level _decode_email_bytes (charset, then utf-8, gb2312, gbk, gb18030, latin1, then utf-8 ignoring errors); the .msg branch decodes a bytes body with it (extract_msg gives htmlBody as bytes, without a charset: utf-8), so its text is a string; RC-17: the .eml _add_content reads the part it is given, not the outer message (a multipart mail raised AttributeError on the outer message's None payload)",
+        "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md; docs/develop/audits/rc16_rc18_extractor_email_design.md",
+        "reason": "RC-14: the .msg branch decodes a bytes body (extract_msg gives htmlBody as bytes, without a charset: utf-8), so its text is a string; RC-17: the .eml _add_content reads the part it is given, not the outer message (a multipart mail raised AttributeError on the outer message's None payload); RC-18: converged on upstream 16b8f9bf8, the email decoder is _decode_payload nested in _email (empty or absent payload gives \"\"; the declared charset, then utf-8, gb2312, gbk, gb18030, latin1, then utf-8 ignoring errors); .eml attachments decode only text/* parts, others keep the filename with an empty payload; .msg attachments keep a payload only when their data is valid UTF-8 bytes (binary, an embedded message or a web attachment whose data raises NotImplementedError give \"\"); the .msg date is RFC 2822 (email.utils.format_datetime) instead of a datetime",
         "register": [
           "RC-14",
-          "RC-17"
+          "RC-17",
+          "RC-18"
         ]
       },
-      "sha256": "5cb6bf76dac595f61b1051c0759597bcbdd84d155314006fbd6731390cb41a29"
+      "sha256": "298f58308735c284c14c8fed695b8c5030bd74fe0982fe065ed7bf1bc8dd02e4"
     },
     "rag/flow/parser/pdf_chunk_metadata.py": {
       "bytes": 11067,
