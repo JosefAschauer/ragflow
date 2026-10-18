@@ -324,8 +324,8 @@ Per entry:
     - Detector built on branch `rc19/detector`, not merged; head `68df33914`; worktree
       `/home/jo/rf/ragflow_go_rc19_detector`. It is a sidecar-owned `vision_sidecar/rc19_detector.py`, armed by
       `/tmp/rc19_detector.on` inside a container and inert otherwise.
-    - Diff review r1 and r2 (the cap): ACCEPT-WITH-CHANGES, all findings fixed. Mutants 24/25 killed; the survivor
-      is equivalent on Python 3.13.
+    - Diff review r1 and r2 (the cap): ACCEPT-WITH-CHANGES, all findings fixed. Every mutant is killed except M2-lab,
+      which is equivalent on Python 3.13 (`round3/mutants.md`).
     - W1 (the lab suite with the detector armed): same 19 `test_q1e_window` failures as the baseline. No vendor or
       sidecar site fired under test input.
     - Probe P: validate never loads `api_utils`. httpx keeps the stock `dumps`. curl_cffi and httpx2 bind the
