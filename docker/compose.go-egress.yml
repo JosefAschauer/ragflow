@@ -262,6 +262,7 @@ services:
       options: {max-size: "50m", max-file: "5"}
     volumes:
       - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/q1e_qdrant_proxy.py, target: /q1e/q1e_qdrant_proxy.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/q1e_prodbug.py, target: /q1e/q1e_prodbug.py, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/q1e_common.py, target: /q1e/q1e_common.py, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/harness/egress_probe.py, target: /q1e/egress_probe.py, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/q1e/stores, target: /stores, bind: {create_host_path: false}}
