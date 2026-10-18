@@ -284,6 +284,7 @@ RM, SE, SY, QC = "rag/llm/rerank_model.py", "rag/nlp/search.py", "rag/nlp/synony
 WT, QW = "test_prodbug_index_writers.", "test_prodbug_qdrant_write."
 B17 = WT + "B17DataflowFillTests."
 B18 = WT + "B18DataflowTextShapeTests."
+B19 = WT + "B19ExtractorEmailTests."
 R = "rag/svr/task_executor_refactor/"
 ES, EU, TH, CPP, AE = R + "embedding_service.py", R + "embedding_utils.py", R + "task_handler.py", \
     R + "chunk_post_processor.py", R + "artifact_enrichment.py"
@@ -292,7 +293,7 @@ TSM, TLM = "rag/utils/text_sparse_migration.py", "rag/utils/text_lexical_migrati
 DS, CA = "api/db/services/document_service.py", "api/apps/restful_apis/chunk_api.py"
 RS, DF, TK = R + "raptor_service.py", R + "dataflow_service.py", "rag/flow/tokenizer/tokenizer.py"
 RA = "rag/advanced_rag/knowlege_compile/raptor.py"
-PA = "rag/flow/parser/parser.py"
+PA, EXT = "rag/flow/parser/parser.py", "rag/flow/extractor/extractor.py"
 LAB = [
  ("R1 the bound refuses exactly 200", RM,
   "        if ratio > QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:", "        if ratio >= QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:",
@@ -551,30 +552,32 @@ LAB = [
  ("M96 the .msg bytes body is not decoded", PA,
   '                if isinstance(email_content["text"], bytes):\n'
   "                    # extract_msg gives the HTML body as bytes, without a body charset\n"
-  '                    email_content["text"] = _decode_email_bytes(email_content["text"], "utf-8")\n', "",
+  '                    email_content["text"] = _decode_payload(email_content["text"], "utf-8")\n', "",
   B18 + "test_b18_e1_a_msg_html_bytes_body_is_decoded " + B18 + "test_b18_e2_a_msg_html_bytes_body_is_in_the_text_output "
   + B18 + "test_b18_refactored_e1_a_msg_html_body_is_encoded_and_inserted "
   + B18 + "test_b18_legacy_e1_a_msg_html_body_is_encoded_and_inserted"),
  ("M97 the .eml text/plain part is decoded but not appended", PA,
-  '                        body_text.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n',
-  '                        _decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8")\n',
+  "                        body_text.append(_decode_payload(m.get_payload(decode=True), m.get_content_charset()))\n",
+  "                        _decode_payload(m.get_payload(decode=True), m.get_content_charset())\n",
   B18 + "test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded"),
  ("M98 the .eml text/html part is decoded but not appended", PA,
-  '                        body_html.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n',
-  '                        _decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8")\n',
+  "                        body_html.append(_decode_payload(m.get_payload(decode=True), m.get_content_charset()))\n",
+  "                        _decode_payload(m.get_payload(decode=True), m.get_content_charset())\n",
   B18 + "test_b18_e5_a_text_html_eml_without_a_charset_is_decoded_by_the_fallback"),
  ("M99 the .eml parts read the outer message again (RC-17)", PA,
-  '                        body_text.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n'
+  "                        body_text.append(_decode_payload(m.get_payload(decode=True), m.get_content_charset()))\n"
   '                    elif content_type == "text/html":\n'
-  '                        body_html.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n',
-  '                        body_text.append(_decode_email_bytes(msg.get_payload(decode=True), msg.get_content_charset() or "utf-8"))\n'
+  "                        body_html.append(_decode_payload(m.get_payload(decode=True), m.get_content_charset()))\n",
+  "                        body_text.append(_decode_payload(msg.get_payload(decode=True), msg.get_content_charset()))\n"
   '                    elif content_type == "text/html":\n'
-  '                        body_html.append(_decode_email_bytes(msg.get_payload(decode=True), msg.get_content_charset() or "utf-8"))\n',
+  "                        body_html.append(_decode_payload(msg.get_payload(decode=True), msg.get_content_charset()))\n",
   B18 + "test_b18_e6_a_multipart_alternative_eml_reads_its_parts "
   + B18 + "test_b18_e7_a_multipart_mixed_eml_reads_its_nested_alternative"),
- ("M100 the .eml decoder ignores the declared charset", PA,
-  "        return payload.decode(charset)\n", '        return payload.decode("utf-8")\n',
-  B18 + "test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded"),
+ ("M100 the email decoder ignores the declared charset", PA,
+  '            for enc in [charset, "utf-8", "gb2312", "gbk", "gb18030", "latin1"]:\n',
+  '            for enc in ["utf-8", "gb2312", "gbk", "gb18030", "latin1"]:\n',
+  B18 + "test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded "
+  + B19 + "test_b19_a1_an_eml_text_attachment_with_a_declared_charset_is_decoded"),
  ("M101 the refactored executor drops the rows without a vector", DF,
   "            metadata = self._process_chunks(chunks)\n",
   "            metadata = self._process_chunks(chunks)\n"
@@ -585,6 +588,42 @@ LAB = [
   '    chunks = [c for c in chunks if any(str(k).startswith("q_") for k in c)]\n'
   '    e = await insert_chunks(task_id, task["tenant_id"], task["kb_id"], chunks, partial(set_progress, task_id, 0, 100000000))\n',
   B18 + "test_b18_legacy_q1_q6_q7_end_to_end"),
+ # RC-16/RC-18: the toc extractor's None and the email attachments and date (B19, rc16_rc18_extractor_email_design.md)
+ ("M103 the toc extractor appends a None table of contents", EXT,
+  "                if toc:\n                    chunks.append(toc)\n", "                chunks.append(toc)\n",
+  B19 + "test_b19_t1_an_empty_toc_appends_no_chunk "
+  + B19 + "test_b19_refactored_t1_an_extractor_last_without_toc_inserts "
+  + B19 + "test_b19_legacy_t1_an_extractor_last_without_toc_inserts"),
+ ("M104 every .eml attachment is decoded", PA,
+  '                            if part.get_content_maintype() == "text":\n'
+  "                                payload = _decode_payload(part.get_payload(decode=True), part.get_content_charset())\n",
+  "                            payload = _decode_payload(part.get_payload(decode=True), part.get_content_charset())\n",
+  B19 + "test_b19_a3_an_eml_binary_attachment_keeps_its_filename_with_an_empty_payload"),
+ ("M105 a text .eml attachment is not decoded", PA,
+  "                                payload = _decode_payload(part.get_payload(decode=True), part.get_content_charset())\n",
+  "                                pass\n",
+  B19 + "test_b19_a1_an_eml_text_attachment_with_a_declared_charset_is_decoded "
+  + B19 + "test_b19_a2_an_eml_text_attachment_without_a_charset_is_decoded"),
+ ("M106 a .msg attachment decode without the UnicodeDecodeError catch", PA,
+  "                    except (UnicodeDecodeError, NotImplementedError):\n",
+  "                    except NotImplementedError:\n",
+  B19 + "test_b19_a5_a_msg_binary_attachment_keeps_its_filename_with_an_empty_payload"),
+ ("M107 a .msg attachment decode without the bytes check", PA,
+  "                        if isinstance(data, bytes):\n", "                        if True:\n",
+  B19 + "test_b19_a6_a_msg_attachment_whose_data_is_not_bytes_has_an_empty_payload"),
+ ("M108 a .msg attachment's data is read outside the try", PA,
+  "                    try:\n                        data = t.data\n",
+  "                    data = t.data\n                    try:\n",
+  B19 + "test_b19_a8_a_msg_web_attachment_keeps_its_filename_with_an_empty_payload"),
+ ("M109 a .msg attachment decode without the NotImplementedError catch", PA,
+  "                    except (UnicodeDecodeError, NotImplementedError):\n",
+  "                    except UnicodeDecodeError:\n",
+  B19 + "test_b19_a8_a_msg_web_attachment_keeps_its_filename_with_an_empty_payload"),
+ ("M110 the .msg date stays a datetime", PA,
+  '                "date": format_datetime(msg.date) if isinstance(msg.date, datetime.datetime) else msg.date,\n',
+  '                "date": msg.date,\n',
+  B19 + "test_b19_m1_a_msg_date_is_rfc_2822_through_pipeline_run "
+  + B19 + "test_b19_m2_a_msg_date_is_in_the_text_output"),
  ("M19 retrieval_by_toc placeholder back", SE,
   '                "term_similarity": sim,\n                # no placeholder: a chunk without a stored vector (PB-3) '
   'must not set the citation dimension\n                "vector": [],',

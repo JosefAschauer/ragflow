@@ -105,7 +105,8 @@ class Extractor(ProcessBase, LLM):
                     # Same identity the dataflow insert gives these chunks (fork invariant 156).
                     ck["id"] = dataflow_chunk_id(ck, ck["doc_id"], index)
                 toc = await self._build_TOC(chunks)
-                chunks.append(toc)
+                if toc:
+                    chunks.append(toc)
                 self.set_output("chunks", chunks)
                 return
 

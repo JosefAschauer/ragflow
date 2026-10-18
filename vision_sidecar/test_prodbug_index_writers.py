@@ -1057,6 +1057,198 @@ class B18DataflowTextShapeTests(DataflowDrivers):
         self.assert_e1(self.legacy)
 
 
+EMAIL_FIELDS = ["from", "to", "cc", "bcc", "date", "subject", "body", "attachments", "metadata"]
+B19_DATE = "Thu, 01 Oct 2026 12:00:00 +0200"
+B19_PDF = b"%PDF-1.4\n\x00\xff\xfe\x80binary"
+B19_TEXTS = ["Alpha text about rivers.", "Beta text about floods."]
+
+
+def b19_date():
+    import datetime
+    return datetime.datetime(2026, 10, 1, 12, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=2)))
+
+
+class B19ExtractorEmailTests(DataflowDrivers):
+    """RC-16, RC-18 (production bug register; rc16_rc18_extractor_email_design.md, "Input shapes x paths"): the toc
+    extractor appends no None chunk (T1, T2); the email parser keeps every attachment's filename and decodes only text
+    attachments (A1-A8); the .msg date is RFC 2822 (M1-M3); an empty .eml body (D1). Every json output also encodes
+    with the stock encoder: plain json.dumps is replaced process-wide once the fork is imported (api_utils)."""
+    pipeline = RawPipeline
+
+    def assert_stock_json(self, output):
+        json.JSONEncoder(ensure_ascii=False).encode(output)
+
+    # T1, T2: the extractor with field_name "toc" and a stubbed _build_TOC
+    def extract_toc(self, toc):
+        import importlib
+        ex = importlib.import_module("rag.flow.extractor.extractor")
+        obj = ex.Extractor.__new__(ex.Extractor)
+        obj._param = ex.ExtractorParam()
+        obj._param.field_name = "toc"
+        # the default user prompt "{sys.query}" reads one canvas variable: a string, so the chunks stay the input
+        obj._canvas = SimpleNamespace(_doc_id="d1", get_variable_value=lambda _exp: "")
+        obj.callback = lambda *a, **k: None
+        out = {}
+        obj.set_output = out.__setitem__
+        chunks = [{"text": t} for t in B19_TEXTS]
+        with mock.patch.object(ex.Extractor, "_build_TOC", mock.AsyncMock(return_value=toc)):
+            run(obj._invoke(output_format="chunks", chunks=chunks))
+        return out["chunks"]
+
+    def test_b19_t1_an_empty_toc_appends_no_chunk(self):
+        self.assertEqual([c["text"] for c in self.extract_toc(None)], B19_TEXTS)
+
+    def assert_t1(self, executor):
+        res = executor({"chunks": self.extract_toc(None)})
+        self.assertIsNotNone(res.inserted)
+        self.assertEqual([r["content_with_weight"] for r in res.inserted], B19_TEXTS)
+        self.assert_inserts(res.inserted, {r["id"] for r in res.inserted})
+
+    def test_b19_refactored_t1_an_extractor_last_without_toc_inserts(self):
+        self.assert_t1(self.refactored)
+
+    def test_b19_legacy_t1_an_extractor_last_without_toc_inserts(self):
+        self.assert_t1(self.legacy)
+
+    def test_b19_t2_a_toc_is_appended(self):
+        toc = {"id": "toc1", "text": "Beta text about floods.", "toc_kwd": "toc", "content_with_weight": "[]"}
+        chunks = self.extract_toc(toc)
+        self.assertEqual(([c["text"] for c in chunks[:2]], chunks[2:]), (B19_TEXTS, [toc]))
+
+    # A1-A3, A7, D1: .eml through Parser._email with the default fields
+    def parse(self, name, blob, output_format="json"):
+        parser = self.f.parser.Parser.__new__(self.f.parser.Parser)
+        parser._param = SimpleNamespace(setups={"email": {"output_format": output_format, "fields": EMAIL_FIELDS}})
+        parser.callback = lambda *a, **k: None
+        out = {}
+        parser.set_output = out.__setitem__
+        parser._email(name, blob)
+        if output_format == "json":
+            self.assert_stock_json(out["json"])
+        return out
+
+    def eml_attachments(self, attach, output_format="json"):
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["From"] = "a@example.org"
+        msg["Subject"] = "S"
+        msg.set_content("plain body")
+        attach(msg)
+        out = self.parse("m.eml", msg.as_bytes(), output_format)
+        return out["json"][0]["attachments"] if output_format == "json" else out["text"]
+
+    def test_b19_a1_an_eml_text_attachment_with_a_declared_charset_is_decoded(self):
+        att = self.eml_attachments(lambda m: m.add_attachment("привет".encode("koi8-r"), maintype="text",
+                                                              subtype="plain", filename="a.txt",
+                                                              params={"charset": "koi8-r"}))
+        # the fallback chain would decode these bytes differently: only the declared charset gives this
+        self.assertEqual(att, [{"filename": "a.txt", "payload": "привет"}])
+
+    def test_b19_a2_an_eml_text_attachment_without_a_charset_is_decoded(self):
+        att = self.eml_attachments(lambda m: m.add_attachment("café ü".encode(), maintype="text", subtype="plain",
+                                                              filename="a.txt"))
+        self.assertEqual(att, [{"filename": "a.txt", "payload": "café ü"}])
+
+    def test_b19_a3_an_eml_binary_attachment_keeps_its_filename_with_an_empty_payload(self):
+        def attach(m):
+            m.add_attachment(B19_PDF, maintype="application", subtype="pdf", filename="a.pdf")
+        self.assertEqual(self.eml_attachments(attach), [{"filename": "a.pdf", "payload": ""}])
+        self.assertTrue(self.eml_attachments(attach, "text").endswith("a.pdf:\n"))
+
+    def test_b19_a7_an_eml_message_attachment_has_an_empty_payload(self):
+        from email.message import EmailMessage
+        inner = EmailMessage()
+        inner["Subject"] = "Inner"
+        inner.set_content("inner body")
+        att = self.eml_attachments(lambda m: m.add_attachment(inner))
+        self.assertEqual([a["payload"] for a in att], [""])
+
+    def test_b19_d1_an_empty_eml_body_is_an_empty_text(self):
+        blob = (b"From: a@example.org\r\nSubject: S\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                b"\r\n")
+        row = self.parse("m.eml", blob)["json"][0]
+        self.assertEqual((row["text"], row["text_html"], row["attachments"]), ("", "", []))
+
+    # A4-A6, A8, M1-M3: .msg with an extract_msg.Message stand-in
+    def msg(self, attachments=(), date=None):
+        return SimpleNamespace(sender="a@example.org", to="b@example.org", cc=None, bcc=None, date=date, subject="S",
+                               messageId=None, inReplyTo=None, body="Plain body", htmlBody=None,
+                               attachments=list(attachments))
+
+    def parse_msg(self, msg, output_format="json"):
+        import extract_msg
+        with mock.patch.object(extract_msg, "Message", lambda _blob: msg):
+            return self.parse("m.msg", b"msg", output_format)
+
+    def msg_attachments(self, *attachments, output_format="json"):
+        out = self.parse_msg(self.msg(attachments), output_format)
+        return out["json"][0]["attachments"] if output_format == "json" else out["text"]
+
+    def test_b19_a4_a_msg_utf8_attachment_is_decoded(self):
+        att = self.msg_attachments(SimpleNamespace(name="a.txt", data="café ü".encode()))
+        self.assertEqual(att, [{"filename": "a.txt", "payload": "café ü"}])
+
+    def test_b19_a5_a_msg_binary_attachment_keeps_its_filename_with_an_empty_payload(self):
+        t = SimpleNamespace(name="a.pdf", data=B19_PDF)
+        self.assertEqual(self.msg_attachments(t), [{"filename": "a.pdf", "payload": ""}])
+        self.assertIn("a.pdf:\n", self.msg_attachments(t, output_format="text"))
+
+    def test_b19_a6_a_msg_attachment_whose_data_is_not_bytes_has_an_empty_payload(self):
+        import extract_msg
+        # an embedded message's data is the message (an MSGFile); None only as a defensive stand-in
+        embedded = extract_msg.Message.__new__(extract_msg.Message)
+        att = self.msg_attachments(SimpleNamespace(name="inner.msg", data=embedded),
+                                   SimpleNamespace(name="missing.bin", data=None))
+        self.assertEqual(att, [{"filename": "inner.msg", "payload": ""}, {"filename": "missing.bin", "payload": ""}])
+
+    def test_b19_a8_a_msg_web_attachment_keeps_its_filename_with_an_empty_payload(self):
+        from extract_msg.attachments.web_att import WebAttachment
+        # the real WebAttachment.data property (it raises NotImplementedError); only the name is a stand-in
+        web = type("Web", (WebAttachment,), {"name": "cloud.pdf", "__init__": lambda self: None})()
+        with self.assertRaises(NotImplementedError):
+            web.data
+        self.assertEqual(self.msg_attachments(web), [{"filename": "cloud.pdf", "payload": ""}])
+
+    def test_b19_m1_a_msg_date_is_rfc_2822_through_pipeline_run(self):
+        # File -> Parser (last) through the real Pipeline.run, its END callback included; stand-ins for the log
+        # store, the blob, the image store and the task progress (no database)
+        import importlib
+        import extract_msg
+        pl, pa = importlib.import_module("rag.flow.pipeline"), self.f.parser
+        email = {"suffix": ["eml", "msg"], "fields": EMAIL_FIELDS, "output_format": "json"}
+        dsl = {"components": {
+            "File": {"obj": {"component_name": "File", "params": {}}, "downstream": ["Parser:0"], "upstream": []},
+            "Parser:0": {"obj": {"component_name": "Parser", "params": {"setups": {"email": email}}},
+                         "downstream": [], "upstream": ["File"]}}, "path": []}
+
+        class Logs:
+            def __init__(self):
+                self.store = {}
+
+            def get(self, key):
+                return self.store.get(key)
+
+            def set_obj(self, key, value, _exp=None):
+                self.store[key] = json.dumps(value)
+        progress, msg = [], self.msg(date=b19_date())
+        with mock.patch.object(pl, "REDIS_CONN", Logs()), mock.patch.object(pl, "has_canceled", lambda _t: False), \
+                mock.patch.object(pl.TaskService, "update_progress", lambda *a: progress.append(a)), \
+                mock.patch.object(pa.FileService, "get_blob", lambda *_a: b"msg"), \
+                mock.patch.object(pa.settings, "STORAGE_IMPL", SimpleNamespace(put=lambda *a, **k: None)), \
+                mock.patch.object(extract_msg, "Message", lambda _blob: msg):
+            pipeline = pl.Pipeline(dsl, tenant_id="t1", task_id="task1", flow_id="flow")
+            out = run(pipeline.run(file=[{"name": "m.msg", "id": "f1", "created_by": "u1"}]))
+        self.assertEqual((pipeline.error, progress, pipeline.path), ("", [], ["File", "Parser:0"]))
+        self.assertEqual(out["json"][0]["date"], B19_DATE)
+        self.assert_stock_json(out["json"])
+
+    def test_b19_m2_a_msg_date_is_in_the_text_output(self):
+        self.assertIn("date:%s\n" % B19_DATE, self.parse_msg(self.msg(date=b19_date()), "text")["text"])
+
+    def test_b19_m3_a_msg_without_a_date_keeps_none(self):
+        self.assertIsNone(self.parse_msg(self.msg(date=None))["json"][0]["date"])
+
+
 class B16RaptorTests(LabCase):
     """Operator O10 2026-10-16: RAPTOR summaries and the live input count."""
 
