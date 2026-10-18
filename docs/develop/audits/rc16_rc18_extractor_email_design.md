@@ -1,4 +1,4 @@
-# RC-16 / RC-18 — extractor TOC None, email attachments and date (design, 2026-10-18; review r1 gpt-6.1-sol folded in)
+# RC-16 / RC-18 — extractor TOC None, email attachments and date (design, 2026-10-18; reviews r1, r2 gpt-6.1-sol folded in)
 
 Register: `docs/develop/production_bug_register.md` RC-16, RC-18. Both pre-existing in the fork (750acf7cb); the lab
 carries the vendored copy under `vision_sidecar/vendor/` (bind-mounted live into the lab app containers; lab reach
@@ -49,7 +49,9 @@ today: none, the lab does not run dataflow through the sidecar). Production stay
    latin1; then utf-8 ignoring errors), nested at the top of `_email` as upstream has it; `_decode_email_bytes` is
    deleted. The `.eml` body parts call it as upstream does; `.eml` attachments: `""` unless
    `part.get_content_maintype() == "text"`, then decoded; `.msg` attachments: `t.data.decode("utf-8")` when `t.data`
-   is bytes and valid UTF-8, else `""`. The `.msg` HTML bytes body (RC-14 b) is decoded with `_decode_payload(...,
+   is bytes and valid UTF-8, else `""`; `t.data` is read inside the same try, which also catches
+   `NotImplementedError` (extract_msg's `WebAttachment.data` raises it, `extract_msg/attachments/web_att.py:37-41`;
+   lab-original, upstream reads it outside any try). The `.msg` HTML bytes body (RC-14 b) is decoded with `_decode_payload(...,
    "utf-8")`. The `.msg` `date` becomes `email.utils.format_datetime(msg.date)` (RFC 2822, the `.eml` header's format)
    when it is a datetime; None stays None.
 3. Records: `lab_change` reasons of `extractor.py` (new record) and `parser.py` gain the RC-16/RC-18 text and
@@ -70,9 +72,10 @@ gives a `filename:` line, as upstream).
 | A3 | `.eml` application/pdf attachment | TypeError, parse fails | payload `""`, filename kept |
 | A4 | `.msg` attachment, valid UTF-8 bytes | decoded | unchanged |
 | A5 | `.msg` attachment, binary (invalid UTF-8) | UnicodeDecodeError, parse fails | payload `""`, filename kept |
-| A6 | `.msg` attachment whose `data` is not bytes (embedded message) or None (Broken/Unsupported/Web attachment, extract_msg 0.55.0) | AttributeError, parse fails | payload `""` |
+| A6 | `.msg` attachment whose `data` is not bytes: an embedded message (`MSGFile`); None only as a defensive stub (Broken/Unsupported attachments are never built under `extract_msg.Message`'s default `ErrorBehavior.THROW`, they raise at load, pre-existing, out of scope) | AttributeError, parse fails | payload `""` |
+| A8 | `.msg` web-reference (cloud) attachment, `WebAttachment` (attach method 7): `.data` raises `NotImplementedError` | parse fails | payload `""`, filename kept (lab-original) |
 | A7 | `.eml` `message/rfc822` attachment (payload None) | AttributeError, parse fails | payload `""` (maintype is not text) |
-| M1 | `.msg` json output with the default fields (`date` a datetime), through `Pipeline.run`'s END `json.dumps` | TypeError, pipeline fails | `date` is the RFC 2822 string; serializes |
+| M1 | `.msg` json output with the default fields, stub `date = datetime(2026, 10, 1, 12, 0, tzinfo=timezone(timedelta(hours=2)))`, through `Pipeline.run`'s END `json.dumps` | TypeError, pipeline fails | `date == "Thu, 01 Oct 2026 12:00:00 +0200"`; serializes |
 | M2 | `.msg` text output | date line dropped | `date:<RFC 2822>` line |
 | M3 | `.msg` without a date (`msg.date` None) | None | unchanged |
 | D1 | `.eml` single-part text/plain with an empty body | `""` | unchanged (the decoder's `if not payload` arm for None is unreachable at the lab's call sites: `text/*` parts give `b""`, `message/rfc822` is excluded by the maintype check; a mutant removing the guard is equivalent and not listed) |
@@ -81,13 +84,14 @@ gives a `filename:` line, as upstream).
 ## Pins and mutants
 
 Pins (B19 in `vision_sidecar/test_prodbug_index_writers.py`; lab-only like B18): T1/T2 through the extractor with a
-stubbed `_build_TOC`, T1 also through each executor (B17/B18 drivers, raw `{"chunks": ...}` output); A1-A7 and M1-M3
+stubbed `_build_TOC`, T1 also through each executor (B17/B18 drivers, raw `{"chunks": ...}` output); A1-A8 and M1-M3
 through `Parser._email`, every json-output cell also asserting that `json.dumps(output)` succeeds (the END callback's
 call, review r1 finding 2), and M1 once through `Pipeline.run` with the parser as the last component; A3 and A5 also
 text output; D1. B18 E-pins stay.
 
-Mutants: drop the `if toc` guard (T1); decode every `.eml` attachment (A3, A7); drop the `text` maintype check's
-decode (A1/A2); `.msg` decode without the UnicodeDecodeError catch (A5); without the bytes check (A6); keep the `.msg`
+Mutants: drop the `if toc` guard (T1); decode every `.eml` attachment (A3; A7 cannot kill it, the decoder gives `""` for a None payload either way); drop the `text` maintype check's
+decode (A1/A2); `.msg` decode without the UnicodeDecodeError catch (A5); without the bytes check (A6); `t.data` read outside the try
+or without the `NotImplementedError` catch (A8); keep the `.msg`
 date raw (M1/M2). Re-target M96-M100 to the new decoder lines, same mutations (no `.msg` body decode, no append per
 `.eml` part, `msg` for `m`, ignore the declared charset).
 
