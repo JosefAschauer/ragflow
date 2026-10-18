@@ -199,7 +199,8 @@ Per entry:
     (12, whole tokenizer output inserted through the store; shapes S1-S9 of the design), mutants M49-M58.
     Recorded gaps: S6 is pinned for "one vectored row + one row that takes none" only (not "no row takes vectors");
     the fill applies no title weighting (`filename_embd_weight`), so W1-embedded and filled rows of one document differ
-    (operator question open, 2026-10-17); rows filled from `""` (json rows without text) may be refused by some
+    (operator, 2026-10-18: not applied, no benefit seen; the weight is the pipeline Tokenizer node's setting, default
+    0.1, which the executors cannot read); rows filled from `""` (json rows without text) may be refused by some
     embedding providers and then fail as a caught embedding error instead of at insert.
   - **Production fix (to carry over; an adaptation, not a copy; fork 750acf7cb):** the fork has no
     `dataflow_chunk_takes_vectors` (PB-3 remedy B), so its rule is "no `q_<n>_vec` key" alone (without PB-3 it then
