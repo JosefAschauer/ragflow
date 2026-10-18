@@ -1,0 +1,2835 @@
+{
+ "aborted": null,
+ "cases": {
+  "all-psyq1-r0": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.16
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 48,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 314,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 23,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 23
+     },
+     "occurrences": 23,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "all-tcmq1-r1": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 2.514
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 50,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 337,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 23,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 23
+     },
+     "occurrences": 23,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q1-doc-r0": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.886
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 53,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 360,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q1-hl": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.031
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 40,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 250,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q1-r1": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.436
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 10,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 52,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q2-doc-r0": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.859
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 55,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 373,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q2-hl": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.051
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 42,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 263,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q2-r0": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.998
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 65,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "mus-q5-r1": {
+   "api": {
+    "chunks": 8,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.651
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 15,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 78,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q1-hl": {
+   "api": {
+    "chunks": 20,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.934
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 36,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 224,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q1-r0": {
+   "api": {
+    "chunks": 20,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.815
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 0,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q1-r1": {
+   "api": {
+    "chunks": 20,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.073
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q2-hl": {
+   "api": {
+    "chunks": 20,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.77
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 38,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 237,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q7-r0": {
+   "api": {
+    "chunks": 20,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.7
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 5,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 26,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "psy-q7-r1": {
+   "api": {
+    "chunks": 20,
+    "code": 0,
+    "http": 200,
+    "seconds": 0.991
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 7,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 39,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 13,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 13
+     },
+     "occurrences": 13,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q1-doc-r0": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.186
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 57,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 386,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 20,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 20
+     },
+     "occurrences": 20,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q1-hl": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.38
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 44,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 276,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 19,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 19
+     },
+     "occurrences": 19,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q1-r0": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.105
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 18,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 91,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 19,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 19
+     },
+     "occurrences": 19,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q1-r1": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 3.997
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 20,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 110,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 19,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 19
+     },
+     "occurrences": 19,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q2-hl": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.189
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 46,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 295,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 19,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 19
+     },
+     "occurrences": 19,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q4-r1": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 4.207
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 23,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 129,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 17,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 17
+     },
+     "occurrences": 17,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q7-r0": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.106
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 26,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 146,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 20,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 20
+     },
+     "occurrences": 20,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q7-r1": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 3.468
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 28,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 166,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 20,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 20
+     },
+     "occurrences": 20,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q8-r0": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 1.06
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 31,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 186,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 2,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 2
+     },
+     "occurrences": 2,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 19,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 19
+     },
+     "occurrences": 19,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  },
+  "tcm-q8-r1": {
+   "api": {
+    "chunks": 50,
+    "code": 0,
+    "http": 200,
+    "seconds": 4.153
+   },
+   "begin": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 61,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 33,
+      "slow": 0,
+      "timeout_candidate": 1,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 556,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 205,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "late": {}
+    }
+   },
+   "end": {
+    "model": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 3,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4MRR.r20261018t114009": 3
+     },
+     "occurrences": 3,
+     "slow": [],
+     "timeout_candidates": []
+    },
+    "proxy": {
+     "counts": {
+      "canned": 0,
+      "client_gone": 0,
+      "closing": 0,
+      "control_error": 0,
+      "control_refused": 0,
+      "end_busy": 0,
+      "forwarded": 0,
+      "internal": 0,
+      "no_upstream": 0,
+      "outside_window": 0,
+      "past_count": 0,
+      "refused": 0,
+      "replayed": 19,
+      "slow": 0,
+      "timeout_candidate": 0,
+      "unknown": 0,
+      "upstream_error": 0
+     },
+     "entries": {
+      "T4LRR.r20261018t114009": 19
+     },
+     "occurrences": 19,
+     "slow": [],
+     "timeout_candidates": []
+    }
+   },
+   "failures": []
+  }
+ },
+ "ok": true,
+ "phase": "p4-lab",
+ "run_failures": [],
+ "settle": {
+  "model": {
+   "counts": {
+    "counts": {
+     "canned": 0,
+     "client_gone": 0,
+     "closing": 0,
+     "control_error": 0,
+     "control_refused": 0,
+     "end_busy": 0,
+     "forwarded": 61,
+     "internal": 0,
+     "no_upstream": 0,
+     "outside_window": 0,
+     "past_count": 0,
+     "refused": 0,
+     "replayed": 59,
+     "slow": 0,
+     "timeout_candidate": 1,
+     "unknown": 0,
+     "upstream_error": 0
+    },
+    "late": {}
+   },
+   "late": {}
+  },
+  "proxy": {
+   "counts": {
+    "counts": {
+     "canned": 0,
+     "client_gone": 0,
+     "closing": 0,
+     "control_error": 0,
+     "control_refused": 0,
+     "end_busy": 0,
+     "forwarded": 556,
+     "internal": 0,
+     "no_upstream": 0,
+     "outside_window": 0,
+     "past_count": 0,
+     "refused": 0,
+     "replayed": 406,
+     "slow": 0,
+     "timeout_candidate": 0,
+     "unknown": 0,
+     "upstream_error": 0
+    },
+    "late": {}
+   },
+   "late": {}
+  }
+ }
+}

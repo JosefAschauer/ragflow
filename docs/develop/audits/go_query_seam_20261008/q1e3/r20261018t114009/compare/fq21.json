@@ -1,0 +1,802 @@
+[
+ {
+  "block": "runr3",
+  "case": "psy-q1-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "psy-q1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "psy-q7-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "psy-q7-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "mus-q1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "mus-q2-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "mus-q5-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q1-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q4-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q7-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q7-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q8-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q8-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "psy-q1-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "psy-q2-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "mus-q1-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "mus-q2-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q1-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q2-hl",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "all-psyq1-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 22,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "all-tcmq1-r1",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 22,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "mus-q1-doc-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 297,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "mus-q2-doc-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 324,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ },
+ {
+  "block": "runr3",
+  "case": "tcm-q1-doc-r0",
+  "outcome": "asserted_deviation",
+  "reason": "the lab stores chunk rows without evidence text without text vectors; production answers them (R3) and gate (b) excludes them by id on production (R4)",
+  "records": {
+   "p2": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   },
+   "p3": {
+    "checked": 10,
+    "excluded": 1,
+    "problems": []
+   },
+   "p4": {
+    "lab_unevidenced": [],
+    "prod_text_queries": 1,
+    "prod_unevidenced": 0,
+    "text_queries": 1,
+    "text_queries_equal": true
+   }
+  },
+  "text_dense": [
+   {
+    "outcome": "passed"
+   }
+  ]
+ }
+]

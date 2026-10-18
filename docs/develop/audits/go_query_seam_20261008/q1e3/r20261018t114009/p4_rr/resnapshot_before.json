@@ -1,0 +1,1772 @@
+{
+ "doc": {
+  "at": "2026-10-18T12:21:51Z",
+  "lab": {
+   "active_tasks": 0,
+   "counters": {
+    "119fa2d4b2a511f181271de208d4ec14": {
+     "chunk_num": "16119",
+     "doc_num": "17",
+     "token_num": "4950642"
+    },
+    "415b04a62bad11f1b4cf95d41b044d0b": {
+     "chunk_num": "41750",
+     "doc_num": "55",
+     "token_num": "10548660"
+    },
+    "fb3d6b9e7c4811f1b87fb7e4956d8186": {
+     "chunk_num": "3311",
+     "doc_num": "19",
+     "token_num": "413104"
+    }
+   },
+   "documents": {
+    "0285b39db15a6bf783e9aeed4f55a450": {
+     "chunk_num": "235",
+     "id": "0285b39db15a6bf783e9aeed4f55a450",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "59285",
+     "update_time": "1791557328748"
+    },
+    "0870d1fe282afa29f72971e46c8a96d8": {
+     "chunk_num": "1215",
+     "id": "0870d1fe282afa29f72971e46c8a96d8",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "405227",
+     "update_time": "1791559875620"
+    },
+    "10f9814ebfeab3d1befd0afb6ca7791c": {
+     "chunk_num": "682",
+     "id": "10f9814ebfeab3d1befd0afb6ca7791c",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "82960",
+     "update_time": "1791672883679"
+    },
+    "116af3f5e67018e336c814e6659932f2": {
+     "chunk_num": "57",
+     "id": "116af3f5e67018e336c814e6659932f2",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "31462",
+     "update_time": "1790265697827"
+    },
+    "16c0ee6c3456720f76638c2588f6eafe": {
+     "chunk_num": "1355",
+     "id": "16c0ee6c3456720f76638c2588f6eafe",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "406631",
+     "update_time": "1791563077099"
+    },
+    "17fe74bc8be32660ce0de06bf525e633": {
+     "chunk_num": "5",
+     "id": "17fe74bc8be32660ce0de06bf525e633",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "1218",
+     "update_time": "1790265690342"
+    },
+    "1c1862d0a4fc8c0809fe69c0715821eb": {
+     "chunk_num": "351",
+     "id": "1c1862d0a4fc8c0809fe69c0715821eb",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "57770",
+     "update_time": "1791673315541"
+    },
+    "1c50b25c87e53940187f2eab4fe5eadf": {
+     "chunk_num": "256",
+     "id": "1c50b25c87e53940187f2eab4fe5eadf",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "79634",
+     "update_time": "1791563088662"
+    },
+    "1d68adfb1c2b905477a7725a383d92bf": {
+     "chunk_num": "1067",
+     "id": "1d68adfb1c2b905477a7725a383d92bf",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "222921",
+     "update_time": "1791565185352"
+    },
+    "1ea7cf83ca6a3ff853d67e8435855d03": {
+     "chunk_num": "2320",
+     "id": "1ea7cf83ca6a3ff853d67e8435855d03",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "529195",
+     "update_time": "1791575495425"
+    },
+    "20fd28667051bc27f0c9b80a6194b97c": {
+     "chunk_num": "867",
+     "id": "20fd28667051bc27f0c9b80a6194b97c",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "104656",
+     "update_time": "1791575511465"
+    },
+    "2da6d50f6f558afdc8d579ed4f43da8e": {
+     "chunk_num": "7",
+     "id": "2da6d50f6f558afdc8d579ed4f43da8e",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "1081",
+     "update_time": "1791691645532"
+    },
+    "33b1ba052b0a09d466e5b19701f18053": {
+     "chunk_num": "35",
+     "id": "33b1ba052b0a09d466e5b19701f18053",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "4912",
+     "update_time": "1790265691329"
+    },
+    "346f94ccaa8c4d093ba0d026ed444d3f": {
+     "chunk_num": "153",
+     "id": "346f94ccaa8c4d093ba0d026ed444d3f",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "78682",
+     "update_time": "1790265697765"
+    },
+    "356d87d1cb5d8a43c9b2f7d0fd949d04": {
+     "chunk_num": "191",
+     "id": "356d87d1cb5d8a43c9b2f7d0fd949d04",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "108453",
+     "update_time": "1790265698645"
+    },
+    "366603d5133420af46af743383978f66": {
+     "chunk_num": "401",
+     "id": "366603d5133420af46af743383978f66",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "36614",
+     "update_time": "1791674091248"
+    },
+    "406660ae7ec911f1993b31a3871b2b61": {
+     "chunk_num": "941",
+     "id": "406660ae7ec911f1993b31a3871b2b61",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "134389",
+     "update_time": "1791577994927"
+    },
+    "40a0dbb27ec911f1993b31a3871b2b61": {
+     "chunk_num": "858",
+     "id": "40a0dbb27ec911f1993b31a3871b2b61",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "133943",
+     "update_time": "1791580248883"
+    },
+    "40c7f1847ec911f1993b31a3871b2b61": {
+     "chunk_num": "1042",
+     "id": "40c7f1847ec911f1993b31a3871b2b61",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "343782",
+     "update_time": "1791583613299"
+    },
+    "461e885ed148e2fb29967c8cde1b08fc": {
+     "chunk_num": "105",
+     "id": "461e885ed148e2fb29967c8cde1b08fc",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "47037",
+     "update_time": "1790265713769"
+    },
+    "47a442f1633f0b24d21007d1a91e3a81": {
+     "chunk_num": "113",
+     "id": "47a442f1633f0b24d21007d1a91e3a81",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "59167",
+     "update_time": "1790265698800"
+    },
+    "4b5125a5f4b126ebc77190ace246b032": {
+     "chunk_num": "87",
+     "id": "4b5125a5f4b126ebc77190ace246b032",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "43926",
+     "update_time": "1790265699465"
+    },
+    "4dcff8ae399ba379b45c4475b9fe09d8": {
+     "chunk_num": "442",
+     "id": "4dcff8ae399ba379b45c4475b9fe09d8",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "79251",
+     "update_time": "1790265714544"
+    },
+    "4e145abe3febec4e1b95a89bfb132576": {
+     "chunk_num": "436",
+     "id": "4e145abe3febec4e1b95a89bfb132576",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "176962",
+     "update_time": "1790265699622"
+    },
+    "500140cce58b8ba9cdbbc336f3415954": {
+     "chunk_num": "39",
+     "id": "500140cce58b8ba9cdbbc336f3415954",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "7635",
+     "update_time": "1790265692713"
+    },
+    "5277ada3cbc12f1181f2664f268b7be4": {
+     "chunk_num": "37",
+     "id": "5277ada3cbc12f1181f2664f268b7be4",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "6897",
+     "update_time": "1790265692880"
+    },
+    "591a391cb32c11f181271de208d4ec14": {
+     "chunk_num": "52",
+     "id": "591a391cb32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "17947",
+     "update_time": "1790265689387"
+    },
+    "5921fa1cb32c11f181271de208d4ec14": {
+     "chunk_num": "297",
+     "id": "5921fa1cb32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "85016",
+     "update_time": "1790265689519"
+    },
+    "5960f780b32c11f181271de208d4ec14": {
+     "chunk_num": "160",
+     "id": "5960f780b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "45092",
+     "update_time": "1790265688848"
+    },
+    "597b0f58b32c11f181271de208d4ec14": {
+     "chunk_num": "8240",
+     "id": "597b0f58b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "2539273",
+     "update_time": "1790265688137"
+    },
+    "598653aeb32c11f181271de208d4ec14": {
+     "chunk_num": "25",
+     "id": "598653aeb32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "8094",
+     "update_time": "1790265688053"
+    },
+    "598877d8b32c11f181271de208d4ec14": {
+     "chunk_num": "254",
+     "id": "598877d8b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "69828",
+     "update_time": "1791676636412"
+    },
+    "59a90f16b32c11f181271de208d4ec14": {
+     "chunk_num": "15",
+     "id": "59a90f16b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "4681",
+     "update_time": "1790265687511"
+    },
+    "59ab3318b32c11f181271de208d4ec14": {
+     "chunk_num": "35",
+     "id": "59ab3318b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "10929",
+     "update_time": "1790265687517"
+    },
+    "59b37ceeb32c11f181271de208d4ec14": {
+     "chunk_num": "393",
+     "id": "59b37ceeb32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "124768",
+     "update_time": "1790265686590"
+    },
+    "5dac3976f89e637caf65be0d1f6d8c33": {
+     "chunk_num": "401",
+     "id": "5dac3976f89e637caf65be0d1f6d8c33",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "88959",
+     "update_time": "1791469300459"
+    },
+    "5e881aaac3334536f9a7c83cf6296c15": {
+     "chunk_num": "235",
+     "id": "5e881aaac3334536f9a7c83cf6296c15",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "91742",
+     "update_time": "1791583813742"
+    },
+    "5f6a4a599f4949a21983a4f5b1a8add4": {
+     "chunk_num": "136",
+     "id": "5f6a4a599f4949a21983a4f5b1a8add4",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "73698",
+     "update_time": "1790265700513"
+    },
+    "65cc39475baca47879c412c2def60375": {
+     "chunk_num": "439",
+     "id": "65cc39475baca47879c412c2def60375",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "97539",
+     "update_time": "1791585227214"
+    },
+    "66cf934a5e4883cb2c08410becbcdec0": {
+     "chunk_num": "163",
+     "id": "66cf934a5e4883cb2c08410becbcdec0",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "79701",
+     "update_time": "1790265701059"
+    },
+    "6908751318b849486e35ae31aa377334": {
+     "chunk_num": "1062",
+     "id": "6908751318b849486e35ae31aa377334",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "246955",
+     "update_time": "1791587534448"
+    },
+    "69f1d25c7e0911f1acc2755379fdd7ca": {
+     "chunk_num": "3318",
+     "id": "69f1d25c7e0911f1acc2755379fdd7ca",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "698451",
+     "update_time": "1791595620035"
+    },
+    "6d92223ecea3b5043c10242d189ab9c1": {
+     "chunk_num": "223",
+     "id": "6d92223ecea3b5043c10242d189ab9c1",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "52127",
+     "update_time": "1791596317787"
+    },
+    "7181f0828ed5ac07d83be2949af264c9": {
+     "chunk_num": "76",
+     "id": "7181f0828ed5ac07d83be2949af264c9",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "34321",
+     "update_time": "1790265701325"
+    },
+    "73315c2e0193c15c970ac9397160e55f": {
+     "chunk_num": "21",
+     "id": "73315c2e0193c15c970ac9397160e55f",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "4107",
+     "update_time": "1790265693578"
+    },
+    "77c108b592d150c7492e77a77cd15323": {
+     "chunk_num": "596",
+     "id": "77c108b592d150c7492e77a77cd15323",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "140066",
+     "update_time": "1791598498473"
+    },
+    "795aa94676e31cf9359a21bd376681ff": {
+     "chunk_num": "116",
+     "id": "795aa94676e31cf9359a21bd376681ff",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "64796",
+     "update_time": "1790265701797"
+    },
+    "7ce77dfaba0c9aa2d51484c4629f1f9d": {
+     "chunk_num": "96",
+     "id": "7ce77dfaba0c9aa2d51484c4629f1f9d",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "57368",
+     "update_time": "1790265702207"
+    },
+    "7ec812b067eb6a49108bd942352de3d9": {
+     "chunk_num": "363",
+     "id": "7ec812b067eb6a49108bd942352de3d9",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "153044",
+     "update_time": "1790265718325"
+    },
+    "7ecd6f88e08b07fd82f1869f31efdb78": {
+     "chunk_num": "196",
+     "id": "7ecd6f88e08b07fd82f1869f31efdb78",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "24451",
+     "update_time": "1791674568924"
+    },
+    "80b4955bc15970ab738e6a27682e08d1": {
+     "chunk_num": "984",
+     "id": "80b4955bc15970ab738e6a27682e08d1",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "232727",
+     "update_time": "1791600921162"
+    },
+    "81f98549a8ca1dfd924349224591acf1": {
+     "chunk_num": "409",
+     "id": "81f98549a8ca1dfd924349224591acf1",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "77762",
+     "update_time": "1791601998105"
+    },
+    "851a1712f32a9e0164cfe6a53c8dd39f": {
+     "chunk_num": "118",
+     "id": "851a1712f32a9e0164cfe6a53c8dd39f",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "55137",
+     "update_time": "1790265703400"
+    },
+    "873db0eee6eb2858a3403b9fd2f146ad": {
+     "chunk_num": "298",
+     "id": "873db0eee6eb2858a3403b9fd2f146ad",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "153700",
+     "update_time": "1790265703412"
+    },
+    "895809a9329860a047b8f40c855cb0bc": {
+     "chunk_num": "181",
+     "id": "895809a9329860a047b8f40c855cb0bc",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "92795",
+     "update_time": "1790265703433"
+    },
+    "945666b1cb86259cf1aa2f980f9914ae": {
+     "chunk_num": "22",
+     "id": "945666b1cb86259cf1aa2f980f9914ae",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "3947",
+     "update_time": "1790265692035"
+    },
+    "967f553eddf972d08534dd3bcf2f58c8": {
+     "chunk_num": "678",
+     "id": "967f553eddf972d08534dd3bcf2f58c8",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "137441",
+     "update_time": "1791603860766"
+    },
+    "9689a5b2b32c11f181271de208d4ec14": {
+     "chunk_num": "209",
+     "id": "9689a5b2b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "62844",
+     "update_time": "1791677330223"
+    },
+    "989757ea015828b20789a6569a848ff5": {
+     "chunk_num": "187",
+     "id": "989757ea015828b20789a6569a848ff5",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "26122",
+     "update_time": "1790265694188"
+    },
+    "98f51b907e0911f1acc2755379fdd7ca": {
+     "chunk_num": "3715",
+     "id": "98f51b907e0911f1acc2755379fdd7ca",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "919549",
+     "update_time": "1791691210242"
+    },
+    "99569ec47e0911f1acc2755379fdd7ca": {
+     "chunk_num": "2967",
+     "id": "99569ec47e0911f1acc2755379fdd7ca",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "810645",
+     "update_time": "1791631279212"
+    },
+    "9a20eeb87e0911f1acc2755379fdd7ca": {
+     "chunk_num": "1442",
+     "id": "9a20eeb87e0911f1acc2755379fdd7ca",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "283760",
+     "update_time": "1790265717051"
+    },
+    "9af982827e0911f1acc2755379fdd7ca": {
+     "chunk_num": "1442",
+     "id": "9af982827e0911f1acc2755379fdd7ca",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "283798",
+     "update_time": "1790265718408"
+    },
+    "a55fc4cc17aa1d8516403da5c488de54": {
+     "chunk_num": "671",
+     "id": "a55fc4cc17aa1d8516403da5c488de54",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "188860",
+     "update_time": "1791643897148"
+    },
+    "a609de79673ac8d3af2478a27b6ba12b": {
+     "chunk_num": "15",
+     "id": "a609de79673ac8d3af2478a27b6ba12b",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "2609",
+     "update_time": "1790265691590"
+    },
+    "a6b6a296b2a511f181271de208d4ec14": {
+     "chunk_num": "380",
+     "id": "a6b6a296b2a511f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "50929",
+     "update_time": "1791679650399"
+    },
+    "ab7cd5ee29cf04ab502b10aff8ffb28c": {
+     "chunk_num": "67",
+     "id": "ab7cd5ee29cf04ab502b10aff8ffb28c",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "11001",
+     "update_time": "1790265693475"
+    },
+    "bf6b490eb2a511f181271de208d4ec14": {
+     "chunk_num": "4796",
+     "id": "bf6b490eb2a511f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "1476213",
+     "update_time": "1790265684672"
+    },
+    "bfb6278cecc83668d28d9095d95df1e8": {
+     "chunk_num": "289",
+     "id": "bfb6278cecc83668d28d9095d95df1e8",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "81516",
+     "update_time": "1791645409553"
+    },
+    "c804462fa9da19bbc863ab4f3c847288": {
+     "chunk_num": "1787",
+     "id": "c804462fa9da19bbc863ab4f3c847288",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "330528",
+     "update_time": "1791650423259"
+    },
+    "cb1c4dbab32d11f181271de208d4ec14": {
+     "chunk_num": "290",
+     "id": "cb1c4dbab32d11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "77498",
+     "update_time": "1790265685339"
+    },
+    "cc353c5206b7eb216363c75da242e4df": {
+     "chunk_num": "613",
+     "id": "cc353c5206b7eb216363c75da242e4df",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "168273",
+     "update_time": "1791652994917"
+    },
+    "cc4764f1538911f1876d5d63bbc2aca3": {
+     "chunk_num": "36",
+     "id": "cc4764f1538911f1876d5d63bbc2aca3",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "18071",
+     "update_time": "1790265703911"
+    },
+    "d1364529ae14df3e0a09f7ae5177aae1": {
+     "chunk_num": "1231",
+     "id": "d1364529ae14df3e0a09f7ae5177aae1",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "330350",
+     "update_time": "1791656533585"
+    },
+    "db153a21342e72b28165d9cd98ac116d": {
+     "chunk_num": "736",
+     "id": "db153a21342e72b28165d9cd98ac116d",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "204495",
+     "update_time": "1791657843469"
+    },
+    "df6c859bff022cf45373f18b08b6718c": {
+     "chunk_num": "27",
+     "id": "df6c859bff022cf45373f18b08b6718c",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "3356",
+     "update_time": "1790265690630"
+    },
+    "e3fd735ab32c11f181271de208d4ec14": {
+     "chunk_num": "441",
+     "id": "e3fd735ab32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "175263",
+     "update_time": "1791681562466"
+    },
+    "e4477194b32c11f181271de208d4ec14": {
+     "chunk_num": "156",
+     "id": "e4477194b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "57147",
+     "update_time": "1791681999458"
+    },
+    "e45dc5d4b32c11f181271de208d4ec14": {
+     "chunk_num": "202",
+     "id": "e45dc5d4b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "86345",
+     "update_time": "1790265685957"
+    },
+    "e4e98538b32c11f181271de208d4ec14": {
+     "chunk_num": "174",
+     "id": "e4e98538b32c11f181271de208d4ec14",
+     "kb_id": "119fa2d4b2a511f181271de208d4ec14",
+     "progress": "1",
+     "token_num": "58775",
+     "update_time": "1790265685427"
+    },
+    "efcfa60550db6471c6c865ab74af49a9": {
+     "chunk_num": "294",
+     "id": "efcfa60550db6471c6c865ab74af49a9",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "45062",
+     "update_time": "1791675258881"
+    },
+    "f177f224ff4d1472f44bd2349210acf1": {
+     "chunk_num": "504",
+     "id": "f177f224ff4d1472f44bd2349210acf1",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "132591",
+     "update_time": "1791553902190"
+    },
+    "f24c97a388272453dcfaeb81a66758ba": {
+     "chunk_num": "480",
+     "id": "f24c97a388272453dcfaeb81a66758ba",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "27669",
+     "update_time": "1791675820373"
+    },
+    "f437e7c311157a02fe57c7ba716b2cb0": {
+     "chunk_num": "690",
+     "id": "f437e7c311157a02fe57c7ba716b2cb0",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "145610",
+     "update_time": "1790265707771"
+    },
+    "f53d9fb9938b436bcc525170ec36cafb": {
+     "chunk_num": "101",
+     "id": "f53d9fb9938b436bcc525170ec36cafb",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "50966",
+     "update_time": "1790265704207"
+    },
+    "f6cb71399d1176b2851d23c0401a3690": {
+     "chunk_num": "511",
+     "id": "f6cb71399d1176b2851d23c0401a3690",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "129139",
+     "update_time": "1791659376781"
+    },
+    "f946453dc7128e3e1be026e795bb1042": {
+     "chunk_num": "83",
+     "id": "f946453dc7128e3e1be026e795bb1042",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "38735",
+     "update_time": "1790265705044"
+    },
+    "f9478b05a1cf759d821e6dc2856ab2d4": {
+     "chunk_num": "2603",
+     "id": "f9478b05a1cf759d821e6dc2856ab2d4",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "617501",
+     "update_time": "1791667506719"
+    },
+    "fb0d696d9258b37b3edf396b19858954": {
+     "chunk_num": "697",
+     "id": "fb0d696d9258b37b3edf396b19858954",
+     "kb_id": "415b04a62bad11f1b4cf95d41b044d0b",
+     "progress": "1",
+     "token_num": "141341",
+     "update_time": "1791671766065"
+    },
+    "ff5acfb6bcd4f84ccc7de40b1e12cc0b": {
+     "chunk_num": "124",
+     "id": "ff5acfb6bcd4f84ccc7de40b1e12cc0b",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "13969",
+     "update_time": "1791676093378"
+    },
+    "ffd71d1b4004a2587d1f663eaa056081": {
+     "chunk_num": "321",
+     "id": "ffd71d1b4004a2587d1f663eaa056081",
+     "kb_id": "fb3d6b9e7c4811f1b87fb7e4956d8186",
+     "progress": "1",
+     "token_num": "51724",
+     "update_time": "1790265692212"
+    }
+   },
+   "graph": {
+    "415b04a62bad11f1b4cf95d41b044d0b": [
+     38796,
+     "ada7b69e9c44c824b27e2ef97a9383cf90d1c8a8e0d9e15531f4379cb7db539b"
+    ]
+   },
+   "pb3": {
+    "Psychology": {
+     "points": 16119,
+     "sel_dense": 0,
+     "sel_sparse": 0,
+     "sel_text_lexical": 0,
+     "without_dense": 203
+    },
+    "TCM": {
+     "points": 355876,
+     "sel_dense": 0,
+     "sel_sparse": 0,
+     "sel_text_lexical": 0,
+     "without_dense": 4084
+    },
+    "music": {
+     "points": 3311,
+     "sel_dense": 0,
+     "sel_sparse": 0,
+     "sel_text_lexical": 0,
+     "without_dense": 722
+    }
+   },
+   "universe": {
+    "Psychology/text": {
+     "literal": 0,
+     "literal_graph": 0,
+     "literal_plain": 0,
+     "reachable": 0
+    },
+    "Psychology/vision": {
+     "literal": 0,
+     "reachable": 0
+    },
+    "TCM/text": {
+     "literal": 314126,
+     "literal_graph": 314126,
+     "literal_plain": 0,
+     "reachable": 0
+    },
+    "TCM/vision": {
+     "literal": 0,
+     "reachable": 0
+    },
+    "music/text": {
+     "literal": 0,
+     "literal_graph": 0,
+     "literal_plain": 0,
+     "reachable": 0
+    },
+    "music/vision": {
+     "literal": 0,
+     "reachable": 0
+    }
+   }
+  },
+  "prod": {
+   "active_tasks": 0,
+   "counters": {
+    "119fa2d4b2a511f181271de208d4ec14": {
+     "chunk_num": "16119",
+     "doc_num": "54",
+     "token_num": "4950642"
+    },
+    "415b04a62bad11f1b4cf95d41b044d0b": {
+     "chunk_num": "29865",
+     "doc_num": "376",
+     "token_num": "7459935"
+    },
+    "fb3d6b9e7c4811f1b87fb7e4956d8186": {
+     "chunk_num": "3311",
+     "doc_num": "19",
+     "token_num": "413104"
+    }
+   },
+   "dataset_tasks": {
+    "586a97c6879611f194af5bff0bba9abf": {
+     "progress": "-1",
+     "update_time": "1785192377852"
+    },
+    "fefd8e2c8d9511f1a2b67dc5da5b98f6": {
+     "progress": "0.392398",
+     "update_time": "1785607798002"
+    }
+   },
+   "datasets": {
+    "119fa2d4b2a511f181271de208d4ec14": {
+     "avatar": "NULL",
+     "create_date": "8b1e378bc838018d07bfafa4141108f89b5c2c44ae77b8bbc90dd880f1d6bf11",
+     "create_time": "799d7db3cee4322d042c27eab6eaa2b34e249d8a4541da4e06107ece4363e002",
+     "created_by": "ce5974dd285ad2e643773248473b5b8bea87b09b25a901e13aab16302aa1fe2f",
+     "description": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "embd_id": "3b13fb7e476659b8253964bdacde3b95a044fae6dc6191aef39d35d0101eeed5",
+     "graphrag_task_finish_at": "NULL",
+     "graphrag_task_id": "NULL",
+     "id": "7e77d6155844205c633639daf970efcc4da7e3f73c63598d64467041129040df",
+     "language": "ba118bf7fc9c1aedc1edb28a0aa86e0b43b681f222af6616e13c43be87815b06",
+     "mindmap_task_finish_at": "NULL",
+     "mindmap_task_id": "NULL",
+     "name": "131b0658b108704d4660e187234f1e5941af556e6c340bbd7cc26f5578039d3d",
+     "pagerank": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+     "parser_config": "c28da54880067213e0bf690ad4c7b11b21d10c3d56c35f85741953f7076076af",
+     "parser_id": "1ec5f4127c97618e3329852c96ee636809bd3da77f97a4cde1638881bab56c6a",
+     "permission": "2744ccd10c7533bd736ad890f9dd5cab2adb27b07d500b9493f29cdc420cb2e0",
+     "pipeline_id": "NULL",
+     "raptor_task_finish_at": "NULL",
+     "raptor_task_id": "NULL",
+     "session_essence_task_finish_at": "NULL",
+     "session_essence_task_id": "NULL",
+     "session_graph_task_finish_at": "NULL",
+     "session_graph_task_id": "NULL",
+     "similarity_threshold": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+     "skill_task_finish_at": "NULL",
+     "skill_task_id": "NULL",
+     "status": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+     "structure_graph_task_finish_at": "NULL",
+     "structure_graph_task_id": "NULL",
+     "structure_mindmap_task_finish_at": "NULL",
+     "structure_mindmap_task_id": "NULL",
+     "structure_task_finish_at": "NULL",
+     "structure_task_id": "NULL",
+     "tenant_embd_id": "3b13fb7e476659b8253964bdacde3b95a044fae6dc6191aef39d35d0101eeed5",
+     "tenant_id": "ce5974dd285ad2e643773248473b5b8bea87b09b25a901e13aab16302aa1fe2f",
+     "timeline_task_finish_at": "NULL",
+     "timeline_task_id": "NULL",
+     "vector_similarity_weight": "221764976efe04132774d96b0253cc31434c5261737469324f222621baf34b20",
+     "visual_graph_task_id": "NULL",
+     "wiki_task_finish_at": "NULL",
+     "wiki_task_id": "NULL"
+    },
+    "415b04a62bad11f1b4cf95d41b044d0b": {
+     "avatar": "NULL",
+     "create_date": "3868cf5dc22617cc6a1b97934a4fc6e3736aa5be1e67f6a27b4fda1a0412faf4",
+     "create_time": "d3bded27d6589f918226e1e25f80eda90687cff2d56dbb2a7b329158bf8ccd64",
+     "created_by": "ce5974dd285ad2e643773248473b5b8bea87b09b25a901e13aab16302aa1fe2f",
+     "description": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "embd_id": "23bad73bc5feff81f46370294fdb8a14119ef9d8237d3b52c361f60a1b9f4a9d",
+     "graphrag_task_finish_at": "c5672cadce7370fc7da9dc148cdd7f23c804789dbd557f02ae66df64948ff3b6",
+     "graphrag_task_id": "22e899b427f2c336be4a9cbd43e647aaac08eb08d91cd32d3c9826ac85771dda",
+     "id": "2036fa54bba9c871f6a1a965cc9f307cd04ddebec63775fe445020cf8b808d15",
+     "language": "ba118bf7fc9c1aedc1edb28a0aa86e0b43b681f222af6616e13c43be87815b06",
+     "mindmap_task_finish_at": "NULL",
+     "mindmap_task_id": "NULL",
+     "name": "6f060f7e8c487540a03c3d8667c1ed63088fc4a008c7a96ea53ed12f395035b4",
+     "pagerank": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+     "parser_config": "065f4de57768ccac8ac95d4f1d81f1802e27348b9e6cce8a88fc8e543cb3227f",
+     "parser_id": "1ec5f4127c97618e3329852c96ee636809bd3da77f97a4cde1638881bab56c6a",
+     "permission": "ca8b22d0db83a22db163b560b3e4e51527e533d31d067b614a0c33c4d2df8432",
+     "pipeline_id": "NULL",
+     "raptor_task_finish_at": "NULL",
+     "raptor_task_id": "NULL",
+     "session_essence_task_finish_at": "NULL",
+     "session_essence_task_id": "NULL",
+     "session_graph_task_finish_at": "NULL",
+     "session_graph_task_id": "NULL",
+     "similarity_threshold": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+     "skill_task_finish_at": "NULL",
+     "skill_task_id": "NULL",
+     "status": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+     "structure_graph_task_finish_at": "NULL",
+     "structure_graph_task_id": "NULL",
+     "structure_mindmap_task_finish_at": "NULL",
+     "structure_mindmap_task_id": "NULL",
+     "structure_task_finish_at": "NULL",
+     "structure_task_id": "NULL",
+     "tenant_embd_id": "3b13fb7e476659b8253964bdacde3b95a044fae6dc6191aef39d35d0101eeed5",
+     "tenant_id": "ce5974dd285ad2e643773248473b5b8bea87b09b25a901e13aab16302aa1fe2f",
+     "timeline_task_finish_at": "NULL",
+     "timeline_task_id": "NULL",
+     "vector_similarity_weight": "221764976efe04132774d96b0253cc31434c5261737469324f222621baf34b20",
+     "visual_graph_task_id": "717d998b92b4e8d945333491ada1ab9f9c7bc5ef5409b86795a06e5fb91dfe63",
+     "wiki_task_finish_at": "NULL",
+     "wiki_task_id": "NULL"
+    },
+    "fb3d6b9e7c4811f1b87fb7e4956d8186": {
+     "avatar": "NULL",
+     "create_date": "c76b1b251a79f3b275a4fa5e448726eaecc20b693797ac7e103da646d0eed1da",
+     "create_time": "e8d8951350c6f5b5b94787129e5f6716bb0c1671cd64cc6c2927dcb94a71492f",
+     "created_by": "ce5974dd285ad2e643773248473b5b8bea87b09b25a901e13aab16302aa1fe2f",
+     "description": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "embd_id": "23bad73bc5feff81f46370294fdb8a14119ef9d8237d3b52c361f60a1b9f4a9d",
+     "graphrag_task_finish_at": "NULL",
+     "graphrag_task_id": "NULL",
+     "id": "a6a1fd4947c8df40d6aa3d1c21438e96c5209a4e268f53cfd773c196ec37f1b1",
+     "language": "ba118bf7fc9c1aedc1edb28a0aa86e0b43b681f222af6616e13c43be87815b06",
+     "mindmap_task_finish_at": "NULL",
+     "mindmap_task_id": "NULL",
+     "name": "80f189984e5ca70287d13342f6daa0db45cba3c131c4e46dc81360f3a4c4f690",
+     "pagerank": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+     "parser_config": "e9dd7047c19a4db705a40659bc9a7e2195046c0eb4bf1e8dee7f2dbef909b720",
+     "parser_id": "1ec5f4127c97618e3329852c96ee636809bd3da77f97a4cde1638881bab56c6a",
+     "permission": "ca8b22d0db83a22db163b560b3e4e51527e533d31d067b614a0c33c4d2df8432",
+     "pipeline_id": "NULL",
+     "raptor_task_finish_at": "NULL",
+     "raptor_task_id": "NULL",
+     "session_essence_task_finish_at": "NULL",
+     "session_essence_task_id": "NULL",
+     "session_graph_task_finish_at": "NULL",
+     "session_graph_task_id": "NULL",
+     "similarity_threshold": "44896b09365746b5f7167ee4d64988a38f7f4628803cbf86224e74eeb7c69e9d",
+     "skill_task_finish_at": "NULL",
+     "skill_task_id": "NULL",
+     "status": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+     "structure_graph_task_finish_at": "NULL",
+     "structure_graph_task_id": "NULL",
+     "structure_mindmap_task_finish_at": "NULL",
+     "structure_mindmap_task_id": "NULL",
+     "structure_task_finish_at": "NULL",
+     "structure_task_id": "NULL",
+     "tenant_embd_id": "3b13fb7e476659b8253964bdacde3b95a044fae6dc6191aef39d35d0101eeed5",
+     "tenant_id": "ce5974dd285ad2e643773248473b5b8bea87b09b25a901e13aab16302aa1fe2f",
+     "timeline_task_finish_at": "NULL",
+     "timeline_task_id": "NULL",
+     "vector_similarity_weight": "221764976efe04132774d96b0253cc31434c5261737469324f222621baf34b20",
+     "visual_graph_task_id": "NULL",
+     "wiki_task_finish_at": "NULL",
+     "wiki_task_id": "NULL"
+    }
+   },
+   "documents": {
+    "0285b39db15a6bf783e9aeed4f55a450": {
+     "chunk_num": "235",
+     "id": "0285b39db15a6bf783e9aeed4f55a450",
+     "progress": "1",
+     "run": "3",
+     "token_num": "59285",
+     "update_time": "1791557328748"
+    },
+    "0870d1fe282afa29f72971e46c8a96d8": {
+     "chunk_num": "1215",
+     "id": "0870d1fe282afa29f72971e46c8a96d8",
+     "progress": "1",
+     "run": "3",
+     "token_num": "405227",
+     "update_time": "1792142012575"
+    },
+    "10f9814ebfeab3d1befd0afb6ca7791c": {
+     "chunk_num": "682",
+     "id": "10f9814ebfeab3d1befd0afb6ca7791c",
+     "progress": "1",
+     "run": "3",
+     "token_num": "82960",
+     "update_time": "1792142012578"
+    },
+    "116af3f5e67018e336c814e6659932f2": {
+     "chunk_num": "57",
+     "id": "116af3f5e67018e336c814e6659932f2",
+     "progress": "1",
+     "run": "3",
+     "token_num": "31462",
+     "update_time": "1790265697827"
+    },
+    "16c0ee6c3456720f76638c2588f6eafe": {
+     "chunk_num": "1355",
+     "id": "16c0ee6c3456720f76638c2588f6eafe",
+     "progress": "1",
+     "run": "3",
+     "token_num": "406631",
+     "update_time": "1792142012578"
+    },
+    "17fe74bc8be32660ce0de06bf525e633": {
+     "chunk_num": "5",
+     "id": "17fe74bc8be32660ce0de06bf525e633",
+     "progress": "1",
+     "run": "3",
+     "token_num": "1218",
+     "update_time": "1790265690342"
+    },
+    "1c1862d0a4fc8c0809fe69c0715821eb": {
+     "chunk_num": "351",
+     "id": "1c1862d0a4fc8c0809fe69c0715821eb",
+     "progress": "1",
+     "run": "3",
+     "token_num": "57770",
+     "update_time": "1792142012579"
+    },
+    "1c50b25c87e53940187f2eab4fe5eadf": {
+     "chunk_num": "256",
+     "id": "1c50b25c87e53940187f2eab4fe5eadf",
+     "progress": "1",
+     "run": "3",
+     "token_num": "79634",
+     "update_time": "1792142012579"
+    },
+    "1d68adfb1c2b905477a7725a383d92bf": {
+     "chunk_num": "1067",
+     "id": "1d68adfb1c2b905477a7725a383d92bf",
+     "progress": "1",
+     "run": "3",
+     "token_num": "222921",
+     "update_time": "1792142012580"
+    },
+    "1ea7cf83ca6a3ff853d67e8435855d03": {
+     "chunk_num": "2320",
+     "id": "1ea7cf83ca6a3ff853d67e8435855d03",
+     "progress": "1",
+     "run": "3",
+     "token_num": "529195",
+     "update_time": "1792142012580"
+    },
+    "20fd28667051bc27f0c9b80a6194b97c": {
+     "chunk_num": "867",
+     "id": "20fd28667051bc27f0c9b80a6194b97c",
+     "progress": "1",
+     "run": "3",
+     "token_num": "104656",
+     "update_time": "1792142012581"
+    },
+    "2da6d50f6f558afdc8d579ed4f43da8e": {
+     "chunk_num": "7",
+     "id": "2da6d50f6f558afdc8d579ed4f43da8e",
+     "progress": "1",
+     "run": "3",
+     "token_num": "1081",
+     "update_time": "1791691645532"
+    },
+    "33b1ba052b0a09d466e5b19701f18053": {
+     "chunk_num": "35",
+     "id": "33b1ba052b0a09d466e5b19701f18053",
+     "progress": "1",
+     "run": "3",
+     "token_num": "4912",
+     "update_time": "1792142012582"
+    },
+    "346f94ccaa8c4d093ba0d026ed444d3f": {
+     "chunk_num": "153",
+     "id": "346f94ccaa8c4d093ba0d026ed444d3f",
+     "progress": "1",
+     "run": "3",
+     "token_num": "78682",
+     "update_time": "1790265697765"
+    },
+    "356d87d1cb5d8a43c9b2f7d0fd949d04": {
+     "chunk_num": "191",
+     "id": "356d87d1cb5d8a43c9b2f7d0fd949d04",
+     "progress": "1",
+     "run": "3",
+     "token_num": "108453",
+     "update_time": "1790265698645"
+    },
+    "366603d5133420af46af743383978f66": {
+     "chunk_num": "401",
+     "id": "366603d5133420af46af743383978f66",
+     "progress": "1",
+     "run": "3",
+     "token_num": "36614",
+     "update_time": "1792142012582"
+    },
+    "406660ae7ec911f1993b31a3871b2b61": {
+     "chunk_num": "941",
+     "id": "406660ae7ec911f1993b31a3871b2b61",
+     "progress": "1",
+     "run": "3",
+     "token_num": "134389",
+     "update_time": "1791577994927"
+    },
+    "40a0dbb27ec911f1993b31a3871b2b61": {
+     "chunk_num": "858",
+     "id": "40a0dbb27ec911f1993b31a3871b2b61",
+     "progress": "1",
+     "run": "3",
+     "token_num": "133943",
+     "update_time": "1791580248883"
+    },
+    "40c7f1847ec911f1993b31a3871b2b61": {
+     "chunk_num": "1042",
+     "id": "40c7f1847ec911f1993b31a3871b2b61",
+     "progress": "1",
+     "run": "3",
+     "token_num": "343782",
+     "update_time": "1791583613299"
+    },
+    "461e885ed148e2fb29967c8cde1b08fc": {
+     "chunk_num": "105",
+     "id": "461e885ed148e2fb29967c8cde1b08fc",
+     "progress": "1",
+     "run": "3",
+     "token_num": "47037",
+     "update_time": "1790265713769"
+    },
+    "47a442f1633f0b24d21007d1a91e3a81": {
+     "chunk_num": "113",
+     "id": "47a442f1633f0b24d21007d1a91e3a81",
+     "progress": "1",
+     "run": "3",
+     "token_num": "59167",
+     "update_time": "1790265698800"
+    },
+    "4b5125a5f4b126ebc77190ace246b032": {
+     "chunk_num": "87",
+     "id": "4b5125a5f4b126ebc77190ace246b032",
+     "progress": "1",
+     "run": "3",
+     "token_num": "43926",
+     "update_time": "1790265699465"
+    },
+    "4dcff8ae399ba379b45c4475b9fe09d8": {
+     "chunk_num": "442",
+     "id": "4dcff8ae399ba379b45c4475b9fe09d8",
+     "progress": "1",
+     "run": "3",
+     "token_num": "79251",
+     "update_time": "1790265714544"
+    },
+    "4e145abe3febec4e1b95a89bfb132576": {
+     "chunk_num": "436",
+     "id": "4e145abe3febec4e1b95a89bfb132576",
+     "progress": "1",
+     "run": "3",
+     "token_num": "176962",
+     "update_time": "1790265699622"
+    },
+    "500140cce58b8ba9cdbbc336f3415954": {
+     "chunk_num": "39",
+     "id": "500140cce58b8ba9cdbbc336f3415954",
+     "progress": "1",
+     "run": "3",
+     "token_num": "7635",
+     "update_time": "1790265692713"
+    },
+    "5277ada3cbc12f1181f2664f268b7be4": {
+     "chunk_num": "37",
+     "id": "5277ada3cbc12f1181f2664f268b7be4",
+     "progress": "1",
+     "run": "3",
+     "token_num": "6897",
+     "update_time": "1790265692880"
+    },
+    "591a391cb32c11f181271de208d4ec14": {
+     "chunk_num": "52",
+     "id": "591a391cb32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "17947",
+     "update_time": "1790265689387"
+    },
+    "5921fa1cb32c11f181271de208d4ec14": {
+     "chunk_num": "297",
+     "id": "5921fa1cb32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "85016",
+     "update_time": "1790265689519"
+    },
+    "5960f780b32c11f181271de208d4ec14": {
+     "chunk_num": "160",
+     "id": "5960f780b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "45092",
+     "update_time": "1790265688848"
+    },
+    "597b0f58b32c11f181271de208d4ec14": {
+     "chunk_num": "8240",
+     "id": "597b0f58b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "2539273",
+     "update_time": "1790265688137"
+    },
+    "598653aeb32c11f181271de208d4ec14": {
+     "chunk_num": "25",
+     "id": "598653aeb32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "8094",
+     "update_time": "1790265688053"
+    },
+    "598877d8b32c11f181271de208d4ec14": {
+     "chunk_num": "254",
+     "id": "598877d8b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "69828",
+     "update_time": "1791676636412"
+    },
+    "59a90f16b32c11f181271de208d4ec14": {
+     "chunk_num": "15",
+     "id": "59a90f16b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "4681",
+     "update_time": "1790265687511"
+    },
+    "59ab3318b32c11f181271de208d4ec14": {
+     "chunk_num": "35",
+     "id": "59ab3318b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "10929",
+     "update_time": "1790265687517"
+    },
+    "59b37ceeb32c11f181271de208d4ec14": {
+     "chunk_num": "393",
+     "id": "59b37ceeb32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "124768",
+     "update_time": "1790265686590"
+    },
+    "5dac3976f89e637caf65be0d1f6d8c33": {
+     "chunk_num": "401",
+     "id": "5dac3976f89e637caf65be0d1f6d8c33",
+     "progress": "1",
+     "run": "3",
+     "token_num": "88959",
+     "update_time": "1791469300459"
+    },
+    "5e881aaac3334536f9a7c83cf6296c15": {
+     "chunk_num": "235",
+     "id": "5e881aaac3334536f9a7c83cf6296c15",
+     "progress": "1",
+     "run": "3",
+     "token_num": "91742",
+     "update_time": "1791583813742"
+    },
+    "5f6a4a599f4949a21983a4f5b1a8add4": {
+     "chunk_num": "136",
+     "id": "5f6a4a599f4949a21983a4f5b1a8add4",
+     "progress": "1",
+     "run": "3",
+     "token_num": "73698",
+     "update_time": "1790265700513"
+    },
+    "65cc39475baca47879c412c2def60375": {
+     "chunk_num": "439",
+     "id": "65cc39475baca47879c412c2def60375",
+     "progress": "1",
+     "run": "3",
+     "token_num": "97539",
+     "update_time": "1791585227214"
+    },
+    "66cf934a5e4883cb2c08410becbcdec0": {
+     "chunk_num": "163",
+     "id": "66cf934a5e4883cb2c08410becbcdec0",
+     "progress": "1",
+     "run": "3",
+     "token_num": "79701",
+     "update_time": "1790265701059"
+    },
+    "6908751318b849486e35ae31aa377334": {
+     "chunk_num": "1062",
+     "id": "6908751318b849486e35ae31aa377334",
+     "progress": "1",
+     "run": "3",
+     "token_num": "246955",
+     "update_time": "1792142012606"
+    },
+    "69f1d25c7e0911f1acc2755379fdd7ca": {
+     "chunk_num": "3318",
+     "id": "69f1d25c7e0911f1acc2755379fdd7ca",
+     "progress": "1",
+     "run": "3",
+     "token_num": "698451",
+     "update_time": "1791595620035"
+    },
+    "6d92223ecea3b5043c10242d189ab9c1": {
+     "chunk_num": "223",
+     "id": "6d92223ecea3b5043c10242d189ab9c1",
+     "progress": "1",
+     "run": "3",
+     "token_num": "52127",
+     "update_time": "1792142012607"
+    },
+    "7181f0828ed5ac07d83be2949af264c9": {
+     "chunk_num": "76",
+     "id": "7181f0828ed5ac07d83be2949af264c9",
+     "progress": "1",
+     "run": "3",
+     "token_num": "34321",
+     "update_time": "1790265701325"
+    },
+    "73315c2e0193c15c970ac9397160e55f": {
+     "chunk_num": "21",
+     "id": "73315c2e0193c15c970ac9397160e55f",
+     "progress": "1",
+     "run": "3",
+     "token_num": "4107",
+     "update_time": "1790265693578"
+    },
+    "77c108b592d150c7492e77a77cd15323": {
+     "chunk_num": "596",
+     "id": "77c108b592d150c7492e77a77cd15323",
+     "progress": "1",
+     "run": "3",
+     "token_num": "140066",
+     "update_time": "1792142012607"
+    },
+    "795aa94676e31cf9359a21bd376681ff": {
+     "chunk_num": "116",
+     "id": "795aa94676e31cf9359a21bd376681ff",
+     "progress": "1",
+     "run": "3",
+     "token_num": "64796",
+     "update_time": "1790265701797"
+    },
+    "7ce77dfaba0c9aa2d51484c4629f1f9d": {
+     "chunk_num": "96",
+     "id": "7ce77dfaba0c9aa2d51484c4629f1f9d",
+     "progress": "1",
+     "run": "3",
+     "token_num": "57368",
+     "update_time": "1790265702207"
+    },
+    "7ec812b067eb6a49108bd942352de3d9": {
+     "chunk_num": "363",
+     "id": "7ec812b067eb6a49108bd942352de3d9",
+     "progress": "1",
+     "run": "3",
+     "token_num": "153044",
+     "update_time": "1792142012608"
+    },
+    "7ecd6f88e08b07fd82f1869f31efdb78": {
+     "chunk_num": "196",
+     "id": "7ecd6f88e08b07fd82f1869f31efdb78",
+     "progress": "1",
+     "run": "3",
+     "token_num": "24451",
+     "update_time": "1792142012608"
+    },
+    "80b4955bc15970ab738e6a27682e08d1": {
+     "chunk_num": "984",
+     "id": "80b4955bc15970ab738e6a27682e08d1",
+     "progress": "1",
+     "run": "3",
+     "token_num": "232727",
+     "update_time": "1791600921162"
+    },
+    "81f98549a8ca1dfd924349224591acf1": {
+     "chunk_num": "409",
+     "id": "81f98549a8ca1dfd924349224591acf1",
+     "progress": "1",
+     "run": "3",
+     "token_num": "77762",
+     "update_time": "1792142012608"
+    },
+    "851a1712f32a9e0164cfe6a53c8dd39f": {
+     "chunk_num": "118",
+     "id": "851a1712f32a9e0164cfe6a53c8dd39f",
+     "progress": "1",
+     "run": "3",
+     "token_num": "55137",
+     "update_time": "1790265703400"
+    },
+    "873db0eee6eb2858a3403b9fd2f146ad": {
+     "chunk_num": "298",
+     "id": "873db0eee6eb2858a3403b9fd2f146ad",
+     "progress": "1",
+     "run": "3",
+     "token_num": "153700",
+     "update_time": "1790265703412"
+    },
+    "895809a9329860a047b8f40c855cb0bc": {
+     "chunk_num": "181",
+     "id": "895809a9329860a047b8f40c855cb0bc",
+     "progress": "1",
+     "run": "3",
+     "token_num": "92795",
+     "update_time": "1790265703433"
+    },
+    "945666b1cb86259cf1aa2f980f9914ae": {
+     "chunk_num": "22",
+     "id": "945666b1cb86259cf1aa2f980f9914ae",
+     "progress": "1",
+     "run": "3",
+     "token_num": "3947",
+     "update_time": "1790265692035"
+    },
+    "967f553eddf972d08534dd3bcf2f58c8": {
+     "chunk_num": "678",
+     "id": "967f553eddf972d08534dd3bcf2f58c8",
+     "progress": "1",
+     "run": "3",
+     "token_num": "137441",
+     "update_time": "1791603860766"
+    },
+    "9689a5b2b32c11f181271de208d4ec14": {
+     "chunk_num": "209",
+     "id": "9689a5b2b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "62844",
+     "update_time": "1791677330223"
+    },
+    "989757ea015828b20789a6569a848ff5": {
+     "chunk_num": "187",
+     "id": "989757ea015828b20789a6569a848ff5",
+     "progress": "1",
+     "run": "3",
+     "token_num": "26122",
+     "update_time": "1790265694188"
+    },
+    "98f51b907e0911f1acc2755379fdd7ca": {
+     "chunk_num": "3715",
+     "id": "98f51b907e0911f1acc2755379fdd7ca",
+     "progress": "1",
+     "run": "3",
+     "token_num": "919549",
+     "update_time": "1792142012610"
+    },
+    "99569ec47e0911f1acc2755379fdd7ca": {
+     "chunk_num": "2967",
+     "id": "99569ec47e0911f1acc2755379fdd7ca",
+     "progress": "1",
+     "run": "3",
+     "token_num": "810645",
+     "update_time": "1791631279212"
+    },
+    "9a20eeb87e0911f1acc2755379fdd7ca": {
+     "chunk_num": "1442",
+     "id": "9a20eeb87e0911f1acc2755379fdd7ca",
+     "progress": "1",
+     "run": "3",
+     "token_num": "283760",
+     "update_time": "1790265717051"
+    },
+    "9af982827e0911f1acc2755379fdd7ca": {
+     "chunk_num": "1442",
+     "id": "9af982827e0911f1acc2755379fdd7ca",
+     "progress": "1",
+     "run": "3",
+     "token_num": "283798",
+     "update_time": "1790265718408"
+    },
+    "a55fc4cc17aa1d8516403da5c488de54": {
+     "chunk_num": "671",
+     "id": "a55fc4cc17aa1d8516403da5c488de54",
+     "progress": "1",
+     "run": "3",
+     "token_num": "188860",
+     "update_time": "1792142012611"
+    },
+    "a609de79673ac8d3af2478a27b6ba12b": {
+     "chunk_num": "15",
+     "id": "a609de79673ac8d3af2478a27b6ba12b",
+     "progress": "1",
+     "run": "3",
+     "token_num": "2609",
+     "update_time": "1790265691590"
+    },
+    "a6b6a296b2a511f181271de208d4ec14": {
+     "chunk_num": "380",
+     "id": "a6b6a296b2a511f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "50929",
+     "update_time": "1791679650399"
+    },
+    "ab7cd5ee29cf04ab502b10aff8ffb28c": {
+     "chunk_num": "67",
+     "id": "ab7cd5ee29cf04ab502b10aff8ffb28c",
+     "progress": "1",
+     "run": "3",
+     "token_num": "11001",
+     "update_time": "1790265693475"
+    },
+    "bf6b490eb2a511f181271de208d4ec14": {
+     "chunk_num": "4796",
+     "id": "bf6b490eb2a511f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "1476213",
+     "update_time": "1790265684672"
+    },
+    "bfb6278cecc83668d28d9095d95df1e8": {
+     "chunk_num": "289",
+     "id": "bfb6278cecc83668d28d9095d95df1e8",
+     "progress": "1",
+     "run": "3",
+     "token_num": "81516",
+     "update_time": "1792142012611"
+    },
+    "c804462fa9da19bbc863ab4f3c847288": {
+     "chunk_num": "1787",
+     "id": "c804462fa9da19bbc863ab4f3c847288",
+     "progress": "1",
+     "run": "3",
+     "token_num": "330528",
+     "update_time": "1792142012612"
+    },
+    "cb1c4dbab32d11f181271de208d4ec14": {
+     "chunk_num": "290",
+     "id": "cb1c4dbab32d11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "77498",
+     "update_time": "1790265685339"
+    },
+    "cc353c5206b7eb216363c75da242e4df": {
+     "chunk_num": "613",
+     "id": "cc353c5206b7eb216363c75da242e4df",
+     "progress": "1",
+     "run": "3",
+     "token_num": "168273",
+     "update_time": "1791652994917"
+    },
+    "cc4764f1538911f1876d5d63bbc2aca3": {
+     "chunk_num": "36",
+     "id": "cc4764f1538911f1876d5d63bbc2aca3",
+     "progress": "1",
+     "run": "3",
+     "token_num": "18071",
+     "update_time": "1792142012612"
+    },
+    "d1364529ae14df3e0a09f7ae5177aae1": {
+     "chunk_num": "1231",
+     "id": "d1364529ae14df3e0a09f7ae5177aae1",
+     "progress": "1",
+     "run": "3",
+     "token_num": "330350",
+     "update_time": "1792142012612"
+    },
+    "db153a21342e72b28165d9cd98ac116d": {
+     "chunk_num": "736",
+     "id": "db153a21342e72b28165d9cd98ac116d",
+     "progress": "1",
+     "run": "3",
+     "token_num": "204495",
+     "update_time": "1792142012613"
+    },
+    "df6c859bff022cf45373f18b08b6718c": {
+     "chunk_num": "27",
+     "id": "df6c859bff022cf45373f18b08b6718c",
+     "progress": "1",
+     "run": "3",
+     "token_num": "3356",
+     "update_time": "1790265690630"
+    },
+    "e3fd735ab32c11f181271de208d4ec14": {
+     "chunk_num": "441",
+     "id": "e3fd735ab32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "175263",
+     "update_time": "1791681562466"
+    },
+    "e4477194b32c11f181271de208d4ec14": {
+     "chunk_num": "156",
+     "id": "e4477194b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "57147",
+     "update_time": "1791681999458"
+    },
+    "e45dc5d4b32c11f181271de208d4ec14": {
+     "chunk_num": "202",
+     "id": "e45dc5d4b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "86345",
+     "update_time": "1790265685957"
+    },
+    "e4e98538b32c11f181271de208d4ec14": {
+     "chunk_num": "174",
+     "id": "e4e98538b32c11f181271de208d4ec14",
+     "progress": "1",
+     "run": "3",
+     "token_num": "58775",
+     "update_time": "1790265685427"
+    },
+    "efcfa60550db6471c6c865ab74af49a9": {
+     "chunk_num": "294",
+     "id": "efcfa60550db6471c6c865ab74af49a9",
+     "progress": "1",
+     "run": "3",
+     "token_num": "45062",
+     "update_time": "1792142012615"
+    },
+    "f177f224ff4d1472f44bd2349210acf1": {
+     "chunk_num": "504",
+     "id": "f177f224ff4d1472f44bd2349210acf1",
+     "progress": "1",
+     "run": "3",
+     "token_num": "132591",
+     "update_time": "1792142012615"
+    },
+    "f24c97a388272453dcfaeb81a66758ba": {
+     "chunk_num": "480",
+     "id": "f24c97a388272453dcfaeb81a66758ba",
+     "progress": "1",
+     "run": "3",
+     "token_num": "27669",
+     "update_time": "1792142012615"
+    },
+    "f437e7c311157a02fe57c7ba716b2cb0": {
+     "chunk_num": "690",
+     "id": "f437e7c311157a02fe57c7ba716b2cb0",
+     "progress": "1",
+     "run": "3",
+     "token_num": "145610",
+     "update_time": "1792142012616"
+    },
+    "f53d9fb9938b436bcc525170ec36cafb": {
+     "chunk_num": "101",
+     "id": "f53d9fb9938b436bcc525170ec36cafb",
+     "progress": "1",
+     "run": "3",
+     "token_num": "50966",
+     "update_time": "1790265704207"
+    },
+    "f6cb71399d1176b2851d23c0401a3690": {
+     "chunk_num": "511",
+     "id": "f6cb71399d1176b2851d23c0401a3690",
+     "progress": "1",
+     "run": "3",
+     "token_num": "129139",
+     "update_time": "1792142012616"
+    },
+    "f946453dc7128e3e1be026e795bb1042": {
+     "chunk_num": "83",
+     "id": "f946453dc7128e3e1be026e795bb1042",
+     "progress": "1",
+     "run": "3",
+     "token_num": "38735",
+     "update_time": "1790265705044"
+    },
+    "f9478b05a1cf759d821e6dc2856ab2d4": {
+     "chunk_num": "2603",
+     "id": "f9478b05a1cf759d821e6dc2856ab2d4",
+     "progress": "1",
+     "run": "3",
+     "token_num": "617501",
+     "update_time": "1792142012617"
+    },
+    "fb0d696d9258b37b3edf396b19858954": {
+     "chunk_num": "697",
+     "id": "fb0d696d9258b37b3edf396b19858954",
+     "progress": "1",
+     "run": "3",
+     "token_num": "141341",
+     "update_time": "1792142012617"
+    },
+    "ff5acfb6bcd4f84ccc7de40b1e12cc0b": {
+     "chunk_num": "124",
+     "id": "ff5acfb6bcd4f84ccc7de40b1e12cc0b",
+     "progress": "1",
+     "run": "3",
+     "token_num": "13969",
+     "update_time": "1792142012618"
+    },
+    "ffd71d1b4004a2587d1f663eaa056081": {
+     "chunk_num": "321",
+     "id": "ffd71d1b4004a2587d1f663eaa056081",
+     "progress": "1",
+     "run": "3",
+     "token_num": "51724",
+     "update_time": "1790265692212"
+    }
+   },
+   "graph": {
+    "415b04a62bad11f1b4cf95d41b044d0b": [
+     38796,
+     "ada7b69e9c44c824b27e2ef97a9383cf90d1c8a8e0d9e15531f4379cb7db539b"
+    ]
+   },
+   "pb3": {
+    "Psychology": {
+     "points": 16119,
+     "sel_dense": 203
+    },
+    "TCM": {
+     "points": 355880,
+     "sel_dense": 4084
+    },
+    "music": {
+     "points": 42064,
+     "sel_dense": 722
+    }
+   },
+   "universe": {
+    "Psychology/text": {
+     "literal": 0,
+     "literal_graph": 0,
+     "literal_plain": 0,
+     "reachable": 0
+    },
+    "Psychology/vision": {
+     "literal": 0,
+     "reachable": 0
+    },
+    "TCM/text": {
+     "literal": 314130,
+     "literal_graph": 314126,
+     "literal_plain": 4,
+     "reachable": 0
+    },
+    "TCM/vision": {
+     "literal": 0,
+     "reachable": 0
+    },
+    "music/text": {
+     "literal": 38753,
+     "literal_graph": 24014,
+     "literal_plain": 14739,
+     "reachable": 0
+    },
+    "music/vision": {
+     "literal": 0,
+     "reachable": 0
+    }
+   },
+   "visual_graph_sources": {
+    "visual_graph/415b04a62bad11f1b4cf95d41b044d0b": "9562e2105ab69f97c0c329224a4d4b228050deebc8b4f20f046c541b6e9c4b95"
+   }
+  }
+ },
+ "problems": [],
+ "references": [
+  "docs/develop/audits/go_query_seam_20261008/q1e3/r20261018t114009/data_gates.json",
+  "docs/develop/audits/go_query_seam_20261008/q1e3/r20261018t114009/p3_rr/resnapshot_after.json"
+ ],
+ "seconds": 174.1,
+ "tag": "before"
+}

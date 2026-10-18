@@ -1,0 +1,243 @@
+{
+ "block": "runr3",
+ "derivation": {
+  "all-psyq1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "all-tcmq1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-doc-r0": {
+   "changed": [],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-doc-r0": {
+   "changed": [],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q2-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "mus-q5-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q2-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q7-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "psy-q7-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-doc-r0": {
+   "changed": [
+    {
+     "dropped": [
+      "124062f6-ccaa-524a-a9cc-17570007c24a",
+      "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+      "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+      "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+      "e4644b16-45a3-5a12-a54c-833264669336",
+      "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+      "60dcd377-5648-528e-8799-f29333126107",
+      "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+     ],
+     "kept": 1,
+     "path": "/collections/ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision/points",
+     "seq": 16
+    }
+   ],
+   "document_ids": true,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [
+    "124062f6-ccaa-524a-a9cc-17570007c24a",
+    "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+    "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+    "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+    "e4644b16-45a3-5a12-a54c-833264669336",
+    "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+    "60dcd377-5648-528e-8799-f29333126107",
+    "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+   ],
+   "x_doc_ids": [
+    "9af982827e0911f1acc2755379fdd7ca"
+   ]
+  },
+  "tcm-q1-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q1-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q2-hl": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q4-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q7-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q7-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q8-r0": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  },
+  "tcm-q8-r1": {
+   "changed": [],
+   "document_ids": false,
+   "lab_case_refusal_free": true,
+   "problems": [],
+   "x": [],
+   "x_doc_ids": []
+  }
+ },
+ "ok": true,
+ "problems": [],
+ "run": "r20261018t114009",
+ "stores": {
+  "reads": [
+   "LRR.r20261018t114009"
+  ],
+  "writes": [
+   "FRR.r20261018t114009"
+  ]
+ }
+}

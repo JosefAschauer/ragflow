@@ -1,0 +1,23 @@
+{
+ "Psychology": {
+  "chunks": 30,
+  "code": 0,
+  "http": 200,
+  "problems": [],
+  "seconds": 5.227
+ },
+ "TCM": {
+  "chunks": 30,
+  "code": 0,
+  "http": 200,
+  "problems": [],
+  "seconds": 14.123
+ },
+ "music": {
+  "chunks": 30,
+  "code": 0,
+  "http": 200,
+  "problems": [],
+  "seconds": 5.267
+ }
+}

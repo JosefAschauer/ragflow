@@ -1,0 +1,22 @@
+{
+ "base": "http://q1e-rerank-egress:18080",
+ "models_status": 200,
+ "model": "jinaai/jina-reranker-m0",
+ "cases": [
+  {
+   "case": "1x201",
+   "expect": "400",
+   "status": 400,
+   "pass": true,
+   "body": "{\"error\":{\"message\":\"Failed to apply Qwen2VLProcessor on data={'text': '<|image_pad|>', 'images': [<PIL.Image.Image image mode=RGB size=1x201 at 0x7F015A7876E0>]} with kwargs={'return_tensors': 'pt'}\",\"type\":\"BadRequestError\",\"param\":null,\"code\":400}}"
+  },
+  {
+   "case": "1x200+23x411",
+   "expect": "2xx",
+   "status": 200,
+   "pass": true,
+   "body": "{\"id\":\"score-83bdbdd0231ae65f\",\"object\":\"list\",\"created\":1792326852,\"model\":\"jinaai/jina-reranker-m0\",\"data\":[{\"index\":0,\"object\":\"score\",\"score\":0.8585604429244995},{\"index\":1,\"object\":\"score\",\"score\":0.8830471634864807}],\"usage\":{\"prompt_tokens\":85,\"total_tokens\":85,\"completion_tokens\":0,\"prompt_tokens_details\":null}}"
+  }
+ ],
+ "all_pass": true
+}

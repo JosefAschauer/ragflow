@@ -1,0 +1,4 @@
+{"err": "", "label": "data-gates", "out": "{\"check\":\"prod_idle\",\"at\":\"2026-10-18T11:40:15Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}", "rc": 0}
+{"err": "", "label": "proof-before", "out": "{\"check\":\"prod_idle\",\"at\":\"2026-10-18T11:46:30Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}", "rc": 0}
+{"err": "", "label": "proof-after", "out": "{\"check\":\"prod_idle\",\"at\":\"2026-10-18T12:36:10Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}", "rc": 0}
+{"err": "", "label": "gate-c-vectors", "out": "{\"check\":\"prod_idle\",\"at\":\"2026-10-18T12:37:25Z\",\"active\":0,\"stale_known\":11,\"null_update_time\":0,\"null_progress\":0,\"total\":5961,\"session_read_only\":1}", "rc": 0}

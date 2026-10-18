@@ -1,0 +1,56 @@
+[
+ {
+  "case": "mus-q1-doc-r0",
+  "lab_out_of_subset": [],
+  "lf_gate": {
+   "failed": [],
+   "parts": {
+    "a_qdrant_p4": "passed",
+    "d": "passed"
+   },
+   "passed": true
+  },
+  "outcome": "unexercised",
+  "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+  "x": []
+ },
+ {
+  "case": "mus-q2-doc-r0",
+  "lab_out_of_subset": [],
+  "lf_gate": {
+   "failed": [],
+   "parts": {
+    "a_qdrant_p4": "passed",
+    "d": "passed"
+   },
+   "passed": true
+  },
+  "outcome": "unexercised",
+  "reason": "X is empty: no S25 neighbour outside the subset was recorded",
+  "x": []
+ },
+ {
+  "case": "tcm-q1-doc-r0",
+  "lab_out_of_subset": [],
+  "lf_gate": {
+   "failed": [],
+   "parts": {
+    "a_qdrant_p4": "passed",
+    "d": "passed"
+   },
+   "passed": true
+  },
+  "outcome": "asserted_deviation",
+  "reason": "the lab dropped 8 out-of-subset S25 neighbour(s); production replaying F matched in full",
+  "x": [
+   "124062f6-ccaa-524a-a9cc-17570007c24a",
+   "76dcc7f6-38e4-5cd2-93e6-811850f1e980",
+   "40800dc7-c82f-51aa-8ae9-7426ffecc30c",
+   "2b2b35b6-4102-5242-95b8-9c57632d16eb",
+   "e4644b16-45a3-5a12-a54c-833264669336",
+   "7d87197b-dd8f-5ab6-8e94-c1adf4eaf4ab",
+   "60dcd377-5648-528e-8799-f29333126107",
+   "e2218e9e-d16c-52f7-9bc5-0bb9548f0c40"
+  ]
+ }
+]

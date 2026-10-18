@@ -421,3 +421,35 @@ stopped at profile_start: the q1e lab proxy exited with `ModuleNotFoundError: No
 datasets. Fix merged in `eef256269` (`1ec68400a`: the mount, pin `ComposeMountTests` failing on the old compose;
 review gpt-6.1-sol SHIP). Evidence: `q1e3/r20261018t111952/`, `q1e3/window/r20261018t111952/`. Run R continues in a
 fresh run id and block index.
+
+### Run R `r20261018t114009` (block `runr3`, label `RR`, criteria chain → `criteria_4.json`)
+
+Evidence: `q1e3/r20261018t114009/` (per-case directories retained under `.runtime/q1e/q1e3/retained/r20261018t114009/`, 816 files,
+listed with sha256 in `retained_index.json`), window `q1e3/window/r20261018t114009/`, index `q1e3/blocks_runr3.json` (the 25
+cases of `blocks_fix.json`), cases `a9fb6285…`. Main checkout at `eef256269`, unchanged during the window.
+
+| step | result |
+|---|---|
+| data gates | stop `[]`; `manifest.amendments` = `F-SET-6-restamp`, 31 documents, file sha256 `4f17cd95…` |
+| proof before / after | production idle both times (active 0); proof equal |
+| enter / leave | done (profile, api recreate, probes, smoke); leave L1–L9, lab smoke 3/3 |
+| P1–P4, derive-lf | every phase ok, data gate before/after `[]`; P1 all 200/code 0; derive-lf x 0/0/8 (as 10-14) |
+| probe-rerank | ok, 4 picks; not clean (bytes differ), live rerank scores stay drift (ruling) |
+| live vLLM probe | on `ragflow-go-lab_q1e-egress` (the brief's `container:api` namespace cannot resolve the egress; first try kept as `live_vllm_probe_try1_wrong_network.*`): 1×201 → 400 "Failed to apply Qwen2VLProcessor"; 1×200 + 23×411 → 200. PASS |
+| fq20-recompute / gate-c-vectors | ok / 722 ids, all equal |
+| acceptance | all 7 pass |
+| stores-index | 281 files |
+
+| gate | `r20261014t201529` | `r20261018t114009` |
+|---|---|---|
+| (a) Qdrant P2 | 1 passed, 19 downstream, 5 failed | identical; the same 5 cases (`all-psyq1-r0`, `mus-q2-doc-r0`, `mus-q2-hl`, `mus-q2-r0`, `mus-q5-r1`; kept and explained, ruling) |
+| (a) encode / Qdrant P4 | 25 / 25 | 25 / 25 |
+| (b) | 83 passed | 83 passed (remedy-B exclusion: 25 excluded, 0 P3 problems) |
+| (c) | 29 recorded drift | 29 recorded drift |
+| (d) | 24 passed, 1 asserted | 24 passed, 1 asserted |
+| rerank transcript (d) / S24 scope | 9 / 10 passed | 9 / 10 passed |
+
+§6.3: F-Q-19 `psy-q7-r1` removed {12, 13}, every other case unexercised; F-Q-20 5 passed, 1 asserted; F-Q-21 (remedy B,
+criteria_4) 25 asserted_deviation, no lab row without evidence text, no P3 problem; P1 request time 230.1 s against
+242.9 s (max 21.8 s against 23.1 s), no regression; no failure outside the registered rows; proof after = before.
+**Run R passes** (partial block by design: 25/82, `full_matrix_verdict` false as for 10-14).
