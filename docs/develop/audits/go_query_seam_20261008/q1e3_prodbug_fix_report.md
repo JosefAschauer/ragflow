@@ -388,3 +388,24 @@ F-Q-16 `asserted_deviation`; the rest as in the matrix run.
 P1 request time 757 s against 701 s (+7.9 %; max 21.8 s against 20.5 s). Mean per-case ratio: TCM 1.05–1.11 (the
 F-Q-21 clause, see the latency section), music 0.95–1.04, Psychology r0 1.03, Psychology r1 and `-hl` 1.31
 (`psy-q7-r1` now reranks instead of failing fast). The latency criterion stays not met for TCM; remedy open.
+
+## Run R (main session, 2026-10-18; criteria base `criteria_4.json`)
+
+### Stop `r20261018t082302` and the manifest amendment
+
+Run R `r20261018t082302` (block `runr`, label `RR`, `q1e3/blocks_runr.json`) stopped at the data gates (exit 3): 31
+documents of the selection have `update_time` != the manifest's `snapshot_after`. Cause: the operator's F-SET-6
+parser_config repair in production (2026-10-16 09:13:32 UTC). Read-only probe (`q1e3/fset6_probe.py`, output
+`q1e3/r20261018t082302/fset6_evidence.json`): run/progress/chunk_num equal for 31/31; production's repaired
+parser_config equals the lab's with `ext` folded for 31/31. Every other gate passed. The stopped run is kept as
+evidence.
+
+Operator ruling (2026-10-18, option 1): a recorded amendment, `q1e3/manifest_amendments.json` (amendment
+`F-SET-6-restamp`, 31 documents, `update_time` from → to). Design `q1e3_manifest_amendment_design.md` (review
+gpt-6-astra, SHIP WITH FIXES, folded in); implementation merged in `13995792d` (`1d5649da0` + review round 1
+`c478f67e3`): `manifest()` applies the file to `snapshot_after` after checking the manifest sha, ids, field, `from`
+and `to`; `against_manifest` is unchanged, so an amended document passes only at exactly its recorded `to`; the
+data-gates record carries the file's record and `run_references` refuses a phase when the file changed since.
+Pins A1-A12, B1-B4, C1, C2a-e, C3, C4, D1 (`test_q1e3.py`); mutants G24-G35. Verification: `test_q1e3` 106 OK;
+full mutation check 154/154 killed, live tree unchanged; host discover 922 run, failures=2 (the known baseline);
+`vendor_tool.py verify` verified; D1 against the mounted manifest OK.
