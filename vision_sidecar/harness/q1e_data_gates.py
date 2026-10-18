@@ -29,6 +29,10 @@ fields, per dataset counters, the universe counts (literal, split, reachable), t
 active ingestion tasks. The data-gates command also checks once that the lab's datasets and documents equal the
 manifest selection (ownership included), that its chunk_num/progress equal snapshot_after, and that its dataset
 counters equal the import's recomputation (importer.go:628-640).
+The manifest's snapshot_after is read through the recorded amendments (AMENDMENTS, q1e3/manifest_amendments.json;
+operator ruling 2026-10-18, F-SET-6 re-stamp): each names a document's update_time, its manifest value and the one
+value accepted instead, nothing else; any mismatch with the manifest refuses. The data-gates record carries the file's
+record and every phase refuses when the file changed since.
 """
 import hashlib
 import json
@@ -55,6 +59,9 @@ LAB_ACTIVE = ("CREATED", "SCHEDULED", "RUNNING", "STOPPING")
 UNREACHABLE = {"key": "available_int", "range": {"lt": 1.0}}
 VISUAL_GRAPH_ROW = {"is_empty": {"key": "visual_graph_kwd"}}
 GRAPH_FIELDS = ("from_entity_kwd", "to_entity_kwd", "important_kwd", "weight_int", "source_id")
+AMENDMENTS = os.path.join(drv.REPO, "docs", "develop", "audits", "go_query_seam_20261008", "q1e3",
+                          "manifest_amendments.json")
+AMENDABLE = ("update_time",)
 
 LAB_QDRANT = r'''
 import json, sys, urllib.error, urllib.request
@@ -107,10 +114,85 @@ class GateFailure(Exception):
 
 
 # ------------------------------------------------------------------------------------------------ access
-def manifest(path=drv.MANIFEST):
+def manifest(path=drv.MANIFEST, amendments=AMENDMENTS):
+    """(sha256 of the raw manifest, the manifest with the amendments at `amendments` applied; None: none applied).
+    m["amendments"] is the file's amendment_record (None when absent or not applied)."""
     with open(path, "rb") as stream:
         raw = stream.read()
-    return hashlib.sha256(raw).hexdigest(), json.loads(raw)
+    sha, m = hashlib.sha256(raw).hexdigest(), json.loads(raw)
+    m["amendments"] = apply_amendments(m, sha, amendments) if amendments else None
+    return sha, m
+
+
+def _unique_keys(pairs):
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise drv.DriverAbort("manifest amendments: duplicate key %s" % sorted({k for k in keys if keys.count(k) > 1}))
+    return dict(pairs)
+
+
+def _amendments(path):
+    """(the amendment file, its record) or (None, None) when absent; DriverAbort when malformed."""
+    if not os.path.exists(path):
+        return None, None
+    with open(path, "rb") as stream:
+        raw = stream.read()
+    try:
+        doc = json.loads(raw, object_pairs_hook=_unique_keys)
+    except ValueError as err:
+        raise drv.DriverAbort("manifest amendments %s: %s" % (path, err))
+    if not isinstance(doc, dict) or not isinstance(doc.get("manifest"), dict) \
+            or not isinstance(doc.get("amendments"), list) or not all(isinstance(a, dict) for a in doc["amendments"]):
+        raise drv.DriverAbort("manifest amendments %s: no manifest or amendments list" % path)
+    for a in doc["amendments"]:
+        if not all(a.get(k) for k in ("id", "date", "ruling", "reason")) or not a.get("documents") \
+                or not isinstance(a["documents"], dict):
+            raise drv.DriverAbort("manifest amendment %s: needs id, date, ruling, reason and documents" % a.get("id"))
+    return doc, {"path": os.path.relpath(path, drv.REPO), "sha256": hashlib.sha256(raw).hexdigest(),
+                 "ids": [a["id"] for a in doc["amendments"]],
+                 "documents": sorted({d for a in doc["amendments"] for d in a["documents"]})}
+
+
+def amendment_record(path=AMENDMENTS):
+    """The amendment file's record {path (repo-relative), sha256, ids, documents (sorted ids)}, None when absent."""
+    return _amendments(path)[1]
+
+
+def apply_amendments(m, sha, path=AMENDMENTS):
+    """Rewrite m["snapshot_after"]["documents"][id][field] from each amendment's `from` to its `to`; returns the
+    amendment_record (None when the file is absent). DriverAbort, never a skip: the file names another manifest, a
+    document not in snapshot_after or named twice, a field outside AMENDABLE, a `from` that is not the manifest's
+    value, a `to` missing, not a string or equal to `from`."""
+    doc, record = _amendments(path)
+    if doc is None:
+        return None
+    if doc["manifest"].get("sha256") != sha:
+        raise drv.DriverAbort("manifest amendments %s name manifest %s, loaded %s"
+                              % (path, doc["manifest"].get("sha256"), sha))
+    after, seen, changes = m["snapshot_after"]["documents"], set(), []
+    for a in doc["amendments"]:
+        for doc_id, fields in a["documents"].items():
+            if doc_id not in after:
+                raise drv.DriverAbort("manifest amendment %s: document %s not in snapshot_after" % (a["id"], doc_id))
+            if doc_id in seen:
+                raise drv.DriverAbort("manifest amendment %s: document %s amended twice" % (a["id"], doc_id))
+            seen.add(doc_id)
+            if not isinstance(fields, dict) or not fields:
+                raise drv.DriverAbort("manifest amendment %s: document %s names no field" % (a["id"], doc_id))
+            for field, change in fields.items():
+                if field not in AMENDABLE:
+                    raise drv.DriverAbort("manifest amendment %s: %s.%s is not amendable" % (a["id"], doc_id, field))
+                if not isinstance(change, dict) or change.get("from") != after[doc_id].get(field):
+                    raise drv.DriverAbort("manifest amendment %s: %s.%s from %r != snapshot_after %s" % (
+                        a["id"], doc_id, field, change.get("from") if isinstance(change, dict) else change,
+                        after[doc_id].get(field)))
+                if not isinstance(change.get("to"), str) or change["to"] == change["from"]:
+                    raise drv.DriverAbort("manifest amendment %s: %s.%s to %r" % (a["id"], doc_id, field,
+                                                                                change.get("to")))
+                changes.append((doc_id, field, change["to"]))
+    for doc_id, field, value in changes:
+        after[doc_id][field] = value
+    return record
 
 
 def prod_qdrant(method, path, body=None, timeout=900):
@@ -861,13 +943,14 @@ def gates_record(rundir):
     return doc
 
 
-def run_references(rundir):
+def run_references(rundir, amendments=AMENDMENTS):
     """The fixed references of a run's next `before` (v2.3, fix round 2): the data-gates snapshot, always, and the
     latest clean `after` of any phase of the run, a prod-rerun's `<phase>/prod/` included (fix round 3, finding 8; an
     `after` with problems is never a reference, so a retried phase cannot launder drift). The second reference is
     informational: a clean `after` equals the data-gates snapshot on every compared field. Returns {"references",
     "gated" (the graph-row gate's datasets), "selection" (the PB-3 selection, loaded and checked against the record's
-    sha256)}; DriverAbort per gates_record, or when the record has no snapshot or no loadable PB-3 selection."""
+    sha256)}; DriverAbort per gates_record, or when the record has no snapshot or no loadable PB-3 selection, or its
+    manifest amendments (absent: None) differ from amendment_record(amendments) (the file changed since)."""
     gates = gates_record(rundir)
     if not gates.get("snapshot"):
         raise drv.DriverAbort("the data-gates record of %s has no reference snapshot (it predates v2.3)" % rundir)
@@ -878,6 +961,10 @@ def run_references(rundir):
         selection = pb.pb3_selection_load(os.path.join(drv.REPO, sel_rec["path"]), sel_rec["sha256"])
     except pb.SelectionError as err:
         raise drv.DriverAbort("the PB-3 selection of %s: %s" % (rundir, err))
+    recorded, now = (gates.get("manifest") or {}).get("amendments"), amendment_record(amendments)
+    if recorded != now:
+        raise drv.DriverAbort("the manifest amendments of %s changed since its data gates: %s -> %s"
+                              % (rundir, recorded, now))
     refs = [{"source": os.path.relpath(os.path.join(rundir, "data_gates.json"), drv.REPO), "doc": gates["snapshot"]}]
     latest = None
     for name in sorted(os.listdir(rundir)):
@@ -955,7 +1042,8 @@ def data_gates(rundir, m=None, sha=None, counts=None, ids=None, files=None, g0_r
             stop.append("PB-3: derived a new selection at %s (%d changes); register it and run again"
                         % (derive, len(record["derived"]["changes"])))
     return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "manifest": {"path": drv.MANIFEST,
-                                                                                   "sha256": sha},
+                                                                                   "sha256": sha,
+                                                                                   "amendments": m.get("amendments")},
             "pb3": record,
             "g0": g0_record, "graph_gate": {"datasets": gated, "values": graph, "lab_visual_graph_sources": sources},
             "universe": counts, "has_id": has_id, "has_id_counts": {c: len(v) for c, v in has_id.items()},

@@ -708,6 +708,9 @@ class UniverseTests(Isolated):
 
 
 # ================================================================================================ data gates
+gates_manifest = gates.manifest       # the unpatched loader (the amendment pins patch gates.manifest)
+
+
 def manifest_doc():
     return {"selection": {"datasets": [{"id": "kb", "name": "TCM", "doc_ids": ["d1", "d2"], "visual_graph": True}]},
             "snapshot_after": {"documents": {"d1": {"run": "3", "progress": "1", "chunk_num": "5", "update_time": "9"},
@@ -973,6 +976,189 @@ class DataGateTests(Isolated):
                          "1d210b103c19ff9678a67a17da9c85c70c9a4a56b62a67da01955d9e15ff92a8")
         with self.assertRaises(gates.GateFailure):
             gates.source_digest([("a", []), ("a", [])])
+
+    # ---------------------------------------------------------------------------- manifest amendments (design §4)
+    def amend(self, documents=None, sha="s", raw=None, amendments=None, **fields):
+        """An amendment file in the private tree: one amendment over `documents` (default d1's update_time 9 -> 19)
+        naming manifest `sha`; `fields` override the amendment's keys, `amendments` the list, `raw` the bytes."""
+        path = os.path.join(repo_tmp("q1e3-amend-"), "manifest_amendments.json")
+        one = dict({"id": "A-1", "date": "2026-10-18", "ruling": "operator", "reason": "re-stamp",
+                    "documents": documents if documents is not None else {"d1": {"update_time": {"from": "9",
+                                                                                                   "to": "19"}}}},
+                   **fields)
+        with open(path, "w", encoding="utf-8") as stream:
+            stream.write(raw if raw is not None else json.dumps({"manifest": {"path": "/m", "sha256": sha},
+                                                                  "amendments": amendments or [one]}))
+        return path
+
+    def manifest_file(self):
+        path = os.path.join(repo_tmp("q1e3-manifest-"), "manifest.json")
+        drv.write_json(path, manifest_doc())
+        return path, drv.file_sha256(path)
+
+    def prod_at(self, m, **doc):
+        snap = gates.prod_snapshot(m, select=fake_select(m), scroll=lambda kb, ids: [("p1", ["d1"])], now_ms=10 ** 13)
+        snap["documents"]["d1"].update(doc)
+        return snap
+
+    def test_amendment_a1_no_file_leaves_the_manifest(self):
+        path, sha = self.manifest_file()
+        got_sha, m = gates.manifest(path, amendments=os.path.join(self.repo, "absent.json"))
+        self.assertEqual((got_sha, m["amendments"]), (sha, None))
+        self.assertEqual(m["snapshot_after"], manifest_doc()["snapshot_after"])
+
+    def test_amendment_a2_a_valid_file_replaces_update_time(self):
+        path, sha = self.manifest_file()
+        apath = self.amend(sha=sha)
+        got_sha, m = gates.manifest(path, amendments=apath)
+        self.assertEqual(got_sha, sha)                                          # the raw manifest's sha
+        self.assertEqual(m["snapshot_after"]["documents"]["d1"]["update_time"], "19")
+        self.assertEqual(m["snapshot_after"]["documents"]["d2"], manifest_doc()["snapshot_after"]["documents"]["d2"])
+        self.assertEqual(m["amendments"], {"path": rel(apath), "sha256": drv.file_sha256(apath), "ids": ["A-1"],
+                                           "documents": ["d1"]})
+        self.assertEqual(m["amendments"], gates.amendment_record(apath))
+        self.assertEqual(gates.against_manifest(self.prod_at(manifest_doc(), update_time="19"), m), [])
+
+    def assert_refused(self, path, m=None, sha="s"):
+        m = m or manifest_doc()
+        before = copy.deepcopy(m)
+        with self.assertRaises(drv.DriverAbort):
+            gates.apply_amendments(m, sha, path)
+        self.assertEqual(m, before)                                             # nothing applied
+
+    def test_amendment_a3_another_manifests_sha_refuses(self):
+        self.assert_refused(self.amend(sha="other"))
+
+    def test_amendment_a4_an_id_outside_snapshot_after_refuses(self):
+        self.assert_refused(self.amend({"d9": {"update_time": {"from": "9", "to": "19"}}}))
+
+    def test_amendment_a5_a_from_that_is_not_the_manifests_refuses(self):
+        for change in ({"from": "8", "to": "19"}, "19", [1], 5):                 # a non-dict change refuses too
+            with self.subTest(change=change):
+                self.assert_refused(self.amend({"d1": {"update_time": change}}))
+
+    def test_amendment_a12_a_document_naming_no_field_refuses(self):
+        for fields in ({}, "x"):
+            with self.subTest(fields=fields):
+                self.assert_refused(self.amend({"d1": fields}))
+
+    def test_amendment_a6_a_field_other_than_update_time_refuses(self):
+        self.assert_refused(self.amend({"d1": {"chunk_num": {"from": "5", "to": "6"}}}))
+
+    def test_amendment_a7_a_document_in_two_amendments_refuses(self):
+        one = {"id": "A-1", "date": "d", "ruling": "r", "reason": "x",
+               "documents": {"d1": {"update_time": {"from": "9", "to": "19"}}}}
+        self.assert_refused(self.amend(amendments=[one, dict(one, id="A-2")]))
+
+    def test_amendment_a8_a_missing_key_or_empty_documents_refuses(self):
+        for key in ("id", "date", "ruling", "reason"):
+            with self.subTest(key=key):
+                self.assert_refused(self.amend(**{key: ""}))
+        with self.subTest(key="documents"):
+            self.assert_refused(self.amend({}))
+
+    def test_amendment_a9_a_document_twice_in_one_amendment_refuses(self):
+        raw = ('{"manifest": {"sha256": "s"}, "amendments": [{"id": "A-1", "date": "d", "ruling": "r", "reason": "x",'
+               ' "documents": {"d1": {"update_time": {"from": "9", "to": "19"}},'
+               ' "d1": {"update_time": {"from": "9", "to": "29"}}}}]}')
+        self.assert_refused(self.amend(raw=raw))
+
+    def test_amendment_a10_a_missing_non_string_or_unchanged_to_refuses(self):
+        for change in ({"from": "9"}, {"from": "9", "to": 19}, {"from": "9", "to": "9"}):
+            with self.subTest(change=change):
+                self.assert_refused(self.amend({"d1": {"update_time": change}}))
+
+    def test_amendment_a11_malformed_json_refuses(self):
+        self.assert_refused(self.amend(raw='{"manifest": '))
+        with self.assertRaises(drv.DriverAbort):
+            gates.amendment_record(self.amend(raw='{"manifest": '))
+
+    def amended(self):
+        m = manifest_doc()
+        gates.apply_amendments(m, "s", self.amend())
+        return m
+
+    def test_amendment_b1_an_amended_document_at_the_old_value_is_a_problem(self):
+        problems = gates.against_manifest(self.prod_at(manifest_doc()), self.amended())
+        self.assertEqual([p.split(":")[0] for p in problems], ["document d1"])
+
+    def test_amendment_b2_an_amended_document_at_a_third_value_is_a_problem(self):
+        problems = gates.against_manifest(self.prod_at(manifest_doc(), update_time="29"), self.amended())
+        self.assertEqual([p.split(":")[0] for p in problems], ["document d1"])
+
+    def test_amendment_b3_an_amended_documents_other_field_is_compared(self):
+        problems = gates.against_manifest(self.prod_at(manifest_doc(), update_time="19", chunk_num="6"),
+                                          self.amended())
+        self.assertEqual([p.split(":")[0] for p in problems], ["document d1"])
+
+    def test_amendment_b4_a_non_amended_documents_update_time_is_compared(self):
+        snap = self.prod_at(manifest_doc(), update_time="19")
+        snap["documents"]["d2"]["update_time"] = "19"
+        problems = gates.against_manifest(snap, self.amended())
+        self.assertEqual([p.split(":")[0] for p in problems], ["document d2"])
+
+    def test_amendment_c1_the_data_gates_record_carries_the_amendment_record(self):
+        args = self.gates_args()
+        record = gates.apply_amendments(args["m"], "s", self.amend())
+        args["m"]["amendments"] = record
+        args["take"](None)["prod"]["documents"]["d1"]["update_time"] = "19"        # production at `to`
+        doc = gates.data_gates("/x", **args)
+        self.assertEqual(doc["stop"], [])
+        self.assertEqual(doc["manifest"]["amendments"], record)
+        self.assertIsNotNone(record)
+
+    def test_amendment_c3_a_refused_amendment_fails_the_phase_snapshot(self):
+        path, _ = self.manifest_file()
+        bad = self.amend(sha="other")
+        tmp = repo_tmp()
+        with mock.patch.object(gates, "manifest", lambda: gates_manifest(path, amendments=bad)):
+            doc = gates.phase_snapshot(tmp, "before", None, take=lambda m: self.fail("snapshot taken"))
+        self.assertEqual(len(doc["problems"]), 1)
+        self.assertTrue(doc["problems"][0].startswith("snapshot failed: DriverAbort: manifest amendments"))
+        self.assertEqual(drv.read_json(os.path.join(tmp, "resnapshot_before.json"))["problems"], doc["problems"])
+
+    def test_amendment_c4_a_refused_amendment_writes_no_data_gates_record(self):
+        path, _ = self.manifest_file()
+        bad = self.amend(sha="other")
+        rundir = repo_tmp()
+        args = mock.Mock(rundir=rundir, pb3_selection=None, pb3_derive_selection=None)
+        with mock.patch.object(drv, "prod_idle", lambda out, label: (True, {"out": "idle"})), \
+                mock.patch.object(gates, "manifest", lambda: gates_manifest(path, amendments=bad)), \
+                mock.patch.object(gates, "g0", lambda kbs: self.fail("data gates went past the manifest")):
+            with self.assertRaises(drv.DriverAbort):
+                drv.cmd_data_gates(args)
+        self.assertFalse(os.path.exists(os.path.join(rundir, "data_gates.json")))
+
+    def test_amendment_d1_the_committed_file_amends_exactly_the_stopped_runs_documents(self):
+        evidence = os.path.join(os.path.dirname(gates.AMENDMENTS), "r20261018t082302")
+        stopped, probe = os.path.join(evidence, "data_gates.json"), os.path.join(evidence, "fset6_evidence.json")
+        if not all(os.path.exists(p) for p in (drv.MANIFEST, gates.AMENDMENTS, stopped, probe)):
+            self.skipTest("the manifest mount or the committed amendment evidence is absent")
+        import ast
+        with mock.patch.object(drv, "REPO", os.path.dirname(os.path.dirname(gates.AMENDMENTS))):
+            _, raw = gates.manifest(amendments=None)
+            _, m = gates.manifest(amendments=gates.AMENDMENTS)
+        with open(gates.AMENDMENTS, encoding="utf-8") as stream:
+            changes = {d: f["update_time"] for a in json.load(stream)["amendments"] for d, f in a["documents"].items()}
+        with open(stopped, encoding="utf-8") as stream:
+            stop = json.load(stream)["stop"]
+        with open(probe, encoding="utf-8") as stream:
+            found = json.load(stream)["documents"]
+        stops = {}
+        for line in stop:
+            head, rest = line.split(": ", 1)
+            have, want = rest.split(" != snapshot_after ")
+            stops[head.split()[1]] = (ast.literal_eval(want)["update_time"], ast.literal_eval(have)["update_time"])
+        self.assertEqual(len(stops), len(stop))
+        self.assertEqual(sorted(changes), sorted(stops))
+        self.assertEqual(m["amendments"]["documents"], sorted(stops))
+        for doc_id, change in changes.items():
+            self.assertEqual((change["from"], change["to"]), stops[doc_id])
+            self.assertEqual((change["from"], change["to"]), (found[doc_id]["from"], found[doc_id]["to"]))
+            self.assertEqual(raw["snapshot_after"]["documents"][doc_id]["update_time"], change["from"])
+            self.assertEqual(m["snapshot_after"]["documents"][doc_id]["update_time"], change["to"])
+        self.assertEqual({k: v for k, v in m["snapshot_after"]["documents"].items() if k not in changes},
+                         {k: v for k, v in raw["snapshot_after"]["documents"].items() if k not in changes})
 
 
 # ================================================================================================ evidence, criteria
@@ -1267,6 +1453,11 @@ class FixtureAndMatrixTests(Isolated):
 
 # ================================================================================================ fix round 2
 class ReferenceTests(TempDirs):
+    @property
+    def absent(self):
+        """An amendment path that does not exist (the default, AMENDMENTS, is the committed file)."""
+        return os.path.join(self.tmp, "no_amendments.json")
+
     def gates_doc(self, **fields):
         """A clean data-gates record with the reference snapshot and the PB-3 selection (a file in the tmp tree)."""
         path = os.path.join(self.tmp, "pb3_selection.json")
@@ -1285,7 +1476,7 @@ class ReferenceTests(TempDirs):
         drv.write_json(os.path.join(rundir, "data_gates.json"), self.gates_doc())
         drv.write_json(os.path.join(rundir, "p1_aa", "resnapshot_after.json"),
                        {"problems": ["lab counters changed"], "doc": self.snap("2")})       # P1's after drifted
-        found = gates_module().run_references(rundir)
+        found = gates_module().run_references(rundir, amendments=self.absent)
         refs, gated = found["references"], found["gated"]
         self.assertEqual(found["selection"]["ids"], [PB3_SID])
         self.assertEqual([r["doc"]["at"] for r in refs], ["1"])                              # the drifted after is out
@@ -1296,7 +1487,7 @@ class ReferenceTests(TempDirs):
                                                   take=lambda m: self.snap("2"), m=m, references=refs)
         self.assertTrue(any("data_gates.json" in p for p in retry["problems"]))              # the retry fails
         drv.write_json(os.path.join(rundir, "p2_aa", "resnapshot_after.json"), {"problems": [], "doc": self.snap("1")})
-        refs = gates_module().run_references(rundir)["references"]
+        refs = gates_module().run_references(rundir, amendments=self.absent)["references"]
         self.assertEqual(len(refs), 2)                                                       # gates + clean after
 
     def test_a_prod_reruns_clean_after_is_a_reference(self):                                # fix round 3, finding 8
@@ -1304,7 +1495,7 @@ class ReferenceTests(TempDirs):
         drv.write_json(os.path.join(rundir, "data_gates.json"), self.gates_doc())
         drv.write_json(os.path.join(rundir, "p4_bb", "prod", "resnapshot_after.json"),
                        {"problems": [], "doc": dict(self.snap("1"), at="3")})
-        refs = gates_module().run_references(rundir)["references"]
+        refs = gates_module().run_references(rundir, amendments=self.absent)["references"]
         self.assertEqual([r["doc"]["at"] for r in refs], ["1", "3"])
         self.assertTrue(refs[1]["source"].endswith("p4_bb/prod/resnapshot_after.json"))
 
@@ -1327,12 +1518,56 @@ class ReferenceTests(TempDirs):
         doc = self.gates_doc()
         drv.write_json(os.path.join(rundir, "data_gates.json"), dict(doc, pb3=None))
         with self.assertRaises(drv.DriverAbort):
-            gates_module().run_references(rundir)
+            gates_module().run_references(rundir, amendments=self.absent)
         os.remove(os.path.join(rundir, "data_gates.json"))
         drv.write_json(os.path.join(rundir, "data_gates.json"),
                        dict(doc, pb3={"selection": dict(doc["pb3"]["selection"], sha256="0" * 64)}))
         with self.assertRaises(drv.DriverAbort):
-            gates_module().run_references(rundir)
+            gates_module().run_references(rundir, amendments=self.absent)
+
+    def amendment_run(self, recorded):
+        """A run whose data-gates record carries `recorded` as manifest.amendments ("absent": no manifest key)."""
+        rundir = os.path.join(self.tmp, "run")
+        doc = self.gates_doc()
+        if recorded != "absent":
+            doc["manifest"] = {"path": "/m", "sha256": "s", "amendments": recorded}
+        drv.write_json(os.path.join(rundir, "data_gates.json"), doc)
+        return rundir
+
+    def amendment_path(self, to="19"):
+        path = os.path.join(self.tmp, "manifest_amendments.json")
+        with open(path, "w", encoding="utf-8") as stream:
+            json.dump({"manifest": {"sha256": "s"}, "amendments": [{"id": "A-1", "date": "d", "ruling": "r",
+                       "reason": "x", "documents": {"d1": {"update_time": {"from": "9", "to": to}}}}]}, stream)
+        return path
+
+    def test_amendment_c2a_no_key_and_no_file_passes(self):
+        found = gates_module().run_references(self.amendment_run("absent"), amendments=self.absent)
+        self.assertEqual(len(found["references"]), 1)
+
+    def test_amendment_c2b_no_key_and_a_file_refuses(self):
+        with self.assertRaises(drv.DriverAbort):
+            gates_module().run_references(self.amendment_run("absent"), amendments=self.amendment_path())
+
+    def test_amendment_c2c_an_edited_file_refuses(self):
+        path = self.amendment_path()
+        rundir = self.amendment_run(gates_module().amendment_record(path))
+        self.amendment_path(to="29")                                             # edited after the data gates
+        with self.assertRaises(drv.DriverAbort):
+            gates_module().run_references(rundir, amendments=path)
+
+    def test_amendment_c2d_a_removed_file_refuses(self):
+        path = self.amendment_path()
+        rundir = self.amendment_run(gates_module().amendment_record(path))
+        os.remove(path)
+        with self.assertRaises(drv.DriverAbort):
+            gates_module().run_references(rundir, amendments=path)
+
+    def test_amendment_c2e_an_unchanged_file_returns_the_references(self):
+        path = self.amendment_path()
+        found = gates_module().run_references(self.amendment_run(gates_module().amendment_record(path)),
+                                              amendments=path)
+        self.assertEqual([r["doc"]["at"] for r in found["references"]], ["1"])
 
 
 def gates_module():
