@@ -1,0 +1,216 @@
+{
+ "amendments": [
+  {
+   "date": "2026-10-18",
+   "documents": {
+    "0870d1fe282afa29f72971e46c8a96d8": {
+     "update_time": {
+      "from": "1791559875620",
+      "to": "1792142012575"
+     }
+    },
+    "10f9814ebfeab3d1befd0afb6ca7791c": {
+     "update_time": {
+      "from": "1791672883679",
+      "to": "1792142012578"
+     }
+    },
+    "16c0ee6c3456720f76638c2588f6eafe": {
+     "update_time": {
+      "from": "1791563077099",
+      "to": "1792142012578"
+     }
+    },
+    "1c1862d0a4fc8c0809fe69c0715821eb": {
+     "update_time": {
+      "from": "1791673315541",
+      "to": "1792142012579"
+     }
+    },
+    "1c50b25c87e53940187f2eab4fe5eadf": {
+     "update_time": {
+      "from": "1791563088662",
+      "to": "1792142012579"
+     }
+    },
+    "1d68adfb1c2b905477a7725a383d92bf": {
+     "update_time": {
+      "from": "1791565185352",
+      "to": "1792142012580"
+     }
+    },
+    "1ea7cf83ca6a3ff853d67e8435855d03": {
+     "update_time": {
+      "from": "1791575495425",
+      "to": "1792142012580"
+     }
+    },
+    "20fd28667051bc27f0c9b80a6194b97c": {
+     "update_time": {
+      "from": "1791575511465",
+      "to": "1792142012581"
+     }
+    },
+    "33b1ba052b0a09d466e5b19701f18053": {
+     "update_time": {
+      "from": "1790265691329",
+      "to": "1792142012582"
+     }
+    },
+    "366603d5133420af46af743383978f66": {
+     "update_time": {
+      "from": "1791674091248",
+      "to": "1792142012582"
+     }
+    },
+    "6908751318b849486e35ae31aa377334": {
+     "update_time": {
+      "from": "1791587534448",
+      "to": "1792142012606"
+     }
+    },
+    "6d92223ecea3b5043c10242d189ab9c1": {
+     "update_time": {
+      "from": "1791596317787",
+      "to": "1792142012607"
+     }
+    },
+    "77c108b592d150c7492e77a77cd15323": {
+     "update_time": {
+      "from": "1791598498473",
+      "to": "1792142012607"
+     }
+    },
+    "7ec812b067eb6a49108bd942352de3d9": {
+     "update_time": {
+      "from": "1790265718325",
+      "to": "1792142012608"
+     }
+    },
+    "7ecd6f88e08b07fd82f1869f31efdb78": {
+     "update_time": {
+      "from": "1791674568924",
+      "to": "1792142012608"
+     }
+    },
+    "81f98549a8ca1dfd924349224591acf1": {
+     "update_time": {
+      "from": "1791601998105",
+      "to": "1792142012608"
+     }
+    },
+    "98f51b907e0911f1acc2755379fdd7ca": {
+     "update_time": {
+      "from": "1791691210242",
+      "to": "1792142012610"
+     }
+    },
+    "a55fc4cc17aa1d8516403da5c488de54": {
+     "update_time": {
+      "from": "1791643897148",
+      "to": "1792142012611"
+     }
+    },
+    "bfb6278cecc83668d28d9095d95df1e8": {
+     "update_time": {
+      "from": "1791645409553",
+      "to": "1792142012611"
+     }
+    },
+    "c804462fa9da19bbc863ab4f3c847288": {
+     "update_time": {
+      "from": "1791650423259",
+      "to": "1792142012612"
+     }
+    },
+    "cc4764f1538911f1876d5d63bbc2aca3": {
+     "update_time": {
+      "from": "1790265703911",
+      "to": "1792142012612"
+     }
+    },
+    "d1364529ae14df3e0a09f7ae5177aae1": {
+     "update_time": {
+      "from": "1791656533585",
+      "to": "1792142012612"
+     }
+    },
+    "db153a21342e72b28165d9cd98ac116d": {
+     "update_time": {
+      "from": "1791657843469",
+      "to": "1792142012613"
+     }
+    },
+    "efcfa60550db6471c6c865ab74af49a9": {
+     "update_time": {
+      "from": "1791675258881",
+      "to": "1792142012615"
+     }
+    },
+    "f177f224ff4d1472f44bd2349210acf1": {
+     "update_time": {
+      "from": "1791553902190",
+      "to": "1792142012615"
+     }
+    },
+    "f24c97a388272453dcfaeb81a66758ba": {
+     "update_time": {
+      "from": "1791675820373",
+      "to": "1792142012615"
+     }
+    },
+    "f437e7c311157a02fe57c7ba716b2cb0": {
+     "update_time": {
+      "from": "1790265707771",
+      "to": "1792142012616"
+     }
+    },
+    "f6cb71399d1176b2851d23c0401a3690": {
+     "update_time": {
+      "from": "1791659376781",
+      "to": "1792142012616"
+     }
+    },
+    "f9478b05a1cf759d821e6dc2856ab2d4": {
+     "update_time": {
+      "from": "1791667506719",
+      "to": "1792142012617"
+     }
+    },
+    "fb0d696d9258b37b3edf396b19858954": {
+     "update_time": {
+      "from": "1791671766065",
+      "to": "1792142012617"
+     }
+    },
+    "ff5acfb6bcd4f84ccc7de40b1e12cc0b": {
+     "update_time": {
+      "from": "1791676093378",
+      "to": "1792142012618"
+     }
+    }
+   },
+   "evidence": {
+    "probe": "docs/develop/audits/go_query_seam_20261008/q1e3/fset6_probe.py",
+    "probe_output": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261018t082302/fset6_evidence.json",
+    "probe_output_sha256": "d54d05b7b8812bb17ac2532125aa72d479e35e7c09ecb34e7d7bd82ce7386d7b",
+    "stopped_run": "docs/develop/audits/go_query_seam_20261008/q1e3/r20261018t082302/data_gates.json",
+    "summary": {
+     "all_equal": true,
+     "documents": 31,
+     "to_range": [
+      "1792142012575",
+      "1792142012618"
+     ]
+    }
+   },
+   "id": "F-SET-6-restamp",
+   "reason": "The F-SET-6 parser_config repair the operator ran in production on 2026-10-16 09:13:32 UTC (ragflow_p1/scripts/repair_parser_config_ext.py --apply) removed the dead parser_config.ext envelope and re-stamped update_time; run, progress and chunk_num are unchanged and production's repaired parser_config equals the lab's with ext folded (top level wins) for every document",
+   "ruling": "operator 2026-10-18: Run R r20261018t082302 data-gate stop, option 1 (a recorded amendment that against_manifest accepts for exactly these values)"
+  }
+ ],
+ "manifest": {
+  "path": "/mnt/backup/ragflow-go-lab/exports/2026-10-11-prod4/manifest.json",
+  "sha256": "f725a3d55f38b1d688ec04d6e1c504f2f9fdffbf296f7524494ac4b74a90f71f"
+ }
+}
