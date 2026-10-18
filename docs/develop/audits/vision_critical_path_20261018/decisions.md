@@ -13,3 +13,18 @@ Other operator instructions in force:
 - Frontend plus wiring is in scope.
 - RC-19 is parked (register entry).
 - Budget: the effort is past its 80 h estimate. Rank by necessity, and park anything not needed.
+
+## Pending operator decision: W0 design after the review cap (2026-10-18)
+
+W0 design v2 (`w0_design_v2.md`, b4f07436d) ended review round 2 of 2 with REWORK (`review_w0_r2.md`, 12 findings;
+main agent verified #1 at `canonical_query.py:49-50` + `vision_pipeline.py:5600-5618`). Blocking as written:
+#1 TCM's 3-part `llm_id` goes through `get_model_config_from_provider_instance`, a denied lookup (adapter list per
+function, not per key); #2/#3 the RFC :29 cited-chunk scope check has no source (no-store and error frames carry
+no `cited`; the gateway has no positive chunk-ownership read). Regressions of v2: #2, #7 (error save per mode),
+#8 (the handler mutates the raw body before it can be forwarded). Pre-existing Go input shapes now on the fork path:
+#4 (`question` vs `messages`), #5 (store + `pass_all_history_messages`), #6 (channel session row before the refusal),
+#9 (no-store follow-up loses `prior_reference`).
+
+Options: (A) v3 limited to #1, #2, #3, #7, #8, with #4, #5, #6, #9 closed by named refusals or recorded deviations,
+one more complex review; (B) proceed to W2a/implementation with all twelve recorded as gaps. W1 (egress, keys, lab
+models, L14) is independent of these findings (§7 found clean in both rounds).
