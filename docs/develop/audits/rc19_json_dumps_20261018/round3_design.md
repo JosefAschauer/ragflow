@@ -1,10 +1,11 @@
-# RC-19 audit round 3: lab execution map (design v2, for review before any code)
+# RC-19 audit round 3: lab execution map (design v3, final at the review cap)
 
 Operator 2026-10-18 asked for another audit round after the round-2 cap. This round does not re-read the code. It
 measures which `json.dumps` sites actually depend on the patch in the processes the lab runs.
 
-v1 was rejected (`review_round3_r1.md`, 16 findings, all verified). This v2 supersedes it. The finding numbers in
-brackets refer to that review.
+v1 was rejected (`review_round3_r1.md`, 16 findings, all verified). v2 was accepted with changes in round 2, the cap
+(`review_round3_r2.md`; Codex voted REJECT on F1/F2). The main agent checked F1-F11 in the source and wrote them in
+here. Bracketed numbers refer to r1; F-numbers refer to r2.
 
 ## Hard facts (verified this session)
 - **The patch.** `vendor/api/utils/api_utils.py:54` sets
@@ -55,18 +56,23 @@ brackets refer to that review.
   `rc19_prev/`. They are committed with the deliverable.
 
 ## Detector (`vision_sidecar/rc19_detector.py`, a sidecar-owned module) [16b]
-- **Install.** `lab_imports.VendorFinder` imports `rc19_detector` only if `/tmp/rc19_detector.on` exists when
-  `api.utils.json_encode` is loaded. After that module executes, it replaces `CustomJSONEncoder.default` with the
-  wrapper. Nothing is pre-imported, so the import order is unchanged. No vendor file changes, so there is no
-  manifest churn.
-- **Header [6].** On install, the process writes an "armed" record: pid, start time, workload id (read from the
-  sentinel file's content) and mode.
-  - The mode is recorded at `isolate(mode)` time into a detector-owned module global [2].
-  - For chunk, index and plan, the mode is the canonical.py schema dispatch.
-  - At exit (atexit), the process writes a status record with its counts and dropped writes.
+- **Arm (F2).** In `isolate(mode)`, right after the audit hook is installed (`canonical_bootstrap.py:233`): if
+  `/tmp/rc19_detector.on` exists, import `rc19_detector`, store the mode (`canonical` maps to `chunk`) and write the
+  header record. The header holds pid, start time (`/proc/self/stat` field 22), the epoch (the sentinel's content,
+  F5), the mode and `encoder_installed=false`. The detector also registers atexit and a SIGTERM handler, from the
+  main thread, that raises `SystemExit(0)`. The worker loops re-raise `SystemExit` (`canonical_query.py:730`,
+  `canonical_admit.py:172`, `canonical_validate.py:382`), so `finally` and atexit both run (F1).
+- **Install.** `lab_imports.VendorFinder` wraps the loader of `api.utils.json_encode` only when the detector is armed.
+  It delegates `exec_module`, then replaces `CustomJSONEncoder.default` with the wrapper and writes an
+  `encoder_installed=true` record. Nothing is pre-imported and the encoder is never force-imported, so import order
+  is unchanged. A process whose only record is `encoder_installed=false` has a valid result, "encoder not loaded",
+  and probe P must confirm it (expected for validate). No vendor file changes, so there is no manifest churn.
+- **Status.** atexit writes counts and dropped writes. A process with no status record is "unknown". That covers
+  Go's own SIGKILL paths (`process_linux.go:17`).
 - **Wrapper.**
   - It calls the original `default(obj)` with `self`, so `with_type` keeps working.
-  - It uses `sys._getframe` only, never `inspect` or `linecache` [Q2].
+  - It uses `sys._getframe` only, never `inspect` or `linecache` [Q2]. It walks outward to the `json/__init__.py`
+    `dumps` frame and takes that frame's `f_back`, never assuming a fixed depth.
   - On return it appends one JSONL record per (site, type, outcome) per process. A single `O_APPEND` `os.write` per
     record keeps threads safe.
   - It returns the original result. A raising call is recorded with `raised=<type>` and re-raised.
@@ -79,21 +85,28 @@ brackets refer to that review.
     depend on the patch [1].
   - `caller`: the first vendor-root or sidecar frame above the site.
   - `library`: the first third-party frame and its package (for example `requests/models.py:510 prepare_body`) [7].
-  - `type`, `outcome` (`ok` or `raised:<type>`), the result's JSON type, `mode` and `workload`.
-- **Swallow [11].** Only `except OSError` around the write, counted as a drop. Never `BaseException` or a bare
-  `except`, so deadlines and audit denials still propagate.
-- **Sink.** `/tmp/rc19_detector/<pid>.jsonl` in the container that ran the process.
+  - `type`, `outcome` (`ok` or `raised:<type>`), the result's JSON type, `mode` and `epoch`. W3 and W4 are derived
+    from `mode`, because W4 is query-only (F5).
+- **Swallow [11].** Only `except OSError` around the write and around `os.makedirs(..., exist_ok=True)` (F7),
+  counted as a drop. Never `BaseException` or a bare `except`, so deadlines and audit denials still propagate.
+- **Sink.** `/tmp/rc19_detector/<pid>-<starttime>.jsonl` (F11) in the container that ran the process. E1
+  pre-creates the directory.
 
 ## Epochs and handling [4][8][15]
-The detector lands on the main checkout as one commit and is reverted by a second. Preconditions: no ingestion task
-RUNNING (CLAUDE.md), no q1e window open, and `vision_sidecar` otherwise unchanged.
+The detector lands on the main checkout as one commit and is reverted by a second. Preconditions for landing and for
+every transition (F3): no RUNNING or PENDING ingestion task, no q1e window open, no retrieval client running, and
+`vision_sidecar` otherwise unchanged.
+
+**Retiring a worker (F1, F3).** Send TERM to one pool worker at a time, never KILL. Wait until its pid is gone and
+the api log shows `fork worker ready` for its slot (`pool.go:208`) before the next. A busy worker would fail its
+call with `ErrCrashed`, and calls are not replayed (`process.go:282-296`).
 
 | epoch | action | counted when |
 |---|---|---|
-| E0 land | commit the detector. Post-deploy smoke: one retrieval per test dataset, then a scan of the api and ingestor logs for `byte drift\|traceback\|panic` | smoke passes, no records (no sentinel) |
-| E1 on | write the sentinel (content = workload id) in **both** api and ingestor containers; kill every query, admit and validate worker; confirm new pids via `docker exec … ps` | each new pid has an armed header |
-| E2 off | remove both sentinels and kill the pool workers again, confirming new pids. Harvest both containers' `/tmp/rc19_detector/*.jsonl` (`docker exec … cat`) into the round's evidence dir **before** any restart | new pids write nothing |
-| E3 revert | revert commit, kill pool workers, then the smoke and log scan again | smoke passes |
+| E0 land | commit the detector. Post-deploy smoke: one retrieval per test dataset, then a scan of the api and ingestor logs for `byte drift\|traceback\|panic`. Then the first W3 re-parse (off, F4) | smoke passes, no records (no sentinel) |
+| E1 on | write the sentinel (content `E1`) in **both** api and ingestor containers; pre-create the sink dir; retire every query, admit and validate worker; confirm new pids via `docker exec … ps` | each new pid has a header |
+| E2 off | after the last W3 chunk/index/plan task has finished (F3): remove both sentinels, retire the pool workers (their atexit writes the status records), confirm new pids. Harvest both containers' `/tmp/rc19_detector/*.jsonl` (`docker exec … cat`) into the round's evidence dir **before** any restart. Then the second off re-parse (F4) | new pids write nothing |
+| E3 revert | revert commit, retire pool workers, then the smoke and log scan again | smoke passes |
 
 Restarting a container is never used to arm or disarm workers: it wipes `/tmp` [8].
 
@@ -116,14 +129,19 @@ verification baseline and makes no claim about fork imports.
   - (c) `requests.Request("POST", "http://x/", json={"d": date}).prepare()`: library `requests`, caller = the test
     frame [7].
   - (d) A `default=` call: no record [13].
-  - Without the sentinel, (a)-(c) write nothing.
+  - Without the sentinel, (a)-(c) write nothing. This runs as a second `docker run` of the C0 subset that does not
+    write the sentinel, because install happens once per process (F8).
+  - The W1 host sink directory is created with `mkdir -m 2775`, group 1000, because the run has no DAC_OVERRIDE (F7).
+    A wrong setup fails C0 loudly.
 - **C1 neutrality (unit, W1).**
   - Over a value corpus (native, datetime, date, timedelta, set, Enum, type, BaseType, NaT), `json.dumps(v)` with
     the wrapper installed gives the same bytes, or the same exception type, as without it.
   - A forced `OSError` in the sink is counted, not raised.
   - A `SideEffectDenied` raised inside the write propagates.
-- **C1 live [10].** The W3 re-parse runs twice, once in E2 (detector off) and once in E1 (on). Pass: equal chunk id
-  sets and equal document status per document.
+- **C1 live [10] (F4).** The W3 re-parse runs three times: in E0 (off), in E1 (on) and in E2 (off). DeepDOC
+  re-parses vary through global-RNG draws (ledger, DeepDOC variance), so E0 vs E2 is the off/off control. A document
+  that differs off/off is inconclusive. Pass: on the documents that are stable off/off, E1 has an equal chunk-id set
+  and equal status.
 
 ## Claims and what proves each
 1. **The instrument is valid.** C0 (a)-(d) pass, and C1 unit and live pass. Every W3/W4 process has an armed header
@@ -145,8 +163,11 @@ verification baseline and makes no claim about fork imports.
      name). The other M4 harnesses are listed as executed, excluded or unmeasured in audit_v3. The difference
      declaration review r2 asked for (risk 6) is therefore "the fired sites, plus everything unmeasured", not "only
      the fired sites".
-4. **Raised records** are pre-existing failures (NaT, RC-20). Only the exception type depends on the patch, and with
-   it whether the enclosing `except` (rows.json `tries`) catches the call. They are listed, not counted as R.
+4. **Raised records** are pre-existing failures, listed and not counted as R (F9):
+   - `raised:TypeError` (the fallthrough, `json_encode.py:74`) is what stock raises too, so it does not depend on
+     the patch.
+   - Any other type (NaT ValueError, RC-20) depends on the patch only through its exception type, and so through
+     whether the enclosing `except` (rows.json `tries`) catches it.
 5. **Probe P** gives the per-mode import facts.
 
 ## Deliverable
@@ -161,3 +182,5 @@ verification baseline and makes no claim about fork imports.
   the session that ports the fix.
 - The API-server import order, and the M3 runtime question (set_obj).
 - `vendor/test` (105 calls): W1 states which of them it executed.
+- multiprocessing spawn children (the PDF renderer, `canonical_bootstrap.py:237-243`) run without VendorFinder or the
+  header. Probe P records whether they ever load `api_utils`; if not shown, they are listed as unmeasured (F10).

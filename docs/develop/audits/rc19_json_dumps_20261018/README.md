@@ -17,3 +17,9 @@ Enumeration of every caller that may rely on the process-wide `json.dumps` patch
   - The raw Codex transcript is not kept either.
 - `review_r2.md` lists the remaining risks, separated into regressions the fix would introduce and pre-existing
   defects, and the must-cover items for the design.
+- Round 3 (operator 2026-10-18: another audit round, measured at runtime instead of re-read):
+  - `round3_design.md`: the lab execution-map design (v3).
+  - `review_round3_r1.md`: REJECT, 16 findings.
+  - `review_round3_r2.md`: the cap round, ACCEPT-WITH-CHANGES. Codex voted REJECT. F1-F11 were verified and written
+    into v3.
+  - Not implemented yet.
