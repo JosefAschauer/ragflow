@@ -968,6 +968,7 @@ class B18DataflowTextShapeTests(DataflowDrivers):
         want = {c: t for c, _, t in B18_SELECTOR}
         self.assertEqual(self.encoded(res), [want[c] for c in B18_EXECUTOR_ROWS if c in B18_TAKES])
         inserted = {r["id"]: r for r in res.inserted}
+        self.assertEqual(set(inserted), set(B18_EXECUTOR_ROWS))
         self.assertEqual({c for c, r in inserted.items() if dense_keys(r)}, B18_TAKES)
         self.assert_inserts(res.inserted, B18_TAKES)
 
@@ -995,8 +996,9 @@ class B18DataflowTextShapeTests(DataflowDrivers):
                 + b"Content-Transfer-Encoding: 8bit\r\n\r\n" + body.encode(charset or "gb2312"))
 
     def test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded(self):
-        row = self.parse_email("m.eml", self.eml(charset="iso-8859-1", body="café"))["json"][0]
-        self.assertEqual((row["text"], row["text_html"]), ("café", ""))
+        row = self.parse_email("m.eml", self.eml(charset="koi8-r", body="привет"))["json"][0]
+        # the fallback chain would decode these bytes differently (gb2312 first): only the declared charset gives this
+        self.assertEqual((row["text"], row["text_html"]), ("привет", ""))
 
     def test_b18_e5_a_text_html_eml_without_a_charset_is_decoded_by_the_fallback(self):
         row = self.parse_email("m.eml", self.eml(html=True, body="<p>中文</p>"))["json"][0]

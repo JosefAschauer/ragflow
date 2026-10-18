@@ -572,6 +572,19 @@ LAB = [
   '                        body_html.append(_decode_email_bytes(msg.get_payload(decode=True), msg.get_content_charset() or "utf-8"))\n',
   B18 + "test_b18_e6_a_multipart_alternative_eml_reads_its_parts "
   + B18 + "test_b18_e7_a_multipart_mixed_eml_reads_its_nested_alternative"),
+ ("M100 the .eml decoder ignores the declared charset", PA,
+  "        return payload.decode(charset)\n", '        return payload.decode("utf-8")\n',
+  B18 + "test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded"),
+ ("M101 the refactored executor drops the rows without a vector", DF,
+  "            metadata = self._process_chunks(chunks)\n",
+  "            metadata = self._process_chunks(chunks)\n"
+  '            chunks = [c for c in chunks if any(str(k).startswith("q_") for k in c)]\n',
+  B18 + "test_b18_refactored_q1_q6_q7_end_to_end"),
+ ("M102 the legacy executor drops the rows without a vector", TE,
+  '    e = await insert_chunks(task_id, task["tenant_id"], task["kb_id"], chunks, partial(set_progress, task_id, 0, 100000000))\n',
+  '    chunks = [c for c in chunks if any(str(k).startswith("q_") for k in c)]\n'
+  '    e = await insert_chunks(task_id, task["tenant_id"], task["kb_id"], chunks, partial(set_progress, task_id, 0, 100000000))\n',
+  B18 + "test_b18_legacy_q1_q6_q7_end_to_end"),
  ("M19 retrieval_by_toc placeholder back", SE,
   '                "term_similarity": sim,\n                # no placeholder: a chunk without a stored vector (PB-3) '
   'must not set the citation dimension\n                "vector": [],',
