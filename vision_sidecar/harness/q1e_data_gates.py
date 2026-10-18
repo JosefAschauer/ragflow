@@ -183,8 +183,9 @@ def apply_amendments(m, sha, path=AMENDMENTS):
                 if field not in AMENDABLE:
                     raise drv.DriverAbort("manifest amendment %s: %s.%s is not amendable" % (a["id"], doc_id, field))
                 if not isinstance(change, dict) or change.get("from") != after[doc_id].get(field):
-                    raise drv.DriverAbort("manifest amendment %s: %s.%s from %s != snapshot_after %s" % (
-                        a["id"], doc_id, field, (change or {}).get("from"), after[doc_id].get(field)))
+                    raise drv.DriverAbort("manifest amendment %s: %s.%s from %r != snapshot_after %s" % (
+                        a["id"], doc_id, field, change.get("from") if isinstance(change, dict) else change,
+                        after[doc_id].get(field)))
                 if not isinstance(change.get("to"), str) or change["to"] == change["from"]:
                     raise drv.DriverAbort("manifest amendment %s: %s.%s to %r" % (a["id"], doc_id, field,
                                                                                 change.get("to")))

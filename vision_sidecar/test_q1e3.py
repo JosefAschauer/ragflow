@@ -1033,7 +1033,14 @@ class DataGateTests(Isolated):
         self.assert_refused(self.amend({"d9": {"update_time": {"from": "9", "to": "19"}}}))
 
     def test_amendment_a5_a_from_that_is_not_the_manifests_refuses(self):
-        self.assert_refused(self.amend({"d1": {"update_time": {"from": "8", "to": "19"}}}))
+        for change in ({"from": "8", "to": "19"}, "19", [1], 5):                 # a non-dict change refuses too
+            with self.subTest(change=change):
+                self.assert_refused(self.amend({"d1": {"update_time": change}}))
+
+    def test_amendment_a12_a_document_naming_no_field_refuses(self):
+        for fields in ({}, "x"):
+            with self.subTest(fields=fields):
+                self.assert_refused(self.amend({"d1": fields}))
 
     def test_amendment_a6_a_field_other_than_update_time_refuses(self):
         self.assert_refused(self.amend({"d1": {"chunk_num": {"from": "5", "to": "6"}}}))
