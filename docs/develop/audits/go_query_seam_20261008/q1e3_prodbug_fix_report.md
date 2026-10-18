@@ -426,7 +426,7 @@ fresh run id and block index.
 
 Evidence: `q1e3/r20261018t114009/` (per-case directories retained under `.runtime/q1e/q1e3/retained/r20261018t114009/`, 816 files,
 listed with sha256 in `retained_index.json`), window `q1e3/window/r20261018t114009/`, index `q1e3/blocks_runr3.json` (the 25
-cases of `blocks_fix.json`), cases `a9fb6285…`. Main checkout at `eef256269`, unchanged during the window.
+cases of `blocks_fix.json`), cases `a9fb6285…`. Main checkout HEAD `523359071` during the window (docs-only after the fix merge `eef256269`; `vision_sidecar/` and `docker/` unchanged since it); lab window digest equal (compare `runs.lab_window_digest`).
 
 | step | result |
 |---|---|
@@ -450,6 +450,6 @@ cases of `blocks_fix.json`), cases `a9fb6285…`. Main checkout at `eef256269`, 
 | rerank transcript (d) / S24 scope | 9 / 10 passed | 9 / 10 passed |
 
 §6.3: F-Q-19 `psy-q7-r1` removed {12, 13}, every other case unexercised; F-Q-20 5 passed, 1 asserted; F-Q-21 (remedy B,
-criteria_4) 25 asserted_deviation, no lab row without evidence text, no P3 problem; P1 request time 230.1 s against
+criteria_4) 25 asserted_deviation, no lab row without evidence text, no P3 problem; `tcm-q4-r1` / `mus-q5-r1` answers still carry hydrated empty-content chunks (15/50 and 5/8 in P1 and P2, as 10-14); P1 request time 230.1 s against
 242.9 s (max 21.8 s against 23.1 s), no regression; no failure outside the registered rows; proof after = before.
 **Run R passes** (partial block by design: 25/82, `full_matrix_verdict` false as for 10-14).
