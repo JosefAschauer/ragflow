@@ -227,15 +227,15 @@ Per entry:
   producer of non-string `text`/`questions` in `chunks`/`json` output was found (extractor, parser boxes, compiler).
   - **Lab: FIXED 2026-10-18** (`7fd66f6cd`, `25ea2b03d`, `d094338d1`, merge `3d4bae995`; design
     `audits/rc14_rc15_dataflow_text_design.md`; reviews gpt-6.1-sol design r1/r2, diff r1/r2). Both normalizations
-    give `[{"text": payload}]`; the `.msg` branch decodes a bytes body with the module-level `_decode_email_bytes`
+    give `[{"text": payload}]`; the `.msg` branch decodes a bytes body with the email decoder (since RC-18, `ec0e56795`: upstream's nested `_decode_payload`)
     (`"utf-8"`, then the fallback chain). Pins B18 N1-N4 per executor, E1-E3; mutants M87-M92, M96.
   - **Production fix (to carry over; fork 750acf7cb):**
     1. `rag/svr/task_executor_refactor/dataflow_service.py:250-254` (`_normalize_chunks`) and
        `rag/svr/task_executor.py:2262-2268` (legacy `run_dataflow`): `[{"text": chunks[<type>]}]` instead of
        `[{"text": [chunks[<type>]]}]` (upstream `db7481154` for the legacy copy).
-    2. `rag/flow/parser/parser.py:1355-1356`: after taking `msg.htmlBody`, decode it when it is bytes; hoist the nested
-       `_decode_payload` (:1285) to a module-level `_decode_email_bytes(payload, charset) -> str` used by both email
-       branches (see RC-17).
+    2. `rag/flow/parser/parser.py`: after taking `msg.htmlBody` (:1355-1356), decode it when it is bytes with
+       `_decode_payload(<body>, "utf-8")`, the decoder upstream `16b8f9bf8` puts at the top of `_email` (see RC-17,
+       RC-18).
     3. The vendored `test_dataflow_service.py` asserts of the list shape (lab :209/:214/:219) become the string shape.
     Pins to port: B18 N1-N4 (both executors), E1-E3.
 - **RC-15 (verified by review 2026-10-17; pre-existing in the fork):** the dataflow text selector takes `questions`
@@ -252,22 +252,56 @@ Per entry:
     `rag/svr/task_executor_refactor/embedding_utils.py:107` (selector line) and in the legacy inline selector
     `rag/svr/task_executor.py:2304` (`o.get("questions", o.get("summary", o["text"]))`), which RC-13's production
     fix replaces by the shared selector anyway. Pins to port: B18 Q1-Q8.
-- **RC-16 (code-read 2026-10-18; pre-existing in the fork; reach suspected, not run):** `rag/flow/extractor/
-  extractor.py:107-108` appends the result of `_build_TOC` to the chunks even when it is None. The flow tokenizer drops
-  None items, but a pipeline that ends at the Extractor with `field_name=toc` hands None to both executors, where
-  `dataflow_stored_view` fails on `"content_with_weight" in None` (caught embedding error, document not indexed).
-  Lab fix: next (operator 2026-10-18: "surgical").
+- **RC-16 (verified 2026-10-18; pre-existing in the fork and upstream):** `rag/flow/extractor/extractor.py:107-108`
+  appends the result of `_build_TOC` even when it is None (an empty TOC from the model, `:76`). The flow tokenizer
+  drops None items, but a pipeline that ends at the Extractor with `field_name=toc` hands None to both executors:
+  the extractor's own output test raises `'NoneType' object is not subscriptable`, and the executors fail in
+  `dataflow_stored_view` (caught embedding error, document not indexed). Observed before the fix (B19 T1).
+  - **Lab: FIXED 2026-10-18** (`57d4fc6cc`, merge `ec0e56795`; design `audits/rc16_rc18_extractor_email_design.md`;
+    reviews gpt-6.1-sol design r1/r2, diff r1). `if toc:` before the append. Pins B19 T1 (extractor and both
+    executors), T2; mutant M103.
+  - **Production fix (to carry over; fork 750acf7cb):** `rag/flow/extractor/extractor.py:107-108`: `if toc:` before
+    `chunks.append(toc)`. Pins to port: B19 T1/T2.
 - **RC-17 (verified 2026-10-18; pre-existing in the fork):** the `.eml` body is read from the outer message in every
   part: `_add_content(m, content_type)` calls `msg.get_payload(decode=True)` and `msg.get_content_charset()`
   (`rag/flow/parser/parser.py:1299-1300`, `:1303-1304`) instead of `m`. For a multipart mail the payload is None and
   `None.decode` raises an uncaught AttributeError: the parser fails on most real mail with the body field.
-  - **Lab: FIXED 2026-10-18** (same commits and merge as RC-14). `_add_content` reads the part `m`; each call site
-    appends `_decode_email_bytes(...)` once (declared charset, else `"utf-8"`, then utf-8, gb2312, gbk, gb18030,
-    latin1). Pins B18 E4-E7 (declared charset, fallback, multipart/alternative, nested multipart/mixed); mutants
+  - **Lab: FIXED 2026-10-18** (same commits and merge as RC-14). `_add_content` reads the part `m`; since RC-18 (`ec0e56795`) it has
+    upstream `16b8f9bf8`'s exact shape, which fixed the same bug upstream: each part appends `_decode_payload(...)`
+    once (empty or absent payload → `""`; the declared charset first, then utf-8, gb2312, gbk, gb18030, latin1). Pins B18 E4-E7 (declared charset, fallback, multipart/alternative, nested multipart/mixed); mutants
     M97-M100.
-  - **Production fix (to carry over; fork 750acf7cb):** `rag/flow/parser/parser.py:1299-1304`: `m` instead of `msg`;
-    with the RC-14 hoist of `_decode_payload` (:1285). Pins to port: B18 E4-E7.
-- **RC-18 (suspected 2026-10-18; pre-existing in the fork; not traced):** `.msg` json output carries non-string values
-  into stored rows: `date` is a datetime and unknown keys pass through `_process_chunks` to the store unchanged;
-  `t.data.decode("utf-8")` on attachments raises on binary attachments (`rag/flow/parser/parser.py`, `.msg` branch).
-  Lab fix: next, after tracing the store's serialization (operator 2026-10-18: "surgical").
+  - **Production fix (to carry over; fork 750acf7cb):** take upstream `16b8f9bf8`'s `_email` decoder and
+    `_add_content` into `rag/flow/parser/parser.py` (fork `:1285-1304`: the nested `_decode_payload` and the `msg` for
+    `m` reads). Pins to port: B18 E4-E7.
+- **RC-18 (verified 2026-10-18; pre-existing in the fork):** email attachments and the `.msg` date.
+  (a) `.eml` attachments are decoded as `part.get_payload(decode=True).decode(part.get_content_charset())`
+  (`rag/flow/parser/parser.py:1324`): a binary attachment (no charset) raises TypeError, a text attachment without a
+  declared charset too, a `message/rfc822` attachment (payload None) AttributeError; `.msg` attachments
+  `t.data.decode("utf-8")` (`:1364`): a binary attachment raises UnicodeDecodeError, an embedded message
+  AttributeError, an Outlook web-reference attachment NotImplementedError (extract_msg's `WebAttachment.data`). Each
+  fails the whole parse. Upstream fixed all but the web attachment in `16b8f9bf8` (#19406). (b) The `.msg` `date` is
+  stored as a datetime (`date` is in the email parser's default fields): no failure, because
+  `api/utils/api_utils.py:54` replaces `json.dumps` process-wide (RC-19), but the END log and any stored copy lose the
+  timezone, the raw datetime reaches the store, and the text output drops the date line; `.eml` stores the RFC 2822
+  header string. Observed before the fix: B19 A2/A3/A5/A6/A7/A8 errors, M1/M2 failures.
+  - **Lab: FIXED 2026-10-18** (`57d4fc6cc`, merge `ec0e56795`; design `audits/rc16_rc18_extractor_email_design.md`).
+    `_email` converges on upstream `16b8f9bf8` (its `_decode_payload`, `_add_content` and attachment handling:
+    `.eml` decodes only `text/*` attachments, `.msg` keeps a payload only when it is valid UTF-8), with three
+    lab-original differences: the `.msg` HTML bytes body decode (RC-14), `t.data` read inside the try that also
+    catches `NotImplementedError`, and the `.msg` date as `email.utils.format_datetime(msg.date)` (None stays None).
+    A non-text attachment keeps its filename with payload `""`. Pins B19 A1-A8, M1 (through the real
+    `Pipeline.run`), M2, M3, D1; every json cell also passes the stock `json.JSONEncoder`; mutants M104-M110, M96-M100
+    re-targeted.
+  - **Production fix (to carry over; fork 750acf7cb):** take upstream `16b8f9bf8`'s attachment handling into
+    `rag/flow/parser/parser.py` (`.eml` attachments `:1324`, `.msg` attachments `:1364`) together with its decoder
+    (RC-17); then read `t.data` inside the try and add `NotImplementedError` to the caught exceptions (lab-original),
+    and in the `.msg` header block (`"date": msg.date`) use `format_datetime(msg.date)` when it is a datetime
+    (lab-original). Pins to port: B19 A1-A8, M1-M3, D1.
+- **RC-19 (code-read and probed 2026-10-18; pre-existing in the fork and upstream; not fixed):**
+  `api/utils/api_utils.py:54` sets `requests.models.complexjson.dumps = partial(json.dumps, cls=CustomJSONEncoder)`.
+  Without simplejson (neither production nor the lab has it) `requests.compat.json` is the stdlib `json` module, so
+  importing the fork replaces `json.dumps` for the whole process (`rag.flow.pipeline` imports it through
+  `knowledgebase_service`). `CustomJSONEncoder` writes datetimes as `"%Y-%m-%d %H:%M:%S"`, dropping the timezone, and
+  any code that relies on `json.dumps` refusing a non-JSON value is silently changed. Probed in the lab image and
+  checked read-only in `ragflow_test`. Candidate fix: patch only `requests` (assign a module-level function to the
+  requests JSON hook, or pass `cls` where requests bodies are built), never the stdlib module.
