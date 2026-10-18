@@ -923,5 +923,46 @@ class ModelServerTests(Harness):
                 server.server_close()
 
 
+COMPOSE_EGRESS = Path(__file__).resolve().parents[1] / "docker" / "compose.go-egress.yml"
+
+
+def harness_imports(name, harness=Path(__file__).parent / "harness"):
+    """The harness modules `name` imports at module level, transitively (function-level imports are lazy)."""
+    import ast
+    seen, todo = set(), [name]
+    while todo:
+        tree = ast.parse((harness / (todo.pop() + ".py")).read_text(encoding="utf-8"))
+        for node in ast.walk(ast.Module(body=[n for n in tree.body if not isinstance(n, (ast.FunctionDef,
+                                                                                           ast.AsyncFunctionDef,
+                                                                                           ast.ClassDef))],
+                                        type_ignores=[])):
+            mods = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level else []
+            for mod in mods:
+                if (harness / (mod + ".py")).exists() and mod not in seen:
+                    seen.add(mod)
+                    todo.append(mod)
+    return seen
+
+
+@unittest.skipUnless(COMPOSE_EGRESS.exists(), "the repository's docker/ tree is not beside this copy")
+class ComposeMountTests(unittest.TestCase):
+    def test_every_q1e_server_mounts_the_harness_modules_it_imports(self):
+        """A /q1e/ entrypoint whose module-level harness import is not bind-mounted dies at start-up (the lab
+        proxy lost q1e_prodbug.py: ModuleNotFoundError, window enter stopped at profile_start)."""
+        services = re.split(r"(?m)^  ([a-z0-9-]+):$", COMPOSE_EGRESS.read_text(encoding="utf-8"))
+        checked = {}
+        for svc, block in zip(services[1::2], services[2::2]):
+            entry = re.search(r'"/q1e/(\w+)\.py"', block)
+            if not entry:
+                continue
+            mounted = set(re.findall(r"source: \S+/vision_sidecar/harness/(\w+)\.py, target: /q1e/\1\.py,", block))
+            want = harness_imports(entry.group(1)) | {entry.group(1)}
+            checked[svc] = sorted(want)
+            with self.subTest(service=svc):
+                self.assertEqual(sorted(want - mounted), [])
+        self.assertEqual(sorted(checked), ["q1e-lab-proxy", "q1e-model"])
+
+
 if __name__ == "__main__":
     unittest.main()
