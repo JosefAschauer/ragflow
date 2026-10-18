@@ -2914,9 +2914,18 @@
       "sha256": "5db16e757631c9eced5f9dcc24ea90becdd5ff0604159197d406b117147fd713"
     },
     "rag/flow/parser/parser.py": {
-      "bytes": 61930,
+      "bytes": 61869,
       "dirty": false,
-      "sha256": "88b5b87c64ed5ab7b814e29c88e5f3ba56ec9cc4e27e5441d70af8944ec5fb79"
+      "lab_change": {
+        "fork_sha256": "88b5b87c64ed5ab7b814e29c88e5f3ba56ec9cc4e27e5441d70af8944ec5fb79",
+        "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md",
+        "reason": "RC-14: the email branch's .eml body decoder is the module-level _decode_email_bytes (charset, then utf-8, gb2312, gbk, gb18030, latin1, then utf-8 ignoring errors); the .msg branch decodes a bytes body with it (extract_msg gives htmlBody as bytes, without a charset: utf-8), so its text is a string; RC-17: the .eml _add_content reads the part it is given, not the outer message (a multipart mail raised AttributeError on the outer message's None payload)",
+        "register": [
+          "RC-14",
+          "RC-17"
+        ]
+      },
+      "sha256": "5cb6bf76dac595f61b1051c0759597bcbdd84d155314006fbd6731390cb41a29"
     },
     "rag/flow/parser/pdf_chunk_metadata.py": {
       "bytes": 11067,
@@ -3738,18 +3747,19 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 172907,
+      "bytes": 172901,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow embeds through embed_dataflow_chunks, which skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors), and stores the content and questions dataflow_chunk_content/dataflow_chunk_questions give: a chunk without text stores its summary or questions (it raised KeyError), a chunk with text \"\" and a summary stores the summary (it stored \"\"), non-string text is stored as str(); RC-13: legacy run_dataflow gates on dataflow_chunks_to_embed inside its try (the all-or-nothing batch gate on q_<dim>_vec is deleted); embed_dataflow_chunks encodes dataflow_chunks_to_embed of the full batch with the texts of EmbeddingUtils.prepare_texts_for_dataflow_embedding (its own selector, which gave None and a TypeError for a chunk without questions/summary/text, deleted)",
+        "reason": "F-Q-21 remedy B (PB-3): legacy embedding() encodes only chunks with evidence text (vector size from the title); RAPTOR counts chunks without evidence text apart from chunks missing their vector; build_TOC copies the row toc_source_row picks (none: no TOC row, logged); legacy run_dataflow embeds through embed_dataflow_chunks, which skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors), and stores the content and questions dataflow_chunk_content/dataflow_chunk_questions give: a chunk without text stores its summary or questions (it raised KeyError), a chunk with text \"\" and a summary stores the summary (it stored \"\"), non-string text is stored as str(); RC-13: legacy run_dataflow gates on dataflow_chunks_to_embed inside its try (the all-or-nothing batch gate on q_<dim>_vec is deleted); embed_dataflow_chunks encodes dataflow_chunks_to_embed of the full batch with the texts of EmbeddingUtils.prepare_texts_for_dataflow_embedding (its own selector, which gave None and a TypeError for a chunk without questions/summary/text, deleted); RC-14: run_dataflow's normalization wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (upstream db7481154, #18921); an empty payload stays []",
         "register": [
           "PB-3",
-          "RC-13"
+          "RC-13",
+          "RC-14"
         ]
       },
-      "sha256": "7625d0a373a64844b354ee93d5f5acb1d4508628216a4dfca9ce25a4f29a3d10"
+      "sha256": "e35d970c9b5dd9bdbaed683d0932a529801f6b405406d14740d1ac0d115648bf"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -3803,18 +3813,19 @@
       "sha256": "057110c31e610a8df259aebd0ce7502d211e34f1be5e2e93093ec70da46c42cb"
     },
     "rag/svr/task_executor_refactor/dataflow_service.py": {
-      "bytes": 17727,
+      "bytes": 17721,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): _embed_chunks skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors); _process_chunks stores dataflow_chunk_content (operator 2026-10-16); RC-13: run_dataflow always calls _embed_chunks (the all-or-nothing batch gate on q_<dim>_vec is deleted); _embed_chunks takes and returns the full batch, encodes dataflow_chunks_to_embed and returns before any progress or model construction when it is empty",
+        "reason": "F-Q-21 remedy B (PB-3): _embed_chunks skips only chunks that will be stored as chunk rows without evidence text (dataflow_chunk_takes_vectors); _process_chunks stores dataflow_chunk_content (operator 2026-10-16); RC-13: run_dataflow always calls _embed_chunks (the all-or-nothing batch gate on q_<dim>_vec is deleted); _embed_chunks takes and returns the full batch, encodes dataflow_chunks_to_embed and returns before any progress or model construction when it is empty; RC-14: _normalize_chunks wraps a markdown/text/html payload as the chunk's text string, [{\"text\": payload}] (it was a one-item list that truncate refused and processing stored as its repr; upstream db7481154 for the legacy copy); an empty payload stays []",
         "register": [
           "PB-3",
-          "RC-13"
+          "RC-13",
+          "RC-14"
         ]
       },
-      "sha256": "48ac9e184888435f809504585416e7d9a693ea783fe5fb4975e803e3323ecd2a"
+      "sha256": "1fa47fbfa32c3074dcee1c04b7690308c4506b79b68276341c4f11f48aa0ebef"
     },
     "rag/svr/task_executor_refactor/dataset_skill_generator.py": {
       "bytes": 25139,
@@ -3845,18 +3856,19 @@
       "sha256": "477fc67585cfe94c74321056ea81dcc587bd6b41fc2109da787d9aec80ff5105"
     },
     "rag/svr/task_executor_refactor/embedding_utils.py": {
-      "bytes": 10828,
+      "bytes": 11179,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers; RC-13: dataflow_chunks_to_embed, the one per-chunk rule of both dataflow executors (the chunks that take vectors and carry no q_<dim>_vec yet), so a batch the flow tokenizer partly embedded is filled",
+        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers; RC-13: dataflow_chunks_to_embed, the one per-chunk rule of both dataflow executors (the chunks that take vectors and carry no q_<dim>_vec yet), so a batch the flow tokenizer partly embedded is filled; RC-15: prepare_texts_for_dataflow_embedding (the selector of both dataflow executors) takes the first of questions, summary, text, content_with_weight that has evidence text (has_evidence_text(None, value)); when none has, the first truthy one, else \"\" (the former or-chain), so markup-only questions or summary no longer win over real text",
         "register": [
           "PB-3",
-          "RC-13"
+          "RC-13",
+          "RC-15"
         ]
       },
-      "sha256": "92abf044561a0ddc68547f283f33abcbe9f251980300cb11a8cc6213fb6c7bcb"
+      "sha256": "82d70e61e5bb1bec987f678a9476e28bff50a6d7cc4101fc2689af694092b37f"
     },
     "rag/svr/task_executor_refactor/enrichment_reconstruction.py": {
       "bytes": 25987,
@@ -6142,9 +6154,17 @@
       "sha256": "c869591129d9b26085e450b2b98717915e7a41541970d1b3e71d4d2281db6dd3"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": {
-      "bytes": 17898,
+      "bytes": 17892,
       "dirty": false,
-      "sha256": "5aec8b0245d5ffb101113d4867484d58cb267c6d33e038fbdb1e4bc6a13b4b96"
+      "lab_change": {
+        "fork_sha256": "5aec8b0245d5ffb101113d4867484d58cb267c6d33e038fbdb1e4bc6a13b4b96",
+        "plan": "docs/develop/audits/rc14_rc15_dataflow_text_design.md",
+        "reason": "RC-14: the three _normalize_chunks markdown/text/html asserts expect the payload string, not a one-item list",
+        "register": [
+          "RC-14"
+        ]
+      },
+      "sha256": "a0c386700dc0e3b1887c1e34f506aad466ac5ee4a6db139d1b2e801c572146c4"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_dataset_structure_merger.py": {
       "bytes": 6016,

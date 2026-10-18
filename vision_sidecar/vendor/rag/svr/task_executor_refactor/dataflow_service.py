@@ -245,11 +245,11 @@ class DataflowService:
         elif "json" in chunks:
             return copy.deepcopy(chunks["json"])
         elif "markdown" in chunks:
-            return [{"text": [chunks["markdown"]]}] if chunks["markdown"] else []
+            return [{"text": chunks["markdown"]}] if chunks["markdown"] else []
         elif "text" in chunks:
-            return [{"text": [chunks["text"]]}] if chunks["text"] else []
+            return [{"text": chunks["text"]}] if chunks["text"] else []
         elif "html" in chunks:
-            return [{"text": [chunks["html"]]}] if chunks["html"] else []
+            return [{"text": chunks["html"]}] if chunks["html"] else []
         return []
 
     @timeout(60)

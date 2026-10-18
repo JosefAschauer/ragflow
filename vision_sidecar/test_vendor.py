@@ -49,9 +49,10 @@ class VendorTests(unittest.TestCase):
                                                ["PB-3"]),
         "rag/utils/text_lexical_migration.py": ("6a1edc2998c9b1a40b4ab0308c37acd98597048a6c5daad999a153e0118f0b67",
                                                 ["PB-3"]),
-        "rag/svr/task_executor.py": ("c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a", ["PB-3", "RC-13"]),
+        "rag/svr/task_executor.py": ("c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
+                                     ["PB-3", "RC-13", "RC-14"]),
         "rag/svr/task_executor_refactor/embedding_utils.py": (
-            "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd", ["PB-3", "RC-13"]),
+            "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd", ["PB-3", "RC-13", "RC-15"]),
         "rag/svr/task_executor_refactor/embedding_service.py": (
             "4b28bee7609281984967f60c34ddbecf1712cae72ef4d3267037c34ff506bdb6", ["PB-3"]),
         "rag/svr/task_executor_refactor/chunk_post_processor.py": (
@@ -66,7 +67,10 @@ class VendorTests(unittest.TestCase):
         "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": (
             "66044e337f8971d9fc75592afb50c536ef3ef99ad1a6fff8c528b7894612022d", ["PB-3"]),
         "rag/svr/task_executor_refactor/dataflow_service.py": (
-            "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45", ["PB-3", "RC-13"]),
+            "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45", ["PB-3", "RC-13", "RC-14"]),
+        "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": (
+            "5aec8b0245d5ffb101113d4867484d58cb267c6d33e038fbdb1e4bc6a13b4b96", ["RC-14"]),
+        "rag/flow/parser/parser.py": ("88b5b87c64ed5ab7b814e29c88e5f3ba56ec9cc4e27e5441d70af8944ec5fb79", ["RC-14", "RC-17"]),
         "rag/flow/tokenizer/tokenizer.py": ("d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad", ["PB-3"]),
         "rag/advanced_rag/knowlege_compile/raptor.py": (
             "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b", ["PB-3"]),

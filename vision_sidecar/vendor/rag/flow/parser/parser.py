@@ -69,6 +69,20 @@ from rag.llm.cv_model import Base as VLM
 from rag.utils.base64_image import image2id
 
 
+def _decode_email_bytes(payload: bytes, charset: str) -> str:
+    """An email body payload as text: its charset, else the first of utf-8, gb2312, gbk, gb18030, latin1 that
+    decodes it, else utf-8 ignoring errors."""
+    try:
+        return payload.decode(charset)
+    except (UnicodeDecodeError, LookupError):
+        for enc in ["utf-8", "gb2312", "gbk", "gb18030", "latin1"]:
+            try:
+                return payload.decode(enc)
+            except UnicodeDecodeError:
+                continue
+        return payload.decode("utf-8", errors="ignore")
+
+
 class ParserParam(ProcessParamBase):
     def __init__(self):
         super().__init__()
@@ -1282,27 +1296,10 @@ class Parser(ProcessBase):
                 body_text, body_html = [], []
 
                 def _add_content(m, content_type):
-                    def _decode_payload(payload, charset, target_list):
-                        try:
-                            target_list.append(payload.decode(charset))
-                        except (UnicodeDecodeError, LookupError):
-                            for enc in ["utf-8", "gb2312", "gbk", "gb18030", "latin1"]:
-                                try:
-                                    target_list.append(payload.decode(enc))
-                                    break
-                                except UnicodeDecodeError:
-                                    continue
-                            else:
-                                target_list.append(payload.decode("utf-8", errors="ignore"))
-
                     if content_type == "text/plain":
-                        payload = msg.get_payload(decode=True)
-                        charset = msg.get_content_charset() or "utf-8"
-                        _decode_payload(payload, charset, body_text)
+                        body_text.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))
                     elif content_type == "text/html":
-                        payload = msg.get_payload(decode=True)
-                        charset = msg.get_content_charset() or "utf-8"
-                        _decode_payload(payload, charset, body_html)
+                        body_html.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))
                     elif "multipart" in content_type:
                         if m.is_multipart():
                             for part in m.iter_parts():
@@ -1354,6 +1351,9 @@ class Parser(ProcessBase):
                 email_content["text"] = msg.body[0] if isinstance(msg.body, list) and msg.body else msg.body
                 if not email_content["text"] and msg.htmlBody:
                     email_content["text"] = msg.htmlBody[0] if isinstance(msg.htmlBody, list) and msg.htmlBody else msg.htmlBody
+                if isinstance(email_content["text"], bytes):
+                    # extract_msg gives the HTML body as bytes, without a body charset
+                    email_content["text"] = _decode_email_bytes(email_content["text"], "utf-8")
             # get attachments
             if "attachments" in target_fields:
                 attachments = []

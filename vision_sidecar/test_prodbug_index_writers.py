@@ -10,6 +10,7 @@ The vendored fork runs in the lab runtime with stand-ins for the models and the 
 the class (b) construction pins run anywhere the vendor tree is importable."""
 import ast
 import asyncio
+import contextlib
 import copy
 import json
 import os
@@ -54,6 +55,7 @@ def fork():
                  "text_lexical": "rag.utils.text_lexical", "string_utils": "common.string_utils",
                  "settings": "common.settings",
                  "dataflow_service": "rag.svr.task_executor_refactor.dataflow_service",
+                 "parser": "rag.flow.parser.parser",
                  "flow_tokenizer": "rag.flow.tokenizer.tokenizer",
                  "raptor_service": "rag.svr.task_executor_refactor.raptor_service",
                  "raptor": "rag.advanced_rag.knowlege_compile.raptor"}
@@ -686,25 +688,20 @@ class FakePipeline:
         return "pipeline"
 
 
-class B17DataflowFillTests(LabCase):
-    """RC-13 (production bug register): both dataflow executors encode, per chunk, every chunk that takes vectors and
-    carries none yet, also in a batch where the flow tokenizer embedded other chunks; the whole batch then inserts.
-    Each executor runs end to end (run_dataflow) with stand-ins for the pipeline, the model and the store."""
+class RawPipeline(FakePipeline):
+    """Pipeline stand-in whose output is the given pipeline output itself ({"markdown": ...}, {"json": [...]}, ...)."""
 
-    def w1(self, chunks):
-        tk = self.f.flow_tokenizer
-        tok = tk.Tokenizer.__new__(tk.Tokenizer)
-        tok._param = tk.TokenizerParam()
-        tok._canvas = SimpleNamespace(_kb_id=None, _tenant_id="t1")
-        tok.callback = lambda *a, **k: None
-        with mock.patch.object(tk, "get_tenant_default_model_by_type", lambda *a, **k: {}), \
-                mock.patch.object(tk, "LLMBundle", lambda *a, **k: Dense()):
-            out, _ = run(tok._embedding("Book.pdf", chunks))
-        self.assertEqual({c["id"] for c in out if dense_keys(c)}, W1_EMBEDDED & {c["id"] for c in out})
-        return out
+    async def run(self, **_k):
+        return copy.deepcopy(FakePipeline.output)
+
+
+class DataflowDrivers(LabCase):
+    """Both dataflow executors end to end (run_dataflow) with stand-ins for the pipeline (`pipeline`), the model, the
+    document metadata and the store."""
+    pipeline = FakePipeline
 
     def outcome(self):
-        return SimpleNamespace(model=Dense(), progress=[], kb_lookups=0, inserted=None, logged=0)
+        return SimpleNamespace(model=Dense(), progress=[], kb_lookups=0, inserted=None, logged=0, metadata=[])
 
     def refactored(self, chunks):
         """DataflowService.run_dataflow on the given pipeline output."""
@@ -736,10 +733,14 @@ class B17DataflowFillTests(LabCase):
 
         def log(self, *a):
             res.logged += 1
+
+        def metadata(self, doc_id, meta):
+            res.metadata.append(meta)
         FakePipeline.output = chunks
         DS = dfs.DataflowService
         with mock.patch.object(DS, "_load_dsl", new=mock.AsyncMock(return_value=({}, "flow"))), \
-                mock.patch.object(dfs, "Pipeline", FakePipeline), \
+                mock.patch.object(dfs, "Pipeline", self.pipeline), \
+                mock.patch.object(DS, "_update_document_metadata", metadata), \
                 mock.patch.object(DS, "_get_kb_by_id", classmethod(kb)), \
                 mock.patch.object(dfs, "resolve_model_config", lambda *a, **k: {}), \
                 mock.patch("api.db.services.llm_service.LLMBundle", Bundle), \
@@ -764,8 +765,12 @@ class B17DataflowFillTests(LabCase):
 
         def log(**_k):
             res.logged += 1
+        meta = SimpleNamespace(document_metadata_lock=lambda _d: contextlib.nullcontext(),
+                               get_document_metadata=lambda _d: {},
+                               update_document_metadata=lambda _d, m: res.metadata.append(m) or True)
         FakePipeline.output = chunks
-        with mock.patch("rag.flow.pipeline.Pipeline", FakePipeline), \
+        with mock.patch("rag.flow.pipeline.Pipeline", self.pipeline), \
+                mock.patch.object(ex, "DocMetadataService", meta), \
                 mock.patch("api.db.services.canvas_service.UserCanvasService.get_by_id",
                            lambda *_a: (True, SimpleNamespace(dsl={}))), \
                 mock.patch.object(ex, "KnowledgebaseService", SimpleNamespace(get_by_id=kb)), \
@@ -789,6 +794,24 @@ class B17DataflowFillTests(LabCase):
         self.assertEqual(conn.insert(copy.deepcopy(rows), "ragflow_tenant1", "kb1"), [])
         points = conn.client.calls[-1][1]["points"]
         self.assertEqual([p.vector == {} for p in points], [r["id"] not in takes for r in rows])
+
+
+class B17DataflowFillTests(DataflowDrivers):
+    """RC-13 (production bug register): both dataflow executors encode, per chunk, every chunk that takes vectors and
+    carries none yet, also in a batch where the flow tokenizer embedded other chunks; the whole batch then inserts.
+    Each executor runs end to end (run_dataflow) with stand-ins for the pipeline, the model and the store."""
+
+    def w1(self, chunks):
+        tk = self.f.flow_tokenizer
+        tok = tk.Tokenizer.__new__(tk.Tokenizer)
+        tok._param = tk.TokenizerParam()
+        tok._canvas = SimpleNamespace(_kb_id=None, _tenant_id="t1")
+        tok.callback = lambda *a, **k: None
+        with mock.patch.object(tk, "get_tenant_default_model_by_type", lambda *a, **k: {}), \
+                mock.patch.object(tk, "LLMBundle", lambda *a, **k: Dense()):
+            out, _ = run(tok._embedding("Book.pdf", chunks))
+        self.assertEqual({c["id"] for c in out if dense_keys(c)}, W1_EMBEDDED & {c["id"] for c in out})
+        return out
 
     def assert_fills_every_skipped_row(self, executor):
         tokenized = self.w1(b17_corpus())
@@ -881,6 +904,157 @@ class B17DataflowFillTests(LabCase):
 
     def test_b17_legacy_s9_an_unreadable_chunk_is_a_caught_embedding_error(self):
         self.assert_s9(self.legacy)
+
+
+# RC-15 selector cells (rc14_rc15_dataflow_text_design.md, "Input shapes x paths"): row, the text the selector gives
+B18_SELECTOR = [
+    ("Q1", {"questions": "<td></td>", "text": "Real"}, "Real"),
+    ("Q2", {"questions": "<td></td>", "summary": "S", "text": "T"}, "S"),
+    ("Q3", {"questions": "Why?", "text": "T"}, "Why?"),
+    ("Q4", {"questions": "<b>Why?</b>", "text": "T"}, "<b>Why?</b>"),
+    ("Q5", {"questions": "<td></td>", "content_with_weight": "x"}, "x"),
+    ("Q6", {"questions": "<td></td>"}, "<td></td>"),
+    ("Q6b", {"questions": "<td></td>", "content_ltks": ""}, "<td></td>"),
+    ("Q6c", {"questions": "<td></td>", "summary": ""}, "<td></td>"),
+    ("Q7", {"summary": "<td></td>", "text": "Real"}, "Real"),
+    ("Q8", {"text": "<td></td>"}, "<td></td>"),
+]
+# the cells each executor runs end to end; Q6b and Q6c are chunk rows without evidence text: no vector
+B18_EXECUTOR_ROWS = ("Q1", "Q6", "Q6b", "Q6c", "Q7")
+B18_TAKES = {"Q1", "Q6", "Q7"}
+B18_SCALARS = (("markdown", "# T\nbody"), ("text", "plain"), ("html", "<p>c</p>"))
+B18_MSG_HTML = "<p>Hello café</p>"
+
+
+class B18DataflowTextShapeTests(DataflowDrivers):
+    """RC-14, RC-15, RC-17 (production bug register; rc14_rc15_dataflow_text_design.md): a markdown/text/html pipeline
+    output is one chunk whose text is the payload string (N1-N4); the dataflow selector takes the first field with
+    evidence text (Q1-Q8); the email parser decodes the .msg HTML bytes body (E1-E3) and the .eml body parts (E4-E7).
+    The executors run end to end on the raw pipeline output (RawPipeline)."""
+    pipeline = RawPipeline
+
+    def assert_n1_n3(self, executor):
+        for key, payload in B18_SCALARS:
+            res = executor({key: payload})
+            self.assertEqual(self.encoded(res), [payload], key)
+            self.assertEqual([r["content_with_weight"] for r in res.inserted], [payload], key)
+            self.assert_inserts(res.inserted, {r["id"] for r in res.inserted})
+
+    def test_b18_refactored_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string(self):
+        self.assert_n1_n3(self.refactored)
+
+    def test_b18_legacy_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string(self):
+        self.assert_n1_n3(self.legacy)
+
+    def assert_n4(self, executor):
+        for key, _ in B18_SCALARS:
+            res = executor({key: ""})
+            self.assertEqual((self.encoded(res), res.inserted), ([], None), key)
+
+    def test_b18_refactored_n4_an_empty_scalar_output_is_no_chunk(self):
+        self.assert_n4(self.refactored)
+
+    def test_b18_legacy_n4_an_empty_scalar_output_is_no_chunk(self):
+        self.assert_n4(self.legacy)
+
+    def test_b18_q1_q8_the_selector_takes_the_first_field_with_evidence_text(self):
+        texts = self.f.embedding_utils.EmbeddingUtils.prepare_texts_for_dataflow_embedding(
+            [copy.deepcopy(row) for _, row, _ in B18_SELECTOR])
+        self.assertEqual(dict(zip([c for c, _, _ in B18_SELECTOR], texts)), {c: t for c, _, t in B18_SELECTOR})
+
+    def assert_q_rows(self, executor):
+        rows = {c: dict(row, id=c) for c, row, _ in B18_SELECTOR}
+        res = executor({"chunks": [rows[c] for c in B18_EXECUTOR_ROWS]})
+        want = {c: t for c, _, t in B18_SELECTOR}
+        self.assertEqual(self.encoded(res), [want[c] for c in B18_EXECUTOR_ROWS if c in B18_TAKES])
+        inserted = {r["id"]: r for r in res.inserted}
+        self.assertEqual(set(inserted), set(B18_EXECUTOR_ROWS))
+        self.assertEqual({c for c, r in inserted.items() if dense_keys(r)}, B18_TAKES)
+        self.assert_inserts(res.inserted, B18_TAKES)
+
+    def test_b18_refactored_q1_q6_q7_end_to_end(self):
+        self.assert_q_rows(self.refactored)
+
+    def test_b18_legacy_q1_q6_q7_end_to_end(self):
+        self.assert_q_rows(self.legacy)
+
+    def parse_email(self, name, blob, output_format="json"):
+        """The flow parser's email branch on `blob` (fields: body), its outputs by name."""
+        parser = self.f.parser.Parser.__new__(self.f.parser.Parser)
+        parser._param = SimpleNamespace(setups={"email": {"output_format": output_format, "fields": ["body"]}})
+        parser.callback = lambda *a, **k: None
+        out = {}
+        parser.set_output = out.__setitem__
+        parser._email(name, blob)
+        return out
+
+    def eml(self, *, html=False, charset=None, body=""):
+        """A single-part mail with raw 8-bit bytes (`body` encoded with `charset`, or gb2312 when undeclared)."""
+        ctype = "text/html" if html else "text/plain"
+        header = "Content-Type: %s%s\r\n" % (ctype, "; charset=%s" % charset if charset else "")
+        return (b"From: a@example.org\r\nSubject: S\r\nMIME-Version: 1.0\r\n" + header.encode()
+                + b"Content-Transfer-Encoding: 8bit\r\n\r\n" + body.encode(charset or "gb2312"))
+
+    def test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded(self):
+        row = self.parse_email("m.eml", self.eml(charset="koi8-r", body="привет"))["json"][0]
+        # the fallback chain would decode these bytes differently (gb2312 first): only the declared charset gives this
+        self.assertEqual((row["text"], row["text_html"]), ("привет", ""))
+
+    def test_b18_e5_a_text_html_eml_without_a_charset_is_decoded_by_the_fallback(self):
+        row = self.parse_email("m.eml", self.eml(html=True, body="<p>中文</p>"))["json"][0]
+        self.assertEqual((row["text"], row["text_html"]), ("", "<p>中文</p>"))
+
+    def test_b18_e6_a_multipart_alternative_eml_reads_its_parts(self):
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["Subject"] = "S"
+        msg.set_content("plain body")
+        msg.add_alternative("<p>html body</p>", subtype="html")
+        row = self.parse_email("m.eml", msg.as_bytes())["json"][0]
+        self.assertEqual((row["text"], row["text_html"]), ("plain body\n", "<p>html body</p>\n"))
+
+    def test_b18_e7_a_multipart_mixed_eml_reads_its_nested_alternative(self):
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["Subject"] = "S"
+        msg.set_content("plain body")
+        msg.add_alternative("<p>html body</p>", subtype="html")
+        msg.add_attachment(b"\x00\x01", maintype="application", subtype="octet-stream", filename="a.bin")
+        self.assertEqual(msg.get_content_type(), "multipart/mixed")
+        row = self.parse_email("m.eml", msg.as_bytes())["json"][0]
+        self.assertEqual((row["text"], row["text_html"]), ("plain body\n", "<p>html body</p>\n"))
+
+    def parse_msg(self, body, html_body, output_format="json"):
+        """The .msg branch with an extract_msg.Message stand-in of the real types (body None or str, htmlBody bytes,
+        date None, no attachments)."""
+        import extract_msg
+        msg = SimpleNamespace(sender="a@example.org", to="b@example.org", cc=None, bcc=None, date=None, subject="S",
+                              messageId=None, inReplyTo=None, body=body, htmlBody=html_body, attachments=[])
+        with mock.patch.object(extract_msg, "Message", lambda _blob: msg):
+            return self.parse_email("m.msg", b"msg", output_format)
+
+    def test_b18_e1_a_msg_html_bytes_body_is_decoded(self):
+        row = self.parse_msg(None, B18_MSG_HTML.encode())["json"][0]
+        self.assertEqual(row["text"], B18_MSG_HTML)
+
+    def test_b18_e2_a_msg_html_bytes_body_is_in_the_text_output(self):
+        self.assertIn("text:%s\n" % B18_MSG_HTML, self.parse_msg(None, B18_MSG_HTML.encode(), "text")["text"])
+
+    def test_b18_e3_a_msg_str_body_is_unchanged(self):
+        self.assertEqual(self.parse_msg("Plain body", B18_MSG_HTML.encode())["json"][0]["text"], "Plain body")
+        self.assertIn("text:Plain body\n", self.parse_msg("Plain body", B18_MSG_HTML.encode(), "text")["text"])
+
+    def assert_e1(self, executor):
+        res = executor({"json": self.parse_msg(None, B18_MSG_HTML.encode())["json"]})
+        self.assertEqual(self.encoded(res), [B18_MSG_HTML])
+        self.assertEqual([r["content_with_weight"] for r in res.inserted], [B18_MSG_HTML])
+        self.assert_inserts(res.inserted, {r["id"] for r in res.inserted})
+
+    def test_b18_refactored_e1_a_msg_html_body_is_encoded_and_inserted(self):
+        self.assert_e1(self.refactored)
+
+    def test_b18_legacy_e1_a_msg_html_body_is_encoded_and_inserted(self):
+        self.assert_e1(self.legacy)
 
 
 class B16RaptorTests(LabCase):

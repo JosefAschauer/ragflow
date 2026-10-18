@@ -4,7 +4,7 @@ PB-1..PB-3). Host tool. Three groups, each on copies (the live tree is never wri
   host  the comparison harness (q1e_prodbug.py, q1e_driver.py, q1e_common.py, q1e_data_gates.py, q1e_qdrant_proxy.py) against
         test_q1e3_prodbug.py on the system python3, with q1e2_mutation_check's run and kill rules.
   lab   the vendored fixes (rerank_model.py, search.py, synonym.py; PB-3 remedy B: qdrant_conn.py and the writers of
-        text similarity vectors, fq21_remedy_b_plan.md §4; RC-13: the per-chunk fill of the dataflow executors) against the lab-runtime pins (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
+        text similarity vectors, fq21_remedy_b_plan.md §4; RC-13: the per-chunk fill of the dataflow executors; RC-14/RC-15/RC-17: the dataflow text shape, selector and email body) against the lab-runtime pins (test_prodbug_*.py) in the lab image (--network none, read-only mounts of a temporary copy of
         vision_sidecar/). The copy's manifest entry of the mutated file is re-recorded so lab_imports.verify passes:
         a mutant must be killed by its pin, never by the integrity check.
   go    the Go synonym lookup (the clause mutants retired with PB-3 remedy B), in the pinned offline builder: the mutated file is bound
@@ -283,6 +283,7 @@ SO = "test_prodbug_synonym_order.SynonymOrderTests."
 RM, SE, SY, QC = "rag/llm/rerank_model.py", "rag/nlp/search.py", "rag/nlp/synonym.py", "rag/utils/qdrant_conn.py"
 WT, QW = "test_prodbug_index_writers.", "test_prodbug_qdrant_write."
 B17 = WT + "B17DataflowFillTests."
+B18 = WT + "B18DataflowTextShapeTests."
 R = "rag/svr/task_executor_refactor/"
 ES, EU, TH, CPP, AE = R + "embedding_service.py", R + "embedding_utils.py", R + "task_handler.py", \
     R + "chunk_post_processor.py", R + "artifact_enrichment.py"
@@ -291,6 +292,7 @@ TSM, TLM = "rag/utils/text_sparse_migration.py", "rag/utils/text_lexical_migrati
 DS, CA = "api/db/services/document_service.py", "api/apps/restful_apis/chunk_api.py"
 RS, DF, TK = R + "raptor_service.py", R + "dataflow_service.py", "rag/flow/tokenizer/tokenizer.py"
 RA = "rag/advanced_rag/knowlege_compile/raptor.py"
+PA = "rag/flow/parser/parser.py"
 LAB = [
  ("R1 the bound refuses exactly 200", RM,
   "        if ratio > QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:", "        if ratio >= QWEN2_VL_SMART_RESIZE_MAX_ASPECT_RATIO:",
@@ -493,8 +495,10 @@ LAB = [
   B17 + "test_b17_legacy_s5_a_chunk_without_questions_summary_or_text "
   + B17 + "test_b17_legacy_s5b_an_empty_questions_or_summary_takes_the_text"),
  ("M54 the shared dataflow selector takes the first present key", EU,
-  '            text = chunk.get("questions") or chunk.get("summary") or chunk.get("text") or chunk.get("content_with_weight") or ""',
-  '            text = chunk.get("questions", chunk.get("summary", chunk.get("text")))',
+  '            text = next((v for v in fields if has_evidence_text(None, v)), None)\n'
+  '            if text is None:\n'
+  '                text = next((v for v in fields if v), "")\n',
+  '            text = chunk.get("questions", chunk.get("summary", chunk.get("text")))\n',
   B17 + "test_b17_refactored_s5_a_chunk_without_questions_summary_or_text "
   + B17 + "test_b17_refactored_s5b_an_empty_questions_or_summary_takes_the_text "
   + B17 + "test_b17_legacy_s5_a_chunk_without_questions_summary_or_text "
@@ -513,6 +517,74 @@ LAB = [
   "    try:\n        if dataflow_chunks_to_embed(chunks):\n",
   "    dataflow_chunks_to_embed(chunks)\n    try:\n        if dataflow_chunks_to_embed(chunks):\n",
   B17 + "test_b17_legacy_s9_an_unreadable_chunk_is_a_caught_embedding_error"),
+ # RC-14/RC-15/RC-17: the dataflow text shape, selector and email body (B18, rc14_rc15_dataflow_text_design.md)
+ ("M87 the refactored executor wraps a markdown payload in a list", DF,
+  '[{"text": chunks["markdown"]}]', '[{"text": [chunks["markdown"]]}]',
+  B18 + "test_b18_refactored_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string"),
+ ("M88 the refactored executor wraps a text payload in a list", DF,
+  '[{"text": chunks["text"]}]', '[{"text": [chunks["text"]]}]',
+  B18 + "test_b18_refactored_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string"),
+ ("M89 the refactored executor wraps a html payload in a list", DF,
+  '[{"text": chunks["html"]}]', '[{"text": [chunks["html"]]}]',
+  B18 + "test_b18_refactored_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string"),
+ ("M90 the legacy executor wraps a markdown payload in a list", TE,
+  '[{"text": chunks["markdown"]}]', '[{"text": [chunks["markdown"]]}]',
+  B18 + "test_b18_legacy_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string"),
+ ("M91 the legacy executor wraps a text payload in a list", TE,
+  '[{"text": chunks["text"]}]', '[{"text": [chunks["text"]]}]',
+  B18 + "test_b18_legacy_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string"),
+ ("M92 the legacy executor wraps a html payload in a list", TE,
+  '[{"text": chunks["html"]}]', '[{"text": [chunks["html"]]}]',
+  B18 + "test_b18_legacy_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string"),
+ ("M93 the dataflow selector takes the first truthy field again", EU,
+  "            text = next((v for v in fields if has_evidence_text(None, v)), None)\n",
+  "            text = next((v for v in fields if v), None)\n",
+  B18 + "test_b18_q1_q8_the_selector_takes_the_first_field_with_evidence_text "
+  + B18 + "test_b18_refactored_q1_q6_q7_end_to_end " + B18 + "test_b18_legacy_q1_q6_q7_end_to_end"),
+ ("M94 the dataflow selector swaps the has_evidence_text arguments", EU,
+  "has_evidence_text(None, v)", "has_evidence_text(v, None)",
+  B18 + "test_b18_q1_q8_the_selector_takes_the_first_field_with_evidence_text"),
+ ("M95 the dataflow selector has no first-truthy fallback", EU,
+  '                text = next((v for v in fields if v), "")\n', '                text = ""\n',
+  B18 + "test_b18_q1_q8_the_selector_takes_the_first_field_with_evidence_text "
+  + B18 + "test_b18_refactored_q1_q6_q7_end_to_end " + B18 + "test_b18_legacy_q1_q6_q7_end_to_end"),
+ ("M96 the .msg bytes body is not decoded", PA,
+  '                if isinstance(email_content["text"], bytes):\n'
+  "                    # extract_msg gives the HTML body as bytes, without a body charset\n"
+  '                    email_content["text"] = _decode_email_bytes(email_content["text"], "utf-8")\n', "",
+  B18 + "test_b18_e1_a_msg_html_bytes_body_is_decoded " + B18 + "test_b18_e2_a_msg_html_bytes_body_is_in_the_text_output "
+  + B18 + "test_b18_refactored_e1_a_msg_html_body_is_encoded_and_inserted "
+  + B18 + "test_b18_legacy_e1_a_msg_html_body_is_encoded_and_inserted"),
+ ("M97 the .eml text/plain part is decoded but not appended", PA,
+  '                        body_text.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n',
+  '                        _decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8")\n',
+  B18 + "test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded"),
+ ("M98 the .eml text/html part is decoded but not appended", PA,
+  '                        body_html.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n',
+  '                        _decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8")\n',
+  B18 + "test_b18_e5_a_text_html_eml_without_a_charset_is_decoded_by_the_fallback"),
+ ("M99 the .eml parts read the outer message again (RC-17)", PA,
+  '                        body_text.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n'
+  '                    elif content_type == "text/html":\n'
+  '                        body_html.append(_decode_email_bytes(m.get_payload(decode=True), m.get_content_charset() or "utf-8"))\n',
+  '                        body_text.append(_decode_email_bytes(msg.get_payload(decode=True), msg.get_content_charset() or "utf-8"))\n'
+  '                    elif content_type == "text/html":\n'
+  '                        body_html.append(_decode_email_bytes(msg.get_payload(decode=True), msg.get_content_charset() or "utf-8"))\n',
+  B18 + "test_b18_e6_a_multipart_alternative_eml_reads_its_parts "
+  + B18 + "test_b18_e7_a_multipart_mixed_eml_reads_its_nested_alternative"),
+ ("M100 the .eml decoder ignores the declared charset", PA,
+  "        return payload.decode(charset)\n", '        return payload.decode("utf-8")\n',
+  B18 + "test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded"),
+ ("M101 the refactored executor drops the rows without a vector", DF,
+  "            metadata = self._process_chunks(chunks)\n",
+  "            metadata = self._process_chunks(chunks)\n"
+  '            chunks = [c for c in chunks if any(str(k).startswith("q_") for k in c)]\n',
+  B18 + "test_b18_refactored_q1_q6_q7_end_to_end"),
+ ("M102 the legacy executor drops the rows without a vector", TE,
+  '    e = await insert_chunks(task_id, task["tenant_id"], task["kb_id"], chunks, partial(set_progress, task_id, 0, 100000000))\n',
+  '    chunks = [c for c in chunks if any(str(k).startswith("q_") for k in c)]\n'
+  '    e = await insert_chunks(task_id, task["tenant_id"], task["kb_id"], chunks, partial(set_progress, task_id, 0, 100000000))\n',
+  B18 + "test_b18_legacy_q1_q6_q7_end_to_end"),
  ("M19 retrieval_by_toc placeholder back", SE,
   '                "term_similarity": sim,\n                # no placeholder: a chunk without a stored vector (PB-3) '
   'must not set the citation dimension\n                "vector": [],',
