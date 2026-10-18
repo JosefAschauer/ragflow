@@ -308,8 +308,16 @@ Per entry:
   - **Lab: in progress 2026-10-18.** Caller audit (an enumeration reviewed before any design) round 1 rejected by
     review (gpt-6-astra): the sidecar's own encoders `canonical_query.encode_frame`, `canonical_index.py:869` and
     `canonical_plan.py:455` call the patched `json.dumps` (only `canonical.py:326` uses `json.JSONEncoder` directly),
-    and CodeExec sandbox arguments, its `requests` body and RDBMS datetime lists were misclassified as safe. Correction
-    round pending; the design follows the reviewed audit.
+    and CodeExec sandbox arguments, its `requests` body and RDBMS datetime lists were misclassified as safe. Round 2
+    (the cap): ACCEPT-WITH-GAPS (the Codex model voted REJECT; the reviewer accepted with three required corrections,
+    each confirmed in source): `agent/tools/code_exec.py:112` S → R (stdout falls back to `ast.literal_eval`, which
+    can return a set; `normalize_output_value` keeps it), `agent/component/invoke.py:87` P3 → R (JSON-mode argument
+    validation with the patched `dumps` runs before the `json=` body at `:236`), `rag/utils/redis_conn.py:203`
+    `set_obj` S → U (raw event callers `agent/canvas.py:1086`, `agent_api.py:2379`; failures swallowed). Counts R 15 /
+    U 21 / P3 11 / D 19 / S 309 = 375 non-test call sites; 63 `json=` bodies. The design must keep byte-equal output
+    where producers are fixed (RDBMS content feeds content-hash document ids) and declare the oracle divergence
+    (`q1e_prodbug.materialise_oracle` restores the fork file). Audit, reviews and gaps:
+    `audits/rc19_json_dumps_20261018/`. Next: operator decision (design on the corrected audit, or a further round).
 - **RC-20 (probed 2026-10-18 in the lab interpreter; pre-existing in the fork and upstream; not fixed):** ExcelProcessor
   date cells. `agent/component/excel_processor.py` outputs `DataFrame.to_dict(orient="records")` (fork `:210`, `:260`,
   `:292`, `:296`, `:383`), whose date cells are `pandas.Timestamp` and, for an empty cell, `NaT`. The canvas renders a
