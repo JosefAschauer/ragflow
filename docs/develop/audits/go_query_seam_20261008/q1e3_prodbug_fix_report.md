@@ -409,3 +409,15 @@ data-gates record carries the file's record and `run_references` refuses a phase
 Pins A1-A12, B1-B4, C1, C2a-e, C3, C4, D1 (`test_q1e3.py`); mutants G24-G35. Verification: `test_q1e3` 106 OK;
 full mutation check 154/154 killed, live tree unchanged; host discover 922 run, failures=2 (the known baseline);
 `vendor_tool.py verify` verified; D1 against the mounted manifest OK.
+
+### Aborted attempt `r20261018t111952` (window enter, lab proxy mount)
+
+Block `runr2` (`q1e3/blocks_runr2.json`). Data gates pass (stop `[]`; `manifest.amendments` = the file's record, 31
+documents, sha256 `4f17cd95…`) — the runtime proof of the amendment; proof before idle; probe-sockets ok. Window enter
+stopped at profile_start: the q1e lab proxy exited with `ModuleNotFoundError: No module named 'q1e_prodbug'` (step H
+`e348d2d33` added the module-level import; the q1e-lab-proxy service did not mount the file; no window had run since).
+`leave` restored the lab; its first L9 smoke failed on music because a host-wide OOM at 11:30:53 UTC (a 18 GB
+`mempalace` process) killed the lab sidecar workers (oom_score_adj 1000); the retried leave passed L9 on all three
+datasets. Fix merged in `eef256269` (`1ec68400a`: the mount, pin `ComposeMountTests` failing on the old compose;
+review gpt-6.1-sol SHIP). Evidence: `q1e3/r20261018t111952/`, `q1e3/window/r20261018t111952/`. Run R continues in a
+fresh run id and block index.

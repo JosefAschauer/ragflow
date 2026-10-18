@@ -1,0 +1,35 @@
+{
+ "deviation_needs_key": {
+  "lab": false,
+  "production": true
+ },
+ "diffs": {},
+ "ids": {
+  "instance": "a75b476791334a8a90df04dcc5ce4c78",
+  "model": "689ec5f39f4a4ae3bda75ec6897e35db",
+  "provider": "bd79e80677e942f3a54249e799813131"
+ },
+ "production": {
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0",
+  "max_tokens": 3096,
+  "needs_key": true,
+  "profile": null,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ },
+ "production_rows": {
+  "default_fallback": false,
+  "instance": "29103927604311f19fc6e1f56dd3f4e6",
+  "model": "2c38846ca7a111f19b903bcfa63b3c9b"
+ },
+ "ref": "jinaai/jina-reranker-m0@default@VLLM",
+ "served": {
+  "api_base": "http://q1e-model:18102",
+  "llm_factory": "VLLM",
+  "llm_name": "jinaai/jina-reranker-m0",
+  "max_tokens": 3096,
+  "needs_key": false,
+  "profile": null,
+  "runtime_model_name": "jinaai/jina-reranker-m0"
+ }
+}
