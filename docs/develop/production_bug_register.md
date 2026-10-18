@@ -217,17 +217,57 @@ Per entry:
        and the attach loop (2320-2322) to the subset.
     Pins to port: B17's whole-output insert for both executors, S5/S5b (selector), S6 (no model built), S9 (caught
     error).
-- **RC-14 (code-read, 2026-10-17; pre-existing in the fork; not run):** non-string dataflow chunk inputs. The
-  markdown/text/html normalization of both executors builds `{"text": [payload]}` (a list), and chunks/json output may
-  carry list text; both reach `truncate` through `prepare_texts_for_dataflow_embedding` (suspected TypeError in
-  tiktoken, not run: tiktoken did not import on the host), and `dataflow_chunk_content` stores `str(list)` as
-  `content_with_weight`. List or numeric `questions` raise in `.split` (lab `embedding_utils.py:53`
-  `dataflow_chunk_questions`) or, with `question_tks` set, reach `truncate`. In the lab (RC-13) these fail as a caught
-  embedding error in both executors. Found by the RC-13 design and review (`audits/rc13_dataflow_vector_fill_design.md`,
-  "Found while reading"; shape S10). To verify in the lab image first.
-- **RC-15 (verified by review, 2026-10-17; pre-existing in the fork's refactored executor):** the dataflow text selector
-  `EmbeddingUtils.prepare_texts_for_dataflow_embedding` takes `questions` first even when they are markup only, while
-  the embedding text rule (`chunk_embedding_text`, `common/string_utils.py`) skips markup-only questions. A chunk
-  `{"questions": "<td></td>", "text": "Real"}` takes a vector because of its content but is encoded from `"<td></td>"`.
-  Since RC-13 the legacy executor uses the same selector, so the lab now has it in both executors. Candidate fix: skip
-  questions without evidence text in the selector, as `chunk_embedding_text` does.
+- **RC-14 (verified in the lab image 2026-10-18; pre-existing in the fork):** non-string text reaches the dataflow
+  executors. (a) Both executors normalize a `markdown`/`text`/`html` pipeline output to `[{"text": [payload]}]` (a
+  list): `truncate` raises `TypeError: argument 'text': 'list' object cannot be converted to 'PyString'` (lab image,
+  probe), so every such document fails embedding (caught: progress -1, no insert), and `dataflow_chunk_content` would
+  store the Python repr `"['...']"` as `content_with_weight`. Upstream fixed the legacy copy in `db7481154` (#18921).
+  (b) The email parser's `.msg` branch sets `text` to `msg.htmlBody` when the plain body is empty; extract_msg 0.55.0
+  gives it as bytes, so json output fails the same way and markdown/text output silently drops the body. No other
+  producer of non-string `text`/`questions` in `chunks`/`json` output was found (extractor, parser boxes, compiler).
+  - **Lab: FIXED 2026-10-18** (`7fd66f6cd`, `25ea2b03d`, `d094338d1`, merge `3d4bae995`; design
+    `audits/rc14_rc15_dataflow_text_design.md`; reviews gpt-6.1-sol design r1/r2, diff r1/r2). Both normalizations
+    give `[{"text": payload}]`; the `.msg` branch decodes a bytes body with the module-level `_decode_email_bytes`
+    (`"utf-8"`, then the fallback chain). Pins B18 N1-N4 per executor, E1-E3; mutants M87-M92, M96.
+  - **Production fix (to carry over; fork 750acf7cb):**
+    1. `rag/svr/task_executor_refactor/dataflow_service.py:250-254` (`_normalize_chunks`) and
+       `rag/svr/task_executor.py:2262-2268` (legacy `run_dataflow`): `[{"text": chunks[<type>]}]` instead of
+       `[{"text": [chunks[<type>]]}]` (upstream `db7481154` for the legacy copy).
+    2. `rag/flow/parser/parser.py:1355-1356`: after taking `msg.htmlBody`, decode it when it is bytes; hoist the nested
+       `_decode_payload` (:1285) to a module-level `_decode_email_bytes(payload, charset) -> str` used by both email
+       branches (see RC-17).
+    3. The vendored `test_dataflow_service.py` asserts of the list shape (lab :209/:214/:219) become the string shape.
+    Pins to port: B18 N1-N4 (both executors), E1-E3.
+- **RC-15 (verified by review 2026-10-17; pre-existing in the fork):** the dataflow text selector takes `questions`
+  first even when they are markup only (and `summary` before `text` likewise), while the embedding text rule
+  (`chunk_embedding_text`) skips questions without text: `{"questions": "<td></td>", "text": "Real"}` takes a vector
+  because of its content and is encoded from `"<td></td>"`.
+  - **Lab: FIXED 2026-10-18** (same commits and merge as RC-14). `prepare_texts_for_dataflow_embedding` takes the first
+    of `questions`, `summary`, `text`, `content_with_weight` with evidence text (`has_evidence_text(None, value)`), else
+    the first truthy one (today's choice, so no new `""` reaches a provider), else `""`. The raw field is encoded, as
+    before. Pins B18 Q1-Q8 (selector) and Q1/Q6/Q6b/Q6c/Q7 end to end per executor; mutants M93-M95, M101-M102; M54
+    re-targeted. Recorded gap: a row with no field carrying evidence text that still takes a vector (not a chunk row)
+    is encoded from markup, as before.
+  - **Production fix (to carry over; fork 750acf7cb):** the same rule in
+    `rag/svr/task_executor_refactor/embedding_utils.py:107` (selector line) and in the legacy inline selector
+    `rag/svr/task_executor.py:2304` (`o.get("questions", o.get("summary", o["text"]))`), which RC-13's production
+    fix replaces by the shared selector anyway. Pins to port: B18 Q1-Q8.
+- **RC-16 (code-read 2026-10-18; pre-existing in the fork; reach suspected, not run):** `rag/flow/extractor/
+  extractor.py:107-108` appends the result of `_build_TOC` to the chunks even when it is None. The flow tokenizer drops
+  None items, but a pipeline that ends at the Extractor with `field_name=toc` hands None to both executors, where
+  `dataflow_stored_view` fails on `"content_with_weight" in None` (caught embedding error, document not indexed).
+  Lab fix: next (operator 2026-10-18: "surgical").
+- **RC-17 (verified 2026-10-18; pre-existing in the fork):** the `.eml` body is read from the outer message in every
+  part: `_add_content(m, content_type)` calls `msg.get_payload(decode=True)` and `msg.get_content_charset()`
+  (`rag/flow/parser/parser.py:1299-1300`, `:1303-1304`) instead of `m`. For a multipart mail the payload is None and
+  `None.decode` raises an uncaught AttributeError: the parser fails on most real mail with the body field.
+  - **Lab: FIXED 2026-10-18** (same commits and merge as RC-14). `_add_content` reads the part `m`; each call site
+    appends `_decode_email_bytes(...)` once (declared charset, else `"utf-8"`, then utf-8, gb2312, gbk, gb18030,
+    latin1). Pins B18 E4-E7 (declared charset, fallback, multipart/alternative, nested multipart/mixed); mutants
+    M97-M100.
+  - **Production fix (to carry over; fork 750acf7cb):** `rag/flow/parser/parser.py:1299-1304`: `m` instead of `msg`;
+    with the RC-14 hoist of `_decode_payload` (:1285). Pins to port: B18 E4-E7.
+- **RC-18 (suspected 2026-10-18; pre-existing in the fork; not traced):** `.msg` json output carries non-string values
+  into stored rows: `date` is a datetime and unknown keys pass through `_process_chunks` to the store unchanged;
+  `t.data.decode("utf-8")` on attachments raises on binary attachments (`rag/flow/parser/parser.py`, `.msg` branch).
+  Lab fix: next, after tracing the store's serialization (operator 2026-10-18: "surgical").
