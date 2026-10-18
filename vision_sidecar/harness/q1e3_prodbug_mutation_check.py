@@ -495,8 +495,10 @@ LAB = [
   B17 + "test_b17_legacy_s5_a_chunk_without_questions_summary_or_text "
   + B17 + "test_b17_legacy_s5b_an_empty_questions_or_summary_takes_the_text"),
  ("M54 the shared dataflow selector takes the first present key", EU,
-  '            text = chunk.get("questions") or chunk.get("summary") or chunk.get("text") or chunk.get("content_with_weight") or ""',
-  '            text = chunk.get("questions", chunk.get("summary", chunk.get("text")))',
+  '            text = next((v for v in fields if has_evidence_text(None, v)), None)\n'
+  '            if text is None:\n'
+  '                text = next((v for v in fields if v), "")\n',
+  '            text = chunk.get("questions", chunk.get("summary", chunk.get("text")))\n',
   B17 + "test_b17_refactored_s5_a_chunk_without_questions_summary_or_text "
   + B17 + "test_b17_refactored_s5b_an_empty_questions_or_summary_takes_the_text "
   + B17 + "test_b17_legacy_s5_a_chunk_without_questions_summary_or_text "
