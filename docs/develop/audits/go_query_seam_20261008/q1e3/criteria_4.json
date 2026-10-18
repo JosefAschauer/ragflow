@@ -1,0 +1,17 @@
+{
+ "amends": "993c52eb2207e72158e7036be4844cf49650c189cbaaa3489a20d0d2f58e97d2",
+ "amends_path": "criteria_3.json",
+ "changed": {
+  "fq21": [
+   "F-Q-21 (PB-3): every lab text similarity body carries exactly one unembedded-text clause per leaf and is otherwise equal (normalised before gate (a) in P2 and P4); a lab-only zero-hit document scroll is downstream_fq21_s16 only when bound to its query and production answered only rows the clause excludes",
+   "F-Q-21 (PB-3, remedy B, index time): chunk rows without evidence text carry no text similarity vectors in the lab; production keeps them. Bodies compare as recorded. Gate (b) sends production every text_dense stage with the whole recorded selection excluded by id inside each dense leaf's own filter, added by the read-only proxy after request keying; the PB-3 row recomputes every P3 forwarded body from the stored bytes and fails on a lab answer holding such a row. S14 bodies receive the same exclusion and stay recorded drift; text_dense must be exactly equal; text_sparse stays recorded drift. A lab-only zero-hit document scroll is downstream_pb3_s16 only when bound to its query and production answered only chunk rows without evidence text"
+  ],
+  "gate_b.boundary_tie": [
+   null,
+   "last_run_at_limit"
+  ]
+ },
+ "n": 4,
+ "registered": "2026-10-18T08:22:36Z",
+ "ruling": "2026-10-18 operator: PB-3 is fixed in the lab at index time (remedy B, 3e6230c6b): chunk rows without evidence text carry no text similarity vectors; production keeps them until its fix. Gate (b) sends production every text_dense stage with the whole recorded selection (.runtime/q1e/q1e3/retained/fq21b_measure/r20261015t125812/fq21b_selection.json, sha256 9f5f5e3799f82f4bf9d33b6b29d47764492c74cf7fde12d9b2ddc18dd0d99bff, selection_sha256 249d5f2e8255603f0a1f7579d24bd557e0b96153a04c82faf686a3cd3975f4e2) excluded by id inside each dense leaf's own filter, added by the read-only proxy after request keying; the PB-3 row recomputes every forwarded body from the stored bytes. S14 bodies receive the same exclusion and stay recorded drift; text_dense must be exactly equal; text_sparse stays recorded drift; its differences include the IDF effect of the removed vectors measured in step M (docs/develop/audits/go_query_seam_20261008/q1e3/fq21b_measure/r20261015t125812/, r20261015t201548/). Boundary rule (operator ruling 2026-10-17): a gate (b) stage whose two answers both hold `limit` points passes when the last run of equal scores has equal score, start and length on both sides and only ids inside that run differ; the differing ids are recorded as boundary_tie_members."
+}
