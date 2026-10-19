@@ -438,3 +438,12 @@ Per entry:
   (`missing_dense_vector`). Reach: suspected only; no known vendored dataflow component emits `compile_kwd` in its
   output chunks (the compiler writes compiled rows directly through `_struct_upsert_*`). Fix when reached: carry
   `compile_kwd` into the view. Production status: same code in the fork, not fixed.
+- **RC-23 (code-read 2026-10-19 by the W2a design review r1, reproduced in isolation by Codex; same code in the fork;
+  not fixed):** `api/db/joint_services/tenant_model_service.py` `get_tenant_default_model_by_type` (vendored
+  `:422-463`, production identical) has no `LLMType.IMAGE2TEXT` arm, only `LLMType.VISION` (`"vision"`, not
+  `"image2text"`, `common/constants.py:94-96`), so every image2text call falls to `case _` and raises
+  `Exception("Unknown model type image2text")`. Callers: `vision_pipeline.py:5528` (grounder tier 3), `:5674`
+  (dialog-model fallback), `:5821` (`expand_vision_hits`). Effect: a tenant's image-to-text default never serves as
+  grounder or expansion model; the turn degrades to text-only when tiers 1-2 fail. TCM is not affected (grounder
+  tier 1 resolves). Fix (lab and production): map `IMAGE2TEXT` onto the `VISION` arm (the tenant's `img2txt_id`),
+  one pin per caller with the arm-removed mutant. Review: `audits/vision_critical_path_20261018/review_w2a_r1.md` #11a.

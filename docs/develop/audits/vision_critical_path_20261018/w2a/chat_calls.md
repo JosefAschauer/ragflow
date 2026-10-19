@@ -1,5 +1,5 @@
-<!-- Copied from the explorer enumeration of 2026-10-19 (read-only audit). Main-agent verification notes come first
-and override the body where they differ. -->
+<!-- Copied from the explorer enumeration of 2026-10-19 (read-only audit). Main-agent verification notes come first;
+the body was corrected to match them (review r1 #12). -->
 
 ## Main-agent verification (2026-10-19)
 
@@ -36,8 +36,9 @@ attribute (e.g. `tools.chat_mdl`, `self._chat_mdl`) reached through a helper tha
 the awaits list of async_chat (DS 1164-3697) is the closure check.
 
 Entry: api/apps/restful_apis/chat_api.py:1599 session_completion → stream path chat_api.py:1710 / :1750
-`async for ans in async_chat(dia, msg, True, ...)` → DS:1157 async_chat. (Non-stream requests go to
-chat_api.py:1808 rag_agent DS:4763 instead — different path, see ruled-out.)
+`async for ans in async_chat(dia, msg, True, ...)` → DS:1157 async_chat. Non-stream requests go to
+chat_api.py:1808 rag_agent DS:4763, which hands off to async_chat at DS:4766-4769 when reasoning is falsy (TCM: false),
+so they run this same table with stream=False.
 
 Shared transport facts:
 - LS:583 LLMBundle.async_chat → model `async_chat`; LS:686 async_chat_streamly_delta (async generator: no request until iterated).
@@ -91,7 +92,7 @@ Shared transport facts:
 - DS:1631 web search: not a chat call (retrieve_chunks); refused.
 - DS:3638 `chat_mdl.async_chat_streamly_delta(...)`: builds an async generator (LS:686, yields at LS:719) that is either replaced at DS:3654-3661 or never iterated on the non-stream path, so it sends no request (INFERRED from async-generator semantics).
 - AF:248 repair_unfaithful_answer: CodeGraph shows only test callers (test/unit_test/api/db/services/test_answer_faithfulness.py); DS:3429-3432 states the chat pipeline does not call it.
-- DS:4954/4956/5069/5071 rag_agent (DS:4763): reached only from the non-stream branch chat_api.py:1808. A non-stream TCM request takes this path instead of async_chat; rows above do not cover it.
+- DS:4954/4956/5069/5071 rag_agent's agentic loop (DS:4763): reached only when reasoning is truthy (refused, §6); a non-stream TCM request hands off to async_chat at DS:4766-4769.
 - DS:4574 async_ask, DS:4589 gen_mindmap, chat_api.py:1544 mindmap, chat_api.py:1584 recommendation: separate endpoints, not part of a completion request.
 - api/db/joint_services/memory_message_service.py:194: no reference from chat_api.py, dialog_service.py or conversation_service.py (grep).
 - rag/advanced_rag/* (agentic_rag_graph, harness, knowlege_compile): only via DeepResearcher, rag_agent or the mind-map paths, all excluded above. Imports at DS:25, 66-67.
@@ -100,6 +101,6 @@ Shared transport facts:
 - api/db/init_data.py:92: startup only.
 
 ## UNVERIFIED / open
-- TCM dialog row values (vision_multimodal_answer, vision_grounding_parallel_batches=6, vision_grounding_topk=25, answer_faithfulness_check, structured_citation_attribution, answer_revision_enabled, refine_multiturn, vision_grounding_id, quote, the system prompt text) were not read from the database. Gates above use code defaults plus the brief.
+- TCM dialog row values: read by the main agent 2026-10-19 (see the verification notes at the top). Not read: `answer_revision_enabled` (absent from `llm_setting`, so the code default applies) and the full system prompt text.
 - The model_type of the TCM grounder (chat vs image2text) decides image transport (VP:5682-5691). Both put images on the request.
 - Grounding batch count G depends on the learned provider image cap (VP:4058-4081, env GROUNDING_MAX_IMAGES_PER_REQUEST). `_grounding_max_calls()` (VP:4093, env GROUNDING_MAX_CALLS) has no non-test caller in async_chat (grep); it only feeds an estimate at chat_api.py:125-129. It does NOT cap G.

@@ -738,3 +738,23 @@ Review status: three design rounds on v3 (two by the cap, one granted by the ope
 undeployed production 401 narrowing in HEAD `90ca91295` (pre-existing, register); the recorded deviations of §4.1,
 §5.1 and §5.3 (stream setup framing, Go's validation texts, no partial saves, no detached save, kept question on
 errors).
+
+## 15. Write-backs from the W2a design review (`review_w2a_r1.md`, 2026-10-19)
+
+No new design round; these correct facts above. Where a line above disagrees, this section wins.
+
+- §0.2 grounder tier 3: `get_tenant_default_model_by_type` has no `IMAGE2TEXT` arm (`tenant_model_service.py:422-463`),
+  so tier 3 always raises `Exception("Unknown model type image2text")` instead of resolving the tenant's
+  `img2txt_id` or raising `LookupError`. Register RC-23. TCM resolves at tier 1 and is not affected.
+- §0.4 writes on the path: `gen_json_validated` writes the planner's (and any cached JSON call's) reply to Redis
+  through `set_llm_cache` (`generator.py:1631`). Answer mode has no Redis (a reachable Redis is refused, as in
+  query mode), so `RedisDB.get` returns None and `set` returns False: the cache never hits and nothing is written.
+  Production can hit the cache, so a lab follow-up's planner call count is an upper bound.
+- §2.3 step 7 reach statement: `_detect_symbol_domains` falls through to `get_flatted_meta_by_kbs` for every
+  dataset whose `symbol_domain` names no loaded map, not only for datasets without `symbol_domain`. The lab loads no
+  operator maps (`RAGFLOW_SYMBOL_MAP_PATHS` unset; production mounts `/config/symbol_maps` with tcm, music, tarot),
+  so today TCM itself reaches S27 in the lab and production does not. `w2a_design.md` carries the provisioning
+  proposal; once the maps are provisioned, S27's lab reach is the datasets without a usable `symbol_domain`.
+- §10, the production 2026-10-05 extra call: it sits inside single first turns (between RRF fusion and the :1686
+  locality log, after a `kb_prompt` over the 50 retrieved chunks), and no vendored call site was found
+  (`w2a_design.md`, Step 0 harness item 1). W2a step 0's stack recorder decides whether lab HEAD makes it.
