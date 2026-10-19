@@ -83,13 +83,19 @@ not a change to W0.
    (1-2), plus a rewrite and an intent call only when the planner yields no plan. Non-stream requests run the same
    path (`rag_agent` → `async_chat` when reasoning is off, :4766-4769).
    **The unexplained 2026-10-05 call, revised hypothesis.** `kb_prompt selected` is logged only at
-   `generator.py:849`, and `async_chat`'s only `kb_prompt` call (:2073) comes *after* the :1686 locality log. A
-   `kb_prompt selected` line before :1686 therefore belongs to an earlier turn or a concurrent request. Before
-   :1686 the only chat calls are the follow-up planner's. Candidates: the planner of a follow-up turn (its prompt
-   carries the prior turn's grounded excerpts, `follow_up.py:714`, and up to 9000 tokens of context), or a
-   concurrent request (e.g. `POST /chat/recommendation`, `chat_api.py:1584`). Before step 0, a read-only look at
-   that production log span decides which (turn number, interleaved request ids). Step 0's stack recorder then
-   confirms the call site.
+   `generator.py:849`. In the vendored code, `async_chat`'s only `kb_prompt` call (:2073) comes *after* the :1686
+   locality log, and the only chat calls before :1686 are the follow-up planner's. The production log (read-only,
+   `ragflow_server.log` lines 50068-50142 and 50240-50261) shows two **single** turns (`reason=single_turn`, one
+   Vision branch, one RRF fusion, no other request interleaved), each with, between RRF fusion and the :1686 log:
+   `prompt dedupe kept 10 of 50 chunks (per_doc_allowance=4)` → `kb_prompt selected 10` → `LLMBundle.async_chat
+   used_tokens: 6238` (second turn: 22 of 50 → 12090 tokens). So the call is in-turn, takes a `kb_prompt` over
+   the 50 retrieved chunks with a per-document cap other than :2073's, and has no vendored call site that the
+   code reading found (CodeGraph callers of `kb_prompt`; every `kb_prompt(` literal; the awaits of
+   `async_chat` :1380-1690; `Dealer.retrieval` takes no chat model). The pattern appears only on 2026-10-05
+   in that log (57 turns 09-24..10-05; the log has no turn after production's 10-08 restart). Candidate: the
+   code that process ran differed from both production HEAD and the vendored copy (uncommitted or since
+   reverted). Step 0's stack recorder decides whether lab HEAD makes the call at all. If it does not, the
+   step-1 expected count drops by one and the report says so.
 2. **Model override at one seam.** The real resolution chain runs (P1: `llm_id2llm_type`,
    `get_model_config_from_provider_instance` `tenant_model_service.py:525`, `get_model_config_by_id` :611). The
    harness wraps those two functions only: when a returned config's `api_base` equals TCM's chat instance base URL
