@@ -14,7 +14,7 @@ Other operator instructions in force:
 - RC-19 is parked (register entry).
 - Budget: the effort is past its 80 h estimate. Rank by necessity, and park anything not needed.
 
-## Pending operator decision: W0 design after the review cap (2026-10-18)
+## Operator decision on W0 after the review cap (asked 2026-10-18, answered 2026-10-19)
 
 W0 design v2 (`w0_design_v2.md`, b4f07436d) ended review round 2 of 2 with REWORK (`review_w0_r2.md`, 12 findings;
 main agent verified #1 at `canonical_query.py:49-50` + `vision_pipeline.py:5600-5618`). Blocking as written:
@@ -28,3 +28,18 @@ no `cited`; the gateway has no positive chunk-ownership read). Regressions of v2
 Options: (A) v3 limited to #1, #2, #3, #7, #8, with #4, #5, #6, #9 closed by named refusals or recorded deviations,
 one more complex review; (B) proceed to W2a/implementation with all twelve recorded as gaps. W1 (egress, keys, lab
 models, L14) is independent of these findings (§7 found clean in both rounds).
+
+**Answer (operator, 2026-10-19) — D6:** "Lookup should generally be allowed. The goal is to get lab to production. We
+can remove safeguards therefore. The only safeguard, which I also use in prod, is that I don't want you to start graph
+building with a public LLM that costs money without my explicit permission."
+
+Main agent's reading, applied in W0 v3 unless the operator corrects it:
+- The answer worker may make the fork's own lookups (model resolution, conversation, field_map, tenant) as production
+  does; the lab-only isolation layers (denied lookups, SQL denial, frame-only model catalogue, frame-backed adapters)
+  are not required on the answer path. Go stays the only writer of conversation rows (simplest, and AGENTS.md keeps
+  Go the single mutation applier for Go-owned documents).
+- Safeguards the fork does not have in production (the RFC :29 terminal recheck and cited-scope check) are no longer
+  gates; W0 v3 states which ones it keeps, if any, and why.
+- Standing rule: no graph building (GraphRAG, visual graph, RAPTOR-style LLM stages) with a paid public LLM without
+  the operator's explicit permission.
+- W1: approved for this session.
