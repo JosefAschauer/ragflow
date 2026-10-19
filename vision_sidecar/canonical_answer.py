@@ -403,7 +403,8 @@ def persist_of(conv):
 
 
 async def run_turn(modules, turn, emit):
-    """One turn: the lines of session_completion (chat_api.py:1597-1830) §3.3 lists, in the fork's order.
+    """One turn: the lines of session_completion (chat_api.py:1597-1815) §3.3 lists, in the fork's order; its digest
+    is pinned (test_canonical_answer.RouteCopyDriftTests).
 
     `turn` = {"chat_id", "session_id", "message_id", "conversation", "request"}; `conversation.message` already
     ends with the question Go stored. `emit(data)` receives each stream payload's `data`. Returns

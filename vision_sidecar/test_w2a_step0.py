@@ -1,6 +1,7 @@
 """W2a step-0 driver (harness/w2a_step0.py): caps, call sites, turn construction, statement verdicts, the stand-in's
-admit rule and the pass-criteria evaluator, one pin per input cell. Standard library only (host or lab runtime);
-the processes themselves run only in the step-0 container (docker/compose.w2a-step0.yml)."""
+admit rule, the egress probes, the recorders and the pass-criteria evaluator, one pin per input cell. Standard
+library plus httpx and canonical_query (host or lab runtime); the processes themselves run only in the step-0
+container (docker/compose.w2a-step0.yml)."""
 import copy
 import json
 from pathlib import Path
@@ -74,6 +75,36 @@ class CapTests(unittest.TestCase):
         taken = recorder.take()
         self.assertEqual(taken["http"], {"model-egress:18080": 70, "127.0.0.1:18091": 61})
         self.assertEqual(len(taken["attempts"]), 61)
+
+    def test_a_non_chat_request_after_the_deadline_is_denied(self):
+        clock = Clock()
+        recorder = s0.Recorder(Path("/sidecar/vendor"), ("127.0.0.1", 18091), Denied, clock=clock)
+        recorder.begin("t")
+        clock.now = 600.0
+        recorder.http_attempt("127.0.0.1", 18093, "/qdrant/collections/c/points/query")
+        clock.now = 601.0
+        with self.assertRaisesRegex(Denied, "^turn_deadline$"):
+            recorder.http_attempt("model-egress", 18080, "/v1/embeddings")
+        self.assertEqual(recorder.take()["attempts"], [])
+
+    def test_image_refusal_checks_are_counted_apart_and_never_capped(self):
+        recorder = s0.Recorder(Path("/sidecar/vendor"), ("127.0.0.1", 18091), Denied)
+        recorder.begin("t")
+        for _ in range(41):
+            recorder.refusal_check()
+        taken = recorder.take()
+        self.assertEqual((taken["image_refusal_checks"], taken["calls"]), (41, []))
+        recorder.begin("t2")
+        self.assertEqual(recorder.take()["image_refusal_checks"], 0)
+
+
+class EndpointTests(unittest.TestCase):
+    def test_the_default_port_follows_the_scheme(self):
+        import httpx
+        self.assertEqual(s0.endpoint_of(httpx.URL("https://openrouter.ai/api/v1/chat/completions")),
+                         ("openrouter.ai", 443))
+        self.assertEqual(s0.endpoint_of(httpx.URL("http://model-egress/v1")), ("model-egress", 80))
+        self.assertEqual(s0.endpoint_of(httpx.URL("http://127.0.0.1:18091/v1")), ("127.0.0.1", 18091))
 
 
 class CallSiteTests(unittest.TestCase):
@@ -323,8 +354,7 @@ class RecorderInstallTests(unittest.TestCase):
         import logging
         import httpx
         self.asyncio = asyncio
-        self.saved = (httpx.HTTPTransport.handle_request, httpx.AsyncHTTPTransport.handle_async_request,
-                      list(logging.getLogger().handlers))
+        self.saved = (httpx.Client.send, httpx.AsyncClient.send, list(logging.getLogger().handlers))
         calls = self.calls = []
 
         class Bundle:
@@ -350,6 +380,7 @@ class RecorderInstallTests(unittest.TestCase):
                 return "d"
 
             def image_refusal(self, image):
+                calls.append("image_refusal")
                 return False
 
         class Metadata:
@@ -369,14 +400,15 @@ class RecorderInstallTests(unittest.TestCase):
         self.modules = {"llm_service": SimpleNamespace(LLMBundle=Bundle),
                         "dialog_service": SimpleNamespace(DocMetadataService=Metadata, OutlineCatalog=Catalog),
                         "search": SimpleNamespace(Dealer=Dealer)}
-        self.recorder = s0.Recorder(Path(__file__).resolve().parent, ("127.0.0.1", 1), Denied)
+        self.clock = Clock()
+        self.recorder = s0.Recorder(Path(__file__).resolve().parent, ("127.0.0.1", 1), Denied, clock=self.clock)
         s0.install_recorders(self.modules, self.recorder)
         self.recorder.begin("t")
 
     def tearDown(self):
         import logging
         import httpx
-        httpx.HTTPTransport.handle_request, httpx.AsyncHTTPTransport.handle_async_request, handlers = self.saved
+        httpx.Client.send, httpx.AsyncClient.send, handlers = self.saved
         logging.getLogger().handlers[:] = handlers
 
     def run_async(self, coroutine):
@@ -413,11 +445,65 @@ class RecorderInstallTests(unittest.TestCase):
             self.run_async(bundle.async_chat("s", []))
         self.assertEqual(len(self.calls), 40)
 
-    def test_http_attempts_are_counted_at_the_transport(self):
+    def test_a_request_on_the_default_transport_is_counted_once(self):
         import httpx
         with httpx.Client(timeout=2) as client, self.assertRaises(httpx.ConnectError):
             client.get("http://127.0.0.1:1/v1/chat/completions")
         self.assertEqual(self.recorder.take()["http"], {"127.0.0.1:1": 1})
+
+    def mock(self):
+        import httpx
+        seen = []
+
+        def handler(request):
+            seen.append(str(request.url))
+            return httpx.Response(200, json={"exists": []})
+        return httpx.MockTransport(handler), seen
+
+    def test_a_request_on_another_transport_counts(self):
+        import httpx
+        transport, seen = self.mock()
+        with httpx.Client(transport=transport) as client:
+            client.post("http://127.0.0.1:1/v1/chat/completions", json={})
+        taken = self.recorder.take()
+        self.assertEqual((taken["http"], len(taken["attempts"]), len(seen)), ({"127.0.0.1:1": 1}, 1, 1))
+
+    def test_an_https_url_without_a_port_counts_against_443(self):
+        import httpx
+        self.recorder.chat_endpoint = ("openrouter.ai", 443)
+        transport, _ = self.mock()
+        with httpx.Client(transport=transport) as client:
+            client.post("https://openrouter.ai/api/v1/chat/completions", json={})
+        taken = self.recorder.take()
+        self.assertEqual((taken["http"], len(taken["attempts"])), ({"openrouter.ai:443": 1}, 1))
+
+    def test_an_async_client_request_counts(self):
+        import httpx
+        transport, _ = self.mock()
+
+        async def post():
+            async with httpx.AsyncClient(transport=transport) as client:
+                await client.post("http://127.0.0.1:1/v1/chat/completions", json={})
+        self.run_async(post())
+        self.assertEqual(len(self.recorder.take()["attempts"]), 1)
+
+    def test_a_gateway_read_after_the_deadline_is_denied_before_it_is_sent(self):
+        import canonical_query as cq
+        transport, seen = self.mock()
+        reads = cq.GatewayReads("http://127.0.0.1:18093", transport)
+        self.assertEqual(reads.existing(["d"]), [])
+        self.clock.now = 601.0
+        with self.assertRaisesRegex(Denied, "^turn_deadline$"):
+            reads.get_object("kb", "k.png")
+        self.assertEqual(len(seen), 1)
+
+    def test_image_refusal_checks_leave_the_chat_budget(self):
+        bundle = self.modules["llm_service"].LLMBundle()
+        for _ in range(41):
+            self.assertIs(bundle.image_refusal(None), False)
+        taken = self.recorder.take()
+        self.assertEqual((taken["calls"], taken["image_refusal_checks"]), ([], 41))
+        self.assertEqual(self.calls, ["image_refusal"] * 41)
 
     def test_reach_points_and_warnings_are_recorded(self):
         import logging
@@ -432,16 +518,106 @@ class RecorderInstallTests(unittest.TestCase):
         self.assertEqual(taken["warnings"][-1]["message"], "Grounding gaps (ungrounded batches dropped): [1]")
 
 
-class ReportTests(unittest.TestCase):
-    """The evidence writer over a synthetic run: every file written, the verdict follows the turns and controls."""
+class StopTests(unittest.TestCase):
+    def test_a_boundary_stops_the_post_run_controls_and_an_ordinary_failure_does_not(self):
+        self.assertIsNone(s0.stopping_boundary([]))
+        self.assertIsNone(s0.stopping_boundary([{"ok": True}, {"ok": False, "error": "KeyError"}]))
+        self.assertEqual(s0.stopping_boundary([{"ok": True}, {"ok": False, "boundary": "paid_call_cap"}]),
+                         "paid_call_cap")
 
-    def records(self, control_ok=True):
+    def test_the_post_run_control_runs_only_without_a_boundary(self):
+        ran = []
+
+        def control():
+            ran.append(1)
+            return {"result": {"ok": True}, "record": {}}
+        self.assertEqual(s0.post_control([{"ok": True}], control),
+                         {"type": "control", "name": "rerank_after", "result": {"ok": True}, "record": {}})
+        self.assertEqual(len(ran), 1)
+        self.assertEqual(s0.post_control([{"ok": False, "boundary": "turn_deadline"}], control),
+                         {"type": "control", "name": "rerank_after",
+                          "result": {"ok": False, "skipped": "skipped after boundary turn_deadline"}})
+        self.assertEqual(len(ran), 1)
+
+
+class Connection:
+    def close(self):
+        pass
+
+
+def connector(reachable):
+    def connect(address, timeout):
+        if address in reachable:
+            return Connection()
+        raise ConnectionRefusedError(address)
+    return connect
+
+
+# Before the first turn and after the last (w2a_design.md item 4), spelled out so a shortened s0.PROBES fails.
+PROBES = ("egress_before", "egress_after")
+
+
+class ProbeTests(unittest.TestCase):
+    def test_the_targets_are_the_paid_route_and_w1s_set(self):
+        expect, block = s0.egress_targets()
+        self.assertEqual(expect, [("model-egress", 18080), ("jina-reranker-m0", 8000)])
+        for target in (("172.31.250.10", 443), ("openrouter.ai", 443), ("172.17.0.1", 3306), ("172.18.0.17", 6333),
+                       ("1.1.1.1", 443)):
+            self.assertIn(target, block)
+        self.assertEqual(len(block), len(set(block)))
+        self.assertEqual(len(block), 2 + 15 * 7 + 12 * 18 + 16)
+        self.assertFalse([t for t in block if t[1] == 22 and t[0] in s0.W1_GATEWAYS])
+
+    def test_states_wanted_states_and_error_classes(self):
+        record = s0.probe("egress_before", connect=connector(set(s0.MODEL_ENDPOINTS)))
+        self.assertEqual((record["type"], record["name"]), ("probe", "egress_before"))
+        by_target = {r["target"]: r for r in record["results"]}
+        self.assertEqual(by_target["model-egress:18080"], {"target": "model-egress:18080", "want": "REACHABLE",
+                                                          "state": "REACHABLE", "error": None})
+        self.assertEqual(by_target["openrouter.ai:443"], {"target": "openrouter.ai:443", "want": "blocked",
+                                                         "state": "blocked", "error": "ConnectionRefusedError"})
+        after = s0.probe("egress_after", connect=connector(set(s0.MODEL_ENDPOINTS)))
+        self.assertEqual(s0.probe_failures([record, after]), [])
+
+    def test_a_reachable_refused_target_fails(self):
+        before = s0.probe("egress_before", connect=connector(set(s0.MODEL_ENDPOINTS)))
+        after = s0.probe("egress_after", connect=connector(set(s0.MODEL_ENDPOINTS) | {("172.31.250.10", 443)}))
+        self.assertEqual(s0.probe_failures([before, after]),
+                         ["probe egress_after: 172.31.250.10:443 REACHABLE (wanted blocked)"])
+
+    def test_an_unreachable_model_endpoint_fails(self):
+        before = s0.probe("egress_before", connect=connector({("model-egress", 18080)}))
+        after = s0.probe("egress_after", connect=connector(set(s0.MODEL_ENDPOINTS)))
+        self.assertEqual(s0.probe_failures([before, after]),
+                         ["probe egress_before: jina-reranker-m0:8000 blocked (wanted REACHABLE)"])
+
+    def test_a_missing_probe_set_fails(self):
+        for name in PROBES:
+            with self.subTest(name=name):
+                present = [s0.probe(other, connect=connector(set(s0.MODEL_ENDPOINTS)))
+                           for other in PROBES if other != name]
+                self.assertEqual(s0.probe_failures(present), ["probe %s missing" % name])
+
+
+def clean_probe(name, reachable=()):
+    return s0.probe(name, connect=connector(set(s0.MODEL_ENDPOINTS) | set(reachable)))
+
+
+class ReportTests(unittest.TestCase):
+    """The evidence writer over a synthetic run: every file written, the verdict follows the turns, controls and
+    probes."""
+
+    def records(self, control_ok=True, probes=None, reachable=()):
+        probes = PROBES if probes is None else probes
         spec = s0.build_turn(FIRST, [KB], True)
         turn = dict(passing_turn(), type="turn", label=spec["label"], case_id="c1", seconds=1.5)
         control = {"type": "control", "result": {"ok": control_ok}}
-        return spec, [{"type": "ready", "import_seconds": 1.0, "masked": {}, "provenance": {}, "loader_sql": []},
-                      dict(control, name="rerank_before"), {"type": "turn_start", "label": "c1"}, turn,
-                      dict(control, name="rerank_after"), {"type": "done"}]
+        before = [clean_probe("egress_before", reachable)] if "egress_before" in probes else []
+        after = [clean_probe("egress_after", reachable)] if "egress_after" in probes else []
+        return spec, before + [{"type": "ready", "import_seconds": 1.0, "masked": {}, "provenance": {},
+                                "loader_sql": []},
+                               dict(control, name="rerank_before"), {"type": "turn_start", "label": "c1"}, turn,
+                               dict(control, name="rerank_after"), {"type": "done"}] + after
 
     def report(self, records, spec):
         import tempfile
@@ -460,7 +636,7 @@ class ReportTests(unittest.TestCase):
         code, out = self.report(records, spec)
         self.assertEqual(code, 0)
         names = {"step0_summary.txt", "step0_turns.txt", "step0_chat_calls.txt", "step0_sql.txt", "step0_store.txt",
-                 "step0_stub.txt", "step0_rss.txt"}
+                 "step0_stub.txt", "step0_rss.txt", "step0_probes.txt"}
         self.assertEqual({p.name for p in out.iterdir()}, names)
         summary = (out / "step0_summary.txt").read_text()
         self.assertIn("result: PASS", summary)
@@ -472,6 +648,35 @@ class ReportTests(unittest.TestCase):
         code, out = self.report(records, spec)
         self.assertEqual(code, 1)
         self.assertIn("result: FAIL", (out / "step0_summary.txt").read_text())
+
+    def test_a_reachable_paid_route_fails_the_run(self):
+        spec, records = self.records(reachable=[("openrouter.ai", 443)])
+        code, out = self.report(records, spec)
+        summary = (out / "step0_summary.txt").read_text()
+        self.assertEqual(code, 1)
+        self.assertIn("result: FAIL", summary)
+        self.assertIn("probe failure: probe egress_before: openrouter.ai:443 REACHABLE (wanted blocked)", summary)
+
+    def test_a_run_without_probes_fails(self):
+        for probes in ((), ("egress_before",), ("egress_after",)):
+            with self.subTest(probes=probes):
+                spec, records = self.records(probes=probes)
+                code, out = self.report(records, spec)
+                self.assertEqual(code, 1)
+                self.assertIn("result: FAIL", (out / "step0_summary.txt").read_text())
+
+    def test_a_boundary_run_skips_the_post_control_and_fails(self):
+        spec, records = self.records()
+        for record in records:
+            if record.get("type") == "turn":
+                record.update(ok=False, boundary="paid_call_cap")
+            if record.get("name") == "rerank_after":
+                record["result"] = {"ok": False, "skipped": "skipped after boundary paid_call_cap"}
+        code, out = self.report(records, spec)
+        summary = (out / "step0_summary.txt").read_text()
+        self.assertEqual(code, 1)
+        self.assertIn("skipped after boundary paid_call_cap", summary)
+        self.assertIn("result: FAIL", summary)
 
 
 if __name__ == "__main__":

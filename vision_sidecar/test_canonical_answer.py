@@ -734,5 +734,35 @@ class RunTurnTests(unittest.TestCase):
                 self.assertEqual(result["seen"], {})
 
 
+class RouteCopyDriftTests(unittest.TestCase):
+    """canonical_answer.run_turn, _get_bool_request_flag and _sanitize_json_floats are reviewed copies of the vendored
+    route (W0 §3.3). The copy lives outside the vendor tree, so the manifest's lab_change record (vendored files only)
+    cannot hold it; these digests are its record. A re-vendor that changes any copied function fails here: re-review
+    the copy against the new source, then update the digest. Digest = sha256 of ast.get_source_segment (the def
+    through its last line, decorators excluded: the route's decorators are not copied)."""
+
+    ROUTE = HERE / "vendor/api/apps/restful_apis/chat_api.py"
+    REVIEWED = {
+        # chat_api.py:1599-1815 (decorators :1597-1598); run_turn, with _format_answer and _iter_sse_payloads inside it
+        "session_completion": "2c32defeca7744b0c4edecae10915df179df2c8d0624b679c1071fa699e92058",
+        # chat_api.py:422-430
+        "_get_bool_request_flag": "858be4b0e3133b2700aa4fd844ab08e1711a98268762e242ea3c04a348a65db5",
+        # chat_api.py:65-94
+        "_sanitize_json_floats": "80b5c43a7f0a6088e057440f1a4cca8147b3604e53f5a9f80baa87a615966885",
+    }
+
+    def test_the_copied_route_functions_are_the_reviewed_ones(self):
+        import ast
+        import hashlib
+        source = self.ROUTE.read_text(encoding="utf-8")
+        found = {}
+        for node in ast.parse(source).body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in self.REVIEWED:
+                segment = ast.get_source_segment(source, node)
+                assert segment is not None
+                found[node.name] = hashlib.sha256(segment.encode()).hexdigest()
+        self.assertEqual(found, self.REVIEWED)
+
+
 if __name__ == "__main__":
     unittest.main()

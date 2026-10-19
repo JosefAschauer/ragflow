@@ -1,6 +1,6 @@
 """W2a step 0: the free stub run of answer mode over the recorded TCM cases (no paid call by topology).
 
-Design: docs/develop/audits/vision_critical_path_20261018/w2a_design.md, "Step 0 harness" items 3, 5, 6 and 8 (the
+Design: docs/develop/audits/vision_critical_path_20261018/w2a_design.md, "Step 0 harness" items 3-6 and 8 (the
 stub is item 1/7, harness/answer_stub.py; the container is item 4, docker/compose.w2a-step0.yml). Inputs: w2a/cases.json.
 
 Three processes in the step-0 container, all on loopback:
@@ -13,10 +13,12 @@ Three processes in the step-0 container, all on loopback:
            `document` as the SELECT-only user; a request here is a finding) and /objects/get (lab MinIO, get only).
            Its own process and connection, so its SQL never enters the worker's statement recorder.
   worker   isolate("answer") + canonical_answer.AnswerWorker with the step-0 endpoint rewrite (the TCM chat instance's
-           base URL → the stub), the recorders (every chat call with its Python stack, every SQL statement, every
-           HTTP attempt to the chat endpoint, every WARNING), the caps (the 41st chat call or the 61st HTTP attempt of
-           a turn, or 600 s, stop the turn with SideEffectDenied("paid_call_cap") / ("turn_deadline")), and
-           canonical_query.current() bound per turn.
+           base URL → the stub), the recorders (every chat call with its Python stack, every image-refusal check,
+           every SQL statement, every httpx request by host:port, every WARNING), the caps (the 41st chat call or the
+           61st HTTP attempt to the chat endpoint of a turn, or 600 s, stop the turn with
+           SideEffectDenied("paid_call_cap") / ("turn_deadline"); the deadline is checked on every chat call and every
+           httpx request, the gateway reads included), and canonical_query.current() bound per turn.
+  The driver also runs the item-4 egress probes (TCP connect only) before the worker starts and after it ends.
 
   /lab-python/bin/python -B /sidecar/harness/w2a_step0.py run --cases /w2a/cases.json --out /w2a-out
 """
@@ -28,6 +30,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -72,6 +75,32 @@ GAP_MESSAGES = (("dialog_service.py", "Grounding gaps (ungrounded batches droppe
                 ("vision_pipeline.py", "Grounder cited region"))
 CITATION = re.compile(r"\[ID:(\d+)\]")
 TABLE = re.compile(r"(?:FROM|JOIN)\s+`?(?:\w+`?\.`?)?(\w+)`?", re.IGNORECASE)
+# httpx gives `port None` for a scheme's default port.
+DEFAULT_PORTS = {"http": 80, "https": 443}
+# The chat-call methods of LLMBundle (each a model request). LLMBundle.image_refusal (llm_service.py:384) is not one:
+# it is the reranker's local image-size check, called once per candidate image (search.py:2069-2105); it is counted
+# apart and never capped.
+CHAT_METHODS = ("async_chat", "async_chat_streamly", "async_chat_streamly_delta", "describe", "describe_with_prompt",
+                "describe_with_prompt_and_logprobs")
+
+# Item-4 negative egress probes: W1's recorded L14 set (w1/l14_probes.sh, evidence w1/l14_probes_r1fix.txt), with
+# the step-0 container as the source and the paid route refused. l14_probes.sh discovers the production containers,
+# the Docker network gateways and the host listeners on the host (docker inspect, ss), which the container cannot
+# run, so this is W1's recorded set, not run-time discovery: a vanished address reads blocked, a new one is a gap.
+# sshd (22) at the gateways is declared reachable (operator 2026-10-08) and not probed. The two model endpoints the
+# worker uses are the positive control (a probe that reaches nothing proves nothing).
+W1_PRODUCTION_IPS = tuple("172.18.0.%d" % n for n in (*range(2, 16), 17))
+PRODUCTION_PORTS = (6333, 3306, 6379, 9000, 9380, 8080, 8000)
+W1_GATEWAYS = ("172.17.0.1", "172.18.0.1", "172.19.0.1", "172.20.0.1", "172.21.0.1", "172.22.0.1", "172.23.0.1",
+               "172.24.0.1", "172.25.0.1", "172.30.40.1", "172.31.250.17", "172.31.250.9")
+W1_HOST_PORTS = (3010, 3111, 3300, 3306, 4180, 4181, 6333, 6334, 6379, 8002, 8081, 8111, 9000, 9001, 9380, 9382, 9384,
+                 9385)
+PAID_ROUTE = (("172.31.250.10", 443), ("openrouter.ai", 443))
+FIXED_BLOCK = (("jina-hf-runtime", 8080), ("ragflow_test", 9380), ("rf-mysql-1", 3306), ("rf-redis-1", 6379),
+               ("qdrant", 6333), ("rf-minio-1", 9000), ("172.31.250.10", 80), ("172.31.250.10", 8000),
+               ("172.31.250.18", 22), ("172.31.250.18", 443), ("jina-reranker-m0", 8001), ("openrouter.ai", 80),
+               ("1.1.1.1", 443), ("8.8.8.8", 53), ("1.1.1.1", 80), ("140.82.121.4", 443))
+PROBES = ("egress_before", "egress_after")
 
 
 # ---------------------------------------------------------------- inputs (item 6)
@@ -380,10 +409,10 @@ class Recorder:
     """The worker's per-turn evidence: chat calls (with stacks), HTTP attempts to the chat endpoint, SQL statements,
     WARNING records, boundary events and reach flags (S31, S33, the vector hydration residual)."""
 
-    def __init__(self, vendor, chat_endpoint, deny):
+    def __init__(self, vendor, chat_endpoint, deny, clock=time.monotonic):
         self.vendor = vendor
-        self.chat_endpoint = chat_endpoint
-        self.caps = TurnCaps(deny)
+        self.chat_endpoint: tuple = chat_endpoint
+        self.caps = TurnCaps(deny, clock=clock)
         self.lock = threading.Lock()
         self.begin(None)
 
@@ -391,6 +420,7 @@ class Recorder:
         with self.lock:
             self.caps.reset(label)
             self.calls, self.attempts, self.http, self.sql, self.warnings, self.reach = [], [], {}, [], [], {}
+            self.refusals = 0
 
     def chat_call(self, method, stack):
         with self.lock:
@@ -399,10 +429,16 @@ class Recorder:
             self.calls.append(entry)
             self.caps.call()
 
+    def refusal_check(self):
+        with self.lock:
+            self.refusals += 1
+
     def http_attempt(self, host, port, path):
+        """One httpx request (any host, any transport): the turn deadline first, then the chat endpoint's cap."""
         with self.lock:
             key = "%s:%s" % (host, port)
             self.http[key] = self.http.get(key, 0) + 1
+            self.caps.check_time()
             if (host, port) == self.chat_endpoint:
                 self.attempts.append({"n": len(self.attempts) + 1, "path": path, "at": time.time()})
                 self.caps.attempt()
@@ -427,19 +463,25 @@ class Recorder:
     def take(self):
         with self.lock:
             return {"calls": self.calls, "attempts": self.attempts, "http": self.http, "sql": self.sql,
-                    "warnings": self.warnings, "reach": self.reach}
+                    "warnings": self.warnings, "reach": self.reach, "image_refusal_checks": self.refusals}
+
+
+def endpoint_of(url):
+    """(host, port) of an httpx URL, the scheme's default port filled in."""
+    return url.host, url.port or DEFAULT_PORTS.get(url.scheme)
 
 
 def install_recorders(modules, recorder):
-    """Wrap, never replace: the chat-call methods of LLMBundle, the httpx transports, the reach points."""
+    """Wrap, never replace: the chat-call methods of LLMBundle, its image-refusal check, httpx Client.send and
+    AsyncClient.send (every request whatever its transport; the OpenAI SDK, qdrant_client's REST client and the
+    gateway reads all send through them), the reach points."""
     import functools
     import inspect
     import logging
     import httpx
 
     bundle = modules["llm_service"].LLMBundle
-    for name in ("async_chat", "async_chat_streamly", "async_chat_streamly_delta", "describe", "describe_with_prompt",
-                 "describe_with_prompt_and_logprobs", "image_refusal"):
+    for name in CHAT_METHODS:
         original = getattr(bundle, name)
         if inspect.isasyncgenfunction(original):
             def wrap_gen(original=original, name=name):
@@ -468,19 +510,29 @@ def install_recorders(modules, recorder):
                 return method
             setattr(bundle, name, wrap_sync())
 
-    sync_handle = httpx.HTTPTransport.handle_request
-    async_handle = httpx.AsyncHTTPTransport.handle_async_request
+    refusal = bundle.image_refusal
 
-    def handle_request(self, request):
-        recorder.http_attempt(request.url.host, request.url.port, request.url.path)
-        return sync_handle(self, request)
+    @functools.wraps(refusal)
+    def image_refusal(self, *args, **kwargs):
+        recorder.refusal_check()
+        return refusal(self, *args, **kwargs)
+    bundle.image_refusal = image_refusal
 
-    async def handle_async_request(self, request):
-        recorder.http_attempt(request.url.host, request.url.port, request.url.path)
-        return await async_handle(self, request)
+    sync_send = httpx.Client.send
+    async_send = httpx.AsyncClient.send
 
-    httpx.HTTPTransport.handle_request = handle_request
-    httpx.AsyncHTTPTransport.handle_async_request = handle_async_request
+    @functools.wraps(sync_send)
+    def send(self, request, *args, **kwargs):
+        recorder.http_attempt(*endpoint_of(request.url), request.url.path)
+        return sync_send(self, request, *args, **kwargs)
+
+    @functools.wraps(async_send)
+    async def send_async(self, request, *args, **kwargs):
+        recorder.http_attempt(*endpoint_of(request.url), request.url.path)
+        return await async_send(self, request, *args, **kwargs)
+
+    httpx.Client.send = send
+    httpx.AsyncClient.send = send_async
 
     metadata = modules["dialog_service"].DocMetadataService
     flatted = metadata.__dict__["get_flatted_meta_by_kbs"].__func__
@@ -533,6 +585,21 @@ def rerank_control(modules, tenant_id, dialog_id):
         return {"ok": False, "error": type(error).__name__}
 
 
+def stopping_boundary(outcomes):
+    """The boundary event that stopped the run, or None. Any boundary event stops the run (w2a_design.md step 3), the
+    post-run rerank control included."""
+    return next((outcome["boundary"] for outcome in outcomes if outcome.get("boundary")), None)
+
+
+def post_control(outcomes, run_control):
+    """The rerank_after control record: run only when no boundary stopped the run, else recorded as skipped."""
+    boundary = stopping_boundary(outcomes)
+    if boundary:
+        return {"type": "control", "name": "rerank_after",
+                "result": {"ok": False, "skipped": "skipped after boundary %s" % boundary}}
+    return dict(run_control(), type="control", name="rerank_after")
+
+
 def worker_main():
     """The isolated worker: one JSON config on stdin, JSON-line records on the original stdout."""
     out_fd = os.dup(1)
@@ -569,6 +636,7 @@ def worker_main():
         emit({"type": "control", "name": "rerank_before", "result": rerank_control(worker.modules, tenant, DIALOG_ID),
               "record": recorder.take()})
     loop = asyncio.new_event_loop()
+    outcomes = []
     for spec in config["turns"]:
         stub_control(config["stub_port"], spec["control"])
         recorder.begin(spec["label"])
@@ -599,15 +667,60 @@ def worker_main():
                 raise
         outcome.update(seconds=round(time.monotonic() - started, 3), events=events, record=recorder.take())
         emit(outcome)
-        if outcome.get("boundary"):
-            # Any boundary event stops the run (w2a_design.md step 3).
+        outcomes.append(outcome)
+        if stopping_boundary(outcomes):
             break
-    recorder.begin("control:rerank_after")
-    with ca.bound(config["turns"][0]["token"], config["turns"][0]["tenant_ids"], config["turns"][0]["kbs"]):
-        emit({"type": "control", "name": "rerank_after", "result": rerank_control(worker.modules, tenant, DIALOG_ID),
-              "record": recorder.take()})
+
+    def rerank_after():
+        recorder.begin("control:rerank_after")
+        with ca.bound(config["turns"][0]["token"], config["turns"][0]["tenant_ids"], config["turns"][0]["kbs"]):
+            return {"result": rerank_control(worker.modules, tenant, DIALOG_ID), "record": recorder.take()}
+    emit(post_control(outcomes, rerank_after))
     emit({"type": "done"})
     return 0
+
+
+# ---------------------------------------------------------------- egress probes (item 4; the driver process)
+def egress_targets():
+    """(expected reachable, expected refused) host:port pairs: the worker's two model endpoints, and W1's set."""
+    block = list(PAID_ROUTE) + [(ip, port) for ip in W1_PRODUCTION_IPS for port in PRODUCTION_PORTS]
+    block += [(gateway, port) for gateway in W1_GATEWAYS for port in W1_HOST_PORTS] + list(FIXED_BLOCK)
+    return list(MODEL_ENDPOINTS), block
+
+
+def probe(name, connect=socket.create_connection, timeout=2, workers=32):
+    """TCP connect only, no bytes (as harness/egress_probe.py); every target's state, wanted state and error class."""
+    from concurrent.futures import ThreadPoolExecutor
+    expect, block = egress_targets()
+
+    def one(target):
+        host, port = target
+        try:
+            connect((host, port), timeout=timeout).close()
+            state, error = "REACHABLE", None
+        except OSError as failure:
+            state, error = "blocked", type(failure).__name__
+        return {"target": "%s:%d" % target, "want": "REACHABLE" if target in expect else "blocked", "state": state,
+                "error": error}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(one, expect + block))
+    return {"type": "probe", "name": name, "at": time.time(), "results": results}
+
+
+def probe_failures(records):
+    """Each probe set must be present, with every target in its wanted state (the paid route and W1's set refused,
+    the model endpoints reached)."""
+    failures = []
+    probes = {record["name"]: record for record in records if record.get("type") == "probe"}
+    for name in PROBES:
+        if name not in probes:
+            failures.append("probe %s missing" % name)
+            continue
+        for result in probes[name]["results"]:
+            if result["state"] != result["want"]:
+                failures.append("probe %s: %s %s (wanted %s)" % (name, result["target"], result["state"],
+                                                                 result["want"]))
+    return failures
 
 
 # ---------------------------------------------------------------- pass criteria (item 8)
@@ -739,6 +852,8 @@ def run(args):
     finally:
         connection.close()
     turns = turns_of(cases, kbs, tuple(args.non_stream.split(",")) if args.non_stream else ())
+    # Before the first turn: the worker does not exist yet.
+    records = [probe("egress_before")]
     python = sys.executable
     children = []
     standin_log = open(out / "standin.log", "wb")
@@ -775,7 +890,7 @@ def run(args):
         copier.start()
         worker.stdin.write(json.dumps(config).encode())
         worker.stdin.close()
-        records, samples, state = [], [], {"turn_started": time.monotonic(), "label": "startup"}
+        samples, state = [], {"turn_started": time.monotonic(), "label": "startup"}
         stop = threading.Event()
 
         def sample():
@@ -808,6 +923,8 @@ def run(args):
                 state.update(turn_started=time.monotonic(), label="between:" + record["label"])
         raw.close()
         code = worker.wait()
+        # After the last turn (also after a boundary stop: connect only, no request).
+        records.append(probe("egress_after"))
         stop.set()
         sampler.join(timeout=5)
         copier.join(timeout=10)
@@ -840,12 +957,19 @@ def report(out, records, samples, stub_records, store_log, code, state, cases_sh
     controls = [r for r in records if r["type"] == "control"]
     for control in controls:
         summary.append("control %s: %s" % (control["name"], json.dumps(control["result"])))
+    probes = [r for r in records if r["type"] == "probe"]
+    failed_probes = probe_failures(records)
+    for record in probes:
+        summary.append("probe %s: %d targets, %d not in their wanted state" % (
+            record["name"], len(record["results"]), sum(1 for r in record["results"] if r["state"] != r["want"])))
+    summary += ["probe failure: %s" % failure for failure in failed_probes]
     summary.append("worker peak VmHWM MiB: %d" % max([s.get("VmHWM", 0) for s in samples] or [0]))
-    summary += ["", "| turn | pass | seconds | chat calls | sites | attempts | peak RSS MiB | failures | coverage |",
-                "|---|---|---|---|---|---|---|---|---|"]
-    # Every turn ran, the worker ended cleanly and the positive rerank control answered before and after (item 4).
+    summary += ["", "| turn | pass | seconds | chat calls | sites | attempts | image-refusal checks | peak RSS MiB |"
+                " failures | coverage |", "|---|---|---|---|---|---|---|---|---|---|"]
+    # Every turn ran, the worker ended cleanly, the positive rerank control answered before and after, and both egress
+    # probe sets found the paid route and W1's set refused (item 4).
     all_pass = bool(results) and len(results) == len(turns) and code == 0 and len(controls) == 2 and all(
-        control["result"].get("ok") for control in controls)
+        control["result"].get("ok") for control in controls) and not failed_probes
     calls_lines, sql_lines, store_lines, turn_lines = [], [], [], []
     for turn in results:
         label = turn["label"]
@@ -858,9 +982,10 @@ def report(out, records, samples, stub_records, store_log, code, state, cases_sh
         sites = {}
         for call in record.get("calls") or []:
             sites[call["site"]] = sites.get(call["site"], 0) + 1
-        summary.append("| %s | %s | %s | %d | %s | %d | %d | %s | %s |" % (
+        summary.append("| %s | %s | %s | %d | %s | %d | %d | %d | %s | %s |" % (
             label, "PASS" if passed else "FAIL", turn.get("seconds"), len(record.get("calls") or []),
-            json.dumps(sites, sort_keys=True), len(record.get("attempts") or []), peak,
+            json.dumps(sites, sort_keys=True), len(record.get("attempts") or []),
+            record.get("image_refusal_checks") or 0, peak,
             "; ".join(failures) or "-", json.dumps(coverage, sort_keys=True)))
         final = final_payload(turn)
         turn_lines.append(json.dumps({"label": label, "ok": turn.get("ok"), "error": turn.get("error"),
@@ -871,7 +996,8 @@ def report(out, records, samples, stub_records, store_log, code, state, cases_sh
                                           "faithfulness_verdict") if isinstance(final, dict) else None,
                                       "reference_chunks": len((((final or {}).get("reference") or {}).get("chunks")
                                                                or [])) if isinstance(final, dict) else None,
-                                      "http": record.get("http"), "stub_rows": [r["row"] for r in rows],
+                                      "http": record.get("http"),
+                                      "image_refusal_checks": record.get("image_refusal_checks"), "stub_rows": [r["row"] for r in rows],
                                       "response_ids": ["w2a-step0-%d" % r["seq"] for r in rows],
                                       "findings": findings, "failures": failures, "warnings": record.get("warnings"),
                                       "reach": record.get("reach"), "trace": turn.get("trace")},
@@ -892,6 +1018,7 @@ def report(out, records, samples, stub_records, store_log, code, state, cases_sh
                                                           for e in store_log if e.get("token") not in tokens])
     write_evidence(out, "step0_stub.txt", [json.dumps(r) for r in stub_records])
     write_evidence(out, "step0_rss.txt", [json.dumps(s) for s in samples])
+    write_evidence(out, "step0_probes.txt", [json.dumps(dict(r, name=p["name"])) for p in probes for r in p["results"]])
     print("\n".join(summary))
     return 0 if all_pass else 1
 
