@@ -30,7 +30,8 @@ no paid public-LLM graph building without permission). Invariant: L14 Q2/Q3 amen
 
 ## Findings for the operator
 
-- The OpenRouter key is production's and has **no spend limit** (`/api/v1/key`: `limit` null; usage so far about
+- The OpenRouter key is production's, now also in the lab DB (`tenant_model_instance.api_key`), so upstream Go paths
+  on the api can call it too (KB-less chat, OpenAI route, related questions), and it has **no spend limit** (`/api/v1/key`: `limit` null; usage so far about
   81 USD). Recommendation (D2): set a limit on the key or issue a lab key.
 - RC-21 (register): a failed rerank silently degrades to RRF order with code 0; in the lab the fork's WARNING is not
   visible at all because the query worker's fork logs go to `/dev/null` (QUERY.md).
@@ -38,3 +39,5 @@ no paid public-LLM graph building without permission). Invariant: L14 Q2/Q3 amen
 ## Not in W1
 
 The answer-path https endpoint policy moved to W2d (W0 v2 §4.4); no chat model call has been made (W2a).
+
+- `jina-egress` has no restart policy; the two new forwarders have `unless-stopped` (reported, not changed).

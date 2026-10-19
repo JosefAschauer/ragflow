@@ -142,6 +142,9 @@ blocked), OpenRouter auth 200, reranker 200, retrieval smoke on all three datase
 the production reranker through the forwarder, A2 dialog byte-equal, log scan clean. A1 fault injection: a failed
 rerank answers code 0 unreranked (fork behaviour, register RC-21). OpenRouter key has no spend limit (recommendation
 recorded).
+Unrelated finding (not changed): `jina-egress` has no restart policy while the two new forwarders have
+`unless-stopped`; after a host reboot the chat and rerank routes return but query encodes do not until `jina-egress`
+is started.
 
 **Checkpoint 2026-10-11 — TCM imported (all three datasets); Gate F-f committed and deployed.** All commits local
 and unpushed.

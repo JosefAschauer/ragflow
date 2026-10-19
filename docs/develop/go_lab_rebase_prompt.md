@@ -540,8 +540,12 @@ The api joins both internal networks and maps the production names with `extra_h
 (`openrouter.ai:172.31.250.10`, `jina-reranker-m0:172.31.250.18`), so the lab model instances keep production's
 base_urls. A forwarder never carries its target's name as a network alias: Docker answers a container's own alias
 with its own address and the forwarder would dial itself. The ingestor joins neither network. The keys are
-production's stored strings in private files mounted in the api only: `/run/secrets/chat-model-api-key` and
-`/run/secrets/rerank-model-api-key`. `fork_sidecar.query.endpoints` holds `jina-reranker-m0:8000` (reranked fork
+production's stored strings, held in two places: private files mounted in the api only
+(`/run/secrets/chat-model-api-key`, `/run/secrets/rerank-model-api-key`; the sidecar workers read these), and the lab
+rows `tenant_model_instance.api_key` of the copied instances (Go's resolver reads the column to decide `needs_key`,
+and upstream Go model paths use it). With the key in the lab DB and `extra_hosts` on the api, upstream Go paths can
+call the paid chat model directly (a KB-less chat on the qwen model through `AsyncChatSolo`, the OpenAI route,
+related questions), not only the sidecar. `fork_sidecar.query.endpoints` holds `jina-reranker-m0:8000` (reranked fork
 retrieval). Probes from the api: reachable `model-egress:18080`, `jina-reranker-m0:8000`, `openrouter.ai:443`; the
 forwarders' other ports, production hosts, host gateways, published ports and other internet hosts blocked; repeat
 them after any topology change. A spend cap on the OpenRouter key is recommended, not enforced. Graph building
