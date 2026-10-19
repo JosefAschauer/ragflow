@@ -130,6 +130,21 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-19 (later) — S2 W2a prerequisites; D13 operator symbol maps.** All commits local and unpushed.
+W2a design final after two reviews (`w2a_design.md`, d1a7eb4af); case list built from production read-only
+(`w2a/cases.json`, sha256 `3f2866f0…`; sources corrected: `a8baebc8…` is a reasoning turn, Bai Tou Weng Tang replaced
+by the Herpes table question). Lab DB backup `ragflow-go-lab/backups/ragflow_go_20261019_pre_w2a.sql.gz` (no
+ingestion RUNNING); MySQL `golab_answer` (SELECT on `ragflow_go.*`, INSERT denied) with secret
+`config_go/secrets/answer-db-password`. D13: production's seven `/config/symbol_maps/*.json` (not three: production
+loads all seven over the vendored defaults; homeopathy/math overlays differ) copied to `config_go/symbol_maps`
+(0444, sha256 in `config_go/symbol_maps.sha256`) and mounted read-only at `/config/symbol_maps` in the api (api +
+admin recreated). Inert until the answer mode lands: the sidecar's `isolate()` clears the environment and denies the
+read, and query mode never reads the lexicon (`review_d13_r1.md` #1), so Q1-e evidence is unaffected. Ledger items:
+the ingestor has no maps mount (lab-ingested chunks so far were built with vendored defaults only); a regenerated
+production follow-up appears to take its own earlier attempt as `prior_reference` (`w2a_design.md` inputs, not
+verified against the regenerate route). Next: step-0 implementation (`w2a/brief_step0_impl.md`), Codex review, free
+step 0, then the paid-call count to the operator.
+
 **Checkpoint 2026-10-19 — vision critical path S1: plan v2, W0 design v2 (review cap), W1 live models deployed.**
 All commits local and unpushed. Plan `audits/vision_critical_path_20261018/plan_v2.md` (two codex reviews, cap
 reached; 179-316 h). Operator decisions D1-D6 in `decisions.md`; D6 (2026-10-19): lookups allowed, lab-only safeguards
