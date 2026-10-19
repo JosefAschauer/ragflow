@@ -1212,9 +1212,17 @@
       "sha256": "da099d17a172e9ce13799115c0ec621e62f323f340894b5fe4fb7244e7c7afa7"
     },
     "api/db/joint_services/tenant_model_service.py": {
-      "bytes": 48125,
+      "bytes": 48387,
       "dirty": false,
-      "sha256": "8fa01a1326e0d16627bca0e0261e403bf3f4cc475921aeaa69ea051694cdab4f"
+      "lab_change": {
+        "fork_sha256": "8fa01a1326e0d16627bca0e0261e403bf3f4cc475921aeaa69ea051694cdab4f",
+        "plan": "docs/develop/production_bug_register.md",
+        "reason": "RC-23 (fork invariant 187, 2026-10-19): get_tenant_default_model_by_type serves LLMType.IMAGE2TEXT from the tenant's img2txt default (the VISION arm); it raised 'Unknown model type image2text'; the same for LLMType.ASR (the SPEECH2TEXT arm), found by the RC-23 review",
+        "register": [
+          "RC-23"
+        ]
+      },
+      "sha256": "3c588eb70f07a8a1b2ba6d181f748554dac0b28df2b4d7b0f967001b7a03583c"
     },
     "api/db/joint_services/user_account_service.py": {
       "bytes": 18564,
@@ -3867,19 +3875,20 @@
       "sha256": "477fc67585cfe94c74321056ea81dcc587bd6b41fc2109da787d9aec80ff5105"
     },
     "rag/svr/task_executor_refactor/embedding_utils.py": {
-      "bytes": 11179,
+      "bytes": 11287,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd",
         "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers; RC-13: dataflow_chunks_to_embed, the one per-chunk rule of both dataflow executors (the chunks that take vectors and carry no q_<dim>_vec yet), so a batch the flow tokenizer partly embedded is filled; RC-15: prepare_texts_for_dataflow_embedding (the selector of both dataflow executors) takes the first of questions, summary, text, content_with_weight that has evidence text (has_evidence_text(None, value)); when none has, the first truthy one, else \"\" (the former or-chain), so markup-only questions or summary no longer win over real text",
+        "reason": "F-Q-21 remedy B (PB-3): prepare_texts_for_embedding is chunk_embedding_text per chunk (the duplicate rule and the \"None\" placeholder deleted); attach_sparse_vectors skips and clears rows without source text; toc_source_row, the one TOC-source rule of both executors; dataflow_chunk_content/dataflow_chunk_questions/dataflow_stored_view/dataflow_chunk_takes_vectors, the stored view of a dataflow chunk and the one rule of the dataflow writers; RC-13: dataflow_chunks_to_embed, the one per-chunk rule of both dataflow executors (the chunks that take vectors and carry no q_<dim>_vec yet), so a batch the flow tokenizer partly embedded is filled; RC-15: prepare_texts_for_dataflow_embedding (the selector of both dataflow executors) takes the first of questions, summary, text, content_with_weight that has evidence text (has_evidence_text(None, value)); when none has, the first truthy one, else \"\" (the former or-chain), so markup-only questions or summary no longer win over real text; RC-22 (fork, 2026-10-19): dataflow_stored_view carries compile_kwd, which processing keeps, so a compiled row (never a chunk row, PB-4) takes a vector",
         "register": [
           "PB-3",
           "RC-13",
-          "RC-15"
+          "RC-15",
+          "RC-22"
         ]
       },
-      "sha256": "82d70e61e5bb1bec987f678a9476e28bff50a6d7cc4101fc2689af694092b37f"
+      "sha256": "6769bea4fed0e4ea8e31a47ad1bc8001c32748c17667628ccffe0fb2ce422f2c"
     },
     "rag/svr/task_executor_refactor/enrichment_reconstruction.py": {
       "bytes": 25987,
@@ -4690,9 +4699,17 @@
       "sha256": "641953e563d16b6aae383372f02532b0869307578336a9204873f808e10cece6"
     },
     "test/unit_test/api/db/joint_services/test_tenant_model_service.py": {
-      "bytes": 17872,
+      "bytes": 20981,
       "dirty": false,
-      "sha256": "75c2db5350662d0c5d210653a22700148b5dbee133459f12080d27ecdc792ddd"
+      "lab_change": {
+        "fork_sha256": "75c2db5350662d0c5d210653a22700148b5dbee133459f12080d27ecdc792ddd",
+        "plan": "docs/develop/production_bug_register.md",
+        "reason": "RC-23 (fork invariant 187): test_rc23_* pins of the IMAGE2TEXT arm (by id, by name, no default, VISION unchanged); test_rc23_asr_default_resolves_the_tenant_asr_model",
+        "register": [
+          "RC-23"
+        ]
+      },
+      "sha256": "1f7da3faec9f195e06d432e168a4da8fe4e2f09cee64524befe90ef9966e8f12"
     },
     "test/unit_test/api/db/joint_services/test_tenant_model_service_delete.py": {
       "bytes": 2957,

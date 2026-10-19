@@ -104,6 +104,16 @@ runtime.
     sparse vector inline in the lab. The fork dropped it because its `run_dataflow` attaches the canonical text
     sparse vector after processing (inv-172), which the lab lacks: removing the inline attach would leave legacy
     dataflow rows without a sparse vector.
+  - RC-22 (2026-10-19, fork invariant 185 d): vendored `embedding_utils.dataflow_stored_view` carries `compile_kwd`,
+    byte-identical to the fork. Processing keeps it, and a compiled row is never a chunk row (PB-4), so without it
+    a compiled row with empty content got no vector and the store refused it. Pin
+    `test_prodbug_index_writers.B15DataflowTests.test_rc22_the_stored_view_carries_compile_kwd`, which failed before
+    the fix. Keep `compile_kwd` in the view.
+  - RC-23 (2026-10-19, fork invariant 187): vendored `tenant_model_service.get_tenant_default_model_by_type` matches
+    `LLMType.VISION.value | LLMType.IMAGE2TEXT.value` and `LLMType.SPEECH2TEXT.value | LLMType.ASR.value` (image2text
+    and asr were "Unknown model type"). It is byte-identical to
+    the fork, and so is the vendored `test_tenant_model_service.py` with the `test_rc23_*` pins; both are lab
+    changes. Keep the arm.
   - On a re-vendor of a fork commit at or after `109e9bfbf`: the four changed files' fork side equals or supersedes
     the lab side; take the fork bytes (an operator decision with `--allow-lab-change`) and drop the "not taken" notes.
 

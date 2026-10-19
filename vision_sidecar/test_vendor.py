@@ -53,7 +53,11 @@ class VendorTests(unittest.TestCase):
         "rag/svr/task_executor.py": ("c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
                                      ["PB-3", "RC-13", "RC-14"]),
         "rag/svr/task_executor_refactor/embedding_utils.py": (
-            "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd", ["PB-3", "RC-13", "RC-15"]),
+            "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd", ["PB-3", "RC-13", "RC-15", "RC-22"]),
+        "api/db/joint_services/tenant_model_service.py": (
+            "8fa01a1326e0d16627bca0e0261e403bf3f4cc475921aeaa69ea051694cdab4f", ["RC-23"]),
+        "test/unit_test/api/db/joint_services/test_tenant_model_service.py": (
+            "75c2db5350662d0c5d210653a22700148b5dbee133459f12080d27ecdc792ddd", ["RC-23"]),
         "rag/svr/task_executor_refactor/embedding_service.py": (
             "4b28bee7609281984967f60c34ddbecf1712cae72ef4d3267037c34ff506bdb6", ["PB-3"]),
         "rag/svr/task_executor_refactor/chunk_post_processor.py": (

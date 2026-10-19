@@ -56,10 +56,11 @@ def dataflow_chunk_questions(ck: Dict[str, Any]):
 
 def dataflow_stored_view(ck: Dict[str, Any]) -> Dict[str, Any]:
     """The fields of a dataflow chunk the store's vector rule reads, as both executors'
-    dataflow processing will store them: content, questions, label, and ``content_ltks``
-    (processing tokenizes a ``summary`` into it when the chunk has none)."""
+    dataflow processing will store them: content, questions, label, ``compile_kwd`` (kept as
+    is; a compiled row is never a chunk row) and ``content_ltks`` (processing tokenizes a
+    ``summary`` into it when the chunk has none)."""
     view = {"content_with_weight": dataflow_chunk_content(ck), "question_kwd": dataflow_chunk_questions(ck),
-            "artifact_label": ck.get("artifact_label")}
+            "artifact_label": ck.get("artifact_label"), "compile_kwd": ck.get("compile_kwd")}
     if "content_ltks" in ck:
         view["content_ltks"] = ck["content_ltks"]
     elif "summary" in ck:

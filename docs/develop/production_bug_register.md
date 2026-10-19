@@ -436,8 +436,10 @@ Per entry:
   `is_chunk_row` of the stored row is false for a row with `compile_kwd`, so a dataflow chunk carrying `compile_kwd`
   without evidence text would get no vectors from the executor and then be refused by the store
   (`missing_dense_vector`). Reach: suspected only; no known vendored dataflow component emits `compile_kwd` in its
-  output chunks (the compiler writes compiled rows directly through `_struct_upsert_*`). Fix when reached: carry
-  `compile_kwd` into the view. Production status: same code in the fork, not fixed.
+  output chunks (the compiler writes compiled rows directly through `_struct_upsert_*`). Fix: carry `compile_kwd`
+  into the view. **Fixed 2026-10-19** in the fork (invariant 185 d, pin `test_rc22_the_stored_view_carries_compile_kwd`)
+  and re-vendored byte-identical (lab pin of the same name in `test_prodbug_index_writers.py`; it failed before the
+  fix). Production status: fixed in the fork, committed, not deployed.
 - **RC-23 (code-read 2026-10-19 by the W2a design review r1, reproduced in isolation by Codex; same code in the fork;
   not fixed):** `api/db/joint_services/tenant_model_service.py` `get_tenant_default_model_by_type` (vendored
   `:422-463`, production identical) has no `LLMType.IMAGE2TEXT` arm, only `LLMType.VISION` (`"vision"`, not
@@ -447,3 +449,14 @@ Per entry:
   grounder or expansion model; the turn degrades to text-only when tiers 1-2 fail. TCM is not affected (grounder
   tier 1 resolves). Fix (lab and production): map `IMAGE2TEXT` onto the `VISION` arm (the tenant's `img2txt_id`),
   one pin per caller with the arm-removed mutant. Review: `audits/vision_critical_path_20261018/review_w2a_r1.md` #11a.
+  **Fixed 2026-10-19** in the fork (invariant 187: `case LLMType.VISION.value | LLMType.IMAGE2TEXT.value:`, the
+  requested type passed through) and re-vendored byte-identical. The source and the vendored
+  `test_tenant_model_service.py` (pins `test_rc23_*`: by id, by name, no default, VISION unchanged) are recorded as
+  lab changes. The three IMAGE2TEXT pins failed before the fix with `Unknown model type image2text`, which is also
+  the arm-removed mutant. The pins are on the shared function rather than one per caller: all three callers pass
+  `LLMType.IMAGE2TEXT` literally. Correction: the `:5674` path is not caught (`dialog_service.py:565`), so its error
+  reached the chat request. The fix review found the same defect for `LLMType.ASR` (`rag/app/audio.py:48`, the
+  transcription route `chat_api.py:1515`; only a `SPEECH2TEXT` arm, from upstream `3bfad1f00`). It is fixed in the
+  same change with `case LLMType.SPEECH2TEXT.value | LLMType.ASR.value:` and pinned
+  (`test_rc23_asr_default_resolves_the_tenant_asr_model`). Production reach: 0 matches in the production logs for
+  either. Production status: fixed in the fork, committed, not deployed.

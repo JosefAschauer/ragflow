@@ -674,6 +674,22 @@ class B15DataflowTests(LabCase):
         self.assertEqual([not self.stored_without_vectors(r) for r in rows], [takes(c) for c in corpus])
         self.assertEqual({c["id"] for c in corpus if takes(c)}, TAKES_DF)
 
+    def test_rc22_the_stored_view_carries_compile_kwd(self):
+        # Processing keeps compile_kwd and a compiled row is never a chunk row (PB-4): a compiled row without
+        # evidence text takes a vector; an empty compile_kwd is still a chunk row (fork pin of the same name).
+        corpus = [
+            dict({"id": "s", "text": "", "compile_kwd": "wiki"}, content_ltks=""),
+            dict({"id": "l", "text": "<br>", "compile_kwd": ["tree"]}, content_ltks=""),
+            dict({"id": "e", "text": "", "compile_kwd": []}, content_ltks=""),
+            dict({"id": "z", "text": "", "compile_kwd": ""}, content_ltks=""),
+            dict({"id": "t", "text": "Page text.", "compile_kwd": "wiki"}, content_ltks="page text"),
+        ]
+        rows = self.processed(corpus)
+        takes = self.f.embedding_utils.dataflow_chunk_takes_vectors
+        self.assertEqual([r.get("compile_kwd") for r in rows], [c["compile_kwd"] for c in corpus])
+        self.assertEqual([not self.stored_without_vectors(r) for r in rows], [takes(c) for c in corpus])
+        self.assertEqual({c["id"] for c in corpus if takes(c)}, {"s", "l", "t"})
+
     def test_b15_embed_chunks_encodes_exactly_the_chunks_the_store_keeps_vectors_for(self):
         ds = self.service()
         model = Dense()

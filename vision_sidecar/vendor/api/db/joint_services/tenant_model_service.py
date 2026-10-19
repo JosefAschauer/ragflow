@@ -432,9 +432,12 @@ def get_tenant_default_model_by_type(tenant_id: str, model_type: str | enum.Enum
             model_name = tenant.embd_id
         case LLMType.VISION_RETRIEVAL.value:
             model_name = tenant.vision_retrieval_id
-        case LLMType.SPEECH2TEXT.value:
+        case LLMType.SPEECH2TEXT.value | LLMType.ASR.value:
+            # Fork (RC-23 review): asr is the canonical name of speech2text.
             model_name = tenant.asr_id
-        case LLMType.VISION.value:
+        case LLMType.VISION.value | LLMType.IMAGE2TEXT.value:
+            # Fork (Go-lab register RC-23): image2text is the legacy name of vision; both are the
+            # tenant's img2txt default.
             model_id = tenant.tenant_img2txt_id
             model_name = tenant.img2txt_id
         case LLMType.CHAT.value:
