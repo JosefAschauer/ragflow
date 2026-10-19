@@ -96,6 +96,9 @@ services:
       # The live models' keys (production's stored strings, private copies; QUERY.md reads the rerank key once at start).
       - {type: bind, source: /home/jo/rf/config_go/secrets/chat-model-api-key, target: /run/secrets/chat-model-api-key, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/config_go/secrets/rerank-model-api-key, target: /run/secrets/rerank-model-api-key, read_only: true, bind: {create_host_path: false}}
+      # Operator symbol maps (D13): a read-only copy of production's /config/symbol_maps/*.json, named by
+      # fork_sidecar.env RAGFLOW_SYMBOL_MAP_PATHS. The ingestor has no mount yet (ledger item).
+      - {type: bind, source: /home/jo/rf/config_go/symbol_maps, target: /config/symbol_maps, read_only: true, bind: {create_host_path: false}}
   ingestor:
     <<: *app
     command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]

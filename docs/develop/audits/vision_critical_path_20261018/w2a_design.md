@@ -47,13 +47,24 @@ From `ragflow_test` logs (`/ragflow-src/logs/ragflow_server.log`, ends 2026-10-0
   follow-up, the prior turn's stored answer and reference (with `turn_state`), so the planner prompt
   (`follow_up.py:714`) is production's. Each keeps its conversation id, so its production answer and reference can be
   compared:
-  10 first turns (sinusitis ×2 phrasings, Lung-Qi herb comparison, Bai Tou Weng Tang, stomach meridian
+  10 first turns (sinusitis ×2 phrasings, Lung-Qi herb comparison, Herpes treatment table, stomach meridian
   chart, insomnia acupoints, governor vessel, Citri Semen, Qi vs Blood stagnation, the German Nieren-Meridian
   question) plus the one real follow-up (`0a26cb0e…`: low back pain, then "ONLY herbal treatments with their
   formula"). Only non-reasoning production turns are taken (their `Vision branch` line shows `topk=30`, or the turn
-  falls outside the log and the case says so): the Bai Tou Weng Tang case comes from `a8baebc8…` (2026-09-21), not
-  from `7958187a…` (2026-10-05 10:56, a reasoning turn). The final list and its sources go into `w2a/cases.json`
-  before the first run and are never changed.
+  falls outside the log window 2026-09-03 13:05 .. 2026-10-19 and the case says so). **Correction 2026-10-19 (building
+  `cases.json`):** the earlier text took Bai Tou Weng Tang from `a8baebc8…`; that conversation is the Lung-Qi question
+  asked twice, and both of its turns log `topk=20` (reasoning). In dialog `7e44d1a3…` Bai Tou Weng Tang occurs only in
+  `7958187a…` (reasoning); its `topk=30` turns are in another dialog (`844279ca…`). So the Lung-Qi case is
+  `c46259ae…` (2026-09-20 12:50, `topk=30`) and the Bai Tou Weng Tang case is replaced by the Herpes table question
+  (`7549a2cc…`, 2026-07-03, outside the log). Sinusitis: `8c4fda38…` (2026-09-03 14:27) and `4cbfeca8…`
+  (2026-09-04 15:42), both `topk=30`. The final list, its sources, each case's production answer and reference
+  (matched by `turn_state.user_query`, because `conversation.reference` gains an entry per completion, regenerations
+  included: `conversation_service.py:291-295`), and the stub inputs are in `w2a/cases.json` (sha256 `3f2866f0…`,
+  built by `w2a/build_cases.py`, read-only SELECTs). It is not changed after the first run. The follow-up's prior is turn 1's reference (`0a26cb0e…` has a
+  second, earlier attempt of the follow-up in its list; production's final attempt therefore started from that
+  attempt's reference as `prior_reference` if it went through `:293` or `chat_api.py:1668`, not verified against the
+regenerate route; recorded, not reproduced). No case logged an answer shape, so
+  the stub answers `focused`; the follow-up's planner mode is production's stored `local_expand`.
 - Modes: stream non-legacy for all 11 turns. Non-stream for 2 of them (rf-chat's shape: `question`, `session_id`,
   `stream: false`).
 - Controls: the W1 L14 probes before and after; the rerank forwarder up throughout. The RC-21 fault is a
