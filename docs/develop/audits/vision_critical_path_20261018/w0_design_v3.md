@@ -1,4 +1,4 @@
-# W0 design v3.2: fork chat (Q2) and live models (Q3), under D6
+# W0 design v3.3: fork chat (Q2) and live models (Q3), under D6
 
 Repository `/home/jo/rf/ragflow_go`, branch `spike/go-qdrant-rc1`, 2026-10-19. Plan: `plan_v2.md`. Decisions:
 `decisions.md` (D1-D10). v2 (`w0_design_v2.md`) ended its review cap with REWORK (`review_w0_r2.md`, 12 findings).
@@ -8,7 +8,9 @@ two-round review cap for v3. §11 maps every v2 round-2 finding to its v3 change
 the main agent) is folded in as v3.1; §12 maps each finding. Round 2 (`review_w0_v3_r2.md`, Codex REWORK /
 verifier ACCEPT WITH CHANGES, 10 findings; main agent verified #1 at `generator.py:686-691` +
 `doc_metadata_service.py:881/895` and #2 at `api_utils.py:57-60`) reached the cap. The operator chose a v3.2 with
-one more review round (2026-10-19). §13 maps each round-2 finding.
+one more review round (2026-10-19). §13 maps each round-2 finding. Round 3 (`review_w0_v3_r3.md`, Codex REWORK /
+verifier ACCEPT WITH CHANGES, 5 findings; main agent verified #1 at `qdrant_conn.py:1175-1186` and
+`shapes.go:763-782`) is folded in as v3.3 text, as the reviewer advised, without a further round; §14 maps it.
 
 **Principle of v3.** The answer worker runs the fork's code the way production runs it. It reads the lab MySQL
 through the fork's own ORM wherever the lab schema *is* the fork's schema (model resolution, the dialog). Go answers
@@ -289,8 +291,11 @@ imported, and `QUERY_MODULES` (e.g. `knowledgebase_service.py:22`) import it.
    `settings.docStoreConn.get(doc_id, "ragflow_doc_meta_<tenant>", [])` reaches S26 (§2.5). Everything else on the
    path runs on the narrowed ORM or the gateway's existing shapes: `DocumentService.get_by_ids` / `get_by_id`
    (`kb_prompt`, `section_evidence.py:141`), the doc-metadata join, `ConversationService.query`,
-   `get_flatted_meta_by_kbs` (`Knowledgebase.get_by_id` there selects present columns only; a read of the masked
-   `parser_config` is a boundary). W2a's inventory may add gateway shapes or frame fields, never a silent adapter.
+   and `get_flatted_meta_by_kbs`'s `Knowledgebase.get_by_id` (present columns only). That function then calls
+   `docStoreConn.search` on the doc-meta collection (`GET …/exists`, then a scroll), which S26 does not admit; it is
+   reached through `_detect_symbol_domains` only for a fork dataset without `symbol_domain`, and such chats are
+   refused by name before any write (§6 `symbol_domain`; r3 #2; TCM sets "tcm"). A scoped doc-meta search shape
+   is the follow-up that would serve them. W2a's inventory may add gateway shapes or frame fields, never a silent adapter.
    Open residual: `_hydrate_chunk_vectors` → `retriever.fetch_chunk_vectors` runs under `except Exception`. A
    gateway refusal is a `GatewayRefused` (`BaseException`) and is not swallowed, but a backend error degrades
    citations silently; W2a records whether the path reaches it.
@@ -304,11 +309,14 @@ imported, and `QUERY_MODULES` (e.g. `knowledgebase_service.py:22`) import it.
 ### 2.5 Gateway shape S26: document metadata (new, W2c)
 
 `POST /qdrant/collections/ragflow_doc_meta_<tenant>/points` (the fork's `QdrantConnection.get` → `client.retrieve`,
-`qdrant_conn.py:1175-1197`) with `ids` = point ids (the fork's `_to_qdrant_point_id(doc_id)`), `with_payload` true,
-no vectors. Admitted when `<tenant>` is one of the delegation's tenants. Every returned point's payload must carry
+`qdrant_conn.py:1175-1197`) with exactly `checkRetrieve`'s envelope (`shapes.go:763-782`, S17): `ids` = one point id (the fork's
+`_to_qdrant_point_id(doc_id)`, which keeps a 32-hex doc id unchanged), `with_payload: true`, `with_vector:
+["dense"]` (the fork sends `[DENSE_VECTOR_NAME]` for every non-vision collection, `qdrant_conn.py:1185`; the lab
+doc-meta collection has a `dense` vector of size 1) (r3 #1). Admitted when `<tenant>` is one of the delegation's tenants. Every returned point's payload must carry
 `kb_id` ∈ the delegated datasets and, under a document restriction, payload `id` ∈ the delegated documents.
 Doc-meta payloads carry `id`, not `doc_id` (lab sample `0285b39d…`: `id`, `kb_id`, `meta_fields`). So S26 checks
-with its own field name and does not reuse `checkPoints(documents=true)`. Every other request on a doc-meta
+with its own field name and does not reuse `checkPoints(documents=true)`. Qdrant answers the point `id` in
+hyphenated UUID form, so the scope checks compare payload `id`, never the response point id. Every other request on a doc-meta
 collection stays refused (`gateway_test.go:651`). Lab `qdrant-go` holds `ragflow_doc_meta_18ae692a…` (63 points),
 as production `qdrant` does, so `kb_prompt` gets the same document attributes production gets.
 
@@ -377,12 +385,14 @@ the keepalive relay. Go owns the persistence (§5.3) and the transport (§5.1).
   `persist` is null when no assistant message exists (no structured yield).
 - `error` (exception in the route copy or `async_chat`): `{"type": "error", "request_id", "seq", "data": <stream
   mode: the stream error payload {"code": 500, "message": str, "data": {"answer": "**ERROR**: <str>", "reference":
-  []}}; non-stream: the body of server_error_response(e)>, "http_status": <non-stream: its status; stream: null>,
+  []}}; non-stream or setup phase: the body of server_error_response(e)>, "http_status": <non-stream or setup
+  phase: its status; stream generate phase: null>,
   "phase": "setup" | "generate", "persist": … | null, "rerank_fallback": [...]}`.
   - `phase` "setup" (r2 #5): the exception came before the first `async_chat` / `rag_agent` iteration, inside the
-    route's outer `try` (`chat_api.py:1613-1700`: `DialogService.get_by_id`, the empty-`llm_id` `LookupError`
+    route's outer `try` (`chat_api.py:1619-1700`: `DialogService.get_by_id`, the empty-`llm_id` `LookupError`
     :1683, `merge_generation_config`). The fork answers `server_error_response` JSON in **both** modes (:1829-1830),
-    with no SSE events, no end frame and no save. `data` is that body and `persist` is null.
+    with no SSE events, no end frame and no save. `data` is that body, `http_status` its status in both modes
+    (r3 #3; 200 for every setup error reachable today, 401 only for a synthetic case), and `persist` is null.
   - `phase` "generate": stream mode gets the stream error payload and the shadow state its `finally` would save;
     non-stream mode gets the `server_error_response` body and a null `persist`.
   - Body and status (r2 #2): a reviewed copy (cited, recorded as a vendored lab change) of `server_error_response`'s
@@ -480,7 +490,10 @@ the turn in flight finishes (r1 #7).
 | either | exception in route setup (phase "setup") | `server_error_response` JSON, no SSE, no save | no write; the fork's body (stream: one `data:` frame, no end frame, recorded) |
 | either | deadline, worker crash, `refused`, `boundary` | — | no assistant or reference write |
 
-The session row and the question written at turn start stay in every case.
+The session row and the question written at turn start stay in every case. Recorded deviation (r3 #5): on a
+non-stream exception and on a setup-phase error the fork never saves the appended question (it lives only in
+memory), while the lab keeps the question Go wrote at turn start; turn N+1 then carries `[…, Q1, Q2]` in the lab
+where the fork has `[…, Q2]`.
 
 ### 5.4 Reload (r2 #11)
 
@@ -509,6 +522,7 @@ v2 §6 is kept, with these changes:
 | `vision_rerank` | `llm_setting.vision_rerank_id` or `tenant_vision_rerank_id` non-empty (unchanged) | needs `LLMType.VISION_RERANK` resolution and a model endpoint not yet proven in the lab |
 | `visual_graph_harvest` | a dataset's fork `parser_config.visual_graph_harvest` truthy | the turn would push a Redis harvest that feeds visual-graph building (D6 standing rule; r1 #11) |
 | `invalid_messages` | an item of `messages` is not an object or lacks `role` / `content` | the fork's argument error, before any write (§4.1; r1 #9) |
+| `symbol_domain` | a fork dataset of the chat has no `symbol_domain` in its fork `parser_config` | the fork's fallback (`_detect_symbol_domains` → `get_flatted_meta_by_kbs` → `docStoreConn.search` on the doc-meta collection) needs a doc-meta search shape the gateway does not serve yet (r3 #2) |
 
 Kept as v2: `fork_profile`, `use_kg`, `sql_retrieval`, `web_search`, `reasoning`, `keyword`, `cross_languages`,
 `toc_enhance`, `meta_data_filter_auto` / `_manual`, `reference_metadata`, `tts`, `chat_model_override`,
@@ -586,7 +600,7 @@ network), so this is not a new egress class. The L14 text names it.
 | S6 | stream, exception after a structured yield | error path | `persist` written, then the 500 payload, then the end frame | drop `persist` |
 | S7 | stream, exception before any yield | error path | no write, 500 payload, end frame | write a question-only `persist` |
 | S8 | non-stream, exception: generic / 401-like / `index_not_found` / `not_found` | error path | no write; per branch 100/HTTP 200, 401/401, 100/200, 102/200 | stream-shaped 500 for both modes; `RET_CODE_TO_HTTP_STATUS` mapping |
-| S8b | stream, empty `llm_id`, tenant without a chat default (setup-phase `LookupError`) | error path | `server_error_response` body as one `data:` frame, no end frame, no write | stream error payload + end frame |
+| S8b | stream, empty `llm_id`, tenant without a chat default (setup-phase `LookupError`); a synthetic unauthorized-like setup exception in both modes | error path | `server_error_response` body as one `data:` frame (stream) / JSON (non-stream), no end frame, no write; `http_status` 200 / 401 in both modes | stream error payload + end frame; `http_status` null in stream mode |
 | S9 | queued + answer near timeout | deadline | gateway reads accepted until ctx end | register deadline = timeout |
 | S10 | client ctx ends mid-stream | pool | worker killed, no assistant write | write on ctx end |
 | S11 | mixed fork + non-fork, served | predicate | `fork_profile`, no session or question write | predicate after the question write |
@@ -609,8 +623,9 @@ network), so this is not a new egress class. The L14 text names it.
 | S28 | `messages` item without `content`; an invalid earlier item with a valid last item; a scalar item; a last item without `role` | §4.1 / §6 | the first two: `invalid_messages` with the fork's text; the last two: Go's normalizer text (recorded deviation); no write in all four | last-item role check only |
 | S30 | a ranked TCM turn on the chat stub (non-empty prompt chunks) | answer assembly | `kb_prompt` builds the evidence with document attributes from S26; answer + `persist`; no boundary | query-mode dict document rows; `docStoreConn = Closed()` |
 | S31 | a section/group-selected turn (`OutlineCatalog.get`) | answer assembly | outline and document name read via the narrowed ORM and S26 | refuse the `document` table |
-| S32 | S26: a doc-meta point whose payload `kb_id` is outside the delegation; a document-restricted delegation and a point `id` outside it; a doc-meta `/exists` or scroll | gateway | refused; refused; refused | check `doc_id` instead of `id`; admit any doc-meta request |
-| S33 | a kb without `symbol_domain` (`_detect_symbol_domains` → `get_flatted_meta_by_kbs`) | narrowed ORM | present-column read works; a masked `parser_config` read is a named boundary | no mask on `knowledgebase.parser_config` |
+| S32 | S26: the serialized request of the real fork client (`QdrantConnection.get` on the doc-meta collection); a point whose payload `kb_id` is outside the delegation; a document-restricted delegation with a point `id` outside it; the same delegation with payload `kb_id` and `id` inside it and no `doc_id`; a doc-meta `/exists` or scroll | gateway | admitted; refused; refused; admitted; refused | "no vectors" envelope; check `doc_id` instead of `id` (refuses the positive control); admit any doc-meta request |
+| S33 | a chat over a fork dataset without `symbol_domain` | §6 | `symbol_domain`, no write | refusal dropped (the turn ends as a gateway boundary) |
+| S34 | non-stream exception, then turn 2 | §5.3 | stored history keeps Q1 (recorded deviation) | — (records the deviation) |
 | S29 | dataset with `visual_graph_harvest` true | §6 | `visual_graph_harvest`, no write | refusal dropped |
 | P1 | TCM dialog: 3-part `llm_id` + `tenant_llm_id`, rerank by tenant id, grounder tier 1, vision retrieval model by name, through the real `llm_id2llm_type` chain with the lab catalogue, empty `llm` and the narrowed `TenantLLM` | worker ORM (lab DB fixture copy) | a resolver-call recorder shows `_registry_types`, `_llm_service_types` and `_tenant_types` each called once and returning nothing, then type chat; the same configs as production; the vision bundle is built (no "Skip Vision RAG"); no boundary | `llm_id2llm_type` returning chat without the chain (the recorder sees no calls); `vision_by_name` reused (Vision RAG skipped) |
 | P2 | masked column: instance read and write, constructor kwarg, aliased row value, class filter (`TenantLLMService.query(profile=…)`, also `profile=None`) on `Tenant.vision_rerank_id`, `TenantLLM.profile`, `Knowledgebase.parser_config`, `Document.parser_config`, `Conversation.message` | narrowing | `schema_divergent:<table>.<column>`, a `BaseException`, in every case | `__get__`-only attribute (the constructor kwarg and aliased value land in `__dict__` and a later read returns them); no relocated-column mask (Go's `parser_config` returned silently) |
@@ -689,3 +704,19 @@ reads (§0.4).
 
 Residuals (W2a records them): `_hydrate_chunk_vectors` backend errors degrade citations under `except Exception`
 (§2.3 step 7); the production 401 narrowing in HEAD `90ca91295` is undeployed (register).
+
+## 14. v3.2 review round-3 findings → v3.3
+
+| # | v3.3 |
+|---|---|
+| 1 | S26 uses `checkRetrieve`'s envelope incl. `with_vector: ["dense"]`; scope on payload `id`, not the hyphenated response id (§2.5); S32 real-client request |
+| 2 | fork datasets without `symbol_domain` refused by name (§6 `symbol_domain`, §2.3 step 7); a doc-meta search shape is the follow-up; S33 |
+| 3 | `http_status` set for setup-phase errors in both modes (§3.4); S8b synthetic 401 cell |
+| 4 | S32 positive document-restricted control kills the `doc_id` mutant |
+| 5 | recorded deviation: the lab keeps the turn-start question the fork drops on non-stream / setup errors (§5.3); S34 |
+
+Review status: three design rounds on v3 (two by the cap, one granted by the operator). Remaining risk, all recorded:
+`_hydrate_chunk_vectors` silent degradation under `except Exception` (pre-existing, W2a records reach); the
+undeployed production 401 narrowing in HEAD `90ca91295` (pre-existing, register); the recorded deviations of §4.1,
+§5.1 and §5.3 (stream setup framing, Go's validation texts, no partial saves, no detached save, kept question on
+errors).
