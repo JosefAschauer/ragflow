@@ -22,8 +22,8 @@ Start here in a new session. Read `coding-rules.md` (repo root), then this file,
 - Lab: api/admin recreated 2026-10-19 06:08 UTC, ingestor untouched; no ingestion task running (112 COMPLETED /
   8 FAILED / 2 STOPPED). Backups: `/home/jo/rf/ragflow-go-lab/backups/ragflow_go_20261018_pre_w1.sql.gz`,
   `service_conf.go-lab.yaml.20261019_pre_w1`.
-- Operator to act on: the OpenRouter key (production's) has **no spend limit** (usage about 81 USD so far); RC-21
-  (silent rerank fallback, invisible in the lab) needs a keep/surface/fail decision.
+- Operator answers (`decisions.md` D7-D10): OpenRouter spend limit set by the operator in OpenRouter (enough); RC-21
+  keep the fallback and make it visible (D8); D6 reading assumed right; the review cap restarts for W0 v3.
 - RC-19 parked (register); detector branch `rc19/detector`.
 
 ## S2 scope, in order
@@ -38,6 +38,8 @@ Start here in a new session. Read `coding-rules.md` (repo root), then this file,
    - decide which v2 safeguards stay. The RFC :29 terminal recheck and cited-scope check (v2 findings #2, #3) are
      lab-only (production has none); under D6 they can be dropped or reduced to Go's existing ownership checks.
      Record the decision as an RFC amendment line;
+   - RC-21 visibility (D8): the worker reports a rerank fallback (query and answer modes) and Go logs it at WARNING
+     and marks the response; pin with the stopped-forwarder fault; register entry gets the lab fix;
    - still needed regardless of D6 (they are about fidelity, not safety): the persist rule by mode and error path
      (#7), forwarding the raw request body before the handler mutates it (#8), `question` vs `messages` (#4),
      store + `pass_all_history_messages` (#5), the channel refusal before `GetOrCreateForChannel` (#6), no-store
@@ -45,8 +47,8 @@ Start here in a new session. Read `coding-rules.md` (repo root), then this file,
    - keep from v2: route table (§4.2), shadow-conversation `structure_answer` in the worker (§3.3), fork-only envelope
      loop (§5.1), `buildConfig` endpoint policy for https chat/grounder (§4.4), additive `Pool.Stream` (§4.5),
      refusal list (§6), L35 and L30 drafts (§8, adjust to v3).
-   - Review: one `codex-code-reviewer` round, TIER complex, hard-facts block listing D6 and the W1 state. Ask the
-     operator whether the cap restarts for v3 (it is a new design under a new decision).
+   - Review: `codex-code-reviewer`, TIER complex, hard-facts block listing D6-D10 and the W1 state; the two-round cap
+     restarts for v3 (D10).
 2. **W2a read inventory** (needs W1, done): run vendored `async_chat` in the lab image on about 10 recorded TCM
    questions with an instrumented recorder; measure answer-worker RSS and turn time; read production TCM turn
    latency read-only from production logs. **This makes paid OpenRouter calls** (chat, grounding with 6 parallel

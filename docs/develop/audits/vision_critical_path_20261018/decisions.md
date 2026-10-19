@@ -43,3 +43,12 @@ Main agent's reading, applied in W0 v3 unless the operator corrects it:
 - Standing rule: no graph building (GraphRAG, visual graph, RAPTOR-style LLM stages) with a paid public LLM without
   the operator's explicit permission.
 - W1: approved for this session.
+
+## Operator answers after S1 (2026-10-19)
+
+| id | Decision |
+|---|---|
+| D7 | OpenRouter spend: the operator's spend limit set in OpenRouter is sufficient; no lab key or further cap needed. |
+| D8 | RC-21: keep the fork's rerank fallback (RRF order, code 0) and make it visible. |
+| D9 | The main agent's D6 reading above is assumed right (operator to correct if not). |
+| D10 | The two-round review cap restarts for W0 v3 (new design under D6). |

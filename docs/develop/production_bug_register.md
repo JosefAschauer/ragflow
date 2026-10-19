@@ -366,6 +366,6 @@ Per entry:
   5 chunks, after 32.3 s, top similarities 0.0122 / 0.0105 / 0.0103 instead of 1.0 / 0.84 / 0.83
   (`audits/vision_critical_path_20261018/w1/w1_evidence.md`). In the lab the WARNING is not visible anywhere: the query
   worker sends fork logs to `/dev/null` (`vision_sidecar/QUERY.md`). The fork's comment records the downstream effect
-  (answer mode selection differs from rerank-success runs). Operator decision needed: keep the fallback (and surface
-  it, e.g. a response flag or a Go-side log line from the worker), or fail the request by name. Production fix to be
-  recorded with that decision.
+  (answer mode selection differs from rerank-success runs). Operator decision D8 (2026-10-19): keep the fallback and make it visible. Lab fix scheduled in S2 (the worker reports
+  the rerank failure to Go, which logs it at WARNING and marks the answer); production fix (to carry over): log the
+  fallback where operators see it and carry the same marker in the response; recorded with the lab fix.
