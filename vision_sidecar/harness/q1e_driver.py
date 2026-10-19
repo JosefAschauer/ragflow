@@ -1422,8 +1422,8 @@ ENV_NOT_MIRRORED = {
     "RAGFLOW_CONFIG": "the harness conf (built from production's, hosts/ports rewritten)",
     "GOLD_SET_DIR": "a path into production's filesystem; not on the retrieval route",
     "EVAL_CITATION_FEEDBACK_PATH": "a path into production's filesystem; not on the retrieval route",
-    "RAGFLOW_SYMBOL_MAP_PATHS": "operator symbol-map paths in production's filesystem; neither the lab worker nor the "
-                                "harness can read them (recorded deviation)",
+    "RAGFLOW_SYMBOL_MAP_PATHS": "operator symbol maps; the retrieval route never reads the symbol lexicon (no "
+                                "symbol_domains reach search.py:1374), so they do not change a retrieval",
     "MCP_CONFIG_PATH": "a path into production's filesystem; not on the retrieval route",
     "DEFAULT_SUPERUSER_EMAIL": "personal data; not on the retrieval route",
 }

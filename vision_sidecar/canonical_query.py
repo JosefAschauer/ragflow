@@ -231,35 +231,7 @@ def read_request(frame, allow):
     # The fork orders tenants by set() hash (F-Q-10); the delegation carries them sorted.
     if tenants != sorted(set(tenants)):
         raise BoundaryError("tenant_order")
-    kbs = frame["kbs"]
-    if not isinstance(kbs, list) or not 1 <= len(kbs) <= MAX_KBS:
-        raise BoundaryError("kbs")
-    seen = set()
-    for kb in kbs:
-        fields(kb, KB_FIELDS)
-        identifier(kb["id"])
-        if kb["id"] in seen:
-            raise BoundaryError("kbs")
-        seen.add(kb["id"])
-        if kb["tenant_id"] not in tenants:
-            raise BoundaryError("kb_tenant")
-        if kb["status"] != "1":
-            raise BoundaryError("kb_status")
-        if not isinstance(kb["parser_config"], dict):
-            raise BoundaryError("kb_parser_config")
-        # label_question returns None exactly when no dataset has truthy tag_kb_ids (tag.py:123-143);
-        # datasets with tag KBs are refused in the Go shell, so rank_feature is always None here.
-        if kb["parser_config"].get("tag_kb_ids"):
-            raise BoundaryError("tag_kb_ids")
-        for key in ("embd_id", "permission", "name", "language"):
-            if not _text(kb[key], limit=1024, empty=True):
-                raise BoundaryError("kbs")
-        if kb["tenant_embd_id"] is not None and type(kb["tenant_embd_id"]) is not int and not _text(kb["tenant_embd_id"], empty=True):
-            raise BoundaryError("kbs")
-        if not _number(kb["pagerank"]):
-            raise BoundaryError("kbs")
-    if {kb["tenant_id"] for kb in kbs} != set(tenants):
-        raise BoundaryError("tenant_ids")
+    read_kbs(frame["kbs"], tenants)
     documents = frame["documents"]
     if documents is not None:
         if not isinstance(documents, list) or not 1 <= len(documents) <= MAX_DOCUMENTS:
@@ -304,6 +276,38 @@ def read_request(frame, allow):
     if params["rerank_candidates_count"] is not None and not _positive_int(params["rerank_candidates_count"]):
         raise BoundaryError("rerank_candidates_count")
     return frame
+
+
+def read_kbs(kbs, tenants):
+    """The delegated dataset rows (QUERY.md kb rows) of the request's ordered tenants; shared with answer mode."""
+    if not isinstance(kbs, list) or not 1 <= len(kbs) <= MAX_KBS:
+        raise BoundaryError("kbs")
+    seen = set()
+    for kb in kbs:
+        fields(kb, KB_FIELDS)
+        identifier(kb["id"])
+        if kb["id"] in seen:
+            raise BoundaryError("kbs")
+        seen.add(kb["id"])
+        if kb["tenant_id"] not in tenants:
+            raise BoundaryError("kb_tenant")
+        if kb["status"] != "1":
+            raise BoundaryError("kb_status")
+        if not isinstance(kb["parser_config"], dict):
+            raise BoundaryError("kb_parser_config")
+        # label_question returns None exactly when no dataset has truthy tag_kb_ids (tag.py:123-143);
+        # datasets with tag KBs are refused in the Go shell, so rank_feature is always None here.
+        if kb["parser_config"].get("tag_kb_ids"):
+            raise BoundaryError("tag_kb_ids")
+        for key in ("embd_id", "permission", "name", "language"):
+            if not _text(kb[key], limit=1024, empty=True):
+                raise BoundaryError("kbs")
+        if kb["tenant_embd_id"] is not None and type(kb["tenant_embd_id"]) is not int and not _text(kb["tenant_embd_id"], empty=True):
+            raise BoundaryError("kbs")
+        if not _number(kb["pagerank"]):
+            raise BoundaryError("kbs")
+    if {kb["tenant_id"] for kb in kbs} != set(tenants):
+        raise BoundaryError("tenant_ids")
 
 
 def read_model_keys():
@@ -462,10 +466,9 @@ def _deny(code):
     return denied
 
 
-def install_adapters(modules, reads, keys):
-    """The retrieval core's crossings, served from the bound request or the gateway; never an algorithm."""
-    kb_service = modules["knowledgebase_service"].KnowledgebaseService
-
+def install_kb_adapters(kb_service):
+    """KnowledgebaseService.get_by_ids / get_by_id over the bound request's kb rows (the only source of the fork
+    profile's parser_config); shared with answer mode."""
     def kb_get_by_ids(pids, cols=None):
         # `WHERE id IN (...)` without ORDER BY (common_service.py:322-333): one row per id in primary-key
         # order, as production MySQL answers it (range scan on PRIMARY).
@@ -485,6 +488,11 @@ def install_adapters(modules, reads, keys):
 
     kb_service.get_by_ids = staticmethod(kb_get_by_ids)
     kb_service.get_by_id = staticmethod(kb_get_by_id)
+
+
+def install_adapters(modules, reads, keys):
+    """The retrieval core's crossings, served from the bound request or the gateway; never an algorithm."""
+    install_kb_adapters(modules["knowledgebase_service"].KnowledgebaseService)
 
     def document_get_by_ids(pids, cols=None):
         current()
