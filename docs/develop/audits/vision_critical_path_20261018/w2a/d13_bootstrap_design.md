@@ -80,3 +80,31 @@ implementer; otherwise the mount check is factored into a helper taking the pars
   symbol-bearing queries: ledger note next to the recorded deviation (`q1e_driver.py:1425`).
 - The ingestor keeps vendored defaults until it is mounted: ledger item; chunks ingested so far were built without
   the operator overlays (as with every lab ingest to date).
+
+## Review r1 → this version (`review_d13_r1.md`, Codex gpt-6-astra + reviewer: mechanism approved, scope REWORK)
+
+Every finding verified by the main agent; findings 1-6 accepted. The change no longer lands on its own: it is part
+of the answer-mode slice (`canonical_answer.py`, W2a step 0), which supersedes "Change" items 1-4 and the
+"Consequences" above where they differ.
+
+- **#1 (verified: `canonical_query.py:581-600` passes no `symbol_domains`; `search.py:1374` returns before
+  `get_symbol_lexicon`; `chunk_api.py` the same).** Query mode never reads the lexicon, so D13 changes no
+  retrieval output and Q1-e is unaffected (the Q1-e consequence is withdrawn). The only consumer on the W2a path is
+  the chat path (`dialog_service.py:1417` → `:1531`): the answer mode.
+- **#2.** Admission is per mode: `answer` only (a new `ANSWER_READS`-style set alongside `QUERY_READS`); query,
+  validate, admit and the ingestor modes are unchanged, so VALIDATE.md/ADMIT.md/QUERY.md stay true.
+- **#3.** The env key is set by subscript after `os.environ.update(...)`, only in answer mode with the mount
+  present, so the AST pin `test_q1e_prod.py:883-893` keeps comparing the fixed keywords; `ISOLATION_ENV` is not
+  extended. `q1e_driver.py:1425-1426`'s `ENV_NOT_MIRRORED` reason text is rewritten (the retrieval route does not
+  read the lexicon), its decision body untouched (mutant B26).
+- **#4.** A pure helper `_symbol_map_reads(mountinfo_text, root)` → `(env, reads)` carries the logic, pinned per cell
+  (mount absent; ro with json files; ro with none; rw → `BoundaryError`; `.bak` neighbour; symlinked or non-regular
+  entry → `BoundaryError`). Plus one lab-image subprocess test per mode set (answer with and without the mount;
+  query) that checks the real `os.environ` and `_MODE_READS` after `isolate()`, unpatched; the three mutations
+  re-run against those. A file added after isolation is denied (`file_read_denied`): pinned.
+- **#5.** Observable: answer mode's ready-frame provenance lists the admitted map names + sha256, compared with
+  `/home/jo/rf/config_go/symbol_maps.sha256`; the behavioural check is step 0 itself (TCM turns with the dialog's
+  `symbol_domain`), and the recorder notes whether `get_flatted_meta_by_kbs` (S33) is reached.
+- **#6.** Each admitted entry must be a regular file whose resolved path stays inside `/config/symbol_maps`.
+
+State: the api's read-only mount stays (the answer mode will run there); it is inert until the answer mode exists.
