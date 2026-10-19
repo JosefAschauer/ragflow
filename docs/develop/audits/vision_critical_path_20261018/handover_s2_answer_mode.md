@@ -6,7 +6,8 @@ Start here in a new session. Read `coding-rules.md` (repo root), then this file,
 ## State at handover
 
 - Branch `spike/go-qdrant-rc1`, nothing pushed. S1 commits: `8ef8c20be`, `f1e2ac356` (plan v2 + reviews),
-  `9e253a1d9` (W0 v1), `b4f07436d` (W0 v2), `c73e771f6` (W0 r2), `a8647b9ff` (D6), `a5a878a0b` + `a64d9943a` (W1).
+  `9e253a1d9` (W0 v1), `b4f07436d` (W0 v2), `c73e771f6` (W0 r2), `a8647b9ff` (D6), `a5a878a0b` + `a64d9943a` (W1),
+  `43b49c857` + `888096919` (W1 review r1 SHIP WITH FIXES, folded in; probes re-run PASS, 337 blocked).
 - **Plan v2** reviewed twice (cap): ACCEPT WITH CHANGES folded in. Total 179-316 h.
 - **W0 design v2** reviewed twice (cap): round 2 REWORK, 12 findings (`review_w0_r2.md`). Not accepted.
 - **D6 (operator, 2026-10-19):** "Lookup should generally be allowed. The goal is to get lab to production. We can
