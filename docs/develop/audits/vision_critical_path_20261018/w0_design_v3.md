@@ -1,9 +1,11 @@
-# W0 design v3: fork chat (Q2) and live models (Q3), under D6
+# W0 design v3.1: fork chat (Q2) and live models (Q3), under D6
 
 Repository `/home/jo/rf/ragflow_go`, branch `spike/go-qdrant-rc1`, 2026-10-19. Plan: `plan_v2.md`. Decisions:
 `decisions.md` (D1-D10). v2 (`w0_design_v2.md`) ended its review cap with REWORK (`review_w0_r2.md`, 12 findings).
 D6 changed the premise: production-like lookups are allowed and lab-only safeguards may go. D10 restarts the
-two-round review cap for v3. §11 maps every round-2 finding to its v3 change.
+two-round review cap for v3. §11 maps every v2 round-2 finding to its v3 change. v3 review round 1
+(`review_w0_v3_r1.md`, Codex REWORK / verifier ACCEPT WITH CHANGES, 12 findings, all verified against the code by
+the main agent) is folded in as v3.1; §12 maps each finding. This is the round-2 text (cap 2).
 
 **Principle of v3.** The answer worker runs the fork's code the way production runs it. It reads the lab MySQL
 through the fork's own ORM wherever the lab schema *is* the fork's schema (model resolution, the dialog). Go answers
@@ -24,7 +26,7 @@ The fork's peewee models (`vendor/api/db/db_models.py`, parsed with `ast`) were 
 `information_schema.columns` of lab `ragflow_go` (read-only SELECT). Peewee lists every model field in its
 SELECT, so one missing column fails *every* read of that model with MySQL 1054.
 
-| Fork model → lab table | Missing in the lab | Values the same as the fork's? | v3 verdict |
+| Fork model → lab table | Missing in the lab | Values the same as the fork's? | v3.1 verdict |
 |---|---|---|---|
 | `TenantModelProvider`, `TenantModelInstance`, `TenantModel` | none | yes: the W1 rows were copied from production with ids kept; `model_type` is the same bit field (`tenant_model` 9 = chat+vision, 272 rerank, 130 embedding) | **ORM** |
 | `Dialog` | none | yes: dialog `7e44d1a3…` is byte-identical to production (W1 A2); Go writes the same upstream columns | **ORM** |
@@ -34,19 +36,35 @@ SELECT, so one missing column fails *every* read of that model with MySQL 1054.
 | `Conversation` | `message`, `reference` (Go stores them in `conversation_message` / `conversation_reference`) | — | **frame** (§3.2) |
 | `Knowledgebase` | `visual_graph_task_id`, `structure_task_id`, `structure_task_finish_at`; also, the fork's `parser_config` is `fork_dataset_profile.parser_config` (L18, `route/store.go:15`), not the lab column | — | **frame**, QUERY.md kb rows |
 | `Document` | `run`, `artifact_enrichment_version`; fork document config lives in `fork_document_config` | — | **gateway** (as query mode) or boundary |
-| `Tenant` | `vision_retrieval_id`, `tenant_vision_retrieval_id`, `vision_rerank_id`, `tenant_vision_rerank_id` | — | **boundary** (not reached on TCM's path, §0.2) |
-| `TenantLLM` | `runtime_model_name`, `profile` | — | **boundary** (1/2-part model ids only; TCM's are 3-part or tenant-model ids) |
+| `Tenant` | `vision_retrieval_id`, `tenant_vision_retrieval_id`, `vision_rerank_id`, `tenant_vision_rerank_id` | the present columns yes (Go writes the same upstream tenant columns); the four vision columns have no lab value | **narrowed ORM** (§2.3 step 4) |
+| `TenantLLM` | `runtime_model_name`, `profile` | the present columns yes; lab has 0 rows, production 0 rows for TCM's model | **narrowed ORM**: TCM's turn reads it in `llm_id2llm_type` (§0.2) |
 
-Other fork models with gaps (`API4Conversation` message/reference, `ChatChannel.agent_id`) are not on the answer
-path. Every model with a gap is bound to a denying database (§2.3), so a stray read is a named boundary and never a
-1054 that a fork `except Exception` swallows. The swallow is real: `ConversationService.query` at
-`dialog_service.py:1335-1341` sits under `except Exception: pass`, so a 1054 there would silently drop the
-conversation topic that the follow-up planner uses.
+Two kinds of divergence, two mechanisms (§2.3):
+- **Column-only** (`Tenant`, `TenantLLM`): the columns the lab has mean what the fork's mean. The model is
+  *narrowed*: the absent fields are removed from the peewee model, so `select()` names only lab columns, and any
+  access to an absent attribute raises `SideEffectDenied("schema_divergent:<table>.<column>")`.
+- **Semantic** (`Conversation`, `Knowledgebase`, `Document`, and the off-path `API4Conversation`, `ChatChannel`):
+  the lab stores the fork's data elsewhere (`conversation_message`, `fork_dataset_profile`, `fork_document_config`)
+  or not at all, so a narrowed read would return the wrong data silently. Every SQL statement that names one of
+  these tables is refused at execution (§2.3 step 5), joins and subqueries included; the reads the path needs are
+  frame or gateway adapters.
+
+Either way a stray read is a named `BaseException`, never a 1054 that a fork `except Exception` swallows. The
+swallow is real: `ConversationService.query` at `dialog_service.py:1335-1341` sits under `except Exception: pass`,
+so a 1054 there would silently drop the conversation topic that the follow-up planner uses.
 
 ### 0.2 TCM's lookups through the ORM
 
-Traced in the vendored code. Every crossing on TCM's path lands on an ORM-clean table:
+Traced in the vendored code (v3.1: corrected by r1 #1). TCM's path lands on ORM-clean tables plus one
+narrowed-table read:
 
+- Dialog llm type (`_resolve_dialog_model_config` → `_dialog_llm_type`, `vision_pipeline.py:5558-5561`, no try):
+  `TenantLLMService.llm_id2llm_type` (`tenant_llm_service.py:636-700`) tries `_registry_types`
+  (`settings.FACTORY_LLM_INFOS`), `_llm_service_types` (`LLMService.query(llm_name, fid)`) and `_tenant_types`
+  (`TenantLLMService.query(llm_name, llm_factory)`). For TCM's factory `OpenAI-API-Compatible` all three find
+  nothing in production (the catalogue file lists no models for it; production `llm` rows are other factories;
+  production `tenant_llm` has 0 rows for the model), so the type falls back to chat. In the lab the third read
+  runs on the narrowed `TenantLLM` (0 rows) and gives the same chat. `_model_config_matches_dialog_*` repeat it.
 - Chat (`async_chat` entry `dialog_service.py:1169-1188`): `llm_id` set, `tenant_llm_id` `2c389cc2…` →
   `resolve_model_type` → `get_model_type_by_name` (provider → instance → tenant_model) → `get_model_config_by_id`
   (`tenant_model_service.py:611`, `TenantModelService.get_by_id`, row exists, so not the legacy `tenant_llm`
@@ -61,7 +79,8 @@ Traced in the vendored code. Every crossing on TCM's path lands on an ORM-clean 
 - Grounder (`vision_pipeline.py:5475-5525`): tier 1 `vision_grounding_id` (3-part, = the chat model) →
   `get_text_generation_model_config_by_name` (:190) → `get_model_config_from_provider_instance` with IMAGE2TEXT
   first (tenant_model 9 carries the vision bit) → `_is_vlm_capable` true from `model_type` image2text, without an
-  `llm` read. Tier 3 (`get_tenant_default_model_by_type` → `Tenant`, boundary) is reached only when tiers 1-2 fail.
+  `llm` read. Tier 3 (`get_tenant_default_model_by_type` → the narrowed `Tenant`) is reached only when tiers 1-2
+  fail. The lab tenant's `img2txt_id` then resolves, or raises the fork's `LookupError`, as production's would.
 - `TenantLangfuseService.filter_by_tenant` (:1204): ORM, no row.
 - Production tenant `18ae692a…` (read-only SELECT): `vision_rerank_id` / `tenant_vision_rerank_id` are set to
   jina-reranker-m0, but `get_models` reads the vision reranker from `dialog.llm_setting`, not from the tenant. The
@@ -78,7 +97,10 @@ r2 #1 (the denied 3-part lookup) goes away. The fork resolves its own models fro
   case-insensitive collation) carry no IMAGE2TEXT tag, so the outcome is the same. W2a records every read of these
   tables. A TCM-path read whose outcome differs from production is fixed by copying those rows read-only from
   production, following the W1 precedent.
-- `settings.FACTORY_LLM_INFOS` comes from the admitted `/lab-assets/conf/llm_factories.json`, not from the table.
+- `settings.FACTORY_LLM_INFOS` is set only inside `settings.init_settings()` (`common/settings.py:352-357`, from
+  `conf/llm_factories.json`), which the answer loader must not call (§2.3). Without it the value stays None and
+  `split_model_name_and_factory` parses TCM's id differently from production (r1 #12), so the loader sets exactly
+  that one value from the admitted `/lab-assets/conf/llm_factories.json` (§2.3 step 3).
 
 ### 0.4 How the fork's ORM connects; writes on the path
 
@@ -88,11 +110,18 @@ r2 #1 (the denied 3-part lookup) goes away. The fork resolves its own models fro
   first import of `api.db.db_models`. The existing loaders (`canonical_bootstrap.py:403-405, 458-460`) set
   `peewee.Database.connect = execute_sql = deny`. Answer mode gets its own loader.
 - Lab MySQL users: `golab@%` (Go) and `root`. No read-only user exists.
-- Fork writes reachable from `async_chat`: `TenantLLMService.increase_usage_by_id` (`tenant_llm_service.py:397-403`,
-  UPDATE `tenant_llm`, called from `LLMBundle` at `llm_service.py:229, 235, 313, 332, 380`). It catches every
-  `Exception`, logs it and returns 0. The conversation saves (`conversation_service.py:118, 154, 251, 305, 314`) are
-  route-level and are not in the worker's copy (§3.3). Redis: `rag/nlp/query.py:31-34` uses it only when
-  `REDIS_CONN.is_alive()`, and query mode already refuses a reachable Redis (`canonical_query.py:563-564`).
+- Fork writes reachable from `async_chat` (v3.1, r1 #5, #11): **none on TCM's path.**
+  `TenantLLMService.increase_usage_by_id` (`tenant_llm_service.py:397-403`, UPDATE `tenant_llm`) is called from
+  `LLMBundle` (`llm_service.py:229, 235, 313, 332, 380`) only when the model config carries an `id`;
+  provider-instance configs (`tenant_model_service.py:653-667`) carry none. A legacy `tenant_llm` config with an `id`
+  would reach it; that UPDATE then fails under the grant (1142), and the fork catches it, logs it and returns 0
+  (recorded: no usage accounting for such configs). `maybe_push_harvest` (`rag/visual_graph_harvest.py:62-101`,
+  `dialog_service.py:3300-3308`) writes to Redis when a kb's `parser_config.visual_graph_harvest` is true. It feeds
+  visual-graph building, so it is refused by name (§6; TCM: unset in lab and production). The conversation saves
+  (`conversation_service.py:118, 154, 251, 305, 314`) are route-level and are not in the worker's copy (§3.3).
+  Redis reads: `rag/nlp/query.py:31-34` uses Redis only when `REDIS_CONN.is_alive()`, and query mode already
+  refuses a reachable Redis (`canonical_query.py:563-564`). The SELECT-only grant is therefore defence in depth.
+  It is still kept, because a fork write through a clean model would otherwise change Go-owned rows.
 - Keys: through the ORM, the chat key (instance `1f41ff0e…`, length 73) and the rerank key (`29103927…`, length 1)
   come from `tenant_model_instance.api_key`, as in production. Answer mode needs none of the
   `/run/secrets/*-api-key` files that W1 mounted. Query mode keeps using `/run/secrets/rerank-model-api-key`
@@ -157,8 +186,16 @@ The v2 Go seam (route table, decision point, `Pool.Stream`, envelope loop, reloa
 | `Registry.Recheck` (`forkquery/registry.go:281`) | Q1 route | not called on the answer path (§5.2) |
 | `canonical_query` result frame (`canonical_query.py:613`) and `route.WorkerResult` (`route/frame.go:159`) | query worker → Q1 route | optional `rerank_fallback` (§7) |
 
-Writers reached by v3's new guards: the SELECT-only grant (§2.2) fails the one fork writer on the worker path,
-`increase_usage_by_id` (§0.4), which already catches the error. Go's writers are unchanged.
+Writers reached by v3.1's new guards: none on TCM's path (§0.4). The SELECT-only grant (§2.2) would fail a
+legacy-config `increase_usage_by_id` and any write through a clean model. The execution guard (§2.3 step 5) refuses
+statements naming a semantic-divergent table, writes included. Go's writers are unchanged; the chatbot refusal
+moves before its session `Create` (§4.1).
+
+Python symbols (CodeGraph callees, verified in r1): `async_chat` → `get_models` → `_resolve_dialog_model_config` →
+`_dialog_llm_type` → `llm_id2llm_type` (the narrowed `TenantLLM`); `get_model_config_by_id` (no
+`get_joined_tenants_by_user_id` for TCM: one tenant); `_resolve_grounder_model` → `get_text_generation_model_config_by_name`;
+`LLMBundle` → `TenantLangfuseService.filter_by_tenant`. Peewee 3.19.0 in the lab image (`Metadata.remove_field`
+at peewee.py:6392; a query runs on its FROM model's database).
 
 ## 2. Process
 
@@ -184,24 +221,41 @@ or the rerank key file: models are resolved by the fork through the ORM. QUERY.m
 
 ### 2.3 Loader `load_answer_modules`
 
-1. `lab_imports.activate`, origin checks as `load_query_modules`, `QUERY_MODULES` plus `api.db.services.dialog_service`,
-   `api.db.services.conversation_service`, `api.db.services.vision_pipeline`, `api.db.joint_services.tenant_model_service`
-   and `api.apps.restful_apis._generation_params` (the route helpers the copy calls, §3.3).
-2. Import `common.settings` and set `settings.DATABASE` from the start frame before `api.db.db_models` is imported.
-   Do not deny `peewee.Database.connect` or `execute_sql`.
-3. Schema check: one `information_schema.columns` SELECT for `ragflow_go`. Every fork model whose fields include a
-   column the lab table lacks is bound (`Model._meta.database`) to a database whose `execute_sql` raises
-   `SideEffectDenied("schema_divergent:<table>")`. That is a `BaseException`, so no fork `except Exception` turns
-   it into a fallback. At start-up the worker logs the list of divergent models; W2b pins it against §0.1.
-4. Frame adapters for the divergent reads on the path: `KnowledgebaseService.get_by_ids` / `get_by_id` (query mode's
-   adapters over the frame's kb rows; `get_field_map` goes through `get_by_ids`), `ConversationService.query` /
-   `get_by_id` (the frame conversation, matched on `id` and `dialog_id`), `DocumentService.get_by_ids` (query mode's
-   gateway `existing` read). Any other divergent read is a boundary. W2a's inventory may add gateway shapes or
-   frame fields, never a silent adapter.
-5. Model endpoints: `LLMBundle` construction in answer mode checks the resolved config's `api_base` with
+The order matters (r1 #2, #3): `api.db.db_models` builds its pool from `settings.DATABASE` when it is first
+imported, and `QUERY_MODULES` (e.g. `knowledgebase_service.py:22`) import it.
+
+1. `lab_imports.activate`; import `common.settings` only.
+2. Set `settings.DATABASE_TYPE` = mysql and `settings.DATABASE` from the start frame (name, host, port, user,
+   password from the secret, Go's `max_connections`). Do not deny `peewee.Database.connect` or `execute_sql`.
+3. Set `settings.FACTORY_LLM_INFOS` from `/lab-assets/conf/llm_factories.json` exactly as `init_settings` does
+   (`settings.py:352-357`). Never call `init_settings()` and never import the `api.apps` package: its `__init__`
+   (`api/apps/__init__.py:22`) calls `init_settings()`, which reloads `DATABASE` from the inert config and
+   initializes the doc store, storage and Redis clients.
+4. Import `api.db.db_models` and assert `DB.database`, host and user equal the frame's before anything else. Then
+   the schema check: one `information_schema.columns` SELECT for `ragflow_go`, compared with every fork model.
+   - Column-only models (§0.1: `Tenant`, `TenantLLM`): `Model._meta.remove_field(name)` for each absent column, and
+     a class attribute of that name whose `__get__` raises `SideEffectDenied("schema_divergent:<table>.<column>")`
+     on class access (query filters such as `cls.model.query(profile=…)`) and on instance access.
+   - Every other model with an absent column is semantic-divergent; its table goes to the step-5 deny set.
+   - A divergent model the lists above don't name fails start-up (`schema_unclassified`), so a new lab migration
+     can't silently change the classification. The worker logs both lists.
+5. Execution guard: the live `DB.execute_sql` is wrapped. A statement that names a deny-set table (peewee's quoted
+   `` `table` `` token, also in joins and subqueries) raises `SideEffectDenied("schema_divergent:<table>")`. This
+   replaces v3's per-model database binding, which missed queries rooted at a clean model (r1 #4).
+6. `QUERY_MODULES` plus `api.db.services.dialog_service`, `conversation_service`, `vision_pipeline` and
+   `api.db.joint_services.tenant_model_service`, with origin checks as `load_query_modules`. The route helpers
+   `pop_generation_config` / `merge_generation_config` are loaded from
+   `vendor/api/apps/restful_apis/_generation_params.py` **by file path** (`importlib.util.spec_from_file_location`;
+   the file imports only `copy.deepcopy`), never through the `api.apps` package.
+7. Frame adapters for the semantic-divergent reads on the path: `KnowledgebaseService.get_by_ids` / `get_by_id`
+   (query mode's adapters over the frame's kb rows; `get_field_map` goes through `get_by_ids`),
+   `ConversationService.query` / `get_by_id` (the frame conversation, matched on `id` and `dialog_id`),
+   `DocumentService.get_by_ids` (query mode's gateway `existing` read). Any other read is a boundary at step 5. W2a's
+   inventory may add gateway shapes or frame fields, never a silent adapter.
+8. Model endpoints: `LLMBundle` construction in answer mode checks the resolved config's `api_base` with
    `_model_endpoint(cfg, ("http", "https"))` against the allow list, giving the named boundary `model_endpoint`
    instead of a bare socket denial.
-6. RC-21 recorder (§7).
+9. RC-21 recorder (§7).
 
 ### 2.4 Configuration and sizing
 
@@ -247,13 +301,14 @@ Lines run, in the fork's order: `_get_bool_request_flag` for pass_all and store 
 `message_id`, pops of `chat_id`, `session_id` / `conversation_id`, `llm_id` (absent: §6), `pop_generation_config`,
 `DialogService.get_by_id`, the history branch for "store, not pass_all" (:1648-1657) on the frame conversation,
 `req.pop("messages" / "question")`, the reference filter, `prior_reference` and the slot (:1664-1671),
-`merge_generation_config` (:1686), `legacy`, `stream`, `_format_answer`, `_iter_sse_payloads` (stream, legacy and
+the empty-`llm_id` default (`TenantService.get_by_id` on the narrowed `Tenant`, :1680-1684; v3.1 serves it instead
+of refusing it), `merge_generation_config` (:1686), `legacy`, `stream`, `_format_answer`, `_iter_sse_payloads` (stream, legacy and
 non-legacy) or the first yield of `rag_agent` (non-stream), `_sanitize_json_floats`.
 
 Lines skipped, because Go has already done them: `_normalize_completion_messages` (Go normalizes and §6 refuses the
 shapes where Go and the fork differ), `_ensure_owned_chat`, `ConversationService.get_by_id` and the dialog-match
 check, `_create_session_for_completion`, the pass_all branch, `get_api_key` (override refused),
-`TenantService.get_by_id` (empty `llm_id` refused), `_generate_and_persist` and its saves, the SSE response, and
+`_generate_and_persist` and its saves, the SSE response, and
 the keepalive relay. Go owns the persistence (§5.3) and the transport (§5.1).
 
 ### 3.4 event / final / error
@@ -264,9 +319,16 @@ the keepalive relay. Go owns the persistence (§5.3) and the transport (§5.1).
 - `final` `{"type": "final", "request_id", "seq", "data": <non-stream: the answer; stream: null>, "persist":
   {"message": <shadow conv.message[-1]>, "reference": <shadow conv.reference[-1]>} | null, "rerank_fallback": [...]}`.
   `persist` is null when no assistant message exists (no structured yield).
-- `error` (exception in the route copy or `async_chat`): `{"type": "error", "request_id", "seq", "data":
-  {"answer": "**ERROR**: <str>", "reference": []}, "message": "<str>", "persist": … | null, "rerank_fallback": [...]}`.
-  This carries the fork's stream error payload and the shadow state its `finally` would save.
+- `error` (exception in the route copy or `async_chat`): `{"type": "error", "request_id", "seq", "data": <stream
+  mode: the stream error payload {"code": 500, "message": str, "data": {"answer": "**ERROR**: <str>", "reference":
+  []}}; non-stream: the body of server_error_response(e)>, "http_status": <non-stream: its status; stream: null>,
+  "persist": … | null, "rerank_fallback": [...]}`. The non-stream body and status come from a reviewed copy (cited,
+  recorded as a vendored lab change) of `server_error_response`'s branch choice (`api/utils/api_utils.py:136-156`:
+  401 / "unauthorized", `index_not_found_exception`, `not_found`, default `repr(e)`) and of `_safe_jsonify`'s
+  RetCode-to-HTTP status mapping (:261-). The functions themselves can't be called: they build a quart response and
+  need an app context. Go forwards the fork's code, message and HTTP status instead of a stream-shaped 500
+  (r1 #10). `persist` is the shadow state the stream `finally` would save;
+  the worker sends it null in non-stream mode, where the fork saves nothing.
 - `refused` / `boundary` / `fatal` as QUERY.md: nothing to persist.
 
 ## 4. Go seam
@@ -282,8 +344,14 @@ the keepalive relay. Go owns the persistence (§5.3) and the transport (§5.1).
   datasets with `served` false → `dao.ErrForkChat`; a mixed set with `served` true → `fork_profile`; all fork with
   `served` true → the answer path.
 - Placement, each before the caller's first write: in `ChatCompletions` after the dialog read and session ownership
-  checks and before `createSessionForCompletion`; in `ChatbotCompletion` before its question write (:442); in
-  `HandleIncomingMessage` after the dialog read (:295) and before `GetOrCreateForChannel` (:303) (r2 #6).
+  checks and before `createSessionForCompletion`; in `ChatbotCompletion` right after its dialog load and
+  authorisation, before the `api4ConversationDAO.Create` of a new session (about :360) and so before its question
+  write (:442) (r1 #8); in `HandleIncomingMessage` after the dialog read (:295) and before `GetOrCreateForChannel`
+  (:303) (r2 #6).
+- Message validation on the fork path (r1 #9): before any write, every item of the raw body's `messages` must be an
+  object with `role` and `content` (the fork's check, `chat_api.py:452-462`). Otherwise Go answers the fork's
+  argument error, with its text. Go's `normalizeCompletionMessages` checks only the last item's role and truncates the
+  rest away, so an invalid earlier item would otherwise pass.
   `OpenAIChatCompletions` keeps the guard in `AsyncChat` (it writes nothing first). `AsyncChat`'s guard stays as a
   backstop.
 
@@ -317,17 +385,18 @@ chatbots; agents and agent bots keep `ErrForkRetrieval`.
 
 A fork-only loop in `ChatCompletions` forwards each event's `data` inside `{"code": 0, "message": "", "data": …}`
 (number-preserving encode), then on `final` the end frame `{"code": 0, "message": "", "data": true}`. On `error` it
-sends the frame's error payload with code 500 and then the end frame, as the fork does. Non-stream returns the
-`final.data` in the route's JSON envelope. On `refused` / `boundary`, Go sends the named error (QUERY.md mapping)
+sends the frame's stream error payload and then the end frame, as the fork does. Non-stream returns the
+`final.data` in the route's JSON envelope, or on `error` the frame's `data` with its `http_status`. On `refused` / `boundary`, Go sends the named error (QUERY.md mapping)
 and no end-of-answer data. The loop does not use `AsyncChatResult`, `structureAnswer` or the upstream envelope code.
 
 ### 5.2 No terminal recheck (D6)
 
 Go does not recheck revocation, membership, cited scope or a snapshot before the final event, and keeps no
-snapshot hash. Production has none of these. Reads during the turn stay delegated: the gateway's per-read dataset
-and document checks (Q1, unchanged) refuse out-of-scope reads as they happen. r2 #2 and #3 lapse with the check.
-The RFC amendment is §8. Plan acceptance A9 changes with it: a membership revoked mid-turn takes effect at the
-turn's next gateway read and on the next turn, not at the final event.
+snapshot hash. Production has none of these. Reads during the turn stay delegated: the gateway checks the token
+and its expiry and keeps each read inside the datasets and documents captured at `Register` (Q1, unchanged). It
+does not read membership live (`registry.go:229-243`, `shapes.go:833`). r2 #2 and #3 lapse with the check. The RFC
+amendment is §8. Plan acceptance A9 changes with it: a membership revoked mid-turn takes effect on the next turn;
+the turn in flight finishes (r1 #7).
 
 ### 5.3 Persistence by mode and path (r2 #7)
 
@@ -338,7 +407,7 @@ turn's next gateway read and on the next turn, not at the final event.
 | stream | exception before any yield | `finally` saves: message unchanged (ends with the question), reference slot `{"chunks": [], "doc_aggs": []}` appended | no write: `persist` is null, so `updateSessionMessages` would do nothing. Recorded deviation: the lab's next `prior_reference` is the previous real reference, the fork's is the empty slot |
 | stream | client gone | detached task finishes and saves | worker killed, no assistant write (recorded deviation, as v2; detached generation parked) |
 | non-stream | success | first yield saved (store true) | `persist` written |
-| non-stream | exception | no save | no write; Go answers the fork's 500 error |
+| non-stream | exception | no save | no write; Go answers the fork's `server_error_response` body and status |
 | either | deadline, worker crash, `refused`, `boundary` | — | no assistant or reference write |
 
 The session row and the question written at turn start stay in every case.
@@ -367,8 +436,9 @@ v2 §6 is kept, with these changes:
 | `question_and_messages` | the raw body has a non-null `messages` and a non-empty `question` / `query` | Go stores `question`, the fork answers from `messages` (r2 #4) |
 | `no_store_history` | the fork's flag rule (§0.5, names `store_history_messages`, `store_history`) yields false | the fork still fetches, creates and (stream) saves the conversation; Go writes nothing (r2 #9). Neither UI sends it (rf-chat: `question`, `session_id`, `stream: false`) |
 | `pass_all_history` | the fork's flag rule (`pass_all_history_messages`, `pass_all_history`) yields true | the fork replaces the stored history; Go appends one message (r2 #5) |
-| `default_chat_model` | the dialog's `llm_id` is empty | the route would read `Tenant`, a divergent model (§0.1) |
 | `vision_rerank` | `llm_setting.vision_rerank_id` or `tenant_vision_rerank_id` non-empty (unchanged) | needs `LLMType.VISION_RERANK` resolution and a model endpoint not yet proven in the lab |
+| `visual_graph_harvest` | a dataset's fork `parser_config.visual_graph_harvest` truthy | the turn would push a Redis harvest that feeds visual-graph building (D6 standing rule; r1 #11) |
+| `invalid_messages` | an item of `messages` is not an object or lacks `role` / `content` | the fork's argument error, before any write (§4.1; r1 #9) |
 
 Kept as v2: `fork_profile`, `use_kg`, `sql_retrieval`, `web_search`, `reasoning`, `keyword`, `cross_languages`,
 `toc_enhance`, `meta_data_filter_auto` / `_manual`, `reference_metadata`, `tts`, `chat_model_override`,
@@ -381,11 +451,15 @@ Pre-existing and unchanged: the handler rejects `store_history_messages: true` w
 ## 7. RC-21: rerank fallback made visible (D8)
 
 - Worker, query and answer modes: a `logging.Handler` on the root logger records the fork's own WARNING from
-  `_rerank_candidates_post_fusion` (vendored `search.py:2143` multimodal, `:2183` cross-encoder), matched
-  on `record.funcName`, `record.levelno` WARNING and `record.pathname` = the vendored file. The signal is the
-  fork's own log record; nothing is re-derived. Each record becomes `{"kind": "multimodal" | "cross_encoder",
-  "error": "<exception text>"}` in the terminal frame's `rerank_fallback` (query `result`, answer `final` /
-  `error`). QUERY.md gains the optional field.
+  `_rerank_candidates_post_fusion` (vendored `search.py:2143` multimodal, `:2183` cross-encoder). It matches
+  `record.pathname` = the vendored file, `record.funcName`, and `record.msg` equal to one of the two fallback
+  templates (`"Post-fusion multimodal rerank failed (%s); falling back to RRF order. …"` → `multimodal`,
+  `"Post-fusion cross-encoder rerank failed (%s); falling back to RRF order."` → `cross_encoder`). The same
+  function's other WARNINGs (`:2102` image refusal, `:2124` nothing to score) do not match (r1 #6). The error is
+  `str(record.args[0])`. The signal is the fork's own log record; nothing is re-derived. Each match becomes
+  `{"kind": …, "error": …}` in the terminal frame's `rerank_fallback` (query `result`, answer `final` / `error`).
+  The recorder is reset at the start of every request. A root-logger handler receives the record although query
+  mode sends fd 1/2 to `/dev/null` (`canonical_query.py:701`). QUERY.md gains the optional field.
 - Go: a non-empty `rerank_fallback` is logged at WARNING with the session or request id. It marks the response with
   the envelope key `"rerank_fallback": true` on the `/retrieval` JSON and on the chat's final event / non-stream
   envelope. It is never stored in the reference.
@@ -399,9 +473,9 @@ Pre-existing and unchanged: the handler rejects `store_history_messages: true` w
 
 > Amendment (operator D6, 2026-10-19): for fork chats Go does not recheck revocation, membership, cited chunk scope
 > or snapshot identity before accepting the terminal event, and the delegation carries no model or settings
-> snapshot; production has neither. Reads during the turn stay delegated: the gateway's per-read dataset and
-> document checks apply. The answer worker resolves models and reads the dialog through the fork's ORM with a
-> SELECT-only grant; Go stays the only writer.
+> snapshot; production has neither. Reads during the turn stay inside the datasets and documents delegated at turn
+> start; a revoked membership takes effect on the next turn. The answer worker resolves models and reads the dialog
+> through the fork's ORM with a SELECT-only grant; Go stays the only writer.
 
 ### L35: fork chats run in the lab's answer workers (lands with W2d)
 
@@ -409,20 +483,21 @@ Pre-existing and unchanged: the handler rejects `store_history_messages: true` w
 > `/chats/:chat_id/completions`, selected by the handler's typed raw-body parameter) run the fork's route steps and
 > `async_chat` in long-lived answer workers (`vision_sidecar/canonical_answer.py`, contract
 > `vision_sidecar/ANSWER.md`, children of the api). The worker reads the lab MySQL through the fork's ORM as
-> `golab_answer` (SELECT only). Models whose columns the lab lacks are bound to a denying database. Conversation, kb
-> and document reads are answered by frame or gateway. Go decides the route before any write, refuses unserved
+> `golab_answer` (SELECT only). Models whose lab tables lack only columns are narrowed to the lab's columns, and an
+> absent attribute raises a named boundary. Statements naming a table whose fork data lives elsewhere (conversation,
+> knowledgebase, document) are refused at execution; those reads are answered by frame or gateway. Go decides the route before any write, refuses unserved
 > shapes and features by name, registers a delegation and is the only writer: the session row and the question at
 > turn start as today, and one assistant/reference write per turn holding the worker's `persist` unchanged, by the
 > mode table of the design. Session reload passes fork references through per reference with number-preserving
-> decoding. Chat channels (before `GetOrCreateForChannel`), chatbots (before their question write) and the OpenAI
+> decoding. Chat channels (before `GetOrCreateForChannel`), chatbots (before their session and question writes) and the OpenAI
 > route keep `fork_profile_chat`; agents keep `ErrForkRetrieval`. A disconnect, deadline or worker failure writes
 > no assistant message (recorded deviation from the fork's detached save). Keep `cmd/fork_answer.go` on `build.sh`'s
 > list.
 
 ### L30 sentence (lands with W2d)
 
-As v1 §8, plus: "`/chatbots/:dialog_id/completions` refuses before its question write; chat channels refuse before
-creating a channel session."
+As v1 §8, plus: "`/chatbots/:dialog_id/completions` refuses before it creates a session or writes the question;
+chat channels refuse before creating a channel session."
 
 ### L14
 
@@ -440,11 +515,11 @@ network), so this is not a new egress class. The L14 text names it.
 | S5 | reference with fork fields and an int > 2^53 | write → GetSession → turn 2 frame | equal under `UseNumber` at all three points | plain decode in each reader (3 mutants) |
 | S6 | stream, exception after a structured yield | error path | `persist` written, then the 500 payload, then the end frame | drop `persist` |
 | S7 | stream, exception before any yield | error path | no write, 500 payload, end frame | write a question-only `persist` |
-| S8 | non-stream, exception | error path | no write, 500 | write `persist` |
+| S8 | non-stream, exception: generic / 401-like / `index_not_found` | error path | no write; the fork's `server_error_response` body and status per branch | stream-shaped 500 for both modes |
 | S9 | queued + answer near timeout | deadline | gateway reads accepted until ctx end | register deadline = timeout |
 | S10 | client ctx ends mid-stream | pool | worker killed, no assistant write | write on ctx end |
 | S11 | mixed fork + non-fork, served | predicate | `fork_profile`, no session or question write | predicate after the question write |
-| S12 | channel first message, chatbot, OpenAI with fork datasets | predicate false | `fork_profile_chat`; no channel session, no question (×3) | channel predicate after `GetOrCreateForChannel`; chatbot guard after :442 |
+| S12 | channel first message, chatbot without session_id, OpenAI with fork datasets | predicate false | `fork_profile_chat`; no channel session, no `api4_conversation` row, no question (×3) | channel predicate after `GetOrCreateForChannel`; chatbot guard after the session `Create` |
 | S13 | client body carries a key named like the option | handler | ignored (`served` comes only from the typed parameter) | read the option from kwargs |
 | S14 | raw body with `thinking: "enabled"`, `temperature`, a prompt parameter holding 2^53+1 | handler → frame | worker sees the client's bytes (`"enabled"`, the exact int) | send kwargs instead of the raw body |
 | S15 | `question` + `messages` | §6 | `question_and_messages`, no write | refusal dropped |
@@ -458,13 +533,20 @@ network), so this is not a new egress class. The L14 text names it.
 | S23 | `Pool.Stream`: seq gap, foreign id, oversize event, RSS over cap after final | `process.stream` | protocol error / `ErrMemory` | omit the post-final RSS check |
 | S24 | query / admit / validate pools | `Call` | unchanged | — (existing tests) |
 | S25 | rerank forwarder stopped | §7, both modes | WARNING + `rerank_fallback: true`; not stored | drop the log handler |
-| P1 | TCM dialog: 3-part `llm_id` + `tenant_llm_id`, rerank by tenant id, grounder tier 1 | worker ORM (lab DB fixture copy) | the fork resolves the same configs as production; no boundary | deny `get_model_config_from_provider_instance` |
-| P2 | read of a divergent model (`Tenant`, `TenantLLM`, `Knowledgebase` outside the adapter, `Document`) | schema guard | `schema_divergent:<table>`, a `BaseException` | bind nothing (1054 reaches the fork's swallow) |
+| S26 | image refusal (:2102) then successful text scoring; a fallback request, then a healthy request in the same worker | §7 recorder | no marker; no stale marker on the second request | match funcName only; keep recorder state across requests |
+| S27 | chatbot without session_id on fork datasets | §4.1 | `fork_profile_chat`, no `api4_conversation` row | guard after the session `Create` |
+| S28 | `messages` item without `content`; an invalid earlier item with a valid last item | §4.1 / §6 | `invalid_messages` with the fork's text, no write | last-item role check only |
+| S29 | dataset with `visual_graph_harvest` true | §6 | `visual_graph_harvest`, no write | refusal dropped |
+| P1 | TCM dialog: 3-part `llm_id` + `tenant_llm_id`, rerank by tenant id, grounder tier 1, through the real `llm_id2llm_type` chain with the lab catalogue, empty `llm` and the narrowed `TenantLLM` | worker ORM (lab DB fixture copy) | the fork resolves the same configs and type (chat) as production; no boundary | deny `get_model_config_from_provider_instance`; stub 3-part ids as "chat"; drop `_tenant_types` narrowing (1054) |
+| P2 | access to an absent column of a narrowed model (`Tenant.vision_rerank_id` on an instance; `TenantLLMService.query(profile=…)`) | narrowing | `schema_divergent:<table>.<column>`, a `BaseException` | remove the field without the raising attribute (`AttributeError`, an `Exception`) |
+| P2b | statement naming a deny-set table: rooted at it, and as a join / subquery under a clean root | execution guard | `schema_divergent:<table>` | per-model database binding only |
 | P3 | `ConversationService.query` inside `async_chat`'s `except Exception` | adapter | topic = frame `conversation.name` | remove the adapter (the guard fires; without the guard the topic silently becomes "") |
-| P4 | a write through the ORM (`increase_usage_by_id`) | SELECT-only grant | MySQL 1142; the fork logs it and returns 0; no row changed | connect as `golab` |
+| P4 | a write through a clean model (`DialogService.update_by_id`) | SELECT-only grant | MySQL 1142; no row changed | connect as `golab` |
 | P5 | chat config with `https` api_base not in the allow list; embedding with `https` | `LLMBundle` endpoint check | boundary `model_endpoint` | accept any scheme |
 | P6 | yield sequences per mode | route copy + `structure_answer` | `event.data`, `persist` as the fork route | lab-runtime test, the fork route run side by side on stub models |
-| P7 | worker start with a lab table lacking a column the fork model has | schema check | that model is listed as divergent | skip the check |
+| P7 | worker start with a lab table lacking a column the fork model has; a divergent model on neither list | schema check | listed in the right class; unlisted → start-up fails `schema_unclassified` | skip the check; classify every divergent model as column-only |
+| P8 | loader order | start-up | `DB.database` / host / user equal the frame's; `api.apps` never imported; `settings.DATABASE` unchanged after the helper load | import `QUERY_MODULES` before setting `DATABASE`; `importlib.import_module("api.apps.restful_apis._generation_params")` |
+| P9 | `FACTORY_LLM_INFOS` without `init_settings` | start-up | `split_model_name_and_factory` splits TCM's id as production does | leave it None |
 
 ## 10. Left to W2a (paid calls, read inventory)
 
@@ -473,10 +555,9 @@ network), so this is not a new egress class. The L14 text names it.
   (§0.3); any divergent read the adapters miss.
 - Answer-worker RSS and turn time; production TCM turn latency from production logs (read-only).
 - The stored question against the fork's `deepcopy(request_msg[-1])`, field by field.
-- Expected paid calls per turn, to be stated to the operator before the first run: one chat call (stream), the
-  grounding calls (`vision_grounding_parallel_batches` 6), one `answer_faithfulness_check` call, and any
-  follow-up-planner or revision calls the trace shows. W2a's first single-question run measures the real count
-  from the OpenRouter response ids before the other nine run. No graph building (D6).
+- Paid calls per turn: see `w2a_design.md` (production baseline 27-29 per first turn: up to 25 grounding calls,
+  6 in parallel, + Stage-2 answer + faithfulness + 0-1 answer-shape; one unexplained 6-12k-token call per turn on
+  2026-10-05 that W2a's per-call stack recorder names, first on the chat stub at no cost). No graph building (D6).
 
 ## 11. Round-2 findings → v3
 
@@ -499,3 +580,20 @@ Dropped from v2, because v3's premise removes their reason: the frame model cata
 the `buildConfig` endpoint policy and `typeBits` image2text (§4.4 v2; Go resolves no answer model; the worker
 checks endpoints, P5), the snapshot hash, terminal check and cited ids (§5.2 v2), and the answer mode's secret-key
 reads (§0.4).
+
+## 12. v3 review round-1 findings → v3.1
+
+| # | v3.1 |
+|---|---|
+| 1 | `TenantLLM` (and `Tenant`) are column-only divergent and narrowed, so TCM's `llm_id2llm_type` read runs and answers chat as in production (§0.1, §0.2, §2.3 step 4); P1 through the real chain; `default_chat_model` refusal dropped (the route step is served) |
+| 2 | `_generation_params.py` loaded by file path; `api.apps` never imported; `init_settings()` never called (§2.3 steps 3, 6); P8 |
+| 3 | loader order: `common.settings` → `DATABASE` → `FACTORY_LLM_INFOS` → `db_models` with an identity assert → everything else (§2.3); P8 |
+| 4 | execution guard on `DB.execute_sql` for semantic-divergent tables, joins and subqueries included; replaces per-model binding (§2.3 step 5); P2b |
+| 5 | no fork writer on TCM's path; grant = defence in depth; legacy `id` configs recorded (§0.4, §1); P4 now writes through a clean model |
+| 6 | RC-21 matches the two fallback templates; error from `record.args[0]`; recorder reset per request (§7); S26 |
+| 7 | revocation takes effect on the next turn (§5.2, RFC amendment, A9) |
+| 8 | chatbot predicate before the session `Create` (§4.1, L30, L35); S12, S27 |
+| 9 | the fork's per-item `messages` check before writes; `invalid_messages` (§4.1, §6); S28 |
+| 10 | non-stream error body and status from a reviewed copy of `server_error_response` + `_safe_jsonify` mapping (§3.4, §5.1, §5.3); S8 |
+| 11 | `maybe_push_harvest` listed; `visual_graph_harvest` refused by name (§0.4, §6); S29 |
+| 12 | `FACTORY_LLM_INFOS` set from the catalogue file by the loader (§0.3, §2.3 step 3); P9 |
