@@ -62,6 +62,77 @@ From `ragflow_test` logs (`/ragflow-src/logs/ragflow_server.log`, ends 2026-10-0
 The operator is told this count before step 1 (handover rule). Spend is bounded by the operator's OpenRouter limit
 (D7). No graph building (D6).
 
+## Step 0 harness (settled 2026-10-19, before review)
+
+Facts found while preparing step 0 that change how it runs. Each is a step-0 deviation from W0's runtime design,
+not a change to W0.
+
+1. **Answer stub, harness-only.** `vision_sidecar/harness/chat_stub.py` answers only the TOC prompts: `kind_of`
+   (:62) knows `levels` and `batch`, `answer_for` (:111) only those, and strict mode hashes the whole body, so every
+   chat prompt would be a MISS with HTTP 500. It is also the ingestor's live TOC model (container up 11 days,
+   `docker/compose.chat-stub.yml`). It stays unchanged. Step 0 uses a new `harness/answer_stub.py`: an
+   OpenAI-compatible `/v1/chat/completions` (stream and non-stream) that classifies each request by its system
+   message (keys in `w2a/chat_calls.md`) against the call-site table and returns a reply in the format that call's parser
+   expects. A request that matches no row is a recorded MISS (body hash, Python stack from the recorder), answered
+   with a fixed `**ERROR**` text so the fork's own error handling runs; a MISS is a finding, not a crash. The table
+   is also the pre-run list of paid calls a real turn makes. The stub runs inside the harness container on
+   loopback, so no shared network or service changes. The table (11 chat-call rows, each with file:line) gives a
+   TCM first turn 0-2 answer-shape calls, G batched grounding calls (regions per batch 1, 6 in parallel, up to 3
+   attempts each), 1-3 single-call grounding calls only when batching is not used or fails, 1 Stage-2 answer (non-stream
+   while faithfulness is on, `dialog_service.py:3645-3648`) and 0-1 faithfulness calls. A follow-up adds the planner
+   (1-2), plus a rewrite and an intent call only when the planner yields no plan. Non-stream requests run the same
+   path (`rag_agent` → `async_chat` when reasoning is off, :4766-4769).
+   **The unexplained 2026-10-05 call, revised hypothesis.** `kb_prompt selected` is logged only at
+   `generator.py:849`, and `async_chat`'s only `kb_prompt` call (:2073) comes *after* the :1686 locality log. A
+   `kb_prompt selected` line before :1686 therefore belongs to an earlier turn or a concurrent request. Before
+   :1686 the only chat calls are the follow-up planner's. Candidates: the planner of a follow-up turn (its prompt
+   carries the prior turn's grounded excerpts, `follow_up.py:714`, and up to 9000 tokens of context), or a
+   concurrent request (e.g. `POST /chat/recommendation`, `chat_api.py:1584`). Before step 0, a read-only look at
+   that production log span decides which (turn number, interleaved request ids). Step 0's stack recorder then
+   confirms the call site.
+2. **Model override at one seam.** The real resolution chain runs (P1: `llm_id2llm_type`,
+   `get_model_config_from_provider_instance` `tenant_model_service.py:525`, `get_model_config_by_id` :611). The
+   harness wraps those two functions only: when a returned config's `api_base` equals TCM's chat instance base URL
+   (instance `1f41ff0e…`, the chat and grounding model), it replaces `api_base` with the loopback stub URL and
+   `api_key` with a dummy; every other field stays the resolved one. The lab dialog and model rows are not
+   changed. The §2.3 step-8 endpoint check allows the stub's loopback host:port in the harness only.
+3. **Store reads through a recording stand-in, not Go's gateway.** Go's gateway registers delegations in process
+   (`internal/forkquery/registry.go:136`); a standalone container cannot obtain a token, and S26/S27 do not exist
+   until W2c. Step 0 therefore points the worker's `gateway_url` at a harness-only recording read-through on
+   loopback serving the three routes query mode uses (`canonical_query.py:424` `/documents/exists`, :434
+   `/objects/get`, and `/qdrant/*`):
+   - `/qdrant/*` with `q1e_qdrant_proxy.py`'s admit rule (GET `/`, `/collections`, `/collections/<n>`,
+     `/collections/<n>/exists`; POST `points/query`, `points/scroll`, `points`), forwarded to `qdrant-go:6333`;
+     everything else refused 403 with `X-Lab-Refusal`;
+   - `/documents/exists` as a SELECT on `document` as `golab_answer`;
+   - `/objects/get` from lab MinIO, read only (grounding images: `vision_pipeline.py:5332, 5837`; rerank images:
+     `search.py:723, 2068`).
+   Every request and response size is logged. The stand-in checks no delegation scope; W2c pins the scope checks.
+   Its log of doc-meta requests (S26 retrieve, S27 `/exists` + scroll) from the real fork client is the serialized
+   request set W2c pins from (§2.5, §2.6 of W0).
+4. **Zero paid calls by topology.** The harness container joins `ragflow-go-lab_qdrant-go-private` (MySQL, MinIO,
+   `qdrant-go`) and `ragflow-go-lab_model-egress` (local jina embedding) only. It never joins
+   `ragflow-go-lab_answer-chat` (the OpenRouter forwarder), so no paid call can leave it whatever the code does.
+   It joins `ragflow-go-lab_answer-rerank` for `jina-reranker-m0:8000` (local, free). Control: before the run, a
+   probe from the harness to the OpenRouter forwarder's address fails to resolve or connect; the result is part of
+   the evidence.
+5. **Ordering with W2b.** Step 0 needs loader steps 1-9 (W0 §2.3). They are written once, as the first slice of
+   `vision_sidecar/canonical_answer.py` (loader, narrowing, adapters, endpoint check, RC-21 recorder) plus the
+   route copy of §3.3, and W2b adds frames, transport and tests on top. "W2a before W2b" means the paid measurement
+   comes before the frame protocol and its pins, not before any loader code. The step-0 driver
+   (`harness/w2a_step0.py`) holds only the stub, the stand-in, the override, the recorders and the case loop.
+6. **Inputs from Go's tables.** Without the Go seam the driver builds what Go would send: the conversation row and
+   history from `conversation` + `conversation_message` / `conversation_reference`, the kb rows with
+   `fork_dataset_profile.parser_config` (QUERY.md kb rows). For a first turn the conversation holds only the
+   question; the driver appends it as Go's turn start would (§3.2) without writing it. Nothing is written, so
+   `ConversationService.query` (P3) finds no lab row for a case's conversation id and the follow-up planner sees
+   an empty topic. Recorded as a step-0 deviation; the follow-up case therefore checks the planner's call, not its
+   topic. The paid steps run the same way unless W2b's seam is in place by then.
+
+Lab prerequisites for step 0: no ingestion task RUNNING (checked when sidecar files change), a fresh lab DB backup,
+`golab_answer` (§2.2). `canonical_answer.py` and the two harness files are new sidecar files, so the ingestion
+check applies when they land.
+
 ## Environment and evidence
 
 - Runs in the lab image as a one-off container on the api's networks, with the same mounts as the api
