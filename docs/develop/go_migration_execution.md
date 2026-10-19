@@ -144,7 +144,9 @@ rerank answers code 0 unreranked (fork behaviour, register RC-21). OpenRouter ke
 recorded).
 Unrelated finding (not changed): `jina-egress` has no restart policy while the two new forwarders have
 `unless-stopped`; after a host reboot the chat and rerank routes return but query encodes do not until `jina-egress`
-is started.
+is started. `vision_sidecar/QUERY.md:92` cites `search.py:2100-2115` for the rerank 401 swallow; the vendored handlers
+are now at :2130-2150 and :2178-2187 (stale reference, not changed). W1 review (`review_w1_r1.md`, SHIP WITH FIXES)
+folded in: probe coverage of host listeners (sshd declared per the 2026-10-08 ruling), RC-21 lines, L14 wording.
 
 **Checkpoint 2026-10-11 — TCM imported (all three datasets); Gate F-f committed and deployed.** All commits local
 and unpushed.

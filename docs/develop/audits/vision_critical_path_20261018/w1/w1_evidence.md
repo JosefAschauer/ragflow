@@ -19,7 +19,8 @@ no paid public-LLM graph building without permission). Invariant: L14 Q2/Q3 amen
 
 | Check | Result |
 |---|---|
-| L14 probes from the api (`w1/l14_probes.sh`) | PASS: reachable `model-egress:18080`, `jina-reranker-m0:8000`, `openrouter.ai:443`; 205 blocked targets (15 production containers × service ports, 12 gateways × published ports, production names, forwarders' other ports, `openrouter.ai:80`, other internet hosts); 0 unexpected (`w1/l14_probes_up.txt`) |
+| L14 probes from the api, after review r1 (`w1/l14_probes.sh`, `w1/l14_probes_r1fix.txt`) | PASS: 337 blocked (every non-loopback host listener port at all 12 gateways), 0 unexpected; sshd declared reachable at the 4 on-link gateways (operator 2026-10-08) |
+| L14 probes, first run | PASS: reachable `model-egress:18080`, `jina-reranker-m0:8000`, `openrouter.ai:443`; 205 blocked targets (15 production containers × service ports, 12 gateways × published ports, production names, forwarders' other ports, `openrouter.ai:80`, other internet hosts); 0 unexpected (`w1/l14_probes_up.txt`) |
 | TLS and auth through the chat forwarder | `GET https://openrouter.ai/api/v1/models` 200; `GET /api/v1/key` with the mounted key 200 (certificate verified, SNI through the raw pipe) |
 | Reranker through its forwarder | `GET http://jina-reranker-m0:8000/health` 200, `/v1/models` 200 |
 | Retrieval smoke (fork route, token on stdin) | music code 0, 5 chunks, 6.7 s; Psychology 0, 5, 5.5 s; TCM 0, 5, 12.1 s |

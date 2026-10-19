@@ -541,14 +541,18 @@ The api joins both internal networks and maps the production names with `extra_h
 base_urls. A forwarder never carries its target's name as a network alias: Docker answers a container's own alias
 with its own address and the forwarder would dial itself. The ingestor joins neither network. The keys are
 production's stored strings, held in two places: private files mounted in the api only
-(`/run/secrets/chat-model-api-key`, `/run/secrets/rerank-model-api-key`; the sidecar workers read these), and the lab
+(`/run/secrets/chat-model-api-key`, `/run/secrets/rerank-model-api-key`; the query workers read the rerank key; the
+chat key is mounted for the W2 answer workers and has no reader in the api yet), and the lab
 rows `tenant_model_instance.api_key` of the copied instances (Go's resolver reads the column to decide `needs_key`,
 and upstream Go model paths use it). With the key in the lab DB and `extra_hosts` on the api, upstream Go paths can
 call the paid chat model directly (a KB-less chat on the qwen model through `AsyncChatSolo`, the OpenAI route,
 related questions), not only the sidecar. `fork_sidecar.query.endpoints` holds `jina-reranker-m0:8000` (reranked fork
 retrieval). Probes from the api: reachable `model-egress:18080`, `jina-reranker-m0:8000`, `openrouter.ai:443`; the
 forwarders' other ports, production hosts, host gateways, published ports and other internet hosts blocked; repeat
-them after any topology change. A spend cap on the OpenRouter key is recommended, not enforced. Graph building
+them after any topology change; the probe set covers every non-loopback host listener port at every gateway, and sshd
+(port 22) stays reachable at the gateways the api is on-link with (operator 2026-10-08: "ssh you do not need to
+block"). With `answer-rerank-egress` stopped, a reranked retrieval does not fail by name: the fork falls back to the
+unreranked order with code 0 and its WARNING goes to `/dev/null` (register RC-21). A spend cap on the OpenRouter key is recommended, not enforced. Graph building
 (GraphRAG, visual graph) with this paid model needs the operator's explicit permission (operator D6, 2026-10-19).
 
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)

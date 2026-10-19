@@ -359,7 +359,8 @@ Per entry:
   dates in the producer, `NaT` → `None`); production fix to be recorded with the lab fix.
 - **RC-21 (observed 2026-10-19 by fault injection in the lab; pre-existing in the fork, deliberate; not fixed):** a
   failed rerank call silently degrades retrieval. `rag/nlp/search.py` `_rerank_candidates_post_fusion` catches every
-  exception of `score_multimodal` (`:2134-2149`) and `similarity` (`:2182-2187`), logs a WARNING and returns the RRF
+  exception of `score_multimodal` (production 750acf7cb `:2206-2222`; vendored `vision_sidecar/vendor/rag/nlp/search.py`
+  `:2134-2150`) and `similarity` (production `:2254-2259`; vendored `:2182-2187`), logs a WARNING and returns the RRF
   order, so `POST /api/v1/retrieval` (and the chat path that calls it) answers code 0 with unreranked chunks. Observed
   in the lab: with `answer-rerank-egress` stopped, a TCM retrieval with production's `rerank_id` answered code 0,
   5 chunks, after 32.3 s, top similarities 0.0122 / 0.0105 / 0.0103 instead of 1.0 / 0.84 / 0.83

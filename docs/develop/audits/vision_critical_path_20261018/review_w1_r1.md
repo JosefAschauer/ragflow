@@ -1,0 +1,9 @@
+# W1 diff review r1 (22f0bb0e8..43b49c857), working notes
+Reviewer: codex gpt-6-astra (profile: default), exit 0; findings verified by Claude.
+F1 Medium VERIFIED: host sshd :22 reachable from api at 172.31.250.9/.17 (new) and 172.23.0.1 (pre-existing); probe gateway port list omits 22; amendment go_lab_rebase_prompt.md:550 claims host gateways blocked. Other 0.0.0.0 host listeners are docker-published; all omitted published ports (3010 3111 3300 4180 4181 6334 8111 9001 9382 9384 9385) probed blocked at .9/.17.
+F2 Low VERIFIED: probe gateway port list (l14_probes.sh:23) is a fixed list missing 11 published ports + 22; derive from `ss`/docker ps instead.
+F3 Low VERIFIED: RC-21 (production_bug_register.md:360-371) cites vendored lines under the production path; production 750acf7cb has the handlers at rag/nlp/search.py:2206-2222 and :2254-2259 (register "Where" convention: production line + vendored path).
+F4 Low VERIFIED: amendment (go_lab_rebase_prompt.md:531-552) does not state the stopped-rerank-forwarder behaviour (silent RRF fallback, RC-21), while L30 (:407-408) promises named failure for the stopped embedding forwarder.
+F5 Low VERIFIED: amendment :542-543 "the sidecar workers read these": no api-side reader of /run/secrets/chat-model-api-key exists yet (canonical_query reads only model-api-key + rerank key; chat key reader is canonical_index in the ingestor).
+F6 Low pre-existing (out of scope): QUERY.md:92 cites search.py:2100-2115; vendored handlers now at :2130-2150/:2178-2187.
+Clean: api volume list = anchor 14 + 2 secrets; admin shares /etc/hosts (getent verified) and has 14 mounts (no secrets); ingestor unchanged; forwarder hardening = jina-egress; api has no default route; secrets jo:jo 0640 readable via gid 1000; probe/compose never touch key bytes; endpoints -> worker allow + Shell.reachable; RC-21 vendored line refs and /dev/null claim accurate; probe count 105+84+16=205.
