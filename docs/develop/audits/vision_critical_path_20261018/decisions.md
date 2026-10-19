@@ -52,3 +52,11 @@ Main agent's reading, applied in W0 v3 unless the operator corrects it:
 | D8 | RC-21: keep the fork's rerank fallback (RRF order, code 0) and make it visible. |
 | D9 | The main agent's D6 reading above is assumed right (operator to correct if not). |
 | D10 | The two-round review cap restarts for W0 v3 (new design under D6). |
+
+## Operator decisions during S2 (2026-10-19)
+
+| id | Decision |
+|---|---|
+| D11 | W0 v3.1 review cap reached (r2: Codex REWORK / verifier ACCEPT WITH CHANGES): write v3.2 and run **one more** review round (round 3). Round 3 ended ACCEPT WITH CHANGES; its five findings were folded into v3.3 as text without a further round (`w0_design_v3.md` §14). |
+| D12 | Fork datasets without `symbol_domain` (music, Psychology, all test fixtures in the lab) are **served**: W2c adds gateway shape S27 (doc-meta `exists` + kb-filtered scroll), no refusal (`w0_design_v3.md` §2.6). |
+| — | Schema finding behind the narrower D6 reading: the fork's ORM reads the lab DB only through masked-column narrowing (`w0_design_v3.md` §0.1); conversation history, the fork profile's `parser_config` and document metadata come from Go's tables, the frame or the gateway. |

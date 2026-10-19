@@ -45,6 +45,12 @@ From `ragflow_test` logs (`/ragflow-src/logs/ragflow_server.log`, ends 2026-10-0
 
 ## Run order and spend gate
 
+0. **Free stub run first** (no OpenRouter call): the same harness with the dialog's chat model pointed at the lab's
+   `chat-stub` (in the harness only; the lab dialog row is not changed). It runs the 10 first turns and the
+   follow-up with a recorder that keeps the Python stack of every `LLMBundle.async_chat` call, every SQL statement
+   and every gateway request. It proves answer assembly end to end (W0 v3.3 S30-S33) and names the call site of
+   production's unexplained 6-12k-token call (2026-10-05). It also lists every paid call a real turn would make
+   before any is made. Steps 1-3 run only after it passes and the operator approves the spend.
 1. Single-question run (sinusitis). Expected: about 28 paid calls, 2-5 min. Check the call count against
    production's 27-29 from the response ids before going on.
 2. The other 9 first turns plus the follow-up (11 turns), then the 2 non-stream repeats. Expected total for W2a:
