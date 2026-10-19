@@ -130,6 +130,19 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-19 — vision critical path S1: plan v2, W0 design v2 (review cap), W1 live models deployed.**
+All commits local and unpushed. Plan `audits/vision_critical_path_20261018/plan_v2.md` (two codex reviews, cap
+reached; 179-316 h). Operator decisions D1-D6 in `decisions.md`; D6 (2026-10-19): lookups allowed, lab-only safeguards
+removable, no paid public-LLM graph building without explicit permission. W0 design v2 (`w0_design_v2.md`) ended its
+second review REWORK (`review_w0_r2.md`); v3 follows D6 (S2). W1 deployed: standing `answer-chat-egress`
+(openrouter.ai:443) and `answer-rerank-egress` (jina-reranker-m0:8000) with `extra_hosts` on the api, production's
+keys as api secrets, production's chat/rerank model rows and the TCM dialog copied with ids kept, `query.endpoints`
++ `jina-reranker-m0:8000`; L14 Q2/Q3 amendment. Checks (`w1/w1_evidence.md`): L14 probes PASS (3 reachable, 205
+blocked), OpenRouter auth 200, reranker 200, retrieval smoke on all three datasets, reranked TCM retrieval scored by
+the production reranker through the forwarder, A2 dialog byte-equal, log scan clean. A1 fault injection: a failed
+rerank answers code 0 unreranked (fork behaviour, register RC-21). OpenRouter key has no spend limit (recommendation
+recorded).
+
 **Checkpoint 2026-10-11 — TCM imported (all three datasets); Gate F-f committed and deployed.** All commits local
 and unpushed.
 - Export prod4 (production read-only, production TCM idle since 04:00 UTC, no unfinished task): pinned tree of

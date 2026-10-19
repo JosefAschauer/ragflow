@@ -37,6 +37,24 @@ networks:
   qdrant-go-private:
     name: ragflow-go-lab_qdrant-go-private
     external: true
+  # The api's live chat and rerank models (Gates Q2/Q3, rebase invariant L14 amendment, operator D2 2026-10-18):
+  # standing, started with the lab. Each internal network holds one forwarder at a static address; the api maps the
+  # production host name to it with extra_hosts (docker/compose.go-app.yml). No forwarder carries its target's name
+  # as an alias: Docker answers a container's own alias with its own address, and the forwarder would dial itself.
+  answer-chat:
+    name: ragflow-go-lab_answer-chat
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.8/29
+  answer-chat-uplink:
+    name: ragflow-go-lab_answer-chat-uplink
+  answer-rerank:
+    name: ragflow-go-lab_answer-rerank
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.16/29
 
 services:
   jina-egress:
@@ -115,6 +133,72 @@ services:
       cloud-chat:
         ipv4_address: 172.31.250.2
       cloud-chat-uplink: {}
+
+  # The live chat and grounding model of fork chats (TCM: qwen3-vl-235b via https://openrouter.ai/api/v1). A raw TCP
+  # pipe that keeps TLS end to end: the api resolves openrouter.ai to 172.31.250.10, so SNI and the certificate match.
+  answer-chat-egress:
+    image: alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    pull_policy: never
+    restart: unless-stopped
+    entrypoint: ["/egress/golabegress"]
+    environment:
+      EGRESS_LISTEN: ":443"
+      EGRESS_TARGET: "openrouter.ai:443"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - type: bind
+        source: /home/jo/rf/ragflow_go/.runtime/egress
+        target: /egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      answer-chat:
+        ipv4_address: 172.31.250.10
+      answer-chat-uplink: {}
+
+  # The rerank model of fork retrieval and chat (TCM: jinaai/jina-reranker-m0 on production's shared runtime). The api
+  # resolves jina-reranker-m0 to 172.31.250.18, so the lab instance keeps production's base_url.
+  answer-rerank-egress:
+    image: alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    pull_policy: never
+    restart: unless-stopped
+    entrypoint: ["/egress/golabegress"]
+    environment:
+      EGRESS_LISTEN: ":8000"
+      EGRESS_TARGET: "jina-reranker-m0:8000"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - type: bind
+        source: /home/jo/rf/ragflow_go/.runtime/egress
+        target: /egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      answer-rerank:
+        ipv4_address: 172.31.250.18
+      production: {}
 
   # ---- Gate Q1 slice Q1-e (profile q1e; plan docs/develop/audits/go_query_seam_20261008/q1e_plan_v2*.md) ----
   # Lifecycle (every step explicit; never `down` this project: it would remove jina-egress too). The oracle window

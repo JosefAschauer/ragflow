@@ -357,3 +357,14 @@ Per entry:
   `TypeError` do not catch it. Probe: an xlsx with one date and one empty cell, `pd.read_excel` → `to_dict` →
   `json.dumps(..., cls=CustomJSONEncoder)` and stock `json.dumps`, lab `/lab-python` 3.13. Fix with RC-19 (format
   dates in the producer, `NaT` → `None`); production fix to be recorded with the lab fix.
+- **RC-21 (observed 2026-10-19 by fault injection in the lab; pre-existing in the fork, deliberate; not fixed):** a
+  failed rerank call silently degrades retrieval. `rag/nlp/search.py` `_rerank_candidates_post_fusion` catches every
+  exception of `score_multimodal` (`:2134-2149`) and `similarity` (`:2182-2187`), logs a WARNING and returns the RRF
+  order, so `POST /api/v1/retrieval` (and the chat path that calls it) answers code 0 with unreranked chunks. Observed
+  in the lab: with `answer-rerank-egress` stopped, a TCM retrieval with production's `rerank_id` answered code 0,
+  5 chunks, after 32.3 s, top similarities 0.0122 / 0.0105 / 0.0103 instead of 1.0 / 0.84 / 0.83
+  (`audits/vision_critical_path_20261018/w1/w1_evidence.md`). In the lab the WARNING is not visible anywhere: the query
+  worker sends fork logs to `/dev/null` (`vision_sidecar/QUERY.md`). The fork's comment records the downstream effect
+  (answer mode selection differs from rerank-success runs). Operator decision needed: keep the fallback (and surface
+  it, e.g. a response flag or a Go-side log line from the worker), or fail the request by name. Production fix to be
+  recorded with that decision.

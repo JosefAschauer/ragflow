@@ -528,6 +528,25 @@ MinIO admits get/obj_exist (HTTP GET/HEAD) only, Redis is inert, usage writes ar
 MySQL password and the MinIO user and password) travel on the harness's stdin only, never in its conf. P3's lab side uses a helper in the
 api's network namespace (`--network container:ragflow-go-app-api-1`), so no container joins `qdrant-go-private`.
 
+Q2/Q3 amendment (live models, operator D2 2026-10-18, `audits/vision_critical_path_20261018/decisions.md`): two
+standing single-destination forwarders in `docker/compose.go-egress.yml` serve the api, and admin through the shared
+network namespace. They have no profile, run while the lab is up and are not stopped between sessions:
+- `answer-chat-egress`: `:443` → `openrouter.ai:443`, a raw TCP pipe that keeps TLS end to end; internal network
+  `ragflow-go-lab_answer-chat` (172.31.250.8/29, forwarder at 172.31.250.10) plus its only route out, the bridge
+  `ragflow-go-lab_answer-chat-uplink`;
+- `answer-rerank-egress`: `:8000` → `jina-reranker-m0:8000` on `rf_ragflow-network`; internal network
+  `ragflow-go-lab_answer-rerank` (172.31.250.16/29, forwarder at 172.31.250.18).
+The api joins both internal networks and maps the production names with `extra_hosts`
+(`openrouter.ai:172.31.250.10`, `jina-reranker-m0:172.31.250.18`), so the lab model instances keep production's
+base_urls. A forwarder never carries its target's name as a network alias: Docker answers a container's own alias
+with its own address and the forwarder would dial itself. The ingestor joins neither network. The keys are
+production's stored strings in private files mounted in the api only: `/run/secrets/chat-model-api-key` and
+`/run/secrets/rerank-model-api-key`. `fork_sidecar.query.endpoints` holds `jina-reranker-m0:8000` (reranked fork
+retrieval). Probes from the api: reachable `model-egress:18080`, `jina-reranker-m0:8000`, `openrouter.ai:443`; the
+forwarders' other ports, production hosts, host gateways, published ports and other internet hosts blocked; repeat
+them after any topology change. A spend cap on the OpenRouter key is recommended, not enforced. Graph building
+(GraphRAG, visual graph) with this paid model needs the operator's explicit permission (operator D6, 2026-10-19).
+
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 
 `internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go

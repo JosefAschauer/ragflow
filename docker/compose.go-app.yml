@@ -52,6 +52,13 @@ networks:
   chat-stub:
     name: ragflow-go-lab_chat-stub
     external: true
+  # The live chat and rerank forwarders of docker/compose.go-egress.yml (Gates Q2/Q3, L14 amendment 2026-10-18).
+  answer-chat:
+    name: ragflow-go-lab_answer-chat
+    external: true
+  answer-rerank:
+    name: ragflow-go-lab_answer-rerank
+    external: true
 
 services:
   api:
@@ -60,10 +67,35 @@ services:
     # model-egress: the fork's query workers are the API's children (Gate Q1,
     # L14 amendment 2026-10-09) and encode queries on the shared Jina runtime
     # through the forwarder; the admin service shares this namespace.
+    # answer-chat / answer-rerank: the live chat model and the reranker (L14 amendment 2026-10-18). extra_hosts maps
+    # the production host names to the forwarders' static addresses, so model base_urls stay production's.
     networks:
       lab:
         aliases: [ragflow-api]
       model-egress: {}
+      answer-chat: {}
+      answer-rerank: {}
+    extra_hosts:
+      - "openrouter.ai:172.31.250.10"
+      - "jina-reranker-m0:172.31.250.18"
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/ner.json, target: /ragflow-go/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/synonym.json, target: /ragflow-go/rag/res/synonym.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/assets, target: /lab-assets, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/rag-res, target: /lab-assets/rag/res, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/nltk-data, target: /lab-assets/ragflow_deps/nltk_data, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf, target: /lab-assets/conf, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts, target: /lab-assets/rag/prompts, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/hf-cache, target: /lab-hf, read_only: true, bind: {create_host_path: false}}
+      # The live models' keys (production's stored strings, private copies; QUERY.md reads the rerank key once at start).
+      - {type: bind, source: /home/jo/rf/config_go/secrets/chat-model-api-key, target: /run/secrets/chat-model-api-key, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/config_go/secrets/rerank-model-api-key, target: /run/secrets/rerank-model-api-key, read_only: true, bind: {create_host_path: false}}
   ingestor:
     <<: *app
     command: ["--ingestor", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
