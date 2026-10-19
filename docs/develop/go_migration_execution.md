@@ -144,6 +144,11 @@ the ingestor has no maps mount (lab-ingested chunks so far were built with vendo
 production follow-up appears to take its own earlier attempt as `prior_reference` (`w2a_design.md` inputs, not
 verified against the regenerate route). Next: step-0 implementation (`w2a/brief_step0_impl.md`), Codex review, free
 step 0, then the paid-call count to the operator.
+Step-0 implementation on `lab/w2a-step0` (worktree `/home/jo/rf/ragflow_go-w2a-step0`): 1ff82cbb3 + fix round
+241b143f5; reviews `w2a/review_step0_r1.md` (SHIP WITH FIXES, 6 fixed) and `review_step0_r2.md` (cap reached; open:
+redirect hops not counted or deadline-checked, a regression of the r1 #5 fix with no step-0 exposure, to fix before the
+paid variant). Not merged. Pre-existing test defect: `test_q1e_prod.py:518` starts a child Python without `-B` and
+leaves `harness/__pycache__/q1e_prod_retrieval.*.pyc` (byte drift on the live-mounted checkout).
 
 **Checkpoint 2026-10-19 — vision critical path S1: plan v2, W0 design v2 (review cap), W1 live models deployed.**
 All commits local and unpushed. Plan `audits/vision_critical_path_20261018/plan_v2.md` (two codex reviews, cap
