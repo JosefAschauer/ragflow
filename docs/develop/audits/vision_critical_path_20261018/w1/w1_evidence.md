@@ -19,13 +19,13 @@ no paid public-LLM graph building without permission). Invariant: L14 Q2/Q3 amen
 
 | Check | Result |
 |---|---|
-| L14 probes from the api (`w1/l14_probes.sh`) | PASS: reachable `model-egress:18080`, `jina-reranker-m0:8000`, `openrouter.ai:443`; 205 blocked targets (15 production containers × service ports, 12 gateways × published ports, production names, forwarders' other ports, `openrouter.ai:80`, other internet hosts); 0 unexpected (`w1/l14_probes_up.log`) |
+| L14 probes from the api (`w1/l14_probes.sh`) | PASS: reachable `model-egress:18080`, `jina-reranker-m0:8000`, `openrouter.ai:443`; 205 blocked targets (15 production containers × service ports, 12 gateways × published ports, production names, forwarders' other ports, `openrouter.ai:80`, other internet hosts); 0 unexpected (`w1/l14_probes_up.txt`) |
 | TLS and auth through the chat forwarder | `GET https://openrouter.ai/api/v1/models` 200; `GET /api/v1/key` with the mounted key 200 (certificate verified, SNI through the raw pipe) |
 | Reranker through its forwarder | `GET http://jina-reranker-m0:8000/health` 200, `/v1/models` 200 |
 | Retrieval smoke (fork route, token on stdin) | music code 0, 5 chunks, 6.7 s; Psychology 0, 5, 5.5 s; TCM 0, 5, 12.1 s |
 | Reranked TCM retrieval (`rerank_id` = production's) | code 0, 5 chunks, 12.8 s, top similarities 1.0 / 0.84 / 0.83 (reranked; unreranked are about 0.01); production reranker log `POST /score 200` from 172.18.0.18 = `answer-rerank-egress` on `rf_ragflow-network` |
 | A2 dialog parity | every non-timestamp column of dialog `7e44d1a3…` byte-identical between production and lab (`--raw` SELECT, equal digests) |
-| A1 fault injection | rerank forwarder stopped: reranked retrieval answers **code 0 with the unreranked order** after 32.3 s (fork behaviour, `search.py:2134-2149`, `:2182-2187`: WARNING and fall back to RRF order); forwarder started: reranked again (1.0 / 0.84 / 0.83); probes re-run PASS (`w1/l14_probes_after_fault.log`). A1's "named model error" does not hold for rerank: register RC-21 |
+| A1 fault injection | rerank forwarder stopped: reranked retrieval answers **code 0 with the unreranked order** after 32.3 s (fork behaviour, `search.py:2134-2149`, `:2182-2187`: WARNING and fall back to RRF order); forwarder started: reranked again (1.0 / 0.84 / 0.83); probes re-run PASS (`w1/l14_probes_after_fault.txt`). A1's "named model error" does not hold for rerank: register RC-21 |
 | Log scan since the recreate | api, ingestor, admin: 0 lines matching `byte drift|traceback|panic` |
 
 ## Findings for the operator
