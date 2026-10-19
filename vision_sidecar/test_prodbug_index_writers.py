@@ -450,16 +450,91 @@ class B12UploadAndRechunkTests(LabCase):
 
 class B13HeadingPrefixTests(LabCase):
     @staticmethod
-    def c(cid, order, text, layout):
-        return {"id": cid, "chunk_order_int": str(order), "chunk_sub_ord_int": "0", "content_with_weight": text,
-                "page_num_int": ["1"], "source_blocks_json": json.dumps([{"layout": layout, "matched_by_tag": True,
-                                                                          "text": text}])}
+    def c(cid, order, text, layout, **fields):
+        return dict({"id": cid, "chunk_order_int": str(order), "chunk_sub_ord_int": "0", "content_with_weight": text,
+                     "page_num_int": ["1"], "source_blocks_json": json.dumps([{"layout": layout, "matched_by_tag": True,
+                                                                               "text": text}])}, **fields)
 
     def test_b13_targets_require_evidence_text(self):
         ae = self.f.artifact_enrichment
         chunks = [self.c("h1", 1, "Methods", "section_header"), self.c("b1", 2, "We sampled ten sites.", "text"),
                   self.c("b2", 3, "&nbsp;", "text"), self.c("b3", 4, "<td>&#160;</td>", "text")]
         self.assertEqual(ae.plan_heading_prefixes(chunks), [("b1", "Methods")])
+
+    # Fork 109e9bfbf (plan review r1 finding 1), re-vendored 2026-10-19: the planner reads the questions, and a
+    # rollback re-creates ingestion's embedding of the stored row (questions and label too), not the content alone.
+    def test_b13_the_enrichment_select_fields_carry_the_questions(self):
+        self.assertIn("question_kwd", self.f.artifact_enrichment.ENRICHMENT_SELECT_FIELDS)
+
+    def test_b13_preservation_a_child_whose_evidence_is_its_questions_stays_a_target(self):
+        chunks = [self.c("h1", 1, "Methods", "section_header"),
+                  self.c("b4", 2, "&nbsp;", "text", question_kwd=["What floods?"])]
+        self.assertEqual(self.f.artifact_enrichment.plan_heading_prefixes(chunks), [("b4", "Methods")])
+
+    class Store:
+        def __init__(self, rows):
+            self.rows, self.inserted = rows, []
+
+        def get(self, cid, index, kb_ids):
+            return copy.deepcopy(self.rows.get(cid))
+
+        def insert(self, points, index, kb_id):
+            self.inserted.extend(copy.deepcopy(points))
+            return []
+
+    def reembed(self, ordered, stored):
+        store, model = self.Store(stored), Dense(sparse=False)
+        with mock.patch.object(self.f.settings, "docStoreConn", store, create=True):
+            counts = run(self.f.artifact_enrichment.reembed_heading_prefixes_for_doc(
+                tenant_id="t1", kb_id="kb1", doc_id="d1", docnm="Book.pdf", language="English", parser_config={},
+                ordered_chunks=ordered, embedding_model=model, enabled=True))
+        return counts, store, [t for call in model.calls[1:] for t in call]  # calls[0] is the title
+
+    def test_b13_rollback_reembeds_a_child_whose_evidence_is_its_questions_or_label(self):
+        # A marked child with no heading in scope rolls back; its stored content is entity-only, so its evidence text
+        # is its questions or label alone. Content-only re-embedding gives it no dense vector and the store refuses it
+        # (missing_dense_vector) on every retry.
+        for evidence, probe in (({"question_kwd": ["What floods?"]}, "What floods?"),
+                                ({"artifact_label": "Figure 2"}, "Figure 2")):
+            with self.subTest(evidence=evidence):
+                ordered = [self.c("b1", 1, "&nbsp;", "text", heading_prefix_kwd="Old Heading", **evidence)]
+                stored = {"b1": dict({"id": "b1", "doc_id": "d1", "docnm_kwd": "Book.pdf", "content_with_weight": "&nbsp;",
+                                      "content_ltks": "", "heading_prefix_kwd": "Old Heading", "q_4_vec": [9.0] * 4},
+                                     **evidence)}
+                counts, store, texts = self.reembed(ordered, stored)
+                self.assertEqual(counts, (0, 1, 0))
+                self.assertTrue(any(probe in t for t in texts), texts)
+                self.assertNotIn("None", texts)
+                (point,) = store.inserted
+                self.assertEqual(dense_keys(point), ["q_4_vec"])
+                self.assertNotEqual(point["q_4_vec"], [9.0] * 4)
+                self.assertEqual((point["heading_prefix_kwd"], point["content_with_weight"]), ("", "&nbsp;"))
+                self.assertEqual(self.f.qw.connection().insert(copy.deepcopy(store.inserted), "ragflow_tenant1", "kb1"),
+                                 [])
+
+    def test_b13_rollback_with_questions_and_label_embeds_ingestions_text(self):
+        # Rollback re-creates exactly ingestion's chunk_embedding_text: the label first, then the questions.
+        evidence = {"question_kwd": ["What floods?"], "artifact_label": "Figure 2"}
+        ordered = [self.c("b1", 1, "Body text.", "text", heading_prefix_kwd="Old Heading", **evidence)]
+        stored = {"b1": dict({"id": "b1", "doc_id": "d1", "docnm_kwd": "Book.pdf", "content_with_weight": "Body text.",
+                              "content_ltks": "body text", "heading_prefix_kwd": "Old Heading", "q_4_vec": [9.0] * 4},
+                             **evidence)}
+        counts, store, texts = self.reembed(ordered, stored)
+        self.assertEqual(counts, (0, 1, 0))
+        self.assertEqual(texts, ["Figure 2\nWhat floods?"])
+        self.assertEqual(texts, [self.f.string_utils.chunk_embedding_text(evidence["question_kwd"], "Body text.",
+                                                                          evidence["artifact_label"])])
+
+    def test_b13_preservation_apply_embeds_the_heading_and_the_content(self):
+        ordered = [self.c("h1", 1, "Methods", "section_header"), self.c("b1", 2, "We sampled ten sites.", "text")]
+        stored = {"b1": {"id": "b1", "doc_id": "d1", "docnm_kwd": "Book.pdf", "content_with_weight": "We sampled ten sites.",
+                         "content_ltks": "we sampled ten sites", "heading_prefix_kwd": "", "q_4_vec": [9.0] * 4}}
+        counts, store, texts = self.reembed(ordered, stored)
+        self.assertEqual(counts, (1, 0, 0))
+        self.assertEqual(texts, ["Methods\nWe sampled ten sites."])
+        (point,) = store.inserted
+        self.assertEqual((point["heading_prefix_kwd"], dense_keys(point)), ("Methods", ["q_4_vec"]))
+        self.assertEqual(point["content_with_weight"], "We sampled ten sites.")
 
 
 class FakeReadStore:

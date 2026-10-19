@@ -1848,8 +1848,9 @@ class _FakeReembedStore:
         return []  # no errors
 
 
-async def _recompute(embed_text):
+async def _recompute(embed_text, evidence=None):
     # Deterministic stand-in for tokenize+embedding: lexical = lowercased text, dense = [len].
+    # ``evidence`` (the stored row, on rollback; invariant 184) does not change the stand-in.
     return {"content_ltks": embed_text.lower(), "content_sm_ltks": embed_text.lower(), "q_8_vec": [float(len(embed_text))]}
 
 

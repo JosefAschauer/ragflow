@@ -203,6 +203,17 @@ class B5MakePointTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing_dense_vector"):
                 make(conn, doc)
 
+    def test_pb4_compiled_rows_are_not_chunk_rows(self):
+        # PB-4 (fork 109e9bfbf): a compiled row (compile_kwd) that carries content_ltks without evidence text is
+        # refused without a dense vector like any non-chunk row, never written with vector={}
+        conn = connection()
+        for kind in ("wiki_page", "skill"):
+            with self.assertRaisesRegex(ValueError, "missing_dense_vector"):
+                make(conn, {"id": "w1", "content_with_weight": "", "content_ltks": "", "compile_kwd": kind})
+        point = make(conn, {"id": "w2", "content_with_weight": "", "content_ltks": "", "compile_kwd": "wiki_page",
+                            "q_4_vec": list(DENSE)})
+        self.assertEqual(point.vector["dense"], DENSE)
+
     def test_b5_checkpoint_vision_and_metadata_are_unchanged(self):
         f = fork()
         conn = connection()
@@ -328,6 +339,28 @@ class B6UpdateTests(unittest.TestCase):
         conn = connection([stored(vector={}, meta_fields={})])
         self.assertTrue(conn.update({"id": "c1"}, {"q_4_vec": [0.5]}, META, "kb1"))
         self.assertEqual(self.written(conn).vector, {"dense": [0.5]})
+
+    def test_pb4_wiki_page_edit_clear_refill_keeps_its_dense_vector(self):
+        # PB-4 (fork 109e9bfbf): update_wiki_page writes content_with_weight into a wiki page row (which carries
+        # content_ltks) without re-embedding it. Each write is stored back, so every step sees the previous result:
+        # clearing the page must not drop its vectors, and the refill after it must still succeed.
+        conn = connection([stored(vector=full_vectors(), compile_kwd="wiki_page", content_with_weight="Old page.",
+                                  content_ltks="old page")])
+
+        def upsert(**kwargs):
+            conn.client.calls.append(("upsert", kwargs))
+            (point,) = kwargs["points"]
+            conn.stored[0] = SimpleNamespace(id=conn.stored[0].id, payload=copy.deepcopy(point.payload),
+                                             vector=copy.deepcopy(point.vector))
+
+        def overwrite_payload(**kwargs):
+            conn.client.calls.append(("overwrite_payload", kwargs))
+            conn.stored[0].payload = copy.deepcopy(kwargs["payload"])
+        conn.client.upsert, conn.client.overwrite_payload = upsert, overwrite_payload
+        for content in ("New page text.", "", "Refilled page."):
+            self.assertTrue(conn.update({"id": "c1"}, {"content_with_weight": content}, TEXT, "kb1"), content)
+            self.assertEqual(conn.stored[0].payload["content_with_weight"], content)
+            self.assertEqual(conn.stored[0].vector.get("dense"), DENSE, content)
 
 
 if __name__ == "__main__":

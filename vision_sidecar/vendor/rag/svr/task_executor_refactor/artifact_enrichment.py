@@ -81,6 +81,9 @@ ENRICHMENT_SELECT_FIELDS = [
     # child whose heading changed or whose flag was turned off (else it can't find
     # previously-prefixed children to restore).
     "heading_prefix_kwd",
+    # Invariant 184 (PB-3): the planner decides a target by the same evidence-text rule as the
+    # store (questions, content, label), so it must see the questions.
+    "question_kwd",
 ]
 
 _ENRICHMENT_BATCH_SIZE = 500
@@ -900,8 +903,13 @@ async def reembed_heading_prefixes(*, ordered_chunks, doc_id, enabled, get_point
             skipped += 1  # gone / cross-doc → never write outside this doc
             continue
         base = str(point.get("content_with_weight") or "")
-        embed_text = f"{heading}\n{base}" if heading is not None else base
-        derived = await recompute_embed(embed_text)
+        if heading is not None:
+            derived = await recompute_embed(f"{heading}\n{base}")
+        else:
+            # Rollback re-creates ingestion's embedding of the stored row: its questions and label
+            # too (chunk_embedding_text), not the content alone. A child whose evidence is only its
+            # questions or label would otherwise get no dense vector (PB-3) and be refused.
+            derived = await recompute_embed(base, evidence=point)
         # Drop any stale vector fields (e.g. a q_<old_dim>_vec from a since-changed embedding model)
         # so the re-embedded point carries ONLY the freshly computed representations.
         for stale in [k for k in point if k.startswith("q_") and k.endswith("_vec") and k not in derived]:
@@ -939,12 +947,16 @@ async def reembed_heading_prefixes_for_doc(*, tenant_id, kb_id, doc_id, docnm, l
             point.pop(k, None)
         return await thread_pool_exec(settings.docStoreConn.insert, [point], index_nm, kb_id)
 
-    async def _recompute(embed_text):
+    async def _recompute(embed_text, evidence=None):
         if cancel_check:
             cancel_check()  # one embedding call per re-embedded child: the stage's unit of work
         # Embed a THROWAWAY point on the heading-prefixed (or bare, on rollback) text; harvest only
-        # the derived fields. The stored content_with_weight is untouched by design.
+        # the derived fields. The stored content_with_weight is untouched by design. On rollback
+        # (``evidence`` = the stored row) the probe carries its questions and label as well.
         temp = {"id": "_hp_probe", "content_with_weight": embed_text, "docnm_kwd": docnm or ""}
+        if evidence is not None:
+            temp["question_kwd"] = evidence.get("question_kwd") or []
+            temp["artifact_label"] = evidence.get("artifact_label") or ""
         tokenize(temp, embed_text, eng, language=language or "English")
         await embedding([temp], embedding_model, parser_config, callback=lambda **_k: None)
         derived = {"content_ltks": temp.get("content_ltks", ""), "content_sm_ltks": temp.get("content_sm_ltks", "")}

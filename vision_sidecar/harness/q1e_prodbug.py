@@ -69,7 +69,13 @@ PB3_PREDICATE_FUNCTIONS = ("chunk_embedding_text", "has_evidence_text", "row_has
                            "strip_markup")
 # pb3_predicate_digest() of the C1 predicate step D's selection was taken with (fq21_remedy_b_h_design.md §2.5 S1).
 # A change means the membership rule changed: the data gates stop and the selection is derived again (§2.3).
-PB3_PREDICATE_DIGEST = "83e95c803dbc0fea463bc157c0ec06edbbf165605f335b97c908ccdeb8c94197"
+# 2026-10-19, PB-4 (fork 109e9bfbf re-vendored): is_chunk_row excludes compile_kwd rows. Step D's digest was
+# 83e95c803dbc0fea463bc157c0ec06edbbf165605f335b97c908ccdeb8c94197. Membership-neutral on the lab data: a read-only
+# count found 0 points with a non-empty compile_kwd in the lab text collections (2026-10-19; command in register
+# PB-4). S2 checks each run's scan sets against the selection with the new rule only because SELECTION_FIELDS
+# carries compile_kwd (added with this change; without it the scan never saw the field and kept the old rule). The
+# selection file keeps its old predicate_source sha256 (recorded as predicate_file_changed, not a stop).
+PB3_PREDICATE_DIGEST = "b40a2a37b315274b33366641105eca0f9f2fffcc5928c676d2ab4531dc59cd82"
 
 
 def _module_names(tree):
@@ -127,7 +133,10 @@ def pb3_predicate_digest(path=None):
 # The selection file (fq21_remedy_b_plan.md Q6; the Go loader labdata.LoadTextVectorSelection reads the same schema).
 SELECTION_KEYS = ("collection", "generated_at", "predicate_source", "rows", "sha256")
 SELECTION_ROW_KEYS = ("kb_id", "doc_id", "id", "storage_id", "evidence_sha256")
-SELECTION_FIELDS = ["id", "kb_id", "doc_id", "question_kwd", "content_with_weight", "artifact_label", "content_ltks"]
+# every payload field the predicate (is_chunk_row, row_has_evidence_text) reads; compile_kwd since PB-4. The
+# selection identity (evidence_sha256) stays the four evidence fields.
+SELECTION_FIELDS = ["id", "kb_id", "doc_id", "question_kwd", "content_with_weight", "artifact_label", "content_ltks",
+                    "compile_kwd"]
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 

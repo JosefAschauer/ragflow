@@ -2143,17 +2143,18 @@
       "sha256": "3f506db59282c00d6d0e18df9144e94a4f43940d35311d08a67dde750a82f77e"
     },
     "common/string_utils.py": {
-      "bytes": 7682,
+      "bytes": 8032,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): chunk_embedding_text drops questions without text once markup is stripped and returns \"\" (not \"None\") when nothing is left; has_evidence_text is the single rule; row_has_evidence_text and is_chunk_row",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; docs/develop/production_bug_register.md PB-4; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
+        "reason": "F-Q-21 remedy B (PB-3): chunk_embedding_text drops questions without text once markup is stripped and returns \"\" (not \"None\") when nothing is left; has_evidence_text is the single rule; row_has_evidence_text and is_chunk_row; PB-4 (fork 109e9bfbf, re-vendored 2026-10-19): is_chunk_row is false for a compiled row (compile_kwd), so update_wiki_page edits keep their vectors; the file equals fork 109e9bfbf",
         "register": [
-          "PB-3"
+          "PB-3",
+          "PB-4"
         ]
       },
-      "sha256": "1177706391c529057a569dbb785fa680bb4a89d00878eb67443b999462bee731"
+      "sha256": "068923e768938f73ffd6b350123e82a5ea398393ecab202a34ee2312db3ec35b"
     },
     "common/tag_feature_utils.py": {
       "bytes": 2593,
@@ -3283,19 +3284,20 @@
       "sha256": "f19088aa4357f5f5be079e668b5cb834c71605ec283250047f6671d10f9bc602"
     },
     "rag/nlp/search.py": {
-      "bytes": 145192,
+      "bytes": 145854,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af",
-        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md; docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-19: refused rerank images are dropped from the payload, logged and counted; F-Q-20: ordered highlight keywords; F-Q-21 remedy B (PB-3): retrieval_by_toc/retrieval_by_children give a chunk without a stored vector [] (no 1024 placeholder)",
+        "plan": "docs/develop/audits/go_query_seam_20261008/q1e3_prodbug_fix_plan.md; docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a71 (deliberate non-match PB-1)",
+        "reason": "F-Q-19: refused rerank images are dropped from the payload, logged and counted; F-Q-20: ordered highlight keywords; F-Q-21 remedy B (PB-3): retrieval_by_toc/retrieval_by_children give a chunk without a stored vector [] (no 1024 placeholder); PB-1 (fork 462a10720, re-vendored 2026-10-19): an exception in the refusal check withholds the image (refusal = 'refusal check failed: ...') instead of sending it; RC-3 (fork 462a10720, re-vendored 2026-10-19): an id2image failure is logged at WARNING (was DEBUG) and an id2image that answers None is logged at WARNING",
         "register": [
           "PB-1",
           "PB-2",
-          "PB-3"
+          "PB-3",
+          "RC-3"
         ]
       },
-      "sha256": "b4d99b9905674e52011cbe11d9fe526489301ea64322e5794308e63426bca7c9"
+      "sha256": "46fe77eea58fb60d2909b75f9d61f04eee29763b3d1319cce21842033a0fe206"
     },
     "rag/nlp/surname.py": {
       "bytes": 9102,
@@ -3776,17 +3778,17 @@
       "sha256": "9d71b0c22e56b5c7e6b333a80aa83ce9de844f3c0a5ef4e65755660b67d54354"
     },
     "rag/svr/task_executor_refactor/artifact_enrichment.py": {
-      "bytes": 99624,
+      "bytes": 100449,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "a6ea54092d698ea400c60be55ee96ba05cb44f8a3ec3ce3e59d094d81b123c7a",
-        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md",
-        "reason": "F-Q-21 remedy B (PB-3): heading-prefix targets require evidence text",
+        "plan": "docs/develop/audits/go_query_seam_20261008/fq21_remedy_b_plan.md; ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
+        "reason": "F-Q-21 remedy B (PB-3): heading-prefix targets require evidence text; PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): ENRICHMENT_SELECT_FIELDS carries question_kwd and the heading-prefix rollback probe carries the stored row's question_kwd and artifact_label; the fork's inv-172 sparse attach after the re-embed is not taken (the lab does not vendor inv-172)",
         "register": [
           "PB-3"
         ]
       },
-      "sha256": "4823f2f3aa3e735563c8d2b2066ee353cffa0a4aa6dfe42f61225b64b9bc5a43"
+      "sha256": "67d7265dd94b94d91f93396dbeb49e99bcaad954db23a3a0ea0fb48ee973bea4"
     },
     "rag/svr/task_executor_refactor/chunk_builder.py": {
       "bytes": 6152,
@@ -6133,9 +6135,17 @@
       "sha256": "7e16e658df0a474764ef681d7b212b7570bb8b2f0ff1bac9bdbd34e18e244a17"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": {
-      "bytes": 104213,
+      "bytes": 104322,
       "dirty": false,
-      "sha256": "48f54fa0d66470ec43dbbbbb84795ff501b0b594334c5e01e4f22a01be4e59ff"
+      "lab_change": {
+        "fork_sha256": "48f54fa0d66470ec43dbbbbb84795ff501b0b594334c5e01e4f22a01be4e59ff",
+        "plan": "ragflow_p1 docs/develop/prodbug_round2_DESIGN.md \u00a78 (fork 109e9bfbf)",
+        "reason": "PB-3 (fork 109e9bfbf, re-vendored 2026-10-19): the _recompute stand-in accepts the rollback's evidence keyword; the file equals fork 109e9bfbf",
+        "register": [
+          "PB-3"
+        ]
+      },
+      "sha256": "05480812f9d489aed497b28832662be9a8358583619fd1271853f37d3afffaf3"
     },
     "test/unit_test/rag/svr/task_executor_refactor/test_chunk_builder.py": {
       "bytes": 7307,

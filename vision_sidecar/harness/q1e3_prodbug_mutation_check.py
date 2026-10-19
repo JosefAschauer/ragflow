@@ -648,6 +648,40 @@ LAB = [
   "        chunks_tks = [rag_tokenizer.tokenize(self.qryr.rmWWW(ck)).split() if any(chunk_v[j]) else [] "
   "for j, ck in enumerate(chunks)]",
   WT + "B14CitationTests.test_b14_a_hydrated_chunk_without_vectors_is_cited_by_its_text"),
+ # ---- fork deviations re-vendored 2026-10-19 (fork 109e9bfbf / 462a10720; register PB-4, PB-3, PB-1)
+ ("M111 a compiled row counts as a chunk row (PB-4)", SU,
+  ' and not row.get("compile_kwd")', "",
+  QW + "B5MakePointTests.test_pb4_compiled_rows_are_not_chunk_rows "
+  + QW + "B6UpdateTests.test_pb4_wiki_page_edit_clear_refill_keeps_its_dense_vector "
+  + "test_prodbug_evidence_text.EvidenceTextTests.test_pb4_a_compiled_row_is_never_a_chunk_row"),
+ ("M112 rollback re-embeds the content alone", AE,
+  "            derived = await recompute_embed(base, evidence=point)",
+  "            derived = await recompute_embed(base)",
+  WT + "B13HeadingPrefixTests.test_b13_rollback_reembeds_a_child_whose_evidence_is_its_questions_or_label "
+  + WT + "B13HeadingPrefixTests.test_b13_rollback_with_questions_and_label_embeds_ingestions_text"),
+ ("M113 the rollback probe drops the label", AE,
+  '            temp["artifact_label"] = evidence.get("artifact_label") or ""\n', "",
+  WT + "B13HeadingPrefixTests.test_b13_rollback_reembeds_a_child_whose_evidence_is_its_questions_or_label "
+  + WT + "B13HeadingPrefixTests.test_b13_rollback_with_questions_and_label_embeds_ingestions_text"),
+ ("M114 the rollback probe drops the questions", AE,
+  '            temp["question_kwd"] = evidence.get("question_kwd") or []\n', "",
+  WT + "B13HeadingPrefixTests.test_b13_rollback_reembeds_a_child_whose_evidence_is_its_questions_or_label "
+  + WT + "B13HeadingPrefixTests.test_b13_rollback_with_questions_and_label_embeds_ingestions_text"),
+ ("M115 the planner does not read the questions", AE,
+  '    "question_kwd",\n]', "]",
+  WT + "B13HeadingPrefixTests.test_b13_the_enrichment_select_fields_carry_the_questions"),
+ ("M116 a failing refusal check sends the image (PB-1)", SE,
+  '                        refusal = "refusal check failed: %s" % exc', "                        refusal = None",
+  RR + "test_t9_a_failing_refusal_check_withholds_the_image"),
+ ("M117 an image load failure is logged at DEBUG (RC-3)", SE,
+  "                        logging.warning(\n"
+  '                            "Post-fusion rerank: image load failed for %s (%s); falling back to text-only payload",',
+  "                        logging.debug(\n"
+  '                            "Post-fusion rerank: image load failed for %s (%s); falling back to text-only payload",',
+  RR + "test_t10_an_image_that_cannot_be_loaded_is_logged_at_warning"),
+ ("M118 a None answer of id2image is not logged (RC-3)", SE,
+  "                        if image_obj is None:\n", "                        if False:\n",
+  RR + "test_t10_an_image_that_cannot_be_loaded_is_logged_at_warning"),
 ]
 
 NL = "internal/service/nlp/synonym.go"

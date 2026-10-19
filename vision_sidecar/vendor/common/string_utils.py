@@ -165,8 +165,14 @@ def is_chunk_row(row) -> bool:
     """Whether a row is a tokenized chunk: ``content_with_weight`` and
     ``content_ltks`` are both strings. Only a chunk row without evidence text is
     stored without text similarity vectors; any other row without a dense
-    vector is refused by the store."""
-    return isinstance(row, dict) and isinstance(row.get("content_with_weight"), str) and isinstance(row.get("content_ltks"), str)
+    vector is refused by the store.
+
+    Fork: a compiled row (``compile_kwd`` set: wiki pages, skills, navigation,
+    compiled trees) is never a chunk row. ``update_wiki_page`` writes
+    ``content_with_weight`` into a wiki page row without re-embedding it, so the
+    rule would drop a cleared page's vectors and refuse every later edit."""
+    return (isinstance(row, dict) and not row.get("compile_kwd") and isinstance(row.get("content_with_weight"), str)
+            and isinstance(row.get("content_ltks"), str))
 
 
 def is_content_empty(content: str) -> bool:

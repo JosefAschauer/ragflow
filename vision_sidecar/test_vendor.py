@@ -40,10 +40,11 @@ class VendorTests(unittest.TestCase):
         "api/db/services/llm_service.py": ("931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4",
                                            ["PB-1"]),
         "rag/nlp/search.py": ("608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af",
-                              ["PB-1", "PB-2", "PB-3"]),
+                              ["PB-1", "PB-2", "PB-3", "RC-3"]),
         "rag/nlp/synonym.py": ("e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a", ["PB-2"]),
         "rag/utils/qdrant_conn.py": ("dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410", ["PB-3"]),
-        "common/string_utils.py": ("41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54", ["PB-3"]),
+        "common/string_utils.py": ("41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54",
+                                   ["PB-3", "PB-4"]),
         "rag/utils/sparse_vector.py": ("fa04b35472a4b20baedcb83a5237896b5d7d0ccfc7671cddcd1ee61c45c548c5", ["PB-3"]),
         "rag/utils/text_sparse_migration.py": ("f2cc1b265976dbb300dfb23e7c5f9fe0271297addf170d770ddc309a9a41313c",
                                                ["PB-3"]),
@@ -81,6 +82,9 @@ class VendorTests(unittest.TestCase):
             "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3", ["PB-3"]),
         "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": (
             "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd", ["PB-3"]),
+        # fork 109e9bfbf's rollback stand-in, re-vendored 2026-10-19 (L1)
+        "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": (
+            "48f54fa0d66470ec43dbbbbb84795ff501b0b594334c5e01e4f22a01be4e59ff", ["PB-3"]),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

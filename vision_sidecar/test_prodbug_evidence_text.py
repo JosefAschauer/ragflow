@@ -113,6 +113,26 @@ class EvidenceTextTests(unittest.TestCase):
                               bool(su.chunk_embedding_text(questions, content, label)))
         self.assertIs(su.has_evidence_text(None, "x"), True)
 
+    def test_pb4_a_compiled_row_is_never_a_chunk_row(self):
+        # PB-4 (fork 109e9bfbf): a row with compile_kwd (wiki page, skill, navigation, compiled tree) keeps the insert
+        # and update rules of non-chunk rows, whatever its content.
+        for kind in ("wiki_page", "skill", "navigation", "list"):
+            for content in ("", "<br>", "Page text."):
+                with self.subTest(kind=kind, content=content):
+                    self.assertIs(su.is_chunk_row({"content_with_weight": content, "content_ltks": "",
+                                                   "compile_kwd": kind}), False)
+        # a list-valued compile_kwd (structure / dataset_structure_merger rows write lists) is a compiled row
+        self.assertIs(su.is_chunk_row({"content_with_weight": "", "content_ltks": "", "compile_kwd": ["tree"]}), False)
+        # preservation: a parser chunk (no or an empty compile_kwd) is a chunk row; a row without content_ltks is not
+        for row in ({"content_with_weight": "", "content_ltks": ""},
+                    {"content_with_weight": "x", "content_ltks": "x", "compile_kwd": ""},
+                    {"content_with_weight": "x", "content_ltks": "x", "compile_kwd": None},
+                    {"content_with_weight": "x", "content_ltks": "x", "compile_kwd": []}):
+            with self.subTest(row=row):
+                self.assertIs(su.is_chunk_row(row), True)
+        self.assertIs(su.is_chunk_row({"content_with_weight": ""}), False)
+        self.assertIs(su.is_chunk_row(None), False)
+
     def test_the_corpus_has_evidence_text(self):
         for questions, content, label in CORPUS:
             with self.subTest(questions=questions, content=content, label=label):

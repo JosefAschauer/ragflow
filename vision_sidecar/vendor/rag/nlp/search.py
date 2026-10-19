@@ -2084,19 +2084,29 @@ class Dealer:
                     try:
                         image_obj = id2image(image_id, storage_get)
                     except Exception as exc:
-                        logging.debug(
+                        logging.warning(
                             "Post-fusion rerank: image load failed for %s (%s); falling back to text-only payload",
                             image_id, exc,
                         )
                         image_obj = None
+                    else:
+                        if image_obj is None:
+                            # id2image swallows its own failures (missing or empty
+                            # object, bad composite id) and answers None.
+                            logging.warning(
+                                "Post-fusion rerank: image %s could not be loaded; falling back to text-only payload",
+                                image_id,
+                            )
                 if image_obj is not None and callable(image_refusal):
                     # The model's processor contract decides, before the request, whether
                     # the image can be sent at all (jina-reranker-m0 on vLLM refuses a
                     # whole /score batch for one image over the Qwen2-VL aspect bound).
                     try:
                         refusal = image_refusal(image_obj)
-                    except Exception:
-                        refusal = None
+                    except Exception as exc:
+                        # Fail safe: an image the contract cannot judge is not sent, so it
+                        # can never turn the whole batch into a 400.
+                        refusal = "refusal check failed: %s" % exc
                     if refusal:
                         images_refused += 1
                         logging.warning(

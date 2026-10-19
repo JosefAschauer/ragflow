@@ -995,6 +995,25 @@ class Pb3DataGateTests(unittest.TestCase):
         self.assertEqual(cls["rows"]["p2"]["evidence_sha256"], pb.evidence_sha256(MARKUP))
         self.assertEqual(pb.unevidenced_row(MARKUP), not pb.string_utils()["row_has_evidence_text"](MARKUP))
 
+    def test_pb4_the_s2_scan_reads_compile_kwd_so_a_compiled_row_is_not_selected(self):
+        # PB-4: the scan's payload projection must carry every field the predicate reads. Both stores answer with
+        # exactly the requested with_payload fields, as Qdrant does.
+        stored = [("w1", dict(EMPTY, compile_kwd="wiki_page")), ("w2", dict(EMPTY, compile_kwd=["tree"])),
+                  ("c1", EMPTY)]
+
+        def project(body):
+            return [(pid, {k: v for k, v in p.items() if k in body["with_payload"]}) for pid, p in stored]
+
+        def prod_qdrant(method, path, body):
+            return {"points": [{"id": pid, "payload": p} for pid, p in project(body)], "next_page_offset": None}
+
+        def lab_qdrant(requests_):
+            return [{"points": project(requests_[0]["body"])}]
+        with mock.patch.object(gates, "prod_qdrant", prod_qdrant), mock.patch.object(gates, "lab_qdrant", lab_qdrant):
+            scan = gates.pb3_scan(self.m)
+        for side in ("prod", "lab"):
+            self.assertEqual(sorted(scan["TCM"][side]["rows"]), ["c1"], side)
+
     def test_the_counts_query_both_sides(self):
         seen = {"prod": [], "lab": []}
         counts = gates.pb3_counts(self.m, SELECTION, prod_count=lambda b: seen["prod"].append(b) or 2,

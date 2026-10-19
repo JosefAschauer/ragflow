@@ -44,6 +44,11 @@ Per entry:
     (`harness/q1e3_prodbug_mutation_check.py lab`).
   - Vendored-file records in `manifest.json` (`lab_change`): `rag/llm/rerank_model.py`,
     `api/db/services/llm_service.py`, `rag/nlp/search.py`.
+  - 2026-10-19, fork refinement re-vendored (fork `462a10720`, `prodbug_round2_DESIGN.md` §1 "deliberate
+    non-match"): an exception inside the refusal check withholds the image (`refusal = "refusal check failed: …"`,
+    vendored `search.py:2098-2101`) instead of sending it (the old `refusal = None`). Pin
+    `test_t9_a_failing_refusal_check_withholds_the_image`, mutant M116. The fork's RC-3 logging hunks of the same
+    block are re-vendored with it (see RC-3).
 - **Comparison:** asserted deviation `F-Q-19 image refusal (PB-1)`.
   - In P4, the model replay server strips the over-bound images from production's `/score` request and keys on the
     transformed body. The audit sits in the T4H store entry (`fq19`), and `q1e_prodbug.fq19_row` judges it.
@@ -122,17 +127,71 @@ Per entry:
     vectors through `POST /points/vectors/delete`. Plan: `audits/go_query_seam_20261008/fq21_remedy_b_plan.md` (in
     review). Production needs the same change plus that re-index of its affected points. PB-1 and PB-2 in `462a10720`
     are unaffected.
+  - 2026-10-19: remedy B is ported to the fork (`109e9bfbf`, invariant 184; `prodbug_round2_DESIGN.md`), committed, not
+    deployed. Its plan review found a defect remedy B exposes in the heading-prefix rollback (§8 finding 1), re-vendored
+    into the lab the same day: the rollback re-embedded a throwaway row of `content_with_weight` alone, so a child
+    whose evidence text is only its questions or label (content `&nbsp;`) got no dense vector, the stale-vector loop
+    dropped the old one, and `_make_point` refused the row (`missing_dense_vector`) on every retry. Before remedy B
+    the same rollback silently embedded a different text than ingestion did. Lab fix (vendored
+    `artifact_enrichment.py`): `ENRICHMENT_SELECT_FIELDS` carries `question_kwd` (`:84-86`, so the planner decides by
+    the store's fields), and the rollback probe carries the stored row's `question_kwd` and `artifact_label`
+    (`:906-912`, `:950-959`). The fork's inv-172 sparse attach after the re-embed is not taken: the lab does not vendor
+    inv-172. Vendored test stand-in `test_artifact_enrichment.py` `_recompute` accepts `evidence` (fork bytes). Pins:
+    `test_prodbug_index_writers.B13HeadingPrefixTests` (rollback by questions and by label, select fields; apply and
+    question-only target preservation), mutants M112-M115. Production status: fixed in fork `109e9bfbf`.
+
+### PB-4: a compiled row is treated as a chunk row, so a cleared wiki page loses its vectors and later edits fail silently
+- **Where:** `common/string_utils.py` `is_chunk_row` (vendored `vision_sidecar/vendor/common/string_utils.py:164-169`
+  before 2026-10-19; production before `109e9bfbf`, which carries it as the lab's code), read by
+  `rag/utils/qdrant_conn.py` `_make_point` (vendored `:884`) and `update` (`:1678`), `text_lexical_migration`
+  (`:561`) and `embedding_utils.dataflow_chunk_takes_vectors` (`:76`). Writer: `api/apps/services/
+  dataset_api_service.py` `update_wiki_page` (vendored `:4840`, the `docStoreConn.update` at `:4943-4953`).
+- **Bug:** PB-3 remedy B treats any row whose `content_with_weight` and `content_ltks` are strings as a chunk row and
+  writes such a row without evidence text with no text vectors. A compiled wiki page row carries `content_ltks`, and
+  `update_wiki_page` writes `content_with_weight` into it without re-embedding. Clearing a page therefore flipped it
+  to "without evidence text" and `update()` dropped its dense vector; the next edit that refilled the page had no
+  vector patch and failed with `missing_dense_vector`. `update()` returns False and `update_wiki_page` answers
+  success anyway (`if not ok: return True, None`), so the page silently stops updating. Insert had the same rule: a
+  compiled row without text was written with `vector={}` instead of being refused.
+- **Evidence:** found by the fork's plan review of the remedy-B port (`prodbug_round2_DESIGN.md` §8 finding 4). Lab
+  pins on the pre-fix vendored bytes, 2026-10-19: `test_pb4_wiki_page_edit_clear_refill_keeps_its_dense_vector`
+  (clear step: `None != [0.1, 0.2, 0.3, 0.4]`), `test_pb4_compiled_rows_are_not_chunk_rows` (`ValueError not
+  raised`), `test_pb4_a_compiled_row_is_never_a_chunk_row` (12 cells `True is not False`, and the list-valued
+  `compile_kwd: ["tree"]` cell; `compile_kwd: []` is a preservation cell, a chunk row before and after). Not observed
+  on lab data. Read-only count, 2026-10-19, lab `qdrant-go` only, per text collection
+  (`ragflow_18ae692a…`, `ragflow_b6d5c4fe…`, `ragflow_trial-tenant`):
+  `docker run --rm --pull never --network ragflow-go-lab_qdrant-go-private curlimages/curl:latest -s -X POST
+  -H 'Content-Type: application/json' -d '{"exact":true,"filter":{"must_not":[{"is_empty":{"key":"compile_kwd"}}]}}'
+  http://qdrant-go:6333/collections/<collection>/points/count` answered `0`, `0`, `0`. Control, the same filter on
+  `docnm_kwd`: `61180`, `615`, `6`.
+- **Lab fix (2026-10-19, uncommitted at the time of writing):** `is_chunk_row` also requires no `compile_kwd`
+  (vendored `string_utils.py:164-175`, byte-equal to fork `109e9bfbf`), so compiled rows (wiki, skill, navigation,
+  compiled trees) keep the insert and update rules of non-chunk rows. Pins above (B1 file host-runnable; B5/B6 in the
+  lab runtime), mutant M111. Vendored-file record: `common/string_utils.py` (`register` PB-3, PB-4; L1). The PB-3
+  predicate digest (`harness/q1e_prodbug.py` `PB3_PREDICATE_DIGEST`) is re-recorded (operator decision 2026-10-19);
+  membership-neutral on the lab data (count above). The S2 scan and N3 read the payload fields `SELECTION_FIELDS`
+  names, which lacked `compile_kwd`, so S2 and `--pb3-derive-selection` classified by the old rule; `compile_kwd` is
+  added (`q1e_prodbug.py:136-138`; `evidence_sha256` still covers the four evidence fields, so selection identity is
+  unchanged). Pin `test_q1e3_prodbug.Pb3DataGateTests.test_pb4_the_s2_scan_reads_compile_kwd_so_a_compiled_row_is_not_selected`
+  (stores answer only the requested fields); before the field: `['c1', 'w1', 'w2'] != ['c1']`.
+- **Comparison:** none (no compiled rows in the imported datasets).
+- **Production status:** fixed in fork `109e9bfbf` (invariant 184), committed, not deployed.
 
 ## Register candidates (found while fixing the above; not fixed)
 
 - **RC-1:** `rag/nlp/search.py` `insert_citations` (1685) picks citations with `list(set([str(ii) …]))[:4]`, so the
   choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
-  retrieval matrix.
+  retrieval matrix. Production status: fixed in fork `462a10720` (chunk order, no set). Not taken into the lab: it
+  changes which citations an answer gets (a behaviour change), so it needs its own decision.
 - **RC-2:** `rag/llm/rerank_model.py` `_encode_image_for_jina` (541-542) returns `None` on any encode exception
   without logging. The candidate silently goes text-only, or becomes an empty-text `/score` document when it has no
-  OCR text.
+  OCR text. Production status: fixed in fork `462a10720` (logged at WARNING). Not taken into the lab yet.
 - **RC-3:** `rag/nlp/search.py` `_rerank_candidates_post_fusion` (2080-2085) logs an `id2image` failure at DEBUG only.
-  The candidate silently loses its image.
+  The candidate silently loses its image. Production status: fixed in fork `462a10720`. Lab fix 2026-10-19 (operator:
+  take it, fork wins): the fork's hunks re-vendored byte-equal (vendored `search.py:2086-2099`: the failure at
+  WARNING, and an `id2image` that answers `None` logged at WARNING). Pin
+  `test_prodbug_rerank_refusal.test_t10_an_image_that_cannot_be_loaded_is_logged_at_warning`, mutants M117, M118.
+  Vendored-file record: `rag/nlp/search.py` (`register` + RC-3).
 - **RC-4:** the hosted Jina `/v1/rerank` multimodal branch of `JinaRerank.score_multimodal`: whether Jina's hosted
   preprocessing refuses the same images is unknown. Neither the lab nor production uses it.
 - **RC-5:** `rag/svr/task_executor_refactor/dataset_structure_merger.py` `_save_build_time` (295-314) inserts a
@@ -360,7 +419,8 @@ Per entry:
 - **RC-21 (observed 2026-10-19 by fault injection in the lab; pre-existing in the fork, deliberate; not fixed):** a
   failed rerank call silently degrades retrieval. `rag/nlp/search.py` `_rerank_candidates_post_fusion` catches every
   exception of `score_multimodal` (production 750acf7cb `:2206-2222`; vendored `vision_sidecar/vendor/rag/nlp/search.py`
-  `:2134-2150`) and `similarity` (production `:2254-2259`; vendored `:2182-2187`), logs a WARNING and returns the RRF
+  `:2144-2160` since the 2026-10-19 re-vendor, before `:2134-2150`) and `similarity` (production `:2254-2259`;
+  vendored `:2192-2197`, before `:2182-2187`), logs a WARNING and returns the RRF
   order, so `POST /api/v1/retrieval` (and the chat path that calls it) answers code 0 with unreranked chunks. Observed
   in the lab: with `answer-rerank-egress` stopped, a TCM retrieval with production's `rerank_id` answered code 0,
   5 chunks, after 32.3 s, top similarities 0.0122 / 0.0105 / 0.0103 instead of 1.0 / 0.84 / 0.83
@@ -369,3 +429,12 @@ Per entry:
   (answer mode selection differs from rerank-success runs). Operator decision D8 (2026-10-19): keep the fallback and make it visible. Lab fix scheduled in S2 (the worker reports
   the rerank failure to Go, which logs it at WARNING and marks the answer); production fix (to carry over): log the
   fallback where operators see it and carry the same marker in the response; recorded with the lab fix.
+- **RC-22 (code-read 2026-10-19 by the re-vendor review; same code in the fork; not fixed):** the dataflow vector
+  rule can disagree with the store on a compiled chunk. `rag/svr/task_executor_refactor/embedding_utils.py`
+  `dataflow_stored_view` (vendored `:57-67`, fork `:57`) builds the view `dataflow_chunk_takes_vectors` (`:70-76`)
+  decides on from content, questions, label and `content_ltks` only; it drops `compile_kwd`. Since PB-4,
+  `is_chunk_row` of the stored row is false for a row with `compile_kwd`, so a dataflow chunk carrying `compile_kwd`
+  without evidence text would get no vectors from the executor and then be refused by the store
+  (`missing_dense_vector`). Reach: suspected only; no known vendored dataflow component emits `compile_kwd` in its
+  output chunks (the compiler writes compiled rows directly through `_struct_upsert_*`). Fix when reached: carry
+  `compile_kwd` into the view. Production status: same code in the fork, not fixed.

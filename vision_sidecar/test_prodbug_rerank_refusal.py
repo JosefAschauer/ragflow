@@ -170,6 +170,47 @@ class RerankRefusalTests(unittest.TestCase):
         bundle.mdl = f.rerank_model.JinaRerank("", "jina-reranker-m0", LOCAL)
         self.assertIn("> 200", bundle.image_refusal(Img(1, 213)))
 
+    def test_t9_a_failing_refusal_check_withholds_the_image(self):
+        # Fork 462a10720 (re-vendored 2026-10-19): an image the contract cannot judge is not sent, so it can never
+        # turn the whole /score batch into a 400. The candidate is scored text-only; the image is closed and counted.
+        class Broken(StubM0):
+            def image_refusal(self, image):
+                if image.size == (7, 7):
+                    raise ValueError("no size")
+                return super().image_refusal(image)
+        images = {"i-odd": Img(7, 7), "i-ok": Img(10, 10)}
+        model = Broken()
+        with self.assertLogs(level="INFO") as logs:
+            rerank([candidate("A", "alpha", "i-odd"), candidate("B", "beta", "i-ok")], images, model)
+        self.assertEqual([p["text"] for p in model.payloads], ["alpha", "beta"])
+        self.assertIsNone(model.payloads[0]["image"])
+        self.assertTrue(images["i-odd"].closed)
+        self.assertIs(model.payloads[1]["image"], images["i-ok"])
+        warnings = [r.getMessage() for r in logs.records if r.levelname == "WARNING"]
+        self.assertTrue(any("i-odd" in w and "refusal check failed: no size" in w for w in warnings), warnings)
+        summary = [r.getMessage() for r in logs.records if "Post-fusion cross-encoder rerank:" in r.getMessage()]
+        self.assertEqual(len(summary), 1)
+        self.assertIn("images_refused=1", summary[0])
+
+    def test_t10_an_image_that_cannot_be_loaded_is_logged_at_warning(self):
+        # RC-3 (fork 462a10720, re-vendored 2026-10-19): a failing id2image and one that answers None are both
+        # visible at WARNING; the candidate goes text-only.
+        class Store(dict):
+            def get(self, key, default=None):
+                if key == "i-err":
+                    raise OSError("object store down")
+                return super().get(key, default)
+        images = Store({"i-ok": Img(10, 10)})
+        model = StubM0()
+        with self.assertLogs(level="WARNING") as logs:
+            rerank([candidate("A", "alpha", "i-err"), candidate("B", "beta", "i-gone"), candidate("C", "gamma", "i-ok")],
+                   images, model)
+        self.assertEqual([p["image"] is not None for p in model.payloads], [False, False, True])
+        warnings = [r.getMessage() for r in logs.records if r.levelname == "WARNING"]
+        self.assertTrue(any("image load failed for i-err (object store down)" in w for w in warnings), warnings)
+        self.assertTrue(any("image i-gone could not be loaded" in w for w in warnings), warnings)
+        self.assertFalse(any("i-ok" in w for w in warnings), warnings)
+
 
 if __name__ == "__main__":
     unittest.main()

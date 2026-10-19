@@ -68,6 +68,44 @@ runtime.
   - `test_vendor.py` pins the exact set and the fork digests.
   - The Q1-e production harness runs an oracle tree with exactly these files restored to their fork blobs
     (`harness/q1e_prodbug.materialise_oracle`). So the comparison oracle stays the unmodified fork.
+- **Fork deviations re-vendored as lab changes (2026-10-19; fork round-2 port `109e9bfbf`/`054755be8`,
+  `ragflow_p1/docs/develop/prodbug_round2_DESIGN.md`; fork authoritative).** The fork took the lab's round-2 hunks
+  with five deliberate deviations. Hunk by hunk, by hand (not `vendor_tool update`: the manifest still records
+  `d0cfeec38` and the files carry lab changes), recorded with `vendor_tool.record_lab_changes`:
+  - Taken. `common/string_utils.py` `is_chunk_row` is false for a row with `compile_kwd` (register PB-4; the file
+    equals fork `109e9bfbf`). Rule: a compiled row (wiki page, skill, navigation, compiled tree) is never a chunk
+    row, so `update_wiki_page` edits keep its vectors. `harness/q1e_prodbug.PB3_PREDICATE_DIGEST` re-recorded with it.
+    Pins: `test_prodbug_evidence_text.test_pb4_a_compiled_row_is_never_a_chunk_row`,
+    `test_prodbug_qdrant_write` `test_pb4_compiled_rows_are_not_chunk_rows` and
+    `test_pb4_wiki_page_edit_clear_refill_keeps_its_dense_vector`; mutant M111.
+  - Taken. `rag/svr/task_executor_refactor/artifact_enrichment.py`: `ENRICHMENT_SELECT_FIELDS` carries
+    `question_kwd`, and the heading-prefix rollback probe carries the stored row's `question_kwd` and
+    `artifact_label` (`recompute_embed(base, evidence=point)`) (register PB-3). The vendored
+    `test_artifact_enrichment.py` stand-in `_recompute(embed_text, evidence=None)` is taken with it (fork bytes). Not
+    taken: the fork's inv-172 `EmbeddingUtils.attach_sparse_vectors([point])` after the re-embed and its import (the
+    lab does not vendor inv-172). Pins: `test_prodbug_index_writers.B13HeadingPrefixTests` (rollback by questions and
+    by label, by both giving exactly `label\nquestions`, select fields, apply and question-only target
+    preservation); mutants M112-M115.
+  - Taken. `rag/nlp/search.py` `_rerank_candidates_post_fusion`: an exception in the refusal check withholds the
+    image (`refusal = "refusal check failed: …"`) (register PB-1, fork `462a10720`). The RC-3 logging hunks of the same
+    block are taken too (operator, fork wins): an `id2image` failure and an `id2image` that answers `None` are logged
+    at WARNING; the block now equals the fork's. Pins
+    `test_prodbug_rerank_refusal.test_t9_a_failing_refusal_check_withholds_the_image` (mutant M116) and
+    `test_t10_an_image_that_cannot_be_loaded_is_logged_at_warning` (M117, M118). Not taken from `462a10720`: RC-1
+    (citation order, a behaviour change needing its own decision) and RC-2.
+  - The PB-3 harness projection `harness/q1e_prodbug.SELECTION_FIELDS` carries `compile_kwd`, so the S2 scan, N3 and
+    `--pb3-derive-selection` classify by the PB-4 rule (pin
+    `test_q1e3_prodbug.Pb3DataGateTests.test_pb4_the_s2_scan_reads_compile_kwd_so_a_compiled_row_is_not_selected`).
+    Rule: `SELECTION_FIELDS` names every payload field `is_chunk_row` and `row_has_evidence_text` read.
+  - Not applicable. `rag/utils/sparse_vector.py` `sparse_source_text`: the fork decides emptiness by
+    `row_has_evidence_text(payload)` because it prefixes `heading_prefix_kwd` (inv-172). The lab's function never
+    reads the heading, so its emptiness test is already the row's own fields; nothing to take.
+  - Not applicable, the lab keeps it. Legacy `rag/svr/task_executor.py` `embed_dataflow_chunks` attaches the model
+    sparse vector inline in the lab. The fork dropped it because its `run_dataflow` attaches the canonical text
+    sparse vector after processing (inv-172), which the lab lacks: removing the inline attach would leave legacy
+    dataflow rows without a sparse vector.
+  - On a re-vendor of a fork commit at or after `109e9bfbf`: the four changed files' fork side equals or supersedes
+    the lab side; take the fork bytes (an operator decision with `--allow-lab-change`) and drop the "not taken" notes.
 
 ## L2 — Fork canonical rows are never normalized by Go
 
