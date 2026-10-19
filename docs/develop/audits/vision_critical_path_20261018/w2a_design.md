@@ -24,9 +24,16 @@ answers (D3) is reported, not gated.
 From `ragflow_test` logs (`/ragflow-src/logs/ragflow_server.log`, ends 2026-10-09; explorer report 2026-10-19):
 - TCM-class first turns took 76-278 s (slowest observed: 390 s). Grounding was 80% or more of each turn: 25
   batches, 6 in parallel. Stage 2 took 6-89 s; faithfulness 1-5 s.
-- Paid chat calls per first turn: 27-29. That is G grounding calls (G ≤ `vision_grounding_topk` 25; 24-25
-  observed) + 1 Stage-2 answer + 1 faithfulness check + 0-1 answer-shape classifier. An extra 6-12k-token call
-  before grounding on 2026-10-05 could not be mapped to a source line; count it as +1 until W2a traces it.
+- Paid chat calls per first turn, **non-reasoning turns only** (recounted 2026-10-19 per turn from the log: the
+  23 first turns of 2026-09-26 with `Vision branch: … topk=30`, the dialog's `vision_topk`): 27-28, outliers 24,
+  29 and 33; 340-550k tokens per turn. That is G grounding calls (G ≤ `vision_grounding_topk` 25) + 1 Stage-2
+  answer + 1 faithfulness check + 0-1 answer-shape classifier. Turns logged with `topk=20` are `reasoning` turns
+  (the web client's thinking toggle sends `reasoning: Number(enableThinking)`, production
+  `web/src/services/chat-completion-stream.ts:73`): `dialog_service.py:1460` runs DeepResearcher, which retrieves
+  without `vision_topk`, `kb_prompt`s the 50 chunks (default per-doc 2, raised to 4 for vision chunks by
+  `_effective_evidence_budget`, `generator.py:536-543`) and calls `sufficiency_check` (`generator.py:2148`). That
+  is the 6-12k-token call of 2026-10-05 (review r2 #1; also 2026-09-27 11:00:55, the insufficient branch). Answer
+  mode refuses `reasoning` (W0 §6), so reasoning turns are not in the baseline and add no expected call.
 - A follow-up turn adds the planner: 1 call, 2 if its JSON is invalid. Tokens: about 15-21k per grounding call
   and about 10k for the answer.
 - Upper bound per call: up to 3 in-batch retries on `**ERROR**` replies, plus up to 5 HTTP retries on transport
@@ -40,11 +47,14 @@ From `ragflow_test` logs (`/ragflow-src/logs/ragflow_server.log`, ends 2026-10-0
   follow-up, the prior turn's stored answer and reference (with `turn_state`), so the planner prompt
   (`follow_up.py:714`) is production's. Each keeps its conversation id, so its production answer and reference can be
   compared:
-  9 distinct first turns (sinusitis ×2 phrasings, Lung-Qi herb comparison, Bai Tou Weng Tang, stomach meridian
+  10 first turns (sinusitis ×2 phrasings, Lung-Qi herb comparison, Bai Tou Weng Tang, stomach meridian
   chart, insomnia acupoints, governor vessel, Citri Semen, Qi vs Blood stagnation, the German Nieren-Meridian
   question) plus the one real follow-up (`0a26cb0e…`: low back pain, then "ONLY herbal treatments with their
-  formula"). The final list and its sources go into `w2a/cases.json` before the first run and are never changed.
-- Modes: stream non-legacy for all 10. Non-stream for 2 of them (rf-chat's shape: `question`, `session_id`,
+  formula"). Only non-reasoning production turns are taken (their `Vision branch` line shows `topk=30`, or the turn
+  falls outside the log and the case says so): the Bai Tou Weng Tang case comes from `a8baebc8…` (2026-09-21), not
+  from `7958187a…` (2026-10-05 10:56, a reasoning turn). The final list and its sources go into `w2a/cases.json`
+  before the first run and are never changed.
+- Modes: stream non-legacy for all 11 turns. Non-stream for 2 of them (rf-chat's shape: `question`, `session_id`,
   `stream: false`).
 - Controls: the W1 L14 probes before and after; the rerank forwarder up throughout. The RC-21 fault is a
   separate pin (v3 §7), not part of W2a.
@@ -54,26 +64,29 @@ From `ragflow_test` logs (`/ragflow-src/logs/ragflow_server.log`, ends 2026-10-0
 0. **Free stub run first** (no OpenRouter call; harness in "Step 0 harness" below). It runs the 10 first turns
    and the follow-up with a recorder that keeps the Python stack of every `LLMBundle.async_chat` call, every SQL
    statement and every store request. It shows answer assembly end to end for W0 S30's positive cell, records the
-   real fork client's doc-meta requests for W2c, shows whether lab HEAD makes production's unexplained
-   2026-10-05 call, and lists every paid call a real turn would make before any is made. It does **not** prove
+   real fork client's doc-meta requests for W2c, and lists every paid call a real turn would make before any is
+   made. It does **not** prove
    S32/S35 (Go gateway scope pins with refusal cells; W2c) or S31/S33 unless a case reaches them (pass criteria
    below). Steps 1-3 run only after it passes and the operator approves the spend.
 1. Single-question run (sinusitis). Expected: about 28 paid calls, 2-5 min. Check the call count against
-   production's 27-29 from the response ids before going on.
+   production's non-reasoning 27-28 from the response ids before going on.
 2. The other 9 first turns plus the follow-up (10 turns), then the 2 non-stream repeats. The cases are 10 first
    turns (the two sinusitis phrasings are separate cases) + 1 follow-up = 11 turns, so W2a runs 1 + 10 + 2 =
    **13 turns** × 27-30 paid calls ≈ **350-390 OpenRouter calls**, about 5.0-7.0 M tokens (25 grounding calls at
    15-21k + about 10k for the answer + small calls). Upper bound by construction: 40 calls per turn (the cap
-   below) = 520 calls. (Review r1 #9 counted 14 from the earlier "(11 turns)" wording, which meant all cases.)
+   below) = 520 calls, and each call can make up to 6 HTTP attempts (`LLM_MAX_RETRIES` default 5,
+   `rag/llm/chat_model.py:325`), so up to 3,120 OpenRouter requests without the attempt cap in step 3. (Review r1 #9 counted 14 from the earlier "(11 turns)" wording, which meant all cases.)
 3. The cap is enforced in-process, not after the turn: the recorder denies the 41st chat call of a turn
-   (`SideEffectDenied("paid_call_cap")`) and the turn stops; a turn over 600 s is stopped the same way. Any boundary
+   (`SideEffectDenied("paid_call_cap")`) and the turn stops; so does the 61st HTTP attempt of a turn, counted at
+   the HTTP transport (production's retry setting is kept, so a turn with transport errors stops instead of
+   retrying past the bound); a turn over 600 s is stopped the same way. Any boundary
    event stops the run. Stop and report; do not retry blindly. Without the cap the worst case is 25 batches × 3
    in-batch attempts × 6 HTTP attempts per turn.
 
 The operator is told this count before step 1 (handover rule). Spend is bounded by the operator's OpenRouter limit
 (D7). No graph building (D6).
 
-## Step 0 harness (2026-10-19; review r1 folded in, `review_w2a_r1.md`)
+## Step 0 harness (2026-10-19; reviews r1 and r2 folded in)
 
 Facts found while preparing step 0 that change how it runs. Each is a step-0 deviation from W0's runtime design,
 not a change to W0.
@@ -93,20 +106,10 @@ not a change to W0.
    while faithfulness is on, `dialog_service.py:3645-3648`) and 0-1 faithfulness calls. A follow-up adds the planner
    (1-2), plus a rewrite and an intent call only when the planner yields no plan. Non-stream requests run the same
    path (`rag_agent` → `async_chat` when reasoning is off, :4766-4769).
-   **The unexplained 2026-10-05 call, revised hypothesis.** `kb_prompt selected` is logged only at
-   `generator.py:849`. In the vendored code, `async_chat`'s only `kb_prompt` call (:2073) comes *after* the :1686
-   locality log, and the only chat calls before :1686 are the follow-up planner's. The production log (read-only,
-   `ragflow_server.log` lines 50068-50142 and 50240-50261) shows two **single** turns (`reason=single_turn`, one
-   Vision branch, one RRF fusion, no other request interleaved), each with, between RRF fusion and the :1686 log:
-   `prompt dedupe kept 10 of 50 chunks (per_doc_allowance=4)` → `kb_prompt selected 10` → `LLMBundle.async_chat
-   used_tokens: 6238` (second turn: 22 of 50 → 12090 tokens). So the call is in-turn, takes a `kb_prompt` over
-   the 50 retrieved chunks with a per-document cap other than :2073's, and has no vendored call site that the
-   code reading found (CodeGraph callers of `kb_prompt`; every `kb_prompt(` literal; the awaits of
-   `async_chat` :1380-1690; `Dealer.retrieval` takes no chat model). The pattern appears only on 2026-10-05
-   in that log (57 turns 09-24..10-05; the log has no turn after production's 10-08 restart). Candidate: the
-   code that process ran differed from both production HEAD and the vendored copy (uncommitted or since
-   reverted). Step 0's stack recorder decides whether lab HEAD makes the call at all. If it does not, the
-   step-1 expected count drops by one and the report says so.
+   **The 2026-10-05 extra call is explained** (review r2 #1, verified by the main agent): it is DeepResearcher's
+   `sufficiency_check` on reasoning turns (see the baseline). It does not occur on answer mode's path, which
+   refuses `reasoning`. Step 0 therefore does not trace it; the earlier "different code" hypothesis (f56ecec57)
+   was wrong.
 2. **Model override at the endpoint check.** The real resolution chain runs unwrapped (P1: `llm_id2llm_type`,
    `get_model_config_from_provider_instance` `tenant_model_service.py:525`, `get_model_config_by_id` :611). Wrapping
    the resolvers would be fragile: `dialog_service.py:52-57` and `vision_pipeline.py:44` bind them by name at
@@ -114,7 +117,8 @@ not a change to W0.
    (review r1 #4). The override sits instead at the one construction point every chat-path model passes: the §2.3
    step-8 `LLMBundle` endpoint check. In step 0 only, when a config's `api_base` equals TCM's chat instance base
    URL (instance `1f41ff0e…`, chat and grounding), the check rewrites `api_base` to the loopback stub and `api_key`
-   to a dummy before the bundle is built; every other field stays the resolved one. The step-0 allow list omits
+   to a dummy before the bundle is built; every other field stays the resolved one. The allow-list check then
+   runs on the rewritten config, so the step-0 allow list holds the stub's loopback host:port and omits
    `openrouter.ai:443`, so any construction that escapes the rewrite raises `SideEffectDenied("model_endpoint")`
    instead of a silent connection failure. The lab dialog and model rows are not changed.
 3. **Store reads through a recording stand-in, not Go's gateway.** Go's gateway registers delegations in process
@@ -165,22 +169,27 @@ not a change to W0.
    would (§3.2) without writing it. Nothing is written, so `ConversationService.query` (P3) finds no lab row and
    the follow-up planner sees an empty conversation topic (`name`); its history and prior evidence are
    production's. Recorded as a step-0 deviation; the paid steps run the same way unless W2b's seam is in place.
-7. **Stub replies, derived from the request.** Grounding: one `[Region N | Page P | Identifier: …]` block per
-   region the prompt lists, with N and P parsed from the prompt (wrong numbers are dropped silently,
-   `vision_pipeline.py:4792`). Stage 2: an answer that cites `[ID:n]` for ids present in the prompt's evidence.
+7. **Stub replies, derived from the request.** Grounding: one `[Region N | Identifier: …]` block per region the
+   prompt lists, with N parsed from the prompt (wrong numbers are dropped silently, `vision_pipeline.py:4792`).
+   The `Page P` field is omitted: the evidence summary gives no page for GROUP artifacts (`:3987`) and `unpaged`
+   for others, the header regex makes it optional (`:4744-4748`) and the parser fills it in (`:4799`). Stage 2: an answer that cites `[ID:n]` for ids present in the prompt's evidence.
    Faithfulness: `OK`. Answer shape: the shape production logged for that case (`Answer-shape classification …
    shape=`), else `focused`. Planner: the mode production logged for the follow-up (`Follow-up plan: mode=`).
    Never `{{CLAIM:cN}}` anchors (they would trigger structured attribution, `citation_attribution.py:947`).
 8. **Step-0 pass criteria** (written before code; review r1 #6). Per turn:
-   - zero MISS other than calls that are recorded and explained by stack;
-   - no grounding batch on the text fallback (`dialog_service.py:2562-2569`), no dropped region block, the
-     faithfulness verdict parsed (not skipped, `answer_faithfulness.py:193`) and OK;
+   - zero MISS;
+   - no grounding gap or fallback: no `dialog_service.py:2611`, `:2613` or `:2621` log line (the text-fallback
+     branch :2562-2569 logs nothing itself; its gaps surface in the :2611 warning), and no single-call grounding
+     call after a batched one (a G1 raise or empty result switches to G2 and clears `grounding_gaps`, :2612-2623);
+   - no dropped region block; `reference.faithfulness_verdict` present, not `skipped`
+     (`answer_faithfulness.py:193`), and OK;
    - the final answer keeps its `[ID:n]` citations and the reference lists those chunks;
    - no `SideEffectDenied`, `schema_divergent`, `GatewayRefused`, `model_endpoint` or `paid_call_cap` event, and no
      RC-21 fallback record;
    - the statement log falls inside W0 §0.1's verdict table, or each statement outside it is listed as a finding;
    - S31 is covered only if a case reaches `OutlineCatalog.get` (the recorder says which). S33 is covered only if
-     a case reaches `get_flatted_meta_by_kbs` on a dataset without `symbol_domain`; otherwise both are recorded as
+     a case reaches `get_flatted_meta_by_kbs` (reached only when no selected kb names a loaded map,
+     `vision_pipeline.py:136-146`); otherwise both are recorded as
      not covered and stay W2b/W2c pins.
    The run passes when all 11 turns meet these; a failing turn is a finding to fix before step 1, not a retry.
 
@@ -189,18 +198,22 @@ not a change to W0.
 `/home/jo/rf/config/ragflow/symbol_maps` holding the operator maps `tcm.json`, `music.json`, `tarot.json`
 (plus astrology, chemistry, homeopathy, math). The lab api has neither the variable nor the mount, so only the
 vendored `rag/res/symbol_maps/` maps load. TCM's `symbol_domain` "tcm" is then unknown in the lab:
-`_detect_symbol_domains` (`vision_pipeline.py:103`, from `dialog_service.py:1417`) falls through to
+`_detect_symbol_domains` (`vision_pipeline.py:103`, from `dialog_service.py:1417`; the fallback runs only when no
+selected kb names a loaded map, :136-146) falls through to
 `get_flatted_meta_by_kbs` (an S27 doc-meta scan production never runs for TCM), and the query's symbol expansion
 differs from production's. This affects every lab turn and retrieval on tcm/music/tarot datasets, not only W2a. The lab
 ingestor has neither the variable nor the mount either; whether lab-ingested tcm/music/tarot chunks differ from
-production's because of it is a ledger item, outside W2a.
+production's because of it is a ledger item, outside W2a. The gap was already a recorded deviation of Q1-e
+(`vision_sidecar/harness/q1e_driver.py:1425`), so Q1-e's lab TCM retrieval evidence ran without operator maps too;
+the ledger item says so.
 Until it is closed, a lab TCM turn does not run production's path, so neither step 0 nor the paid steps measure
-it. Proposed (operator decision): copy the three operator maps once, read-only, into the lab's own config tree with
+it. **Operator decision D13 (2026-10-19): copy the three operator maps once, read-only, into the lab's own config tree with
 their sha256 recorded (W1 precedent: copied rows, no production mount), mount them at `/config/symbol_maps` with
 `RAGFLOW_SYMBOL_MAP_PATHS` in the api and the step-0 container (an api recreate, with no ingestion running), and
-record the provenance in the ledger. W0's reach statement (§2.3 step 7) gets the correction.
+record the provenance in the ledger.** The ingestor stays a ledger item. W0's reach statement (§2.3 step 7) gets
+the correction (W0 §15).
 
-Lab prerequisites for step 0: the symbol-map decision above, no ingestion task RUNNING (checked when sidecar files change), a fresh lab DB backup,
+Lab prerequisites for step 0: D13's maps in place, no ingestion task RUNNING (checked when sidecar files change), a fresh lab DB backup,
 `golab_answer` (§2.2). `canonical_answer.py` and the two harness files are new sidecar files, so the ingestion
 check applies when they land.
 
@@ -233,3 +246,21 @@ in-process; it stores nothing, and Go writes nothing.
 | 10 | C1 scoped to the paid run; stand-in SQL kept out of the recorder; `/documents/exists` is a finding; `current()` bound per turn |
 | 11 | W0 §15 write-backs (a, b, c, d); RC-23 in the register |
 | 12 | `w2a/chat_calls.md` body corrected |
+
+## Review r2 → this version (`review_w2a_r2.md`, final round; Codex gpt-6.1-sol REWORK / verifier ACCEPT WITH CHANGES)
+
+| # | Change |
+|---|---|
+| 1 | 10-05 call = DeepResearcher `sufficiency_check` on reasoning turns (verified: `dialog_service.py:1460`, `generator.py:536-543`, web client `reasoning: Number(enableThinking)`, log `topk=20`); baseline recounted on non-reasoning turns; no +1; Bai Tou Weng Tang from `a8baebc8…`; W0 §15 (d) corrected |
+| 2 | `w2a/chat_calls.md` 10-05 section replaced |
+| 3 | pass criteria: zero MISS; no :2611/:2613/:2621 line; no G2 after G1; `reference.faithfulness_verdict` |
+| 4 | attempt cap (61st HTTP attempt stops the turn) and the 3,120-request bound stated |
+| 5 | grounding blocks without `Page P` |
+| 6 | S27 reach = no selected kb names a loaded map (here and W0 §15) |
+| 7 | case and turn wording (10 first turns, 11 turns) |
+| 8 | rewrite before the allow-list check; stub loopback on the step-0 allow list |
+| 9 | Q1-e recorded deviation cited |
+
+Remaining risk after the cap (operator decides): step 0 covers only stub-selected branches (C1 gated on the paid
+run, pre-existing); S31/S33 may stay uncovered until W2b/W2c (pre-existing); failed-attempt billing unknown
+(pre-existing); the lab ingestor and Q1-e evidence without operator maps (pre-existing, ledger).

@@ -750,11 +750,12 @@ No new design round; these correct facts above. Where a line above disagrees, th
   through `set_llm_cache` (`generator.py:1631`). Answer mode has no Redis (a reachable Redis is refused, as in
   query mode), so `RedisDB.get` returns None and `set` returns False: the cache never hits and nothing is written.
   Production can hit the cache, so a lab follow-up's planner call count is an upper bound.
-- §2.3 step 7 reach statement: `_detect_symbol_domains` falls through to `get_flatted_meta_by_kbs` for every
-  dataset whose `symbol_domain` names no loaded map, not only for datasets without `symbol_domain`. The lab loads no
-  operator maps (`RAGFLOW_SYMBOL_MAP_PATHS` unset; production mounts `/config/symbol_maps` with tcm, music, tarot),
-  so today TCM itself reaches S27 in the lab and production does not. `w2a_design.md` carries the provisioning
-  proposal; once the maps are provisioned, S27's lab reach is the datasets without a usable `symbol_domain`.
-- §10, the production 2026-10-05 extra call: it sits inside single first turns (between RRF fusion and the :1686
-  locality log, after a `kb_prompt` over the 50 retrieved chunks), and no vendored call site was found
-  (`w2a_design.md`, Step 0 harness item 1). W2a step 0's stack recorder decides whether lab HEAD makes it.
+- §2.3 step 7 reach statement: `_detect_symbol_domains` falls through to `get_flatted_meta_by_kbs` only when no
+  selected kb names a loaded map (`vision_pipeline.py:136-146`), not "for every fork dataset without
+  `symbol_domain`". The lab loaded no operator maps (`RAGFLOW_SYMBOL_MAP_PATHS` unset; production mounts
+  `/config/symbol_maps` with tcm, music, tarot), so TCM itself reached S27 in the lab and production does not.
+  Operator decision D13 provisions the maps in the api; after that, S27's lab reach is the selections where no kb
+  names a loaded map (music, Psychology and the test fixtures alone).
+- §10, the production 2026-10-05 extra call: it is DeepResearcher's `sufficiency_check` on `reasoning` turns
+  (`dialog_service.py:1460`; review `review_w2a_r2.md` #1). Answer mode refuses `reasoning` (§6), so it is not on
+  the answer path and the per-turn baseline is the non-reasoning one (`w2a_design.md`).
