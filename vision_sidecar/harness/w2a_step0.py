@@ -746,10 +746,11 @@ def citations(text):
 
 
 def final_payload(turn):
-    """The final answer payload of a turn: the non-stream data, or the last stream event marked final."""
+    """The final answer payload of a turn: the non-stream data, or the last final stream event. An event
+    without a "final" key is final, as the fork reads it (`conversation_service.structure_answer`)."""
     if not turn.get("stream"):
         return turn.get("data")
-    finals = [event for event in turn.get("events") or [] if isinstance(event, dict) and event.get("final")]
+    finals = [event for event in turn.get("events") or [] if isinstance(event, dict) and event.get("final", True)]
     return finals[-1] if finals else None
 
 
