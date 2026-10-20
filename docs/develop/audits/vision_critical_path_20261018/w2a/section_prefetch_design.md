@@ -124,3 +124,25 @@ section step's seconds (pull-in → `Evidence trace [selected]`), and the store 
 **Records:** vendored lab change (manifest), production register entry covering both parts with the patch; a
 separate register/ledger item for F2b: "TCM outlines form no section group" (cause unknown; #4), and the routing
 `anchor_of` pre-confirmation cost (#7) noted there.
+
+## v2.1 (review r2 → final; `review_section_prefetch_r2.md`, APPROVE-WITH-FIXES, cap reached; operator 2026-10-20: fold and implement)
+
+Supersedes v2 where they differ.
+- **Coverage is walk-ordered doubling (r2 #1).** On a miss during the ownership walk of one document, the adapter
+  fetches, in one `prefetch`, the next N uncached bookmark pages in the walk's own order (nodes reversed, page ≤ the
+  chunk's page), N = 1, 2, 4, … per successive miss of that document: about log2(k)+1 queries for a walk of k
+  bookmark pages, at most 2× the pages the walk touches. A turn whose nearest bookmark is anchored makes the same
+  query as today. Pin: short walk on a large outline (p600 unanchored, p500 anchored) → no more searches than today.
+- **`:306` skip only when the closing page is cached and unanchored (r2 #2);** otherwise today's range fetch. Pins:
+  cached-unanchored (skip) and uncached-anchored (fetch as today).
+- **Cost statement (r2 #3):** peak memory = every document's cached rows for the turn (one `OutlineCatalog` per turn)
+  plus the in-flight rows, ×2 during a sized re-query; R = 0 still costs one search. On TCM run 1 the walk read 178
+  scrolls / 4.3 MB (turn 1) and 626 / 13.3 MB (turn 2); coverage with the sized re-query reads about 2× those bytes in
+  far fewer serial queries (accepted, recorded).
+- **Miss detection (r2 #4):** a read-only `PageChunks.__contains__(page)`; `get` unchanged; no seeded set (pages
+  routing cached count as cached).
+- **Failure contract (r2 #5):** a coverage attempt is marked used before it runs; any `Exception` is caught, logged
+  once per document, and that document falls back to plain `get` (the raise at `:87` precedes the cache writes, so the
+  cache stays clean). Pins: a non-`RuntimeError` failure; a failed coverage followed by several misses (one attempt).
+- **Test harness (r2 #6):** the fake store goes behind `settings.retriever = Dealer(fake_store)` as
+  `test_section_evidence.py:120` does, so `_as_chunk` builds real ranked chunks.
