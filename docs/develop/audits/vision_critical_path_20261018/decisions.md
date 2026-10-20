@@ -63,3 +63,9 @@ Main agent's reading, applied in W0 v3 unless the operator corrects it:
 | D13 | Operator symbol maps in the lab: copy production's `tcm.json`, `music.json`, `tarot.json` once, read-only, into the lab's own config tree with sha256 provenance (W1 precedent, no production mount); mount at `/config/symbol_maps` with `RAGFLOW_SYMBOL_MAP_PATHS` in the api and the W2a harness (api recreate, no ingestion running). The ingestor stays a ledger item. (Asked 2026-10-19 after `review_w2a_r1.md` #2.) |
 | D13a | D13 amended (2026-10-19, recorded 2026-10-20): all seven production `/config/symbol_maps/*.json` copied, not three — production loads all seven over the vendored defaults and its homeopathy/math overlays differ (`w2a/d13_bootstrap_design.md`). Map admission lives in answer mode only (`review_d13_r1.md`). |
 | D14 | Upstream v1.0.0-rc2 (2026-10-16, 448 commits; touches no fork seam package or `vision_sidecar/`, overlaps 94 of our changed files incl. `internal/service/chat*.go`, `dataset/*`, `document/*`): no merge during W2a/W2b (sidecar-only); merge it (merge-over-replay + rebase-invariant-verifier, smoke + step 0 re-run) after W2b and before W2c/S3 Go work. New session at the W2a paid-spend gate, with `handover_s2c_w2a_paid.md`. (Operator 2026-10-20.) |
+
+## Operator decisions during S2c (2026-10-20)
+
+| id | Decision |
+|---|---|
+| D15 | W2a paid spend approved for steps 1-3 ("Approve all"): about 349 OpenRouter chat calls on the TCM model, about 5-7 M tokens, hard caps per turn 40 calls / 60 HTTP attempts / 600 s (bound 520 calls / 780 attempts). Step 1 (sinusitis_a) runs first and its count is checked against step 0's 27; steps 2-3 follow without a further ask unless step 1 fails its gate. Any boundary event stops the run; no blind retry. |
