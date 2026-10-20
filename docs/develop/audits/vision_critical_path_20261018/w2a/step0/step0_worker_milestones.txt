@@ -1,0 +1,15 @@
+2026-10-20 07:10:28,152 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunk
+2026-10-20 07:10:37,778 INFO root Vision branch: q='give a TCM HERBAL treatment for sinusitis' topk=30 candidate_k=128 prefer_regions=False sparse=on
+2026-10-20 07:10:59,672 INFO root Post-fusion cross-encoder rerank: 143/143 candidates scored, top blended=0.8374 (CE=0.9542, blend_alpha=0.70) model=LLMBundle 
+2026-10-20 07:11:09,248 INFO root Continuation pull-in: appended 9 successor chunk(s) for torn evidence
+2026-10-20 07:13:52,280 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, '3e507eaf254a1a16', 'selected'), (1, '211b3c2ba61c9ce0', 'sele
+2026-10-20 07:13:53,705 INFO root kb_prompt selected 47 evidences: [{'doc_id': '40c7f1847ec911f1993b31a3871b2b61', 'page': 126, 'scope': '', 'evidence': 'text',
+2026-10-20 07:13:57,448 INFO root Grounding map-reduce: mode=qa region_budget=25 images=47 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=2592
+2026-10-20 07:13:57,596 INFO root Citation coverage: cited 4/54 grounded blocks (0.07) | image 0/21 | text 4/33
+2026-10-20 07:13:57,749 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunk
+2026-10-20 07:14:03,725 INFO root Vision branch: q='Which Chinese herbal treatment is commonly used for sinusitis? Include citations' topk=30 candidate_k=128 pr
+2026-10-20 07:14:24,039 INFO root Post-fusion cross-encoder rerank: 140/140 candidates scored, top blended=0.9389 (CE=0.9250, blend_alpha=0.70) model=LLMBundle 
+2026-10-20 07:14:35,172 INFO root Continuation pull-in: appended 8 successor chunk(s) for torn evidence
+2026-10-20 07:23:53,533 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, 'b3b4653cc13d1b91', 'selected'), (1, 'c99c9c921a5824eb', 'sele
+2026-10-20 07:23:55,197 INFO root kb_prompt selected 45 evidences: [{'doc_id': '98f51b907e0911f1acc2755379fdd7ca', 'page': 1288, 'scope': '', 'evidence': 'text'
+2026-10-20 07:23:57,637 INFO root Grounding map-reduce: mode=qa region_budget=25 images=37 per_call=10 batches=20 grounded_batches=20 evidence_token_budget=2592
