@@ -231,7 +231,33 @@ Per entry:
   path (`OpenAI_APIChat`, factory `OpenAI-API-Compatible`) the Stage-2 answer would then be empty and the
   faithfulness check skipped, with the turn reported as successful. Found by code reading in the W2a paid-variant
   review (`audits/vision_critical_path_20261018/w2a/review_paid_r2.md` #1); not observed in production logs. The lab
-  harness detects such replies (`empty` / `error_body` in `harness/w2a_step0.py`) and stops; the fork is unchanged.
+  harness detects such replies (`empty` / `error_body` in `harness/w2a_step0.py`) and stops.
+  **Fixed in the fork 2026-10-20** (invariant 188, `6fdb3e945`; design `ragflow_p1`
+  `docs/develop/prodbug_round2_DESIGN.md` §12; operator scope "core + consumers"):
+  - A reply without choices raises a provider error, classified by its in-body status code rather than its
+    prose. This covers the plain chat, tools and vision paths, and both the OpenAI-compatible and LiteLLM
+    classes.
+  - Empty content that ended in `content_filter` or `error` raises; any other empty answer stays "" with a
+    WARNING.
+  - The tools max-rounds fallback retries its own call instead of re-running the tools.
+  - `LLMBundle` passes `**ERROR**` text on whole.
+  - Six consumers no longer take error text as content: faithfulness repair and revise, window merge, tool
+    memory, wiki page text and the skill label.
+  - Pins: `test/unit_test/rag/llm/test_provider_reply_errors.py`, 31 cells; 29 fail on the old code and the
+    other two are controls.
+  - Production status: fixed in the fork, committed, not deployed.
+  - **Lab: not re-vendored yet.** The change touches `chat_model.py`, `cv_model.py`, `llm_service.py`,
+    `answer_faithfulness.py`, `generator.py`, `wiki.py` and `dataset_skill_generator.py`. It changes the
+    answer path the W2a run measures; `w2a_step0.py`'s `empty` / `error_body` detection would see retried
+    errors instead. Re-vendor between W2a runs; `generator.py` needs a 3-way merge, because the vendor copy
+    predates fork changes.
+- **Tools path: an empty answer without tool calls fails as a GENERIC error (candidate, 2026-10-20; pre-existing
+  in the fork and upstream; not fixed).** `rag/llm/chat_model.py` `Base.async_chat_with_tools` (fork `:732`) and
+  the LiteLLM equivalent do `ans += message.content`. With `content=None` and no tool calls this raises
+  `TypeError`, which is classified GENERIC. So an empty answer that ended in `content_filter` or `error` never
+  reaches invariant 188's `check_empty_answer`, and a plain empty answer becomes `**ERROR**` text instead of "".
+  Found by the invariant 188 review r2 (F4). Fix: route empty content through `check_empty_answer`, as the
+  non-tools paths do.
 
 - **RC-1:** `rag/nlp/search.py` `insert_citations` (1685) picks citations with `list(set([str(ii) …]))[:4]`, so the
   choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
