@@ -836,6 +836,22 @@ class RedactionTests(unittest.TestCase):
         self.assertEqual(parsed["n"], 1)
         self.assertEqual(redact.count, 3)
 
+    def test_worker_records_are_redacted_after_serialization(self):
+        class Opaque:
+            def __str__(self):
+                return "token sk-or-v1-fromstr"
+        redact = s0.Redactor()
+        line = s0.record_line({"type": "turn", "obj": Opaque(), "h": "Bearer abc"}, redact)
+        self.assertTrue(line.endswith(b"\n"))
+        parsed = json.loads(line)
+        self.assertEqual((parsed["obj"], parsed["h"]), ("token sk-or-[REDACTED]", "Bearer [REDACTED]"))
+        self.assertEqual(redact.count, 2)
+        import ast
+        import inspect
+        import textwrap
+        worker = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(s0.worker_main))))
+        self.assertIn("os.write(out_fd, record_line(record, redact))", worker)
+
     def test_stderr_is_redacted_per_line_across_a_64k_boundary(self):
         import io
         key = "sk-or-v1-" + "a" * 64
@@ -979,6 +995,7 @@ class PaidRecorderTests(unittest.TestCase):
         (entry,) = self.recorder.take()["responses"]
         self.assertEqual((entry["error"], entry["status"], entry["id"], entry["row"]), ("AuthenticationError", 401,
                                                                                          None, "MISS"))
+        self.assertEqual((entry["empty"], entry["error_body"], entry["usage_missing"]), (False, False, False))
         self.assertNotIn("secret", json.dumps(entry))
 
     def test_a_result_without_id_or_a_stream_is_recorded_without_raising(self):
@@ -1007,9 +1024,14 @@ class PaidRecorderTests(unittest.TestCase):
         ok = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
             transport=httpx.MockTransport(self.transport())))
         self.asyncio.run(ok.chat.completions.create(model="m", messages=[]))
-        flagged, clean = self.recorder.take()["responses"]
+        unmetered = {key: value for key, value in chat_completion_json("gen-u").items() if key != "usage"}
+        third = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(self.transport(200, unmetered))))
+        self.asyncio.run(third.chat.completions.create(model="m", messages=[]))
+        flagged, clean, no_usage = self.recorder.take()["responses"]
         self.assertEqual((flagged["id"], flagged["empty"], flagged["error_body"]), ("gen-e", True, True))
-        self.assertEqual((clean["empty"], clean["error_body"]), (False, False))
+        self.assertEqual((clean["empty"], clean["error_body"], clean["usage_missing"]), (False, False, False))
+        self.assertEqual((no_usage["id"], no_usage["usage"], no_usage["usage_missing"]), ("gen-u", {}, True))
         self.assertNotIn("provider said no", json.dumps(flagged))
 
     def test_an_exception_leaving_a_chat_method_is_a_provider_error(self):
@@ -1136,23 +1158,34 @@ class Step1GateTests(unittest.TestCase):
         self.assertEqual(self.gate(), ("PASS", []))
 
     def test_each_condition_fails_alone(self):
+        def consistent(responses):
+            # calls, attempts and responses agree, so only the cell's own condition can fail
+            return {"responses": responses, "calls": [{"site": r["site"]} for r in responses],
+                    "attempts": [{"n": n} for n in range(len(responses))]}
         base = paid_turn()["record"]
         g = [r for r in base["responses"] if r["row"] == "G"]
         a1, f1 = base["responses"][-2:]
-        big = [dict(r, usage={"total_tokens": 30000}) for r in base["responses"]]
+        s1 = dict(f1, id="gen-s", row="S1", usage={"total_tokens": 1000})
         cells = {
             "x": ({}, ["x"]),
             "response ids": ({"attempts": base["attempts"] + [{"n": 99}]}, []),
-            "rows outside": ({"responses": g + [a1, dict(f1, row="P1")], "calls": base["calls"]}, []),
-            "A1 2": ({"responses": g[:-1] + [a1, a1, f1]}, []),
-            "G 24": ({"responses": g[:24] + [a1, f1], "calls": base["calls"][:26], "attempts": base["attempts"][:26]}, []),
-            "token projection": ({"responses": big}, []),
+            "response ids 26": (consistent(g + [a1, dict(f1, id=None)]), []),
+            "rows outside": (consistent(g + [a1, f1, dict(f1, row="P1")]), []),
+            "A1 2": (consistent(g + [a1, a1, f1]), []),
+            "A1 1, F1 2": (consistent(g + [a1, f1, f1]), []),
+            "A1 1, F1 1, S1 2": (consistent(g + [a1, f1, s1, s1]), []),
+            "G 24": (consistent(g[:24] + [a1, f1]), []),
+            "token projection 0": (consistent([dict(r, usage={}) for r in base["responses"]]), []),
+            "token projection 105": (consistent([dict(r, usage={"total_tokens": 30000}) for r in base["responses"]]), []),
         }
         for expected, (record, failures) in cells.items():
             with self.subTest(cell=expected):
                 verdict, reasons = self.gate(paid_turn(**record), failures)
                 self.assertEqual(verdict, "FAIL")
                 self.assertTrue(any(r.startswith(expected) for r in reasons), reasons)
+                if expected != "x":
+                    # S1 2 and G 24 also move the total (27-28): the only cells with two reasons
+                    self.assertEqual(len(reasons), 1 + (expected in ("A1 1, F1 1, S1 2", "G 24")), reasons)
 
     def test_the_total_bound_and_the_case_identity(self):
         verdict, reasons = s0.step1_gate([dict(paid_turn(), label="sinusitis_b")], [])
@@ -1174,6 +1207,14 @@ class PaidStopTests(unittest.TestCase):
                 self.assertTrue(str(s0.paid_stop(turn)).startswith(expected))
         turn = paid_turn(provider_errors=[{"method": "async_chat", "error": "AUTH_ERROR"}])
         self.assertEqual(s0.paid_stop(turn), "provider error AUTH_ERROR")
+        turn = paid_turn()
+        turn["events"][-1] = {"answer": "  ", "final": True, "reference": {"chunks": []}}
+        self.assertEqual(s0.paid_stop(turn), "empty final answer")
+        turn = paid_turn()
+        turn["record"]["responses"][3]["usage_missing"] = True
+        self.assertEqual(s0.paid_stop(turn), "response without usage gen-3 (G)")
+        passed, failures, _, _ = s0.evaluate_paid(turn, [])
+        self.assertEqual((passed, failures), (False, ["response without usage gen-3 (G)"]))
 
     def loop(self, outcomes, paid, before_ok=True):
         ran, emitted = [], []
@@ -1250,6 +1291,54 @@ class PaidStopTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CASES.is_file(), "cases.json is in the repository checkout, not in the lab mounts")
+class RunOrderTests(unittest.TestCase):
+    """run() needs the lab database and the container, so its paid-mode order and config are pinned on its source."""
+
+    def tree(self, function):
+        import ast
+        import inspect
+        import textwrap
+        return ast.parse(textwrap.dedent(inspect.getsource(function)))
+
+    def first_line(self, tree, name):
+        import ast
+        lines = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call) and (
+            getattr(node.func, "id", None) == name or getattr(node.func, "attr", None) == name)]
+        self.assertTrue(lines, name)
+        return min(lines)
+
+    def test_validation_and_the_egress_preflight_come_before_any_process(self):
+        import ast
+        tree = self.tree(s0.run)
+        order = [self.first_line(tree, name) for name in ("turns_of", "db_connect", "paid_endpoint", "probe", "Popen")]
+        self.assertEqual(order, sorted(order))
+        budget = [node for node in ast.walk(tree) if isinstance(node, ast.If)
+                  and ast.unparse(node.test) == "paid and args.token_budget <= 0"]
+        self.assertEqual(len(budget), 1)
+        self.assertIsInstance(budget[0].body[0], ast.Raise)
+        self.assertLess(budget[0].lineno, self.first_line(tree, "db_connect"))
+        preflight = [node for node in ast.walk(tree) if isinstance(node, ast.If)
+                     and "probe_failures" in ast.unparse(node.test) and "egress_before" in ast.unparse(node.test)]
+        self.assertEqual(len(preflight), 1)
+        self.assertIsInstance(preflight[0].body[-1], ast.Return)
+        self.assertLess(preflight[0].lineno, self.first_line(tree, "Popen"))
+
+    def test_the_paid_config(self):
+        import ast
+        tree = self.tree(s0.run)
+        source = ast.unparse(tree)
+        self.assertIn("chat_endpoint = paid_endpoint(tcm_base) if paid else ('127.0.0.1', STUB_PORT)", source)
+        self.assertIn("allow = [['127.0.0.1', STANDIN_PORT], list(chat_endpoint)] + [list(pair) for pair in "
+                      "MODEL_ENDPOINTS]", source)
+        self.assertIn("'stub_url': None if paid else stub_url", source)
+        stub = [node for node in ast.walk(tree) if isinstance(node, ast.If) and ast.unparse(node.test) == "not paid"
+                and "answer_stub.py" in ast.unparse(node)]
+        self.assertEqual(len(stub), 1)
+        worker = ast.unparse(self.tree(s0.worker_main))
+        self.assertIn("rewrite = None if paid else ca.stub_rewrite(config['tcm_base'], config['stub_url'])", worker)
+        self.assertIn("recorder = Recorder(VENDOR.resolve(), tuple(config['chat_endpoint']), SideEffectDenied)", worker)
+
+
 class PaidReportTests(unittest.TestCase):
     def run_report(self, records, turns, state=None):
         import contextlib

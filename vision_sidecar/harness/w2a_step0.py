@@ -158,6 +158,12 @@ class Redactor:
         return value
 
 
+def record_line(record, redact):
+    """One worker record as a JSON line, redacted after serialization, so text that default=str produces is covered
+    too; both patterns stop at a quote or a backslash, so the JSON stays parseable."""
+    return (redact.text(json.dumps(record, ensure_ascii=False, default=str)) + "\n").encode("utf-8")
+
+
 # ---------------------------------------------------------------- inputs (item 6)
 def load_cases(path):
     raw = Path(path).read_bytes()
@@ -587,6 +593,8 @@ def response_entry(result, kwargs, stack, owner):
     entry["empty"] = not isinstance(content, str) or not content.strip()
     extra = getattr(result, "model_extra", None)
     entry["error_body"] = bool(isinstance(extra, dict) and extra.get("error"))
+    # The token budget and the step-1 projection count usage; a reply without it would count as 0 tokens.
+    entry["usage_missing"] = "total_tokens" not in entry["usage"]
     return entry
 
 
@@ -664,7 +672,9 @@ def install_recorders(modules, recorder):
         try:
             entry = response_entry(result, kwargs, stack, owner)
             if error is not None:
-                entry.update(type=None, error=type(error).__name__, status=getattr(error, "status_code", None))
+                # No reply to judge: not also an empty, error-body or usage-less response.
+                entry.update(type=None, error=type(error).__name__, status=getattr(error, "status_code", None),
+                             empty=False, error_body=False, usage_missing=False)
             entry["ms"] = round((time.monotonic() - started) * 1000, 1)
             recorder.response(entry)
         except Exception as failure:
@@ -787,6 +797,13 @@ def paid_stop(outcome):
     empty = [r for r in record.get("responses") or [] if r.get("empty") or r.get("error_body")]
     if empty:
         return "empty or error-body response %s (%s)" % (empty[0].get("id"), empty[0].get("row"))
+    unmetered = [r for r in record.get("responses") or [] if r.get("usage_missing")]
+    if unmetered:
+        return "response without usage %s (%s)" % (unmetered[0].get("id"), unmetered[0].get("row"))
+    final = final_payload(outcome)
+    answer = final.get("answer") if isinstance(final, dict) else None
+    if not isinstance(answer, str) or not answer.strip():
+        return "empty final answer"
     if outcome.get("rerank_fallback"):
         return "RC-21 rerank fallback %s" % outcome["rerank_fallback"]
     return None
@@ -845,7 +862,7 @@ def worker_main():
     redact = Redactor()
 
     def emit(record):
-        os.write(out_fd, (json.dumps(redact(record), ensure_ascii=False, default=str) + "\n").encode("utf-8"))
+        os.write(out_fd, record_line(record, redact))
 
     sys.path.insert(0, str(SIDECAR))
     # The response recorder classifies each request with the stub's table; imported before isolate() admits no read.
@@ -903,8 +920,9 @@ def worker_main():
             if type(error).__name__ == "GatewayRefused":
                 outcome.update(ok=False, boundary="GatewayRefused:" + str(error))
             elif isinstance(error, Exception):
-                outcome.update(ok=False, error=type(error).__name__, error_text=str(error)[:2000],
-                               trace=traceback.format_exc()[-6000:])
+                # Redacted before the cut, so a cut cannot strip a key's recognisable prefix.
+                outcome.update(ok=False, error=type(error).__name__, error_text=redact.text(str(error))[:2000],
+                               trace=redact.text(traceback.format_exc())[-6000:])
             else:
                 raise
         outcome.update(seconds=round(time.monotonic() - started, 3), events=events, record=recorder.take())
@@ -1084,6 +1102,8 @@ def evaluate_paid(turn, store_log):
     for response in record.get("responses") or []:
         if response.get("empty") or response.get("error_body"):
             failures.append("empty or error-body response %s (%s)" % (response.get("id"), response.get("row")))
+        if response.get("usage_missing"):
+            failures.append("response without usage %s (%s)" % (response.get("id"), response.get("row")))
     if turn.get("rerank_fallback"):
         failures.append("RC-21 rerank fallback %s" % turn["rerank_fallback"])
     for entry in record.get("sql") or []:
@@ -1225,6 +1245,8 @@ def run(args):
     out = Path(args.out)
     cases, cases_sha = load_cases(args.cases)
     only = tuple(args.only.split(",")) if args.only else None
+    if paid and args.token_budget <= 0:
+        raise SystemExit("--token-budget must be positive in paid mode")
     turns_check = turns_of(cases, [], tuple(args.non_stream.split(",")) if args.non_stream else (), only)
     if not turns_check:
         raise SystemExit("no turn selected")

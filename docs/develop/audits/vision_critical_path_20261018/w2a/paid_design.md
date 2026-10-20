@@ -126,18 +126,20 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
 9. **Stop rules (paid mode).** (a) **Preflight:** the worker starts no turn unless `egress_before` has every target in
    its wanted state (the driver runs it first and does not start the worker otherwise) and `rerank_before` is ok.
    (b) **Per turn:** after a turn that is not ok, has a boundary code, a `provider_error`, an `empty`/`error_body`
-   response, or an RC-21 fallback, no further turn starts. This includes the fork's own `**ERROR**`-driven
+   response, a response without usage (it would count as 0 tokens against the budget), an empty final answer, or an
+   RC-21 fallback, no further turn starts. This includes the fork's own `**ERROR**`-driven
    in-batch retries and image-cap discovery (`dialog_service.py:2532-2548`, `:2700`): even when the retry
    recovers, the run stops after that turn and the main agent reads the cause (review r2 #6).
    (c) **Token budget:** no further turn once the run's total tokens reach `--token-budget` (default 7 M, D15);
-   steps 2-3 pass 7 M minus step 1's total. A turn in progress can overrun by at most its own size (cap 40 calls). Stub mode keeps its rule (stop on a boundary event only). A stop is never followed by a
+   steps 2-3 pass 7 M minus step 1's total; a budget ≤ 0 is refused before anything runs. A turn in progress can
+   overrun by at most its own size (cap 40 calls). Stub mode keeps its rule (stop on a boundary event only). A stop is never followed by a
    blind retry: the main agent reads the cause; re-running the failed turn needs the operator, while running the
    not-yet-run cases after a diagnosed transient (e.g. a single provider 5xx) is reported and decided by the main
    agent.
 10. **Invocation.** `docker compose run` replaces the service's `command:`; it does not append. The compose file
    carries the step-1 command; steps 2-3 pass the full vector after the service name:
    `docker compose -f docker/compose.w2a-paid.yml run --rm paid -B /sidecar/harness/w2a_step0.py run --mode paid
-   --cases /w2a/cases.json --out /w2a-out/step23 --only <10 ids>`.
+   --cases /w2a/cases.json --out /w2a-out/step23 --token-budget <7 M - step 1 total> --only <10 ids>`.
 
 ## 3. Step gates
 
@@ -238,3 +240,17 @@ Remaining risk after the cap (for the operator):
   identity is traced through source and the free step-0 re-run, not a live call before step 1.
 - From v2/v3: a recovered transient (`**ERROR**` retry, image-cap discovery) stops the run; resuming the not-yet-run
   cases is decided after reading the cause, and costs no extra calls beyond the stopped turn.
+
+## Implementation review r1 (`review_paid_impl_r1.md`; ACCEPT WITH CHANGES) → fixed in the same branch
+
+| # | Change |
+|---|---|
+| 1 | an empty final answer stops the run (§2.9 b) |
+| 2 | steps 2-3 command carries `--token-budget` (compose header, §2.10) |
+| 3 | `usage_missing` per response: failure and stop |
+| 4 | AST pins for `run()` ordering (turns_of → paid_endpoint → egress_before → no Popen before the preflight return) and the paid config (`rewrite=None`, allow list, recorder endpoint) |
+| 5 | `--token-budget ≤ 0` refused in paid mode |
+| 6 | an SDK error is not also an empty/error-body/usage-less response |
+| 7 | gate cells F1, S1, zero tokens, missing id; cells built consistent so each fails alone |
+| 8 | traceback and error text redacted before the cut |
+| 9 | worker records redacted after serialization (covers `default=str`) |
