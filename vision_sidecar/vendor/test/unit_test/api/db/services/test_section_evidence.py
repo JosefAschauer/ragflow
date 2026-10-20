@@ -376,12 +376,58 @@ NON_MONOTONIC_GOLDEN = (
       "members": ["hA", "a1", "u1", "c5", "hC"], "routed": False}])
 
 
-def test_several_candidates_of_one_document_share_its_doubling(store):
+def test_each_walk_doubles_from_one(store):
     fake = store(WALK_ROWS)
     candidates = [ranked(WALK_ROWS[2]), ranked(WALK_ROWS[-2])]           # pages 2 and 10
     se.assemble_groups_sync(candidates, [], Catalog({"d": outlined(WALK_NODES)}))
-    # page 2's walk misses page 1 (batch 1); page 10's walk continues the document's doubling: 2, then 4
-    assert coverage_pages(fake, 0) == [[2, 3, 9, 10, 11, 12], [1], [7, 8], [4, 5, 6]]
+    # page 2's walk misses page 1; page 10's walk starts again at one page: 1, 2, then the 2 left
+    assert coverage_pages(fake, 0) == [[2, 3, 9, 10, 11, 12], [1], [8], [6, 7], [4, 5]]
+
+
+def test_short_walks_of_several_candidates_fetch_at_most_twice_what_they_read(store):
+    # anchored filler F@1..40, then per k = 1..5: H@100k-20 anchored, U@100k-10 without a heading chunk,
+    # Z@100k+1; a chunk on page 100k. Each walk reads exactly one uncached page (its H).
+    nodes = [node(i, f"Filler {i}", 1, i) for i in range(1, 41)]
+    rows = [row(f"f{i}", i, i, f"Filler {i}") for i in range(1, 41)]
+    for k in range(1, 6):
+        base = len(nodes)
+        nodes += [node(base, f"Heading {k}", 1, 100 * k - 20), node(base + 1, f"Upsilon {k}", 1, 100 * k - 10),
+                  node(base + 2, f"Zeta {k}", 1, 100 * k + 1)]
+        rows += [row(f"h{k}", 100 * k - 20, 1000 * k, f"Heading {k}"), row(f"u{k}", 100 * k - 10, 1000 * k + 1, "body"),
+                 row(f"c{k}", 100 * k, 1000 * k + 2, "chunk")]
+    fake = store(rows)
+    candidates = [ranked(r) for r in rows if r["id"].startswith("c")]
+    out = shape(*se.assemble_groups_sync(candidates, [], Catalog({"d": outlined(nodes)})))
+    assert out == ([(f"c{k}", None) for k in range(1, 6)], [])           # the fork's output (closing U unanchored)
+    assert coverage_pages(fake, 1) == [[100 * k - 20] for k in range(1, 6)]
+
+
+def test_a_row_that_fails_to_convert_during_coverage_caches_nothing(store, monkeypatch):
+    # reading order Alpha@1, Zeta@10, Beta@2, Upsilon@3; chunk on page 4; Beta's heading row fails to convert
+    rows = [row("hAl", 1, 1, "Alpha"), row("hB", 2, 2, "Beta"), row("u", 3, 3, "three"), row("c", 4, 4, "chunk"),
+            row("hZ", 10, 10, "Zeta")]
+    store(rows)
+    as_chunk = se._as_chunk
+
+    def converting(cid, payload):
+        if cid == "hB":
+            raise ValueError("unreadable row")
+        return as_chunk(cid, payload)
+    monkeypatch.setattr(se, "_as_chunk", converting)
+    doc = outlined([node(0, "Alpha", 1, 1), node(1, "Zeta", 1, 10), node(2, "Beta", 1, 2), node(3, "Upsilon", 1, 3)])
+    out = shape(*se.assemble_groups_sync([ranked(rows[3])], [], Catalog({"d": doc})))
+    assert out == ([("c", None)], [])                                     # the fork's output: kept alone
+    assert 2 not in doc.pages
+
+
+def test_a_bookmark_page_that_is_not_a_number_before_the_owner_is_never_read(store):
+    rows = [row("hA", 1, 1, "Alpha"), row("a1", 2, 2, "alpha body"), row("c", 3, 3, "chunk"), row("hB", 5, 5, "Beta")]
+    store(rows)
+    doc = outlined([node(0, "Preface", 1, "ii"), node(1, "Alpha", 1, 1), node(2, "Beta", 1, 5)])
+    out = shape(*se.assemble_groups_sync([ranked(rows[2])], [], Catalog({"d": doc})))
+    assert out == ([("hA", "section:d:1"), ("a1", "section:d:1"), ("c", "section:d:1")],   # the fork's output
+                   [{"id": "section:d:1", "anchor": "c", "expected": ["hA", "a1", "c"], "members": ["hA", "a1", "c"],
+                     "routed": False}])
 
 
 # reading order A@1, C@50 (anchored), then U5..U8 without a heading chunk; chunk on page 10: the walk misses

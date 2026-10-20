@@ -1426,7 +1426,7 @@
       "sha256": "8bea23fa6d2e7f8e5fa6c333b69bf8edc3b066f39e591f1b5846aab850065f5a"
     },
     "api/db/services/section_evidence.py": {
-      "bytes": 23440,
+      "bytes": 23851,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "837ef9484c49ce224bc1a516388cd623242f6513287b9f9c01d18764725a49c0",
@@ -1436,7 +1436,7 @@
           "PB-5"
         ]
       },
-      "sha256": "5ff4c1f0d1ccbc97f6227270954e6cc818495cfe815249560370634e722363d1"
+      "sha256": "3fd0428308a8414556c8596e3bb7ab57b063f9da33918b4895114a30ad4d3c4c"
     },
     "api/db/services/storage_artifact_gc.py": {
       "bytes": 17526,
@@ -4118,7 +4118,7 @@
       "sha256": "3bcef4d1ff00e26e274917cf43bcb695b7796a6f3d4bbc937825a59faea5828d"
     },
     "rag/utils/sections.py": {
-      "bytes": 13871,
+      "bytes": 14033,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "f012611d26a23c255ba7dc72f1ad7fb7578bdc2dea9747264bc033e7fe52c8b2",
@@ -4128,7 +4128,7 @@
           "PB-5"
         ]
       },
-      "sha256": "50777f063c97783f94e405d1e3f3af6fc273c44d2324a351f2e7b1e6eefe0208"
+      "sha256": "d6369aaabc619e3ac5f09c815d4af1302339fd00938365651a98911ca7d77f9f"
     },
     "rag/utils/serenedb_conn.py": {
       "bytes": 32105,
@@ -4993,7 +4993,7 @@
       "sha256": "ecf5e4aef7205a1388cb8997969fe9c42e87d5426faa5226630c4ef5f5ab7681"
     },
     "test/unit_test/api/db/services/test_section_evidence.py": {
-      "bytes": 25303,
+      "bytes": 28083,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "e7eadcb02871e7dfad998e837c171673823c18a08223b46f003423e65e4daec0",
@@ -5003,7 +5003,7 @@
           "PB-5"
         ]
       },
-      "sha256": "690a6bb436d15d8bf6ff354b7a84867cdcb6e365a113e055d66e5f201f2f1e8c"
+      "sha256": "be95f718926556056321af092d6cf01b1b02d79ebb5c472eb8993be3b94a4b47"
     },
     "test/unit_test/api/db/services/test_storage_artifact_gc.py": {
       "bytes": 17676,

@@ -29,6 +29,7 @@ stored chunks of a document. Nothing here guesses:
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from rag.utils.vision_rag import is_navigation_chunk
@@ -238,10 +239,14 @@ def anchor_of(nodes: list[dict], index: int, chunks_by_page) -> dict | None:
     return align_page_anchors(page_nodes, chunks_by_page.get(int(page), [])).get(int(nodes[index]["ord"]))
 
 
-def ownership_walk(nodes: list[dict], page: int) -> list[int]:
+def ownership_walk(nodes: list[dict], page: int) -> Iterator[int]:
     """The bookmarks `owning_node_index` visits for a chunk on `page`, in visiting order: reading order
-    reversed, bookmarks without a page or after `page` skipped."""
-    return [i for i in range(len(nodes) - 1, -1, -1) if nodes[i].get("page") and int(nodes[i]["page"]) <= page]
+    reversed, bookmarks without a page or after `page` skipped. Lazy: a bookmark's page is read only when
+    the walk reaches it."""
+    for index in range(len(nodes) - 1, -1, -1):
+        node_page = nodes[index].get("page")
+        if node_page and int(node_page) <= page:
+            yield index
 
 
 def owning_node_index(nodes: list[dict], chunk: dict, chunks_by_page) -> int | None:

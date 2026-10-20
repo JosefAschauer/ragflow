@@ -90,15 +90,15 @@ class PageChunks:
             rows = data_store.get_fields(res, _MEMBER_FIELDS) or {}
             if len(rows) < total:
                 raise RuntimeError(f"section page fetch for doc {self.doc_id} returned {len(rows)} of {total} chunks")
-        for page in missing:
-            self._pages[page] = []
-        fetched = set(missing)
+        # only this call's pages: a chunk spanning [p, q] matched again via q is already cached under p;
+        # the cache takes the pages only once every row converted (a failure caches nothing)
+        fetched: dict[int, list[dict]] = {page: [] for page in missing}
         for cid, payload in rows.items():
             chunk = _as_chunk(cid, payload)
             page = chunk_first_page(chunk)
-            # only this call's pages: a chunk spanning [p, q] matched again via q is already cached under p
             if page in fetched:
-                self._pages[page].append(chunk)
+                fetched[page].append(chunk)
+        self._pages.update(fetched)
 
     def __contains__(self, page) -> bool:
         """Whether `page` is cached (read-only: never fetches)."""
@@ -344,8 +344,8 @@ def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceReso
 class _WalkCoverage:
     """The ownership walk's page reads for ONE document. A cache miss fetches, in one query, the next N
     uncached bookmark pages in the walk's own visiting order (`ownership_walk`), N = 1, 2, 4, … per
-    successive miss of the document: about log2(k)+1 queries for a walk over k uncached bookmark pages,
-    at most twice the pages the walk reads. A failed fetch is logged once; the document then reads plainly
+    successive miss of ONE walk: about log2(k)+1 queries for a walk over k uncached bookmark pages, at most
+    twice the pages that walk reads. A failed fetch is logged once; the document then reads plainly
     (`PageChunks.get`, one page per miss). Pages a fetch adds never change a cached page (`prefetch`)."""
 
     def __init__(self, doc: OutlinedDoc):
@@ -357,8 +357,15 @@ class _WalkCoverage:
         self._order: list[int] = []
 
     def reading(self, page: int) -> _WalkCoverage:
-        """This reader for the walk of a chunk on `page`."""
-        self._order = list(dict.fromkeys(int(self.doc.nodes[i]["page"]) for i in ownership_walk(self.doc.nodes, page)))
+        """This reader for the walk of a chunk on `page`: its visiting order, and doubling from one."""
+        order: list[int] = []
+        try:
+            for index in ownership_walk(self.doc.nodes, page):
+                order.append(int(self.doc.nodes[index]["page"]))
+        except (TypeError, ValueError):
+            pass  # a bookmark page that is not a number: the walk itself fails there, never reads beyond it
+        self._order = list(dict.fromkeys(order))
+        self.batch = 1
         return self
 
     def get(self, page, default=None):
