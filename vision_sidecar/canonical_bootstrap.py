@@ -151,6 +151,19 @@ def _symbol_map_reads(mountinfo_text, root):
     return {SYMBOL_MAP_ENV: str(root)}, frozenset(reads)
 
 
+def _connected_peer(sock):
+    """(host, port) of a connected IP socket's current peer, or None. The C method is called unbound, so a subclass
+    override is never consulted; an unconnected, closed or reset socket (OSError), a non-socket (TypeError) and a
+    non-IP peer (AF_UNIX: a str) give None."""
+    try:
+        peer = socket.socket.getpeername(sock)
+    except (OSError, TypeError):
+        return None
+    if not isinstance(peer, tuple) or len(peer) < 2:
+        return None
+    return _host(peer[0]), _port(peer[1])
+
+
 def audit(event, args):
     if event in _PROCESS_EVENTS:
         record_process(event, args)
@@ -167,9 +180,13 @@ def audit(event, args):
     if event == "socket.gethostbyname" and args and _host(args[0]) in {host for host, _ in _RESOLVE_ALLOW}:
         return
     # sendto/sendmsg carry (socket, address); the address must be a connect-admitted (IP, port) like connect.
-    # sendmsg on a connected socket emits the event with address None: denied (nothing admitted uses it).
+    # sendmsg on a connected socket emits the event with address None (asyncio's selector transport writes queued
+    # buffers this way, e.g. an HTTPS request body): admitted when the socket's current peer is connect-admitted.
+    # send() on that socket raises no audit event at all, so this admits nothing it could not already send.
     if event in {"socket.sendto", "socket.sendmsg"} and len(args) > 1 and isinstance(args[1], tuple) and \
             len(args[1]) >= 2 and (_host(args[1][0]), _port(args[1][1])) in _CONNECT_ALLOW:
+        return
+    if event == "socket.sendmsg" and len(args) > 1 and args[1] is None and _connected_peer(args[0]) in _CONNECT_ALLOW:
         return
     if event in {"socket.connect", "socket.connect_ex", "socket.bind", "socket.getaddrinfo", "socket.sendto",
                  "socket.sendmsg", "socket.gethostbyname", "socket.gethostbyaddr", "socket.getnameinfo"}:
