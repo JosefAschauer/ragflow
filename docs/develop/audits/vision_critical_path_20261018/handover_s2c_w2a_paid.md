@@ -60,9 +60,9 @@ then this file, then in this directory: `decisions.md` (D1-D14), `w2a_design.md`
   every run; register/fix candidate.
 - 22 old host `.pyc` under `vision_sidecar/` (outside `vendor/`, 2026-10-08..19), not ours; left.
 - Worktrees to remove when no longer needed: `/home/jo/rf/ragflow_go-w2a-step0`, `/home/jo/rf/ragflow_go-section-prefetch`
-  (both merged). A harness-created, clean, locked worktree `/home/jo/rf/ragflow_p1/.claude/worktrees/agent-aa64edb50b4698117`
-  sits in production's repository (from an `isolation: worktree` agent launch, since `ragflow_go` shares
-  `ragflow_p1`'s git directory): remove only with the operator's OK. Never launch agents with `isolation: worktree`
-  here; create worktrees under `/home/jo/rf/` and brief the path.
+  (both merged). The harness-created worktree `ragflow_p1/.claude/worktrees/agent-aa64edb50b4698117` and its branch
+  were removed 2026-10-20 with the operator's OK (clean; its commit `0dffaf920` stays on
+  `backup/damaged-v0271-integration-20260902`). Never launch agents with `isolation: worktree` here (`ragflow_go`
+  shares `ragflow_p1`'s git directory); create worktrees under `/home/jo/rf/` and brief the path.
 - Carried from S2b: production runs none of the 10-15/10-16 fixes; `llm`/`llm_factories` empty in the lab (step 0's
   statement log raised no finding).
