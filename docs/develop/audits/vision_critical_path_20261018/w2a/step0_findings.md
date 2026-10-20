@@ -51,3 +51,21 @@ escapes `HF_HUB_OFFLINE`. Source not traced.
 The 2026-09-26 production turns used for "27-28 paid calls per non-reasoning first turn" include dialog
 `844279ca…`, not only TCM's `7e44d1a3…`. The baseline section of `w2a_design.md` says "TCM-class"; whether that
 dialog shares TCM's datasets and settings decides whether the count transfers.
+
+# Run 2 (2026-10-20 11:11-11:32 UTC, main `14703a72f`): PASS
+
+All 13 turns PASS (`w2a/step0/step0_summary.txt`): zero MISS, no grounding gap or G2 after G1, faithfulness verdict
+present, not skipped, OK; citations inside the reference; no boundary or RC-21 event; no statement outside W0 §0.1;
+rerank controls 200 before and after; egress probes 341/341 in state before and after; no key or DB password in the
+evidence. S31 covered on every turn; S33 and vector hydration not reached (W2b/W2c pins).
+
+- **Chat calls a real turn makes (the paid count):** 27, 22, 27, 27, 28, 27, 27, 28, 27, 28, 27 (follow-up), and the
+  two non-stream repeats 27, 27 — **349 in total**: G1 batched grounding 20-25, Stage-2 1, faithfulness 1, and
+  `gen_json_validated` (answer shape / planner) 1 on 4 first turns and the follow-up. No G2, no revision call.
+- **PB-5 effect:** section-step page searches per turn 36-82 (run 1: 202 / 647), walk-coverage prefetches 19-70
+  (log line per turn in `step0_worker_milestones.txt`); turn time 64-124 s (run 1: 210 s / >600 s). The remaining
+  text-collection scrolls still cost 32-82 s per turn (full scans; payload indexes remain an operator option).
+- **F2b unchanged:** no `Evidence trace [groups]` on any turn — the walk still forms no group on TCM (register
+  candidate).
+- **F3 resolved as observed:** the 0-1 `gen_json_validated` call occurs (5 of 13 turns); run 1's `unclassified` was
+  turn-specific. F4 (HF hub attempts) and F5 (baseline dialog) stay open for the handover.

@@ -1,0 +1,77 @@
+2026-10-20 11:12:00,270 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:12:44,132 INFO root Continuation pull-in: appended 9 successor chunk(s) for torn evidence
+2026-10-20 11:13:25,094 INFO root Section groups (invariant 162): walk coverage prefetches=29 pages=177; page searches=36 over 6 walked docs
+2026-10-20 11:13:25,094 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, '3e507eaf254a1a16', 'selected'), (1, '211b3c2ba61c9ce0', 'selected'), (2
+2026-10-20 11:13:28,855 INFO root kb_prompt selected 48 evidences: [{'doc_id': '40c7f1847ec911f1993b31a3871b2b61', 'page': 126, 'scope': '', 'evidence': 'text', 'image_id
+2026-10-20 11:13:32,941 INFO root Grounding map-reduce: mode=qa region_budget=25 images=47 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259283 gaps=0
+2026-10-20 11:13:33,244 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:14:11,032 INFO root Continuation pull-in: appended 8 successor chunk(s) for torn evidence
+2026-10-20 11:14:54,010 INFO root Section groups (invariant 162): walk coverage prefetches=43 pages=624; page searches=49 over 6 walked docs
+2026-10-20 11:14:54,010 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, 'b3b4653cc13d1b91', 'selected'), (1, 'c99c9c921a5824eb', 'selected'), (2
+2026-10-20 11:14:55,665 INFO root kb_prompt selected 45 evidences: [{'doc_id': '98f51b907e0911f1acc2755379fdd7ca', 'page': 1288, 'scope': '', 'evidence': 'text', 'image_i
+2026-10-20 11:14:58,012 INFO root Grounding map-reduce: mode=qa region_budget=25 images=37 per_call=10 batches=20 grounded_batches=20 evidence_token_budget=259280 gaps=0
+2026-10-20 11:14:58,266 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:15:44,893 INFO root Continuation pull-in: appended 11 successor chunk(s) for torn evidence
+2026-10-20 11:16:40,641 INFO root Section groups (invariant 162): walk coverage prefetches=50 pages=1001; page searches=57 over 6 walked docs
+2026-10-20 11:16:40,642 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, '6c8375c6cbd65180', 'selected'), (1, 'efbe78571e95775d', 'selected'), (2
+2026-10-20 11:16:42,247 INFO root kb_prompt selected 51 evidences: [{'doc_id': 'c804462fa9da19bbc863ab4f3c847288', 'page': 661, 'scope': '', 'evidence': 'text', 'image_id
+2026-10-20 11:16:45,122 INFO root Grounding map-reduce: mode=qa region_budget=25 images=50 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259267 gaps=0
+2026-10-20 11:16:45,443 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:17:23,549 INFO root Continuation pull-in: appended 5 successor chunk(s) for torn evidence
+2026-10-20 11:17:44,799 INFO root Section groups (invariant 162): walk coverage prefetches=19 pages=420; page searches=23 over 2 walked docs
+2026-10-20 11:17:44,800 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, '47a90f28517698d0', 'selected'), (1, '805355e3e59fac33', 'selected'), (2
+2026-10-20 11:17:45,994 INFO root kb_prompt selected 37 evidences: [{'doc_id': '9a20eeb87e0911f1acc2755379fdd7ca', 'page': 409, 'scope': 'region', 'evidence': 'vision', '
+2026-10-20 11:17:49,430 INFO root Grounding map-reduce: mode=qa region_budget=25 images=49 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259274 gaps=0
+2026-10-20 11:17:49,671 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:18:24,524 INFO root Continuation pull-in: appended 4 successor chunk(s) for torn evidence
+2026-10-20 11:19:10,214 INFO root Section groups (invariant 162): walk coverage prefetches=46 pages=272; page searches=52 over 6 walked docs
+2026-10-20 11:19:10,214 INFO root Evidence trace [selected] mode=ranked shape=focused: [(0, 'a550a4cc0e73e496', 'selected'), (1, '63d660a57ed70c4e', 'selected'), (2, 'fbb
+2026-10-20 11:19:11,818 INFO root kb_prompt selected 48 evidences: [{'doc_id': '5dac3976f89e637caf65be0d1f6d8c33', 'page': 350, 'scope': 'region', 'evidence': 'vision', '
+2026-10-20 11:19:16,065 INFO root Grounding map-reduce: mode=qa region_budget=25 images=49 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259280 gaps=0
+2026-10-20 11:19:16,322 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:19:48,722 INFO root Continuation pull-in: appended 5 successor chunk(s) for torn evidence
+2026-10-20 11:20:49,880 INFO root Section groups (invariant 162): walk coverage prefetches=59 pages=349; page searches=67 over 6 walked docs
+2026-10-20 11:20:49,881 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, '01934f808fdbc8ab', 'selected'), (1, '54304446f2802da4', 'selected'), (2
+2026-10-20 11:20:51,430 INFO root kb_prompt selected 50 evidences: [{'doc_id': '0870d1fe282afa29f72971e46c8a96d8', 'page': 52, 'scope': '', 'evidence': 'text', 'image_id'
+2026-10-20 11:20:55,151 INFO root Grounding map-reduce: mode=qa region_budget=25 images=46 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259276 gaps=0
+2026-10-20 11:20:55,434 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:22:18,838 INFO root Section groups (invariant 162): walk coverage prefetches=56 pages=338; page searches=63 over 7 walked docs
+2026-10-20 11:22:18,838 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, 'd6b400359b3ab85b', 'selected'), (1, 'afb62317f52f6f06', 'selected'), (2
+2026-10-20 11:22:20,346 INFO root kb_prompt selected 41 evidences: [{'doc_id': '5dac3976f89e637caf65be0d1f6d8c33', 'page': 301, 'scope': 'region', 'evidence': 'vision', '
+2026-10-20 11:22:24,251 INFO root Grounding map-reduce: mode=qa region_budget=25 images=49 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259279 gaps=0
+2026-10-20 11:22:24,495 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:23:03,403 INFO root Continuation pull-in: appended 8 successor chunk(s) for torn evidence
+2026-10-20 11:23:46,725 INFO root Section groups (invariant 162): walk coverage prefetches=39 pages=564; page searches=46 over 5 walked docs
+2026-10-20 11:23:46,725 INFO root Evidence trace [selected] mode=ranked shape=focused: [(0, '195214e16eae00d6', 'selected'), (1, '1af610de20d44675', 'selected'), (2, 'd72
+2026-10-20 11:23:48,100 INFO root kb_prompt selected 47 evidences: [{'doc_id': '99569ec47e0911f1acc2755379fdd7ca', 'page': 566, 'scope': 'region', 'evidence': 'page_spars
+2026-10-20 11:23:51,415 INFO root Grounding map-reduce: mode=qa region_budget=25 images=49 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259275 gaps=0
+2026-10-20 11:23:51,680 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:24:35,477 INFO root Continuation pull-in: appended 7 successor chunk(s) for torn evidence
+2026-10-20 11:25:50,452 INFO root Section groups (invariant 162): walk coverage prefetches=70 pages=872; page searches=82 over 8 walked docs
+2026-10-20 11:25:50,453 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, 'a7112909d137a83f', 'selected'), (1, '9008cfedbd69bb14', 'selected'), (2
+2026-10-20 11:25:52,086 INFO root kb_prompt selected 51 evidences: [{'doc_id': '99569ec47e0911f1acc2755379fdd7ca', 'page': 611, 'scope': 'page', 'evidence': 'page_sparse'
+2026-10-20 11:25:55,498 INFO root Grounding map-reduce: mode=qa region_budget=25 images=50 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259278 gaps=0
+2026-10-20 11:25:55,810 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:26:31,756 INFO root Continuation pull-in: appended 6 successor chunk(s) for torn evidence
+2026-10-20 11:27:36,219 INFO root Section groups (invariant 162): walk coverage prefetches=63 pages=325; page searches=72 over 7 walked docs
+2026-10-20 11:27:36,220 INFO root Evidence trace [selected] mode=ranked shape=focused: [(0, '232e8bbb8d01b459', 'selected'), (1, 'd3511920ae50d7ed', 'selected'), (2, 'bbd
+2026-10-20 11:27:37,987 INFO root kb_prompt selected 54 evidences: [{'doc_id': '40c7f1847ec911f1993b31a3871b2b61', 'page': 142, 'scope': 'region', 'evidence': 'vision', '
+2026-10-20 11:27:42,260 INFO root Grounding map-reduce: mode=qa region_budget=25 images=50 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259267 gaps=0
+2026-10-20 11:27:42,719 INFO root Follow-up plan: mode=local_expand skip_retrieval=False gate=pin_plus_fresh gate_reason=local_expand_prior_evidence hard_docs=0 soft_docs
+2026-10-20 11:28:24,155 INFO root Continuation pull-in: appended 8 successor chunk(s) for torn evidence
+2026-10-20 11:28:58,883 INFO root Section groups (invariant 162): walk coverage prefetches=31 pages=430; page searches=37 over 4 walked docs
+2026-10-20 11:28:58,884 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, 'ca8a09aea0838011', 'selected'), (1, 'df443469606f818e', 'selected'), (2
+2026-10-20 11:29:00,297 INFO root kb_prompt selected 58 evidences: [{'doc_id': '40c7f1847ec911f1993b31a3871b2b61', 'page': 389, 'scope': 'region', 'evidence': 'vision', '
+2026-10-20 11:29:03,864 INFO root Grounding map-reduce: mode=qa region_budget=25 images=48 per_call=10 batches=24 grounded_batches=24 evidence_token_budget=259264 gaps=0
+2026-10-20 11:29:04,202 INFO root Follow-up plan: mode=fresh skip_retrieval=False gate=fresh_only gate_reason=no_prior_anchor hard_docs=0 soft_docs=0 must_chunks=0 must_i
+2026-10-20 11:29:42,072 INFO root Continuation pull-in: appended 9 successor chunk(s) for torn evidence
+2026-10-20 11:30:14,791 INFO root Section groups (invariant 162): walk coverage prefetches=29 pages=177; page searches=36 over 6 walked docs
+2026-10-20 11:30:14,792 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, '3e507eaf254a1a16', 'selected'), (1, '211b3c2ba61c9ce0', 'selected'), (2
+2026-10-20 11:30:16,284 INFO root kb_prompt selected 47 evidences: [{'doc_id': '40c7f1847ec911f1993b31a3871b2b61', 'page': 126, 'scope': '', 'evidence': 'text', 'image_id
+2026-10-20 11:30:19,600 INFO root Grounding map-reduce: mode=qa region_budget=25 images=47 per_call=10 batches=25 grounded_batches=25 evidence_token_budget=259283 gaps=0
+2026-10-20 11:30:20,094 INFO root Follow-up plan: mode=local_expand skip_retrieval=False gate=pin_plus_fresh gate_reason=local_expand_prior_evidence hard_docs=0 soft_docs
+2026-10-20 11:30:58,771 INFO root Continuation pull-in: appended 8 successor chunk(s) for torn evidence
+2026-10-20 11:31:33,619 INFO root Section groups (invariant 162): walk coverage prefetches=31 pages=430; page searches=37 over 4 walked docs
+2026-10-20 11:31:33,620 INFO root Evidence trace [selected] mode=ranked shape=not_candidate: [(0, 'ca8a09aea0838011', 'selected'), (1, 'df443469606f818e', 'selected'), (2
+2026-10-20 11:31:34,971 INFO root kb_prompt selected 58 evidences: [{'doc_id': '40c7f1847ec911f1993b31a3871b2b61', 'page': 389, 'scope': 'region', 'evidence': 'vision', '
+2026-10-20 11:31:38,546 INFO root Grounding map-reduce: mode=qa region_budget=25 images=48 per_call=10 batches=24 grounded_batches=24 evidence_token_budget=259264 gaps=0
