@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import signal
 import socket
@@ -71,7 +72,15 @@ _CONNECT_ALLOW: set[tuple[str, int]] = set()
 # Files only query mode may read: the rerank model's own key (vision_sidecar/QUERY.md). isolate() sets
 # _MODE_READS once, before the hook is installed.
 QUERY_READS = frozenset({Path("/run/secrets/rerank-model-api-key")})
+# Answer mode reads the SELECT-only database user's password (w0_design_v3.md §2.2) and, when the api mounts
+# them, the operator symbol maps (d13_bootstrap_design.md); no model key file.
+ANSWER_DB_PASSWORD = Path("/run/secrets/answer-db-password")
+ANSWER_READS = frozenset({ANSWER_DB_PASSWORD})
+# Production's own path for the operator maps (RAGFLOW_SYMBOL_MAP_PATHS, rag/utils/symbol_lexicon.py:1069).
+SYMBOL_MAPS = Path("/config/symbol_maps")
+SYMBOL_MAP_ENV = "RAGFLOW_SYMBOL_MAP_PATHS"
 _MODE_READS: frozenset[Path] = frozenset()
+_MODE: str | None = None
 
 
 def _port(value):
@@ -101,6 +110,45 @@ def allow_endpoint(host, port):
         raise BoundaryError("endpoint_unresolved")
     _CONNECT_ALLOW.update((address, port) for address in addresses)
     return sorted(addresses)
+
+
+def allow_database(host, port):
+    """Admit the lab database's host:port (answer mode only, w0_design_v3.md §2.2); returns its IPs."""
+    if _MODE != ANSWER_MODE:
+        raise BoundaryError("database_endpoint")
+    return allow_endpoint(host, port)
+
+
+def _mount_point(field):
+    """A mountinfo mount-point field with its octal escapes (\\040 for a space, ...) decoded."""
+    return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), field)
+
+
+def _symbol_map_reads(mountinfo_text, root):
+    """The operator symbol maps answer mode admits: (env, reads).
+
+    `root` not a mount point: ({}, frozenset()). A mount point: it must be read-only, else
+    BoundaryError("readonly_mounts_required"); env names it in RAGFLOW_SYMBOL_MAP_PATHS, and reads are the
+    resolved `*.json` entries, the loader's own enumeration of a directory (symbol_lexicon.py:1075-1076). Each
+    entry must be a regular file, not a symlink, resolving inside `root` (BoundaryError("symbol_map_entry")).
+    Computed once, before the hook: a file added later is not admitted."""
+    root = Path(root)
+    options = None
+    for line in mountinfo_text.splitlines():
+        parts = line.split()
+        if len(parts) > 5 and Path(_mount_point(parts[4])) == root:
+            options = parts[5].split(",")
+    if options is None:
+        return {}, frozenset()
+    if "ro" not in options:
+        raise BoundaryError("readonly_mounts_required")
+    reads = set()
+    for entry in sorted(root.glob("*.json")):
+        # A direct child of the mount point that is not a symlink resolves inside it.
+        if entry.is_symlink() or not entry.is_file():
+            raise BoundaryError("symbol_map_entry")
+        reads.add(entry.resolve())
+    return {SYMBOL_MAP_ENV: str(root)}, frozenset(reads)
 
 
 def audit(event, args):
@@ -161,7 +209,10 @@ VALIDATE_MODE = "validate"
 # Admit mode (vision_sidecar/ADMIT.md) is long-lived the same way: plan mode's
 # fork modules and predicates, no source, no endpoint, no extra read.
 ADMIT_MODE = "admit"
-LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE, ADMIT_MODE)
+# Answer mode (w0_design_v3.md §2.1, canonical_answer.py) is long-lived the same way: it reads ANSWER_READS and
+# the mounted operator symbol maps, and connects to the lab database (allow_database) besides its endpoints.
+ANSWER_MODE = "answer"
+LONG_LIVED_MODES = (QUERY_MODE, VALIDATE_MODE, ADMIT_MODE, ANSWER_MODE)
 
 
 INPUT_DEADLINE = 60
@@ -176,19 +227,21 @@ def arm_input_deadline():
 
 
 def isolate(mode="canonical"):
-    global _MODE_READS
+    global _MODE_READS, _MODE
     if mode not in BUDGETS and mode not in LONG_LIVED_MODES:
         raise BoundaryError("isolation_mode")
     if sys.version_info[:3] != (3, 13, 11) or Path(sys.prefix).resolve() != Path("/lab-python"):
         raise BoundaryError("isolated_python_required")
     if Path(__file__).resolve().parent != Path("/sidecar"):
         raise BoundaryError("isolated_source_required")
+    mountinfo = Path("/proc/self/mountinfo").read_text()
     mounts = {}
-    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+    for line in mountinfo.splitlines():
         fields = line.split()
         mounts[fields[4]] = fields[5].split(",")
     if any("ro" not in mounts.get(path, []) for path in ("/sidecar", "/lab-python", "/lab-assets", "/lab-hf")):
         raise BoundaryError("readonly_mounts_required")
+    symbol_env, symbol_reads = _symbol_map_reads(mountinfo, SYMBOL_MAPS) if mode == ANSWER_MODE else ({}, frozenset())
     # Resource limits apply from here on (imports and computation); input was
     # read under arm_input_deadline. Parent enforces container memory/PIDs and
     # cancellation; no success survives a deadline. There is no address-space
@@ -224,12 +277,22 @@ def isolate(mode="canonical"):
                       LITELLM_LOCAL_MODEL_COST_MAP="True", DB_TYPE="mysql",
                       OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", MKL_NUM_THREADS="2",
                       TOKENIZERS_PARALLELISM="false")
+    # Answer mode only, with the maps mounted: set by subscript, so the fixed keywords above stay the isolation
+    # environment (harness/q1e_driver.py ISOLATION_ENV).
+    for name, value in symbol_env.items():
+        os.environ[name] = value
     sys.dont_write_bytecode = True
     # This compute process has no network capability. urllib3 otherwise binds
     # an IPv6 socket during import to test a compile-time capability flag.
     socket.has_ipv6 = False
     write_inert_config()
-    _MODE_READS = QUERY_READS if mode == QUERY_MODE else frozenset()
+    if mode == QUERY_MODE:
+        _MODE_READS = QUERY_READS
+    elif mode == ANSWER_MODE:
+        _MODE_READS = ANSWER_READS | symbol_reads
+    else:
+        _MODE_READS = frozenset()
+    _MODE = mode
     sys.addaudithook(audit)
     # multiprocessing's spawn (the fork's isolated PDF renderer) creates its
     # child through _posixsubprocess.fork_exec, which raises no audit event;

@@ -166,13 +166,21 @@ task is RUNNING before changing its files in place.
 
 ```sh
 docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
+  -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
   --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar \
   --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest \
   test_canonical test_canonical_index test_canonical_plan test_canonical_admit test_canonical_validate \
   test_vendor test_vendored_inv171 test_canonical_index_vision test_canonical_index_chat test_canonical_index_toc \
   test_chat_stub test_retrieval_goldens test_canonical_query test_auth_goldens test_form_goldens \
-  test_fork_settings_golden test_q1e_servers test_q1e_driver test_q1e_window test_q1e_prod test_q1e3
+  test_fork_settings_golden test_q1e_servers test_q1e_driver test_q1e_window test_q1e_prod test_q1e3 \
+  test_canonical_answer test_answer_stub test_w2a_step0
 ```
+
+The operator symbol maps are mounted as the api mounts them (D13): `test_canonical_answer` runs a real
+`isolate("answer")` and `isolate("query")` with them and requires the mount. `test_canonical_answer` (answer mode's
+first slice: `isolate("answer")`, `_symbol_map_reads`, the endpoint check, the narrowing, the loader and the route
+copy), `test_answer_stub` and `test_w2a_step0` (the W2a step-0 stub and driver) also run on the host
+(`python3 -B -m unittest test_canonical_answer test_answer_stub test_w2a_step0`; the lab-runtime cells skip there).
 
 `test_q1e_driver` and `test_q1e_window` (Gate Q1 slice Q1-e2a) also run on the host interpreter, which the driver and
 the window script use (`python3 -B -m unittest test_q1e_driver test_q1e_window`); their mutation check is

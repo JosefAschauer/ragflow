@@ -4,6 +4,8 @@
     "vendor_tool.py", "lab_imports.py", "test_vendor.py",
     "canonical.py", "canonical_bootstrap.py", "test_canonical.py",
     "canonical_plan.py", "test_canonical_plan.py",
+    "canonical_answer.py", "test_canonical_answer.py",
+    "harness/answer_stub.py", "test_answer_stub.py", "harness/w2a_step0.py", "test_w2a_step0.py",
     "../tools/golabinfra/probe.py",
     "../tools/golabinfra/test_probe.py",
     "../spikes/visioncontract/capture/canonical_diagnostics.py",
@@ -18,6 +20,7 @@
     "vendor",
     "../spikes/visioncontract/capture",
     "../tools/golabinfra",
+    "harness",
     "../.runtime/vision/site-packages"
   ]
 }
