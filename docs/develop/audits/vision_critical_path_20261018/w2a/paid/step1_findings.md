@@ -7,7 +7,7 @@ Run: `docker compose -f docker/compose.w2a-paid.yml run --rm paid` (sinusitis_a,
 
 - Preflight passed: egress probes 341/341 in their wanted state (the paid route reachable), `rerank_before` 200.
 - Retrieval, section walk and evidence selection ran as in step 0; grounding started (25 batches, 6 parallel).
-- Every grounding request failed while being written: 112 `SideEffectDenied("side_effect_denied")` from
+- Every grounding request failed while being written: 56 `SideEffectDenied("side_effect_denied")` from
   `canonical_bootstrap.audit` (`:174-176`) inside asyncio's `_SelectorSocketTransport._write_sendmsg`
   (`selector_events.py:1094`, `sock.sendmsg`), 38 SDK retries (`OpenAI_APICV` keeps the SDK's 2 retries), 18
   chat-completions records, all `APIConnectionError` with no HTTP status, 0 response ids, 0 tokens.
@@ -41,3 +41,11 @@ Admit `socket.sendmsg` with address `None` when the socket's peer (`args[0].getp
 keep denying unconnected or non-admitted peers. Pins: connected admitted peer → allowed; connected non-admitted peer
 → denied; unconnected → denied; addressed sendmsg unchanged; a real TLS write under `isolate()` against a local TLS
 server (the cell step 0 missed). Then the free step-0 re-run, then step 1 again.
+
+## Pre-existing finding (review_sendmsg_r1.md #8)
+
+asyncio's selector transport catches `BaseException` around its write (`selector_events.py:1100` on 3.13.11, `:1108`
+on 3.12) and turns the hook's `SideEffectDenied` into a connection error, so the SDK retried; the attempt cap, not
+the hook, stopped the turn. `test_canonical.py:356` ("denials are not swallowed by exception handlers") therefore does
+not hold for asyncio transport callbacks. Lab-only (the sidecar hook); not a production defect. The W2a caps bound
+it; recorded here rather than in the production bug register.

@@ -273,6 +273,234 @@ assert denied("socket.getnameinfo", ("127.0.0.1", 9))
         self.assertEqual(process.returncode, 0, process.stderr.decode())
 
 
+class ConnectedSendmsgTests(unittest.TestCase):
+    """socket.sendmsg with address None (asyncio's selector transport writing queued buffers): admitted only when the
+    socket's current peer is connect-admitted (w2a/paid/sendmsg_fix_design.md, W2a step 1 run 1)."""
+
+    def run_script(self, script, timeout=60):
+        process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
+                                 capture_output=True, timeout=timeout)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+        return process.stdout.decode()
+
+    def test_the_peer_decides(self):
+        self.run_script("""
+import socket, sys
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+def denied(sock):
+    try:
+        b.audit("socket.sendmsg", (sock, None))
+    except canonical.SideEffectDenied:
+        return True
+    return False
+listener = socket.create_server(("127.0.0.1", 0))
+port = listener.getsockname()[1]
+tcp = socket.create_connection(("127.0.0.1", port))
+assert denied(tcp)                                   # connected, peer not admitted
+b._CONNECT_ALLOW.add(("127.0.0.1", port))
+assert not denied(tcp)                               # connected, peer admitted
+assert denied(socket.socket())                       # unconnected TCP
+udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+assert denied(udp)                                   # unconnected UDP
+udp.connect(("127.0.0.1", port))
+assert not denied(udp)                               # connected UDP to an admitted peer
+left, right = socket.socketpair()
+assert denied(left)                                  # AF_UNIX peer is not an (IP, port)
+assert denied(object())                              # not a socket
+class Lying(socket.socket):
+    def getpeername(self):
+        return ("127.0.0.1", port)
+assert denied(Lying())                               # a Python override is never consulted
+closed = socket.create_connection(("127.0.0.1", port))
+closed.close()
+assert denied(closed)                                # closed socket
+b._CONNECT_ALLOW.discard(("127.0.0.1", port))
+assert denied(tcp) and denied(udp)                   # the same sockets once the peer is no longer admitted
+""")
+
+    def test_a_reset_connection_is_denied(self):
+        self.run_script("""
+import socket, struct, sys, time
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+listener = socket.create_server(("127.0.0.1", 0))
+port = listener.getsockname()[1]
+b._CONNECT_ALLOW.add(("127.0.0.1", port))
+client = socket.create_connection(("127.0.0.1", port))
+accepted, _ = listener.accept()
+accepted.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+accepted.close()
+time.sleep(0.2)
+try:
+    client.recv(1)
+except ConnectionResetError:
+    pass
+try:
+    b.audit("socket.sendmsg", (client, None))
+except canonical.SideEffectDenied:
+    print("denied")
+else:
+    raise AssertionError("a reset socket was admitted")
+""")
+
+    def test_an_ipv6_peer(self):
+        self.run_script("""
+import socket, sys
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+try:
+    listener = socket.create_server(("::1", 0), family=socket.AF_INET6)
+except OSError:
+    print("skip: no ::1")
+    raise SystemExit(0)
+port = listener.getsockname()[1]
+client = socket.create_connection(("::1", port))
+b._CONNECT_ALLOW.add(("::1", port))
+b.audit("socket.sendmsg", (client, None))
+b._CONNECT_ALLOW.discard(("::1", port))
+try:
+    b.audit("socket.sendmsg", (client, None))
+except canonical.SideEffectDenied:
+    print("ok")
+else:
+    raise AssertionError("a non-admitted IPv6 peer was admitted")
+""")
+
+    def test_asyncio_writes_queued_buffers_to_an_admitted_peer_under_the_hook(self):
+        """The path that failed in step 1: the transport's write callback sends the rest with sendmsg(None)."""
+        out = self.run_script("""
+import asyncio, socket, sys, threading, time
+from asyncio import selector_events
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+if not getattr(selector_events, "_HAS_SENDMSG", False):
+    print("skip: no sendmsg write path")
+    raise SystemExit(0)
+TOTAL = 8 * 1024 * 1024
+received = []
+def serve(listener, delay):
+    conn, _ = listener.accept()
+    time.sleep(delay)                                # let the client's send buffer fill: the rest is queued
+    got = 0
+    while got < TOTAL:
+        data = conn.recv(1 << 20)
+        if not data:
+            break
+        got += len(data)
+    received.append(got)
+    conn.close()
+listener = socket.create_server(("127.0.0.1", 0))
+listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+port = listener.getsockname()[1]
+threading.Thread(target=serve, args=(listener, 0.5), daemon=True).start()
+events = []
+loop = asyncio.new_event_loop()
+def spy(event, args):
+    if event == "socket.sendmsg":
+        events.append(args[1])
+sys.addaudithook(spy)
+sys.addaudithook(b.audit)
+b._RESOLVE_ALLOW.add(("127.0.0.1", port))
+b._CONNECT_ALLOW.add(("127.0.0.1", port))
+async def send():
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(b"x" * (TOTAL // 2))
+    writer.writelines([b"y" * (TOTAL // 4), b"z" * (TOTAL // 4)])
+    ready = writer.transport._write_ready
+    await writer.drain()
+    writer.close()
+    await writer.wait_closed()
+    return getattr(ready, "__name__", "")
+name = loop.run_until_complete(send())
+time.sleep(0.5)
+assert received == [TOTAL], received
+assert None in events, events[:5]
+print("write_ready", name, "sendmsg_none", events.count(None))
+""")
+        if "skip" not in out:
+            self.assertIn("write_ready _write_sendmsg", out)
+
+    def test_a_peer_outside_the_allowlist_still_cannot_connect(self):
+        self.run_script("""
+import asyncio, socket, sys
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+listener = socket.create_server(("127.0.0.1", 0))
+port = listener.getsockname()[1]
+loop = asyncio.new_event_loop()
+sys.addaudithook(b.audit)
+b._RESOLVE_ALLOW.add(("127.0.0.1", port))
+async def go():
+    await asyncio.open_connection("127.0.0.1", port)
+try:
+    loop.run_until_complete(go())
+except canonical.SideEffectDenied:
+    print("denied")
+else:
+    raise AssertionError("connect to a non-admitted peer succeeded")
+""")
+
+    def test_the_openai_client_sends_a_large_body_under_the_hook(self):
+        """The real client stack (openai -> httpx -> anyio -> asyncio) with a request body larger than the socket
+        buffers, under the hook, to a loopback server that reads late: the free reproduction of step 1's trigger."""
+        out = self.run_script("""
+import json, socket, sys, threading, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+sys.path.insert(0, sys.argv[1])
+import canonical, canonical_bootstrap as b
+from asyncio import selector_events
+if not getattr(selector_events, "_HAS_SENDMSG", False):
+    print("skip: no sendmsg write path")
+    raise SystemExit(0)
+try:
+    import asyncio, httpx, openai
+except ImportError:
+    print("skip: no openai")
+    raise SystemExit(0)
+REPLY = json.dumps({"id": "gen-local", "object": "chat.completion", "created": 1, "model": "m",
+                    "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "OK"}}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}).encode()
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *args):
+        pass
+    def do_POST(self):
+        time.sleep(0.5)                              # read late: the client's send buffer fills, the rest is queued
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(REPLY)))
+        self.end_headers()
+        self.wfile.write(REPLY)
+class Server(HTTPServer):
+    def server_bind(self):
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        super().server_bind()
+server = Server(("127.0.0.1", 0), Handler)
+port = server.server_address[1]
+threading.Thread(target=server.serve_forever, daemon=True).start()
+client = openai.AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:%d/v1" % port, max_retries=0)
+loop = asyncio.new_event_loop()
+async def ask(size):
+    return await client.chat.completions.create(model="m", messages=[{"role": "user", "content": "q" * size}])
+loop.run_until_complete(ask(10))                     # lazy imports and pools before the hook (it denies reads)
+events = []
+def spy(event, args):
+    if event == "socket.sendmsg":
+        events.append(args[1])
+sys.addaudithook(spy)
+sys.addaudithook(b.audit)
+b._RESOLVE_ALLOW.add(("127.0.0.1", port))
+b._CONNECT_ALLOW.add(("127.0.0.1", port))
+result = loop.run_until_complete(ask(6 * 1024 * 1024))
+assert result.id == "gen-local", result
+assert None in events, events[:5]
+print("ok", events.count(None))
+""", timeout=120)
+        self.assertTrue(out.startswith("ok") or out.startswith("skip"), out)
+
+
 class CreditLedgerTests(unittest.TestCase):
     """credit_task_chunks for one attempt: the fork's per-phase difference semantics
     (document_service.py:1230-1253) with the scope and phase refusals around it."""
