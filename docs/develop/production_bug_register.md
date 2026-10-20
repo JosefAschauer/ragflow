@@ -212,7 +212,9 @@ Per entry:
 - **Comparison:** intentional result differences only (1) where a chunk spans two pages fetched in different batches,
   and (2) after a row fails to convert: the fork cached half-filled pages that later candidates of the document could
   group from; the lab caches nothing for that call, so each such chunk stays alone (`review_section_prefetch_impl_r2.md` #1).
-- **Production status:** open.
+- **Production status:** fixed in the fork (invariant 162 f, `e6910184f`), committed, not deployed. The patch was applied
+  byte-identical: the three fork files now equal the vendored ones. Against the old sources 12 of the new tests fail,
+  including the duplicate-heading pin; on the fix 40 pass with `test_sections.py`.
 
 ## Register candidates (found while fixing the above; not fixed)
 
@@ -481,7 +483,7 @@ Per entry:
   (answer mode selection differs from rerank-success runs). Operator decision D8 (2026-10-19): keep the fallback and make it visible. Lab fix scheduled in S2 (the worker reports
   the rerank failure to Go, which logs it at WARNING and marks the answer); production fix (to carry over): log the
   fallback where operators see it and carry the same marker in the response; recorded with the lab fix.
-- **RC-22 (code-read 2026-10-19 by the re-vendor review; same code in the fork; not fixed):** the dataflow vector
+- **RC-22 (code-read 2026-10-19 by the re-vendor review; same code in the fork; fixed 2026-10-19):** the dataflow vector
   rule can disagree with the store on a compiled chunk. `rag/svr/task_executor_refactor/embedding_utils.py`
   `dataflow_stored_view` (vendored `:57-67`, fork `:57`) builds the view `dataflow_chunk_takes_vectors` (`:70-76`)
   decides on from content, questions, label and `content_ltks` only; it drops `compile_kwd`. Since PB-4,
@@ -493,7 +495,7 @@ Per entry:
   and re-vendored byte-identical (lab pin of the same name in `test_prodbug_index_writers.py`; it failed before the
   fix). Production status: fixed in the fork, committed, not deployed.
 - **RC-23 (code-read 2026-10-19 by the W2a design review r1, reproduced in isolation by Codex; same code in the fork;
-  not fixed):** `api/db/joint_services/tenant_model_service.py` `get_tenant_default_model_by_type` (vendored
+  fixed 2026-10-19):** `api/db/joint_services/tenant_model_service.py` `get_tenant_default_model_by_type` (vendored
   `:422-463`, production identical) has no `LLMType.IMAGE2TEXT` arm, only `LLMType.VISION` (`"vision"`, not
   `"image2text"`, `common/constants.py:94-96`), so every image2text call falls to `case _` and raises
   `Exception("Unknown model type image2text")`. Callers: `vision_pipeline.py:5528` (grounder tier 3), `:5674`
