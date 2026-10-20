@@ -1308,7 +1308,6 @@ class PaidStopTests(unittest.TestCase):
                          ["config['turns']", "run_one", "paid", "before.get('ok')", "emit", "config['token_budget']"])
 
 
-@unittest.skipUnless(CASES.is_file(), "cases.json is in the repository checkout, not in the lab mounts")
 class RunOrderTests(unittest.TestCase):
     """run() needs the lab database and the container, so its paid-mode order and config are pinned on its source."""
 
@@ -1358,6 +1357,7 @@ class RunOrderTests(unittest.TestCase):
         self.assertIn("recorder = Recorder(VENDOR.resolve(), tuple(config['chat_endpoint']), SideEffectDenied)", worker)
 
 
+@unittest.skipUnless(CASES.is_file(), "cases.json is in the repository checkout, not in the lab mounts")
 class PaidReportTests(unittest.TestCase):
     def run_report(self, records, turns, state=None):
         import contextlib
