@@ -297,6 +297,19 @@ class EvaluatorTests(unittest.TestCase):
         turn["events"] = [{"answer": "x", "final": False}]
         self.assertIn("no final reference", self.failing(turn))
 
+    def test_an_event_is_final_unless_it_says_otherwise(self):
+        # the fork's rule: `ans.get("final", True)` (conversation_service.structure_answer)
+        last = passing_turn()["events"][-1]
+        for name, marker, final in (("absent", {}, True), ("true", {"final": True}, True), ("false", {"final": False}, False)):
+            with self.subTest(final=name):
+                event = {k: v for k, v in last.items() if k != "final"} | marker
+                turn = passing_turn()
+                turn["events"] = [{"answer": "x", "final": False}, event]
+                self.assertIs(s0.final_payload(turn), event if final else None)
+                passed, failures, _, _ = self.evaluate(turn)
+                self.assertEqual(passed, final, failures)
+                self.assertEqual("no final reference" in failures, not final)
+
     def test_a_boundary_or_error_turn_fails(self):
         for change in ({"ok": False, "boundary": "paid_call_cap"}, {"ok": False, "boundary": "model_endpoint"},
                        {"ok": False, "error": "LookupError", "phase": "setup"}):
