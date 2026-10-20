@@ -354,7 +354,8 @@ class RecorderInstallTests(unittest.TestCase):
         import logging
         import httpx
         self.asyncio = asyncio
-        self.saved = (httpx.Client.send, httpx.AsyncClient.send, list(logging.getLogger().handlers))
+        self.saved = (httpx.Client._send_single_request, httpx.AsyncClient._send_single_request,
+                      list(logging.getLogger().handlers))
         calls = self.calls = []
 
         class Bundle:
@@ -408,7 +409,7 @@ class RecorderInstallTests(unittest.TestCase):
     def tearDown(self):
         import logging
         import httpx
-        httpx.Client.send, httpx.AsyncClient.send, handlers = self.saved
+        httpx.Client._send_single_request, httpx.AsyncClient._send_single_request, handlers = self.saved
         logging.getLogger().handlers[:] = handlers
 
     def run_async(self, coroutine):
@@ -487,6 +488,68 @@ class RecorderInstallTests(unittest.TestCase):
         self.run_async(post())
         self.assertEqual(len(self.recorder.take()["attempts"]), 1)
 
+    def redirects(self, hops):
+        """A transport answering /h0 .. /h{hops-1} with a 307 to the next path and the last path with 200."""
+        import httpx
+        seen = []
+
+        def handler(request):
+            seen.append(request.url.path)
+            index = int(request.url.path.rsplit("/h", 1)[1])
+            if index < hops:
+                return httpx.Response(307, headers={"Location": "/v1/h%d" % (index + 1)})
+            return httpx.Response(200, json={})
+        return httpx.MockTransport(handler), seen
+
+    def test_every_redirect_hop_counts_as_an_attempt(self):
+        import httpx
+        transport, seen = self.redirects(3)
+        with httpx.Client(transport=transport, follow_redirects=True) as client:
+            self.assertEqual(client.post("http://127.0.0.1:1/v1/h0", json={}).status_code, 200)
+        taken = self.recorder.take()
+        self.assertEqual(len(seen), 4)
+        self.assertEqual((taken["http"], [a["path"] for a in taken["attempts"]]),
+                         ({"127.0.0.1:1": 4}, ["/v1/h0", "/v1/h1", "/v1/h2", "/v1/h3"]))
+
+    def test_every_async_redirect_hop_counts_as_an_attempt(self):
+        import httpx
+        transport, seen = self.redirects(3)
+
+        async def post():
+            async with httpx.AsyncClient(transport=transport, follow_redirects=True) as client:
+                return (await client.post("http://127.0.0.1:1/v1/h0", json={})).status_code
+        self.assertEqual(self.run_async(post()), 200)
+        taken = self.recorder.take()
+        self.assertEqual((len(seen), taken["http"], len(taken["attempts"])), (4, {"127.0.0.1:1": 4}, 4))
+
+    def late(self, response):
+        """A response hook: the clock passes the deadline between the first hop's answer and the next hop."""
+        self.clock.now = 601.0
+
+    def test_a_redirect_hop_after_the_deadline_is_denied_before_it_is_sent(self):
+        import httpx
+        transport, seen = self.redirects(3)
+        with httpx.Client(transport=transport, follow_redirects=True,
+                          event_hooks={"response": [self.late]}) as client, \
+                self.assertRaisesRegex(Denied, "^turn_deadline$"):
+            client.post("http://127.0.0.1:1/v1/h0", json={})
+        self.assertEqual(seen, ["/v1/h0"])
+
+    def test_an_async_redirect_hop_after_the_deadline_is_denied_before_it_is_sent(self):
+        import httpx
+        transport, seen = self.redirects(3)
+
+        async def late(response):
+            self.late(response)
+
+        async def post():
+            async with httpx.AsyncClient(transport=transport, follow_redirects=True,
+                                         event_hooks={"response": [late]}) as client:
+                await client.post("http://127.0.0.1:1/v1/h0", json={})
+        with self.assertRaisesRegex(Denied, "^turn_deadline$"):
+            self.run_async(post())
+        self.assertEqual(seen, ["/v1/h0"])
+
     def test_a_gateway_read_after_the_deadline_is_denied_before_it_is_sent(self):
         import canonical_query as cq
         transport, seen = self.mock()
@@ -538,6 +601,19 @@ class StopTests(unittest.TestCase):
                          {"type": "control", "name": "rerank_after",
                           "result": {"ok": False, "skipped": "skipped after boundary turn_deadline"}})
         self.assertEqual(len(ran), 1)
+
+
+    def test_the_worker_emits_the_post_run_control_from_its_outcomes(self):
+        """worker_main ends with emit(post_control(outcomes, ...)): the skip rule above is the one the worker runs."""
+        import ast
+        import inspect
+        import textwrap
+        tree = ast.parse(textwrap.dedent(inspect.getsource(s0.worker_main)))
+        emitted = [node.args[0] for node in ast.walk(tree) if isinstance(node, ast.Call)
+                   and getattr(node.func, "id", None) == "emit" and node.args and isinstance(node.args[0], ast.Call)]
+        controls = [call for call in emitted if getattr(call.func, "id", None) == "post_control"]
+        self.assertEqual(len(controls), 1)
+        self.assertEqual([getattr(arg, "id", None) for arg in controls[0].args], ["outcomes", "rerank_after"])
 
 
 class Connection:

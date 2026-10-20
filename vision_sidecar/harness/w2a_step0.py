@@ -434,7 +434,8 @@ class Recorder:
             self.refusals += 1
 
     def http_attempt(self, host, port, path):
-        """One httpx request (any host, any transport): the turn deadline first, then the chat endpoint's cap."""
+        """One httpx request or redirect hop (any host, any transport): the turn deadline first, then the chat
+        endpoint's cap."""
         with self.lock:
             key = "%s:%s" % (host, port)
             self.http[key] = self.http.get(key, 0) + 1
@@ -472,9 +473,10 @@ def endpoint_of(url):
 
 
 def install_recorders(modules, recorder):
-    """Wrap, never replace: the chat-call methods of LLMBundle, its image-refusal check, httpx Client.send and
-    AsyncClient.send (every request whatever its transport; the OpenAI SDK, qdrant_client's REST client and the
-    gateway reads all send through them), the reach points."""
+    """Wrap, never replace: the chat-call methods of LLMBundle, its image-refusal check, httpx
+    Client._send_single_request and AsyncClient._send_single_request (one call per request and per redirect hop,
+    whatever the transport; the OpenAI SDK, qdrant_client's REST client and the gateway reads all send through them),
+    the reach points."""
     import functools
     import inspect
     import logging
@@ -518,8 +520,10 @@ def install_recorders(modules, recorder):
         return refusal(self, *args, **kwargs)
     bundle.image_refusal = image_refusal
 
-    sync_send = httpx.Client.send
-    async_send = httpx.AsyncClient.send
+    # Client.send follows redirects itself, one _send_single_request per hop: wrapping send would leave every hop
+    # after the first uncounted and past the deadline.
+    sync_send = httpx.Client._send_single_request
+    async_send = httpx.AsyncClient._send_single_request
 
     @functools.wraps(sync_send)
     def send(self, request, *args, **kwargs):
@@ -531,8 +535,8 @@ def install_recorders(modules, recorder):
         recorder.http_attempt(*endpoint_of(request.url), request.url.path)
         return await async_send(self, request, *args, **kwargs)
 
-    httpx.Client.send = send
-    httpx.AsyncClient.send = send_async
+    httpx.Client._send_single_request = send
+    httpx.AsyncClient._send_single_request = send_async
 
     metadata = modules["dialog_service"].DocMetadataService
     flatted = metadata.__dict__["get_flatted_meta_by_kbs"].__func__
