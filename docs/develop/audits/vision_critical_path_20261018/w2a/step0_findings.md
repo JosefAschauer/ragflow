@@ -1,7 +1,7 @@
 # W2a step 0, run 1 (2026-10-20 07:10-07:24 UTC): FAIL, findings
 
 Run: `docker compose -f docker/compose.w2a-step0.yml run --rm step0` on main `bc5c54112` (merge of
-`lab/w2a-step0` 241b143f5). Evidence: `w2a/step0/*.txt` (summary, turns, chat calls, SQL, store, probes, RSS, stub,
+`lab/w2a-step0` 241b143f5). Evidence: `w2a/step0_run1/*.txt` (summary, turns, chat calls, SQL, store, probes, RSS, stub,
 worker milestones). No paid call by construction and by evidence: egress probes 341/341 in their wanted state before
 and after; the worker reached only the loopback stub (`127.0.0.1:18091`) for chat. Secret scan of the evidence: no
 OpenRouter key, no DB password.
