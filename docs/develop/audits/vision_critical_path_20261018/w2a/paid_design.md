@@ -1,4 +1,4 @@
-# W2a paid variant (steps 1-3): container spec and driver mode (2026-10-20, v2 after review r1)
+# W2a paid variant (steps 1-3): container spec and driver mode (2026-10-20, v3 after review r2; cap reached)
 
 Spend approved by the operator (D15). This page specifies the one container spec and the one driver mode that steps
 1-3 of `w2a_design.md` ("Run order and spend gate") need; nothing else changes. Review: codex-code-reviewer, TIER
@@ -19,9 +19,14 @@ complex (paid boundary).
   factories). Every attempt of either goes through httpx `_send_single_request`, which the recorder counts per
   host:port (scheme default port filled in, redirect hops counted). The 60-attempt cap bounds the hidden SDK
   retries too.
-- Terminal provider errors are **returned, not raised**: both clients turn them into `**ERROR**: …` answer strings
-  (`chat_model.py` `_exceptions_async` → `ERROR_PREFIX` message; `cv_model.py:531` and siblings), immediately for
-  non-retryable codes (auth, credit/quota), so a turn can end `ok` while every paid call failed (review r1 #3).
+- Terminal provider errors are mostly **returned, not raised**: both clients turn them into `**ERROR**: …` answer
+  strings (`chat_model.py` `_exceptions_async` → `ERROR_PREFIX` message; `cv_model.py:531` and siblings), immediately
+  for non-retryable codes (auth, credit/quota), so a turn can end `ok` while every paid call failed (review r1 #3).
+  Two exceptions (review r2): `GptV4.describe*` raise (`cv_model.py:441`; swallowed by `expand_vision_hits`,
+  `vision_pipeline.py:5857`, reached only when multimodal is off), and `Base._async_chat` returns `("", 0)` with no
+  `**ERROR**` and no retry for an HTTP 200 reply without choices or content (`chat_model.py:939-944`), e.g. an
+  OpenRouter error body. The latter is a fork defect candidate (production runs the same class): a provider error
+  becomes a silent empty answer.
 - The OpenRouter key: answer mode reads no key file (`canonical_bootstrap` ANSWER_READS = the DB password + the
   symbol maps; `test_canonical_answer.py` IsolationTests). The key is `tenant_model_instance.api_key` of instance
   `1f41ff0e…` (73 chars, `sk-or-` prefix, base_url `https://openrouter.ai/api/v1`; SELECT as `golab_answer`
@@ -71,11 +76,15 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
    (prompt/completion/total tokens), wall ms, the call site of the enclosing `LLMBundle` call, and the request's
    `w2a/chat_calls.md` row from `answer_stub.classify({"messages": kwargs["messages"]})` (a pure function of the
    body; imported in the worker before `isolate`), so every paid call carries the same row label the stub gave in
-   step 0 and an unclassified request is `MISS` (a finding), and the client class (`OpenAI_APICV` /
-   `OpenAI_APIChat`, from the wrapped instance's owner); an exception is
+   step 0 and an unclassified request is `MISS` (a finding), the client class (`OpenAI_APICV` / `OpenAI_APIChat`:
+   the class of `self` in the frame that called `create`, since the SDK resource only references the `OpenAI`
+   client), and `empty` / `error_body` (no choices or no content; `model_extra["error"]` present, its text not
+   kept); an exception is
    recorded by class name and HTTP status only (no message: SDK error messages can quote request content). The
-   `LLMBundle` chat-method wrapper also records each call's result kind: an answer string starting with
-   `**ERROR**` is a `provider_error` (prefix and the fork's error code only, no message). A streaming result
+   `LLMBundle` chat-method wrapper also records each call's result kind: an answer string (or a tuple's first item,
+   or any item an async generator yields) **containing** `**ERROR**` is a `provider_error` (the fork's error code
+   only, else `unclassified`; no message), and an exception leaving the method is a `provider_error`
+   `raised:<class>` (re-raised unchanged). A streaming result
    (never seen in step 0) is recorded as `{"stream": true, "id": null}` and is a finding (C4 incomplete), not
    unwrapped. Recorded in both modes (step 0's stub also returns ids), but only paid mode reports them as C4.
 4. **Egress probes.** In paid mode the paid route (`172.31.250.10:443`, `openrouter.ai:443`) moves from "blocked" to
@@ -91,7 +100,8 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
    model may legitimately fail these). Per turn the paid report splits:
    - **failures** (the run's measurement is invalid; the run stops at the first boundary event as in step 0): turn
      not ok; any boundary code (`turn_deadline` included: it stops the run and is reported as C3 evidence, not as a
-     harness defect); a `provider_error`; a non-SELECT statement; a stand-in refusal; an RC-21 rerank fallback (the
+     harness defect); a `provider_error`; an `empty` or `error_body` response; an empty final answer on an ok turn;
+     a non-SELECT statement; a stand-in refusal; an RC-21 rerank fallback (the
      lab path would differ from production's); a probe not in its wanted state; worker exit ≠ 0; a rerank control
      not 200;
    - **measurements** (C1-C4): chat calls by site (LLMBundle), response ids (SDK), HTTP attempts to the chat endpoint,
@@ -115,8 +125,12 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
    80% of 76-278 s, so paid turns should land around 150-350 s.
 9. **Stop rules (paid mode).** (a) **Preflight:** the worker starts no turn unless `egress_before` has every target in
    its wanted state (the driver runs it first and does not start the worker otherwise) and `rerank_before` is ok.
-   (b) **Per turn:** after a turn that is not ok, has a boundary code, a `provider_error`, or an RC-21 fallback, no
-   further turn starts. Stub mode keeps its rule (stop on a boundary event only). A stop is never followed by a
+   (b) **Per turn:** after a turn that is not ok, has a boundary code, a `provider_error`, an `empty`/`error_body`
+   response, or an RC-21 fallback, no further turn starts. This includes the fork's own `**ERROR**`-driven
+   in-batch retries and image-cap discovery (`dialog_service.py:2532-2548`, `:2700`): even when the retry
+   recovers, the run stops after that turn and the main agent reads the cause (review r2 #6).
+   (c) **Token budget:** no further turn once the run's total tokens reach `--token-budget` (default 7 M, D15);
+   steps 2-3 pass 7 M minus step 1's total. A turn in progress can overrun by at most its own size (cap 40 calls). Stub mode keeps its rule (stop on a boundary event only). A stop is never followed by a
    blind retry: the main agent reads the cause; re-running the failed turn needs the operator, while running the
    not-yet-run cases after a diagnosed transient (e.g. a single provider 5xx) is reported and decided by the main
    agent.
@@ -128,15 +142,16 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
 ## 3. Step gates
 
 - **Step 0 re-run first (free).** The new SDK recorder also runs in stub mode, so step 0's spec is re-run once on the
-  merged code before step 1 (review r1 #6): it must still pass, and every stub call must carry a response id
-  (`w2a-step0-<n>`, the stub's) with client class `OpenAI_APICV` for G rows and `OpenAI_APIChat` for the others.
-  This exercises both real client paths at no cost.
+  merged code before step 1 (review r1 #6), into `--out /w2a-out/rerun_paid_code` (the committed step-0 evidence
+  stays): it must still pass, and `step0_responses.txt` must show a response id (the stub's `w2a-step0-<n>`) on every
+  call, `empty: false`, and client class `OpenAI_APICV` for G rows and `OpenAI_APIChat` for the others. This
+  exercises both real client paths at no cost.
 - **Step 1** (`--out /w2a-out/step1`, sinusitis_a stream only). The driver computes `step1_gate` (PASS/FAIL with
   every reason) and writes it in the summary. PASS requires: no failure; response ids = LLMBundle chat calls = HTTP
   attempts to the chat endpoint (no retry, no hidden SDK retry); no `MISS` row and no non-`ChatCompletion` result;
-  rows only G, A1, F1 and at most one S1; A1 = 1, F1 = 1, 20 ≤ G ≤ 25 (`vision_grounding_topk` 25; step 0's
-  range 20-25; 25 for this case); total 22-28; and the token projection (the turn's total tokens × 13) ≤ 8.75 M
-  (D15's 7 M upper estimate + 25%). The primary comparison is step 0's 27 for the same case; production's
+  rows only G, A1, F1 and at most one S1; A1 = 1, F1 = 1, G = 25 (sinusitis_a's step-0 count: the batch count is
+  fixed by retrieval before any grounding reply); total 27-28; and the token projection (the turn's total tokens ×
+  13) ≤ 7 M (D15's upper estimate; review r2 #3). The primary comparison is step 0's 27 for the same case; production's
   non-reasoning 24-33 is reported, and F5 (baseline dialog mix) does not block step 1. FAIL: stop, report to the
   operator. Image-cap discovery retries (`vision_pipeline.py:4061-4075`) were never exercised by the stub; if they
   occur they show as attempts > ids and fail the gate.
@@ -166,6 +181,10 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
 | key or bearer token inside a JSON string value | redaction | replaced, JSON still parses, counted |
 | key split across a 64 KiB boundary in stderr | per-line stderr copy | redacted |
 | step-1 gate | `step1_gate` | one pin per PASS condition, each failing alone |
+| HTTP 200 without choices / with an error body | response recorder, `paid_stop`, `evaluate_paid` | flagged, failure, run stops |
+| empty final answer on an ok turn | `evaluate_paid` | failure |
+| exception leaving a chat method | LLMBundle wrapper | `provider_error raised:<class>`, re-raised |
+| token budget reached (paid) / stub mode | `turn_loop` | no further turn / ignored |
 | SDK raises | response recorder | class name only, no message, exception re-raised |
 | streaming SDK result | response recorder | `stream: true`, `id: null`, finding |
 | paid probes | `egress_targets(mode)` | paid route REACHABLE, `172.31.250.10:80/8000` and `openrouter.ai:80` blocked; stub mode unchanged |
@@ -198,3 +217,24 @@ W2b frames/transport, the Go seam, payload indexes (PB-5 operator option), F2b-F
 | 7 | `umask(0o002)` |
 | 8 | unknown ids stop the driver; non-stream repeats from the full list |
 | 9 | `turn_deadline` stops the run and is C3 evidence |
+
+## Review r2 → v3 (`review_paid_r2.md`; Codex gpt-6-astra and reviewer ACCEPT WITH CHANGES; final round)
+
+| # | Change |
+|---|---|
+| 1 | `empty` / `error_body` per response; failure and run stop; empty final answer is a failure; fork defect candidate recorded above |
+| 2 | already a substring check on every yielded item (pinned) |
+| 3 | step-1 projection gate 7 M |
+| 4 | cumulative `--token-budget` stop (default 7 M; steps 2-3 get the remainder) |
+| 5 | exceptions leaving a chat method are `provider_error raised:<class>` |
+| 6 | stop rule text: `**ERROR**`-driven retries stop the run even when they recover |
+| 7 | client class text: the caller frame's `self` (pinned with both classes) |
+| 8 | G = 25, total 27-28 for sinusitis_a |
+| 9 | step-0 re-run into `rerun_paid_code/`; responses file checked |
+
+Remaining risk after the cap (for the operator):
+- Pre-existing: the fork's silent `("", 0)` on an error-body 200 (now detected by the harness, not fixed in the fork);
+  a cap denial inside `asyncio.gather` and cancellation are not pinned (observed only if a cap fires); the model
+  identity is traced through source and the free step-0 re-run, not a live call before step 1.
+- From v2/v3: a recovered transient (`**ERROR**` retry, image-cap discovery) stops the run; resuming the not-yet-run
+  cases is decided after reading the cause, and costs no extra calls beyond the stopped turn.

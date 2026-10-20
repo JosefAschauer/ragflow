@@ -1,0 +1,83 @@
+# W2a paid steps 1-3 (docs/develop/audits/vision_critical_path_20261018/w2a/paid_design.md; spend approved, D15):
+# answer mode against the TCM chat instance's real endpoint, https://openrouter.ai/api/v1, through the lab's TLS-
+# preserving forwarder (docker/compose.go-egress.yml answer-chat-egress, 172.31.250.10:443). It is
+# docker/compose.w2a-step0.yml with exactly these differences: network answer-chat; extra_hosts
+# openrouter.ai:172.31.250.10; the evidence directory w2a/paid; the driver's --mode paid (no stub process, no
+# rewrite, openrouter.ai:443 the only chat endpoint on the worker's allow list). No key file is mounted: the worker
+# reads the instance's key through the fork's ORM as the SELECT-only user (tenant_model_instance.api_key).
+#
+# Prerequisites: as compose.w2a-step0.yml (D13's maps, no ingestion task RUNNING, the golab_answer user), the
+# forwarder up, and the evidence directories created group-writable for gid 1000 on the host:
+#   mkdir -m 2775 -p .../w2a/paid/step1 .../w2a/paid/step23
+# Step 1 (the command below):
+#   docker compose -f docker/compose.w2a-paid.yml run --rm paid
+# Steps 2-3: `run` replaces the command, so pass the whole vector after the service name:
+#   docker compose -f docker/compose.w2a-paid.yml run --rm paid -B /sidecar/harness/w2a_step0.py run --mode paid \
+#     --cases /w2a/cases.json --out /w2a-out/step23 --only sinusitis_b,lung_qi_herbs,herpes_table,\
+#     stomach_meridian_chart,insomnia_acupoints,governor_vessel,citri_semen,qi_blood_stagnation,nieren_meridian_de,\
+#     low_back_followup
+name: ragflow-go-w2a-paid
+
+networks:
+  lab:
+    name: ragflow-go-lab_qdrant-go-private
+    external: true
+  model-egress:
+    name: ragflow-go-lab_model-egress
+    external: true
+  answer-rerank:
+    name: ragflow-go-lab_answer-rerank
+    external: true
+  answer-chat:
+    name: ragflow-go-lab_answer-chat
+    external: true
+
+services:
+  paid:
+    image: ragflow-go-lab-app:local
+    pull_policy: never
+    restart: "no"
+    read_only: true
+    user: "0:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,size=1g,mode=1777
+    mem_limit: 12g
+    memswap_limit: 12g
+    cpus: 8
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    # qdrant-go-private: mysql-go, minio-go, qdrant-go. model-egress: the local Jina runtime. answer-rerank: the
+    # reranker forwarder. answer-chat: the OpenRouter forwarder (the paid route). All four are internal networks
+    # whose forwarders each reach one fixed target.
+    networks: [lab, model-egress, answer-rerank, answer-chat]
+    # As docker/compose.go-app.yml: without the reranker mapping the fork silently falls back to RRF; openrouter.ai
+    # resolves to the forwarder, so TLS (SNI and certificate) stays end to end.
+    extra_hosts:
+      - "openrouter.ai:172.31.250.10"
+      - "jina-reranker-m0:172.31.250.18"
+    working_dir: /sidecar
+    entrypoint: ["/lab-python/bin/python"]
+    command: ["-B", "/sidecar/harness/w2a_step0.py", "run", "--mode", "paid", "--cases", "/w2a/cases.json", "--out",
+              "/w2a-out/step1", "--only", "sinusitis_a", "--non-stream", ""]
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/assets, target: /lab-assets, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/rag-res, target: /lab-assets/rag/res, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/nltk-data, target: /lab-assets/ragflow_deps/nltk_data, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf, target: /lab-assets/conf, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts, target: /lab-assets/rag/prompts, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/hf-cache, target: /lab-hf, read_only: true, bind: {create_host_path: false}}
+      # Operator symbol maps (D13), as the api mounts them.
+      - {type: bind, source: /home/jo/rf/config_go/symbol_maps, target: /config/symbol_maps, read_only: true, bind: {create_host_path: false}}
+      # The SELECT-only database user (W0 §2.2) and the lab conf the stand-in reads MinIO from.
+      - {type: bind, source: /home/jo/rf/config_go/secrets/answer-db-password, target: /run/secrets/answer-db-password, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
+      # Inputs (cases.json, read-only) and the evidence directory.
+      - {type: bind, source: /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/w2a, target: /w2a, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/w2a/paid, target: /w2a-out, read_only: false, bind: {create_host_path: false}}
