@@ -31,9 +31,10 @@ of at least two items whose `(_host, _port)` is in `_CONNECT_ALLOW`. `OSError` (
 Why it is safe: the decision rests on the socket's *current* peer, not on how it got connected (a socket connected
 before `isolate()`, or obtained by `dup`/`fromfd`, is judged by the same peer check). It admits nothing a socket
 connected to that peer cannot already do with `send`, which raises no audit event; an unconnected or non-admitted
-peer stays denied. A connection reset during a buffered write (ENOTCONN from `getpeername`) now surfaces as
-`SideEffectDenied` instead of `ConnectionResetError`; in a W2a paid run that fails the turn as a boundary event, which
-is the intended outcome for a transport failure (no retry past the caps). It widens only, so it can fail no writer; no mode loses a capability.
+peer stays denied. A connection reset during a buffered write (ENOTCONN from `getpeername`) is denied by the hook;
+asyncio's `_write_sendmsg` catches it like any write error (`selector_events.py:1108` on 3.12), so the SDK sees an
+`APIConnectionError` and retries within the caps, as it would for the reset itself. The only visible difference is the
+log: an ERROR "Fatal write error on socket transport" instead of a debug-level `OSError`. It widens only, so it can fail no writer; no mode loses a capability.
 
 ## Pins (shape × path, one per cell; each mutation-checked)
 
@@ -66,6 +67,15 @@ datasets and the api/ingestor log scan (live mount); free step-0 re-run; then st
 | 3 | unbound `socket.socket.getpeername`, `(OSError, TypeError)`, tuple of ≥ 2 |
 | 4 | connected UDP, IPv6, closed socket cells |
 | 5 | safety argument rests on the current peer |
-| 6 | a reset during a buffered write fails the W2a turn as a boundary event (documented, pinned) |
+| 6 | a reset during a buffered write is denied by the hook (pinned at the hook); asyncio turns it into a connection error, retried within the caps (corrected after impl review r1 #3) |
 | 7 | 56 denials, not 112 |
 | 8 | asyncio's `except BaseException` swallows hook denials in transport callbacks (pre-existing; `step1_findings.md`) |
+
+## Implementation review r1 (`review_sendmsg_impl_r1.md`, ACCEPT WITH CHANGES; hook logic clean) → fixed
+
+| # | Change |
+|---|---|
+| 1 | a printed skip becomes `skipTest`; the IPv6, asyncio and openai cells assert their success output |
+| 2 | the asyncio cell joins the server thread instead of sleeping |
+| 3 | reset wording corrected (§Change and r1 #6) |
+| 4 | `review_sendmsg_r1.md` committed with this branch |

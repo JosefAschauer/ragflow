@@ -281,7 +281,10 @@ class ConnectedSendmsgTests(unittest.TestCase):
         process = subprocess.run([sys.executable, "-B", "-c", script, str(Path(c.__file__).parent)],
                                  capture_output=True, timeout=timeout)
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
-        return process.stdout.decode()
+        out = process.stdout.decode()
+        if out.startswith("skip"):
+            self.skipTest(out.strip())
+        return out
 
     def test_the_peer_decides(self):
         self.run_script("""
@@ -345,7 +348,7 @@ else:
 """)
 
     def test_an_ipv6_peer(self):
-        self.run_script("""
+        out = self.run_script("""
 import socket, sys
 sys.path.insert(0, sys.argv[1])
 import canonical, canonical_bootstrap as b
@@ -366,6 +369,7 @@ except canonical.SideEffectDenied:
 else:
     raise AssertionError("a non-admitted IPv6 peer was admitted")
 """)
+        self.assertEqual(out.strip(), "ok")
 
     def test_asyncio_writes_queued_buffers_to_an_admitted_peer_under_the_hook(self):
         """The path that failed in step 1: the transport's write callback sends the rest with sendmsg(None)."""
@@ -393,7 +397,8 @@ def serve(listener, delay):
 listener = socket.create_server(("127.0.0.1", 0))
 listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
 port = listener.getsockname()[1]
-threading.Thread(target=serve, args=(listener, 0.5), daemon=True).start()
+server = threading.Thread(target=serve, args=(listener, 0.5), daemon=True)
+server.start()
 events = []
 loop = asyncio.new_event_loop()
 def spy(event, args):
@@ -413,13 +418,12 @@ async def send():
     await writer.wait_closed()
     return getattr(ready, "__name__", "")
 name = loop.run_until_complete(send())
-time.sleep(0.5)
+server.join(timeout=30)
 assert received == [TOTAL], received
 assert None in events, events[:5]
 print("write_ready", name, "sendmsg_none", events.count(None))
 """)
-        if "skip" not in out:
-            self.assertIn("write_ready _write_sendmsg", out)
+        self.assertIn("write_ready _write_sendmsg", out)
 
     def test_a_peer_outside_the_allowlist_still_cannot_connect(self):
         self.run_script("""
@@ -498,7 +502,7 @@ assert result.id == "gen-local", result
 assert None in events, events[:5]
 print("ok", events.count(None))
 """, timeout=120)
-        self.assertTrue(out.startswith("ok") or out.startswith("skip"), out)
+        self.assertTrue(out.startswith("ok"), out)
 
 
 class CreditLedgerTests(unittest.TestCase):
