@@ -177,7 +177,49 @@ Per entry:
 - **Comparison:** none (no compiled rows in the imported datasets).
 - **Production status:** fixed in fork `109e9bfbf` (invariant 184), committed, not deployed.
 
+### PB-5: the section walk fetches one page per query, and batch boundaries duplicate multi-page chunks
+
+- **Where:** `api/db/services/section_evidence.py` `PageChunks.prefetch` / `get` and `assemble_groups_sync`
+  (invariant 162, called from `dialog_service.py` `async_chat` :1925-1930); `rag/utils/sections.py`
+  `owning_node_index` / `anchor_of`. Vendored at the same paths (byte-equal to production before 2026-10-20).
+- **Bug (cost):** for every candidate chunk of an outlined document, `owning_node_index` walks the bookmarks
+  backwards and reads each bookmark page through `PageChunks.get`, one `data_store.search` per uncached page. On
+  Qdrant each is a filter-only scroll on `doc_id` + `page_num_int` + `available_int`, none indexed, so a full
+  collection scan (0.48 s production warm, 0.6-0.8 s lab). A TCM chat turn made 202 and 647 such serial queries
+  (163 s and 558 s in this step alone) and formed no group (see the candidate "TCM forms no section groups" below).
+- **Bug (results):** `prefetch` appended each returned row to `_pages[first_page]` whenever that page was cached,
+  also when an earlier batch had cached it: a chunk spanning [p, q] fetched via p and later via q was stored twice,
+  which can unanchor a heading (`align_page_anchors` sees two candidates) and inflate a manifest; whether a group
+  forms then depends on batch boundaries. A failed row conversion also left half-filled pages cached.
+- **Evidence:** W2a step 0 run 1 (`audits/vision_critical_path_20261018/w2a/step0_findings.md` F2; store log
+  `w2a/step0/step0_store.txt`); the outline-based bound (192 / 640 bookmark pages) matches the observed 202 / 647
+  scrolls. Duplicate: `test_a_heading_spanning_two_pages_anchors_whatever_the_batches` (fork code: no group; fixed:
+  group), reproduced by the design review (`w2a/review_section_prefetch_r1.md` #1).
+- **Lab fix (2026-10-20, branch `lab/section-prefetch`: 33383e32e, 5ed4857c1):** `prefetch` publishes a call's pages
+  only after every row converted and appends a row only under a page of this call; the ownership walk reads through
+  `_WalkCoverage`, which on a miss fetches the next N uncached bookmark pages in the walk's own order (N = 1, 2, 4, …
+  per walk): about log2(k)+1 queries for a k-page walk, at most 2× the pages it reads; the segment range fetch is
+  skipped when its closing page is cached and unanchored; a failed coverage fetch is logged once and the document
+  reads lazily. Per-turn log line `Section groups (invariant 162): walk coverage prefetches=… page searches=…`.
+  Design `w2a/section_prefetch_design.md` (v2.1), reviews `review_section_prefetch_r1/_r2.md`,
+  `review_section_prefetch_impl_r1/_r2.md`. Pins in the vendored `test_section_evidence.py` on a Qdrant-like fake
+  store, 21 mutants killed. Vendored-file record: `section_evidence.py`, `sections.py`, `test_section_evidence.py`
+  (`register` PB-5; L1).
+- **Production fix:** apply `audits/vision_critical_path_20261018/w2a/pb5_production_patch.diff` (sha256
+  `849f8964f94ba03eb1858beff5ce9412438f0a8c5499a9bf43f56c74ce9cd0aa`, three files incl. the test; `git apply
+  --check` passes on `ragflow_p1` 0a4c54fae), then run the vendored test file. Alternative not taken: payload
+  indexes on `doc_id`/`page_num_int` (changes production collections; operator decision).
+- **Comparison:** intentional result difference only where a chunk spans two pages fetched in different batches.
+- **Production status:** open.
+
 ## Register candidates (found while fixing the above; not fixed)
+
+- **TCM forms no section groups (candidate, 2026-10-20).** In W2a step 0 run 1 the TCM dialog's outlined
+  documents (30 of 63) produced no `Evidence trace [groups]` line on either turn: every candidate's segment stayed
+  unresolved, so invariant 162's grouping does nothing on TCM while costing the walk above. Cause unknown (outline
+  bookmarks that do not align with heading chunks are the leading hypothesis). Also noted: routing calls `anchor_of`
+  for every title-matching candidate before confirmation, one lazy page fetch each (numbered section references
+  only; `review_section_prefetch_r1.md` #7).
 
 - **RC-1:** `rag/nlp/search.py` `insert_citations` (1685) picks citations with `list(set([str(ii) …]))[:4]`, so the
   choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
