@@ -6,6 +6,7 @@ import copy
 import json
 from pathlib import Path
 import sys
+from typing import Any
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -724,8 +725,8 @@ class ReportTests(unittest.TestCase):
         spec, records = self.records()
         code, out = self.report(records, spec)
         self.assertEqual(code, 0)
-        names = {"step0_summary.txt", "step0_turns.txt", "step0_chat_calls.txt", "step0_sql.txt", "step0_store.txt",
-                 "step0_stub.txt", "step0_rss.txt", "step0_probes.txt"}
+        names = {"step0_summary.txt", "step0_turns.txt", "step0_chat_calls.txt", "step0_responses.txt", "step0_sql.txt",
+                 "step0_store.txt", "step0_stub.txt", "step0_rss.txt", "step0_probes.txt"}
         self.assertEqual({p.name for p in out.iterdir()}, names)
         summary = (out / "step0_summary.txt").read_text()
         self.assertIn("result: PASS", summary)
@@ -766,6 +767,642 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("skipped after boundary paid_call_cap", summary)
         self.assertIn("result: FAIL", summary)
+
+
+# ---------------------------------------------------------------- paid mode (w2a/paid_design.md §4)
+def load_cases():
+    return s0.load_cases(CASES)[0]
+
+
+@unittest.skipUnless(CASES.is_file(), "cases.json is in the repository checkout, not in the lab mounts")
+class PaidSelectionTests(unittest.TestCase):
+    def labels(self, non_stream, only):
+        return [t["label"] for t in s0.turns_of(load_cases(), [KB], non_stream, only)]
+
+    def test_step_one_is_the_single_stream_turn(self):
+        self.assertEqual(self.labels((), ("sinusitis_a",)), ["sinusitis_a"])
+
+    def test_only_keeps_the_non_stream_repeats_from_the_full_list(self):
+        self.assertEqual(self.labels(s0.NON_STREAM_CASES, ("sinusitis_a",)),
+                         ["sinusitis_a", "sinusitis_a#non_stream", "low_back_followup#non_stream"])
+
+    def test_steps_two_and_three_are_ten_plus_two(self):
+        others = tuple(c["case_id"] for c in load_cases() if c["case_id"] != "sinusitis_a")
+        labels = self.labels(s0.NON_STREAM_CASES, others)
+        self.assertEqual(len(labels), 12)
+        self.assertNotIn("sinusitis_a", labels)
+        self.assertEqual(labels[-2:], ["sinusitis_a#non_stream", "low_back_followup#non_stream"])
+
+    def test_an_unknown_id_stops_the_driver(self):
+        for non_stream, only in (((), ("sinusitis_x",)), (("nope",), None)):
+            with self.subTest(non_stream=non_stream, only=only), self.assertRaises(SystemExit):
+                self.labels(non_stream, only)
+
+
+class PaidEndpointTests(unittest.TestCase):
+    def test_the_tcm_base_url_is_the_paid_endpoint(self):
+        self.assertEqual(s0.paid_endpoint("https://openrouter.ai/api/v1"), ("openrouter.ai", 443))
+        self.assertEqual(s0.paid_endpoint("https://openrouter.ai:443/api/v1"), ("openrouter.ai", 443))
+
+    def test_any_other_endpoint_refuses_the_run(self):
+        for url in ("http://openrouter.ai/api/v1", "http://openrouter.ai:443/api/v1", "https://openrouter.ai:8443/api/v1", "https://example.com/api/v1",
+                    "http://127.0.0.1:18091/v1"):
+            with self.subTest(url=url), self.assertRaises(SystemExit):
+                s0.paid_endpoint(url)
+
+    def test_paid_probes_expect_the_paid_route_and_keep_the_rest_blocked(self):
+        expect, block = s0.egress_targets("paid")
+        stub_expect, stub_block = s0.egress_targets()
+        self.assertEqual(expect, list(s0.MODEL_ENDPOINTS) + list(s0.PAID_ROUTE))
+        for target in s0.PAID_ROUTE:
+            self.assertNotIn(target, block)
+        for target in (("172.31.250.10", 80), ("172.31.250.10", 8000), ("openrouter.ai", 80), ("1.1.1.1", 443)):
+            self.assertIn(target, block)
+        self.assertEqual(sorted(block + list(s0.PAID_ROUTE)), sorted(stub_block))
+        self.assertEqual(stub_expect, list(s0.MODEL_ENDPOINTS))
+
+
+class RedactionTests(unittest.TestCase):
+    def test_keys_inside_json_values_are_replaced_and_the_json_still_parses(self):
+        redact = s0.Redactor()
+        record = {"error_text": 'headers {"Authorization": "Bearer sk-or-v1-abc_DEF-123"}', "n": 1,
+                  "list": ["key sk-or-v1-xyz", 2], "sk-or-v1-inkey": True}
+        line = json.dumps(redact(record))
+        self.assertNotIn("abc_DEF", line)
+        self.assertNotIn("xyz", line)
+        self.assertNotIn("inkey", line)
+        parsed = json.loads(line)
+        self.assertEqual(parsed["error_text"], 'headers {"Authorization": "Bearer [REDACTED]"}')
+        self.assertEqual(parsed["n"], 1)
+        self.assertEqual(redact.count, 3)
+
+    def test_worker_records_are_redacted_after_serialization(self):
+        class Opaque:
+            def __str__(self):
+                return "token sk-or-v1-fromstr"
+        redact = s0.Redactor()
+        line = s0.record_line({"type": "turn", "obj": Opaque(), "h": "Bearer abc"}, redact)
+        self.assertTrue(line.endswith(b"\n"))
+        parsed = json.loads(line)
+        self.assertEqual((parsed["obj"], parsed["h"]), ("token sk-or-[REDACTED]", "Bearer [REDACTED]"))
+        self.assertEqual(redact.count, 2)
+        import ast
+        import inspect
+        import textwrap
+        worker = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(s0.worker_main))))
+        self.assertIn("os.write(out_fd, record_line(record, redact))", worker)
+        self.assertIn("outcome.update(ok=False, **failure_fields(error, traceback.format_exc(), redact))", worker)
+        control = s0.Redactor()
+        parsed = json.loads(s0.record_line({"h": "Bearer \x01tok-tail", "again": "Bearer [REDACTED]"}, control))
+        self.assertEqual(parsed, {"h": "Bearer [REDACTED]", "again": "Bearer [REDACTED]"})
+        self.assertEqual(control.count, 1)
+
+    def test_failure_text_is_redacted_before_it_is_cut(self):
+        key = "sk-or-v1-" + "k" * 40
+        trace = key + "x" * 5990
+        fields = s0.failure_fields(RuntimeError("bad " + key), trace, s0.Redactor())
+        self.assertNotIn("kkkk", json.dumps(fields))
+        self.assertEqual(fields["error"], "RuntimeError")
+
+    def test_stderr_is_redacted_per_line_across_a_64k_boundary(self):
+        import io
+        key = "sk-or-v1-" + "a" * 64
+        source = io.BytesIO(b"x" * (65536 - 10) + key.encode() + b" tail\nnext Bearer tok.en\n")
+        sink = io.BytesIO()
+        redact = s0.Redactor()
+        s0.copy_redacted(source, sink, redact)
+        text = sink.getvalue().decode()
+        self.assertNotIn("aaaa", text)
+        self.assertIn("sk-or-[REDACTED] tail\nnext Bearer [REDACTED]\n", text)
+        self.assertEqual(redact.count, 2)
+
+
+def chat_completion_json(response_id="gen-1"):
+    return {"id": response_id, "object": "chat.completion", "created": 1, "model": "qwen/qwen3-vl-235b-a22b-instruct",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "OK"}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 105}}
+
+
+class PaidRecorderTests(unittest.TestCase):
+    """The SDK create wrapper and the provider-error check, on the real openai classes (restored afterwards)."""
+
+    def setUp(self):
+        import asyncio
+        import logging
+        import httpx
+        from openai.resources.chat.completions import AsyncCompletions, Completions
+        self.asyncio = asyncio
+        self.saved = (httpx.Client._send_single_request, httpx.AsyncClient._send_single_request,
+                      list(logging.getLogger().handlers), AsyncCompletions.create, Completions.create)
+        self.replies = []
+
+        class Bundle:
+            replies = self.replies
+
+            async def async_chat(self, system, history, gen_conf={}):
+                return Bundle.replies.pop(0)
+
+            async def async_chat_streamly(self, system, history, gen_conf={}):
+                yield Bundle.replies.pop(0)
+
+            async def async_chat_streamly_delta(self, system, history, gen_conf={}):
+                yield "a"
+
+            def describe(self, image, max_tokens=300):
+                return ("**ERROR**: Error code: 401", 0)
+
+            def describe_with_prompt(self, image, prompt):
+                return "d"
+
+            def describe_with_prompt_and_logprobs(self, image, prompt, top_logprobs=5):
+                return "d"
+
+            def image_refusal(self, image):
+                return False
+
+        class Metadata:
+            @classmethod
+            def get_flatted_meta_by_kbs(cls, kb_ids):
+                return {}
+
+        class Catalog:
+            def get(self, doc_id):
+                return doc_id
+
+        class Dealer:
+            async def fetch_chunk_vectors(self, *args):
+                return {}
+
+        from types import SimpleNamespace
+        self.Bundle = Bundle
+        self.modules = {"llm_service": SimpleNamespace(LLMBundle=Bundle),
+                        "dialog_service": SimpleNamespace(DocMetadataService=Metadata, OutlineCatalog=Catalog),
+                        "search": SimpleNamespace(Dealer=Dealer)}
+
+    def tearDown(self):
+        import logging
+        import httpx
+        from openai.resources.chat.completions import AsyncCompletions, Completions
+        httpx.Client._send_single_request, httpx.AsyncClient._send_single_request = self.saved[:2]
+        logging.getLogger().handlers[:] = self.saved[2]
+        setattr(AsyncCompletions, "create", self.saved[3])
+        setattr(Completions, "create", self.saved[4])
+
+    def install(self):
+        self.recorder = s0.Recorder(Path(__file__).resolve().parent, ("127.0.0.1", 9), Denied)
+        s0.install_recorders(self.modules, self.recorder)
+        self.recorder.begin("t")
+
+    def transport(self, status=200, body=None):
+        import httpx
+
+        def handler(request):
+            return httpx.Response(status, json=body if body is not None else chat_completion_json())
+        return handler
+
+    def test_both_client_classes_record_id_usage_row_and_class(self):
+        import httpx
+        from openai import AsyncOpenAI, OpenAI
+        self.install()
+        handler = self.transport()
+
+        class OpenAI_APICV:
+            def __init__(self):
+                self.async_client = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0,
+                                                http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+            async def async_chat(self):
+                return await self.async_client.chat.completions.create(
+                    model="m", messages=[{"role": "system", "content": "You are grounding a user request against "
+                                                                      "retrieved document images. x"}])
+
+        class OpenAI_APIChat:
+            def __init__(self):
+                self.client = OpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0,
+                                     http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+            def chat(self):
+                return self.client.chat.completions.create(
+                    model="m", messages=[{"role": "system", "content": "You are a strict faithfulness checker."}])
+
+        result = self.asyncio.run(OpenAI_APICV().async_chat())
+        self.assertEqual(result.id, "gen-1")
+        OpenAI_APIChat().chat()
+        responses = self.recorder.take()["responses"]
+        self.assertEqual([(r["client"], r["row"], r["id"], r["usage"]["total_tokens"], r["type"]) for r in responses],
+                         [("OpenAI_APICV", "G", "gen-1", 105, "ChatCompletion"),
+                          ("OpenAI_APIChat", "F1", "gen-1", 105, "ChatCompletion")])
+        self.assertEqual(responses[0]["model"], "qwen/qwen3-vl-235b-a22b-instruct")
+        self.assertEqual(len(self.recorder.take()["attempts"]), 2)
+
+    def test_an_sdk_error_is_recorded_by_class_and_status_and_re_raised(self):
+        import httpx
+        import openai
+        from openai import AsyncOpenAI
+        self.install()
+        client = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(self.transport(401, {"error": {"message": "secret prompt text"}}))))
+        with self.assertRaises(openai.AuthenticationError):
+            self.asyncio.run(client.chat.completions.create(model="m", messages=[{"role": "user", "content": "q"}]))
+        (entry,) = self.recorder.take()["responses"]
+        self.assertEqual((entry["error"], entry["status"], entry["id"], entry["row"]), ("AuthenticationError", 401,
+                                                                                         None, "MISS"))
+        self.assertEqual((entry["empty"], entry["error_body"], entry["usage_missing"]), (False, False, False))
+        self.assertNotIn("secret", json.dumps(entry))
+
+    def test_a_result_without_id_or_a_stream_is_recorded_without_raising(self):
+        from openai.resources.chat.completions import AsyncCompletions
+
+        async def raw(self, *args, **kwargs):
+            return object()
+        setattr(AsyncCompletions, "create", raw)
+        self.install()
+        from openai import AsyncOpenAI
+        client = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1")
+        self.asyncio.run(client.chat.completions.create(model="m", messages=[]))
+        self.asyncio.run(client.chat.completions.create(model="m", messages=[], stream=True))
+        first, second = self.recorder.take()["responses"]
+        self.assertEqual((first["id"], first["type"], first["usage"], first["stream"]), (None, "object", {}, False))
+        self.assertEqual((second["id"], second["stream"], second["usage_missing"]), (None, True, True))
+
+    def test_an_empty_or_error_body_reply_is_flagged(self):
+        import httpx
+        from openai import AsyncOpenAI
+        self.install()
+        body = dict(chat_completion_json("gen-e"), choices=[], error={"message": "provider said no", "code": 402})
+        client = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(self.transport(200, body))))
+        self.asyncio.run(client.chat.completions.create(model="m", messages=[]))
+        ok = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(self.transport())))
+        self.asyncio.run(ok.chat.completions.create(model="m", messages=[]))
+        unmetered = {key: value for key, value in chat_completion_json("gen-u").items() if key != "usage"}
+        third = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(self.transport(200, unmetered))))
+        self.asyncio.run(third.chat.completions.create(model="m", messages=[]))
+        flagged, clean, no_usage = self.recorder.take()["responses"]
+        self.assertEqual((flagged["id"], flagged["empty"], flagged["error_body"]), ("gen-e", True, True))
+        self.assertEqual((clean["empty"], clean["error_body"], clean["usage_missing"]), (False, False, False))
+        self.assertEqual((no_usage["id"], no_usage["usage"], no_usage["usage_missing"]), ("gen-u", {}, True))
+        partial = dict(chat_completion_json("gen-p"), usage={"total_tokens": 9})
+        fourth = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(self.transport(200, partial))))
+        self.asyncio.run(fourth.chat.completions.create(model="m", messages=[]))
+        (entry,) = self.recorder.take()["responses"][3:]
+        self.assertEqual((entry["usage"], entry["usage_missing"]), ({"total_tokens": 9}, True))
+        self.assertNotIn("provider said no", json.dumps(flagged))
+
+    def test_an_exception_leaving_a_chat_method_is_a_provider_error(self):
+        def describe_with_prompt(self, image, prompt):
+            raise RuntimeError("upstream 500 text")
+        self.Bundle.describe_with_prompt = describe_with_prompt
+        self.install()
+        with self.assertRaises(RuntimeError):
+            self.Bundle().describe_with_prompt(b"", "p")
+        self.assertEqual([(e["method"], e["error"]) for e in self.recorder.take()["provider_errors"]],
+                         [("describe_with_prompt", "raised:RuntimeError")])
+
+    def test_error_answers_are_provider_errors_with_the_code_only(self):
+        self.install()
+        bundle = self.Bundle()
+        self.replies += ["**ERROR**: AUTH_ERROR - invalid key sk-or-v1-abc", "fine", "partial\n**ERROR**: boom"]
+        self.asyncio.run(bundle.async_chat("s", []))
+        self.asyncio.run(bundle.async_chat("s", []))
+
+        async def drain():
+            return [item async for item in bundle.async_chat_streamly("s", [])]
+        self.asyncio.run(drain())
+        bundle.describe(b"")
+        errors = self.recorder.take()["provider_errors"]
+        self.assertEqual([(e["method"], e["error"]) for e in errors],
+                         [("async_chat", "AUTH_ERROR"), ("async_chat_streamly", "unclassified"),
+                          ("describe", "unclassified")])
+        self.assertNotIn("sk-or", json.dumps(errors))
+
+
+def paid_turn(**overrides) -> Any:
+    turn = passing_turn()
+    responses = [{"id": "gen-%d" % n, "row": "G", "client": "OpenAI_APICV", "site": "G1",
+                  "usage": {"prompt_tokens": 18000, "completion_tokens": 500, "total_tokens": 18500}}
+                 for n in range(25)]
+    responses += [{"id": "gen-a", "row": "A1", "client": "OpenAI_APIChat", "site": "async_chat",
+                   "usage": {"prompt_tokens": 10000, "completion_tokens": 800, "total_tokens": 10800}},
+                  {"id": "gen-f", "row": "F1", "client": "OpenAI_APIChat", "site": "async_chat",
+                   "usage": {"prompt_tokens": 3000, "completion_tokens": 10, "total_tokens": 3010}}]
+    turn["record"].update(calls=[{"site": r["site"]} for r in responses], responses=responses,
+                          attempts=[{"n": n} for n in range(27)], provider_errors=[])
+    turn.update(label="sinusitis_a", case_id="sinusitis_a", seconds=200.0)
+    for key, value in overrides.items():
+        turn["record"][key] = value
+    return turn
+
+
+class PaidEvaluationTests(unittest.TestCase):
+    def test_a_clean_paid_turn_passes_without_findings(self):
+        passed, failures, findings, measured = s0.evaluate_paid(paid_turn(), [])
+        self.assertEqual((passed, failures, findings), (True, [], []))
+        self.assertEqual((measured["responses"], measured["response_ids"], measured["attempts"]), (27, 27, 27))
+        self.assertEqual(measured["rows"], {"G": 25, "A1": 1, "F1": 1})
+        self.assertEqual(measured["tokens"]["total_tokens"], 25 * 18500 + 10800 + 3010)
+
+    def test_each_failure_class_fails(self):
+        cells = {
+            "turn failed": dict(ok=False, error="KeyError"),
+            "boundary event paid_call_cap": dict(ok=False, boundary="paid_call_cap"),
+            "RC-21 rerank fallback": dict(rerank_fallback=["multimodal"]),
+        }
+        for expected, change in cells.items():
+            with self.subTest(cell=expected):
+                turn = paid_turn()
+                turn.update(change)
+                passed, failures, _, _ = s0.evaluate_paid(turn, [])
+                self.assertFalse(passed)
+                self.assertTrue(any(f.startswith(expected) for f in failures), failures)
+        for expected, record, store in (
+                ("provider error AUTH_ERROR", {"provider_errors": [{"method": "async_chat", "error": "AUTH_ERROR"}]}, []),
+                ("non-SELECT statement", {"sql": [{"sql": "UPDATE dialog SET x=1"}]}, []),
+                ("stand-in refusal", {}, [{"status": 403, "method": "DELETE", "path": "/c"}])):
+            with self.subTest(cell=expected):
+                passed, failures, _, _ = s0.evaluate_paid(paid_turn(**record), store)
+                self.assertFalse(passed)
+                self.assertTrue(any(f.startswith(expected) for f in failures), failures)
+
+    def test_each_finding_class_is_reported_and_does_not_fail(self):
+        base = paid_turn()["record"]
+        responses = base["responses"]
+        cells = {
+            "1 HTTP attempts to the chat endpoint without a response id": {"attempts": base["attempts"] + [{"n": 99}]},
+            "chat calls 28 != chat-completions calls 27": {"calls": base["calls"] + [{"site": "x"}]},
+            "streaming chat-completions result": {"responses": responses[:-1] + [dict(responses[-1], stream=True, id=None)],
+                                                  "attempts": base["attempts"][:-1]},
+            "chat-completions error RateLimitError": {"responses": responses + [{"error": "RateLimitError", "status": 429,
+                                                                                 "row": "G", "id": None}]},
+            "chat-completions result without an id": {"responses": responses[:-1] + [dict(responses[-1], id=None,
+                                                                                          type="LegacyAPIResponse")]},
+            "request matched no chat_calls.md row": {"responses": responses[:-1] + [dict(responses[-1], row="MISS")]},
+            "response recorder error": {"responses": responses[:-1] + [dict(responses[-1], recorder_error="KeyError")]},
+            "grounding gap or fallback": {"warnings": [{"level": "WARNING", "file": "dialog_service.py", "line": 2611,
+                                                        "message": "Grounding gaps (ungrounded batches dropped): [1]"}]},
+            "statement outside W0 §0.1": {"sql": [{"sql": "SELECT * FROM `user`"}]},
+        }
+        for expected, record in cells.items():
+            with self.subTest(cell=expected):
+                passed, failures, findings, _ = s0.evaluate_paid(paid_turn(**record), [])
+                self.assertEqual(failures, [])
+                self.assertTrue(passed)
+                self.assertTrue(any(f.startswith(expected) for f in findings), findings)
+        turn = paid_turn()
+        turn["record"]["responses"][0]["empty"] = True
+        passed, failures, _, _ = s0.evaluate_paid(turn, [])
+        self.assertEqual((passed, failures), (False, ["empty or error-body response gen-0 (G)"]))
+        turn = paid_turn()
+        turn["events"][-1] = {"answer": "  ", "reference": {"chunks": []}}
+        passed, failures, _, _ = s0.evaluate_paid(turn, [])
+        self.assertIn("empty final answer", failures)
+        turn = paid_turn()
+        turn["events"][-1] = {"answer": "No citation here.", "reference": {"chunks": [], "faithfulness_verdict": {
+            "passed": False, "skipped": False}}}
+        passed, failures, findings, _ = s0.evaluate_paid(turn, [])
+        self.assertEqual((passed, failures), (True, []))
+        self.assertIn("final answer has no [ID:n] citation", findings)
+        self.assertIn("faithfulness_verdict not OK: skipped=False passed=False", findings)
+
+
+class Step1GateTests(unittest.TestCase):
+    def gate(self, turn=None, failures=()):
+        return s0.step1_gate([turn or paid_turn()], list(failures))
+
+    def test_a_clean_step_one_passes(self):
+        self.assertEqual(self.gate(), ("PASS", []))
+
+    def test_each_condition_fails_alone(self):
+        def consistent(responses):
+            # calls, attempts and responses agree, so only the cell's own condition can fail
+            return {"responses": responses, "calls": [{"site": r["site"]} for r in responses],
+                    "attempts": [{"n": n} for n in range(len(responses))]}
+        base = paid_turn()["record"]
+        g = [r for r in base["responses"] if r["row"] == "G"]
+        a1, f1 = base["responses"][-2:]
+        s1 = dict(f1, id="gen-s", row="S1", usage={"total_tokens": 1000})
+        cells = {
+            "x": ({}, ["x"]),
+            "response ids": ({"attempts": base["attempts"] + [{"n": 99}]}, []),
+            "response ids 26": (consistent(g + [a1, dict(f1, id=None)]), []),
+            "rows outside": (consistent(g + [a1, f1, dict(f1, row="P1")]), []),
+            "A1 2": (consistent(g + [a1, a1, f1]), []),
+            "A1 1, F1 2": (consistent(g + [a1, f1, f1]), []),
+            "A1 1, F1 1, S1 2": (consistent(g + [a1, f1, s1, s1]), []),
+            "G 24": (consistent(g[:24] + [a1, f1]), []),
+            "token projection 0": (consistent([dict(r, usage={}) for r in base["responses"]]), []),
+            "token projection 105": (consistent([dict(r, usage={"total_tokens": 30000}) for r in base["responses"]]), []),
+        }
+        for expected, (record, failures) in cells.items():
+            with self.subTest(cell=expected):
+                verdict, reasons = self.gate(paid_turn(**record), failures)
+                self.assertEqual(verdict, "FAIL")
+                self.assertTrue(any(r.startswith(expected) for r in reasons), reasons)
+                if expected != "x":
+                    # S1 2 and G 24 also move the total (27-28): the only cells with two reasons
+                    self.assertEqual(len(reasons), 1 + (expected in ("A1 1, F1 1, S1 2", "G 24")), reasons)
+
+    def test_the_total_bound_and_the_case_identity(self):
+        verdict, reasons = s0.step1_gate([dict(paid_turn(), label="sinusitis_b")], [])
+        self.assertEqual(verdict, "FAIL")
+        self.assertIn("step 1 runs exactly the sinusitis_a stream turn", reasons)
+        self.assertEqual((s0.STEP1_G, s0.STEP1_TOTAL, s0.STEP1_TOKEN_PROJECTION), ((25, 25), (27, 28), 7_000_000))
+
+
+class PaidStopTests(unittest.TestCase):
+    def test_paid_stop_reasons(self):
+        self.assertIsNone(s0.paid_stop(paid_turn()))
+        cells = {"boundary turn_deadline": {"ok": False, "boundary": "turn_deadline"},
+                 "turn failed: KeyError": {"ok": False, "error": "KeyError"},
+                 "RC-21 rerank fallback": {"rerank_fallback": ["cross_encoder"]}}
+        for expected, change in cells.items():
+            with self.subTest(cell=expected):
+                turn = paid_turn()
+                turn.update(change)
+                self.assertTrue(str(s0.paid_stop(turn)).startswith(expected))
+        turn = paid_turn(provider_errors=[{"method": "async_chat", "error": "AUTH_ERROR"}])
+        self.assertEqual(s0.paid_stop(turn), "provider error AUTH_ERROR")
+        turn = paid_turn()
+        turn["events"][-1] = {"answer": "  ", "final": True, "reference": {"chunks": []}}
+        self.assertEqual(s0.paid_stop(turn), "empty final answer")
+        turn = paid_turn()
+        turn["record"]["responses"][3]["usage_missing"] = True
+        self.assertEqual(s0.paid_stop(turn), "response without usage gen-3 (G)")
+        passed, failures, _, _ = s0.evaluate_paid(turn, [])
+        self.assertEqual((passed, failures), (False, ["response without usage gen-3 (G)"]))
+
+    def loop(self, outcomes, paid, before_ok=True):
+        ran, emitted = [], []
+        queue = list(outcomes)
+
+        def run_one(spec):
+            ran.append(spec["label"])
+            return queue.pop(0)
+        result = s0.turn_loop([{"label": "t%d" % n} for n in range(len(outcomes))], run_one, paid, before_ok,
+                              emitted.append)
+        return ran, emitted, result
+
+    def test_paid_mode_stops_after_a_failed_turn_and_stub_mode_continues(self):
+        failed = dict(paid_turn(), ok=False, error="TurnError")
+        ran, emitted, _ = self.loop([paid_turn(), failed, paid_turn()], paid=True)
+        self.assertEqual(ran, ["t0", "t1"])
+        self.assertEqual(emitted[-1], {"type": "stop", "after": "t1", "reason": "turn failed: TurnError"})
+        ran, _, _ = self.loop([paid_turn(), failed, paid_turn()], paid=False)
+        self.assertEqual(ran, ["t0", "t1", "t2"])
+
+    def test_paid_mode_stops_after_an_rc21_fallback_or_a_provider_error(self):
+        fallback = dict(paid_turn(), rerank_fallback=["multimodal"])
+        self.assertEqual(self.loop([fallback, paid_turn()], paid=True)[0], ["t0"])
+        error = paid_turn(provider_errors=[{"method": "async_chat", "error": "SERVER_ERROR"}])
+        self.assertEqual(self.loop([error, paid_turn()], paid=True)[0], ["t0"])
+
+    def test_every_mode_stops_at_a_boundary(self):
+        boundary = dict(paid_turn(), ok=False, boundary="paid_call_cap")
+        for paid in (True, False):
+            with self.subTest(paid=paid):
+                self.assertEqual(self.loop([boundary, paid_turn()], paid=paid)[0], ["t0"])
+
+    def test_paid_mode_stops_once_the_token_budget_is_spent(self):
+        ran, emitted, _ = self.loop([paid_turn(), paid_turn(), paid_turn()], paid=True)
+        self.assertEqual(ran, ["t0", "t1", "t2"])
+        per_turn = s0.turn_tokens(paid_turn())
+        ran, emitted, _ = [], [], None
+        queue = [paid_turn(), paid_turn(), paid_turn()]
+        s0.turn_loop([{"label": "t%d" % n} for n in range(3)], lambda spec: (ran.append(spec["label"]), queue.pop(0))[1],
+                     True, True, emitted.append, token_budget=2 * per_turn)
+        self.assertEqual(ran, ["t0", "t1"])
+        self.assertEqual(emitted[-1]["reason"], "token budget: %d of %d spent" % (2 * per_turn, 2 * per_turn))
+        ran.clear()
+        queue[:] = [paid_turn(), paid_turn()]
+        s0.turn_loop([{"label": "t%d" % n} for n in range(2)], lambda spec: (ran.append(spec["label"]), queue.pop(0))[1],
+                     False, True, emitted.append, token_budget=1)
+        self.assertEqual(ran, ["t0", "t1"])
+
+    def test_paid_mode_stops_after_an_empty_or_error_body_response(self):
+        for key in ("empty", "error_body"):
+            with self.subTest(key=key):
+                turn = paid_turn()
+                turn["record"]["responses"][-2][key] = True
+                self.assertEqual(s0.paid_stop(turn), "empty or error-body response gen-a (A1)")
+                self.assertEqual(self.loop([turn, paid_turn()], paid=True)[0], ["t0"])
+
+    def test_paid_preflight_starts_no_turn_without_rerank_before(self):
+        ran, emitted, outcomes = self.loop([paid_turn()], paid=True, before_ok=False)
+        self.assertEqual(ran, [])
+        self.assertEqual(s0.stopping_boundary(outcomes), "preflight:rerank_before")
+        self.assertEqual(emitted, outcomes)
+        self.assertEqual(self.loop([paid_turn()], paid=False, before_ok=False)[0], ["t0"])
+
+    def test_the_worker_runs_turn_loop_with_the_rerank_control(self):
+        import ast
+        import inspect
+        import textwrap
+        tree = ast.parse(textwrap.dedent(inspect.getsource(s0.worker_main)))
+        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                 and getattr(node.func, "id", None) == "turn_loop"]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([ast.unparse(arg) for arg in calls[0].args],
+                         ["config['turns']", "run_one", "paid", "before.get('ok')", "emit", "config['token_budget']"])
+
+
+@unittest.skipUnless(CASES.is_file(), "cases.json is in the repository checkout, not in the lab mounts")
+class RunOrderTests(unittest.TestCase):
+    """run() needs the lab database and the container, so its paid-mode order and config are pinned on its source."""
+
+    def tree(self, function):
+        import ast
+        import inspect
+        import textwrap
+        return ast.parse(textwrap.dedent(inspect.getsource(function)))
+
+    def first_line(self, tree, name):
+        import ast
+        lines = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call) and (
+            getattr(node.func, "id", None) == name or getattr(node.func, "attr", None) == name)]
+        self.assertTrue(lines, name)
+        return min(lines)
+
+    def test_validation_and_the_egress_preflight_come_before_any_process(self):
+        import ast
+        tree = self.tree(s0.run)
+        order = [self.first_line(tree, name) for name in ("turns_of", "db_connect", "paid_endpoint", "probe", "Popen")]
+        self.assertEqual(order, sorted(order))
+        budget = [node for node in ast.walk(tree) if isinstance(node, ast.If)
+                  and ast.unparse(node.test) == "paid and args.token_budget <= 0"]
+        self.assertEqual(len(budget), 1)
+        self.assertIsInstance(budget[0].body[0], ast.Raise)
+        self.assertLess(budget[0].lineno, self.first_line(tree, "db_connect"))
+        preflight = [node for node in ast.walk(tree) if isinstance(node, ast.If)
+                     and "probe_failures" in ast.unparse(node.test) and "egress_before" in ast.unparse(node.test)]
+        self.assertEqual(len(preflight), 1)
+        self.assertIsInstance(preflight[0].body[-1], ast.Return)
+        self.assertLess(preflight[0].lineno, self.first_line(tree, "Popen"))
+
+    def test_the_paid_config(self):
+        import ast
+        tree = self.tree(s0.run)
+        source = ast.unparse(tree)
+        self.assertIn("chat_endpoint = paid_endpoint(tcm_base) if paid else ('127.0.0.1', STUB_PORT)", source)
+        self.assertIn("allow = [['127.0.0.1', STANDIN_PORT], list(chat_endpoint)] + [list(pair) for pair in "
+                      "MODEL_ENDPOINTS]", source)
+        self.assertIn("'stub_url': None if paid else stub_url", source)
+        self.assertIn("'stub_port': None if paid else STUB_PORT", source)
+        stub = [node for node in ast.walk(tree) if isinstance(node, ast.If) and ast.unparse(node.test) == "not paid"
+                and "answer_stub.py" in ast.unparse(node)]
+        self.assertEqual(len(stub), 1)
+        worker = ast.unparse(self.tree(s0.worker_main))
+        self.assertIn("rewrite = None if paid else ca.stub_rewrite(config['tcm_base'], config['stub_url'])", worker)
+        self.assertIn("recorder = Recorder(VENDOR.resolve(), tuple(config['chat_endpoint']), SideEffectDenied)", worker)
+
+
+class PaidReportTests(unittest.TestCase):
+    def run_report(self, records, turns, state=None):
+        import contextlib
+        import io
+        import tempfile
+        out = Path(tempfile.mkdtemp())
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = s0.report(out, records, [{"t": 1, "label": "sinusitis_a", "VmRSS": 900, "VmHWM": 1000}], [], [], 0,
+                             state or {}, "sha", [], turns, "paid", {"sinusitis_a": {"answer_chars": 10}})
+        return code, out
+
+    def paid_records(self):
+        probe = lambda name: s0.probe(name, connect=connector(set(s0.MODEL_ENDPOINTS) | set(s0.PAID_ROUTE)),
+                                      mode="paid")
+        turn = dict(paid_turn(), type="turn")
+        turn["record"]["responses"][0]["error_text"] = "Bearer sk-or-v1-leak"
+        control = {"type": "control", "result": {"ok": True}}
+        return [probe("egress_before"), {"type": "ready", "import_seconds": 1.0, "masked": {}, "provenance": {},
+                                         "loader_sql": []}, dict(control, name="rerank_before"), turn,
+                dict(control, name="rerank_after"), {"type": "done", "redactions": 0}, probe("egress_after")]
+
+    def test_a_clean_step_one_writes_paid_files_and_the_gate(self):
+        spec = s0.build_turn(load_cases()[0], [KB], True)
+        code, out = self.run_report(self.paid_records(), [spec])
+        self.assertEqual(code, 0)
+        self.assertEqual({p.name for p in out.iterdir()},
+                         {"paid_summary.txt", "paid_turns.txt", "paid_chat_calls.txt", "paid_responses.txt",
+                          "paid_sql.txt", "paid_store.txt", "paid_rss.txt", "paid_probes.txt"})
+        summary = (out / "paid_summary.txt").read_text()
+        self.assertIn("step1_gate: PASS", summary)
+        self.assertIn("result: PASS", summary)
+        self.assertIn("driver 1", summary)
+        responses = (out / "paid_responses.txt").read_text()
+        self.assertNotIn("leak", responses)
+        for line in responses.splitlines():
+            json.loads(line)
+
+    def test_a_failed_egress_preflight_fails_without_turns(self):
+        spec = s0.build_turn(load_cases()[0], [KB], True)
+        records = [s0.probe("egress_before", connect=connector(set(s0.MODEL_ENDPOINTS)), mode="paid")]
+        code, out = self.run_report(records, [spec], {"preflight": "egress_before"})
+        summary = (out / "paid_summary.txt").read_text()
+        self.assertEqual(code, 1)
+        self.assertIn("preflight egress_before failed: no worker started", summary)
+        self.assertIn("step1_gate: FAIL", summary)
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@
 # The paid variant (steps 1-3) differs from this spec by exactly: networks + answer-chat; extra_hosts +
 # "openrouter.ai:172.31.250.10" (as docker/compose.go-app.yml); openrouter.ai:443 in the worker's allow list; no
 # stub rewrite (the TCM chat instance's own base URL and key, from tenant_model_instance through the ORM); no stub
-# process. It is not written here.
+# process. That spec is docker/compose.w2a-paid.yml (w2a/paid_design.md).
 name: ragflow-go-w2a-step0
 
 networks:
