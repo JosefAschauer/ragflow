@@ -49,3 +49,24 @@ on 3.12) and turns the hook's `SideEffectDenied` into a connection error, so the
 the hook, stopped the turn. `test_canonical.py:356` ("denials are not swallowed by exception handlers") therefore does
 not hold for asyncio transport callbacks. Lab-only (the sidecar hook); not a production defect. The W2a caps bound
 it; recorded here rather than in the production bug register.
+
+# Step 1, run 2 (2026-10-20 20:50-21:01 UTC, main `b0879d453`, after the sendmsg fix b3efbc719): FAIL (deadline, tokens)
+
+Evidence `step1_run2/paid_*.txt` (key scan clean). The paid path works: preflight passed, 24 grounding calls
+(`OpenAI_APICV`, model `qwen/qwen3-vl-235b-a22b-instruct`) answered with response ids and usage, 0 hook denials.
+
+- **Timeline:** turn start 20:51:11; retrieval + section walk + selection 74 s (walk prefetches 29, page searches 36);
+  grounding from 20:52:25, 6 in parallel as configured: all 25 calls started within 62 s, 24 answered in 3.0-73.3 s
+  (median 10.4 s). The 25th call (started +62.3 s) never answered; at 600 s the turn stopped with `turn_deadline`
+  before Stage 2 and faithfulness ran. One HTTP attempt without a response id (that call).
+- **Cause of the stall:** the dialog sets no `vision_grounding_request_timeout_seconds`, so the grounding call has the
+  client's default timeout (600 s, `LLM_TIMEOUT_SECONDS`), longer than the turn cap. A single slow provider response
+  holds the turn. Production has the same setting (its slowest logged turn: 390 s).
+- **Tokens:** grounding prompts 25,961-27,350 tokens (median 26,888), completions median 275: 651,739 tokens for 24
+  calls. The design's 15-21k per grounding call (production log, 2026-09-26) is exceeded by ~30-80%; a complete turn
+  would be about 0.68-0.70 M (with Stage 2 ~10k+, faithfulness), so 13 turns project to about 9 M, above D15's 7 M.
+  Production's 340-550k per non-reasoning turn (25 grounding calls) is below the lab's 652k for 24: the per-call
+  prompt is larger in the lab (cause not yet traced; candidates: region image size/count per batch, prompt
+  composition).
+- **Gate:** FAIL (deadline; ids 24 vs calls 25; A1/F1 0; G 24; projection 8.47 M > 7 M). Stopped; no further turn.
+- **Spend so far:** run 1 0 tokens (no request sent); run 2 651,739 tokens.
