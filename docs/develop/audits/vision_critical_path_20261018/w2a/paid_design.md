@@ -254,3 +254,17 @@ Remaining risk after the cap (for the operator):
 | 7 | gate cells F1, S1, zero tokens, missing id; cells built consistent so each fails alone |
 | 8 | traceback and error text redacted before the cut |
 | 9 | worker records redacted after serialization (covers `default=str`) |
+
+## Implementation review r2 (`review_paid_impl_r2.md`; final round, ACCEPT WITH CHANGES, all Low) → fixed
+
+| # | Change |
+|---|---|
+| 1 | records redacted per value and again after serialization (a token behind a JSON-escaped control character); pinned |
+| 2 | `usage_missing` unless prompt, completion and total tokens are all present |
+| 3 | `failure_fields` pins the redact-before-cut order; `stub_port` pinned in the paid config |
+| 4 | a streaming result is `usage_missing`, so it stops a paid run (§2.9 b holds without exception) |
+| 5 | `Bearer` no longer matches its own replacement: a second pass counts nothing |
+
+Remaining risk (operator): none new from the fixes; carried from the design rounds — the fork's silent `("", 0)`
+(detected, not fixed; register candidate), a cap firing inside `asyncio.gather` unpinned, and a recovered transient
+stops the run.

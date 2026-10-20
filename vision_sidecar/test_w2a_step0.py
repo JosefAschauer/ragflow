@@ -851,6 +851,18 @@ class RedactionTests(unittest.TestCase):
         import textwrap
         worker = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(s0.worker_main))))
         self.assertIn("os.write(out_fd, record_line(record, redact))", worker)
+        self.assertIn("outcome.update(ok=False, **failure_fields(error, traceback.format_exc(), redact))", worker)
+        control = s0.Redactor()
+        parsed = json.loads(s0.record_line({"h": "Bearer \x01tok-tail", "again": "Bearer [REDACTED]"}, control))
+        self.assertEqual(parsed, {"h": "Bearer [REDACTED]", "again": "Bearer [REDACTED]"})
+        self.assertEqual(control.count, 1)
+
+    def test_failure_text_is_redacted_before_it_is_cut(self):
+        key = "sk-or-v1-" + "k" * 40
+        trace = key + "x" * 5990
+        fields = s0.failure_fields(RuntimeError("bad " + key), trace, s0.Redactor())
+        self.assertNotIn("kkkk", json.dumps(fields))
+        self.assertEqual(fields["error"], "RuntimeError")
 
     def test_stderr_is_redacted_per_line_across_a_64k_boundary(self):
         import io
@@ -1011,7 +1023,7 @@ class PaidRecorderTests(unittest.TestCase):
         self.asyncio.run(client.chat.completions.create(model="m", messages=[], stream=True))
         first, second = self.recorder.take()["responses"]
         self.assertEqual((first["id"], first["type"], first["usage"], first["stream"]), (None, "object", {}, False))
-        self.assertEqual((second["id"], second["stream"]), (None, True))
+        self.assertEqual((second["id"], second["stream"], second["usage_missing"]), (None, True, True))
 
     def test_an_empty_or_error_body_reply_is_flagged(self):
         import httpx
@@ -1032,6 +1044,12 @@ class PaidRecorderTests(unittest.TestCase):
         self.assertEqual((flagged["id"], flagged["empty"], flagged["error_body"]), ("gen-e", True, True))
         self.assertEqual((clean["empty"], clean["error_body"], clean["usage_missing"]), (False, False, False))
         self.assertEqual((no_usage["id"], no_usage["usage"], no_usage["usage_missing"]), ("gen-u", {}, True))
+        partial = dict(chat_completion_json("gen-p"), usage={"total_tokens": 9})
+        fourth = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0, http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(self.transport(200, partial))))
+        self.asyncio.run(fourth.chat.completions.create(model="m", messages=[]))
+        (entry,) = self.recorder.take()["responses"][3:]
+        self.assertEqual((entry["usage"], entry["usage_missing"]), ({"total_tokens": 9}, True))
         self.assertNotIn("provider said no", json.dumps(flagged))
 
     def test_an_exception_leaving_a_chat_method_is_a_provider_error(self):
@@ -1331,6 +1349,7 @@ class RunOrderTests(unittest.TestCase):
         self.assertIn("allow = [['127.0.0.1', STANDIN_PORT], list(chat_endpoint)] + [list(pair) for pair in "
                       "MODEL_ENDPOINTS]", source)
         self.assertIn("'stub_url': None if paid else stub_url", source)
+        self.assertIn("'stub_port': None if paid else STUB_PORT", source)
         stub = [node for node in ast.walk(tree) if isinstance(node, ast.If) and ast.unparse(node.test) == "not paid"
                 and "answer_stub.py" in ast.unparse(node)]
         self.assertEqual(len(stub), 1)

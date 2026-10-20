@@ -128,7 +128,8 @@ STEP1_TOKEN_PROJECTION = 7_000_000
 TOKEN_BUDGET = 7_000_000
 PLANNED_TURNS = 13
 # Bearer first: its token (anything up to whitespace, a quote or a backslash) may itself be a key.
-REDACTIONS = ((re.compile(r"Bearer [^\s\"'\\]+"), "Bearer [REDACTED]"),
+# Neither matches its own replacement, so a second pass counts nothing new.
+REDACTIONS = ((re.compile(r"Bearer (?!\[REDACTED\])[^\s\"'\\]+"), "Bearer [REDACTED]"),
               (re.compile(r"sk-or-[A-Za-z0-9_-]+"), "sk-or-[REDACTED]"))
 
 
@@ -159,9 +160,17 @@ class Redactor:
 
 
 def record_line(record, redact):
-    """One worker record as a JSON line, redacted after serialization, so text that default=str produces is covered
-    too; both patterns stop at a quote or a backslash, so the JSON stays parseable."""
-    return (redact.text(json.dumps(record, ensure_ascii=False, default=str)) + "\n").encode("utf-8")
+    """One worker record as a JSON line: every value redacted, then the serialized line again, so text that
+    default=str produces is covered too (a value pass alone misses it; a line pass alone misses a token that JSON
+    escapes, such as one behind a control character). Both patterns stop at a quote or a backslash, so the JSON stays
+    parseable."""
+    return (redact.text(json.dumps(redact(record), ensure_ascii=False, default=str)) + "\n").encode("utf-8")
+
+
+def failure_fields(error, trace, redact):
+    """A turn's error text and traceback, redacted before they are cut, so a cut cannot strip a key's prefix."""
+    return {"error": type(error).__name__, "error_text": redact.text(str(error))[:2000],
+            "trace": redact.text(trace)[-6000:]}
 
 
 # ---------------------------------------------------------------- inputs (item 6)
@@ -580,6 +589,8 @@ def response_entry(result, kwargs, stack, owner):
     except Exception as error:
         entry["row_error"] = type(error).__name__
     if entry["stream"]:
+        # Never seen in step 0; no usage is recorded for it, so it stops a paid run like any unmetered reply.
+        entry["usage_missing"] = True
         return entry
     entry["id"] = getattr(result, "id", None) if isinstance(getattr(result, "id", None), str) else None
     entry["model"] = getattr(result, "model", None) if isinstance(getattr(result, "model", None), str) else None
@@ -594,7 +605,7 @@ def response_entry(result, kwargs, stack, owner):
     extra = getattr(result, "model_extra", None)
     entry["error_body"] = bool(isinstance(extra, dict) and extra.get("error"))
     # The token budget and the step-1 projection count usage; a reply without it would count as 0 tokens.
-    entry["usage_missing"] = "total_tokens" not in entry["usage"]
+    entry["usage_missing"] = len(entry["usage"]) < 3
     return entry
 
 
@@ -920,9 +931,7 @@ def worker_main():
             if type(error).__name__ == "GatewayRefused":
                 outcome.update(ok=False, boundary="GatewayRefused:" + str(error))
             elif isinstance(error, Exception):
-                # Redacted before the cut, so a cut cannot strip a key's recognisable prefix.
-                outcome.update(ok=False, error=type(error).__name__, error_text=redact.text(str(error))[:2000],
-                               trace=redact.text(traceback.format_exc())[-6000:])
+                outcome.update(ok=False, **failure_fields(error, traceback.format_exc(), redact))
             else:
                 raise
         outcome.update(seconds=round(time.monotonic() - started, 3), events=events, record=recorder.take())
