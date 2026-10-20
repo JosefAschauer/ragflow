@@ -223,6 +223,14 @@ Per entry:
   for every title-matching candidate before confirmation, one lazy page fetch each (numbered section references
   only; `review_section_prefetch_r1.md` #7).
 
+- **A provider error body becomes a silent empty answer (candidate, 2026-10-20).** `rag/llm/chat_model.py`
+  `Base._async_chat` (939-944, vendored at the same path) returns `("", 0)` when an HTTP 200 reply has no choices or
+  no message content, for example an OpenRouter error body: no `**ERROR**` text, no retry, no log line. On TCM's
+  path (`OpenAI_APIChat`, factory `OpenAI-API-Compatible`) the Stage-2 answer would then be empty and the
+  faithfulness check skipped, with the turn reported as successful. Found by code reading in the W2a paid-variant
+  review (`audits/vision_critical_path_20261018/w2a/review_paid_r2.md` #1); not observed in production logs. The lab
+  harness detects such replies (`empty` / `error_body` in `harness/w2a_step0.py`) and stops; the fork is unchanged.
+
 - **RC-1:** `rag/nlp/search.py` `insert_citations` (1685) picks citations with `list(set([str(ii) …]))[:4]`, so the
   choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
   retrieval matrix. Production status: fixed in fork `462a10720` (chunk order, no set). Not taken into the lab: it
