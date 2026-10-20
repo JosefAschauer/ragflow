@@ -89,6 +89,12 @@ class VendorTests(unittest.TestCase):
         # fork 109e9bfbf's rollback stand-in, re-vendored 2026-10-19 (L1)
         "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": (
             "48f54fa0d66470ec43dbbbbb84795ff501b0b594334c5e01e4f22a01be4e59ff", ["PB-3"]),
+        # section walk page fetches (w2a/section_prefetch_design.md v2.1)
+        "api/db/services/section_evidence.py": (
+            "837ef9484c49ce224bc1a516388cd623242f6513287b9f9c01d18764725a49c0", ["PB-5"]),
+        "rag/utils/sections.py": ("f012611d26a23c255ba7dc72f1ad7fb7578bdc2dea9747264bc033e7fe52c8b2", ["PB-5"]),
+        "test/unit_test/api/db/services/test_section_evidence.py": (
+            "e7eadcb02871e7dfad998e837c171673823c18a08223b46f003423e65e4daec0", ["PB-5"]),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

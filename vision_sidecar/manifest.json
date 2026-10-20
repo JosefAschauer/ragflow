@@ -1426,9 +1426,17 @@
       "sha256": "8bea23fa6d2e7f8e5fa6c333b69bf8edc3b066f39e591f1b5846aab850065f5a"
     },
     "api/db/services/section_evidence.py": {
-      "bytes": 19860,
+      "bytes": 23440,
       "dirty": false,
-      "sha256": "837ef9484c49ce224bc1a516388cd623242f6513287b9f9c01d18764725a49c0"
+      "lab_change": {
+        "fork_sha256": "837ef9484c49ce224bc1a516388cd623242f6513287b9f9c01d18764725a49c0",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
+        "reason": "Section walk page fetches (design v2.1): prefetch keeps a row only for this call's pages (no batch-dependent duplicates; intentional difference from the fork); the ownership walk's misses are fetched in walk-ordered doubling batches; the segment range fetch is skipped when its closing page is cached and unanchored; PageChunks.__contains__ and a per-turn page-search log line",
+        "register": [
+          "PB-5"
+        ]
+      },
+      "sha256": "5ff4c1f0d1ccbc97f6227270954e6cc818495cfe815249560370634e722363d1"
     },
     "api/db/services/storage_artifact_gc.py": {
       "bytes": 17526,
@@ -4110,9 +4118,17 @@
       "sha256": "3bcef4d1ff00e26e274917cf43bcb695b7796a6f3d4bbc937825a59faea5828d"
     },
     "rag/utils/sections.py": {
-      "bytes": 13601,
+      "bytes": 13871,
       "dirty": false,
-      "sha256": "f012611d26a23c255ba7dc72f1ad7fb7578bdc2dea9747264bc033e7fe52c8b2"
+      "lab_change": {
+        "fork_sha256": "f012611d26a23c255ba7dc72f1ad7fb7578bdc2dea9747264bc033e7fe52c8b2",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
+        "reason": "Section walk page fetches (design v2.1): ownership_walk names the ownership walk's visiting order, shared by owning_node_index and the walk coverage",
+        "register": [
+          "PB-5"
+        ]
+      },
+      "sha256": "50777f063c97783f94e405d1e3f3af6fc273c44d2324a351f2e7b1e6eefe0208"
     },
     "rag/utils/serenedb_conn.py": {
       "bytes": 32105,
@@ -4977,9 +4993,17 @@
       "sha256": "ecf5e4aef7205a1388cb8997969fe9c42e87d5426faa5226630c4ef5f5ab7681"
     },
     "test/unit_test/api/db/services/test_section_evidence.py": {
-      "bytes": 9924,
+      "bytes": 25303,
       "dirty": false,
-      "sha256": "e7eadcb02871e7dfad998e837c171673823c18a08223b46f003423e65e4daec0"
+      "lab_change": {
+        "fork_sha256": "e7eadcb02871e7dfad998e837c171673823c18a08223b46f003423e65e4daec0",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/section_prefetch_design.md",
+        "reason": "Section walk page fetches (design v2.1): pins on a Qdrant-like fake store behind Dealer, with goldens from the fork code",
+        "register": [
+          "PB-5"
+        ]
+      },
+      "sha256": "690a6bb436d15d8bf6ff354b7a84867cdcb6e365a113e055d66e5f201f2f1e8c"
     },
     "test/unit_test/api/db/services/test_storage_artifact_gc.py": {
       "bytes": 17676,

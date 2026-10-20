@@ -41,10 +41,12 @@ from rag.utils.sections import (
     anchor_of,
     chunk_first_page,
     chunk_id,
+    closing_index,
     heading_key,
     numbered_section_refs,
     outline_nodes,
     owning_node_index,
+    ownership_walk,
     section_members,
     section_pages,
 )
@@ -64,6 +66,7 @@ class PageChunks:
         self._indexes = [index_name(tid) for tid in tenant_ids]
         self._kb_ids = kb_ids
         self._pages: dict[int, list[dict]] = {}
+        self.searches = 0  # store queries made, for the per-turn section-step log
 
     def prefetch(self, pages) -> None:
         missing = sorted({int(p) for p in pages if p is not None} - set(self._pages))
@@ -75,11 +78,13 @@ class PageChunks:
         # Exhaustive: when the first window is full, re-query ONCE sized by the store's exact match count.
         # (Offset paging re-scrolls every match per window on the filter-only Qdrant path: 60 pages
         # took 13 s paged, one sized query the cost of one scroll.)
+        self.searches += 1
         res = data_store.search(_MEMBER_FIELDS, [], condition, [], OrderByExpr(), 0, _PAGE_BATCH,
                                 self._indexes, self._kb_ids)
         rows: dict[str, dict] = data_store.get_fields(res, _MEMBER_FIELDS) or {}
         total = int(data_store.get_total(res) or 0)
         if len(rows) >= _PAGE_BATCH and total > len(rows):
+            self.searches += 1
             res = data_store.search(_MEMBER_FIELDS, [], condition, [], OrderByExpr(), 0, total,
                                     self._indexes, self._kb_ids)
             rows = data_store.get_fields(res, _MEMBER_FIELDS) or {}
@@ -87,11 +92,17 @@ class PageChunks:
                 raise RuntimeError(f"section page fetch for doc {self.doc_id} returned {len(rows)} of {total} chunks")
         for page in missing:
             self._pages[page] = []
+        fetched = set(missing)
         for cid, payload in rows.items():
             chunk = _as_chunk(cid, payload)
             page = chunk_first_page(chunk)
-            if page in self._pages:
+            # only this call's pages: a chunk spanning [p, q] matched again via q is already cached under p
+            if page in fetched:
                 self._pages[page].append(chunk)
+
+    def __contains__(self, page) -> bool:
+        """Whether `page` is cached (read-only: never fetches)."""
+        return page is not None and int(page) in self._pages
 
     def get(self, page, default=None):
         if page is None:
@@ -143,6 +154,10 @@ class OutlineCatalog:
                 self._docs[doc_id] = OutlinedDoc(doc_id, doc.name if ok else doc_id, nodes,
                                                  PageChunks(doc_id, tenant_ids=self.tenant_ids, kb_ids=self.kb_ids))
         return self._docs[doc_id]
+
+    def page_searches(self) -> int:
+        """Page-chunk store queries made so far this turn, over every loaded document."""
+        return sum(doc.pages.searches for doc in self._docs.values() if doc is not None)
 
 
 @dataclass
@@ -283,6 +298,8 @@ def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceReso
             place_group(res.section, routed=True, anchor=None)
 
     segment_cache: dict[tuple[str, int], Section] = {}
+    coverage: dict[str, _WalkCoverage] = {}
+    searches_before = catalog.page_searches() if group_selected else 0
     if group_selected:
         _prefetch_segment_pages(candidates, catalog)
     for chunk in candidates:
@@ -297,12 +314,13 @@ def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceReso
             # a RANKED chunk carries no flow ordinal: its stored row (same id, same page) supplies the order
             stored = next((c for c in doc.pages.get(page) if chunk_id(c) == cid), None) if page is not None else None
             if stored is not None:
-                index = owning_node_index(doc.nodes, stored, doc.pages)
+                walk = coverage.setdefault(doc_id, _WalkCoverage(doc))
+                index = owning_node_index(doc.nodes, stored, walk.reading(page))
                 if index is not None:
                     key = (doc_id, index)
                     if key not in segment_cache:
                         bounds = section_pages(doc.nodes, index, whole_section=False)
-                        if bounds:
+                        if bounds and not _closing_known_unanchored(doc, index):
                             doc.pages.prefetch(range(bounds[0], bounds[1] + 1))
                         segment_cache[key] = section_members(doc_id, doc.nodes, index, doc.pages, whole_section=False)
                     section = segment_cache[key]
@@ -316,7 +334,57 @@ def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceReso
         package.append(chunk)
         if cid:
             placed.add(cid)
+    if group_selected:
+        logging.info("Section groups (invariant 162): walk coverage prefetches=%d pages=%d; page searches=%d "
+                     "over %d walked docs", sum(w.calls for w in coverage.values()),
+                     sum(w.pages for w in coverage.values()), catalog.page_searches() - searches_before, len(coverage))
     return package, manifests
+
+
+class _WalkCoverage:
+    """The ownership walk's page reads for ONE document. A cache miss fetches, in one query, the next N
+    uncached bookmark pages in the walk's own visiting order (`ownership_walk`), N = 1, 2, 4, … per
+    successive miss of the document: about log2(k)+1 queries for a walk over k uncached bookmark pages,
+    at most twice the pages the walk reads. A failed fetch is logged once; the document then reads plainly
+    (`PageChunks.get`, one page per miss). Pages a fetch adds never change a cached page (`prefetch`)."""
+
+    def __init__(self, doc: OutlinedDoc):
+        self.doc = doc
+        self.batch = 1
+        self.failed = False
+        self.calls = 0
+        self.pages = 0
+        self._order: list[int] = []
+
+    def reading(self, page: int) -> _WalkCoverage:
+        """This reader for the walk of a chunk on `page`."""
+        self._order = list(dict.fromkeys(int(self.doc.nodes[i]["page"]) for i in ownership_walk(self.doc.nodes, page)))
+        return self
+
+    def get(self, page, default=None):
+        pages = self.doc.pages
+        if page is not None and page not in pages and not self.failed:
+            ahead = [p for p in self._order if p != int(page) and p not in pages]
+            wanted = [int(page), *ahead[:self.batch - 1]]
+            self.batch *= 2  # the attempt counts before it runs: a failure is not retried
+            self.calls += 1
+            self.pages += len(wanted)
+            try:
+                pages.prefetch(wanted)
+            except Exception:
+                self.failed = True
+                logging.exception("section groups (invariant 162): walk coverage failed for doc %s; "
+                                  "reading its pages one at a time", self.doc.doc_id)
+        return pages.get(page, default)
+
+
+def _closing_known_unanchored(doc: OutlinedDoc, index: int) -> bool:
+    """The segment's closing bookmark sits on a cached page and has no heading chunk: `section_members`
+    reports the segment unresolved before reading its range, so the range need not be fetched."""
+    end = closing_index(doc.nodes, index, whole_section=False)
+    if end is None or not doc.nodes[end].get("page"):
+        return False
+    return int(doc.nodes[end]["page"]) in doc.pages and anchor_of(doc.nodes, end, doc.pages) is None
 
 
 def _prefetch_segment_pages(candidates: list[dict], catalog: OutlineCatalog) -> None:

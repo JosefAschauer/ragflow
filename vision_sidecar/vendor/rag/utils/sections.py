@@ -238,6 +238,12 @@ def anchor_of(nodes: list[dict], index: int, chunks_by_page) -> dict | None:
     return align_page_anchors(page_nodes, chunks_by_page.get(int(page), [])).get(int(nodes[index]["ord"]))
 
 
+def ownership_walk(nodes: list[dict], page: int) -> list[int]:
+    """The bookmarks `owning_node_index` visits for a chunk on `page`, in visiting order: reading order
+    reversed, bookmarks without a page or after `page` skipped."""
+    return [i for i in range(len(nodes) - 1, -1, -1) if nodes[i].get("page") and int(nodes[i]["page"]) <= page]
+
+
 def owning_node_index(nodes: list[dict], chunk: dict, chunks_by_page) -> int | None:
     """The bookmark whose SEGMENT holds the chunk: the last bookmark (in reading order) anchored at or
     before it. Unanchored bookmarks are skipped here; if one sits between the owner and the chunk it is the
@@ -245,10 +251,8 @@ def owning_node_index(nodes: list[dict], chunk: dict, chunks_by_page) -> int | N
     page, ordinal = chunk_first_page(chunk), chunk_ordinal(chunk)
     if page is None or ordinal is None:
         return None
-    for index in range(len(nodes) - 1, -1, -1):
-        node_page = nodes[index].get("page")
-        if not node_page or int(node_page) > page:
-            continue
+    for index in ownership_walk(nodes, page):
+        node_page = nodes[index]["page"]
         anchor = anchor_of(nodes, index, chunks_by_page)
         if anchor is None:
             continue

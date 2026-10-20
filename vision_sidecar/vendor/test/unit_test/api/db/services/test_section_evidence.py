@@ -62,6 +62,9 @@ class Catalog:
             raise OSError("metadata store down")
         return self.docs.get(doc_id)
 
+    def page_searches(self):
+        return sum(getattr(d.pages, "searches", 0) for d in self.docs.values() if d is not None)
+
 
 @pytest.fixture
 def docs(monkeypatch):
@@ -189,3 +192,280 @@ def test_completeness_is_a_union_and_drives_the_note(docs):
     assert "5.1 Decoctions" in note and "9.9 Foo" in note and "too long" in note and "no heading" in note
     assert se.render_unresolved_reply([item]) == ""                  # over-budget is answered, not an empty reply
     assert "9.9 Foo" in se.render_unresolved_reply([{"reference": "9.9 Foo", "status": "no_match", "candidates": []}])
+
+
+# ---- section walk page fetches (design: docs/develop/audits/vision_critical_path_20261018/w2a/
+# section_prefetch_design.md v2.1). The real PageChunks over a store that behaves like Qdrant's filter-only path.
+
+class QdrantLikeStore:
+    """Filter-only search as qdrant_conn does it: every match is read in 256-row scrolls, THEN cut to the
+    window; list conditions match any element; the total is exact. Records each search."""
+
+    SCROLL = 256
+
+    def __init__(self, rows, *, fail_searches=(), short_requery=False):
+        self.rows = {r["id"]: r for r in rows}
+        self.fail_searches, self.short_requery = set(fail_searches), short_requery
+        self.searches: list[dict] = []
+
+    @staticmethod
+    def _matches(row, condition):
+        for key, want in condition.items():
+            if key == "must_not":
+                if any(field in row for field in want.get("exists", [])):
+                    return False
+                continue
+            have = row.get(key)
+            have = have if isinstance(have, list) else [have]
+            want = want if isinstance(want, list) else [want]
+            if not set(have) & set(want):
+                return False
+        return True
+
+    def search(self, fields, highlight, condition, match_exprs, order_by, offset, limit, index_names, kb_ids):
+        number = len(self.searches)
+        hits = [self.rows[k] for k in sorted(self.rows) if self._matches(self.rows[k], condition)]
+        self.searches.append({"pages": list(condition["page_num_int"]), "limit": limit,
+                              "scrolls": max(1, -(-len(hits) // self.SCROLL))})
+        if number in self.fail_searches:
+            raise OSError("store unavailable")
+        window = hits[offset:offset + limit]
+        if self.short_requery and limit > self.SCROLL:
+            window = window[:-1]
+        return {"rows": window, "total": len(hits)}
+
+    def get_fields(self, res, fields):
+        return {r["id"]: {k: v for k, v in r.items() if k in fields} for r in res["rows"]}
+
+    def get_total(self, res):
+        return res["total"]
+
+
+def row(cid, pages, ordinal, text, doc="d", **extra):
+    pages = pages if isinstance(pages, list) else [pages]
+    return {"id": cid, "doc_id": doc, "kb_id": "kb", "available_int": 1, "page_num_int": pages,
+            "chunk_order_int": str(ordinal), "content_with_weight": text, **extra}
+
+
+@pytest.fixture
+def store(monkeypatch):
+    from rag.nlp.search import Dealer
+
+    def use(rows, **kwargs):
+        fake = QdrantLikeStore(rows, **kwargs)
+        monkeypatch.setattr(se.settings, "retriever", Dealer(fake), raising=False)
+        return fake
+    return use
+
+
+def outlined(nodes, doc="d"):
+    return se.OutlinedDoc(doc, doc, nodes, se.PageChunks(doc, tenant_ids=["t"], kb_ids=["kb"]))
+
+
+def shape(package, manifests):
+    return ([(c["chunk_id"], c.get(SECTION_GROUP_KEY)) for c in package],
+            [{k: m[k] for k in ("id", "anchor", "expected", "members", "routed")} for m in manifests])
+
+
+def ranked(r):
+    """The retrieval shape of a stored row: positions only (no page_num_int, no flow ordinal)."""
+    return {"chunk_id": r["id"], "doc_id": r["doc_id"], "positions": [[r["page_num_int"][0], 0, 1, 0, 1]],
+            "content_with_weight": r["content_with_weight"]}
+
+
+def coverage_pages(fake, first_walk_search):
+    return [s["pages"] for s in fake.searches[first_walk_search:]]
+
+
+# k unanchored bookmarks: A@1 anchored, U2..U8 and N@9 without a heading chunk, Z@12 anchored; chunk on page 10
+WALK_NODES = [node(0, "Alpha", 1, 1), *[node(i - 1, f"Upsilon {i}", 1, i) for i in range(2, 9)],
+              node(8, "Nu", 1, 9), node(9, "Zeta", 1, 12)]
+WALK_ROWS = [row("hA", 1, 1, "Alpha"), row("a1", 1, 2, "alpha body"),
+             *[row(f"u{p}", p, 10 * p, f"body {p}") for p in range(2, 11)], row("hZ", 12, 200, "Zeta")]
+
+
+def test_a_chunk_spanning_two_pages_is_cached_once_whatever_the_batches(store):
+    fake = store([row("x", [5, 6], 1, "spans"), row("y", 6, 2, "six")])
+    pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+    pages.prefetch([5])
+    pages.prefetch([6])
+    assert [c["chunk_id"] for c in pages.get(5)] == ["x"] and [c["chunk_id"] for c in pages.get(6)] == ["y"]
+    # a cache filled by routing (a section range), then assembly's fetch reaching the chunk's second page
+    fake = store([row("x", [5, 6], 1, "spans"), row("y", 7, 2, "seven")])
+    pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+    pages.prefetch(range(4, 6))
+    pages.prefetch([6, 7])
+    assert [c["chunk_id"] for c in pages.get(5)] == ["x"] and pages.get(6) == []
+    assert len(fake.searches) == 2
+
+
+def test_membership_is_read_only():
+    pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+    assert 3 not in pages and None not in pages   # no store needed: nothing is fetched
+    pages._pages[3] = []
+    assert 3 in pages and "3" in pages
+
+
+def test_window_of_256_and_more_reads_every_row(store):
+    for total, searches, scrolls in ((256, 1, [1]), (257, 2, [2, 2]), (600, 2, [3, 3])):
+        fake = store([row(f"r{i:04d}", 1, i, "x") for i in range(total)])
+        pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+        assert len(pages.get(1)) == total
+        assert (len(fake.searches), [s["scrolls"] for s in fake.searches]) == (searches, scrolls)
+        assert pages.searches == searches
+
+
+def test_an_empty_page_costs_one_search_and_is_cached(store):
+    fake = store([row("r", 2, 1, "x")])
+    pages = se.PageChunks("d", tenant_ids=["t"], kb_ids=["kb"])
+    assert pages.get(3) == [] and pages.get(3) == []
+    assert [(s["pages"], s["scrolls"]) for s in fake.searches] == [([3], 1)]
+
+
+def test_nearest_bookmark_anchored_makes_no_coverage_fetch(store, caplog):
+    rows = [row("hA", 1, 1, "Alpha"), row("hB", 5, 50, "Beta"), row("b1", 6, 60, "beta body"),
+            row("hC", 9, 90, "Gamma")]
+    fake = store(rows)
+    doc = outlined([node(0, "Alpha", 1, 1), node(1, "Beta", 1, 5), node(2, "Gamma", 1, 9)])
+    caplog.set_level("INFO")
+    package, manifests = se.assemble_groups_sync([ranked(rows[2])], [], Catalog({"d": doc}))
+    assert shape(package, manifests)[0] == [("hB", "section:d:1"), ("b1", "section:d:1")]
+    assert [s["pages"] for s in fake.searches] == [[5, 6, 7, 8, 9]]       # the segment prefetch only
+    assert "walk coverage prefetches=0 pages=0; page searches=1" in caplog.text
+
+
+def test_k_unanchored_bookmarks_cost_doubling_batches_not_one_query_each(store, caplog):
+    fake = store(WALK_ROWS)
+    caplog.set_level("INFO")
+    package, manifests = se.assemble_groups_sync([ranked(WALK_ROWS[-2])], [], Catalog({"d": outlined(WALK_NODES)}))
+    # owner Alpha; its closing bookmark (Upsilon 2) is unanchored: the segment is unresolved, the chunk alone
+    assert shape(package, manifests) == ([("u10", None)], [])
+    # segment prefetch 9..12, then the walk's misses in its own order: 1, 2, 4, then the 1 page left (was 8 queries)
+    assert coverage_pages(fake, 0) == [[9, 10, 11, 12], [8], [6, 7], [2, 3, 4, 5], [1]]
+    assert "walk coverage prefetches=4 pages=8; page searches=5" in caplog.text
+
+
+def test_a_short_walk_on_a_large_outline_fetches_what_the_walk_reads(store):
+    # bookmarks every 10 pages up to 500 (anchored), U@600 without a heading chunk, Z@700; chunk on page 650
+    nodes = [node(i, f"Heading {i}", 1, 10 * (i + 1)) for i in range(50)] + [node(50, "Upsilon", 1, 600),
+                                                                               node(51, "Zeta", 1, 700)]
+    rows = [row(f"h{i}", 10 * (i + 1), i, f"Heading {i}") for i in range(50)] + [
+        row("u", 600, 600, "upsilon body"), row("c", 650, 650, "chunk"), row("hZ", 700, 700, "Zeta")]
+    fake = store(rows)
+    package, manifests = se.assemble_groups_sync([ranked(rows[-2])], [], Catalog({"d": outlined(nodes)}))
+    assert shape(package, manifests) == ([("c", None)], [])               # closing bookmark U unanchored
+    # today: segment, one lazy page, and the 500..600 range for an unresolved section (3 searches)
+    assert coverage_pages(fake, 0) == [list(range(600, 701)), [500]]
+
+
+def test_closing_page_uncached_and_anchored_is_fetched_as_today(store):
+    # non-monotonic outline A@2, B@100, U@4, C@6; chunk on page 5
+    rows = [row("hA", 2, 20, "Alpha"), row("a1", 3, 30, "alpha"), row("u1", 4, 40, "four"),
+            row("c5", 5, 50, "five"), row("hC", 6, 60, "Gamma"), row("hB", 100, 1000, "Beta")]
+    fake = store(rows)
+    doc = outlined([node(0, "Alpha", 1, 2), node(1, "Beta", 1, 100), node(2, "Upsilon", 1, 4), node(3, "Gamma", 1, 6)])
+    package, manifests = se.assemble_groups_sync([ranked(rows[3])], [], Catalog({"d": doc}))
+    assert shape(package, manifests) == NON_MONOTONIC_GOLDEN
+    assert coverage_pages(fake, 0) == [[4, 5, 6], [2], [3, *range(7, 101)]]
+
+
+# assemble_groups_sync output of the fork code (b004497f4) for the fixture above
+NON_MONOTONIC_GOLDEN = (
+    [("hA", "section:d:0"), ("a1", "section:d:0"), ("u1", "section:d:0"), ("c5", "section:d:0"), ("hC", "section:d:0")],
+    [{"id": "section:d:0", "anchor": "c5", "expected": ["hA", "a1", "u1", "c5", "hC"],
+      "members": ["hA", "a1", "u1", "c5", "hC"], "routed": False}])
+
+
+def test_several_candidates_of_one_document_share_its_doubling(store):
+    fake = store(WALK_ROWS)
+    candidates = [ranked(WALK_ROWS[2]), ranked(WALK_ROWS[-2])]           # pages 2 and 10
+    se.assemble_groups_sync(candidates, [], Catalog({"d": outlined(WALK_NODES)}))
+    # page 2's walk misses page 1 (batch 1); page 10's walk continues the document's doubling: 2, then 4
+    assert coverage_pages(fake, 0) == [[2, 3, 9, 10, 11, 12], [1], [7, 8], [4, 5, 6]]
+
+
+# reading order A@1, C@50 (anchored), then U5..U8 without a heading chunk; chunk on page 10: the walk misses
+# pages 7, 6, 5 and 1, the owner is A, and its segment closes at the anchored C@50 — the chunk is grouped
+FAIL_NODES = [node(0, "Alpha", 1, 1), node(1, "Gamma", 1, 50), *[node(i - 3, f"Upsilon {i}", 1, i) for i in range(5, 9)]]
+
+
+def fail_rows(per_page=1):
+    return [row("hA", 1, 1, "Alpha"), row("a1", 2, 2, "alpha"),
+            *[row(f"u{p}-{i:03d}", p, 10 * p + i, f"body {p}") for p in range(5, 9) for i in range(per_page)],
+            row("c", 10, 100, "chunk"), row("hC", 50, 500, "Gamma")]
+
+
+def test_a_failed_coverage_is_tried_once_and_the_walk_completes_lazily(store, caplog):
+    fake = store(fail_rows(), fail_searches={1})                          # the first coverage fetch
+    package, manifests = se.assemble_groups_sync([ranked(fail_rows()[-2])], [], Catalog({"d": outlined(FAIL_NODES)}))
+    assert [m["anchor"] for m in manifests] == ["c"] and "c" in manifests[0]["members"]
+    assert coverage_pages(fake, 0) == [list(range(8, 51)), [7], [7], [6], [5], [1], [2, 3, 4]]
+    assert caplog.text.count("walk coverage failed for doc d") == 1
+
+
+def test_a_short_requery_during_coverage_is_logged_and_the_walk_completes(store, caplog):
+    rows = fail_rows(per_page=150)
+    fake = store(rows, short_requery=True)
+    package, manifests = se.assemble_groups_sync([ranked(rows[-2])], [], Catalog({"d": outlined(FAIL_NODES)}))
+    assert [m["anchor"] for m in manifests] == ["c"] and len(manifests[0]["members"]) == 2 + 600 + 1
+    # coverage [7] then [6, 5] (300 rows: the sized re-query comes back short), then plain page fetches
+    assert [s["pages"] for s in fake.searches][1:] == [[7], [5, 6], [5, 6], [6], [5], [1], [2, 3, 4]]
+    assert caplog.text.count("walk coverage failed for doc d") == 1 and "returned 299 of 300" in caplog.text
+
+
+def test_no_fetch_without_an_outline_or_on_a_catalog_turn(store):
+    fake = store(WALK_ROWS)
+    chunk = ranked(WALK_ROWS[-2])
+    assert se.assemble_groups_sync([chunk], [], Catalog({"d": None}))[0] == [chunk]
+    assert se.assemble_groups_sync([chunk], [], Catalog({"d": outlined(WALK_NODES)}), group_selected=False)[0] == [chunk]
+    assert se.assemble_groups_sync([], [], Catalog({"d": outlined(WALK_NODES)})) == ([], [])
+    assert fake.searches == []
+
+
+# The batch-dependent duplicate (part 1, an intentional difference from the fork): A@1, B@2, U@3, C@5 with B's
+# heading chunk spanning pages 2-3; chunks on pages 5 and 1. The fork stores B's heading twice (fetched via
+# page 2, then via page 3 by the walk), B unanchors and no group forms: ([("c1", None), ("a1", None)], []).
+DUPLICATE_ROWS = [row("hA", 1, 1, "Alpha"), row("a1", 1, 2, "alpha body"), row("hB", [2, 3], 3, "Beta"),
+                  row("u1", 3, 5, "three"), row("c1", 5, 8, "five")]
+DUPLICATE_NODES = [node(0, "Alpha", 1, 1), node(1, "Beta", 1, 2), node(2, "Upsilon", 1, 3), node(3, "Gamma", 1, 5)]
+
+
+def test_a_heading_spanning_two_pages_anchors_whatever_the_batches(store):
+    store(DUPLICATE_ROWS)
+    candidates = [ranked(DUPLICATE_ROWS[4]), ranked(DUPLICATE_ROWS[1])]
+    out = shape(*se.assemble_groups_sync(candidates, [], Catalog({"d": outlined(DUPLICATE_NODES)})))
+    assert out == ([("c1", None), ("hA", "section:d:0"), ("a1", "section:d:0")],
+                   [{"id": "section:d:0", "anchor": "a1", "expected": ["hA", "a1"], "members": ["hA", "a1"],
+                     "routed": False}])
+
+
+# Routing then assembly on one catalog, two documents, several candidates (fork output, b004497f4)
+EQUIV_YANG_ROWS = [row(c["chunk_id"], c["page_num_int"], int(c["chunk_order_int"]), c["content_with_weight"], doc="yang")
+                   for page in sorted(YANG.pages) for c in YANG.pages[page]]
+EQUIV_ROWS = EQUIV_YANG_ROWS + [{**r, "doc_id": "walk"} for r in WALK_ROWS] + [
+    {**r, "doc_id": "nm", "id": "nm-" + r["id"]} for r in
+    (row("hA", 2, 20, "Alpha"), row("a1", 3, 30, "alpha"), row("u1", 4, 40, "four"), row("c5", 5, 50, "five"),
+     row("hC", 6, 60, "Gamma"), row("hB", 100, 1000, "Beta"))]
+EQUIV_GOLDEN = (
+    [("h51", "section:yang:1"), ("hp", "section:yang:1"), ("fact1", "section:yang:1"), ("fact2", "section:yang:1"),
+     ("hp2", "section:yang:4"), ("pow", "section:yang:4"), ("nm-hA", "section:nm:0"), ("nm-a1", "section:nm:0"),
+     ("nm-u1", "section:nm:0"), ("nm-c5", "section:nm:0"), ("nm-hC", "section:nm:0"), ("u10", None), ("u3", None),
+     ("h53", None)],
+    [{"id": "section:yang:1", "anchor": None, "expected": ["h51", "hp", "fact1", "fact2"],
+      "members": ["h51", "hp", "fact1", "fact2"], "routed": True},
+     {"id": "section:yang:4", "anchor": "pow", "expected": ["hp2", "pow"], "members": ["hp2", "pow"], "routed": False},
+     {"id": "section:nm:0", "anchor": "nm-c5", "expected": ["nm-hA", "nm-a1", "nm-u1", "nm-c5", "nm-hC"],
+      "members": ["nm-hA", "nm-a1", "nm-u1", "nm-c5", "nm-hC"], "routed": False}])
+
+
+def test_routing_then_assembly_equals_the_fork(store, docs):
+    store(EQUIV_ROWS)
+    catalog = Catalog({"yang": outlined(YANG.nodes, "yang"), "walk": outlined(WALK_NODES, "walk"),
+                           "nm": outlined([node(0, "Alpha", 1, 2), node(1, "Beta", 1, 100), node(2, "Upsilon", 1, 4),
+                                           node(3, "Gamma", 1, 6)], "nm")})
+    docs(["yang", "walk", "nm"])
+    routed = resolve("5.1 Decoctions", catalog)
+    by_id = {r["id"]: r for r in EQUIV_ROWS}
+    candidates = [ranked(by_id[i]) for i in ("pow", "nm-c5", "u10", "fact1", "u3", "nm-a1", "fact2", "h53")]
+    out = shape(*se.assemble_groups_sync(candidates, routed, catalog))
+    assert out == EQUIV_GOLDEN
