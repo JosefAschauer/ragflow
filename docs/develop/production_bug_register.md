@@ -252,12 +252,15 @@ Per entry:
     errors instead. Re-vendor between W2a runs; `generator.py` needs a 3-way merge, because the vendor copy
     predates fork changes.
 - **Tools path: an empty answer without tool calls fails as a GENERIC error (candidate, 2026-10-20; pre-existing
-  in the fork and upstream; not fixed).** `rag/llm/chat_model.py` `Base.async_chat_with_tools` (fork `:732`) and
+  in the fork and upstream; fixed in the fork 2026-10-20, `633103494`, not deployed; lab re-vendor pending
+  together with invariant 188).** `rag/llm/chat_model.py` `Base.async_chat_with_tools` (fork `:732`) and
   the LiteLLM equivalent do `ans += message.content`. With `content=None` and no tool calls this raises
   `TypeError`, which is classified GENERIC. So an empty answer that ended in `content_filter` or `error` never
   reaches invariant 188's `check_empty_answer`, and a plain empty answer becomes `**ERROR**` text instead of "".
-  Found by the invariant 188 review r2 (F4). Fix: route empty content through `check_empty_answer`, as the
-  non-tools paths do.
+  Found by the invariant 188 review r2 (F4). Fix (fork, design §12 item 7): every round's reply goes through
+  `check_tool_round_reply` (the rules of the non-tools paths). Its error is retried in place on the round's own
+  history; the first version let it escape to the outer retry, which re-ran every tool that already ran.
+  Pins: five tools-path tests in `test_provider_reply_errors.py`, all failing on `6fdb3e945`.
 
 - **RC-1:** `rag/nlp/search.py` `insert_citations` (1685) picks citations with `list(set([str(ii) …]))[:4]`, so the
   choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
