@@ -130,6 +130,13 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-20 — W2a step 0 PASS; PB-5; paid gate.** All commits local and unpushed. Step-0 harness and
+answer-mode first slice merged (`bc5c54112`, `a61d7b3ee`); run 1 FAIL (evaluator `final` default; section walk
+202/647 serial full-scan scrolls, 163/558 s); PB-5 fix merged (`14703a72f`, production patch in the register); run 2
+PASS 13/13, **349 chat calls** for the paid run, section searches 36-82 per turn. Post-deploy smoke on the three
+datasets HTTP 200, logs clean. D14: rc2 merge after W2b, before W2c/S3. Next: operator approval of the paid spend,
+then the paid variant spec — `audits/vision_critical_path_20261018/handover_s2c_w2a_paid.md`.
+
 **Checkpoint 2026-10-19 (later) — S2 W2a prerequisites; D13 operator symbol maps.** All commits local and unpushed.
 W2a design final after two reviews (`w2a_design.md`, d1a7eb4af); case list built from production read-only
 (`w2a/cases.json`, sha256 `3f2866f0…`; sources corrected: `a8baebc8…` is a reasoning turn, Bai Tou Weng Tang replaced

@@ -67,5 +67,5 @@ evidence. S31 covered on every turn; S33 and vector hydration not reached (W2b/W
   text-collection scrolls still cost 32-82 s per turn (full scans; payload indexes remain an operator option).
 - **F2b unchanged:** no `Evidence trace [groups]` on any turn — the walk still forms no group on TCM (register
   candidate).
-- **F3 resolved as observed:** the 0-1 `gen_json_validated` call occurs (5 of 13 turns); run 1's `unclassified` was
-  turn-specific. F4 (HF hub attempts) and F5 (baseline dialog) stay open for the handover.
+- **F3 partly answered:** the 0-1 `gen_json_validated` call occurs on 5 of 13 turns (not on either sinusitis turn,
+  as in run 1); which gate skips it on the other 8 is not traced (`dialog_service.py:1720-1754`). F4 (HF hub attempts) and F5 (baseline dialog) stay open for the handover.
