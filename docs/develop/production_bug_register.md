@@ -209,7 +209,9 @@ Per entry:
   `849f8964f94ba03eb1858beff5ce9412438f0a8c5499a9bf43f56c74ce9cd0aa`, three files incl. the test; `git apply
   --check` passes on `ragflow_p1` 0a4c54fae), then run the vendored test file. Alternative not taken: payload
   indexes on `doc_id`/`page_num_int` (changes production collections; operator decision).
-- **Comparison:** intentional result difference only where a chunk spans two pages fetched in different batches.
+- **Comparison:** intentional result differences only (1) where a chunk spans two pages fetched in different batches,
+  and (2) after a row fails to convert: the fork cached half-filled pages that later candidates of the document could
+  group from; the lab caches nothing for that call, so each such chunk stays alone (`review_section_prefetch_impl_r2.md` #1).
 - **Production status:** open.
 
 ## Register candidates (found while fixing the above; not fixed)
