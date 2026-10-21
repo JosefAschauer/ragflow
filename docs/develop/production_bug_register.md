@@ -581,8 +581,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The batched path does not retry a timeout, and its gap reason is `grounder_timeout[_text_fallback]`. The
       single-call path takes the mode's no-evidence route.
     - The `chat_model.py` comment is corrected.
-  - **Production fix steps (another session):** apply the lab commit's vendored diffs to the fork, in the same paths
-    under the fork root:
+  - **Production fix steps (another session):** apply the vendored diffs of lab commits `ac9b155b5` + `82b511929`
+    to the fork **as hunks, never whole-file copies** (production `chat_api.py`, `dialog_service.py` and `chat_model.py`
+    are past their `fork_sha256`; the hunks pass `git apply --check`, review r1), same paths under the fork root:
     - `rag/utils/vision_rag.py`, `api/apps/restful_apis/chat_api.py`, `api/db/services/vision_pipeline.py`,
       `api/db/services/dialog_service.py`, `rag/llm/chat_model.py`.
     - The four test files: `test/unit_test/api/db/services/test_grounding_table_glue.py`, `test_vision_toggles.py`,
