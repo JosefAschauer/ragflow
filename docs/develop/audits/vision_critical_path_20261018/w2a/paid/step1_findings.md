@@ -109,3 +109,12 @@ Under D16 there is nothing to revert: the current design *is* production's healt
 finding from the audit: the `[Region N | text-only]` section carries full chunk content (no max_chars) and is repeated
 unchanged in all 25 batches (~17k tokens × 25 ≈ 420k input tokens per turn), and every batch may cite every text-only
 block. A production cost/duplication candidate, not a W2a blocker.
+
+# Step 1, run 3 (2026-10-21 08:57-09:07 UTC, main `6ca1e425d`, D17 caps): turn PASS, gate FAIL on projection only
+
+27 chat calls = 27 response ids = 27 HTTP attempts (G 25 `OpenAI_APICV`, A1 + F1 `OpenAI_APIChat`); 736,548 prompt +
+34,305 completion = 770,853 tokens; turn 552.6 s; rerank controls 200 before and after; probes in their wanted state;
+0 redactions. Finding: `dialog_service.py:2611` "Grounding gaps (ungrounded batches dropped)". Answer 6,629 chars with
+5 citations over 54 reference chunks (production 2026-09-03, reranker down: 3,662 chars, 9 citations, 52 chunks).
+`step1_gate: FAIL — token projection 10,021,089 not within 10,000,000` (0.2 % over). Operator D17a: 10.5 M total; steps
+2-3 proceed.

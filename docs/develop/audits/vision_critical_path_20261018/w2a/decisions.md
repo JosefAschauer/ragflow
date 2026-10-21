@@ -1,0 +1,1 @@
+| D17a | Step 1 run 3 (2026-10-21) passed except the projection gate (770,853 × 13 = 10.02 M vs 10 M). Operator: **total budget 10.5 M**; steps 2-3 run with `--token-budget 9729147` (10.5 M − step 1's 770,853), same caps and stop rules. |
