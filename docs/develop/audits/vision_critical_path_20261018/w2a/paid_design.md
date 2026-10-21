@@ -226,8 +226,8 @@ W2b frames/transport, the Go seam, payload indexes (PB-5 operator option), F2b-F
 |---|---|
 | 1 | `empty` / `error_body` per response; failure and run stop; empty final answer is a failure; fork defect candidate recorded above |
 | 2 | already a substring check on every yielded item (pinned) |
-| 3 | step-1 projection gate 7 M |
-| 4 | cumulative `--token-budget` stop (default 7 M; steps 2-3 get the remainder) |
+| 3 | step-1 projection gate 7 M (10 M since D17) |
+| 4 | cumulative `--token-budget` stop (default 7 M, 10 M since D17; steps 2-3 get the remainder) |
 | 5 | exceptions leaving a chat method are `provider_error raised:<class>` |
 | 6 | stop rule text: `**ERROR**`-driven retries stop the run even when they recover |
 | 7 | client class text: the caller frame's `self` (pinned with both classes) |
@@ -275,3 +275,8 @@ The 2026-09-03 baseline was a reranker outage; healthy production and the lab bo
 (`paid/step1_findings.md`, `paid/grounding_text_audit.md`). Operator: token budget 10 M (amends D15's 7 M), step-1
 projection gate 10 M, per-turn cap 900 s (a grounding reply stalled > 7 min in run 2). `TURN_SECONDS`,
 `STEP1_TOKEN_PROJECTION`, `TOKEN_BUDGET` changed accordingly; the gate's other conditions are unchanged.
+
+Known limit of the 900 s cap (review_d17_r1.md #1): the grounding client (`OpenAI_APICV`) keeps the SDK's 600 s
+per-request timeout and 2 retries, so a request that stalls past 600 s is re-sent (another ~27k tokens) and the turn
+still ends at 900 s; the cap rescues only a slow reply that arrives within it. A recovered SDK retry shows as attempts
+> response ids (a finding, not a stop). Production has the same per-request bound.
