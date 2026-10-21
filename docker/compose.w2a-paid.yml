@@ -11,10 +11,10 @@
 #   mkdir -m 2775 -p .../w2a/paid/step1 .../w2a/paid/step23
 # Step 1 (the command below):
 #   docker compose -f docker/compose.w2a-paid.yml run --rm paid
-# Steps 2-3: `run` replaces the command, so pass the whole vector after the service name; the token budget is D15's
-# 7 M minus step 1's total (paid_summary.txt "totals"):
+# Steps 2-3: `run` replaces the command, so pass the whole vector after the service name; the token budget is D17's
+# D17's 10 M minus step 1's total (paid_summary.txt "totals"):
 #   docker compose -f docker/compose.w2a-paid.yml run --rm paid -B /sidecar/harness/w2a_step0.py run --mode paid \
-#     --cases /w2a/cases.json --out /w2a-out/step23 --token-budget <7000000 - step 1 total> \
+#     --cases /w2a/cases.json --out /w2a-out/step23 --token-budget <10000000 - step 1 total> \
 #     --only sinusitis_b,lung_qi_herbs,herpes_table,\
 #     stomach_meridian_chart,insomnia_acupoints,governor_vessel,citri_semen,qi_blood_stagnation,nieren_meridian_de,\
 #     low_back_followup

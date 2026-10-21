@@ -120,7 +120,7 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
    worker stderr is redacted **per line** (the copier splits on newlines, not 64 KiB chunks). Redaction counts go
    in the summary; a count > 0 is a finding to trace. The host-side scan before commit stays (handover rule).
    The driver sets `umask(0o002)` so `step1/` and `step23/` stay group-writable for the host user (review r1 #7).
-8. **Caps** unchanged (40 calls, 60 attempts, 600 s per turn; backstop +60 s). A `turn_deadline` stop is a C3
+8. **Caps** 40 calls, 60 attempts, 900 s per turn (600 s until D17); backstop +60 s. A `turn_deadline` stop is a C3
    finding, not a harness defect: step-0 turns took 64-124 s with instant grounding, production grounding is about
    80% of 76-278 s, so paid turns should land around 150-350 s.
 9. **Stop rules (paid mode).** (a) **Preflight:** the worker starts no turn unless `egress_before` has every target in
@@ -130,8 +130,8 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
    RC-21 fallback, no further turn starts. This includes the fork's own `**ERROR**`-driven
    in-batch retries and image-cap discovery (`dialog_service.py:2532-2548`, `:2700`): even when the retry
    recovers, the run stops after that turn and the main agent reads the cause (review r2 #6).
-   (c) **Token budget:** no further turn once the run's total tokens reach `--token-budget` (default 7 M, D15);
-   steps 2-3 pass 7 M minus step 1's total; a budget ≤ 0 is refused before anything runs. A turn in progress can
+   (c) **Token budget:** no further turn once the run's total tokens reach `--token-budget` (default 10 M, D17; was 7 M under D15);
+   steps 2-3 pass 10 M minus step 1's total; a budget ≤ 0 is refused before anything runs. A turn in progress can
    overrun by at most its own size (cap 40 calls). Stub mode keeps its rule (stop on a boundary event only). A stop is never followed by a
    blind retry: the main agent reads the cause; re-running the failed turn needs the operator, while running the
    not-yet-run cases after a diagnosed transient (e.g. a single provider 5xx) is reported and decided by the main
@@ -139,7 +139,7 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
 10. **Invocation.** `docker compose run` replaces the service's `command:`; it does not append. The compose file
    carries the step-1 command; steps 2-3 pass the full vector after the service name:
    `docker compose -f docker/compose.w2a-paid.yml run --rm paid -B /sidecar/harness/w2a_step0.py run --mode paid
-   --cases /w2a/cases.json --out /w2a-out/step23 --token-budget <7 M - step 1 total> --only <10 ids>`.
+   --cases /w2a/cases.json --out /w2a-out/step23 --token-budget <10 M - step 1 total> --only <10 ids>`.
 
 ## 3. Step gates
 
@@ -153,7 +153,7 @@ One script, two modes (`--mode stub` the default, unchanged). Paid mode differs 
   attempts to the chat endpoint (no retry, no hidden SDK retry); no `MISS` row and no non-`ChatCompletion` result;
   rows only G, A1, F1 and at most one S1; A1 = 1, F1 = 1, G = 25 (sinusitis_a's step-0 count: the batch count is
   fixed by retrieval before any grounding reply); total 27-28; and the token projection (the turn's total tokens ×
-  13) ≤ 7 M (D15's upper estimate; review r2 #3). The primary comparison is step 0's 27 for the same case; production's
+  13) ≤ 10 M (D17; 7 M under D15, review r2 #3). The primary comparison is step 0's 27 for the same case; production's
   non-reasoning 24-33 is reported, and F5 (baseline dialog mix) does not block step 1. FAIL: stop, report to the
   operator. Image-cap discovery retries (`vision_pipeline.py:4061-4075`) were never exercised by the stub; if they
   occur they show as attempts > ids and fail the gate.
@@ -226,8 +226,8 @@ W2b frames/transport, the Go seam, payload indexes (PB-5 operator option), F2b-F
 |---|---|
 | 1 | `empty` / `error_body` per response; failure and run stop; empty final answer is a failure; fork defect candidate recorded above |
 | 2 | already a substring check on every yielded item (pinned) |
-| 3 | step-1 projection gate 7 M |
-| 4 | cumulative `--token-budget` stop (default 7 M; steps 2-3 get the remainder) |
+| 3 | step-1 projection gate 7 M (10 M since D17) |
+| 4 | cumulative `--token-budget` stop (default 7 M, 10 M since D17; steps 2-3 get the remainder) |
 | 5 | exceptions leaving a chat method are `provider_error raised:<class>` |
 | 6 | stop rule text: `**ERROR**`-driven retries stop the run even when they recover |
 | 7 | client class text: the caller frame's `self` (pinned with both classes) |
@@ -268,3 +268,15 @@ Remaining risk after the cap (for the operator):
 Remaining risk (operator): none new from the fixes; carried from the design rounds — the fork's silent `("", 0)`
 (detected, not fixed; register candidate), a cap firing inside `asyncio.gather` unpinned, and a recovered transient
 stops the run.
+
+## D17 (2026-10-21): budget and turn cap after step 1 run 2
+
+The 2026-09-03 baseline was a reranker outage; healthy production and the lab both ground at ~25-27k tokens per call
+(`paid/step1_findings.md`, `paid/grounding_text_audit.md`). Operator: token budget 10 M (amends D15's 7 M), step-1
+projection gate 10 M, per-turn cap 900 s (a grounding reply stalled > 7 min in run 2). `TURN_SECONDS`,
+`STEP1_TOKEN_PROJECTION`, `TOKEN_BUDGET` changed accordingly; the gate's other conditions are unchanged.
+
+Known limit of the 900 s cap (review_d17_r1.md #1): the grounding client (`OpenAI_APICV`) keeps the SDK's 600 s
+per-request timeout and 2 retries, so a request that stalls past 600 s is re-sent (another ~27k tokens) and the turn
+still ends at 900 s; the cap rescues only a slow reply that arrives within it. A recovered SDK retry shows as attempts
+> response ids (a finding, not a stop). Production has the same per-request bound.

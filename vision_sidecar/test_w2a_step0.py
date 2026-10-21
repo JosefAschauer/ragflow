@@ -45,13 +45,14 @@ class CapTests(unittest.TestCase):
         with self.assertRaisesRegex(Denied, "^paid_call_cap$"):
             caps.attempt()
 
-    def test_a_turn_over_600_seconds_is_stopped_at_its_next_call(self):
+    def test_a_turn_over_900_seconds_is_stopped_at_its_next_call(self):
+        self.assertEqual(s0.TURN_SECONDS, 900)
         clock = Clock()
         caps = s0.TurnCaps(Denied, clock=clock)
         caps.reset("t")
-        clock.now = 600.0
+        clock.now = 900.0
         caps.call()
-        clock.now = 600.5
+        clock.now = 900.5
         with self.assertRaisesRegex(Denied, "^turn_deadline$"):
             caps.attempt()
 
@@ -81,9 +82,9 @@ class CapTests(unittest.TestCase):
         clock = Clock()
         recorder = s0.Recorder(Path("/sidecar/vendor"), ("127.0.0.1", 18091), Denied, clock=clock)
         recorder.begin("t")
-        clock.now = 600.0
+        clock.now = 900.0
         recorder.http_attempt("127.0.0.1", 18093, "/qdrant/collections/c/points/query")
-        clock.now = 601.0
+        clock.now = 901.0
         with self.assertRaisesRegex(Denied, "^turn_deadline$"):
             recorder.http_attempt("model-egress", 18080, "/v1/embeddings")
         self.assertEqual(recorder.take()["attempts"], [])
@@ -538,7 +539,7 @@ class RecorderInstallTests(unittest.TestCase):
 
     def late(self, response):
         """A response hook: the clock passes the deadline between the first hop's answer and the next hop."""
-        self.clock.now = 601.0
+        self.clock.now = s0.TURN_SECONDS + 1.0
 
     def test_a_redirect_hop_after_the_deadline_is_denied_before_it_is_sent(self):
         import httpx
@@ -569,7 +570,7 @@ class RecorderInstallTests(unittest.TestCase):
         transport, seen = self.mock()
         reads = cq.GatewayReads("http://127.0.0.1:18093", transport)
         self.assertEqual(reads.existing(["d"]), [])
-        self.clock.now = 601.0
+        self.clock.now = s0.TURN_SECONDS + 1.0
         with self.assertRaisesRegex(Denied, "^turn_deadline$"):
             reads.get_object("kb", "k.png")
         self.assertEqual(len(seen), 1)
@@ -1209,7 +1210,8 @@ class Step1GateTests(unittest.TestCase):
         verdict, reasons = s0.step1_gate([dict(paid_turn(), label="sinusitis_b")], [])
         self.assertEqual(verdict, "FAIL")
         self.assertIn("step 1 runs exactly the sinusitis_a stream turn", reasons)
-        self.assertEqual((s0.STEP1_G, s0.STEP1_TOTAL, s0.STEP1_TOKEN_PROJECTION), ((25, 25), (27, 28), 7_000_000))
+        self.assertEqual((s0.STEP1_G, s0.STEP1_TOTAL, s0.STEP1_TOKEN_PROJECTION), ((25, 25), (27, 28), 10_000_000))
+        self.assertEqual(s0.TOKEN_BUDGET, 10_000_000)
 
 
 class PaidStopTests(unittest.TestCase):
