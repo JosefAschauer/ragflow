@@ -18,6 +18,12 @@ Per entry:
   makes the lab differ from production on purpose, so it is asserted there instead of being reported as a mismatch.
 - **Production status:** open, or fixed with the production commit.
 
+Production deploys (`ragflow_test` restarts by the operator; the processes run from the bind-mounted fork):
+- 2026-10-19 15:21 UTC: invariants 173-186 — PB-1..PB-4, RC-1..RC-3, RC-13..RC-18. The PB-3 text-vector
+  migration ran the same day (5,424 points).
+- 2026-10-21 06:44 UTC: fork `633103494` — RC-22, RC-23, PB-5, the provider-error-body candidate (invariant 188)
+  and the tools-path empty answer. No errors logged since the restart (read-only check, 2026-10-21).
+
 ## Entries
 
 ### PB-1 (F-Q-19): one processor-refused image fails the whole multimodal rerank
@@ -54,7 +60,7 @@ Per entry:
     transformed body. The audit sits in the T4H store entry (`fq19`), and `q1e_prodbug.fq19_row` judges it.
   - P2's 400 is exempt only when R's own entry names Qwen2VLProcessor and holds an over-bound image.
   - A refused candidate without OCR text is `incomparable` and counts against the full verdict.
-- **Production status:** open.
+- **Production status:** fixed in fork `462a10720` (invariant 173), deployed 2026-10-19.
 
 ### PB-2 (F-Q-20): synonym expansion and highlight keywords depend on the process hash seed
 - **Where:** `rag/nlp/synonym.py` `Dealer.lookup` (production lines 79-101) and `rag/nlp/search.py` `Dealer.search`
@@ -77,7 +83,7 @@ Per entry:
   - Vendored-file records: `rag/nlp/synonym.py`, `rag/nlp/search.py`.
 - **Comparison:** asserted deviation `F-Q-20 synonym order (PB-2)` on gate (d) highlight fields only, admitted only by
   the seed-pinned recomputation (`q1e_fq20_recompute.py`, `q1e_prodbug.fq20_row`).
-- **Production status:** open.
+- **Production status:** fixed in fork `462a10720` (invariant 174), deployed 2026-10-19.
 
 ### PB-3 (F-Q-21): chunks whose embedding text is "None" compete in text similarity with one shared vector per document
 - **Where:**
@@ -114,7 +120,9 @@ Per entry:
   - derive-lf re-keys F by production's body.
   - A lab-only zero-hit document scroll is `downstream_fq21_s16` when bound to its query.
   - Gate (b) is expected equal.
-- **Production status:** open. 415 such rows are outside the lab import.
+- **Production status:** fixed in fork `109e9bfbf` (invariant 184; invariant 175's query-time clause was withdrawn),
+  deployed 2026-10-19 with the text-vector migration (5,424 points). History below; 415 such rows are outside the lab
+  import.
   - 2026-10-15: the fork commit `462a10720` (ragflow_p1, "inv-173..175") ports the lab's query-time clause; the running
     `ragflow_test` processes date from 2026-10-08, so it is committed, not deployed (read-only check, 2026-10-15).
   - Known gap of the index-time fix (operator, 2026-10-16): wiki rows (text in `md_with_weight`) are not covered by the
@@ -175,7 +183,7 @@ Per entry:
   unchanged). Pin `test_q1e3_prodbug.Pb3DataGateTests.test_pb4_the_s2_scan_reads_compile_kwd_so_a_compiled_row_is_not_selected`
   (stores answer only the requested fields); before the field: `['c1', 'w1', 'w2'] != ['c1']`.
 - **Comparison:** none (no compiled rows in the imported datasets).
-- **Production status:** fixed in fork `109e9bfbf` (invariant 184), committed, not deployed.
+- **Production status:** fixed in fork `109e9bfbf` (invariant 184), deployed 2026-10-19.
 
 ### PB-5: the section walk fetches one page per query, and batch boundaries duplicate multi-page chunks
 
@@ -212,7 +220,7 @@ Per entry:
 - **Comparison:** intentional result differences only (1) where a chunk spans two pages fetched in different batches,
   and (2) after a row fails to convert: the fork cached half-filled pages that later candidates of the document could
   group from; the lab caches nothing for that call, so each such chunk stays alone (`review_section_prefetch_impl_r2.md` #1).
-- **Production status:** fixed in the fork (invariant 162 f, `e6910184f`), committed, not deployed. The patch was applied
+- **Production status:** fixed in the fork (invariant 162 f, `e6910184f`), deployed 2026-10-21. The patch was applied
   byte-identical: the three fork files now equal the vendored ones. Against the old sources 12 of the new tests fail,
   including the duplicate-heading pin; on the fix 40 pass with `test_sections.py`.
 
@@ -245,14 +253,14 @@ Per entry:
     memory, wiki page text and the skill label.
   - Pins: `test/unit_test/rag/llm/test_provider_reply_errors.py`, 31 cells; 29 fail on the old code and the
     other two are controls.
-  - Production status: fixed in the fork, committed, not deployed.
+  - Production status: fixed in the fork, deployed 2026-10-21.
   - **Lab: not re-vendored yet.** The change touches `chat_model.py`, `cv_model.py`, `llm_service.py`,
     `answer_faithfulness.py`, `generator.py`, `wiki.py` and `dataset_skill_generator.py`. It changes the
     answer path the W2a run measures; `w2a_step0.py`'s `empty` / `error_body` detection would see retried
     errors instead. Re-vendor between W2a runs; `generator.py` needs a 3-way merge, because the vendor copy
     predates fork changes.
 - **Tools path: an empty answer without tool calls fails as a GENERIC error (candidate, 2026-10-20; pre-existing
-  in the fork and upstream; fixed in the fork 2026-10-20, `633103494`, not deployed; lab re-vendor pending
+  in the fork and upstream; fixed in the fork 2026-10-20, `633103494`, deployed 2026-10-21; lab re-vendor pending
   together with invariant 188).** `rag/llm/chat_model.py` `Base.async_chat_with_tools` (fork `:732`) and
   the LiteLLM equivalent do `ans += message.content`. With `content=None` and no tool calls this raises
   `TypeError`, which is classified GENERIC. So an empty answer that ended in `content_filter` or `error` never
@@ -264,13 +272,13 @@ Per entry:
 
 - **RC-1:** `rag/nlp/search.py` `insert_citations` (1685) picks citations with `list(set([str(ii) …]))[:4]`, so the
   choice depends on the hash seed. This is PB-2's defect class, on the chat answer path; it was not exercised by the
-  retrieval matrix. Production status: fixed in fork `462a10720` (chunk order, no set). Not taken into the lab: it
+  retrieval matrix. Production status: fixed in fork `462a10720` (chunk order, no set), deployed 2026-10-19. Not taken into the lab: it
   changes which citations an answer gets (a behaviour change), so it needs its own decision.
 - **RC-2:** `rag/llm/rerank_model.py` `_encode_image_for_jina` (541-542) returns `None` on any encode exception
   without logging. The candidate silently goes text-only, or becomes an empty-text `/score` document when it has no
-  OCR text. Production status: fixed in fork `462a10720` (logged at WARNING). Not taken into the lab yet.
+  OCR text. Production status: fixed in fork `462a10720` (logged at WARNING), deployed 2026-10-19. Not taken into the lab yet.
 - **RC-3:** `rag/nlp/search.py` `_rerank_candidates_post_fusion` (2080-2085) logs an `id2image` failure at DEBUG only.
-  The candidate silently loses its image. Production status: fixed in fork `462a10720`. Lab fix 2026-10-19 (operator:
+  The candidate silently loses its image. Production status: fixed in fork `462a10720`, deployed 2026-10-19. Lab fix 2026-10-19 (operator:
   take it, fork wins): the fork's hunks re-vendored byte-equal (vendored `search.py:2086-2099`: the failure at
   WARNING, and an `id2image` that answers `None` logged at WARNING). Pin
   `test_prodbug_rerank_refusal.test_t10_an_image_that_cannot_be_loaded_is_logged_at_warning`, mutants M117, M118.
@@ -522,7 +530,7 @@ Per entry:
   output chunks (the compiler writes compiled rows directly through `_struct_upsert_*`). Fix: carry `compile_kwd`
   into the view. **Fixed 2026-10-19** in the fork (invariant 185 d, pin `test_rc22_the_stored_view_carries_compile_kwd`)
   and re-vendored byte-identical (lab pin of the same name in `test_prodbug_index_writers.py`; it failed before the
-  fix). Production status: fixed in the fork, committed, not deployed.
+  fix). Production status: fixed in the fork, deployed 2026-10-21.
 - **RC-23 (code-read 2026-10-19 by the W2a design review r1, reproduced in isolation by Codex; same code in the fork;
   fixed 2026-10-19):** `api/db/joint_services/tenant_model_service.py` `get_tenant_default_model_by_type` (vendored
   `:422-463`, production identical) has no `LLMType.IMAGE2TEXT` arm, only `LLMType.VISION` (`"vision"`, not
@@ -542,4 +550,4 @@ Per entry:
   transcription route `chat_api.py:1515`; only a `SPEECH2TEXT` arm, from upstream `3bfad1f00`). It is fixed in the
   same change with `case LLMType.SPEECH2TEXT.value | LLMType.ASR.value:` and pinned
   (`test_rc23_asr_default_resolves_the_tenant_asr_model`). Production reach: 0 matches in the production logs for
-  either. Production status: fixed in the fork, committed, not deployed.
+  either. Production status: fixed in the fork, deployed 2026-10-21.
