@@ -233,6 +233,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   for every title-matching candidate before confirmation, one lazy page fetch each (numbered section references
   only; `review_section_prefetch_r1.md` #7).
 
+- **Text-only grounding blocks are repeated in every batch (candidate, cost, 2026-10-21).** `dialog_service.py`
+  builds `locator_text` once (2283-2338) and sends it unchanged to all grounding batches (2525); its
+  `[Region N | text-only]` section carries the full content of every text-only chunk (no max_chars,
+  `vision_pipeline.py:4728`), and every batch may cite every text-only block (2558), with batch outputs concatenated
+  without dedupe (2585-2595). On TCM (25 batches, one region each) that is about 17k tokens per call, ~420k input
+  tokens per turn, out of ~0.65 M. Same code in production (hash-equal `vision_pipeline.py`; `dialog_service.py`
+  differs only in tenant ordering). Found by the W2a grounding-text audit
+  (`audits/vision_critical_path_20261018/w2a/paid/grounding_text_audit.md`); whether duplicate text-only evidence
+  actually appears in answers was not checked. Not a correctness defect as shown; a cost/latency improvement
+  candidate (e.g. ground text-only blocks once). Needs its own design and the operator's decision.
+
 - **A provider error body becomes a silent empty answer (candidate, 2026-10-20).** `rag/llm/chat_model.py`
   `Base._async_chat` (939-944, vendored at the same path) returns `("", 0)` when an HTTP 200 reply has no choices or
   no message content, for example an OpenRouter error body: no `**ERROR**` text, no retry, no log line. On TCM's
