@@ -604,6 +604,10 @@ def response_entry(result, kwargs, stack, owner):
     message = getattr(choices[0], "message", None) if isinstance(choices, list) and choices else None
     content = getattr(message, "content", None)
     entry["empty"] = not isinstance(content, str) or not content.strip()
+    # Kept for diagnosis: grounding replies that run to the completion limit (step1_findings.md, steps 2-3).
+    finish_reason = getattr(choices[0], "finish_reason", None) if isinstance(choices, list) and choices else None
+    entry["finish_reason"] = finish_reason if isinstance(finish_reason, str) else None
+    entry["content"] = content if isinstance(content, str) else None
     extra = getattr(result, "model_extra", None)
     entry["error_body"] = bool(isinstance(extra, dict) and extra.get("error"))
     # The token budget and the step-1 projection count usage; a reply without it would count as 0 tokens.

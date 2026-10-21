@@ -994,6 +994,7 @@ class PaidRecorderTests(unittest.TestCase):
                          [("OpenAI_APICV", "G", "gen-1", 105, "ChatCompletion"),
                           ("OpenAI_APIChat", "F1", "gen-1", 105, "ChatCompletion")])
         self.assertEqual(responses[0]["model"], "qwen/qwen3-vl-235b-a22b-instruct")
+        self.assertEqual([(r["finish_reason"], r["content"]) for r in responses], [("stop", "OK")] * 2)
         self.assertEqual(len(self.recorder.take()["attempts"]), 2)
 
     def test_an_sdk_error_is_recorded_by_class_and_status_and_re_raised(self):
@@ -1024,6 +1025,7 @@ class PaidRecorderTests(unittest.TestCase):
         self.asyncio.run(client.chat.completions.create(model="m", messages=[], stream=True))
         first, second = self.recorder.take()["responses"]
         self.assertEqual((first["id"], first["type"], first["usage"], first["stream"]), (None, "object", {}, False))
+        self.assertEqual((first["finish_reason"], first["content"]), (None, None))
         self.assertEqual((second["id"], second["stream"], second["usage_missing"]), (None, True, True))
 
     def test_an_empty_or_error_body_reply_is_flagged(self):
@@ -1043,6 +1045,7 @@ class PaidRecorderTests(unittest.TestCase):
         self.asyncio.run(third.chat.completions.create(model="m", messages=[]))
         flagged, clean, no_usage = self.recorder.take()["responses"]
         self.assertEqual((flagged["id"], flagged["empty"], flagged["error_body"]), ("gen-e", True, True))
+        self.assertEqual((flagged["finish_reason"], flagged["content"]), (None, None))
         self.assertEqual((clean["empty"], clean["error_body"], clean["usage_missing"]), (False, False, False))
         self.assertEqual((no_usage["id"], no_usage["usage"], no_usage["usage_missing"]), ("gen-u", {}, True))
         partial = dict(chat_completion_json("gen-p"), usage={"total_tokens": 9})
