@@ -150,6 +150,7 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _format_domain_symbols,
     _fallback_evidence_blocks,
     _fuse_retrieval_chunks,
+    _has_image_eligible_evidence,
     _index_grounded_evidence,
     _normalize_int,
     _parse_grounded_regions,
@@ -2362,11 +2363,19 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 text_only_kept_blocks = _locator_blocks_within(text_only_block_pairs, text_only_kept_section)
         grounder_locator_text = _locator_text_for_grounder(locator_text or "[no locator text provided]")
         # The per-chunk share of the main-locator budget, for a call whose chunks
-        # produced no main-locator block (None = unbounded, as for the whole build).
+        # produced no main-locator block (None = unbounded, as for the whole build). It
+        # is shared over every chunk a call can send, source-routed text-only chunks
+        # included, and a call's fallback never exceeds the main budget.
+        sendable_chunk_count = sum(
+            1
+            for idx, chunk in enumerate(multimodal_prompt_chunks)
+            if idx not in text_only_index_set
+            or _has_image_eligible_evidence(chunk, multimodal_source_chunk_payloads)
+        )
         main_locator_share = (
             None
             if main_locator_budget is None
-            else main_locator_budget // max(1, len(image_locator_chunks or multimodal_prompt_chunks))
+            else main_locator_budget // max(1, sendable_chunk_count or len(multimodal_prompt_chunks))
         )
 
         def _grounder_locator_for(chunk_indices, *, with_text_only_section: bool) -> str:
@@ -2385,13 +2394,22 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     main = _multimodal_supporting_text(
                         own_chunks,
                         query_terms=question_terms,
-                        max_tokens=None if main_locator_share is None else main_locator_share * len(own_chunks),
+                        max_tokens=(
+                            None
+                            if main_locator_share is None or main_locator_budget is None
+                            else min(main_locator_budget, main_locator_share * len(own_chunks))
+                        ),
                     )
                 main = main or "[no locator text available]"
             if with_text_only_section and text_only_kept_section:
+                # Same shared cap as the joined locator: trim the main part first.
                 main = "\n\n------\n\n".join(
                     section
-                    for section in (main if main != "[no locator text available]" else "", text_only_kept_section)
+                    for section in _locator_sections_within_budget(
+                        main if main != "[no locator text available]" else "",
+                        text_only_kept_section,
+                        max_tokens=locator_text_budget.token_limit,
+                    )
                     if section
                 )
             return _locator_text_for_grounder(main or "[no locator text provided]")

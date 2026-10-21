@@ -1371,9 +1371,13 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
     loads = []
 
     async def fake_uris(prompt_chunks, *_args, max_images=None, **_kwargs):
+        from api.db.services.vision_pipeline import _has_image_eligible_evidence
+
         loads.append(1)
         loaded = load_images if isinstance(load_images, bool) else len(loads) <= load_images
-        vision = [i for i, c in enumerate(prompt_chunks) if c.get("image_id") and loaded]
+        payloads = _kwargs.get("source_chunk_payloads") or {}
+        vision = [i for i, c in enumerate(prompt_chunks)
+                  if (c.get("image_id") or _has_image_eligible_evidence(c, payloads)) and loaded]
         vision = vision if max_images is None else vision[:max_images]
         return ([f"data:image/png;base64,IMG{i}" for i in vision],
                 [{"chunk_index": i, "image_id": f"img-{i}", "page_num": prompt_chunks[i]["page_num"], "doc_id": "doc-v"}
@@ -1755,6 +1759,65 @@ def test_rc25_tight_shared_budget_trims_the_main_locator_as_today(monkeypatch, c
         _locator_text_for_grounder(today_main), "[no locator text available]"]
 
 
+def _source_routed_turn(monkeypatch, grounder, **kwargs):
+    """Chunk 0 is a page-scoped vision chunk; chunks 1 and 2 are source-routed table artifacts (no image of their own,
+    an image-only source payload: text-only by _text_only_chunk_indices, sent as images); no chunk has a main-locator
+    block, so the locator falls back to supporting text."""
+    long_text = [" ".join(f"chunk{c}word{i}" for i in range(300)) for c in range(3)]
+    artifact = {"doc_type_kwd": "table", "image_id": None, "img_id": None, "vision_scope": None}
+    return _rc25_drive(monkeypatch, grounder, chunk_texts=long_text, source_texts=[None, "", ""],
+                       chunk_extra={1: dict(artifact), 2: dict(artifact)}, **kwargs)
+
+
+@pytest.mark.p2
+def test_rc25_supporting_text_fallback_shares_the_budget_over_every_sendable_chunk(monkeypatch, caplog):
+    from common.token_utils import num_tokens_from_string
+
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _source_routed_turn(monkeypatch, grounder, batched=True, image_limit=2,
+                            setting={"vision_grounding_regions_per_batch": 2}, budgets=(120, None, None))
+
+    first = grounder.calls[0]
+    assert first["regions"] == (0, 1) and "chunk1word" in _locator(first)
+    # three sendable chunks share 120 tokens: a two-chunk batch gets two shares
+    assert num_tokens_from_string(_locator(first)) <= 80
+
+
+@pytest.mark.p2
+def test_rc25_supporting_text_fallback_never_exceeds_the_main_budget(monkeypatch, caplog):
+    from common.token_utils import num_tokens_from_string
+
+    # chunks 1 and 2 are sent although neither is counted as sendable (prose with a preview image)
+    long_text = [" ".join(f"chunk{c}word{i}" for i in range(300)) for c in range(3)]
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _drive_grounding(monkeypatch, grounder, chunk_texts=long_text, batched=True, image_limit=3,
+                         chunk_extra={0: {"vision_scope": "page"}},
+                         setting={"vision_grounding_regions_per_batch": 0}, budgets=(60, None, None))
+
+    (call,) = grounder.calls
+    assert call["regions"] == (0, 1, 2) and "chunk1word" in _locator(call)
+    assert num_tokens_from_string(_locator(call)) <= 60
+
+
+@pytest.mark.p2
+def test_rc25_single_call_with_source_routed_chunks_stays_within_the_shared_budget(monkeypatch, caplog):
+    from common.token_utils import num_tokens_from_string
+
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _source_routed_turn(monkeypatch, grounder, batched=False, budgets=(60, 40, 40), shared_limit=100,
+                            text_only_texts=[" ".join(f"epubword{i}" for i in range(300))])
+
+    (call,) = grounder.calls
+    assert call["regions"] == (0, 1, 2)
+    locator = _locator(call)
+    # the text-only section (chunks 1-3 by classification) and the supporting text share the cap
+    assert "chunk0word" in locator and "| text-only]" in locator
+    assert num_tokens_from_string(locator) <= 100
+
+
 @pytest.mark.p2
 def test_rc25_a_batch_without_own_blocks_takes_supporting_text_over_its_chunks(monkeypatch, caplog):
     grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
@@ -1912,7 +1975,11 @@ def test_rc25_text_only_call_shape(monkeypatch, caplog):
     assert _summary(first) == "- no image evidence metadata available"
     assert _locator(first) == "[Region 1 | text-only]\nEpub note one."
     assert "1. No images are attached to this request." in first["system"]
-    assert "Use the provided images as the source of truth." not in first["system"]
+    assert "2. The `[Region N | text-only]` locator blocks are the evidence itself" in first["system"]
+    assert "4. Each `[Region N | text-only]` block is one evidence unit" in first["system"]
+    for image_wording in ("Use the provided images as the source of truth.", "trust the image",
+                          "The provided images may include", "navigation hint such as"):
+        assert image_wording not in first["system"]
     # valid = its own chunk only
     assert any(m.startswith("Grounder cited region 2 not sent in this batch") for m in _messages(caplog))
     assert "Stolen from the other note." not in _stage2(answer_mdl)

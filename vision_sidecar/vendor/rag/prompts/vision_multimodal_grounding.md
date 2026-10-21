@@ -15,12 +15,17 @@ Locator text:
 Rules:
 {% if text_only_call %}
 1. No images are attached to this request. Every region in it is a `[Region N | text-only]` locator block, and that block's text is the source of truth (rule 20).
+2. The `[Region N | text-only]` locator blocks are the evidence itself, not navigation aids (rule 20).
 {% else %}
 1. Use the provided images as the source of truth.
-{% endif %}
 2. Use the locator text only to find the relevant place in the images. If the locator text disagrees with the image, trust the image.
+{% endif %}
 3. Do not answer the question yet.
+{% if text_only_call %}
+4. Each `[Region N | text-only]` block is one evidence unit; read its whole text before extracting from it.
+{% else %}
 4. The provided images may include full page context images and zoomed-in crops of matched regions. Use the page images to locate the passage and the crops to read exact wording.
+{% endif %}
 5. Extract only the visible evidence needed for the user request: paragraph text, captions, labels, table cells, figure text, or short surrounding context.
 6. For `qa` mode, extract enough visible text to answer the question, but do not summarize, explain, or claim insufficiency if a relevant passage is visible.
 6a. For `catalog` mode, treat each evidence-order image or region as a candidate evidence unit. Extract every distinct relevant visible block needed to answer the broad/list request. Do not stop after the first sufficient block. If a selected candidate is not relevant to the user question, ignore it.
