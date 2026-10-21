@@ -95,3 +95,17 @@ inv-171 (text sparse vectors, deployed 2026-10-08) and later ranking changes; pr
 since 2026-10-05. The lab runs the fork vendored after them, so ~27k per call is probably production's current cost,
 not a lab defect. Confirming that needs one production-shaped measurement (e.g. a read-only retrieval of the same
 question on production to compare the evidence mix; no LLM call).
+
+## Correction (2026-10-21, `grounding_text_audit.md`, main agent verified the two key lines)
+
+The 2026-09-03 production baseline ran during a reranker outage: `ragflow_server.log.1:1442` "Post-fusion multimodal
+rerank failed (jina-reranker-m0 … Max retries exceeded); falling back to RRF order", so all selected units were vision
+regions. With a working reranker production already produced the lab's pattern before inv-171: 2026-09-04 11:59
+(grounding calls 25.8-30.9k tokens) and 15:43 (case sinusitis_b; 24.3-28.5k). The lab therefore matches healthy
+production; the text-heavy grounding is production's deliberate design (F12: herbal-formula text pages promoted by the
+cross-encoder blend, alpha 0.7). The "15-21k per call" in `w2a_design.md` mixed outage turns with healthy ones.
+
+Under D16 there is nothing to revert: the current design *is* production's healthy design. A real, separate cost
+finding from the audit: the `[Region N | text-only]` section carries full chunk content (no max_chars) and is repeated
+unchanged in all 25 batches (~17k tokens × 25 ≈ 420k input tokens per turn), and every batch may cite every text-only
+block. A production cost/duplication candidate, not a W2a blocker.
