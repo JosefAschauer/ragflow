@@ -70,3 +70,28 @@ Evidence `step1_run2/paid_*.txt` (key scan clean). The paid path works: prefligh
   composition).
 - **Gate:** FAIL (deadline; ids 24 vs calls 25; A1/F1 0; G 24; projection 8.47 M > 7 M). Stopped; no further turn.
 - **Spend so far:** run 1 0 tokens (no request sent); run 2 651,739 tokens.
+
+## Token gap traced (2026-10-21, free, read-only; operator chose "trace first")
+
+Same question (sinusitis_a), production turn 2026-09-03 14:27 (`ragflow_server.log.1:1453`) vs lab:
+
+| | production 2026-09-03 | lab (step 1 run 2 / step-0 re-run) |
+|---|---|---|
+| grounding route | budget 25, per_call 10, regions_per_batch 1, parallel 6 | identical |
+| kb_prompt evidences | 47 | 47 |
+| tokens per grounding call | 12,469-13,861 | 25,961-27,350 (prompt) |
+| final reference chunks | 52: 45 vision (`vision`), 5 text (`vision+text`), 2 other | 54: 30 text (26 `text`, 4 `page_sparse`), 15 vision, 9 other |
+| reference text | 30,811 chars, median 420 | 83,655 chars, median 1,852 (text chunks median 2,004) |
+
+Equal in both: the grounding template (`rag/prompts/vision_multimodal_grounding.md`), `vision_pipeline.py`, `vision_rag.py`
+(sha256), the image objects (same MinIO keys and byte sizes), the 1280 px resize; `dialog_service.py` differs only in
+tenant-id ordering (F-Q-10) and `cv_model.py` only in no-choices error handling. The operator confirms one region per
+batch, as both sides log.
+
+**Cause:** the evidence mix. The lab's retrieval admits long text chunks from the plain `text` branch where
+production's 2026-09-03 turn grounded almost only vision chunks; the grounding prompt carries that text, so each call
+is about twice as large. **Likely origin (inference, not measured):** every production grounding measurement predates
+inv-171 (text sparse vectors, deployed 2026-10-08) and later ranking changes; production has logged no grounding turn
+since 2026-10-05. The lab runs the fork vendored after them, so ~27k per call is probably production's current cost,
+not a lab defect. Confirming that needs one production-shaped measurement (e.g. a read-only retrieval of the same
+question on production to compare the evidence mix; no LLM call).
