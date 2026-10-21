@@ -233,7 +233,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   for every title-matching candidate before confirmation, one lazy page fetch each (numbered section references
   only; `review_section_prefetch_r1.md` #7).
 
-- **Text-only grounding blocks are repeated in every batch (candidate, cost, 2026-10-21).** `dialog_service.py`
+- **Text-only grounding blocks are repeated in every batch (candidate, cost, 2026-10-21; promoted to RC-25 below, fixed in the lab).** `dialog_service.py`
   builds `locator_text` once (2283-2338) and sends it unchanged to all grounding batches (2525); its
   `[Region N | text-only]` section carries the full content of every text-only chunk (no max_chars,
   `vision_pipeline.py:4728`), and every batch may cite every text-only block (2558), with batch outputs concatenated
@@ -600,3 +600,52 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Not fixed, noted:** `LLMBundle.async_chat` (`llm_service.py:600-607`) ends its Langfuse generation only on
     `Exception`. A cancelled (timed-out) call leaves the span open and skips `_report_usage`. This is pre-existing;
     the timeout makes it routine. Cancelling also does not stop the provider's generation, which may still be billed.
+- **RC-25 (observed 2026-10-21 in W2a paid runs; pre-existing in production since at least 2026-07-13; fixed in the lab
+  2026-10-21, lab_change):** grounding misattributes and duplicates evidence across batches. `dialog_service.py`
+  built one locator over all prompt chunks: the main locator plus a `[Region N | text-only]` section carrying full
+  chunk text. It sent that locator to every grounding batch and accepted every text-only region in every batch
+  (`valid_regions_b ∪ text_only_indices`), contrary to the Slice 1 spec
+  (`ragflow_p1/docs/develop/vision_rag_json_citation_spec.md:62-67`: valid = the batch's own regions, one block per
+  region). The parser checks only region numbers, and the merge concatenated batch outputs without dedupe.
+  - **Effect:** the grounder copied other chunks' text under its own or a text-only region number.
+    - Lab qi_blood_stagnation: 104 of 160 grounder blocks misattributed; 117 duplicate and 100 misattributed blocks
+      reached Stage 2. A final answer cited 7 chunks for a table only 2 contain, and faithfulness passed.
+    - Production records show the same: sinusitis_b on 2026-09-04 had 32 misattributed blocks, and production
+      answers cite wrong chunks (citri_semen 12 of 17).
+    - About 17k text-only tokens were sent in each of 25 batches. The copies made up most of the replies that ran
+      to the completion limit and most of the slowest grounding calls.
+    - Citation alignment repair and faithfulness read the same grounded text, so they cannot detect it.
+  - **Audit:** `audits/vision_critical_path_20261018/w2a/paid/grounding_dup_audit.md`. The defect is not caused by a
+    register fix: no commit since 2026-08-25 touched this path. Origin is SUSPECTED as Fix B 4eb2dcadd + Slice 2b
+    cbed66f0b + Slice 1 51dda5f47.
+  - **Lab fix** (design `grounding_dup_design.md` v2; reviews `review_gdup_r1.md`, `review_gdup_impl_r1.md`):
+    - The main locator is built once as today, with a chunk → blocks map. Each image batch's grounder locator holds
+      only its own chunks' blocks.
+    - Image batches accept only their own regions.
+    - Text-only chunks are grounded per region in image-free calls (`regions_per_batch` rule; template flag
+      `text_only_call`). A region a call omits gets its retrieved-text fallback block and a `region_omitted` gap.
+    - The merge groups blocks by evidence index (rank order), drops exact duplicates, and makes one Stage-2 unit per
+      index. The persisted `used_excerpts` equals the Stage-2 evidence.
+    - The single call uses the sent chunks' blocks plus the text-only section. Recovery fires when no image batch
+      produced evidence.
+  - **Remaining (documented):**
+    - Cross-attribution between regions of one multi-region batch.
+    - Same-page relabelling via a full page image.
+    - Doubled evidence for a region whose EXPLICIT block moves to a same-page chunk.
+    - One extra short call per text-only chunk with `regions_per_batch=1`; latency and cost are measured in the
+      W2a control run.
+  - **Production fix steps (another session):** apply the vendored diffs of lab commits `7261b3195` + `2ce5a1601` (merge `6a7a2663f`) to the fork as hunks,
+    on top of RC-24.
+    - Code: `api/db/services/dialog_service.py`, `api/db/services/vision_pipeline.py`,
+      `rag/prompts/vision_multimodal_grounding.md`.
+    - Tests: `test/unit_test/api/db/services/test_dialog_service_final_answer.py`, `test_mixed_evidence_grounding.py`.
+      The obsolete `_simulate_batched_grounding` tests are removed.
+    - Then run those tests and `test/unit_test/wiring/test_vision_grounding_contracts.py`.
+    - The default template render is byte-identical; only `text_only_call` changes wording.
+  - **Known low items (review r2):** template line 1 still says "retrieved document images" in text-only calls (refusal
+    rate to be checked in the control run; omission falls back per region).
+  - **Pre-existing, noted (review r2; not regressions):**
+    - `image_eligible_chunk_count = len - text_only` (`dialog_service.py` ~2269) undercounts source-routed chunks
+      when the locator budget is computed.
+    - `_locator_text_for_grounder` reformats the locator after the token trim, so its size can drift slightly from
+      the trimmed budget.
