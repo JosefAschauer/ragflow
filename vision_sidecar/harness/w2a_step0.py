@@ -17,7 +17,7 @@ Three processes in the step-0 container, all on loopback:
   worker   isolate("answer") + canonical_answer.AnswerWorker with the step-0 endpoint rewrite (the TCM chat instance's
            base URL → the stub), the recorders (every chat call with its Python stack, every image-refusal check,
            every SQL statement, every httpx request by host:port, every WARNING), the caps (the 41st chat call or the
-           61st HTTP attempt to the chat endpoint of a turn, or 600 s, stop the turn with
+           61st HTTP attempt to the chat endpoint of a turn, or 900 s, stop the turn with
            SideEffectDenied("paid_call_cap") / ("turn_deadline"); the deadline is checked on every chat call and every
            httpx request, the gateway reads included), and canonical_query.current() bound per turn.
   The driver also runs the item-4 egress probes (TCP connect only) before the worker starts and after it ends.
@@ -64,10 +64,11 @@ STANDIN_PORT = 18093
 STUB_PORT = 18091
 # The fork's text sparse triple (canonical_bootstrap.QDRANT_TEXT_SPARSE), as Go sends it in the start frame.
 QDRANT_SETTINGS = {"sparse_model": "token", "sparse_vocab_size": 2 ** 32, "text_index_tokenizer": "multilingual"}
-# w2a_design.md "Run order and spend gate" step 3.
+# w2a_design.md "Run order and spend gate" step 3; the turn cap raised from 600 s to 900 s by D17 (a single grounding
+# reply stalled > 7 min in step 1 run 2, w2a/paid/step1_findings.md).
 CALL_CAP = 40
 ATTEMPT_CAP = 60
-TURN_SECONDS = 600
+TURN_SECONDS = 900
 BACKSTOP_MARGIN = 60
 # The two non-stream repeats (rf-chat's shape: question, session_id, stream false): a first turn and the follow-up.
 NON_STREAM_CASES = ("sinusitis_a", "low_back_followup")
@@ -123,9 +124,10 @@ STEP1_CASE = "sinusitis_a"
 # F1 1, S1 0-1.
 STEP1_G = (25, 25)
 STEP1_TOTAL = (27, 28)
-# D15: about 5-7 M tokens for the 13 turns; the step-1 projection and every paid run's cumulative budget stay inside 7 M.
-STEP1_TOKEN_PROJECTION = 7_000_000
-TOKEN_BUDGET = 7_000_000
+# D17 (amends D15): about 0.7 M tokens per healthy TCM turn (step 1 run 2; production 2026-09-04), 10 M for the 13
+# turns; the step-1 projection and every paid run's cumulative budget stay inside it.
+STEP1_TOKEN_PROJECTION = 10_000_000
+TOKEN_BUDGET = 10_000_000
 PLANNED_TURNS = 13
 # Bearer first: its token (anything up to whitespace, a quote or a backslash) may itself be a key.
 # Neither matches its own replacement, so a second pass counts nothing new.
@@ -438,7 +440,7 @@ def serve_standin(port):
 
 # ---------------------------------------------------------------- worker recorders and caps (items 5, 8; step 3)
 class TurnCaps:
-    """Per-turn counters; the 41st chat call, the 61st HTTP attempt or 600 s stop the turn."""
+    """Per-turn counters; the 41st chat call, the 61st HTTP attempt or TURN_SECONDS stop the turn."""
 
     def __init__(self, deny, calls=CALL_CAP, attempts=ATTEMPT_CAP, seconds=TURN_SECONDS, clock=time.monotonic):
         self.deny = deny
