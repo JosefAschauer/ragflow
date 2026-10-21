@@ -1510,7 +1510,7 @@
       "sha256": "f2b27de27a03e1edb31a6e12c08265783518937dbe9298eeffc26c4fd5d6f5d2"
     },
     "api/db/services/vision_pipeline.py": {
-      "bytes": 236815,
+      "bytes": 237000,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
@@ -1520,7 +1520,7 @@
           "RC-24"
         ]
       },
-      "sha256": "03c2ea97e65294e1d2f7c049f151b999dad48bfd7bbc4b2f9afe3908fdd84275"
+      "sha256": "94e90c056a8bbac4e0516f2066adf3cf36827b6c35986a6171d62937414f81d6"
     },
     "api/db/services/vision_toggles.py": {
       "bytes": 4381,
@@ -4856,7 +4856,7 @@
       "sha256": "53b1bfbfd8b4af676f724a27ee098f58a46230f0144e72b23befccdd31030ea2"
     },
     "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
-      "bytes": 140849,
+      "bytes": 141341,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "afc7063d469d6e301741f879ed8ca9696467f425cec701371e6b3f1d6f33d1a7",
@@ -4866,7 +4866,7 @@
           "RC-24"
         ]
       },
-      "sha256": "fc25029835f5c7200ae11da7e086b48ff11287e568e664def407c4f2adc63cae"
+      "sha256": "e4f38bc5d1038282311f7f662cfe4d7b6635e777bae0929524cca7ff5aecf2c5"
     },
     "test/unit_test/api/db/services/test_dialog_service_rag_agent_image_routing.py": {
       "bytes": 12492,

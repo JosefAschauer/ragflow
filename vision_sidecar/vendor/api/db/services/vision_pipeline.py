@@ -5721,10 +5721,14 @@ async def _async_multimodal_chat(
     # Wall clock, not the SDK's per-read httpx timeout: a trickling or silent provider
     # never trips that one, and the SDK then retries. Cancelling closes the client-side
     # request; the provider may still finish (and bill) the generation. An outside
-    # cancellation is not converted: it propagates as CancelledError.
+    # cancellation is not converted: it propagates as CancelledError. Neither is a
+    # TimeoutError raised inside the call: only this wait's own expiry is a timeout.
     try:
-        return await asyncio.wait_for(call, timeout_seconds)
+        async with asyncio.timeout(timeout_seconds) as deadline:
+            return await call
     except TimeoutError:
+        if not deadline.expired():
+            raise
         logging.warning(
             "Grounding request timed out after %gs (vision_grounding_request_timeout_seconds); images=%d",
             timeout_seconds,

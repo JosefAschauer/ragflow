@@ -503,6 +503,19 @@ async def test_async_multimodal_chat_propagates_an_outside_cancellation():
     assert mdl.cancelled
 
 
+@pytest.mark.asyncio
+@pytest.mark.p2
+async def test_async_multimodal_chat_does_not_convert_a_timeout_error_raised_inside_the_call():
+    class _RaisingGrounder:
+        model_config = _IMAGES_TRANSPORT
+
+        async def async_chat(self, system, history, gen_conf, **kwargs):
+            raise TimeoutError("raised by the model client")
+
+    with pytest.raises(TimeoutError, match="raised by the model client"):
+        await _timed_multimodal_chat(_RaisingGrounder(), timeout_seconds=600)
+
+
 @pytest.mark.p2
 def test_top_visual_hits_for_expansion_prefers_region_over_page():
     chunks = [
