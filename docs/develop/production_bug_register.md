@@ -244,15 +244,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   actually appears in answers was not checked. Not a correctness defect as shown; a cost/latency improvement
   candidate (e.g. ground text-only blocks once). Needs its own design and the operator's decision.
 
-- **Grounding requests have no timeout (candidate, latency, 2026-10-21).** `vision_pipeline.py:5709`
-  `_async_multimodal_chat` calls `multimodal_mdl.async_chat(...)` without `timeout`, and `cv_model.py:764-765`
-  (`OpenAI_APICV`) builds `OpenAI`/`AsyncOpenAI` with SDK defaults (600 s read timeout, 2 retries). The setting
-  `vision_grounding_request_timeout_seconds` named in `chat_model.py:957` (production `:1076`) is read by no code. In
-  W2a (lab, OpenRouter, TCM qi_blood_stagnation) single grounding requests stayed open 700-840 s twice, and the turn
-  hit the harness's 900 s cap (`audits/vision_critical_path_20261018/w2a/paid/step1_findings.md`, steps 2-3 and the
-  rerun). Same code in production. A fix would give each grounding batch a bounded per-request timeout and treat
-  expiry as a grounding gap for that batch. Needs a design (value, retry policy, how a gap is reported) and the
-  operator's decision.
+- **Grounding requests have no timeout: promoted to RC-24 (2026-10-21; see the entry below).**
 
 - **A provider error body becomes a silent empty answer (candidate, 2026-10-20).** `rag/llm/chat_model.py`
   `Base._async_chat` (939-944, vendored at the same path) returns `("", 0)` when an HTTP 200 reply has no choices or
@@ -572,3 +564,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   same change with `case LLMType.SPEECH2TEXT.value | LLMType.ASR.value:` and pinned
   (`test_rc23_asr_default_resolves_the_tenant_asr_model`). Production reach: 0 matches in the production logs for
   either. Production status: fixed in the fork, deployed 2026-10-21.
+- **RC-24 (observed 2026-10-21 in W2a paid runs; same code in the fork; fixed in the lab 2026-10-21, lab_change):**
+  grounding requests have no timeout. `vision_pipeline.py` `_async_multimodal_chat` called the grounder without any
+  bound, and `cv_model.py:764-765` (`OpenAI_APICV`) uses SDK defaults: a 600 s httpx *read* timeout, which trickled
+  bytes never trip, plus 2 SDK retries. `vision_grounding_request_timeout_seconds`, named in `chat_model.py:957`
+  (production `:1076`), was read by no code. In W2a (TCM qi_blood_stagnation via OpenRouter), single grounding
+  requests stayed open 700-840 s in two runs. Each turn hit the harness's 900 s cap
+  (`audits/vision_critical_path_20261018/w2a/paid/step1_findings.md`).
+  - **Lab fix** (design `audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md`, reviews
+    `review_gtimeout_r1.md`, `review_gtimeout_impl_r1.md`):
+    - New dialog setting `vision_grounding_request_timeout_seconds`, default 600, where `0` (or a negative value)
+      means no bound. It is read by `rag/utils/vision_rag.py` `vision_grounding_request_timeout_seconds` and added to
+      `chat_api.py`'s defaults.
+    - `_async_multimodal_chat(..., timeout_seconds)` wraps both transports in `asyncio.wait_for`. On expiry it logs
+      a WARNING and returns `GROUNDING_TIMEOUT_ERROR_PREFIX + "{N}s"`.
+    - The batched path does not retry a timeout, and its gap reason is `grounder_timeout[_text_fallback]`. The
+      single-call path takes the mode's no-evidence route.
+    - The `chat_model.py` comment is corrected.
+  - **Production fix steps (another session):** apply the lab commit's vendored diffs to the fork, in the same paths
+    under the fork root:
+    - `rag/utils/vision_rag.py`, `api/apps/restful_apis/chat_api.py`, `api/db/services/vision_pipeline.py`,
+      `api/db/services/dialog_service.py`, `rag/llm/chat_model.py`.
+    - The four test files: `test/unit_test/api/db/services/test_grounding_table_glue.py`, `test_vision_toggles.py`,
+      `test_dialog_service_prompt_sanitization.py`, `test_dialog_service_final_answer.py`.
+    - Then run those tests. Production runs Python 3.13.11, where `asyncio.wait_for` raises the builtin
+      `TimeoutError`. A production GUI field for the setting (the grounding sliders live in
+      `web/src/pages/next-chats/chat/app-settings/`) is optional; the default applies without one.
+  - **Not fixed, noted:** `LLMBundle.async_chat` (`llm_service.py:600-607`) ends its Langfuse generation only on
+    `Exception`. A cancelled (timed-out) call leaves the span open and skips `_report_usage`. This is pre-existing;
+    the timeout makes it routine. Cancelling also does not stop the provider's generation, which may still be billed.
