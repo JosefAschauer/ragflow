@@ -59,8 +59,9 @@ Evidence `step1_run2/paid_*.txt` (key scan clean). The paid path works: prefligh
   grounding from 20:52:25, 6 in parallel as configured: all 25 calls started within 62 s, 24 answered in 3.0-73.3 s
   (median 10.4 s). The 25th call (started +62.3 s) never answered; at 600 s the turn stopped with `turn_deadline`
   before Stage 2 and faithfulness ran. One HTTP attempt without a response id (that call).
-- **Cause of the stall:** the dialog sets no `vision_grounding_request_timeout_seconds`, so the grounding call has the
-  client's default timeout (600 s, `LLM_TIMEOUT_SECONDS`), longer than the turn cap. A single slow provider response
+- **Cause of the stall:** the grounding call has no per-request timeout, only the SDK client's default (600 s),
+  longer than the turn cap. (Corrected 2026-10-21: `vision_grounding_request_timeout_seconds` is not an unset dialog
+  setting; it exists only in a comment, `chat_model.py:957`, read by no code, in the lab and in production.) A single slow provider response
   holds the turn. Production has the same setting (its slowest logged turn: 390 s).
 - **Tokens:** grounding prompts 25,961-27,350 tokens (median 26,888), completions median 275: 651,739 tokens for 24
   calls. The design's 15-21k per grounding call (production log, 2026-09-26) is exceeded by ~30-80%; a complete turn
@@ -146,3 +147,23 @@ but not completion text, so it is not yet established whether these outputs repe
 output ranged from ~50 to ~6 tokens/s, depending on the provider. Production does not log completion tokens per
 grounding call, so it cannot be compared from logs. With no grounding request timeout set, one slow provider holds the
 whole turn there too.
+
+# Steps 2-3 rerun (2026-10-21 11:18-11:33 UTC, main `fe537bd00`, completion text recorded, budget 9,208,779): FAIL at turn 1 of 5
+
+Evidence `step23b/` (key scan clean). qi_blood_stagnation failed `turn_deadline` again, by a different route: no reply
+ran to 4,096 tokens this time (largest 1,328). Call n 23 failed after 144 s with `JSONDecodeError` (no HTTP status: a
+200 whose body was not JSON) and the fork retried that batch (n 26 at +174 s); calls n 25 and 26 never answered before
+900 s (~840 s and ~726 s open). 24 responses, 745,042 tokens. Not run: nieren_meridian_de, low_back_followup, the two
+non-stream repeats. W2a total 6,536,263 of 15 M (8,463,737 left).
+
+What the recorded text shows: long grounding replies are verbatim transcriptions of the region's page text (n 18:
+5,895 chars of a dense formula-history page; n 21: a full herb monograph). The 4,096-token replies in earlier runs
+are therefore most likely dense pages transcribed until the completion limit cut them. That reading is an inference;
+none of them was recorded with text.
+
+## Finding: grounding requests have no timeout (production too)
+
+`_async_multimodal_chat` (`vision_pipeline.py:5709`) calls `async_chat` without `timeout`; `OpenAI_APICV` builds its
+clients with SDK defaults (`cv_model.py:764-765`: 600 s, 2 retries). The 600 s is a read timeout and does not bound a
+slow response. Both W2a stops on this case came from single grounding requests running 700-840 s; production has the
+same code, so one slow provider holds a production turn just as long. Register candidate added.

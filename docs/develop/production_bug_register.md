@@ -244,6 +244,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   actually appears in answers was not checked. Not a correctness defect as shown; a cost/latency improvement
   candidate (e.g. ground text-only blocks once). Needs its own design and the operator's decision.
 
+- **Grounding requests have no timeout (candidate, latency, 2026-10-21).** `vision_pipeline.py:5709`
+  `_async_multimodal_chat` calls `multimodal_mdl.async_chat(...)` without `timeout`, and `cv_model.py:764-765`
+  (`OpenAI_APICV`) builds `OpenAI`/`AsyncOpenAI` with SDK defaults (600 s read timeout, 2 retries). The setting
+  `vision_grounding_request_timeout_seconds` named in `chat_model.py:957` (production `:1076`) is read by no code. In
+  W2a (lab, OpenRouter, TCM qi_blood_stagnation) single grounding requests stayed open 700-840 s twice, and the turn
+  hit the harness's 900 s cap (`audits/vision_critical_path_20261018/w2a/paid/step1_findings.md`, steps 2-3 and the
+  rerun). Same code in production. A fix would give each grounding batch a bounded per-request timeout and treat
+  expiry as a grounding gap for that batch. Needs a design (value, retry policy, how a gap is reported) and the
+  operator's decision.
+
 - **A provider error body becomes a silent empty answer (candidate, 2026-10-20).** `rag/llm/chat_model.py`
   `Base._async_chat` (939-944, vendored at the same path) returns `("", 0)` when an HTTP 200 reply has no choices or
   no message content, for example an OpenRouter error body: no `**ERROR**` text, no retry, no log line. On TCM's
