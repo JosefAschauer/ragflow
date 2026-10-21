@@ -807,79 +807,154 @@ def test_partition_keeps_a_chunks_page_and_region_crops_in_one_batch():
     assert batches[1][0][0]["scope"] == "region"
 
 
-def _simulate_batched_grounding(prompt_chunks, specs, uris, *, per_call_budget, batch_texts):
-    """Mirror the dialog_service Slice-2b loop: partition, then per-batch index on
-    each batch's OWN specs (local slots), then merge the indexed parts. batch_texts
-    maps batch-index -> grounder raw text (None = dropped/failed batch)."""
-    from api.db.services.vision_pipeline import _index_grounded_evidence
+# ---------------------------------------------------------------------------
+# Grounding per region (w2a/paid/grounding_dup_design.md v2, RC-25): the main
+# locator's chunk map, the budget-trim mapping and the evidence merge. The live
+# batched loop is pinned in test_dialog_service_final_answer.py (rc25 tests).
+# ---------------------------------------------------------------------------
 
-    batches = _partition_image_specs_into_batches(specs, uris, per_call_budget=per_call_budget)
-    indexed_parts = []
-    for bi, (specs_b, _uris_b) in enumerate(batches):
-        text_b = batch_texts.get(bi)
-        if not text_b:
-            continue
-        assert _grounder_slots_in_range(text_b, len(specs_b))
-        indexed_parts.append(
-            _index_grounded_evidence(text_b, prompt_chunks, image_specs=specs_b)
-        )
-    return "\n\n------\n\n".join(indexed_parts), batches
+_SEP = "\n\n------\n\n"
 
 
-@pytest.mark.p2
-def test_batched_grounding_maps_local_slots_to_correct_global_evidence():
-    """Option B correctness: each batch numbers its images with LOCAL slots 1..k,
-    but per-batch indexing on that batch's specs yields the GLOBAL chunk index. The
-    bug Option A risked (local [Image 1] in batch 2 resolving to chunk 0) must not
-    happen here."""
-    prompt_chunks = [{"page_num": (i + 1) * 10, "image_id": f"img{i}"} for i in range(5)]
-    specs = [{"chunk_index": i, "page_num": (i + 1) * 10, "kind": "image"} for i in range(5)]
-    uris = [f"data:img{i}" for i in range(5)]
-    # per_call_budget=2 -> batches [c0,c1], [c2,c3], [c4]. Each batch's grounder
-    # emits LOCAL slots starting at 1.
-    batch_texts = {
-        0: "[Image 1 | Page 10 | Identifier: NOT_APPLICABLE] alpha\n[Image 2 | Page 20 | Identifier: NOT_APPLICABLE] bravo",
-        1: "[Image 1 | Page 30 | Identifier: NOT_APPLICABLE] charlie\n[Image 2 | Page 40 | Identifier: NOT_APPLICABLE] delta",
-        2: "[Image 1 | Page 50 | Identifier: NOT_APPLICABLE] echo",
-    }
-    merged, batches = _simulate_batched_grounding(
-        prompt_chunks, specs, uris, per_call_budget=2, batch_texts=batch_texts
-    )
-    assert [[s["chunk_index"] for s in b[0]] for b in batches] == [[0, 1], [2, 3], [4]]
-    # Each text must land under its correct GLOBAL evidence index.
-    expected = {0: "alpha", 1: "bravo", 2: "charlie", 3: "delta", 4: "echo"}
-    for global_idx, text in expected.items():
-        marker = f"[Evidence {global_idx},"
-        assert marker in merged, f"missing {marker} in {merged!r}"
-        seg_start = merged.index(marker)
-        nxt = merged.find("[Evidence ", seg_start + 1)
-        segment = merged[seg_start : nxt if nxt != -1 else len(merged)]
-        assert text in segment, f"{text!r} not under {marker} (misalignment)"
-    # No raw [Image S] slot may leak into the indexed (merged) evidence as a
-    # standalone marker — they must all have been rewritten into [Evidence ...].
-    assert not re.search(r"(?<!,\s)\[Image\s+\d+\s*\|", merged)
+def _locator_chunks_and_payloads(texts, *, shared=False):
+    chunks, payloads = [], {}
+    for i, text in enumerate(texts):
+        source_id = "shared" if shared else f"body-{i}"
+        page = 5 if shared else 10 + i
+        chunks.append({"id": f"c{i}", "page_num": page, "image_id": f"page-{page}", "doc_type_kwd": "table",
+                       VISION_SOURCE_CHUNK_IDS_FIELD: [source_id]})
+        payloads[source_id] = {"img_id": [f"page-{page}"], "page_num_int": [page],
+                               "position_int": [[page, 100, 300, 200, 320]], "content_with_weight": text}
+    return chunks, payloads
 
 
 @pytest.mark.p2
-def test_batched_grounding_dropped_batch_leaves_gap_no_fabrication():
-    """A failed/dropped middle batch must simply be absent from the merged evidence
-    (non-contiguous global indices), never fabricated."""
-    prompt_chunks = [{"page_num": (i + 1) * 10, "image_id": f"img{i}"} for i in range(5)]
-    specs = [{"chunk_index": i, "page_num": (i + 1) * 10, "kind": "image"} for i in range(5)]
-    uris = [f"data:img{i}" for i in range(5)]
-    batch_texts = {
-        0: "[Image 1 | Page 10 | Identifier: NOT_APPLICABLE] alpha\n[Image 2 | Page 20 | Identifier: NOT_APPLICABLE] bravo",
-        1: None,  # batch 1 (chunks 2,3) failed -> dropped
-        2: "[Image 1 | Page 50 | Identifier: NOT_APPLICABLE] echo",
-    }
-    merged, _ = _simulate_batched_grounding(
-        prompt_chunks, specs, uris, per_call_budget=2, batch_texts=batch_texts
-    )
-    assert "[Evidence 0," in merged and "[Evidence 1," in merged and "[Evidence 4," in merged
-    # Dropped batch's chunks 2 and 3 must NOT appear — Stage-2 cannot cite them.
-    assert "[Evidence 2," not in merged
-    assert "[Evidence 3," not in merged
-    assert "charlie" not in merged and "delta" not in merged
+def test_rc25_main_locator_chunk_map_rejoins_to_the_same_string():
+    chunks, payloads = _locator_chunks_and_payloads(
+        ["Alpha source passage words here.", "Beta source passage words here.", "Gamma source passage words here."])
+    for max_tokens in (None, 26):
+        plain = _multimodal_locator_text_from_source_chunks(chunks, payloads, max_tokens=max_tokens)
+        mapped: dict[int, list[str]] = {}
+        out = _multimodal_locator_text_from_source_chunks(chunks, payloads, max_tokens=max_tokens, chunk_blocks=mapped)
+        assert out == plain
+        assert _SEP.join(block for idx in sorted(mapped) for block in mapped[idx]) == out
+    # the tight build trimmed chunk 1's block and stopped before chunk 2
+    assert mapped == {0: ["[Page 10 | locator]\nAlpha source passage words here."],
+                      1: ["[Page 11 | locator]\nBeta source passage words"]}
+
+
+@pytest.mark.p2
+def test_rc25_main_locator_shared_source_block_maps_to_the_first_chunk():
+    chunks, payloads = _locator_chunks_and_payloads(["Shared page passage.", "Shared page passage."], shared=True)
+    mapped: dict[int, list[str]] = {}
+    out = _multimodal_locator_text_from_source_chunks(chunks, payloads, chunk_blocks=mapped)
+    assert out == "[Page 5 | locator]\nShared page passage."
+    assert mapped == {0: ["[Page 5 | locator]\nShared page passage."]}
+
+
+@pytest.mark.p2
+def test_rc25_locator_blocks_within_a_trimmed_section():
+    from api.db.services.vision_pipeline import _locator_blocks_within, _trim_text_to_token_limit
+    from common.token_utils import num_tokens_from_string
+
+    pairs = [(0, "[Region 0 | text-only]\nalpha beta gamma"), (3, "[Region 3 | text-only]\ndelta epsilon zeta eta")]
+    joined = _SEP.join(block for _, block in pairs)
+    assert _locator_blocks_within(pairs, joined) == {0: [pairs[0][1]], 3: [pairs[1][1]]}
+    cut = _trim_text_to_token_limit(joined, num_tokens_from_string(joined) - 2)
+    kept = _locator_blocks_within(pairs, cut)
+    assert kept[0] == [pairs[0][1]] and kept[3] == [cut[len(pairs[0][1]) + len(_SEP):]] and kept[3][0] != pairs[1][1]
+    header_only = pairs[0][1] + _SEP + "[Region 3 | text-only]"
+    assert _locator_blocks_within(pairs, header_only) == {0: [pairs[0][1]]}
+    assert _locator_blocks_within(pairs, "") == {}
+
+
+def _join_before_rc25(primary, secondary, *, max_tokens):
+    """_join_locator_sections_preserving_secondary as it was before RC-25 (the parity oracle)."""
+    from api.db.services.vision_pipeline import _trim_text_to_token_limit
+    from common.token_utils import num_tokens_from_string
+
+    primary = (primary or "").strip()
+    secondary = (secondary or "").strip()
+    if not primary:
+        return _trim_text_to_token_limit(secondary, max_tokens)
+    if not secondary:
+        return _trim_text_to_token_limit(primary, max_tokens)
+    if max_tokens is None:
+        return f"{primary}\n\n------\n\n{secondary}"
+    secondary = _trim_text_to_token_limit(secondary, max_tokens)
+    if not secondary:
+        return _trim_text_to_token_limit(primary, max_tokens)
+    separator = "\n\n------\n\n"
+    remaining_for_primary = max(0, max_tokens - num_tokens_from_string(secondary) - num_tokens_from_string(separator))
+    primary = _trim_text_to_token_limit(primary, remaining_for_primary)
+    if not primary:
+        return secondary
+    return f"{primary}{separator}{secondary}"
+
+
+@pytest.mark.p2
+def test_rc25_locator_sections_within_budget_match_the_join():
+    from api.db.services.vision_pipeline import _locator_sections_within_budget
+
+    primary = "[Page 1 | locator]\n" + "main words " * 60
+    secondary = "[Region 2 | text-only]\n" + "text words " * 10
+    for p, s in ((primary, secondary), ("", secondary), (primary, "")):
+        for max_tokens in (None, 0, 20, 30, 60, 400):
+            expected = _join_before_rc25(p, s, max_tokens=max_tokens)
+            assert _join_locator_sections_preserving_secondary(p, s, max_tokens=max_tokens) == expected
+            kept = _locator_sections_within_budget(p, s, max_tokens=max_tokens)
+            assert _SEP.join(x for x in kept if x) == expected
+            assert p.strip().startswith(kept[0]) and s.strip().startswith(kept[1])
+
+
+@pytest.mark.p2
+def test_rc25_merge_groups_blocks_by_ascending_index_stable_within_an_index():
+    from api.db.services.vision_pipeline import _merge_grounded_parts
+
+    parts = [
+        "[Evidence 2, Page 3 | Identifier: NOT_APPLICABLE] gamma\n\n[Evidence 0, Page 1 | Identifier: NOT_APPLICABLE] alpha one",
+        "[Evidence 0, Page 1 | Identifier: MISSING] alpha two\n\n[Evidence 1, Text 1 | Identifier: NOT_APPLICABLE] beta",
+    ]
+    merged, duplicates = _merge_grounded_parts(parts)
+    assert duplicates == 0
+    assert merged == _SEP.join([
+        "[Evidence 0, Page 1 | Identifier: NOT_APPLICABLE] alpha one\n\n[Evidence 0, Page 1 | Identifier: MISSING] alpha two",
+        "[Evidence 1, Text 1 | Identifier: NOT_APPLICABLE] beta",
+        "[Evidence 2, Page 3 | Identifier: NOT_APPLICABLE] gamma",
+    ])
+
+
+@pytest.mark.p2
+def test_rc25_merge_keeps_an_identical_block_once_and_counts_it():
+    from api.db.services.vision_pipeline import _merge_grounded_parts
+
+    block = "[Evidence 4, Text 2 | Identifier: NOT_APPLICABLE] first paragraph\n\nsecond paragraph"
+    merged, duplicates = _merge_grounded_parts([block, "[Evidence 1, Page 2 | Identifier: NOT_APPLICABLE] x\n\n" + block])
+    assert duplicates == 1
+    assert merged == "[Evidence 1, Page 2 | Identifier: NOT_APPLICABLE] x" + _SEP + block
+
+
+@pytest.mark.p2
+def test_rc25_merge_one_stage2_unit_per_index_packs_like_the_parts_did():
+    from api.db.services.vision_pipeline import _merge_grounded_parts
+    from common.token_utils import num_tokens_from_string
+    from rag.prompts.generator import KNOWLEDGE_SEPARATOR, partition_evidence_windows
+
+    def cost(units):
+        return num_tokens_from_string(KNOWLEDGE_SEPARATOR.join(units))
+
+    text = "word " * 40
+    parts = [  # yesterday's units: one batch part each, a shared text-only block repeated in both
+        f"[Evidence 0, Page 1 | Identifier: NOT_APPLICABLE] {text}\n\n[Evidence 5, Text 1 | Identifier: NOT_APPLICABLE] {text}",
+        f"[Evidence 1, Page 2 | Identifier: NOT_APPLICABLE] {text}\n\n[Evidence 5, Text 1 | Identifier: NOT_APPLICABLE] {text}",
+    ]
+    budget = max(cost([part]) for part in parts)
+    assert partition_evidence_windows(parts, budget, cost)[1] == []
+    merged, _ = _merge_grounded_parts(parts)
+    units = merged.split(KNOWLEDGE_SEPARATOR)
+    assert [u.split(",", 1)[0] for u in units] == ["[Evidence 0", "[Evidence 1", "[Evidence 5"]
+    windows, omitted = partition_evidence_windows(units, budget, cost)
+    assert omitted == [] and [u for w in windows for u in w] == units
 
 
 # ---------------------------------------------------------------------------

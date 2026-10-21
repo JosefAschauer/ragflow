@@ -1222,6 +1222,36 @@ def _mixed_locator_token_budgets(
     return main_budget, text_budget, per_text_block
 
 
+def _locator_sections_within_budget(
+    primary: str,
+    secondary: str,
+    *,
+    max_tokens: int | None,
+) -> tuple[str, str]:
+    """The (primary, secondary) locator sections kept under a shared budget, trimming primary first.
+
+    Each kept section is a prefix of its stripped input, so ``_locator_blocks_within``
+    can map it back to the blocks that survived."""
+    primary = (primary or "").strip()
+    secondary = (secondary or "").strip()
+    if not primary:
+        return "", _trim_text_to_token_limit(secondary, max_tokens)
+    if not secondary:
+        return _trim_text_to_token_limit(primary, max_tokens), ""
+    if max_tokens is None:
+        return primary, secondary
+
+    secondary = _trim_text_to_token_limit(secondary, max_tokens)
+    if not secondary:
+        return _trim_text_to_token_limit(primary, max_tokens), ""
+
+    remaining_for_primary = max(
+        0,
+        max_tokens - num_tokens_from_string(secondary) - num_tokens_from_string("\n\n------\n\n"),
+    )
+    return _trim_text_to_token_limit(primary, remaining_for_primary), secondary
+
+
 def _join_locator_sections_preserving_secondary(
     primary: str,
     secondary: str,
@@ -1229,28 +1259,37 @@ def _join_locator_sections_preserving_secondary(
     max_tokens: int | None,
 ) -> str:
     """Join locator sections while trimming primary first if the shared budget is tight."""
-    primary = (primary or "").strip()
-    secondary = (secondary or "").strip()
-    if not primary:
-        return _trim_text_to_token_limit(secondary, max_tokens)
-    if not secondary:
-        return _trim_text_to_token_limit(primary, max_tokens)
-    if max_tokens is None:
-        return f"{primary}\n\n------\n\n{secondary}"
-
-    secondary = _trim_text_to_token_limit(secondary, max_tokens)
-    if not secondary:
-        return _trim_text_to_token_limit(primary, max_tokens)
-
-    separator = "\n\n------\n\n"
-    remaining_for_primary = max(
-        0,
-        max_tokens - num_tokens_from_string(secondary) - num_tokens_from_string(separator),
+    return "\n\n------\n\n".join(
+        section
+        for section in _locator_sections_within_budget(primary, secondary, max_tokens=max_tokens)
+        if section
     )
-    primary = _trim_text_to_token_limit(primary, remaining_for_primary)
-    if not primary:
-        return secondary
-    return f"{primary}{separator}{secondary}"
+
+
+def _locator_blocks_within(blocks: list[tuple[int, str]], kept: str) -> dict[int, list[str]]:
+    """Map a budget-trimmed locator section back to its chunks' blocks.
+
+    ``blocks`` are the section's ``(chunk_index, block)`` pairs in join order and
+    ``kept`` is a prefix of their ``\n\n------\n\n`` join (a token trim). A block
+    inside the prefix is kept whole; the block the trim cuts keeps its cut text
+    when its header line and some body survive; later blocks are gone."""
+    separator = "\n\n------\n\n"
+    kept_blocks: dict[int, list[str]] = {}
+    offset = 0
+    for chunk_index, block in blocks:
+        if offset >= len(kept):
+            break
+        end = offset + len(block)
+        if end <= len(kept):
+            piece = block
+        else:
+            piece = kept[offset:].rstrip()
+            header, _, body = piece.partition("\n")
+            if not (header and body.strip()):
+                break
+        kept_blocks.setdefault(chunk_index, []).append(piece)
+        offset = end + len(separator)
+    return kept_blocks
 
 
 def _best_locator_excerpt(text: str, query_terms: set[str] | None, *, max_chars: int | None = 900) -> str:
@@ -3786,6 +3825,7 @@ def _multimodal_locator_text_from_source_chunks(
     max_chars: int | None = None,
     max_tokens: int | None = None,
     cite_by_chunk_index: bool = False,
+    chunk_blocks: dict[int, list[str]] | None = None,
 ) -> str:
     """Build the image-attached locator section.
 
@@ -3795,16 +3835,22 @@ def _multimodal_locator_text_from_source_chunks(
     retrieved-text fallback can feed it to the answer model as ``[ID:N]``-citeable
     knowledge (page numbers repeat across chunks and would be ambiguous; the chunk
     index is unique). See ``_text_only_locator_blocks`` for the text-only half.
+
+    When ``chunk_blocks`` is given, it receives each emitted block under the index
+    of the chunk that produced it, in emission order, so a grounding batch can be
+    handed exactly its own chunks' excerpts from this one build. The returned
+    string is unchanged: it is the blocks of every chunk joined in order.
     """
     if not source_chunk_payloads:
         return ""
 
     blocks = []
+    block_chunks: list[int] = []
     seen_locator_keys = set()
     per_block_chars = max(1, max_chars // max(1, len(chunks))) if max_chars is not None else None
     per_block_tokens = max(1, max_tokens // max(1, len(chunks))) if max_tokens is not None else None
 
-    def add_block(block: str) -> bool:
+    def add_block(block: str, chunk_index: int) -> bool:
         candidate = "\n\n------\n\n".join([*blocks, block])
         if max_chars is not None and len(candidate) > max_chars:
             prefix = "\n\n------\n\n".join(blocks)
@@ -3815,6 +3861,7 @@ def _multimodal_locator_text_from_source_chunks(
                 trimmed = block[:remaining_chars].rstrip()
                 if trimmed:
                     blocks.append(trimmed)
+                    block_chunks.append(chunk_index)
             return False
         if max_tokens is not None and num_tokens_from_string(candidate) > max_tokens:
             prefix = "\n\n------\n\n".join(blocks)
@@ -3824,9 +3871,17 @@ def _multimodal_locator_text_from_source_chunks(
             trimmed = _trim_text_to_token_limit(block, remaining_tokens)
             if trimmed:
                 blocks.append(trimmed)
+                block_chunks.append(chunk_index)
             return False
         blocks.append(block)
+        block_chunks.append(chunk_index)
         return True
+
+    def finish() -> str:
+        if chunk_blocks is not None:
+            for owner, block in zip(block_chunks, blocks):
+                chunk_blocks.setdefault(owner, []).append(block)
+        return "\n\n------\n\n".join(blocks)
 
     for chunk_index, chunk in enumerate(chunks):
         structural_matches_added = 0
@@ -3856,8 +3911,8 @@ def _multimodal_locator_text_from_source_chunks(
             else:
                 header = f"[Page {page_num} | locator]" if page_num is not None else "[Locator]"
             block = f"{header}\n{content}"
-            if not add_block(block):
-                return "\n\n------\n\n".join(blocks)
+            if not add_block(block, chunk_index):
+                return finish()
             structural_matches_added += 1
             if structural_matches_added >= max_matches_per_chunk:
                 break
@@ -3892,12 +3947,12 @@ def _multimodal_locator_text_from_source_chunks(
             else:
                 header = f"[Page {page_num} | locator]" if page_num is not None else "[Locator]"
             block = f"{header}\n{content}"
-            if not add_block(block):
-                return "\n\n------\n\n".join(blocks)
+            if not add_block(block, chunk_index):
+                return finish()
             matches_added += 1
             if matches_added >= max_matches_per_chunk:
                 break
-    return "\n\n------\n\n".join(blocks)
+    return finish()
 
 
 def _merge_locator_text(primary: str, secondary: str, *, max_chars: int) -> str:
@@ -4691,6 +4746,7 @@ def _text_only_locator_blocks(
     max_chars_per_block: int | None = None,
     cite_by_chunk_index: bool = False,
     region_anchor: bool = False,
+    chunk_blocks: list[tuple[int, str]] | None = None,
 ) -> str:
     """Build a locator section for text-only chunks (Fix B).
 
@@ -4714,6 +4770,9 @@ def _text_only_locator_blocks(
     this directly to the answer model so it cites ``[ID:N]`` against
     ``prompt_chunks`` — otherwise the model echoes the bare ``[Text K]`` locator
     and it leaks to the user with no resolvable reference.
+
+    When ``chunk_blocks`` is given, it receives each emitted ``(chunk index, block)``
+    pair in join order (see ``_locator_blocks_within``).
     """
     if not prompt_chunks:
         return ""
@@ -4739,6 +4798,8 @@ def _text_only_locator_blocks(
         else:
             header = f"[Text {k} | text-only]"
         blocks.append(f"{header}\n{excerpt}")
+        if chunk_blocks is not None:
+            chunk_blocks.append((idx, blocks[-1]))
     return "\n\n------\n\n".join(blocks)
 
 
@@ -4965,6 +5026,36 @@ _GROUNDING_BATCH_RETRY_ATTEMPTS = 3
 # (_async_multimodal_chat). Not retried by a batch: the wait already spans the model
 # client's and the SDK's retries.
 GROUNDING_TIMEOUT_ERROR_PREFIX = "**ERROR**: grounding request timed out after "
+
+
+def _merge_grounded_parts(parts: list[str]) -> tuple[str, int]:
+    """Merge grounded parts into one Stage-2 evidence string; returns (evidence, duplicates dropped).
+
+    Each part is split at its ``[Evidence N, ...]`` headers (block bodies may hold
+    blank lines). Blocks are grouped by evidence index in ascending order, which is
+    the rank order of the prompt chunks; within an index they keep part order. An
+    exact repeat of a block under the same index is kept once. One evidence index =
+    one Stage-2 unit: its blocks joined by a blank line, units joined by
+    ``\n\n------\n\n`` (KNOWLEDGE_SEPARATOR)."""
+    by_index: dict[int, list[str]] = {}
+    duplicates = 0
+    for part in parts:
+        part = part or ""
+        headers = list(_INDEXED_EVIDENCE_HEADER_RE.finditer(part))
+        stray = part[:headers[0].start()] if headers else part
+        if stray.strip():
+            logging.warning("Grounded part text outside any evidence block dropped: %r", stray[:200])
+        for pos, header in enumerate(headers):
+            end = headers[pos + 1].start() if pos + 1 < len(headers) else len(part)
+            block = part[header.start():end].strip()
+            index = int(header.group(1))
+            blocks = by_index.setdefault(index, [])
+            if block in blocks:
+                duplicates += 1
+                continue
+            blocks.append(block)
+    merged = "\n\n------\n\n".join("\n\n".join(by_index[index]) for index in sorted(by_index))
+    return merged, duplicates
 
 
 def _fallback_evidence_blocks(
