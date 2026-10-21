@@ -74,7 +74,7 @@ from api.db.services.section_evidence import (
 from rag.utils.vision_rag import VISION_SOURCE_CHUNK_IDS_FIELD, is_vision_enabled  # noqa: F401 - module attribute used by tests
 from rag.utils.vision_rag import vision_grounding_budget_mode, vision_rerank_min_relative
 from rag.utils.vision_rag import vision_grounding_topk as resolve_region_budget
-from rag.utils.vision_rag import vision_grounding_max_completion_tokens
+from rag.utils.vision_rag import vision_grounding_max_completion_tokens, vision_grounding_request_timeout_seconds
 from rag.prompts.generator import chunks_format, citation_prompt, cross_languages, kb_prompt, keyword_extraction, \
     classify_answer_shape, get_value, \
     PROMPT_JINJA_ENV, ASK_SUMMARY, VISION_SYMBOL_FORMATTING_PROMPT, \
@@ -123,6 +123,7 @@ from api.db.services.follow_up import (  # noqa: F401 — re-exported for caller
 from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for callers
     extend_with_continuation_chunks,
     relevance_sized_region_budget,
+    GROUNDING_TIMEOUT_ERROR_PREFIX,
     _assess_prompt_evidence,
     _async_multimodal_chat,
     _best_locator_excerpt,
@@ -2511,6 +2512,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 {**multimodal_gen_conf, "temperature": 0.0},
                 max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
             )
+            grounding_timeout_seconds = vision_grounding_request_timeout_seconds(dialog.llm_setting)
 
             async def _ground_one_batch(batch_i: int, specs_b: list, uris_b: list):
                 evidence_summary_b = _multimodal_evidence_summary(
@@ -2526,7 +2528,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 )
                 # Slice 2: retry a transient grounder error (provider hiccup / 429) so the
                 # batch's reranker-approved evidence isn't lost to it. An image-count error
-                # ("X > N") can't recover by re-sending the same batch — record + stop.
+                # ("X > N") can't recover by re-sending the same batch — record + stop. A
+                # timeout is not retried: its wait already spans the client's own retries.
                 raw_b = None
                 for _b_attempt in range(_GROUNDING_BATCH_RETRY_ATTEMPTS):
                     raw_b = await _async_multimodal_chat(
@@ -2536,8 +2539,11 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         grounding_gen_conf,
                         uris_b,
                         llm_type=llm_type,
+                        timeout_seconds=grounding_timeout_seconds,
                     )
                     if not (raw_b and raw_b.lstrip().startswith("**ERROR**")):
+                        break
+                    if raw_b.lstrip().startswith(GROUNDING_TIMEOUT_ERROR_PREFIX):
                         break
                     discovered = _parse_grounding_image_limit(raw_b)
                     if discovered is not None:
@@ -2558,11 +2564,15 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 valid_regions_b.update(text_only_indices)
                 gap = {"batch": batch_i, "chunks": batch_chunk_indices}
                 grounder_errored = bool(raw_b and raw_b.lstrip().startswith("**ERROR**"))
+                grounder_timed_out = bool(raw_b and raw_b.lstrip().startswith(GROUNDING_TIMEOUT_ERROR_PREFIX))
                 indexed_b = "" if grounder_errored else _parse_grounded_regions(raw_b, valid_regions_b, multimodal_prompt_chunks)
                 if not indexed_b:
                     # Slice 2: never silently drop reranker-approved evidence — fall back to the
                     # batch chunks' retrieved text so the approved content still reaches the answer.
-                    reason = "grounder_error" if grounder_errored else "no_usable_evidence"
+                    if grounder_timed_out:
+                        reason = "grounder_timeout"
+                    else:
+                        reason = "grounder_error" if grounder_errored else "no_usable_evidence"
                     fallback_b = _fallback_evidence_blocks(batch_chunk_indices, multimodal_prompt_chunks, query_terms=question_terms)
                     if fallback_b:
                         return fallback_b, {**gap, "reason": f"{reason}_text_fallback"}
@@ -2690,6 +2700,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 {**multimodal_gen_conf, "temperature": 0.0},
                 max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
             )
+            # A timeout is no image-limit error: it takes the mode's no-evidence route below.
             raw_grounded = await _async_multimodal_chat(
                 multimodal_mdl,
                 grounding_prompt,
@@ -2697,6 +2708,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 grounding_gen_conf,
                 multimodal_images,
                 llm_type=llm_type,
+                timeout_seconds=vision_grounding_request_timeout_seconds(dialog.llm_setting),
             )
             if raw_grounded and raw_grounded.lstrip().startswith("**ERROR**"):
                 discovered_limit = _parse_grounding_image_limit(raw_grounded)

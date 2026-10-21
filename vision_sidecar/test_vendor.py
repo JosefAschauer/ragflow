@@ -95,6 +95,23 @@ class VendorTests(unittest.TestCase):
         "rag/utils/sections.py": ("f012611d26a23c255ba7dc72f1ad7fb7578bdc2dea9747264bc033e7fe52c8b2", ["PB-5"]),
         "test/unit_test/api/db/services/test_section_evidence.py": (
             "e7eadcb02871e7dfad998e837c171673823c18a08223b46f003423e65e4daec0", ["PB-5"]),
+        # grounding request timeout (w2a/paid/grounding_timeout_design.md v2)
+        "rag/utils/vision_rag.py": ("02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41", ["RC-24"]),
+        "api/apps/restful_apis/chat_api.py": ("9314cce224450c17e279faa8fb204f59f870ad109d4548f4c31a69ffa6975c19",
+                                              ["RC-24"]),
+        "api/db/services/vision_pipeline.py": ("80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
+                                               ["RC-24"]),
+        "api/db/services/dialog_service.py": ("a0365d4191129fd87db880263dd1f4eef5062c53dfcc59f56945e4478f534111",
+                                              ["RC-24"]),
+        "rag/llm/chat_model.py": ("e99a532dd7e5b9631c6391cc3add62ef8669c471ec673cd621d13d9a7e49a0e4", ["RC-24"]),
+        "test/unit_test/api/db/services/test_grounding_table_glue.py": (
+            "d3b2e87f604a7ce83ad4e369ccdcc20c84a4dcebd8d642a6dae3654557a762d7", ["RC-24"]),
+        "test/unit_test/api/db/services/test_vision_toggles.py": (
+            "404e96fa0a34248ad3ab24b4e4c49d28572fd802aa4a9fcf59d6180351dcf5e9", ["RC-24"]),
+        "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": (
+            "afc7063d469d6e301741f879ed8ca9696467f425cec701371e6b3f1d6f33d1a7", ["RC-24"]),
+        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
+            "2ab7b8a3a0dc1f961e45b2be75e80019d404bb683333a02805e1ac0b81e9011e", ["RC-24"]),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

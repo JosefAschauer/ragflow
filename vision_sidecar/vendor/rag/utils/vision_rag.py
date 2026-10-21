@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 from typing import Iterable
 
@@ -483,6 +484,31 @@ def vision_grounding_max_completion_tokens(llm_setting: dict | None) -> int:
         return max(0, int(val))
     except (TypeError, ValueError):
         return VISION_GROUNDING_MAX_COMPLETION_TOKENS_DEFAULT
+
+
+# Wall-clock bound on one grounder request, the client's own retries included.
+# W2a (2026-10-21): replies at the completion cap took up to ~710 s and two
+# requests never answered.
+VISION_GROUNDING_REQUEST_TIMEOUT_SECONDS_DEFAULT = 600
+
+
+def vision_grounding_request_timeout_seconds(llm_setting: dict | None) -> float | None:
+    """Operator bound, in seconds, on one Stage-1 grounder request.
+
+    ``0`` (and a negative value, read as ``0``) means no bound, as ``0`` means
+    no cap for the completion-token sibling: ``None``. A missing, boolean,
+    non-numeric or non-finite value uses the default; a numeric string parses.
+    """
+    val = (llm_setting or {}).get("vision_grounding_request_timeout_seconds")
+    if val is None or isinstance(val, bool):
+        return float(VISION_GROUNDING_REQUEST_TIMEOUT_SECONDS_DEFAULT)
+    try:
+        seconds = float(val)
+    except (TypeError, ValueError):
+        return float(VISION_GROUNDING_REQUEST_TIMEOUT_SECONDS_DEFAULT)
+    if not math.isfinite(seconds):
+        return float(VISION_GROUNDING_REQUEST_TIMEOUT_SECONDS_DEFAULT)
+    return seconds if seconds > 0 else None
 
 
 def vision_grounding_budget_mode(llm_setting: dict | None) -> str:

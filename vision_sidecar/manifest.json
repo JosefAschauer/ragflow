@@ -844,9 +844,17 @@
       "sha256": "dc7b62bd429bd6063e295cc1a26cc4be0954cd8736b6c730911f8fbe50422795"
     },
     "api/apps/restful_apis/chat_api.py": {
-      "bytes": 79086,
+      "bytes": 79139,
       "dirty": false,
-      "sha256": "9314cce224450c17e279faa8fb204f59f870ad109d4548f4c31a69ffa6975c19"
+      "lab_change": {
+        "fork_sha256": "9314cce224450c17e279faa8fb204f59f870ad109d4548f4c31a69ffa6975c19",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): the dialog default vision_grounding_request_timeout_seconds = 600",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "ba67f9dbaf488834823558b8800df4b5c90884ef141f2ce6535cf684187e7803"
     },
     "api/apps/restful_apis/chat_channel_api.py": {
       "bytes": 7496,
@@ -1310,9 +1318,17 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 259215,
+      "bytes": 260090,
       "dirty": false,
-      "sha256": "a0365d4191129fd87db880263dd1f4eef5062c53dfcc59f56945e4478f534111"
+      "lab_change": {
+        "fork_sha256": "a0365d4191129fd87db880263dd1f4eef5062c53dfcc59f56945e4478f534111",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): both grounder calls pass the timeout; a batch does not retry a timeout and its gap reason is grounder_timeout[_text_fallback]; the single call takes the mode's no-evidence route",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "9511004af0a283fa9bcff88a2880e328958a3569e4f1d40fe39f2350e4a068f8"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 67226,
@@ -1494,9 +1510,17 @@
       "sha256": "f2b27de27a03e1edb31a6e12c08265783518937dbe9298eeffc26c4fd5d6f5d2"
     },
     "api/db/services/vision_pipeline.py": {
-      "bytes": 235705,
+      "bytes": 237000,
       "dirty": false,
-      "sha256": "80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056"
+      "lab_change": {
+        "fork_sha256": "80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): _async_multimodal_chat runs both transports under a wall-clock wait; its expiry logs a WARNING and returns GROUNDING_TIMEOUT_ERROR_PREFIX; an outside cancellation propagates",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "94e90c056a8bbac4e0516f2066adf3cf36827b6c35986a6171d62937414f81d6"
     },
     "api/db/services/vision_toggles.py": {
       "bytes": 4381,
@@ -3197,9 +3221,17 @@
       "sha256": "0ef805440a17558f2087ab9d7864a2e4eafa68f3920bbc15c8cd3db46109ce8d"
     },
     "rag/llm/chat_model.py": {
-      "bytes": 133499,
+      "bytes": 133556,
       "dirty": false,
-      "sha256": "e99a532dd7e5b9631c6391cc3add62ef8669c471ec673cd621d13d9a7e49a0e4"
+      "lab_change": {
+        "fork_sha256": "e99a532dd7e5b9631c6391cc3add62ef8669c471ec673cd621d13d9a7e49a0e4",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): comment only; the timeout kwarg means one HTTP attempt, grounding's bound is the wait in _async_multimodal_chat",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "fc82e131f124dab65c5097a6ad2969c8ccadb236ad58840532a9665414c05de6"
     },
     "rag/llm/cv_model.py": {
       "bytes": 63280,
@@ -4230,9 +4262,17 @@
       "sha256": "694c85e81e8a8427276de3ff015c2839359235891727113e9f4bbefad5a5b561"
     },
     "rag/utils/vision_rag.py": {
-      "bytes": 27622,
+      "bytes": 28762,
       "dirty": false,
-      "sha256": "02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41"
+      "lab_change": {
+        "fork_sha256": "02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): vision_grounding_request_timeout_seconds and its default 600 s; 0 or negative = no bound, invalid = default",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "1ad02e8f6031729ed6852e6ac5bfb24795120b80e9d8f8be590af0de20789a64"
     },
     "rag/utils/vision_sparse.py": {
       "bytes": 6049,
@@ -4803,14 +4843,30 @@
       "sha256": "b9f725cd1ec08d323e0a67be141a3023b25e92322da994bf13bdcf1d27bfc5cf"
     },
     "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
-      "bytes": 51545,
+      "bytes": 65387,
       "dirty": false,
-      "sha256": "2ab7b8a3a0dc1f961e45b2be75e80019d404bb683333a02805e1ac0b81e9011e"
+      "lab_change": {
+        "fork_sha256": "2ab7b8a3a0dc1f961e45b2be75e80019d404bb683333a02805e1ac0b81e9011e",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "53b1bfbfd8b4af676f724a27ee098f58a46230f0144e72b23befccdd31030ea2"
     },
     "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
-      "bytes": 137301,
+      "bytes": 141341,
       "dirty": false,
-      "sha256": "afc7063d469d6e301741f879ed8ca9696467f425cec701371e6b3f1d6f33d1a7"
+      "lab_change": {
+        "fork_sha256": "afc7063d469d6e301741f879ed8ca9696467f425cec701371e6b3f1d6f33d1a7",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): _async_multimodal_chat pins (both transports, fast reply, no timeout, outside cancellation)",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "e4f38bc5d1038282311f7f662cfe4d7b6635e777bae0929524cca7ff5aecf2c5"
     },
     "test/unit_test/api/db/services/test_dialog_service_rag_agent_image_routing.py": {
       "bytes": 12492,
@@ -4918,9 +4974,17 @@
       "sha256": "17d35c31a6d1ef58848ced739f5506d4de9412f08049909fe5e6503c7412d1b8"
     },
     "test/unit_test/api/db/services/test_grounding_table_glue.py": {
-      "bytes": 4412,
+      "bytes": 5338,
       "dirty": false,
-      "sha256": "d3b2e87f604a7ce83ad4e369ccdcc20c84a4dcebd8d642a6dae3654557a762d7"
+      "lab_change": {
+        "fork_sha256": "d3b2e87f604a7ce83ad4e369ccdcc20c84a4dcebd8d642a6dae3654557a762d7",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): pins of the setting's values",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "537006e61a6985d5190e8e52ab6160ea6dfd13b6026db4ad6a6393cb8c2b4f66"
     },
     "test/unit_test/api/db/services/test_group_grounder_specs.py": {
       "bytes": 7004,
@@ -5046,9 +5110,17 @@
       "sha256": "4f3a5964042f85fd79ef5b3e649117474ba43a277ec8a5abba5734244ea9dc81"
     },
     "test/unit_test/api/db/services/test_vision_toggles.py": {
-      "bytes": 12740,
+      "bytes": 13317,
       "dirty": false,
-      "sha256": "404e96fa0a34248ad3ab24b4e4c49d28572fd802aa4a9fcf59d6180351dcf5e9"
+      "lab_change": {
+        "fork_sha256": "404e96fa0a34248ad3ab24b4e4c49d28572fd802aa4a9fcf59d6180351dcf5e9",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
+        "reason": "Grounding request timeout (design v2): pin of the dialog default",
+        "register": [
+          "RC-24"
+        ]
+      },
+      "sha256": "5213516175251ea0e6f008edd464a1818600903a8f5fdb59e2b448b84951afba"
     },
     "test/unit_test/api/db/services/test_visual_graph_autoqueue.py": {
       "bytes": 3228,

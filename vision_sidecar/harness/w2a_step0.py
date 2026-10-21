@@ -615,6 +615,14 @@ def response_entry(result, kwargs, stack, owner):
     return entry
 
 
+def requested_cap(kwargs):
+    """The completion cap a chat-completions call requested (max_completion_tokens, else max_tokens), or None."""
+    for key in ("max_completion_tokens", "max_tokens"):
+        if isinstance(kwargs.get(key), int) and not isinstance(kwargs.get(key), bool):
+            return kwargs[key]
+    return None
+
+
 def caller_class(frame):
     """The class of `self` in the frame that called create (OpenAI_APICV, OpenAI_APIChat, ...), or None."""
     owner = frame.f_locals.get("self") if frame is not None else None
@@ -692,6 +700,9 @@ def install_recorders(modules, recorder):
                 # No reply to judge: not also an empty, error-body or usage-less response.
                 entry.update(type=None, error=type(error).__name__, status=getattr(error, "status_code", None),
                              empty=False, error_body=False, usage_missing=False)
+                if isinstance(error, asyncio.CancelledError):
+                    # Abandoned by the client (grounding timeout, turn deadline): charged an estimate (turn_tokens).
+                    entry["cap"] = requested_cap(kwargs)
             entry["ms"] = round((time.monotonic() - started) * 1000, 1)
             recorder.response(entry)
         except Exception as failure:
@@ -716,7 +727,7 @@ def install_recorders(modules, recorder):
         stack, owner, started = vendor_stack(recorder.vendor), caller_class(sys._getframe(1)), time.monotonic()
         try:
             result = await async_create(self, *args, **kwargs)
-        except Exception as error:
+        except (Exception, asyncio.CancelledError) as error:
             record_response(started, kwargs, stack, owner, error=error)
             raise
         record_response(started, kwargs, stack, owner, result=result)
@@ -826,8 +837,20 @@ def paid_stop(outcome):
     return None
 
 
+def cancelled_estimates(record):
+    """[(response, estimated tokens)] for each chat-completions call the client cancelled (a grounding timeout or the
+    turn deadline): the largest prompt_tokens among the turn's recorded responses plus the call's requested cap. The
+    provider likely bills a non-streaming generation that the client abandons (grounding_timeout_design.md item 8)."""
+    responses = record.get("responses") or []
+    prompt = max([(r.get("usage") or {}).get("prompt_tokens", 0) for r in responses] or [0])
+    return [(r, prompt + (r.get("cap") or 0)) for r in responses if r.get("error") == "CancelledError"]
+
+
 def turn_tokens(outcome):
-    return sum((r.get("usage") or {}).get("total_tokens", 0) for r in (outcome.get("record") or {}).get("responses") or [])
+    """Measured plus estimated tokens: what the budget stop counts."""
+    record = outcome.get("record") or {}
+    measured = sum((r.get("usage") or {}).get("total_tokens", 0) for r in record.get("responses") or [])
+    return measured + sum(estimate for _, estimate in cancelled_estimates(record))
 
 
 def turn_loop(specs, run_one, paid, before_ok, emit, token_budget=TOKEN_BUDGET):
@@ -1097,6 +1120,8 @@ def paid_measurements(turn):
             "responses": len(responses), "response_ids": sum(1 for r in responses if r.get("id")),
             "rows": tally(responses, "row"), "clients": tally(responses, "client"),
             "attempts": len(record.get("attempts") or []), "tokens": tokens,
+            "cancelled": len(cancelled_estimates(record)),
+            "tokens_estimated": sum(estimate for _, estimate in cancelled_estimates(record)),
             "provider_errors": record.get("provider_errors") or [], "seconds": turn.get("seconds")}
 
 
@@ -1141,6 +1166,8 @@ def evaluate_paid(turn, store_log):
     for response in responses:
         if response.get("stream"):
             findings.append("streaming chat-completions result (no id recorded)")
+        elif response.get("error") == "CancelledError":
+            pass  # listed with its estimate below
         elif response.get("error"):
             findings.append("chat-completions error %s status %s" % (response["error"], response.get("status")))
         elif not response.get("id"):
@@ -1149,6 +1176,11 @@ def evaluate_paid(turn, store_log):
             findings.append("request matched no chat_calls.md row (%s)" % response.get("site"))
         if response.get("recorder_error"):
             findings.append("response recorder error %s" % response["recorder_error"])
+    prompt = max([(r.get("usage") or {}).get("prompt_tokens", 0) for r in responses] or [0])
+    for response, estimate in cancelled_estimates(record):
+        findings.append("%s: cancelled %s call (%s), estimated %d tokens (largest prompt %d + cap %s)" % (
+            "grounding timeout" if response.get("row") == "G" else "cancelled call", response.get("row"),
+            response.get("site"), estimate, prompt, response.get("cap")))
     for warning in record.get("warnings") or []:
         for file, message in GAP_MESSAGES:
             if warning["file"] == file and warning["message"].startswith(message):
@@ -1429,7 +1461,7 @@ def report(out, records, samples, stub_records, store_log, code, state, cases_sh
     all_pass = not run_failures
     calls_lines, sql_lines, store_lines, turn_lines, response_lines = [], [], [], [], []
     turn_failures = []
-    totals = {"responses": 0, "attempts": 0, "total_tokens": 0}
+    totals = {"responses": 0, "attempts": 0, "total_tokens": 0, "estimated_tokens": 0}
     for turn in results:
         label = turn["label"]
         rows = [r for r in stub_records if r.get("case_id") == label]
@@ -1447,12 +1479,15 @@ def report(out, records, samples, stub_records, store_log, code, state, cases_sh
             totals["responses"] += measured["responses"]
             totals["attempts"] += measured["attempts"]
             totals["total_tokens"] += measured["tokens"]["total_tokens"]
+            totals["estimated_tokens"] += measured["tokens_estimated"]
             summary.append("| %s | %s | %s | %d | %d (%d) | %d | %s | %s | %s | %d | %s | %s | %s |" % (
                 label, "PASS" if passed else "FAIL", turn.get("seconds"), measured["chat_calls"],
                 measured["responses"], measured["response_ids"], measured["attempts"],
                 json.dumps(measured["rows"], sort_keys=True), json.dumps(measured["clients"], sort_keys=True),
-                "%d/%d/%d" % (measured["tokens"]["prompt_tokens"], measured["tokens"]["completion_tokens"],
-                              measured["tokens"]["total_tokens"]), peak,
+                "%d/%d/%d%s" % (measured["tokens"]["prompt_tokens"], measured["tokens"]["completion_tokens"],
+                                measured["tokens"]["total_tokens"],
+                                " + %d estimated" % measured["tokens_estimated"] if measured["cancelled"] else ""),
+                peak,
                 "; ".join(failures) or "-", "; ".join(findings) or "-", json.dumps(shapes, sort_keys=True)))
             coverage = None
         else:
@@ -1492,8 +1527,10 @@ def report(out, records, samples, stub_records, store_log, code, state, cases_sh
             store_lines.append(json.dumps(dict(entry, label=label), ensure_ascii=False))
     summary += ["", "run failures: %s" % (json.dumps(run_failures) if run_failures else "-")]
     if paid:
-        summary.append("totals: chat-completions calls %d, HTTP attempts %d, total tokens %d" % (
-            totals["responses"], totals["attempts"], totals["total_tokens"]))
+        summary.append("totals: chat-completions calls %d, HTTP attempts %d, total tokens %d (measured %d, estimated %d "
+                       "for cancelled calls)" % (totals["responses"], totals["attempts"],
+                                                 totals["total_tokens"] + totals["estimated_tokens"],
+                                                 totals["total_tokens"], totals["estimated_tokens"]))
         if [t["case_id"] for t in turns] == [STEP1_CASE]:
             verdict, reasons = step1_gate(results, run_failures + turn_failures)
             summary.append("step1_gate: %s%s" % (verdict, (" — " + "; ".join(reasons)) if reasons else ""))

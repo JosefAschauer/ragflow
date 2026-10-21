@@ -21,6 +21,7 @@ rebase conflicts with upstream changes.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -4960,6 +4961,11 @@ def _reassign_explicit_evidence_to_owner(indexed: str, prompt_chunks: list[dict]
 # the same batch — they're recorded and the batch falls back to text (Slice 2, 2026-06-22).
 _GROUNDING_BATCH_RETRY_ATTEMPTS = 3
 
+# The reply of a grounder request that outran vision_grounding_request_timeout_seconds
+# (_async_multimodal_chat). Not retried by a batch: the wait already spans the model
+# client's and the SDK's retries.
+GROUNDING_TIMEOUT_ERROR_PREFIX = "**ERROR**: grounding request timed out after "
+
 
 def _fallback_evidence_blocks(
     chunk_indices: list[int],
@@ -5698,6 +5704,7 @@ async def _async_multimodal_chat(
     image_data_uris: list[str],
     *,
     llm_type: str | None = None,
+    timeout_seconds: float | None = None,
 ):
     gen_conf = _llm_generation_config(gen_conf)
     multimodal_history = deepcopy(history)
@@ -5706,8 +5713,28 @@ async def _async_multimodal_chat(
         # Late import to avoid circular dependency with dialog_service.py
         from api.db.services.dialog_service import convert_last_user_msg_to_multimodal
         convert_last_user_msg_to_multimodal(multimodal_history, image_data_uris, factory)
-        return await multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf)
-    return await multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf, images=image_data_uris)
+        call = multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf)
+    else:
+        call = multimodal_mdl.async_chat(system_prompt, multimodal_history, gen_conf, images=image_data_uris)
+    if timeout_seconds is None:
+        return await call
+    # Wall clock, not the SDK's per-read httpx timeout: a trickling or silent provider
+    # never trips that one, and the SDK then retries. Cancelling closes the client-side
+    # request; the provider may still finish (and bill) the generation. An outside
+    # cancellation is not converted: it propagates as CancelledError. Neither is a
+    # TimeoutError raised inside the call: only this wait's own expiry is a timeout.
+    try:
+        async with asyncio.timeout(timeout_seconds) as deadline:
+            return await call
+    except TimeoutError:
+        if not deadline.expired():
+            raise
+        logging.warning(
+            "Grounding request timed out after %gs (vision_grounding_request_timeout_seconds); images=%d",
+            timeout_seconds,
+            len(image_data_uris or []),
+        )
+        return f"{GROUNDING_TIMEOUT_ERROR_PREFIX}{timeout_seconds:g}s"
 
 
 def _should_collapse_children_to_parents(chunks: list[dict], *, prefer_vision_regions: bool) -> bool:
