@@ -1,0 +1,41 @@
+# Review: grounding_timeout_design.md (r1, TIER complex)
+
+Reviewer: codex gpt-6-astra (profile: default), each finding re-checked against code/evidence by Claude; findings 7-9 added by Claude.
+Raw Codex output: /tmp/claude-1000/-home-jo-rf-ragflow-go/9d12d45a-8797-47d0-a20e-ccf2f09c11e5/scratchpad/codex_gtimeout_r1.out
+Tree untouched after Codex (git status unchanged).
+
+## Impact checked
+- _async_multimodal_chat (vision_pipeline.py:5693): CodeGraph callers (codegraph CLI, run by Codex and re-run by Claude) = dialog_service.py:2532 (_ground_one_batch, batched) and :2693 (single-call loop); tests test_dialog_service_prompt_sanitization.py:270-396 call it directly; test_dialog_service_final_answer.py:788/906 monkeypatch it. No other caller.
+- multimodal_mdl = LLMBundle (vision_pipeline.py:5498, _resolve_grounder_model); LLMBundle.async_chat (llm_service.py:583-622) -> mdl.async_chat. CodeGraph misses this dynamic edge; Serena is Go-only here; read directly. 3-part ref "...@OpenAI-API-Compatible" resolves IMAGE2TEXT first (tenant_model_service.py:196-200) -> cv_model.OpenAI_APICV -> Base.async_chat (cv_model.py:291-321). Hard fact confirmed.
+- chat_model.Base.async_chat (chat_model.py:950ff): reached only if grounder resolves to CHAT type; catches Exception per attempt, not CancelledError.
+- _ground_one_batch: called only via _bounded_ground under asyncio.Semaphore(grounding_parallel) (dialog_service.py:2574-2582); staged lab dialog parallel_batches=6, regions_per_batch=1, grounding_topk=25 (tcm-models.staged.json:141-145).
+- Gap reason readers (grep for literals, repo-wide excl. .runtime copies): only dialog_service.py:2565-2611 produces/logs them; vision_sidecar/harness/w2a_step0.py, test_w2a_step0.py and vendor test_generator_prompt_budget.py match on the "Grounding gaps" log prefix only. No Go/web consumer. A new grounder_timeout[_text_fallback] reason breaks nothing (Q2).
+- W2a harness recorders (w2a_step0.py:633-723): LLMBundle wrappers and AsyncCompletions.create wrapper catch Exception only.
+- Installed lab stack (docker exec ragflow-go-app-api-1): Python 3.13.11, openai 2.29.0, httpx 0.28.1, httpcore 1.0.9, anyio 4.13.0.
+
+## Findings
+| # | Sev | File:Line | Issue | Fix | Status |
+|---|---|---|---|---|---|
+| 1 | Medium | design:55 ("grounding ends by ~375 s"); dialog_service.py:2574-2582 | Timeout is per call, semaphore slot held through retries+sleeps; 25 batches / 6 slots, all stalled = 5 waves x 300 = ~1,500 s; transient error then timeout = up to 3x300+3 s per batch. 375 s holds only for observed launch timing and few stalls. | State the per-turn bound honestly (ceil(batches/parallel) x timeout, plus retries) or add a stage deadline; don't present 375 s as a bound. | VERIFIED |
+| 2 | Medium | design:43; dialog_service.py:2566-2569, 2618-2623 | When every batch times out and _fallback_evidence_blocks returns "" (image chunks with no text), merged evidence is empty and the single-call path sends all images again: one more full timeout. No-retry rationale and pins ignore it. | Decide explicitly (keep as last recovery or skip single-call after all-timeout) and pin it. | VERIFIED |
+| 3 | Medium | design:28,55 vs step23/paid_responses.txt | "Only two slow transcriptions (451, 581 s)" is wrong: step23 has 8 completed G calls >300 s (428, 445, 451, 581, 704, 707, 709, 709), all at 4,046-4,096 completion tokens; 4 in passing turns lung_qi_herbs x2, herpes_table, citri_semen. At 300 s, 3 of 7 passing turns would have lost their densest batches to text fallback. | Correct the evidence; operator still chooses 300 knowingly. | VERIFIED |
+| 4 | Medium | design:47 and pin row "single path: times out"; dialog_service.py:2809-2815 | Single-path timeout does not always reach condensed fallback: extraction mode -> _multimodal_grounding_failure_answer fixed answer; other modes use condensed only if locator text yields kept units, else plain text path. Also hard fact "single path skips the parse" is imprecise: parser runs and _clean_multimodal_grounded_text rejects **ERROR** (vision_pipeline.py:4518). | Rewrite step 5 and split pin per mode. | VERIFIED |
+| 5 | Low | llm_service.py:600-607 | LLMBundle ends Langfuse generation only on success/Exception; routine CancelledError now leaves the span open and skips _report_usage. Pre-existing hole, newly exercised. | finally/BaseException cleanup, or note it. | VERIFIED (Langfuse enablement in lab not checked) |
+| 6 | Low | design:52 | "holds a connection open never trips it" conflates silent hold (read timeout fires at 600 s) with trickled bytes (evades it). Wall-clock remedy is still right. | Reword. | VERIFIED |
+| 7 | Medium (design-text change) | w2a_step0.py:715-723, 829, 849; design "Verification" (W2a rerun budget 8,463,737) | A timed-out call raises CancelledError through the harness create wrapper (except Exception), so no response/usage is recorded and turn_tokens counts it as 0; the provider very likely still bills a non-streaming generation after client disconnect (SUSPECTED). With the timeout the budget gate under-counts routinely. Also: the timeout **ERROR** is synthesized above the LLMBundle wrapper (w2a_step0.py:633-680), so no provider_error is recorded and paid_stop (:805-825) never sees it; a turn with timed-out batches can PASS with only the 'attempts without a response id' finding (:1136-1138). Design must state whether that is the intended W2a verdict. | Charge each timed-out G call conservatively (prompt + max completion) in the budget, or reconcile via OpenRouter activity before/after. | VERIFIED (harness), SUSPECTED (billing) |
+| 8 | Low | design:41 ("provider connection is not left open"); tools/golabegress/main.go:81-92 | Cancel closes the client socket (httpcore shields close on BaseException), but the lab egress pipe only CloseWrite()s upstream and keeps it until OpenRouter sends/closes; and closing does not stop provider-side generation. | Narrow the claim to the client-side request. | VERIFIED (code), SUSPECTED (upstream behaviour) |
+| 9 | Low | design Change 1 / pins | Invalid-value semantics incomplete: negative (sibling maps <0 to 0 = off; wait_for(<=0) would fail every call instantly), bool True -> 1.0 s, NaN/inf, numeric string "120". | Define (mirror sibling: max(0, ...) ; reject bool/non-finite -> default) and pin. | VERIFIED (sibling at vision_rag.py:473-487) |
+
+## Answers
+1. Cancellation safety: safe on the installed stack. cv_model Base.async_chat and chat_model catch Exception only; openai _base_client catches Exception (no BaseException swallow), SDK backoff awaits anyio.sleep; httpcore http11.py:132-133/336-340 and connection_pool.py:248 close/remove under AsyncShieldCancellation and re-raise. Python 3.13 wait_for (asyncio.timeout-based) waits for the cancelled inner to finish, and external cancellation propagates as CancelledError (not TimeoutError). No detached task. Caveats: findings 5, 7, 8.
+2. No consumer depends on reason strings; only the log prefix is matched.
+3. No-retry-on-timeout is right (wait_for already spans cv_model's max_retries loop and SDK retries); but finding 2 (single-call re-issue) and a "transient then timeout" cell must be handled.
+4. 0 = off matches the sibling (helper returns 0, _bound_grounding_gen_conf drops caps). 300 default is a defensible operator choice once finding 3 corrects the evidence; negative handling must follow the sibling (finding 9).
+5. Single path: finding 4; the right-sizing loop is unaffected (timeout text has no image-limit pattern), but image-limit retries (_GROUNDING_IMAGE_LIMIT_MAX_ATTEMPTS = 3, vision_pipeline.py:4072) followed by a timeout are possible (image-limit rejections are fast; one timeout per turn on this path).
+6. Missing pins: both transports (chat-messages and images=); external cancellation propagates; timeout with no fallback text -> single-call recovery; more batches than slots; transient error then timeout (reason = timeout, 2 calls); single path per mode (extraction fixed answer / condensed / plain text); image-limit retry then timeout; negative/bool/NaN/"120" helper cells; harness budget accounting of a timed-out call.
+
+## Hard facts
+All confirmed except: "single path skips the parse" (imprecise, #4) and the W2a latency summary (#3).
+
+## Verdict
+ACCEPT WITH CHANGES
