@@ -243,6 +243,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (`audits/vision_critical_path_20261018/w2a/paid/grounding_text_audit.md`); whether duplicate text-only evidence
   actually appears in answers was not checked. Not a correctness defect as shown; a cost/latency improvement
   candidate (e.g. ground text-only blocks once). Needs its own design and the operator's decision.
+  **Update 2026-10-21 (W2a completion, recorded completion text):** the shared locator also drives *output*. The
+  grounder copies the same locator passages in several batches and under regions it was not sent. For TCM
+  qi_blood_stagnation, 49,769 of 103,051 grounding output characters repeat another batch's block, and 18 blocks were
+  dropped as "region not sent in this batch". The replies that hit the 4,096-token completion limit (2-10 per turn) and
+  the slowest calls (170-709 s) are mostly such copies (`audits/vision_critical_path_20261018/w2a/paid/step1_findings.md`,
+  "Steps 2-3 completion"). This makes the candidate the main grounding latency driver, not only a cost item.
 
 - **Grounding requests have no timeout: promoted to RC-24 (2026-10-21; see the entry below).**
 

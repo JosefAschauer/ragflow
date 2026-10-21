@@ -167,3 +167,27 @@ none of them was recorded with text.
 clients with SDK defaults (`cv_model.py:764-765`: 600 s, 2 retries). The 600 s is a read timeout and does not bound a
 slow response. Both W2a stops on this case came from single grounding requests running 700-840 s; production has the
 same code, so one slow provider holds a production turn just as long. Register candidate added.
+
+# Steps 2-3 completion (2026-10-21 16:37-17:07 UTC, main `f73605177`, RC-24 timeout 600 s): PASS, 5 of 5
+
+Evidence `step23c/` (key scan clean). qi_blood_stagnation 813 s, nieren_meridian_de 139 s, low_back_followup 170 s,
+sinusitis_a#non_stream 330 s and low_back_followup#non_stream 333 s all PASS. 126 calls = 126 response ids = 126 HTTP
+attempts; rerank controls 200 before and after; probes in their wanted state; peak RSS 2,234 MiB. 2,699,302 tokens
+(estimated 0: no call was cancelled). The timeout did not fire: the slowest call took 464 s.
+
+**W2a paid totals:** 13 planned turns, 12 passed. The 13th, qi_blood_stagnation, failed twice before RC-24 and then
+passed. Tokens: step 1 run 3 770,853; steps 2-3 5,020,368; rerun 745,042; completion 2,699,302. Total 9,235,565 of
+the 15 M budget (D17a). Runs 1-2 of step 1 add 651,739, outside D17a's count.
+
+## Finding (corrects the "dense pages" inference above): grounding replies copy shared locator text, again in every batch
+
+The capped replies now have recorded text. Each batch is sent one image region, yet its capped reply carries 19-26
+`[Region N …]` blocks. The same paragraph ("Acute and severe pain is usually caused by Excessive pathogenic factors…")
+opens five different qi_blood_stagnation batches (n 15, 22-25), and index pages are copied under unrelated region
+numbers. The parser dropped 18 blocks citing regions not sent in that batch. Across qi_blood_stagnation's 25 grounding
+replies, 49,769 of 103,051 output characters sit in blocks whose text already appeared in another batch's reply
+(sinusitis_a: 12,790 of 42,270). The repeated text comes from the locator text that every batch shares: the main
+locator over all prompt chunks plus the `[Region N | text-only]` section (`grounding_text_audit.md` C2, C3, C5). So the
+register candidate "text-only grounding blocks repeated in every batch" costs **output** tokens and time as well as
+input tokens: the replies that run to 4,096 tokens and the slowest calls (170-464 s here; up to 709 s before) are
+mostly these copies.
