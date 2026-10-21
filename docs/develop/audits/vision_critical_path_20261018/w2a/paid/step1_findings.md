@@ -117,4 +117,4 @@ block. A production cost/duplication candidate, not a W2a blocker.
 0 redactions. Finding: `dialog_service.py:2611` "Grounding gaps (ungrounded batches dropped)". Answer 6,629 chars with
 5 citations over 54 reference chunks (production 2026-09-03, reranker down: 3,662 chars, 9 citations, 52 chunks).
 `step1_gate: FAIL — token projection 10,021,089 not within 10,000,000` (0.2 % over). Operator D17a: 10.5 M total; steps
-2-3 proceed.
+2-3 proceed (total budget then set to 15 M by the operator).
