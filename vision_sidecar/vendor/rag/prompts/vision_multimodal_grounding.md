@@ -13,10 +13,19 @@ Locator text:
 {{ locator_text }}
 
 Rules:
+{% if text_only_call %}
+1. No images are attached to this request. Every region in it is a `[Region N | text-only]` locator block, and that block's text is the source of truth (rule 20).
+2. The `[Region N | text-only]` locator blocks are the evidence itself, not navigation aids (rule 20).
+{% else %}
 1. Use the provided images as the source of truth.
 2. Use the locator text only to find the relevant place in the images. If the locator text disagrees with the image, trust the image.
+{% endif %}
 3. Do not answer the question yet.
+{% if text_only_call %}
+4. Each `[Region N | text-only]` block is one evidence unit; read its whole text before extracting from it.
+{% else %}
 4. The provided images may include full page context images and zoomed-in crops of matched regions. Use the page images to locate the passage and the crops to read exact wording.
+{% endif %}
 5. Extract only the visible evidence needed for the user request: paragraph text, captions, labels, table cells, figure text, or short surrounding context.
 6. For `qa` mode, extract enough visible text to answer the question, but do not summarize, explain, or claim insufficiency if a relevant passage is visible.
 6a. For `catalog` mode, treat each evidence-order image or region as a candidate evidence unit. Extract every distinct relevant visible block needed to answer the broad/list request. Do not stop after the first sufficient block. If a selected candidate is not relevant to the user question, ignore it.
@@ -42,9 +51,17 @@ Rules:
      - the extracted visible text (rules 5, 8c, 12–14) follows the closing `]`.
    - For `extraction` mode, your first character is the first character of the extracted passage itself. If it continues onto another page, insert a short marker like `[Page 6 continues]`.
 16. Do not output meta statements such as “the document does not mention this” or “there is insufficient information” if a relevant visible passage exists. Extract the visible passage instead.
+{% if text_only_call %}
+17. The retrieval system has already selected and ranked these candidates for relevance — your job is to EXTRACT the evidence, NOT to re-judge topic relevance. Extract the text from each `[Region N | text-only]` block even when it only partially matches the question or covers the broader subject; the downstream answer step decides what to use. Only output exactly `NO_RELEVANT_PASSAGE` when no text-only block contains a readable relevant passage.
+{% else %}
 17. The retrieval system has already selected and ranked these candidates for relevance — your job is to EXTRACT the visible evidence, NOT to re-judge topic relevance. Extract the visible text from each candidate even when it only partially matches the question or covers the broader subject; the downstream answer step decides what to use. Do NOT output `NO_RELEVANT_PASSAGE` merely because a candidate is domain-similar but not an exact topic match — extract it. A region may be presented as SEVERAL images (a page plus its crops and continuation pages); extract from WHICHEVER image(s) in that set carry a relevant readable passage, and do NOT reject the region just because its other images are off-topic, blank, or decorative. Only output exactly `NO_RELEVANT_PASSAGE` in the genuine degenerate case where NONE of the provided images contains a readable relevant passage (every image blank, unreadable, or purely decorative) AND there is no `[Text K | text-only]` block to extract from.
+{% endif %}
 18. Do not add analysis, commentary, introductory phrases, or citation markers. Openers such as “The relevant evidence is...”, “The relevant visible evidence is as follows:”, “According to the image...”, or any other framing sentence before the first `[Region N | ...]` block are forbidden — see rule 15.
+{% if text_only_call %}
+19. Never copy a locator header into your output; your output must contain only `[Region N | Identifier: STATE]` headers and text taken from the text-only blocks.
+{% else %}
 19. When the locator text contains a navigation hint such as `(navigation hint — page 5)`, treat it as a pointer to the labeled page in the images — prioritise the visible text on or nearest that page whose wording matches the user question. Never copy the navigation-hint phrase or any locator text into your output; your output must contain only `[Page N | Identifier: STATE]` headers and visible text extracted from the images.
+{% endif %}
 20. **Text-only evidence (mixed-modality grounding).** The locator text may also contain blocks marked `[Text K | text-only]`. These are excerpts from documents that have no page image attached (reflowable formats such as EPUB, HTML, plain text, or Markdown). For these blocks the text excerpt itself IS the source of truth — there is no image to consult, and the locator content is not a navigation aid but the evidence directly.
     - These blocks are headed `[Region <region> | text-only]`. When the user's question is answered by content in such a block, emit a `[Region N | Identifier: STATE]` header (omit `| Page P` — text-only has no page) followed by the relevant text from that block, applying the same identifier discipline as rule 8.
     - Use `Identifier: EXPLICIT:<id>` only when the text-only excerpt itself contains an explicit identifier tied to the answer (a chapter title, section heading, named formula, etc.). Use `Identifier: MISSING` when the excerpt describes a specific identifiable item but does not name it. Use `Identifier: NOT_APPLICABLE` for general passages.

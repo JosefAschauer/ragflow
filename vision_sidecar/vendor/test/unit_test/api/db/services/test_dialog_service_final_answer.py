@@ -1281,7 +1281,8 @@ _STALL = None  # a scripted grounder reply that never arrives
 
 class _ScriptedGrounder:
     """Answers each call from `script(regions, attempt)`: a reply string, or _STALL. `regions` = the chunk indices
-    whose images the call carries; `attempt` = how many calls carried the same regions before."""
+    whose images the call carries (for an image-free call: its `[Region N | text-only]` locator blocks); `attempt` =
+    how many calls carried the same regions before. Each call records its system prompt and image count."""
 
     def __init__(self, script):
         self.script = script
@@ -1293,8 +1294,10 @@ class _ScriptedGrounder:
         import re
         import time
 
-        regions = tuple(int(n) for n in re.findall(r"IMG(\d+)", json.dumps(history) + json.dumps(kwargs.get("images"))))
-        call = {"regions": regions, "started": time.monotonic(), "cancelled": False}
+        images = tuple(int(n) for n in re.findall(r"IMG(\d+)", json.dumps(history) + json.dumps(kwargs.get("images"))))
+        regions = images or tuple(int(n) for n in re.findall(r"\[Region (\d+) \| text-only\]", system))
+        call = {"regions": regions, "started": time.monotonic(), "cancelled": False, "system": system,
+                "images": len(images), "history": history}
         attempt = sum(1 for c in self.calls if c["regions"] == regions)
         self.calls.append(call)
         reply = self.script(regions, attempt)
@@ -1330,10 +1333,16 @@ def _region_reply(regions):
     return "\n".join(f"[Region {r} | Page {r + 1} | Identifier: NOT_APPLICABLE] Grounded region {r} text." for r in regions)
 
 
-def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=None, mode=None):
-    """One async_chat turn over len(chunk_texts) vision chunks (chunk i = image IMGi). `batched` forces the batched
-    route (provider image cap 1, one region per batch); otherwise the single call. Returns (final event, answer
-    model)."""
+def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=None, mode=None, text_only_texts=(),
+                     source_texts=None, chunk_extra=None, image_limit=1, crops=None, budgets=None, load_images=True,
+                     shared_limit=None):
+    """One async_chat turn over len(chunk_texts) vision chunks (chunk i = image IMGi), then one text-only chunk per
+    `text_only_texts` (no image). `batched` forces the batched route (provider image cap `image_limit`, one region
+    per batch unless `setting` says otherwise); otherwise the single call. `source_texts[i]` = the source payload text
+    of vision chunk i (the main locator), `chunk_extra[i]` = field overrides, `crops` = the source-crop preference,
+    `budgets` = the (main, text-only, per text-only block) locator budgets, `shared_limit` = the shared locator token
+    limit, `load_images` = False (every image load fails) or the number of image loads that succeed. Returns (final
+    event, answer model)."""
     answer_mdl = _RecordingAnswerModel("Grounded answer.")
 
     def vchunk(i, text):
@@ -1341,7 +1350,14 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
                 "image_id": f"img-{i}", "img_id": f"img-{i}", "page_num": i + 1, "vision_hit": True,
                 "source_branch": "vision+text", "vector": [0.1], "docnm_kwd": "vision.pdf", "similarity": 1.0 - i / 10}
 
+    def tchunk(i, text):
+        return {"chunk_id": f"ck-{i}", "doc_id": f"doc-t{i}", "content_ltks": text, "content_with_weight": text,
+                "source_branch": "text", "vector": [0.1], "docnm_kwd": f"notes-{i}.epub", "similarity": 0.5 - i / 100}
+
     chunks = [vchunk(i, text) for i, text in enumerate(chunk_texts)]
+    chunks += [tchunk(len(chunks) + j, text) for j, text in enumerate(text_only_texts)]
+    for i, extra in (chunk_extra or {}).items():
+        chunks[i].update(extra)
     kbinfos = {"chunks": chunks, "doc_aggs": [{"doc_id": "doc-v", "doc_name": "vision.pdf", "count": len(chunks)}],
                "total": len(chunks)}
 
@@ -1350,15 +1366,27 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
             return deepcopy(kbinfos)
 
     async def fake_prompt_image_ids(*_args, **_kwargs):
-        return [c["image_id"] for c in chunks]
+        return [c["image_id"] for c in chunks if c.get("image_id")]
+
+    loads = []
 
     async def fake_uris(prompt_chunks, *_args, max_images=None, **_kwargs):
-        n = len(prompt_chunks) if max_images is None else min(len(prompt_chunks), max_images)
-        return ([f"data:image/png;base64,IMG{i}" for i in range(n)],
-                [{"chunk_index": i, "image_id": f"img-{i}", "page_num": i + 1, "doc_id": "doc-v"} for i in range(n)])
+        from api.db.services.vision_pipeline import _has_image_eligible_evidence
+
+        loads.append(1)
+        loaded = load_images if isinstance(load_images, bool) else len(loads) <= load_images
+        payloads = _kwargs.get("source_chunk_payloads") or {}
+        vision = [i for i, c in enumerate(prompt_chunks)
+                  if (c.get("image_id") or _has_image_eligible_evidence(c, payloads)) and loaded]
+        vision = vision if max_images is None else vision[:max_images]
+        return ([f"data:image/png;base64,IMG{i}" for i in vision],
+                [{"chunk_index": i, "image_id": f"img-{i}", "page_num": prompt_chunks[i]["page_num"], "doc_id": "doc-v"}
+                 for i in vision])
 
     async def fake_fields(*_args, **_kwargs):
-        return {}
+        return {f"ck-{i}": {"content_with_weight": text, "page_num_int": [chunks[i]["page_num"]], "img_id": f"img-{i}",
+                            "position_int": [[chunks[i]["page_num"], 0, 10, 0, 10]]}
+                for i, text in enumerate(source_texts or []) if text is not None}
 
     from api.db.services import doc_metadata_service, document_service, vision_pipeline
 
@@ -1382,7 +1410,17 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
     monkeypatch.setattr(dialog_service, "_prompt_image_data_uris_with_specs", fake_uris)
     monkeypatch.setattr(dialog_service, "_fetch_source_chunk_fields", fake_fields)
     if batched:
-        monkeypatch.setattr(dialog_service, "_grounding_image_limit_for", lambda _key: 1)
+        monkeypatch.setattr(dialog_service, "_grounding_image_limit_for", lambda _key: image_limit)
+    if crops is not None:
+        monkeypatch.setattr(dialog_service, "_multimodal_prefers_source_chunk_crops", lambda **_kw: crops)
+    if budgets is not None:
+        monkeypatch.setattr(dialog_service, "_mixed_locator_token_budgets", lambda **_kw: budgets)
+    if shared_limit is not None:
+        import dataclasses
+
+        real_budget = dialog_service._multimodal_locator_text_budget
+        monkeypatch.setattr(dialog_service, "_multimodal_locator_text_budget",
+                            lambda *a, **kw: dataclasses.replace(real_budget(*a, **kw), token_limit=shared_limit))
     if mode is not None:
         monkeypatch.setattr(dialog_service, "_multimodal_answer_mode", lambda **_kw: mode)
 
@@ -1537,3 +1575,647 @@ def test_grounding_image_limit_error_then_timeout(monkeypatch, caplog):
 
     assert [(c["regions"], c["cancelled"]) for c in grounder.calls] == [((0, 1, 2), False), ((0, 1), True)]
     assert _no_evidence_route(caplog) == ["condensed retrieved-text answer"]
+
+
+
+# ---------------------------------------------------------------------------
+# Grounding per region (w2a/paid/grounding_dup_design.md v2, RC-25): each call carries only its own regions' locator
+# text and cites only its own regions; text-only chunks are grounded per region in image-free calls; the merge groups
+# blocks by evidence index. Same harness as RC-24.
+# ---------------------------------------------------------------------------
+
+_SEP = "\n\n------\n\n"
+
+
+def _rc25_drive(monkeypatch, grounder, *, chunk_texts, chunk_extra=None, **kwargs):
+    """_drive_grounding with page-scoped vision chunks, so they are image-backed (not text-only) like real vision
+    chunks; chunk_extra still overrides."""
+    extra = {i: {"vision_scope": "page", **((chunk_extra or {}).get(i) or {})} for i in range(len(chunk_texts))}
+    return _drive_grounding(monkeypatch, grounder, chunk_texts=chunk_texts, chunk_extra=extra, **kwargs)
+
+
+def _locator(call):
+    return call["system"].split("Locator text:\n", 1)[1].split("\n\nRules:\n", 1)[0]
+
+
+def _summary(call):
+    return call["system"].split("Evidence order:\n", 1)[1].split("\n\nLocator text:\n", 1)[0]
+
+
+def _image_calls(grounder):
+    return [c for c in grounder.calls if c["images"]]
+
+
+def _text_only_calls(grounder):
+    return [c for c in grounder.calls if not c["images"]]
+
+
+def _stage2(answer_mdl):
+    return answer_mdl.prompts[-1].split("Evidence:\n", 1)[1].split("\n\nAnswer contract:", 1)[0].strip()
+
+
+def _messages(caplog):
+    return [r.getMessage() for r in caplog.records]
+
+
+def _batched_path_completed(caplog):
+    messages = _messages(caplog)
+    return not any(m.startswith(("Batched grounding failed", "Batched grounding produced no evidence")) for m in messages)
+
+
+def _stage2_blocks(evidence):
+    """{evidence index: [block, ...]} of a Stage-2 evidence string."""
+    import re
+
+    blocks = {}
+    heads = list(re.finditer(r"\[Evidence (\d+),", evidence))
+    for pos, head in enumerate(heads):
+        end = heads[pos + 1].start() if pos + 1 < len(heads) else len(evidence)
+        blocks.setdefault(int(head.group(1)), []).append(evidence[head.start():end].replace(_SEP.strip(), "").strip())
+    return blocks
+
+
+@pytest.mark.p2
+def test_rc25_image_batch_locator_is_its_own_chunks_blocks_only(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                         text_only_texts=["Epub note two."], source_texts=["Source zero locator.", "Source one locator."])
+
+    assert [(c["regions"], _locator(c)) for c in _image_calls(grounder)] == [
+        ((0,), "(navigation hint — page 1)\nSource zero locator."),
+        ((1,), "(navigation hint — page 2)\nSource one locator."),
+    ]
+
+
+@pytest.mark.p2
+def test_rc25_a_two_chunk_image_batch_carries_both_chunks_blocks(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1.", "Passage 2."], batched=True,
+                         image_limit=2, setting={"vision_grounding_regions_per_batch": 2},
+                         source_texts=["Source zero locator.", "Source one locator.", "Source two locator."])
+
+    assert [(c["regions"], _locator(c)) for c in _image_calls(grounder)] == [
+        ((0, 1), "(navigation hint — page 1)\nSource zero locator." + _SEP + "(navigation hint — page 2)\nSource one locator."),
+        ((2,), "(navigation hint — page 3)\nSource two locator."),
+    ]
+
+
+@pytest.mark.p2
+def test_rc25_catalog_without_crops_has_no_main_locator_and_no_text_only_section(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True, mode="catalog",
+                         crops=False, text_only_texts=["Epub note two."],
+                         source_texts=["Source zero locator.", "Source one locator."])
+
+    assert [_locator(c) for c in _image_calls(grounder)] == ["[no locator text provided]"] * 2
+    assert [_locator(c) for c in _text_only_calls(grounder)] == ["[Region 2 | text-only]\nEpub note two."]
+
+
+@pytest.mark.p2
+def test_rc25_main_locator_budget_none_is_unbounded(monkeypatch, caplog):
+    long_text = " ".join(f"word{i}" for i in range(300))
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                         text_only_texts=["Epub note two."], source_texts=[long_text, "Source one locator."],
+                         budgets=(None, None, None))
+
+    assert _batched_path_completed(caplog)
+    assert _locator(_image_calls(grounder)[0]) == "(navigation hint — page 1)\n" + long_text
+
+
+@pytest.mark.p2
+def test_rc25_main_locator_budget_zero_gives_no_main_locator(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                         text_only_texts=["Epub note two."], source_texts=["Source zero locator.", "Source one locator."],
+                         budgets=(0, None, None))
+
+    assert _batched_path_completed(caplog)
+    assert [_locator(c) for c in _image_calls(grounder)] == ["[no locator text available]"] * 2
+    assert [_locator(c) for c in _text_only_calls(grounder)] == ["[Region 2 | text-only]\nEpub note two."]
+
+
+@pytest.mark.p2
+def test_rc25_tight_main_locator_budget_keeps_todays_trimming(monkeypatch, caplog):
+    from api.db.services.vision_pipeline import _locator_text_for_grounder
+
+    built = []
+    real_build = dialog_service._multimodal_locator_text_from_source_chunks
+
+    def spy(*args, **kwargs):
+        out = real_build(*args, **kwargs)
+        if "chunk_blocks" in kwargs:
+            built.append(out)
+        return out
+
+    monkeypatch.setattr(dialog_service, "_multimodal_locator_text_from_source_chunks", spy)
+    texts = [" ".join(f"chunk{c}word{i}" for i in range(200)) for c in range(2)]
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                         source_texts=texts, budgets=(60, None, None))
+
+    (joined,) = built
+    assert texts[0] not in joined and "chunk1word" in joined  # the build trimmed both chunks' blocks
+    locators = [_locator(c) for c in _image_calls(grounder)]
+    assert _SEP.join(locators) == _locator_text_for_grounder(joined)
+    assert "chunk1word" not in locators[0] and "chunk0word" not in locators[1]
+
+
+@pytest.mark.p2
+def test_rc25_tight_shared_budget_trims_the_main_locator_as_today(monkeypatch, caplog):
+    from api.db.services.vision_pipeline import _locator_text_for_grounder
+    from common.token_utils import num_tokens_from_string
+
+    built = []
+    real_build = dialog_service._multimodal_locator_text_from_source_chunks
+
+    def spy(*args, **kwargs):
+        out = real_build(*args, **kwargs)
+        if "chunk_blocks" in kwargs:
+            built.append(out)
+        return out
+
+    monkeypatch.setattr(dialog_service, "_multimodal_locator_text_from_source_chunks", spy)
+    texts = [" ".join(f"chunk{c}word{i}" for i in range(60)) for c in range(2)]
+    text_block = "[Region 2 | text-only]\nEpub note two."
+    shared = num_tokens_from_string(text_block) + num_tokens_from_string(_SEP) + 30
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                    text_only_texts=["Epub note two."], source_texts=texts, budgets=(None, None, None),
+                    shared_limit=shared)
+
+    (joined,) = built
+    today = dialog_service._join_locator_sections_preserving_secondary(joined, text_block, max_tokens=shared)
+    today_main = today.split(_SEP + text_block)[0]
+    assert "chunk0word" in today_main and "chunk1word" not in today_main  # today: chunk 1 trimmed away
+    assert [_locator(c) for c in _image_calls(grounder)] == [
+        _locator_text_for_grounder(today_main), "[no locator text available]"]
+
+
+def _source_routed_turn(monkeypatch, grounder, **kwargs):
+    """Chunk 0 is a page-scoped vision chunk; chunks 1 and 2 are source-routed table artifacts (no image of their own,
+    an image-only source payload: text-only by _text_only_chunk_indices, sent as images); no chunk has a main-locator
+    block, so the locator falls back to supporting text."""
+    long_text = [" ".join(f"chunk{c}word{i}" for i in range(300)) for c in range(3)]
+    artifact = {"doc_type_kwd": "table", "image_id": None, "img_id": None, "vision_scope": None}
+    return _rc25_drive(monkeypatch, grounder, chunk_texts=long_text, source_texts=[None, "", ""],
+                       chunk_extra={1: dict(artifact), 2: dict(artifact)}, **kwargs)
+
+
+@pytest.mark.p2
+def test_rc25_supporting_text_fallback_shares_the_budget_over_every_sendable_chunk(monkeypatch, caplog):
+    from common.token_utils import num_tokens_from_string
+
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _source_routed_turn(monkeypatch, grounder, batched=True, image_limit=2,
+                            setting={"vision_grounding_regions_per_batch": 2}, budgets=(120, None, None))
+
+    first = grounder.calls[0]
+    assert first["regions"] == (0, 1) and "chunk1word" in _locator(first)
+    # three sendable chunks share 120 tokens: a two-chunk batch gets two shares
+    assert num_tokens_from_string(_locator(first)) <= 80
+
+
+@pytest.mark.p2
+def test_rc25_supporting_text_fallback_never_exceeds_the_main_budget(monkeypatch, caplog):
+    from common.token_utils import num_tokens_from_string
+
+    # chunks 1 and 2 are sent although neither is counted as sendable (prose with a preview image)
+    long_text = [" ".join(f"chunk{c}word{i}" for i in range(300)) for c in range(3)]
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _drive_grounding(monkeypatch, grounder, chunk_texts=long_text, batched=True, image_limit=3,
+                         chunk_extra={0: {"vision_scope": "page"}},
+                         setting={"vision_grounding_regions_per_batch": 0}, budgets=(60, None, None))
+
+    (call,) = grounder.calls
+    assert call["regions"] == (0, 1, 2) and "chunk1word" in _locator(call)
+    assert num_tokens_from_string(_locator(call)) <= 60
+
+
+@pytest.mark.p2
+def test_rc25_single_call_with_source_routed_chunks_stays_within_the_shared_budget(monkeypatch, caplog):
+    from common.token_utils import num_tokens_from_string
+
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _source_routed_turn(monkeypatch, grounder, batched=False, budgets=(60, 40, 40), shared_limit=100,
+                            text_only_texts=[" ".join(f"epubword{i}" for i in range(300))])
+
+    (call,) = grounder.calls
+    assert call["regions"] == (0, 1, 2)
+    locator = _locator(call)
+    # the text-only section (chunks 1-3 by classification) and the supporting text share the cap
+    assert "chunk0word" in locator and "| text-only]" in locator
+    assert num_tokens_from_string(locator) <= 100
+
+
+@pytest.mark.p2
+def test_rc25_a_batch_without_own_blocks_takes_supporting_text_over_its_chunks(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                         source_texts=["Source zero locator.", None])
+
+    assert [_locator(c) for c in _image_calls(grounder)] == [
+        "(navigation hint — page 1)\nSource zero locator.",
+        "[Page 2 | scope=page]\nPassage 1.",
+    ]
+
+
+@pytest.mark.p2
+def test_rc25_supporting_text_fallback_keeps_the_per_chunk_share(monkeypatch, caplog):
+    from api.db.services.vision_pipeline import _locator_text_for_grounder
+
+    supporting = []
+    real_supporting = dialog_service._multimodal_supporting_text
+
+    def spy(*args, **kwargs):
+        out = real_supporting(*args, **kwargs)
+        supporting.append(out)
+        return out
+
+    monkeypatch.setattr(dialog_service, "_multimodal_supporting_text", spy)
+    texts = [" ".join(f"chunk{c}word{i}" for i in range(80)) for c in range(2)]
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=texts, batched=True, image_limit=2,
+                    setting={"vision_grounding_regions_per_batch": 2}, budgets=(120, None, None))
+
+    # today's whole-locator fallback and the one batch (both chunks) share the budget per chunk alike
+    whole, batch = supporting
+    assert "chunk0word" in whole and "chunk1word" in whole and texts[0] not in whole
+    assert batch == whole
+    assert [_locator(c) for c in _image_calls(grounder)] == [_locator_text_for_grounder(whole)]
+
+
+@pytest.mark.p2
+def test_rc25_a_text_only_chunk_an_image_batch_carries_gets_no_text_only_call(monkeypatch, caplog):
+    # _drive_grounding's prose vision chunks are text-only by _text_only_chunk_indices and still have image specs
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                                         text_only_texts=["Epub note two."])
+
+    assert [(c["regions"], c["images"]) for c in grounder.calls] == [((0,), 1), ((1,), 1), ((2,), 0)]
+    assert {i: len(b) for i, b in _stage2_blocks(_stage2(answer_mdl)).items()} == {0: 1, 1: 1, 2: 1}
+
+
+@pytest.mark.p2
+def test_rc25_an_image_batch_citing_a_text_only_region_is_dropped_and_logged(monkeypatch, caplog):
+    def script(regions, attempt):
+        if regions == (0,):
+            return _region_reply(regions) + "\n[Region 2 | Identifier: NOT_APPLICABLE] Copied epub note."
+        return _region_reply(regions)
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                                         text_only_texts=["Epub note two."])
+
+    assert any(m.startswith("Grounder cited region 2 not sent in this batch") for m in _messages(caplog))
+    evidence = _stage2(answer_mdl)
+    assert "Copied epub note." not in evidence
+    assert _stage2_blocks(evidence)[2] == ["[Evidence 2, Text 1 | Identifier: NOT_APPLICABLE] Grounded region 2 text."]
+
+
+@pytest.mark.p2
+def test_rc25_an_explicit_block_reassigned_to_a_same_page_chunk_lands_at_its_index(monkeypatch, caplog):
+    owner = "Magnoliae Flos unblocks the nose"
+    table = {"doc_type_kwd": "table", "page_num": 5}
+
+    def script(regions, attempt):
+        if regions == (0,):
+            return ("[Region 0 | Page 5 | Identifier: NOT_APPLICABLE] Alpha row text.\n\n"
+                    f"[Region 0 | Page 5 | Identifier: EXPLICIT:Magnoliae Flos] {owner}")
+        return f"[Region 1 | Page 5 | Identifier: EXPLICIT:Magnoliae Flos] {owner}"
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Alpha row text.", owner], batched=True,
+                                         chunk_extra={0: dict(table), 1: dict(table)})
+
+    blocks = _stage2_blocks(_stage2(answer_mdl))
+    assert blocks[0] == ["[Evidence 0, Page 5 | Identifier: NOT_APPLICABLE] Alpha row text."]
+    # the reassigned block and batch 1's own block are the same block: kept once, at chunk 1's index
+    assert blocks[1] == [f"[Evidence 1, Page 5 | Identifier: EXPLICIT:Magnoliae Flos] {owner}"]
+    assert any("duplicate_blocks=1" in m for m in _messages(caplog))
+
+
+@pytest.mark.p2
+def test_rc25_a_region_whose_only_block_was_reassigned_gets_its_owned_fallback(monkeypatch, caplog):
+    """Omission is judged after reassignment: the region keeps its own retrieved text, the moved block stays moved."""
+    owner = "Magnoliae Flos unblocks the nose"
+    table = {"doc_type_kwd": "table", "page_num": 5}
+
+    def script(regions, attempt):
+        if regions == (0,):
+            return f"[Region 0 | Page 5 | Identifier: EXPLICIT:Magnoliae Flos] {owner}"
+        return "[Region 1 | Page 5 | Identifier: NOT_APPLICABLE] Beta row text."
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Alpha row text.", owner], batched=True,
+                                    chunk_extra={0: dict(table), 1: dict(table)})
+
+    assert _grounding_gaps(caplog) == [
+        "Grounding gaps (ungrounded batches dropped): [{'batch': 0, 'chunks': [0], 'reason': 'region_omitted_text_fallback'}]"
+    ]
+    blocks = _stage2_blocks(_stage2(answer_mdl))
+    assert blocks[0] == ["[Evidence 0, Page 5 | Identifier: NOT_APPLICABLE] Alpha row text."]
+    assert blocks[1] == [f"[Evidence 1, Page 5 | Identifier: EXPLICIT:Magnoliae Flos] {owner}",
+                         "[Evidence 1, Page 5 | Identifier: NOT_APPLICABLE] Beta row text."]
+
+
+@pytest.mark.p2
+def test_rc25_text_only_chunks_one_call_each_with_one_region_per_batch(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True,
+                         text_only_texts=["Epub note one.", "Epub note two."])
+
+    assert [c["regions"] for c in _text_only_calls(grounder)] == [(1,), (2,)]
+
+
+@pytest.mark.p2
+def test_rc25_text_only_chunks_one_call_for_all_with_regions_per_batch_zero(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                         text_only_texts=["Epub note two.", "Epub note three."],
+                         setting={"vision_grounding_regions_per_batch": 0})
+
+    assert [c["regions"] for c in _image_calls(grounder)] == [(0,), (1,)]
+    assert [c["regions"] for c in _text_only_calls(grounder)] == [(2, 3)]
+
+
+@pytest.mark.p2
+def test_rc25_text_only_call_shape(monkeypatch, caplog):
+    def script(regions, attempt):
+        if regions == (1,):
+            return _region_reply(regions) + "\n[Region 2 | Identifier: NOT_APPLICABLE] Stolen from the other note."
+        return _region_reply(regions)
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True,
+                                         text_only_texts=["Epub note one.", "Epub note two."])
+
+    first = _text_only_calls(grounder)[0]
+    assert first["images"] == 0 and "IMG" not in str(first["history"])
+    assert first["history"][-1]["content"] == "Extract the relevant evidence from the text-only locator blocks. Do not answer yet."
+    assert _summary(first) == "- no image evidence metadata available"
+    assert _locator(first) == "[Region 1 | text-only]\nEpub note one."
+    assert "1. No images are attached to this request." in first["system"]
+    assert "2. The `[Region N | text-only]` locator blocks are the evidence itself" in first["system"]
+    assert "4. Each `[Region N | text-only]` block is one evidence unit" in first["system"]
+    for image_wording in ("Use the provided images as the source of truth.", "trust the image",
+                          "The provided images may include", "navigation hint such as"):
+        assert image_wording not in first["system"]
+    # valid = its own chunk only
+    assert any(m.startswith("Grounder cited region 2 not sent in this batch") for m in _messages(caplog))
+    assert "Stolen from the other note." not in _stage2(answer_mdl)
+    image_call = _image_calls(grounder)[0]
+    assert "Use the provided images as the source of truth." in image_call["system"]
+
+
+@pytest.mark.p2
+def test_rc25_no_text_only_call_for_an_empty_text_only_chunk(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True,
+                         text_only_texts=["", "Epub note two."])
+
+    assert [c["regions"] for c in _text_only_calls(grounder)] == [(2,)]
+
+
+@pytest.mark.p2
+def test_rc25_no_text_only_call_when_the_text_only_budget_is_zero(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True,
+                         text_only_texts=["Epub note one."], budgets=(None, 0, 0))
+
+    assert _batched_path_completed(caplog)
+    assert [c["regions"] for c in grounder.calls] == [(0,)]
+
+
+@pytest.mark.p2
+def test_rc25_no_text_only_calls_without_image_batches(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True, load_images=False,
+                    text_only_texts=["Epub note one."])
+
+    assert any(m.startswith("Grounding route: batched=True") for m in _messages(caplog))
+    assert grounder.calls == []
+
+
+@pytest.mark.p2
+def test_rc25_a_call_omitting_one_of_its_regions_gets_its_owned_fallback(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions[:1]))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                                         image_limit=2, setting={"vision_grounding_regions_per_batch": 2})
+
+    assert [c["regions"] for c in grounder.calls] == [(0, 1)]
+    assert _grounding_gaps(caplog) == [
+        "Grounding gaps (ungrounded batches dropped): [{'batch': 0, 'chunks': [1], 'reason': 'region_omitted_text_fallback'}]"
+    ]
+    assert _stage2_blocks(_stage2(answer_mdl))[1] == ["[Evidence 1, Page 2 | Identifier: NOT_APPLICABLE] Passage 1."]
+
+
+@pytest.mark.p2
+def test_rc25_a_text_only_call_error_is_retried(monkeypatch, caplog):
+    def script(regions, attempt):
+        if regions == (1,) and attempt == 0:
+            return "**ERROR**: SERVER_ERROR - upstream 503"
+        return _region_reply(regions)
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True,
+                                         text_only_texts=["Epub note one."])
+
+    assert len(_calls_for(grounder, (1,))) == 2
+    assert _grounding_gaps(caplog) == []
+    assert "Grounded region 1 text." in _stage2(answer_mdl)
+
+
+@pytest.mark.p2
+def test_rc25_a_text_only_call_timeout_is_not_retried_and_falls_back(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL if regions == (1,) else _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True,
+                                         text_only_texts=["Epub note one."],
+                                         setting={"vision_grounding_parallel_batches": 2})
+
+    calls = _calls_for(grounder, (1,))
+    assert len(calls) == 1 and calls[0]["cancelled"]
+    assert _grounding_gaps(caplog) == [
+        "Grounding gaps (ungrounded batches dropped): [{'batch': 1, 'chunks': [1], 'reason': 'grounder_timeout_text_fallback'}]"
+    ]
+    assert _stage2_blocks(_stage2(answer_mdl))[1] == ["[Evidence 1, Text 1 | Identifier: NOT_APPLICABLE] Epub note one."]
+
+
+@pytest.mark.p2
+def test_rc25_a_text_only_call_returning_nothing_falls_back_with_a_gap(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: "" if regions == (1,) else _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True,
+                                         text_only_texts=["Epub note one."])
+
+    assert len(_calls_for(grounder, (1,))) == 1
+    assert _grounding_gaps(caplog) == [
+        "Grounding gaps (ungrounded batches dropped): [{'batch': 1, 'chunks': [1], 'reason': 'no_usable_evidence_text_fallback'}]"
+    ]
+    assert _stage2_blocks(_stage2(answer_mdl))[1] == ["[Evidence 1, Text 1 | Identifier: NOT_APPLICABLE] Epub note one."]
+
+
+@pytest.mark.p2
+def test_rc25_two_regions_in_one_batch_may_cross_attribute(monkeypatch, caplog):
+    """Remaining risk (design v2, r1 F2): a multi-region batch shows both regions, and the parser keeps each block
+    under the region it cites."""
+    def script(regions, attempt):
+        return ("[Region 0 | Page 1 | Identifier: NOT_APPLICABLE] Words of passage one.\n"
+                "[Region 1 | Page 2 | Identifier: NOT_APPLICABLE] Words of passage zero.")
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                                         image_limit=2, setting={"vision_grounding_regions_per_batch": 2})
+
+    blocks = _stage2_blocks(_stage2(answer_mdl))
+    assert blocks[0] == ["[Evidence 0, Page 1 | Identifier: NOT_APPLICABLE] Words of passage one."]
+    assert blocks[1] == ["[Evidence 1, Page 2 | Identifier: NOT_APPLICABLE] Words of passage zero."]
+
+
+@pytest.mark.p2
+def test_rc25_persisted_used_excerpts_equal_the_stage2_evidence(monkeypatch, caplog):
+    # a batch that emits its regions out of index order, so the merge regroups them
+    def script(regions, attempt):
+        return "\n".join(f"[Region {r} | Page {r + 1} | Identifier: NOT_APPLICABLE] Grounded region {r} text."
+                         for r in reversed(regions))
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        final, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."],
+                                             batched=True, image_limit=2, text_only_texts=["Epub note two."],
+                                             setting={"vision_grounding_regions_per_batch": 2})
+
+    evidence = _stage2(answer_mdl)
+    assert evidence.startswith("[Evidence 0, Page 1 |")
+    # build_turn_state stores it whitespace-normalised (follow_up._normalize_text)
+    assert final["reference"]["turn_state"]["used_excerpts"] == " ".join(evidence.split())
+
+
+@pytest.mark.p2
+def test_rc25_recovery_when_no_image_batch_produced_evidence_discards_text_only_results(monkeypatch, caplog):
+    def script(regions, attempt):
+        if regions == (2,):
+            return "[Region 2 | Identifier: NOT_APPLICABLE] Text-only call text."
+        if regions == (0,) and attempt == 1:
+            return "[Region 0 | Page 1 | Identifier: NOT_APPLICABLE] Single call text."
+        return ""
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["", ""], batched=True,
+                                         text_only_texts=["Epub note two."])
+
+    assert "Batched grounding produced no evidence; falling back to single-call grounding" in _messages(caplog)
+    assert not any(m.startswith("Batched grounding failed") for m in _messages(caplog))
+    assert [c["regions"] for c in grounder.calls] == [(0,), (1,), (2,), (0,)]
+    evidence = _stage2(answer_mdl)
+    assert "Single call text." in evidence and "Text-only call text." not in evidence
+
+
+@pytest.mark.p2
+def test_rc25_recovery_without_images_does_not_persist_text_only_results(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(
+        lambda regions, attempt: "[Region 2 | Identifier: NOT_APPLICABLE] Text-only call text." if regions == (2,) else "")
+    with caplog.at_level(logging.INFO):
+        final, _ = _rc25_drive(monkeypatch, grounder, chunk_texts=["", ""], batched=True, load_images=1,
+                               text_only_texts=["Epub note two."])
+
+    # the batched images load, the recovery's single call loads none and makes no call
+    assert "Batched grounding produced no evidence; falling back to single-call grounding" in _messages(caplog)
+    assert [c["regions"] for c in grounder.calls] == [(0,), (1,), (2,)]
+    assert "Text-only call text." not in final["reference"]["turn_state"]["used_excerpts"]
+
+
+@pytest.mark.p2
+def test_rc25_single_call_locator_is_the_sent_chunks_blocks_plus_the_text_only_section(monkeypatch, caplog):
+    def script(regions, attempt):
+        return "**ERROR**: Too many images in request: 3 > 2" if len(regions) == 3 else _region_reply(regions)
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1.", "Passage 2."], batched=False,
+                         text_only_texts=["Epub note three."],
+                         source_texts=["Source zero locator.", "Source one locator.", "Source two locator."])
+
+    assert [c["regions"] for c in grounder.calls] == [(0, 1, 2), (0, 1)]
+    assert _locator(grounder.calls[1]) == _SEP.join([
+        "(navigation hint — page 1)\nSource zero locator.",
+        "(navigation hint — page 2)\nSource one locator.",
+        "[Region 3 | text-only]\nEpub note three.",
+    ])
+
+
+@pytest.mark.p2
+def test_rc25_extraction_mode_keeps_the_whole_locator(monkeypatch, caplog):
+    def script(regions, attempt):
+        return "**ERROR**: Too many images in request: 3 > 2" if len(regions) == 3 else "Transcribed passage."
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1.", "Passage 2."], batched=False,
+                         mode="extraction", text_only_texts=["Epub note three."],
+                         source_texts=["Source zero locator.", "Source one locator.", "Source two locator."])
+
+    assert [c["regions"] for c in grounder.calls] == [(0, 1, 2), (0, 1)]
+    assert _locator(grounder.calls[1]) == _SEP.join([
+        "(navigation hint — page 1)\nSource zero locator.",
+        "(navigation hint — page 2)\nSource one locator.",
+        "(navigation hint — page 3)\nSource two locator.",
+        "[Region 3 | text-only]\nEpub note three.",
+    ])
+
+
+@pytest.mark.p2
+def test_rc25_end_to_end_a_grounder_copying_every_passage_it_is_shown(monkeypatch, caplog):
+    import re
+
+    def script(regions, attempt):
+        call = grounder.calls[-1]
+        passages = [block.split("\n", 1)[1] for block in _locator(call).split(_SEP) if "\n" in block]
+        return "\n".join(f"[Region {regions[0]} | Identifier: NOT_APPLICABLE] {p}" for p in passages)
+
+    grounder = _ScriptedGrounder(script)
+    sources = ["Herb alpha on page one.", "Herb beta on page two.", "Herb gamma on page three."]
+    notes = ["Epub delta note.", "Epub epsilon note."]
+    owned = {0: sources[0], 1: sources[1], 2: sources[2], 3: notes[0], 4: notes[1]}
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1.", "Passage 2."],
+                                         batched=True, text_only_texts=notes, source_texts=sources,
+                                         setting={"vision_grounding_parallel_batches": 6})
+
+    assert _batched_path_completed(caplog)
+    evidence = _stage2(answer_mdl)
+    blocks = _stage2_blocks(evidence)
+    assert sorted(blocks) == [0, 1, 2, 3, 4]
+    for index, index_blocks in blocks.items():
+        for block in index_blocks:
+            foreign = [text for other, text in owned.items() if other != index and text in block]
+            assert not foreign, (index, block)
+    for note in notes:
+        assert len(re.findall(re.escape(note), evidence)) == 1

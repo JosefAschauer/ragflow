@@ -1318,17 +1318,18 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 260090,
+      "bytes": 268446,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "a0365d4191129fd87db880263dd1f4eef5062c53dfcc59f56945e4478f534111",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): both grounder calls pass the timeout; a batch does not retry a timeout and its gap reason is grounder_timeout[_text_fallback]; the single call takes the mode's no-evidence route",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
+        "reason": "RC-24: Grounding request timeout (design v2): both grounder calls pass the timeout; a batch does not retry a timeout and its gap reason is grounder_timeout[_text_fallback]; the single call takes the mode's no-evidence route; RC-25: Grounding per region (design v2): a batch's locator = its own chunks' main-locator blocks from the one build; valid regions = its own regions; text-only chunks grounded per region in image-free calls alongside image batches; per-region omission fallback (region_omitted); merge grouped by evidence index with exact-duplicate dedupe; recovery when no image batch produced evidence; single-call locator = sent chunks' blocks plus the text-only section; RC-24 timeout behaviour kept",
         "register": [
-          "RC-24"
+          "RC-24",
+          "RC-25"
         ]
       },
-      "sha256": "9511004af0a283fa9bcff88a2880e328958a3569e4f1d40fe39f2350e4a068f8"
+      "sha256": "3632e3e311ecca041c6cc3692faad6c37a4701f2b6ef829e65f58877f23196a9"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 67226,
@@ -1510,17 +1511,18 @@
       "sha256": "f2b27de27a03e1edb31a6e12c08265783518937dbe9298eeffc26c4fd5d6f5d2"
     },
     "api/db/services/vision_pipeline.py": {
-      "bytes": 237000,
+      "bytes": 241049,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): _async_multimodal_chat runs both transports under a wall-clock wait; its expiry logs a WARNING and returns GROUNDING_TIMEOUT_ERROR_PREFIX; an outside cancellation propagates",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
+        "reason": "RC-24: Grounding request timeout (design v2): _async_multimodal_chat runs both transports under a wall-clock wait; its expiry logs a WARNING and returns GROUNDING_TIMEOUT_ERROR_PREFIX; an outside cancellation propagates; RC-25: Grounding per region (design v2): chunk_blocks map from the main-locator build and the text-only blocks, _locator_sections_within_budget and _locator_blocks_within (budget-trim mapping, join unchanged), _merge_grounded_parts",
         "register": [
-          "RC-24"
+          "RC-24",
+          "RC-25"
         ]
       },
-      "sha256": "94e90c056a8bbac4e0516f2066adf3cf36827b6c35986a6171d62937414f81d6"
+      "sha256": "99fdaa2dd71c2be7d10461fab7004bc64176d0e09a099861cf3e673e84f543d9"
     },
     "api/db/services/vision_toggles.py": {
       "bytes": 4381,
@@ -3751,9 +3753,17 @@
       "sha256": "75335f620be8b875fa82feb3e913bdcd655a65ea027e4928fa74234ad2cb2e30"
     },
     "rag/prompts/vision_multimodal_grounding.md": {
-      "bytes": 10610,
+      "bytes": 11787,
       "dirty": false,
-      "sha256": "95e50d08f54d5f69369191ae27a18aa6dac95a7b84b4e5f65a1263dfa633b954"
+      "lab_change": {
+        "fork_sha256": "95e50d08f54d5f69369191ae27a18aa6dac95a7b84b4e5f65a1263dfa633b954",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
+        "reason": "Grounding per region (design v2): text_only_call flag switches rules 1, 17 and 19 for image-free text-only calls; the default render is unchanged",
+        "register": [
+          "RC-25"
+        ]
+      },
+      "sha256": "081d3f1c5687a15a2356af3f34f45c39ae16fad29664219eaf6dc084482f5b60"
     },
     "rag/prompts/vision_symbol_formatting.md": {
       "bytes": 359,
@@ -4843,17 +4853,18 @@
       "sha256": "b9f725cd1ec08d323e0a67be141a3023b25e92322da994bf13bdcf1d27bfc5cf"
     },
     "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
-      "bytes": 65387,
+      "bytes": 100973,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "2ab7b8a3a0dc1f961e45b2be75e80019d404bb683333a02805e1ac0b81e9011e",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md",
-        "reason": "Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
+        "reason": "RC-24: Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder; RC-25: Grounding per region (design v2): flow pins on the real async_chat with a scripted grounder (harness extended with text-only chunks, source payloads, budgets)",
         "register": [
-          "RC-24"
+          "RC-24",
+          "RC-25"
         ]
       },
-      "sha256": "53b1bfbfd8b4af676f724a27ee098f58a46230f0144e72b23befccdd31030ea2"
+      "sha256": "c877b7251891e9b3113289eec688cb9763011275a27d5d955ae4483fb0e0bdee"
     },
     "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
       "bytes": 141341,
@@ -5027,9 +5038,17 @@
       "sha256": "6e0c337e91c2508ed52c0381e3e491f5f740c2ba329490c42a8935668413bcd1"
     },
     "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": {
-      "bytes": 81654,
+      "bytes": 85285,
       "dirty": false,
-      "sha256": "c8669db496eeda9a20cf654c79f596d4c02659ea730a03cbed4aabd0ace4867e"
+      "lab_change": {
+        "fork_sha256": "c8669db496eeda9a20cf654c79f596d4c02659ea730a03cbed4aabd0ace4867e",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md",
+        "reason": "Grounding per region (design v2): chunk map, budget-trim mapping, join parity and merge pins; the stale _simulate_batched_grounding mirror and its two tests removed",
+        "register": [
+          "RC-25"
+        ]
+      },
+      "sha256": "d32b75b32274c967da7427057bb708026f1c3bb3e2a844d8d40f963cf9f37a1e"
     },
     "test/unit_test/api/db/services/test_normalize_markdown_structure.py": {
       "bytes": 9292,

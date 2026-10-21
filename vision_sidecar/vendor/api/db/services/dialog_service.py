@@ -150,13 +150,18 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _format_domain_symbols,
     _fallback_evidence_blocks,
     _fuse_retrieval_chunks,
+    _has_image_eligible_evidence,
     _index_grounded_evidence,
     _normalize_int,
     _parse_grounded_regions,
     _is_passage_extraction_query,
     _join_locator_sections_preserving_secondary,
     _llm_generation_config,
+    _locator_blocks_within,
+    _locator_sections_within_budget,
     _locator_text_for_grounder,
+    _merge_grounded_parts,
+    _INDEXED_EVIDENCE_HEADER_RE,
     _merge_chunk_lists,
     _merge_doc_aggs,
     _multimodal_answer_mode,
@@ -2283,6 +2288,10 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             for idx, chunk in enumerate(multimodal_prompt_chunks)
             if idx not in text_only_index_set
         ]
+        # Main-locator blocks per prompt chunk, from the one build below. A grounding
+        # batch is handed only its own chunks' blocks (grounding_dup_design.md, RC-25),
+        # so no chunk's excerpt reaches another chunk's batch.
+        main_locator_chunk_blocks: dict[int, list[str]] = {}
         if should_build_locator_text:
             locator_text = _multimodal_locator_text_from_source_chunks(
                 multimodal_prompt_chunks,
@@ -2290,6 +2299,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 query_terms=question_terms,
                 max_matches_per_chunk=2 if passage_extraction_query else 1,
                 max_tokens=main_locator_budget,
+                chunk_blocks=main_locator_chunk_blocks,
             )
             if not locator_text:
                 locator_text = _multimodal_supporting_text(
@@ -2317,12 +2327,19 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         #   whole budget can silently trim `[Text K]` blocks back out.
         # - If the combined locator is still tight, trim the main locator
         #   first so text-only evidence remains represented.
+        # The main-locator blocks and the text-only blocks as they survive the budget
+        # trims below (the joined locator_text keeps its other readers unchanged).
+        main_locator_kept_blocks: dict[int, list[str]] = dict(main_locator_chunk_blocks)
+        text_only_kept_blocks: dict[int, list[str]] = {}
+        text_only_kept_section = ""
         if text_only_indices:
+            text_only_block_pairs: list[tuple[int, str]] = []
             text_only_locator_section = _text_only_locator_blocks(
                 multimodal_prompt_chunks,
                 query_terms=question_terms,
                 max_tokens_per_block=text_only_per_block_tokens,
                 region_anchor=True,
+                chunk_blocks=text_only_block_pairs,
             )
             if text_only_locator_section:
                 if text_only_budget is not None:
@@ -2331,12 +2348,71 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         text_only_locator_section,
                         max_tokens=text_only_budget,
                     )
-                locator_text = _join_locator_sections_preserving_secondary(
+                main_kept_section, text_only_kept_section = _locator_sections_within_budget(
                     locator_text if locator_text != "[no locator text available]" else "",
                     text_only_locator_section,
                     max_tokens=locator_text_budget.token_limit,
                 )
+                locator_text = "\n\n------\n\n".join(
+                    section for section in (main_kept_section, text_only_kept_section) if section
+                )
+                main_locator_kept_blocks = _locator_blocks_within(
+                    [(idx, block) for idx, blocks in main_locator_chunk_blocks.items() for block in blocks],
+                    main_kept_section,
+                )
+                text_only_kept_blocks = _locator_blocks_within(text_only_block_pairs, text_only_kept_section)
         grounder_locator_text = _locator_text_for_grounder(locator_text or "[no locator text provided]")
+        # The per-chunk share of the main-locator budget, for a call whose chunks
+        # produced no main-locator block (None = unbounded, as for the whole build). It
+        # is shared over every chunk a call can send, source-routed text-only chunks
+        # included, and a call's fallback never exceeds the main budget.
+        sendable_chunk_count = sum(
+            1
+            for idx, chunk in enumerate(multimodal_prompt_chunks)
+            if idx not in text_only_index_set
+            or _has_image_eligible_evidence(chunk, multimodal_source_chunk_payloads)
+        )
+        main_locator_share = (
+            None
+            if main_locator_budget is None
+            else main_locator_budget // max(1, sendable_chunk_count or len(multimodal_prompt_chunks))
+        )
+
+        def _grounder_locator_for(chunk_indices, *, with_text_only_section: bool) -> str:
+            """The grounder locator of one call: the main-locator blocks of its own
+            chunks (budget-trimmed as in the joined locator), else supporting text over
+            those chunks, plus the text-only section when the call may cite it."""
+            own = sorted({idx for idx in chunk_indices if 0 <= idx < len(multimodal_prompt_chunks)})
+            main = ""
+            if should_build_locator_text:
+                if any(main_locator_chunk_blocks.get(idx) for idx in own):
+                    main = "\n\n------\n\n".join(
+                        block for idx in own for block in main_locator_kept_blocks.get(idx, [])
+                    )
+                else:
+                    own_chunks = [multimodal_prompt_chunks[idx] for idx in own]
+                    main = _multimodal_supporting_text(
+                        own_chunks,
+                        query_terms=question_terms,
+                        max_tokens=(
+                            None
+                            if main_locator_share is None or main_locator_budget is None
+                            else min(main_locator_budget, main_locator_share * len(own_chunks))
+                        ),
+                    )
+                main = main or "[no locator text available]"
+            if with_text_only_section and text_only_kept_section:
+                # Same shared cap as the joined locator: trim the main part first.
+                main = "\n\n------\n\n".join(
+                    section
+                    for section in _locator_sections_within_budget(
+                        main if main != "[no locator text available]" else "",
+                        text_only_kept_section,
+                        max_tokens=locator_text_budget.token_limit,
+                    )
+                    if section
+                )
+            return _locator_text_for_grounder(main or "[no locator text provided]")
         grounding_prompt = PROMPT_JINJA_ENV.from_string(VISION_MULTIMODAL_GROUNDING_PROMPT).render(
             mode=grounding_mode,
             question=question_text,
@@ -2452,6 +2528,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             multimodal_image_budget.final_limit,
         )
         evidence_token_budget = 0
+        image_batch_evidence = False
         if grounding_batched:
           try:
             all_uris, all_specs = await _prompt_image_data_uris_with_specs(
@@ -2508,13 +2585,23 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     "content": "Extract the relevant visible evidence from the provided images. Do not answer yet.",
                 }
             ]
+            text_only_grounding_history = [
+                {
+                    "role": "user",
+                    "content": "Extract the relevant evidence from the text-only locator blocks. Do not answer yet.",
+                }
+            ]
             grounding_gen_conf = _bound_grounding_gen_conf(
                 {**multimodal_gen_conf, "temperature": 0.0},
                 max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
             )
             grounding_timeout_seconds = vision_grounding_request_timeout_seconds(dialog.llm_setting)
 
-            async def _ground_one_batch(batch_i: int, specs_b: list, uris_b: list):
+            async def _ground_one_batch(batch_i: int, specs_b: list, uris_b: list, regions_b: list[int], locator_b: str):
+                """Ground one call: an image batch (its specs and images) or a text-only call
+                (no images). `regions_b` = the regions it may cite and fall back to;
+                `locator_b` = its own locator text."""
+                text_only_call = not uris_b
                 evidence_summary_b = _multimodal_evidence_summary(
                     multimodal_prompt_chunks,
                     source_chunk_payloads=multimodal_source_chunk_payloads,
@@ -2524,7 +2611,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     mode=grounding_mode,
                     question=question_text,
                     evidence_summary=evidence_summary_b,
-                    locator_text=grounder_locator_text,
+                    locator_text=locator_b,
+                    text_only_call=text_only_call,
                 )
                 # Slice 2: retry a transient grounder error (provider hiccup / 429) so the
                 # batch's reranker-approved evidence isn't lost to it. An image-count error
@@ -2535,7 +2623,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     raw_b = await _async_multimodal_chat(
                         multimodal_mdl,
                         grounding_prompt_b,
-                        grounding_history,
+                        text_only_grounding_history if text_only_call else grounding_history,
                         grounding_gen_conf,
                         uris_b,
                         llm_type=llm_type,
@@ -2553,19 +2641,14 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         logging.warning("Grounding batch %d transient error; retry %d/%d", batch_i, _b_attempt + 1, _GROUNDING_BATCH_RETRY_ATTEMPTS)
                         await asyncio.sleep(1.0 * (_b_attempt + 1))
                 # Region-anchor brackets (Slice 1): the grounder echoes region=chunk_index, so
-                # there is no positional slot to miscount. Valid regions for this batch = its
-                # image chunks plus the (shared) text-only chunks; the parser drops any block
-                # citing a region not sent here (logged), never guessing.
-                valid_regions_b = {
-                    cidx for s in specs_b
-                    if isinstance(s, dict) and (cidx := _normalize_int(s.get("chunk_index"))) is not None
-                }
-                batch_chunk_indices = sorted(valid_regions_b)
-                valid_regions_b.update(text_only_indices)
+                # there is no positional slot to miscount. Valid regions = this call's own
+                # regions only (Slice 1 spec); the parser drops any block citing a region not
+                # sent here (logged), never guessing.
+                batch_chunk_indices = sorted(set(regions_b))
                 gap = {"batch": batch_i, "chunks": batch_chunk_indices}
                 grounder_errored = bool(raw_b and raw_b.lstrip().startswith("**ERROR**"))
                 grounder_timed_out = bool(raw_b and raw_b.lstrip().startswith(GROUNDING_TIMEOUT_ERROR_PREFIX))
-                indexed_b = "" if grounder_errored else _parse_grounded_regions(raw_b, valid_regions_b, multimodal_prompt_chunks)
+                indexed_b = "" if grounder_errored else _parse_grounded_regions(raw_b, set(batch_chunk_indices), multimodal_prompt_chunks)
                 if not indexed_b:
                     # Slice 2: never silently drop reranker-approved evidence — fall back to the
                     # batch chunks' retrieved text so the approved content still reaches the answer.
@@ -2575,42 +2658,81 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         reason = "grounder_error" if grounder_errored else "no_usable_evidence"
                     fallback_b = _fallback_evidence_blocks(batch_chunk_indices, multimodal_prompt_chunks, query_terms=question_terms)
                     if fallback_b:
-                        return fallback_b, {**gap, "reason": f"{reason}_text_fallback"}
-                    return "", {**gap, "reason": reason}
-                return indexed_b, None
+                        return fallback_b, [{**gap, "reason": f"{reason}_text_fallback"}]
+                    return "", [{**gap, "reason": reason}]
+                # The same rule per region: a region the reply omits gets its retrieved text.
+                gaps_b = []
+                cited = {int(m.group(1)) for m in _INDEXED_EVIDENCE_HEADER_RE.finditer(indexed_b)}
+                for cidx in batch_chunk_indices:
+                    if cidx in cited:
+                        continue
+                    fallback_r = _fallback_evidence_blocks([cidx], multimodal_prompt_chunks, query_terms=question_terms)
+                    if fallback_r:
+                        indexed_b = f"{indexed_b}\n\n{fallback_r}"
+                        gaps_b.append({"batch": batch_i, "chunks": [cidx], "reason": "region_omitted_text_fallback"})
+                    else:
+                        gaps_b.append({"batch": batch_i, "chunks": [cidx], "reason": "region_omitted"})
+                return indexed_b, gaps_b
 
             # Slice 3: run batches with bounded concurrency (vision_grounding_parallel_batches).
             # asyncio.gather preserves submission order, so the merge stays deterministic.
             _grounding_sem = asyncio.Semaphore(grounding_parallel)
 
-            async def _bounded_ground(batch_i, specs_b, uris_b):
+            async def _bounded_ground(batch_i, specs_b, uris_b, regions_b, locator_b):
                 async with _grounding_sem:
-                    return await _ground_one_batch(batch_i, specs_b, uris_b)
+                    return await _ground_one_batch(batch_i, specs_b, uris_b, regions_b, locator_b)
 
+            # Each call carries only its own regions' locator text (grounding_dup_design.md,
+            # RC-25). Text-only chunks are grounded per region in image-free calls,
+            # partitioned like the image regions, and only alongside image batches. A
+            # text-only chunk that an image batch already carries (a source-routed
+            # artifact) is grounded there, with its image.
+            ground_calls = []
+            image_batch_regions: set[int] = set()
+            for specs_b, uris_b in grounding_batches:
+                regions_b = sorted({
+                    cidx for spec in specs_b
+                    if isinstance(spec, dict) and (cidx := _normalize_int(spec.get("chunk_index"))) is not None
+                })
+                image_batch_regions.update(regions_b)
+                ground_calls.append((specs_b, uris_b, regions_b, _grounder_locator_for(regions_b, with_text_only_section=False)))
+            text_only_regions = [
+                idx for idx in text_only_indices
+                if text_only_kept_blocks.get(idx) and idx not in image_batch_regions
+            ] if grounding_batches else []
+            text_only_group = regions_per_batch if regions_per_batch > 0 else max(1, len(text_only_regions))
+            for start in range(0, len(text_only_regions), text_only_group):
+                regions_t = text_only_regions[start:start + text_only_group]
+                locator_t = "\n\n------\n\n".join(block for idx in regions_t for block in text_only_kept_blocks[idx])
+                ground_calls.append(([], [], regions_t, _locator_text_for_grounder(locator_t)))
             batch_results = await asyncio.gather(*[
-                _bounded_ground(i, specs_b, uris_b) for i, (specs_b, uris_b) in enumerate(grounding_batches)
+                _bounded_ground(i, specs_b, uris_b, regions_b, locator_b)
+                for i, (specs_b, uris_b, regions_b, locator_b) in enumerate(ground_calls)
             ])
-            # Keep every successfully grounded batch. Answer-window overflow is
+            # Keep every successfully grounded call. Answer-window overflow is
             # handled later by partition_evidence_windows (1..N Stage-2 calls).
-            raw_parts: list[str] = []
             indexed_parts: list[str] = []
-            for part, gap in batch_results:
-                if gap is not None:
-                    grounding_gaps.append(gap)
+            for call_i, (part, gaps_b) in enumerate(batch_results):
+                grounding_gaps.extend(gaps_b)
                 if not part:
                     continue
                 indexed_parts.append(part)
-                raw_parts.append(part)
-            grounded_visual_evidence = "\n\n------\n\n".join(raw_parts)
-            pre_indexed_evidence = "\n\n------\n\n".join(indexed_parts)
+                if call_i < len(grounding_batches):
+                    image_batch_evidence = True
+            # One merge feeds Stage 2 and the persisted used_excerpts alike.
+            merged_evidence, duplicate_blocks = _merge_grounded_parts(indexed_parts)
+            grounded_visual_evidence = merged_evidence
+            pre_indexed_evidence = merged_evidence
             logging.info(
-                "Grounding map-reduce: mode=%s region_budget=%d images=%d per_call=%d batches=%d grounded_batches=%d evidence_token_budget=%d gaps=%d",
+                "Grounding map-reduce: mode=%s region_budget=%d images=%d per_call=%d batches=%d text_only_calls=%d grounded_batches=%d duplicate_blocks=%d evidence_token_budget=%d gaps=%d",
                 multimodal_answer_mode,
                 region_budget,
                 multimodal_images_count,
                 per_call_budget,
                 len(grounding_batches),
+                len(ground_calls) - len(grounding_batches),
                 len(indexed_parts),
+                duplicate_blocks,
                 evidence_token_budget,
                 len(grounding_gaps),
             )
@@ -2625,12 +2747,14 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             pre_indexed_evidence = None
             grounded_visual_evidence = ""
             grounding_gaps = []
-        if grounding_batched and not grounded_visual_evidence:
-            # Batched path yielded no usable evidence — never leave the turn empty;
-            # let the proven single-call path try (it re-discovers the cap on 400).
+        if grounding_batched and not image_batch_evidence:
+            # No image batch yielded evidence (grounded or fallback) — never leave the turn
+            # empty; let the proven single-call path redo everything (it re-discovers the cap
+            # on 400). Text-only call results are discarded with it.
             logging.warning("Batched grounding produced no evidence; falling back to single-call grounding")
             grounding_batched = False
             pre_indexed_evidence = None
+            grounded_visual_evidence = ""
         for _grounding_attempt in range(0 if grounding_batched else _GROUNDING_IMAGE_LIMIT_MAX_ATTEMPTS):
             multimodal_images, multimodal_prompt_image_specs = await _prompt_image_data_uris_with_specs(
                 multimodal_prompt_chunks,
@@ -2651,11 +2775,23 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     source_chunk_payloads=multimodal_source_chunk_payloads,
                     image_specs=multimodal_prompt_image_specs,
                 )
+                # The call's locator = the main-locator blocks of the chunks it sends plus the
+                # text-only section (RC-25); extraction keeps the whole locator.
+                if multimodal_answer_mode == "extraction":
+                    single_call_locator = grounder_locator_text
+                else:
+                    single_call_locator = _grounder_locator_for(
+                        [
+                            cidx for spec in multimodal_prompt_image_specs
+                            if isinstance(spec, dict) and (cidx := _normalize_int(spec.get("chunk_index"))) is not None
+                        ],
+                        with_text_only_section=True,
+                    )
                 grounding_prompt = PROMPT_JINJA_ENV.from_string(VISION_MULTIMODAL_GROUNDING_PROMPT).render(
                     mode=grounding_mode,
                     question=question_text,
                     evidence_summary=evidence_summary,
-                    locator_text=grounder_locator_text,
+                    locator_text=single_call_locator,
                 )
                 grounding_prompt_tokens = num_tokens_from_string(grounding_prompt) if vlm_max_tokens else 0
             logging.info(
