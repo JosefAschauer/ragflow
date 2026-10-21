@@ -202,6 +202,17 @@ def test_default_llm_setting_includes_all_toggle_concerns():
         assert key in text, f"_DEFAULT_LLM_SETTING is missing literal: {key}"
 
 
+def test_default_llm_setting_bounds_grounding_requests_at_600_seconds():
+    """A new chat ships the grounding request timeout (w2a/paid/grounding_timeout_design.md):
+    600 s, the operator's choice. Source-text check: importing `chat_api` initialises Redis."""
+    import pathlib
+    import re
+
+    src = pathlib.Path(__file__).resolve().parents[5] / "api/apps/restful_apis/chat_api.py"
+    block = src.read_text().split("_DEFAULT_LLM_SETTING = {", 1)[1].split("\n}", 1)[0]
+    assert re.findall(r'"vision_grounding_request_timeout_seconds": ([^,\n]+),', block) == ["600"]
+
+
 def test_structured_citation_toggle_is_wired_to_backend_attribution():
     """Structured citation attribution must be enforced after answer generation.
 

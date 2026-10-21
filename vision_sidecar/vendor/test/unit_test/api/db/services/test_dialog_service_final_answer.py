@@ -30,6 +30,7 @@ Related: PR #13835 (async_chat), this PR (async_ask + async_chat).
 """
 
 import asyncio
+import logging
 import sys
 import types
 import warnings
@@ -1267,3 +1268,272 @@ def test_an_unresolved_classification_selects_ranked_not_catalog(monkeypatch):
 def test_a_non_candidate_turn_pays_no_classification(monkeypatch):
     order = _drive_async_chat_recording_shape(monkeypatch, candidate=False)
     assert order == ["candidate", "select:None"]
+
+
+# ---------------------------------------------------------------------------
+# Grounding request timeout (w2a/paid/grounding_timeout_design.md, RC-24): the
+# batched and single grounding flows of the real async_chat, on the real
+# _async_multimodal_chat, with a scripted grounder and a short timeout.
+# ---------------------------------------------------------------------------
+
+_STALL = None  # a scripted grounder reply that never arrives
+
+
+class _ScriptedGrounder:
+    """Answers each call from `script(regions, attempt)`: a reply string, or _STALL. `regions` = the chunk indices
+    whose images the call carries; `attempt` = how many calls carried the same regions before."""
+
+    def __init__(self, script):
+        self.script = script
+        self.model_config = {"llm_name": "grounder-rc24", "llm_factory": "OpenAI", "model_type": "image2text"}
+        self.calls = []
+
+    async def async_chat(self, system, history, gen_conf, **kwargs):
+        import json
+        import re
+        import time
+
+        regions = tuple(int(n) for n in re.findall(r"IMG(\d+)", json.dumps(history) + json.dumps(kwargs.get("images"))))
+        call = {"regions": regions, "started": time.monotonic(), "cancelled": False}
+        attempt = sum(1 for c in self.calls if c["regions"] == regions)
+        self.calls.append(call)
+        reply = self.script(regions, attempt)
+        try:
+            if reply is _STALL:
+                # Bounded, so code without the timeout fails these pins instead of hanging the run.
+                await asyncio.sleep(3)
+                return _region_reply(regions).replace("Grounded", "Late")
+            await asyncio.sleep(0)
+            return reply
+        except asyncio.CancelledError:
+            call["cancelled"] = True
+            raise
+        finally:
+            call["ended"] = time.monotonic()
+
+
+class _RecordingAnswerModel(_StreamingChatModel):
+    def __init__(self, answer: str):
+        super().__init__(answer)
+        self.prompts = []
+
+    async def async_chat_streamly_delta(self, system_prompt, messages, gen_conf, **_kwargs):
+        self.prompts.append(system_prompt)
+        yield self.answer
+
+    async def async_chat(self, system_prompt, messages, gen_conf, **_kwargs):
+        self.prompts.append(system_prompt)
+        return self.answer
+
+
+def _region_reply(regions):
+    return "\n".join(f"[Region {r} | Page {r + 1} | Identifier: NOT_APPLICABLE] Grounded region {r} text." for r in regions)
+
+
+def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=None, mode=None):
+    """One async_chat turn over len(chunk_texts) vision chunks (chunk i = image IMGi). `batched` forces the batched
+    route (provider image cap 1, one region per batch); otherwise the single call. Returns (final event, answer
+    model)."""
+    answer_mdl = _RecordingAnswerModel("Grounded answer.")
+
+    def vchunk(i, text):
+        return {"chunk_id": f"ck-{i}", "doc_id": "doc-v", "content_ltks": text, "content_with_weight": text,
+                "image_id": f"img-{i}", "img_id": f"img-{i}", "page_num": i + 1, "vision_hit": True,
+                "source_branch": "vision+text", "vector": [0.1], "docnm_kwd": "vision.pdf", "similarity": 1.0 - i / 10}
+
+    chunks = [vchunk(i, text) for i, text in enumerate(chunk_texts)]
+    kbinfos = {"chunks": chunks, "doc_aggs": [{"doc_id": "doc-v", "doc_name": "vision.pdf", "count": len(chunks)}],
+               "total": len(chunks)}
+
+    class VisionRetriever(_StubRetriever):
+        async def retrieval(self, *_args, **_kwargs):
+            return deepcopy(kbinfos)
+
+    async def fake_prompt_image_ids(*_args, **_kwargs):
+        return [c["image_id"] for c in chunks]
+
+    async def fake_uris(prompt_chunks, *_args, max_images=None, **_kwargs):
+        n = len(prompt_chunks) if max_images is None else min(len(prompt_chunks), max_images)
+        return ([f"data:image/png;base64,IMG{i}" for i in range(n)],
+                [{"chunk_index": i, "image_id": f"img-{i}", "page_num": i + 1, "doc_id": "doc-v"} for i in range(n)])
+
+    async def fake_fields(*_args, **_kwargs):
+        return {}
+
+    from api.db.services import doc_metadata_service, document_service, vision_pipeline
+
+    monkeypatch.setattr(document_service.DocumentService, "get_by_ids", classmethod(lambda cls, ids: []))
+    monkeypatch.setattr(doc_metadata_service.DocMetadataService, "get_document_metadata", classmethod(lambda cls, i: {}))
+    monkeypatch.setattr(vision_pipeline, "_GROUNDING_IMAGE_LIMIT_CACHE", {})
+    monkeypatch.setattr(dialog_service, "resolve_model_type", lambda _tid, _llm_id: ["chat"])
+    monkeypatch.setattr(dialog_service.TenantLLMService, "llm_id2llm_type", lambda _llm_id: "chat")
+    monkeypatch.setattr(dialog_service, "resolve_model_config", lambda _tid, _type, _llm_id: _LLM_CONFIG)
+    monkeypatch.setattr(dialog_service.TenantLangfuseService, "filter_by_tenant", lambda tenant_id: None)
+    monkeypatch.setattr(dialog_service, "get_models",
+                        lambda _dialog, **_kwargs: ([_KB], answer_mdl, None, answer_mdl, None, None))
+    monkeypatch.setattr(dialog_service.KnowledgebaseService, "get_field_map", lambda _kb_ids: {})
+    monkeypatch.setattr(dialog_service.KnowledgebaseService, "get_by_ids", lambda _ids: [_KB])
+    monkeypatch.setattr(dialog_service.DocMetadataService, "get_flatted_meta_by_kbs", lambda _ids: {})
+    monkeypatch.setattr(dialog_service.settings, "retriever", VisionRetriever(), raising=False)
+    monkeypatch.setattr(dialog_service, "label_question", lambda _q, _kbs: "")
+    monkeypatch.setattr(dialog_service, "kb_prompt", lambda _kbinfos, _max_tokens, **_kw: ([], deepcopy(chunks)))
+    monkeypatch.setattr(dialog_service, "_resolve_grounder_model", lambda _dialog, _chat_mdl: grounder)
+    monkeypatch.setattr(dialog_service, "_prompt_image_ids", fake_prompt_image_ids)
+    monkeypatch.setattr(dialog_service, "_prompt_image_data_uris_with_specs", fake_uris)
+    monkeypatch.setattr(dialog_service, "_fetch_source_chunk_fields", fake_fields)
+    if batched:
+        monkeypatch.setattr(dialog_service, "_grounding_image_limit_for", lambda _key: 1)
+    if mode is not None:
+        monkeypatch.setattr(dialog_service, "_multimodal_answer_mode", lambda **_kw: mode)
+
+    dialog = _make_dialog(answer_mdl)
+    dialog.llm_setting.update({"vision_multimodal_answer": True, "answer_faithfulness_check": False,
+                               "structured_citation_attribution": False,
+                               "vision_grounding_request_timeout_seconds": 0.2,
+                               "vision_grounding_regions_per_batch": 1, **(setting or {})})
+    events = _collect(dialog_service.async_chat(dialog, [{"role": "user", "content": "What do the images say?"}],
+                                                stream=True, quote=True))
+    final = [event for event in events if event.get("final") is True][0]
+    return final, answer_mdl
+
+
+def _grounding_gaps(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Grounding gaps")]
+
+
+def _calls_for(grounder, regions):
+    return [c for c in grounder.calls if c["regions"] == regions]
+
+
+@pytest.mark.p2
+def test_grounding_timeout_one_batch_times_out_and_the_others_answer(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL if regions == (0,) else _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1.", "Passage 2."],
+                                         batched=True, setting={"vision_grounding_parallel_batches": 3})
+
+    timed_out = _calls_for(grounder, (0,))
+    assert len(timed_out) == 1 and timed_out[0]["cancelled"]
+    assert _grounding_gaps(caplog) == [
+        "Grounding gaps (ungrounded batches dropped): [{'batch': 0, 'chunks': [0], 'reason': 'grounder_timeout_text_fallback'}]"
+    ]
+    prompt = answer_mdl.prompts[-1]
+    assert "Passage 0." in prompt
+    assert "Grounded region 1 text." in prompt and "Grounded region 2 text." in prompt
+
+
+@pytest.mark.p2
+def test_grounding_timeout_a_stalled_slot_leaves_the_other_slots_running(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL if regions == (0,) else _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1.", "Passage 2."],
+                                         batched=True, setting={"vision_grounding_parallel_batches": 2})
+
+    (stalled,), (first,), (second,) = (_calls_for(grounder, (r,)) for r in range(3))
+    # Batches 1 and 2 share the second slot while batch 0 holds the first until its timeout.
+    assert first["started"] < stalled["ended"] and second["started"] < stalled["ended"]
+    assert first["ended"] <= second["started"]
+    prompt = answer_mdl.prompts[-1]
+    assert prompt.index("Passage 0.") < prompt.index("Grounded region 1 text.") < prompt.index("Grounded region 2 text.")
+
+
+@pytest.mark.p2
+def test_grounding_timeout_after_a_transient_error_ends_as_a_timeout(monkeypatch, caplog):
+    def script(regions, attempt):
+        if regions != (0,):
+            return _region_reply(regions)
+        return "**ERROR**: SERVER_ERROR - upstream 503" if attempt == 0 else _STALL
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                         setting={"vision_grounding_parallel_batches": 2})
+
+    calls = _calls_for(grounder, (0,))
+    assert len(calls) == 2 and calls[1]["cancelled"]
+    assert _grounding_gaps(caplog) == [
+        "Grounding gaps (ungrounded batches dropped): [{'batch': 0, 'chunks': [0], 'reason': 'grounder_timeout_text_fallback'}]"
+    ]
+
+
+@pytest.mark.p2
+def test_grounding_transient_error_alone_is_retried(monkeypatch, caplog):
+    def script(regions, attempt):
+        if regions == (0,) and attempt == 0:
+            return "**ERROR**: SERVER_ERROR - upstream 503"
+        return _region_reply(regions)
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                                         setting={"vision_grounding_parallel_batches": 2})
+
+    assert len(_calls_for(grounder, (0,))) == 2
+    assert _grounding_gaps(caplog) == []
+    assert "Grounded region 0 text." in answer_mdl.prompts[-1]
+
+
+@pytest.mark.p2
+def test_grounding_timeout_every_batch_then_the_single_call_is_bounded_too(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL)
+    with caplog.at_level(logging.INFO):
+        _drive_grounding(monkeypatch, grounder, chunk_texts=["", "", ""], batched=True)
+
+    assert _grounding_gaps(caplog) == [
+        "Grounding gaps (ungrounded batches dropped): [{'batch': 0, 'chunks': [0], 'reason': 'grounder_timeout'}, "
+        "{'batch': 1, 'chunks': [1], 'reason': 'grounder_timeout'}, {'batch': 2, 'chunks': [2], 'reason': 'grounder_timeout'}]"
+    ]
+    messages = [r.getMessage() for r in caplog.records]
+    assert "Batched grounding produced no evidence; falling back to single-call grounding" in messages
+    # three batched calls, then the single-call recovery, every one ended by the timeout
+    assert len(grounder.calls) == 4 and all(c["cancelled"] for c in grounder.calls)
+
+
+@pytest.mark.p2
+def test_grounding_timeout_single_call_in_extraction_mode_answers_the_fixed_text(monkeypatch, caplog):
+    from api.db.services.vision_pipeline import _multimodal_insufficient_visible_evidence
+
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL)
+    final, _ = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False, mode="extraction")
+
+    assert len(grounder.calls) == 1 and grounder.calls[0]["cancelled"]
+    assert final["answer"] == _multimodal_insufficient_visible_evidence("extraction")
+
+
+def _no_evidence_route(caplog):
+    return [r.getMessage().rsplit("falling back to ", 1)[1] for r in caplog.records
+            if r.getMessage().startswith("Multimodal grounding produced no usable evidence")]
+
+
+@pytest.mark.p2
+def test_grounding_timeout_single_call_takes_the_condensed_fallback(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False)
+
+    assert len(grounder.calls) == 1 and grounder.calls[0]["cancelled"]
+    assert _no_evidence_route(caplog) == ["condensed retrieved-text answer"]
+    assert "ID: 0\nPassage 0." in answer_mdl.prompts[-1]
+
+
+@pytest.mark.p2
+def test_grounding_timeout_single_call_without_locator_text_takes_the_text_path(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL)
+    with caplog.at_level(logging.INFO):
+        _drive_grounding(monkeypatch, grounder, chunk_texts=[""], batched=False)
+
+    assert len(grounder.calls) == 1 and grounder.calls[0]["cancelled"]
+    assert _no_evidence_route(caplog) == ["text-only answer"]
+
+
+@pytest.mark.p2
+def test_grounding_image_limit_error_then_timeout(monkeypatch, caplog):
+    def script(regions, attempt):
+        return "**ERROR**: Too many images in request: 3 > 2" if len(regions) == 3 else _STALL
+
+    grounder = _ScriptedGrounder(script)
+    with caplog.at_level(logging.INFO):
+        _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1.", "Passage 2."], batched=False)
+
+    assert [(c["regions"], c["cancelled"]) for c in grounder.calls] == [((0, 1, 2), False), ((0, 1), True)]
+    assert _no_evidence_route(caplog) == ["condensed retrieved-text answer"]

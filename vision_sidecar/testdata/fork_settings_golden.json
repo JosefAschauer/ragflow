@@ -272,16 +272,16 @@
    "VISION_COLLECTION_SUFFIX": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     32,
-     32
+     33,
+     33
     ],
     "sha256": "8f24a4c6779361bad507d780a5e59ea5bc84128c777cdf4a6aaf84231f47a6a0"
    },
    "VISION_PARSER_CONFIG_KEYS": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     285,
-     314
+     286,
+     315
     ],
     "sha256": "71dd936005adee6090a9e31c8a0ae6373dead9da7697c9810a48a68e3e62d3f5"
    },
@@ -552,24 +552,24 @@
    "vision_index_name": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     113,
-     121
+     114,
+     122
     ],
     "sha256": "efff5acc38e8a3b820795c970ae5ceacf8b892e0c9c811c9f8babb690e2abb56"
    },
    "vision_quantization": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     270,
-     279
+     271,
+     280
     ],
     "sha256": "680dba78bda2ce127cd550c1758453763b982bdcaef203a73de59f2c6a39550d"
    },
    "vision_token_pool": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     317,
-     325
+     318,
+     326
     ],
     "sha256": "d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb"
    }
@@ -595,7 +595,7 @@
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
    "rag/svr/task_executor_refactor/chunk_post_processor.py": "36064dbad8945abef208eb7e24dd310e61691a53ce1bd96377523303f10cfa39",
    "rag/utils/ocr_config.py": "3f771a46b817cfb562293c2dc040add4aa3ad1ab7df509e28b03e4cc0976735d",
-   "rag/utils/vision_rag.py": "02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41"
+   "rag/utils/vision_rag.py": "1ad02e8f6031729ed6852e6ac5bfb24795120b80e9d8f8be590af0de20789a64"
   }
  },
  "helpers": {

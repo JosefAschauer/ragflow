@@ -1056,6 +1056,37 @@ class PaidRecorderTests(unittest.TestCase):
         self.assertEqual((entry["usage"], entry["usage_missing"]), ({"total_tokens": 9}, True))
         self.assertNotIn("provider said no", json.dumps(flagged))
 
+    def test_a_cancelled_create_is_recorded_with_its_cap_and_re_raised(self):
+        """grounding_timeout_design.md item 7: a grounding timeout cancels the SDK call (CancelledError is a
+        BaseException); the wrapper records it with the requested completion cap and re-raises."""
+        import httpx
+        from openai import AsyncOpenAI
+        self.install()
+
+        async def cancelled_call(cap):
+            entered = self.asyncio.Event()
+
+            async def stalled(request) -> httpx.Response:
+                entered.set()
+                await self.asyncio.Event().wait()
+                raise AssertionError("never answers: the call is cancelled")
+            client = AsyncOpenAI(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=0,
+                                 http_client=httpx.AsyncClient(transport=httpx.MockTransport(stalled)))
+            task = self.asyncio.ensure_future(client.chat.completions.create(
+                model="m", messages=[{"role": "system", "content": "You are grounding a user request against "
+                                                                  "retrieved document images. x"}], **cap))
+            await entered.wait()
+            task.cancel()
+            with self.assertRaises(self.asyncio.CancelledError):
+                await task
+
+        self.asyncio.run(cancelled_call({"max_completion_tokens": 4096}))
+        self.asyncio.run(cancelled_call({"max_tokens": 2048}))
+        first, second = self.recorder.take()["responses"]
+        self.assertEqual((first["error"], first["cap"], first["row"], first["id"]), ("CancelledError", 4096, "G", None))
+        self.assertEqual((first["empty"], first["error_body"], first["usage_missing"]), (False, False, False))
+        self.assertEqual((second["error"], second["cap"]), ("CancelledError", 2048))
+
     def test_an_exception_leaving_a_chat_method_is_a_provider_error(self):
         def describe_with_prompt(self, image, prompt):
             raise RuntimeError("upstream 500 text")
@@ -1101,7 +1132,40 @@ def paid_turn(**overrides) -> Any:
     return turn
 
 
+def cancelled_grounding_turn(cap=4096):
+    """paid_turn() plus one grounding call the client cancelled (a grounding timeout)."""
+    turn = paid_turn()
+    record = turn["record"]
+    record["responses"].insert(3, {"id": None, "row": "G", "client": "OpenAI_APICV", "site": "G1", "type": None,
+                                   "error": "CancelledError", "status": None, "cap": cap, "empty": False,
+                                   "error_body": False, "usage_missing": False})
+    record["calls"].insert(3, {"site": "G1"})
+    record["attempts"].append({"n": 27})
+    return turn
+
+
 class PaidEvaluationTests(unittest.TestCase):
+    def test_a_turn_with_a_cancelled_grounding_call_passes_with_an_estimate(self):
+        """grounding_timeout_design.md item 8: estimate = the turn's largest prompt_tokens + the requested cap,
+        reported apart from the measured tokens, counted by the budget, listed as a finding; the turn passes."""
+        turn = cancelled_grounding_turn()
+        passed, failures, findings, measured = s0.evaluate_paid(turn, [])
+        self.assertEqual((passed, failures), (True, []))
+        self.assertEqual(findings, ["1 HTTP attempts to the chat endpoint without a response id",
+                                    "grounding timeout: cancelled G call (G1), estimated 22096 tokens "
+                                    "(largest prompt 18000 + cap 4096)"])
+        measured_total = 25 * 18500 + 10800 + 3010
+        self.assertEqual(measured["tokens"]["total_tokens"], measured_total)
+        self.assertEqual((measured["cancelled"], measured["tokens_estimated"]), (1, 18000 + 4096))
+        self.assertEqual(s0.turn_tokens(turn), measured_total + 18000 + 4096)
+        self.assertIsNone(s0.paid_stop(turn))
+        ran, emitted = [], []
+        queue = [cancelled_grounding_turn(), paid_turn()]
+        s0.turn_loop([{"label": "t0"}, {"label": "t1"}], lambda spec: (ran.append(spec["label"]), queue.pop(0))[1],
+                     True, True, emitted.append, token_budget=measured_total + 18000 + 4096)
+        self.assertEqual(ran, ["t0"])
+        self.assertEqual(emitted[-1]["reason"], "token budget: %d of %d spent" % ((measured_total + 22096,) * 2))
+
     def test_a_clean_paid_turn_passes_without_findings(self):
         passed, failures, findings, measured = s0.evaluate_paid(paid_turn(), [])
         self.assertEqual((passed, failures, findings), (True, [], []))
@@ -1399,6 +1463,20 @@ class PaidReportTests(unittest.TestCase):
         self.assertNotIn("leak", responses)
         for line in responses.splitlines():
             json.loads(line)
+
+    def test_a_cancelled_grounding_call_is_charged_in_the_totals_and_the_turn_passes(self):
+        spec = s0.build_turn(load_cases()[0], [KB], True)
+        records = self.paid_records()
+        records[3] = dict(cancelled_grounding_turn(), type="turn")
+        code, out = self.run_report(records, [spec])
+        summary = (out / "paid_summary.txt").read_text()
+        measured_total = 25 * 18500 + 10800 + 3010
+        self.assertIn("total tokens %d (measured %d, estimated 22096 for cancelled calls)" % (
+            measured_total + 22096, measured_total), summary)
+        self.assertIn("%d + 22096 estimated" % measured_total, summary)
+        self.assertIn("grounding timeout: cancelled G call (G1), estimated 22096 tokens", summary)
+        self.assertIn("result: PASS", summary)
+        self.assertEqual(code, 0)
 
     def test_a_failed_egress_preflight_fails_without_turns(self):
         spec = s0.build_turn(load_cases()[0], [KB], True)

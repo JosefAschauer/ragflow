@@ -233,6 +233,7 @@ _DEFAULT_LLM_SETTING = {
     "vision_grounding_regions_per_batch": 0,
     "vision_grounding_parallel_batches": 1,
     "vision_grounding_max_completion_tokens": 2048,
+    "vision_grounding_request_timeout_seconds": 600,
     "answer_faithfulness_check": True,
     "conversation_memory_context_size": 8000,
 }
