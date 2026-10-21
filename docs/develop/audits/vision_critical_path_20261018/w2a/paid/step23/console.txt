@@ -1,0 +1,37 @@
+ Container ragflow-go-w2a-paid-paid-run-6b3c0acc64ba Creating 
+ Container ragflow-go-w2a-paid-paid-run-6b3c0acc64ba Created 
+# W2a paid run evidence
+
+mode: paid
+cases.json sha256: 3f2866f066e8773b8add1e1a55c642dc5880633a26eba2f6fe73d79fe5751b83
+worker exit: 0
+backstop kill: None
+turns run: 8 of 12
+harness (Go-role) statements: ["SELECT kb_ids FROM dialog WHERE id = %s", "SELECT k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, k.pagerank, p.kb_id, p.parser_config FROM knowledgebase AS k LEFT JOIN fork_dataset_profile p ON p.kb_id = k.id WHERE k.id IN (%s) ORDER BY k.id", "SELECT extra FROM tenant_model_instance WHERE id = %s"]
+import seconds: 25.348
+provenance: {"fork_commit": "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb", "manifest_sha256": "a7a31bfa79d06d4962da162546a6f0fda0a7a5bfc44346c8c83cb3968876aac2", "symbol_maps": [{"name": "astrology.json", "sha256": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e"}, {"name": "chemistry.json", "sha256": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a"}, {"name": "homeopathy.json", "sha256": "d514c528c3c572fcd3e7d1e2e3ed28bc595fbb8da0dd9802403866ece8ece3f1"}, {"name": "math.json", "sha256": "6822eaf0e8f6394ee2d684f00b8ca3c7de8cb090eb5719c3b380e53c1e52c86e"}, {"name": "music.json", "sha256": "13e4ec799956546a837e26cfc8bb37bc06f3e23d09e13afbbd875da66ef990cf"}, {"name": "tarot.json", "sha256": "36d63a23e45f2543341e61ba84c2780c22b7eb70ed4f204b2f5dff52870e6af9"}, {"name": "tcm.json", "sha256": "8d6ec5a63a7f337adddba576c2e355bca04d27401da9f33b5f6c925886dfe4e6"}]}
+masked: {"api_4_conversation": ["message", "reference"], "chat_channel": ["agent_id"], "conversation": ["message", "reference"], "document": ["artifact_enrichment_version", "parser_config", "run"], "knowledgebase": ["parser_config", "structure_task_finish_at", "structure_task_id", "visual_graph_task_id"], "task": ["chunk_credit"], "tenant": ["tenant_vision_rerank_id", "tenant_vision_retrieval_id", "vision_rerank_id", "vision_retrieval_id"], "tenant_llm": ["profile", "runtime_model_name"]}
+loader statements: [{"sql": "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s", "params": 1}]
+control rerank_before: {"ok": true, "scores": [0.984544]}
+control rerank_after: {"ok": false, "skipped": "skipped after boundary turn_deadline"}
+probe egress_before: 341 targets, 0 not in their wanted state
+probe egress_after: 341 targets, 0 not in their wanted state
+redactions: worker records 0, worker stderr 0, driver 0
+worker peak VmHWM MiB: 2318
+
+| turn | pass | seconds | chat calls | responses (ids) | attempts | rows | clients | tokens (prompt/completion/total) | peak RSS MiB | failures | findings | lab vs production shape |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| sinusitis_b | PASS | 342.247 | 22 | 22 (22) | 22 | {"A1": 1, "F1": 1, "G": 20} | {"OpenAI_APICV": 20, "OpenAI_APIChat": 2} | 516985/13350/530335 | 2093 | - | grounding gap or fallback: vision_pipeline.py:4809 Grounder cited region; grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped) | {"lab": {"answer_chars": 5887, "citations": 14, "reference_chunks": 48}, "production": {"answer_chars": 3943, "citations": 9, "reference_chunks": 51}} |
+| lung_qi_herbs | PASS | 669.886 | 27 | 27 (27) | 27 | {"A1": 1, "F1": 1, "G": 25} | {"OpenAI_APICV": 25, "OpenAI_APIChat": 2} | 593754/16896/610650 | 2231 | - | grounding gap or fallback: vision_pipeline.py:4809 Grounder cited region; grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped) | {"lab": {"answer_chars": 5320, "citations": 13, "reference_chunks": 54}, "production": {"answer_chars": 3807, "citations": 20, "reference_chunks": 47}} |
+| herpes_table | PASS | 723.598 | 27 | 27 (27) | 27 | {"A1": 1, "F1": 1, "G": 25} | {"OpenAI_APICV": 25, "OpenAI_APIChat": 2} | 529113/46804/575917 | 2273 | - | grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped) | {"lab": {"answer_chars": 7105, "citations": 9, "reference_chunks": 41}, "production": {"answer_chars": 5770, "citations": 9, "reference_chunks": 45}} |
+| stomach_meridian_chart | PASS | 308.985 | 28 | 28 (28) | 28 | {"A1": 1, "F1": 1, "G": 25, "S1": 1} | {"OpenAI_APICV": 25, "OpenAI_APIChat": 3} | 586056/7388/593444 | 2239 | - | grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped) | {"lab": {"answer_chars": 3981, "citations": 7, "reference_chunks": 50}, "production": {"answer_chars": 3574, "citations": 7, "reference_chunks": 55}} |
+| insomnia_acupoints | PASS | 550.748 | 27 | 27 (27) | 27 | {"A1": 1, "F1": 1, "G": 25} | {"OpenAI_APICV": 25, "OpenAI_APIChat": 2} | 628931/24332/653263 | 2203 | - | grounding gap or fallback: vision_pipeline.py:4809 Grounder cited region; grounding gap or fallback: vision_pipeline.py:4809 Grounder cited region; grounding gap or fallback: vision_pipeline.py:4809 Grounder cited region; grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped); faithfulness_verdict not OK: skipped=False passed=False | {"lab": {"answer_chars": 15542, "citations": 10, "reference_chunks": 51}, "production": {"answer_chars": 4709, "citations": 16, "reference_chunks": 55}} |
+| governor_vessel | PASS | 379.068 | 27 | 27 (27) | 27 | {"A1": 1, "F1": 1, "G": 25} | {"OpenAI_APICV": 25, "OpenAI_APIChat": 2} | 555717/31314/587031 | 2245 | - | grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped) | {"lab": {"answer_chars": 4993, "citations": 12, "reference_chunks": 48}, "production": {"answer_chars": 3971, "citations": 10, "reference_chunks": 57}} |
+| citri_semen | PASS | 723.537 | 28 | 28 (28) | 28 | {"A1": 1, "F1": 1, "G": 25, "S1": 1} | {"OpenAI_APICV": 25, "OpenAI_APIChat": 3} | 607050/35955/643005 | 2280 | - | grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped) | {"lab": {"answer_chars": 4806, "citations": 10, "reference_chunks": 50}, "production": {"answer_chars": 2465, "citations": 6, "reference_chunks": 50}} |
+| qi_blood_stagnation | FAIL | 900.004 | 26 | 25 (25) | 26 | {"G": 25} | {"OpenAI_APICV": 25} | 804813/21910/826723 | 2317 | turn failed: turn_deadline; boundary event turn_deadline | 1 HTTP attempts to the chat endpoint without a response id; chat calls 26 != chat-completions calls 25; grounding gap or fallback: dialog_service.py:2611 Grounding gaps (ungrounded batches dropped); faithfulness_verdict missing; final answer has no [ID:n] citation | {"lab": {"answer_chars": 0, "citations": 0, "reference_chunks": 0}, "production": {"answer_chars": 2626, "citations": 1, "reference_chunks": 49}} |
+
+run failures: ["turns run 8 of 12", "rerank controls not both ok"]
+totals: chat-completions calls 211, HTTP attempts 212, total tokens 5020368
+
+result: FAIL
+

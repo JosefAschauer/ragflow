@@ -118,3 +118,31 @@ block. A production cost/duplication candidate, not a W2a blocker.
 5 citations over 54 reference chunks (production 2026-09-03, reranker down: 3,662 chars, 9 citations, 52 chunks).
 `step1_gate: FAIL — token projection 10,021,089 not within 10,000,000` (0.2 % over). Operator D17a: 10.5 M total; steps
 2-3 proceed (total budget then set to 15 M by the operator).
+
+# Steps 2-3 (2026-10-21 09:28-10:45 UTC, main `ebe3dfa40`, budget 14,229,147): FAIL, stopped at turn 8 of 12
+
+Evidence `step23/` (key scan clean: no key fragment, no `sk-or-` token; console in `step23/console.txt`).
+
+- **Turns 1-7 PASS** (sinusitis_b, lung_qi_herbs, herpes_table, stomach_meridian_chart, insomnia_acupoints,
+  governor_vessel, citri_semen): every chat call has a response id and usage, 309-724 s per turn, peak worker RSS
+  2,093-2,280 MiB. insomnia_acupoints passed with a failed faithfulness verdict (answer 15,542 chars carries the
+  notice).
+- **Turn 8 qi_blood_stagnation FAIL `turn_deadline` (900 s)**: 25 grounding calls issued by +72.9 s; 21 answered in
+  5-108 s; four (n 22-25) each took 704-709 s with 4,046-4,096 completion tokens (~6 tokens/s). Stage 2 started at
+  +771 s and was cut at 900 s (1 HTTP attempt without a response id). The SDK's 600 s timeout did not fire. The run
+  stopped as designed; `rerank_after` was skipped after the boundary, so the run also lists "rerank controls not both ok".
+  Not run: nieren_meridian_de, low_back_followup, the two non-stream repeats.
+- **Spend:** 211 chat-completions calls, 212 HTTP attempts, 5,020,368 tokens. W2a total so far 5,791,221 of 15 M
+  (9,208,779 left).
+
+## Finding: grounding completions hit the 4,096-token limit in every turn
+
+In step 1 run 3 and steps 2-3, 2-10 grounding calls per turn (36 of 195 in steps 2-3; 7 of 25 in step 1) end at
+4,046-4,096 completion tokens. The median grounding completion is about 200 tokens. They are the slow calls: 80-709 s
+each, against 5-60 s for the rest. They come mostly from late batches (lower-ranked regions), and the same turns log
+"Grounding gaps (ungrounded batches dropped)", reason `no_usable_evidence_text_fallback`. The harness records usage
+but not completion text, so it is not yet established whether these outputs repeat themselves or quote the
+`[Region N | text-only]` blocks every batch carries (see the correction above). Decode speed for the same size of
+output ranged from ~50 to ~6 tokens/s, depending on the provider. Production does not log completion tokens per
+grounding call, so it cannot be compared from logs. With no grounding request timeout set, one slow provider holds the
+whole turn there too.
