@@ -178,8 +178,12 @@ partial frame, is not a turn outcome: the worker writes `canonical-answer: frame
     first await (request validation, `run_turn`'s own `pass_all_history` / `no_store_history` /
     `chat_model_override` / `conversation` / `request`; r2 #5). Still bound, `handle` awaits every task of the
     loop other than the finished turn with `gather(..., return_exceptions=True)`, repeating until none remain.
-    If a drained task ended in a `BaseException` other than `CancelledError`, the turn retires as above (the
-    terminal frame was not yet written, so it carries `"retire": true`); otherwise the terminal frame carries
+    If any task the turn created (recorded by a loop task factory, `TurnTasks`; the turn task itself excluded)
+    ended in an exception other than `CancelledError`, whenever it ended (before, during or after the drain), the
+    turn retires as above (implementation review r1 #1; the terminal frame was not yet written, so it carries
+    `"retire": true`). This includes a child failure the route itself awaited and handled (impl r2 #1: churn, never
+    a wrong answer). The drain starts with `gc.collect()` so cyclic async generators close inside this turn's
+    binding. Otherwise the terminal frame carries
     `"retire": false` and the worker reads the next frame. `loop.shutdown_asyncgens()` is not used (it marks the
     loop closed for async generators). The drain has no bound of its own: an unwind through `thread_pool_exec`
     blocks in `ThreadPoolExecutor.__exit__`; the parent's request deadline and kill bound it.
@@ -339,3 +343,22 @@ Numbers follow `review_w2b_design_r1.md` (r2 #8).
 Remaining risk after the cap (operator, 2026-10-17 rule): the drain/retire contract and the write-failure paths
 exist only as text until the implementation; the implementation review checks them in code (regression risk of
 this design, not pre-existing). Pre-existing: none new.
+
+## 11. Implementation reviews (cap reached)
+
+r1 (gpt-6-astra, `review_w2b_impl_r1.md`, fix-then-merge): #1 drain judged only tasks still pending, so a sibling
+that failed early or an `aclose` whose `finally` raised left the worker in service → `TurnTasks` + `gc.collect()`,
+two pins; #2 `ANSWER.md` `frame_write` wording narrowed to event/terminal frames; #3 pins for the pre-`try`
+setup error, retire-true encode fallback, terminal write failure, second drain pass, invalid start frame; #4 the
+step-0 harness records `SetupAnswer` with phase "setup".
+
+r2 (gpt-6.1-sol, `review_w2b_impl_r2.md`, merge-with-recorded-gaps). Remaining risk:
+1. A child-task failure the route handled (e.g. a gathered grounding batch inside `try/except Exception`) still
+   retires a correct turn. Regression of this branch; cost is a worker respawn, never a wrong or stuck answer.
+2. The second-drain-pass pin relies on wall-clock timing (1.0 s / 2.0 s): under load it stops catching its
+   mutant; it cannot flake on correct code. Regression in the pin.
+3. Tasks pending before `TurnTasks` entered are awaited but not judged. Not reachable (every turn drains to empty;
+   the loop is created just before the frame loop).
+4. Pre-existing: an async generator collected between turns has its `aclose` run in the next turn's binding; the
+   harness `run_turn` path has no drain/retire (harness only).
+5. A12a's row-name half is unexercised (no lab `conversation` row).

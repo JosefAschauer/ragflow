@@ -1,0 +1,36 @@
+# W2b implementation review r1 — 1b9b0559f..HEAD in /home/jo/rf/ragflow_go-w2b
+
+Reviewer: codex gpt-6-astra (profile: default). Every finding below re-verified in-model against the code; #1 reproduced.
+
+## Impact checked
+CodeGraph initialized in the worktree (Codex: impact/callers/callees per symbol; Serena has only the Go LSP, Python refs via CodeGraph + source).
+- run_turn: callers AnswerWorker.handle (canonical_answer.py:330), run_turn_sync (:636), harness/w2a_step0.py:950 (in-process under asyncio.wait_for).
+- AnswerWorker / AnswerWorker.handle: constructed by main and the W2a harness; handle called only by main (:856).
+- Frames: handle; Frames.event is run_turn's `emit`; event/terminal share Frames.write.
+- drain: only caller handle (:385).
+- main: module entry; writes ready (:849) and fatal (:867) directly via cq.write_frame.
+- SetupAnswer: raised by run_turn (:539), caught by handle; the harness catches it in its generic BaseException->Exception branch (w2a_step0.py:959-964).
+- answer_boundary / _boundary_values: handle and tests. error_body / stream_error_body: handle and tests.
+- RerankFallbackRecorder: loader step 9 installs; run_turn reset/take; handle takes post-drain.
+- cq.read_frame / encode_frame / write_frame / boundary_code: shared with query mode; canonical_query.py unchanged.
+- cq._BOUND writers: bound.__enter__/__exit__ (canonical_answer.py:422-430), cq.Worker (canonical_query.py:638/649); readers cq.current() from any thread.
+- Unchanged in the range: canonical_query.py, vendor/, manifest.json (RC-24/25/26 lab_change entries intact).
+
+## Findings
+1. MAJOR (Codex: High) — canonical_answer.py:798-811 `drain`. It only inspects tasks still pending after a loop pass; a task that finishes with an exception before the snapshot (an `aclose` whose `finally` raises synchronously, a fire-and-forget sibling that fails on its first step, or one that failed while run_turn was still running) is never seen, so `unclean` stays False and the turn answers `retire: false` and the worker is reused. Reproduced on the host (CPython 3.10.12), not in the lab runtime (3.13.11; the finalizer hook and task scheduling are the same there) with drain() copied verbatim (scratchpad drain_probe.py): `break` out of an async generator whose finally raises a BaseException -> drain False; create_task(sibling raising immediately) -> drain False. The A19b pin `sibling_denied` delays the failure 0.2 s (test_canonical_answer.py:992-996), so it always stays pending and never covers this. Fix: record every task created during the turn (loop.set_task_factory in handle around run_turn+drain, or snapshot+diff of all_tasks taken before each pass is NOT enough) and, after the drain, retire if any recorded done task (other than the turn) has a non-CancelledError exception; pin an immediate-failure sibling and an aclose whose finally raises. Blast radius: the missed task is already done, so nothing stays pending into the next turn; this breaks the §4.4 retire-on-unclean contract, it is not an observed leak (hence major, not blocker). Related SUSPECTED variant: an async generator kept alive by a reference cycle is finalized by the cyclic GC later, so its aclose task runs inside the next turn's binding; a gc.collect() before the first pass closes it.
+2. MINOR (Codex: Medium, downgraded) — canonical_answer.py:849 and :865-869 `main`: `ready` and `fatal` are written with cq.write_frame directly, so a broken stream before/at `ready` (or during a `fatal`) exits 1 through the generic path with stderr `canonical-answer: <failure_code>` instead of `frame_write`, via normal interpreter shutdown. Design §4.3 scopes the frame_write rule to events and terminal frames, and the exit code is still 1, so this is a diagnostic inconsistency with ANSWER.md "A failed write on the frame stream ... stderr frame_write", not a correctness break. Fix: route ready/fatal through one guarded writer, or narrow the ANSWER.md sentence to event/terminal frames. ANSWER.md's Process section already documents `canonical-answer: <code>` after a `fatal` (exit 1); only the Drain section's blanket sentence is loose.
+3. MINOR — pins missing for implemented cells (each would let a plausible regression pass): (a) handle's pre-try `except Exception` -> error setup branch (:368-373): A8's `setup-401` is raised by get_by_id inside run_turn's try (test :985-986), so deleting the branch (exception escapes to main -> fatal exit 1) passes every pin; (b) Frames.terminal fallback with retire True (only False pinned, test :919 / :1327); (c) terminal-frame write failure (broken-stream pin fails on the first event); (d) a drained task spawning another task (second drain iteration); (f) an invalid `start` frame driving main -> fatal + exit 1 (StartFrameTests pins only the validator, A20 the happy path); (e) A12a row-name half unexercised (no lab conversation row; the unmatched-id 1054 half does bite), as the ledger states.
+4. MINOR — harness/w2a_step0.py:953-964: "Chat not found!" is now SetupAnswer, no longer TurnError("setup"); the harness reports it as error "SetupAnswer" with no `phase` via failure_fields. Still a failed turn (test_w2a_step0 green), only the outcome record shape changes; no test pins it. Fix optional: catch ca.SetupAnswer explicitly with phase "setup".
+
+## Verified clean
+- §4.4 terminal paths: refused / error generate / route BaseException -> retire, no drain, stderr `canonical-answer: retired <code>`, os._exit(0); final / error setup / SetupAnswer / pre-await BoundaryError -> drain inside `with binding`. Except order correct: SetupAnswer before Exception; GatewayRefused and SideEffectDenied are BaseException (canonical_query.py:53, canonical.py:35) and are not swallowed by `except Exception` in handle or run_turn.
+- seq consumed only by written frames (Frames.frame uses seq+1, write increments after success); a frame that fails to encode is replaced at the same seq; event limit len(blob)-4 > 16 MiB; event encode failure -> SideEffectDenied(code).
+- Write failure in Frames.write -> stderr `canonical-answer: frame_write`, os._exit(1), no fatal frame.
+- Error bodies equal the vendored api_utils (server_error_response :138-156 incl. logged-and-skipped 401 check, get_json_result :256, get_error_data_result :411 no data key, get_data_error_result :123) and the stream payload (chat_api.py :1785); 102 "Chat not found!" HTTP 200.
+- rerank_fallback: run_turn take + post-drain take, reset per turn; A14 mutant (no reset) bites.
+- canonical_query.py, vendor/, manifest.json unchanged; Go strict decoder untouched. After the Codex run: `vendor_tool.py verify` -> verified:true, no ignored files under vision_sidecar.
+- Docs: ANSWER.md matches the code except finding 2's sentence; register RC-21 split W2b/R1/W2d and L35 accurate; ledger checkpoint accurate.
+- Thread escape across turns checked: thread_pool_exec uses a per-call `with ThreadPoolExecutor` (vendor common/misc_utils.py:256), so cancellation blocks rather than leaking a thread; the answer path's only asyncio.to_thread users are ReplicateChat/BaiduYiyanChat.
+
+## Verdict
+fix-then-merge: fix #1 (with its two pins) and either fix or re-word #2; #3(a) pin recommended. Regression risk of this change, not pre-existing.
