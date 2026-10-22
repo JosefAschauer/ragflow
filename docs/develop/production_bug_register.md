@@ -711,11 +711,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (`web/src/constants/knowledge.ts:82-104`). Add a help-text sentence ("not applied to answers with citations or to
       grounding") and decide on the presets.
       **Decided (operator, 2026-10-22):** all three presets (Improvise, Precise, Balance) set both penalties to 0, and
-      the slider help text says they are not applied to chat answers with citations or to grounding. After RC-26 the
-      penalties only act on uncited chat text (solo chat, quote off, `async_ask`), where they mainly guard small local
-      models against repetition loops, and on canvas agents (the agent-components follow-up below), so they stay
-      available through "Custom". Stored dialogs keep their
-      values; a preset only writes when chosen.
+      the slider help text says that in chat assistants they are not applied to answers with citations or to
+      grounding. The same tooltip shows in the search and agent-node forms, where penalties still apply, hence the
+      scope. After RC-26 the penalties act on chat text without model-written markers (solo chat, quote off), on
+      search `async_ask` (citations inserted afterwards) and on canvas agents (the agent-components follow-up below).
+      There they mainly guard small local models against repetition loops, so they stay available through "Custom".
+      Stored dialogs keep their values; a preset only writes when chosen. Fork: invariant 192.
+    - `checkParameterIsEqual` (`web/src/components/llm-setting-items/next.tsx` ~157-181, upstream, pre-existing)
+      unpacks `form.getValues([parameter, temperature, top_p, frequency_penalty, presence_penalty, max_tokens])` into
+      `[parameter, topPValue, frequencyPenaltyValue, temperatureValue, …]`. The names are shifted, so the comparison
+      never matches and any slider move switches the form to "Custom" even when the values equal the preset. Found by
+      the invariant 192 review (2026-10-22); not fixed.
     - Agent components (`agent/component/llm.py`, `agent_with_tools.py`) generate cited text with their own penalties.
     - Search defaults inject frequency 0.7 / presence 0.4 even when `*_enabled:false` (`llm_service.py:33-52`;
       `web/src/pages/next-search/llm-setting-defaults.ts`): a silent default substitution.
