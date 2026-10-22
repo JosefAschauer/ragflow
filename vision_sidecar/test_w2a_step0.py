@@ -29,18 +29,19 @@ class Clock:
 
 
 class CapTests(unittest.TestCase):
-    def test_the_41st_chat_call_is_denied(self):
+    def test_the_101st_chat_call_is_denied(self):
+        self.assertEqual((s0.CALL_CAP, s0.ATTEMPT_CAP), (100, 150))
         caps = s0.TurnCaps(Denied)
         caps.reset("t")
-        for _ in range(40):
+        for _ in range(100):
             caps.call()
         with self.assertRaisesRegex(Denied, "^paid_call_cap$"):
             caps.call()
 
-    def test_the_61st_http_attempt_is_denied(self):
+    def test_the_151st_http_attempt_is_denied(self):
         caps = s0.TurnCaps(Denied)
         caps.reset("t")
-        for _ in range(60):
+        for _ in range(150):
             caps.attempt()
         with self.assertRaisesRegex(Denied, "^paid_call_cap$"):
             caps.attempt()
@@ -59,7 +60,7 @@ class CapTests(unittest.TestCase):
     def test_counters_restart_per_turn(self):
         caps = s0.TurnCaps(Denied)
         caps.reset("t1")
-        for _ in range(40):
+        for _ in range(100):
             caps.call()
         caps.reset("t2")
         caps.call()
@@ -70,13 +71,13 @@ class CapTests(unittest.TestCase):
         recorder.begin("t")
         for _ in range(70):
             recorder.http_attempt("model-egress", 18080, "/v1/embeddings")
-        for _ in range(60):
+        for _ in range(150):
             recorder.http_attempt("127.0.0.1", 18091, "/v1/chat/completions")
         with self.assertRaisesRegex(Denied, "^paid_call_cap$"):
             recorder.http_attempt("127.0.0.1", 18091, "/v1/chat/completions")
         taken = recorder.take()
-        self.assertEqual(taken["http"], {"model-egress:18080": 70, "127.0.0.1:18091": 61})
-        self.assertEqual(len(taken["attempts"]), 61)
+        self.assertEqual(taken["http"], {"model-egress:18080": 70, "127.0.0.1:18091": 151})
+        self.assertEqual(len(taken["attempts"]), 151)
 
     def test_a_non_chat_request_after_the_deadline_is_denied(self):
         clock = Clock()
@@ -453,13 +454,13 @@ class RecorderInstallTests(unittest.TestCase):
         self.assertEqual(self.run_async(drain()), ["a", "b"])
         self.assertEqual([c["method"] for c in self.recorder.take()["calls"]], ["async_chat_streamly_delta"])
 
-    def test_the_41st_call_stops_the_turn_before_the_model_is_called(self):
+    def test_the_101st_call_stops_the_turn_before_the_model_is_called(self):
         bundle = self.modules["llm_service"].LLMBundle()
-        for _ in range(40):
+        for _ in range(100):
             self.run_async(bundle.async_chat("s", []))
         with self.assertRaisesRegex(Denied, "^paid_call_cap$"):
             self.run_async(bundle.async_chat("s", []))
-        self.assertEqual(len(self.calls), 40)
+        self.assertEqual(len(self.calls), 100)
 
     def test_a_request_on_the_default_transport_is_counted_once(self):
         import httpx

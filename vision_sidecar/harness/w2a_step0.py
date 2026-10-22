@@ -66,8 +66,9 @@ STUB_PORT = 18091
 QDRANT_SETTINGS = {"sparse_model": "token", "sparse_vocab_size": 2 ** 32, "text_index_tokenizer": "multilingual"}
 # w2a_design.md "Run order and spend gate" step 3; the turn cap raised from 600 s to 900 s by D17 (a single grounding
 # reply stalled > 7 min in step 1 run 2, w2a/paid/step1_findings.md).
-CALL_CAP = 40
-ATTEMPT_CAP = 60
+# D18 (2026-10-22): RC-25 grounds each text-only chunk in its own call (~50-60 calls per TCM turn).
+CALL_CAP = 100
+ATTEMPT_CAP = 150
 TURN_SECONDS = 900
 BACKSTOP_MARGIN = 60
 # The two non-stream repeats (rf-chat's shape: question, session_id, stream false): a first turn and the follow-up.
