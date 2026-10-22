@@ -23,6 +23,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   migration ran the same day (5,424 points).
 - 2026-10-21 06:44 UTC: fork `633103494` — RC-22, RC-23, PB-5, the provider-error-body candidate (invariant 188)
   and the tools-path empty answer. No errors logged since the restart (read-only check, 2026-10-21).
+- 2026-10-22 14:55 UTC: fork `f65316eb6` — RC-24 (invariant 189, with the LLMBundle span fix) and RC-25 (invariant
+  190). No errors logged since the restart (read-only check, 2026-10-22).
 
 ## Entries
 
@@ -605,8 +607,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     generation through `LLMBundle._end_generation_on_error`, which is best effort and never replaces the re-raised
     exception. Pins: `test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py`. Not in the lab: the
     vendored `llm_service.py` still has the old handlers. Take it with the invariant 188 re-vendor.
-  - **Production status:** fixed in the fork (`f65316eb6`, invariant 189; the hunks applied cleanly), committed, not
-    deployed. No GUI field.
+  - **Production status:** fixed in the fork (`f65316eb6`, invariant 189; the hunks applied cleanly), deployed
+    2026-10-22. No GUI field.
 - **RC-25 (observed 2026-10-21 in W2a paid runs; pre-existing in production since at least 2026-07-13; fixed in the lab
   2026-10-21, lab_change):** grounding misattributes and duplicates evidence across batches. `dialog_service.py`
   built one locator over all prompt chunks: the main locator plus a `[Region N | text-only]` section carrying full
@@ -657,7 +659,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - `_locator_text_for_grounder` reformats the locator after the token trim, so its size can drift slightly from
       the trimmed budget.
   - **Production status:** fixed in the fork (`f65316eb6`, invariant 190; one combined vendor diff
-    `4222ab4a3..2ce5a1601` applied cleanly), committed, not deployed. Pre-fix, 36 + 7 of the ported tests fail on
+    `4222ab4a3..2ce5a1601` applied cleanly), deployed 2026-10-22. Pre-fix, 36 + 7 of the ported tests fail on
     the old fork code. Mutants (region isolation, merge dedupe, image-batch locator) are killed.
 - **The SSE relay's silence bound does not count grounding calls (candidate, 2026-10-22; pre-existing in the
   fork).** `api/apps/restful_apis/chat_api.py` `_default_sse_idle_timeout` sets how long the producer may stay
