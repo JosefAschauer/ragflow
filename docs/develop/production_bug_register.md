@@ -671,11 +671,46 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     control run's turns got shorter (200-295 s, slowest call 71 s).
   - Fix direction: a bound derived from the turn's actual chain, or a liveness signal from the producer per
     finished grounding call. Needs its own design.
-- **Stage-2 answer degenerates into word salad (candidate, quality, 2026-10-22).** In the lab W2a paid runs, 3 of 17
+- **Stage-2 answer degenerates into word salad (candidate, quality, 2026-10-22; root-caused and promoted to RC-26 below).** In the lab W2a paid runs, 3 of 17
   answers (governor_vessel RC-25 control, insomnia_acupoints step23, sinusitis_a non-stream step23c) start on topic and
   then run into thousands of characters of unrelated term lists. Two of them fail faithfulness; citations stop. The
   answer call is `OpenAI_APIChat` on the TCM model via OpenRouter. Production's stored answers for the same 11 cases
   (2026-07..09) show none, so whether production is affected now is unknown. Cause not investigated (answer gen_conf,
   completion cap or repetition settings, provider route). Evidence:
   `audits/vision_critical_path_20261018/w2a/paid/rc25_control_results.md`.
-
+- **RC-26 (observed 2026-10-22 in W2a paid runs; same code and dialog values in production; fixed in the lab
+  2026-10-22, lab_change):** the presence and frequency penalties degrade cited answers. The TCM dialog's
+  `presence_penalty`/`frequency_penalty` 0.5/0.5 (the GUI preset "Precise") reach the Stage-2 answer request
+  unchanged. A frequency penalty taxes every repeated token, and every `[ID:n]` marker repeats the same tokens.
+  - **Effect** (`audits/vision_critical_path_20261018/w2a/paid/answer_degeneration_experiment.md`, 20-call replay):
+    - Penalties on: 187 well-formed and 29 malformed citations in 10 answers. Answers drop articles and run on, and
+      long answers drift into word salad. Lab W2a: 3 of 17 answers, 14-29k chars, citations stop, faithfulness fails.
+    - Penalties off (0/0): 545 well-formed citations, 0 malformed, no repetition loops.
+    - Provider routing does not explain it (both Parasail and Venice affected).
+  - **Lab fix** (design `answer_penalty_design.md` v2; reviews `review_penalty_r1.md`, `review_penalty_impl_r1.md`):
+    - `dialog_service.strip_answer_penalties` removes both keys from every request that generates citation markers:
+      the grounded Stage 2 (always), the text answer and condensed fallback (when `citation_enabled`), both grounding
+      requests, and the non-stream `rag_agent` outer request.
+    - One INFO line per turn names the removed non-zero values and the reason.
+    - Uncited answers (quote off, no knowledge, passage extraction, solo chat, `async_ask`) keep the user's penalties.
+    - Lab dialog set to 0/0 as well (D19).
+  - **Production fix steps (another session):**
+    - Apply the vendored diffs of lab commits `95bac923c` + `012a71b5f` to the fork as hunks, on top of RC-24/RC-25:
+      `api/db/services/dialog_service.py` and the tests `test/unit_test/api/db/services/test_dialog_service_final_answer.py`,
+      `test_dialog_service_rag_agent_messages.py`. Then run them.
+    - Operator: set the production TCM dialog's penalties to 0/0 (the code makes this redundant for cited answers;
+      the change keeps the stored settings honest).
+  - **Follow-ups (not fixed; review r1):**
+    - Both webs show the two penalty sliders and resend them per request; every preset writes non-zero penalties
+      (`web/src/constants/knowledge.ts:82-104`). Add a help-text sentence ("not applied to answers with citations or to
+      grounding") and decide on the presets.
+    - Agent components (`agent/component/llm.py`, `agent_with_tools.py`) generate cited text with their own penalties.
+    - Search defaults inject frequency 0.7 / presence 0.4 even when `*_enabled:false` (`llm_service.py:33-52`;
+      `web/src/pages/next-search/llm-setting-defaults.ts`): a silent default substitution.
+    - `LiteLLMBase.async_chat_with_tools` has no terminal short-circuit, so the outer model regenerates the cited `rag`
+      result (`chat_model.py:2518-2606`).
+    - Dead, never-consumed text stream iterator in `async_chat` (`dialog_service.py` text path, before the Stage-2
+      calls).
+    - Go `internal/service/openai_chat.go` forwards request penalties; not traced to an answer path.
+    - A suppressed-stream answer is yielded without `final: True` (multi-window, claim-anchor, faithfulness on), so
+      `chat_api` skips `_extract_visible_answer` for it (consumer impact SUSPECTED).
