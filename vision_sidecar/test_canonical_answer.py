@@ -924,6 +924,14 @@ class FrameStreamTests(unittest.TestCase):
         self.assertEqual(read_frames(read_fd), [{"type": "boundary", "request_id": "a-1", "seq": 1,
                                                  "code": "output_encoding", "retire": False}])
 
+    def test_the_boundary_replacement_keeps_retire_true(self):
+        frames, read_fd, write_fd = self.stream()
+        self.assertEqual(frames.terminal("final", {"data": {"answer": "\ud800"}, "persist": None,
+                                                   "rerank_fallback": []}, True), "output_encoding")
+        os.close(write_fd)
+        self.assertEqual(read_frames(read_fd), [{"type": "boundary", "request_id": "a-1", "seq": 1,
+                                                 "code": "output_encoding", "retire": True}])
+
 
 class RecorderRefusalTests(unittest.TestCase):
     """A14 (host): the image refusal WARNING of the same function and file is not a fallback."""
@@ -998,6 +1006,23 @@ def install_script(modules):
             raise c.SideEffectDenied("late")
         STATE["sibling"] = cq.current().token
 
+    async def fails_at_once():
+        raise c.SideEffectDenied("fast")
+
+    async def chain():
+        await asyncio.sleep(0.2)
+        asyncio.get_running_loop().create_task(sibling(0.3, "clean"))
+
+    generation = modules["generation_params"]
+    pop_generation_config = generation.pop_generation_config
+
+    def scripted_pop(req):
+        # An ordinary exception on run_turn's lines before its `try` (no JSON value reaches one today).
+        if req.get("script") == "pre_try":
+            raise RuntimeError("pre-try")
+        return pop_generation_config(req)
+    generation.pop_generation_config = scripted_pop
+
     def late_fallback():
         time.sleep(0.5)
         log_fallback(next(iter(ca.RERANK_FALLBACKS)), RuntimeError("late"))
@@ -1022,6 +1047,10 @@ def install_script(modules):
             asyncio.get_running_loop().create_task(sibling(0.5, "clean"))
         elif script == "sibling_denied":
             asyncio.get_running_loop().create_task(sibling(0.2, "denied"))
+        elif script == "sibling_fast":
+            asyncio.get_running_loop().create_task(fails_at_once())
+        elif script == "sibling_chain":
+            asyncio.get_running_loop().create_task(chain())
         elif script == "refused_blocked":
             # A grounding-batch sibling blocked inside a thread_pool_exec call (an executor thread that never ends).
             asyncio.ensure_future(thread_pool_exec(threading.Event().wait))
@@ -1060,6 +1089,8 @@ def install_script(modules):
                 yield ans
         finally:
             # The route's `break` leaves this generator to the loop's aclose task: the drain awaits it.
+            if kwargs.get("script") == "aclose_raises":
+                raise c.SideEffectDenied("aclose")
             await asyncio.sleep(0.5)
             STATE["agent_closed"] = True
 
@@ -1324,6 +1355,17 @@ class AnswerWorkerTests(unittest.TestCase):
                                     "code": "pass_all_history", "retire": False}])
         self.assert_final(self.ask({"question": "q1", "script": "plain"}))
 
+    def test_a19b_a_task_spawned_while_draining_is_drained_in_a_second_pass(self):
+        self.assert_final(self.ask({"question": "q1", "script": "sibling_chain"}))
+        self.assertEqual(report(self.ask({"question": "q2", "script": "report"}))["state"]["sibling"], TOKEN)
+
+    def test_an_exception_before_run_turns_try_is_a_setup_error_and_the_worker_stays(self):
+        frames = self.ask({"question": "q1", "script": "pre_try"})
+        self.assertEqual(frames, [{"type": "error", "request_id": frames[0]["request_id"], "seq": 1, "phase": "setup",
+                                   "data": {"code": 100, "message": "RuntimeError('pre-try')", "data": None},
+                                   "http_status": 200, "persist": None, "rerank_fallback": [], "retire": False}])
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
     def test_a_terminal_over_the_output_limit_becomes_boundary_and_the_worker_stays(self):
         frames = self.ask({"question": "q1", "script": "huge_final", "stream": False})
         self.assertEqual([(f["type"], f.get("code"), f.get("retire")) for f in frames],
@@ -1414,6 +1456,20 @@ class AnswerRetireTests(unittest.TestCase):
         frames = self.retire({"question": "q1", "script": "sibling_denied"}, "final")
         self.assertEqual(frames[-1]["type"], "final")
 
+    def test_a19b_a_sibling_that_fails_at_once_retires(self):
+        frames = self.retire({"question": "q1", "script": "sibling_fast"}, "final")
+        self.assertEqual(frames[-1]["type"], "final")
+
+    def test_a19b_an_aclose_whose_finally_raises_retires(self):
+        frames = self.retire({"question": "q1", "script": "aclose_raises", "stream": False}, "final")
+        self.assertEqual([(f["type"], f["data"]["answer"]) for f in frames], [("final", "Part one ")])
+
+    def test_an_invalid_start_frame_is_fatal(self):
+        worker = AnswerProcess.scripted()
+        self.addCleanup(lambda: worker.close() if worker.process.returncode is None else None)
+        self.assertEqual(worker.start(dict(START, documents=None)), {"type": "fatal", "code": "envelope_fields"})
+        self.assertEqual(worker.close(), (1, "canonical-answer: envelope_fields\n"))
+
     def test_a17_protocol_errors_are_fatal(self):
         for frame, code in (({"type": "retrieve", "request_id": "r-1"}, "frame_type"),
                             (answer_frame("bad id", {"question": "q1"}), "identifier")):
@@ -1425,11 +1481,14 @@ class AnswerRetireTests(unittest.TestCase):
                 self.assertTrue(stderr.endswith("canonical-answer: %s\n" % code), stderr)
 
     def test_a_broken_frame_stream_ends_the_worker_with_exit_1(self):
-        worker = self.worker()
-        worker.stdout.close()
-        worker.send(answer_frame("r-1", {"question": "q1", "script": "plain"}))
-        self.assertEqual(worker.exit_code(timeout=30), 1)
-        self.assertTrue(worker.close()[1].endswith("canonical-answer: frame_write\n"))
+        # Stream mode fails on the first event; non-stream on the terminal frame (no events precede it).
+        for stream in (True, False):
+            with self.subTest(stream=stream):
+                worker = self.worker()
+                worker.stdout.close()
+                worker.send(answer_frame("r-1", {"question": "q1", "script": "plain", "stream": stream}))
+                self.assertEqual(worker.exit_code(timeout=30), 1)
+                self.assertTrue(worker.close()[1].endswith("canonical-answer: frame_write\n"))
 
 
 # ---------------------------------------------------------------- against the lab database (A12a, A20)

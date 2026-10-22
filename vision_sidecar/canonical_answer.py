@@ -9,6 +9,7 @@ through the gateway. The W2a step-0 driver (harness/w2a_step0.py) calls `AnswerW
 """
 import asyncio
 from copy import deepcopy
+import gc
 import hashlib
 import importlib
 import importlib.util
@@ -347,9 +348,10 @@ class AnswerWorker:
         recorder = self.modules["rerank_fallback"]
         stream = stream_mode(turn["request"])
         fallback = []
-        with binding:
+        with binding, TurnTasks(loop) as tasks:
+            turn_task = loop.create_task(run_turn(self.modules, turn, frames.event))
             try:
-                result = loop.run_until_complete(run_turn(self.modules, turn, frames.event))
+                result = loop.run_until_complete(turn_task)
             except TurnError as error:
                 if error.phase == "generate" and stream:
                     values = {"phase": "generate", "data": stream_error_body(error.error), "http_status": None,
@@ -382,7 +384,8 @@ class AnswerWorker:
                 kind, values, retire = "final", {"data": result["data"], "persist": result["persist"]}, False
                 fallback = result["rerank_fallback"]
             if not retire:
-                retire = drain(loop)
+                drain(loop)
+                retire = tasks.unclean(turn_task)
         if kind in ("final", "error"):
             values["rerank_fallback"] = fallback + recorder.take()
         code = frames.terminal(kind, values, retire)
@@ -795,19 +798,54 @@ def _boundary_values(error):
     return {"code": code} if detail is None else {"code": code, "detail": detail}
 
 
+class TurnTasks:
+    """Every task created on the loop while one turn runs (the loop's task factory, restored on exit): the turn's
+    siblings, tasks they spawn, and the `aclose` tasks the async generator finalizer creates (loop.create_task)."""
+
+    def __init__(self, loop):
+        self.loop = loop
+        self.tasks: list[asyncio.Task] = []
+        self.previous = None
+
+    def __enter__(self):
+        self.previous = self.loop.get_task_factory()
+        previous = self.previous
+
+        def factory(loop, coro, **kwargs):
+            task = previous(loop, coro, **kwargs) if previous is not None else asyncio.Task(coro, loop=loop, **kwargs)
+            self.tasks.append(task)
+            return task
+        self.loop.set_task_factory(factory)
+        return self
+
+    def __exit__(self, *exc):
+        self.loop.set_task_factory(self.previous)
+        return False
+
+    def unclean(self, turn):
+        """True when a task of the turn other than `turn` itself ended in an exception other than CancelledError,
+        whenever it ended (before, during or after the drain). Reading exception() marks it retrieved."""
+        for task in self.tasks:
+            if task is turn or not task.done() or task.cancelled():
+                continue
+            error = task.exception()
+            if error is not None and not isinstance(error, asyncio.CancelledError):
+                return True
+        return False
+
+
 def drain(loop):
-    """Await every task left on the loop (the turn's siblings, a closed async generator's `aclose`), repeating until
-    none remain. True when one ended in an exception other than CancelledError (the turn then retires)."""
-    unclean = False
+    """Await every task left on the loop (the turn's siblings, tasks they spawn, a closed async generator's
+    `aclose`), repeating until none remain. Outcomes are judged from TurnTasks."""
+    # Async generators kept alive by reference cycles are finalized now, inside this turn's binding.
+    gc.collect()
     while True:
         # The async generator finalizer schedules `create_task(agen.aclose())` with call_soon: one loop pass first.
         loop.run_until_complete(asyncio.sleep(0))
         pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
         if not pending:
-            return unclean
-        for result in loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True)):
-            if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
-                unclean = True
+            return
+        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
 
 
 def _rss_bytes():

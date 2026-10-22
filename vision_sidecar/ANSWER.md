@@ -129,15 +129,18 @@ Each turn ends in one of two ways, decided before its terminal frame is written:
   writes `canonical-answer: retired <code>` (the boundary code, or `refused` / `error` / `final`) and calls
   `os._exit(0)` (no interpreter shutdown, which would join a thread still inside a gateway call).
 - **Drain** after `final`, `error` phase "setup" and the pre-await boundaries: still bound to the request, the
-  worker awaits every task left on its loop (one loop pass first, so a finalizer's `aclose` task exists), repeating
-  until none remain. A drained task that ended in an exception other than `CancelledError` retires the turn as
-  above (the terminal frame then carries `"retire": true`); otherwise `"retire": false` and the worker reads the
-  next frame. The drain has no bound of its own; the parent's request deadline and kill bound it.
+  worker collects cyclic garbage (so a generator kept alive by a cycle is finalized now), then awaits every task
+  left on its loop (one loop pass first, so a finalizer's `aclose` task exists), repeating until none remain. The
+  loop's task factory records every task created during the turn; if any of them other than the turn itself ended
+  in an exception other than `CancelledError` (whenever it ended: at once, while the turn ran, or in the drain),
+  the turn retires as above (the terminal frame then carries `"retire": true`); otherwise `"retire": false` and
+  the worker reads the next frame. The drain has no bound of its own; the parent's request deadline and kill bound it.
 
 `retire` is on every terminal frame, so the parent never sends to a retiring worker; the exit only confirms it.
 
-A failed write on the frame stream (parent gone, possibly mid-frame) is not a turn outcome: stderr
-`canonical-answer: frame_write`, `os._exit(1)`, no `fatal` frame.
+A failed write of an `event` or terminal frame (parent gone, possibly mid-frame) is not a turn outcome: stderr
+`canonical-answer: frame_write`, `os._exit(1)`, no `fatal` frame. A failed write of `ready` or `fatal` goes through
+`main`'s start-up/protocol path instead: stderr `canonical-answer: <code>`, exit 1.
 
 ## What the worker runs
 

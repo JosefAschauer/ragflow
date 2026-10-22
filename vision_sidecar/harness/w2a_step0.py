@@ -953,6 +953,10 @@ def worker_main():
         except ca.TurnError as error:
             outcome.update(ok=False, phase=error.phase, error=type(error.error).__name__,
                            error_text=str(error.error)[:2000], persist=error.persist)
+        except ca.SetupAnswer as error:
+            # The route's own setup answer ("Chat not found!"), not an exception of the route.
+            outcome.update(ok=False, phase="setup", error="SetupAnswer", error_text=json.dumps(error.body)[:2000],
+                           persist=None)
         except (asyncio.TimeoutError, TimeoutError):
             outcome.update(ok=False, boundary="turn_deadline")
         except SideEffectDenied as error:

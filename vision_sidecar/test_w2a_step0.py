@@ -854,6 +854,9 @@ class RedactionTests(unittest.TestCase):
         worker = ast.unparse(ast.parse(textwrap.dedent(inspect.getsource(s0.worker_main))))
         self.assertIn("os.write(out_fd, record_line(record, redact))", worker)
         self.assertIn("outcome.update(ok=False, **failure_fields(error, traceback.format_exc(), redact))", worker)
+        # The route's setup answer is recorded as a setup failure, before the generic branch.
+        self.assertIn("except ca.SetupAnswer as error:\n            outcome.update(ok=False, phase='setup', "
+                      "error='SetupAnswer', error_text=json.dumps(error.body)[:2000], persist=None)", worker)
         control = s0.Redactor()
         parsed = json.loads(s0.record_line({"h": "Bearer \x01tok-tail", "again": "Bearer [REDACTED]"}, control))
         self.assertEqual(parsed, {"h": "Bearer [REDACTED]", "again": "Bearer [REDACTED]"})
