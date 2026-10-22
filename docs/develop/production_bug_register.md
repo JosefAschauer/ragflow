@@ -702,6 +702,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `test_dialog_service_rag_agent_messages.py`. Then run them.
     - Operator: set the production TCM dialog's penalties to 0/0 (the code makes this redundant for cited answers;
       the change keeps the stored settings honest).
+  - **Production status:** fixed in the fork (`cac6e0b38`, invariant 191; one combined vendor diff
+    `95bac923c^..012a71b5f` applied cleanly), committed, not deployed. On the old fork code 20 + 1 of the ported
+    tests fail; mutants N1-N9 are killed; port review (codex) SHIP. Read-only 2026-10-22: the production TCM dialog
+    and six other active dialogs still store 0.5/0.5 or 0.4/0.7.
   - **Follow-ups (not fixed; review r1):**
     - Both webs show the two penalty sliders and resend them per request; every preset writes non-zero penalties
       (`web/src/constants/knowledge.ts:82-104`). Add a help-text sentence ("not applied to answers with citations or to
