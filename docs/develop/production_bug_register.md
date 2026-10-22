@@ -710,6 +710,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Both webs show the two penalty sliders and resend them per request; every preset writes non-zero penalties
       (`web/src/constants/knowledge.ts:82-104`). Add a help-text sentence ("not applied to answers with citations or to
       grounding") and decide on the presets.
+      **Decided (operator, 2026-10-22):** all three presets (Improvise, Precise, Balance) set both penalties to 0, and
+      the slider help text says they are not applied to chat answers with citations or to grounding. After RC-26 the
+      penalties only act on uncited chat text (solo chat, quote off, `async_ask`), where they mainly guard small local
+      models against repetition loops, and on canvas agents (the agent-components follow-up below), so they stay
+      available through "Custom". Stored dialogs keep their
+      values; a preset only writes when chosen.
     - Agent components (`agent/component/llm.py`, `agent_with_tools.py`) generate cited text with their own penalties.
     - Search defaults inject frequency 0.7 / presence 0.4 even when `*_enabled:false` (`llm_service.py:33-52`;
       `web/src/pages/next-search/llm-setting-defaults.ts`): a silent default substitution.
