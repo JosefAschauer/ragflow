@@ -131,10 +131,13 @@ Each turn ends in one of two ways, decided before its terminal frame is written:
 - **Drain** after `final`, `error` phase "setup" and the pre-await boundaries: still bound to the request, the
   worker collects cyclic garbage (so a generator kept alive by a cycle is finalized now), then awaits every task
   left on its loop (one loop pass first, so a finalizer's `aclose` task exists), repeating until none remain. The
-  loop's task factory records every task created during the turn; if any of them other than the turn itself ended
-  in an exception other than `CancelledError` (whenever it ended: at once, while the turn ran, or in the drain),
-  the turn retires as above (the terminal frame then carries `"retire": true`); otherwise `"retire": false` and
-  the worker reads the next frame. The drain has no bound of its own; the parent's request deadline and kill bound it.
+  loop's task factory records every task created during the turn. The turn retires as above (the terminal frame
+  then carries `"retire": true`) when (a) a task other than the turn ended in a `BaseException` that is not an
+  `Exception` (`SideEffectDenied`, `GatewayRefused`: a boundary crossed), whenever it ended, or (b) a drained task
+  (still pending when the turn returned, or created after it: `aclose` tasks, tasks spawned while draining) ended
+  in any exception other than `CancelledError`. A child's ordinary exception that ended before the turn returned
+  is the route's to handle and does not retire (this also leaves a fire-and-forget child's early ordinary failure
+  unjudged). Otherwise `"retire": false` and the worker reads the next frame. The drain has no bound of its own; the parent's request deadline and kill bound it.
 
 `retire` is on every terminal frame, so the parent never sends to a retiring worker; the exit only confirms it.
 

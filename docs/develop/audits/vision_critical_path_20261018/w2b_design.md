@@ -178,12 +178,17 @@ partial frame, is not a turn outcome: the worker writes `canonical-answer: frame
     first await (request validation, `run_turn`'s own `pass_all_history` / `no_store_history` /
     `chat_model_override` / `conversation` / `request`; r2 #5). Still bound, `handle` awaits every task of the
     loop other than the finished turn with `gather(..., return_exceptions=True)`, repeating until none remain.
-    If any task the turn created (recorded by a loop task factory, `TurnTasks`; the turn task itself excluded)
-    ended in an exception other than `CancelledError`, whenever it ended (before, during or after the drain), the
-    turn retires as above (implementation review r1 #1; the terminal frame was not yet written, so it carries
-    `"retire": true`). This includes a child failure the route itself awaited and handled (impl r2 #1: churn, never
-    a wrong answer). The drain starts with `gc.collect()` so cyclic async generators close inside this turn's
-    binding. Otherwise the terminal frame carries
+    A loop task factory (`TurnTasks`) records every task the turn creates. The turn retires as above (the
+    terminal frame was not yet written, so it carries `"retire": true`) when (a) any recorded task other than the
+    turn ended in a `BaseException` that is not an `Exception` (`SideEffectDenied`, `GatewayRefused`, …: a
+    boundary crossed), whenever it ended (implementation review r1 #1), or (b) any drained task ended in an
+    exception other than `CancelledError`. Drained tasks are those still pending when the turn returned plus every
+    task created from then on (the finalizer's `aclose` tasks, tasks spawned while draining). An ordinary
+    exception of a child that ended before the turn returned is the route's to await and handle (a gathered
+    grounding batch inside `try/except Exception`, `dialog_service.py:2746/:2780`) and does not retire (impl r2
+    #1). Accepted trade-off: a fire-and-forget child whose ordinary exception ends during the turn is not judged
+    either. The drain starts with `gc.collect()` so cyclic async generators close inside this turn's binding.
+    Otherwise the terminal frame carries
     `"retire": false` and the worker reads the next frame. `loop.shutdown_asyncgens()` is not used (it marks the
     loop closed for async generators). The drain has no bound of its own: an unwind through `thread_pool_exec`
     blocks in `ThreadPoolExecutor.__exit__`; the parent's request deadline and kill bound it.
@@ -353,12 +358,14 @@ setup error, retire-true encode fallback, terminal write failure, second drain p
 step-0 harness records `SetupAnswer` with phase "setup".
 
 r2 (gpt-6.1-sol, `review_w2b_impl_r2.md`, merge-with-recorded-gaps). Remaining risk:
-1. A child-task failure the route handled (e.g. a gathered grounding batch inside `try/except Exception`) still
-   retires a correct turn. Regression of this branch; cost is a worker respawn, never a wrong or stuck answer.
-2. The second-drain-pass pin relies on wall-clock timing (1.0 s / 2.0 s): under load it stops catching its
-   mutant; it cannot flake on correct code. Regression in the pin.
-3. Tasks pending before `TurnTasks` entered are awaited but not judged. Not reachable (every turn drains to empty;
-   the loop is created just before the frame loop).
+1. Resolved in fix round 2 (operator: one more round): the retire rule is narrowed (§4.4 (a)/(b)); a handled
+   child failure no longer retires. Remaining gap of the narrowing: a fire-and-forget child whose ordinary
+   exception ends while the turn runs is not judged (pinned as the accepted trade-off); a boundary crossing
+   (`BaseException`) in any child still retires.
+2. Resolved in fix round 2: the second-drain-pass pin uses a handshake (the child waits until the turn task is
+   done, then two more loop steps) and a separate token for the follow-up turn; no wall clock.
+3. Resolved in fix round 2: tasks pending when the drain starts are judged whether or not `TurnTasks` recorded
+   them.
 4. Pre-existing: an async generator collected between turns has its `aclose` run in the next turn's binding; the
    harness `run_turn` path has no drain/retire (harness only).
 5. A12a's row-name half is unexercised (no lab `conversation` row).

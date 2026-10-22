@@ -740,6 +740,7 @@ class RunTurnTests(unittest.TestCase):
 
 # ---------------------------------------------------------------- answer frames (w2b_design.md §4, host pins)
 TOKEN = "answer-token-0123456789"
+TOKEN2 = "answer-token-second-0123"
 KB = {"id": "kb1", "tenant_id": "t1", "status": "1", "embd_id": "e@x", "tenant_embd_id": None, "permission": "me",
       "parser_config": {}, "name": "kb", "language": "English", "pagerank": 0}
 START = {"type": "start", "gateway_url": "http://127.0.0.1:9", "allow": [["127.0.0.1", 9]],
@@ -1009,11 +1010,28 @@ def install_script(modules):
     async def fails_at_once():
         raise c.SideEffectDenied("fast")
 
-    async def chain():
-        # Outlives the turn, so the drain's first pass finds this task and the next one is created inside it.
-        await asyncio.sleep(1.0)
-        # Long enough that an undrained task is still pending when the next turn reports.
-        asyncio.get_running_loop().create_task(sibling(2.0, "clean"))
+    async def after_turn(turn):
+        # Handshake, no wall clock: the turn task is done, then two more steps, so this task runs on inside the
+        # drain (the loop that ran the turn stops at the end of the pass in which the turn finished).
+        while not turn.done():
+            await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    async def spawned():
+        await asyncio.sleep(0)
+        STATE["sibling"] = cq.current().token
+
+    async def chain(turn):
+        await after_turn(turn)
+        asyncio.get_running_loop().create_task(spawned())
+
+    async def fails_plain():
+        raise RuntimeError("child")
+
+    async def fails_after_turn(turn):
+        await after_turn(turn)
+        raise RuntimeError("late child")
 
     generation = modules["generation_params"]
     pop_generation_config = generation.pop_generation_config
@@ -1052,7 +1070,18 @@ def install_script(modules):
         elif script == "sibling_fast":
             asyncio.get_running_loop().create_task(fails_at_once())
         elif script == "sibling_chain":
-            asyncio.get_running_loop().create_task(chain())
+            asyncio.get_running_loop().create_task(chain(asyncio.current_task()))
+        elif script == "handled_child":
+            # A gathered child the route awaits and handles (dialog_service's grounding batches, :2746/:2780).
+            try:
+                await asyncio.gather(fails_plain(), asyncio.sleep(0))
+            except Exception:
+                pass
+        elif script == "sibling_fast_plain":
+            # A fire-and-forget child whose ordinary exception ends before the turn returns.
+            await asyncio.wait([asyncio.get_running_loop().create_task(fails_plain())])
+        elif script == "sibling_late_plain":
+            asyncio.get_running_loop().create_task(fails_after_turn(asyncio.current_task()))
         elif script == "refused_blocked":
             # A grounding-batch sibling blocked inside a thread_pool_exec call (an executor thread that never ends).
             asyncio.ensure_future(thread_pool_exec(threading.Event().wait))
@@ -1359,7 +1388,18 @@ class AnswerWorkerTests(unittest.TestCase):
 
     def test_a19b_a_task_spawned_while_draining_is_drained_in_a_second_pass(self):
         self.assert_final(self.ask({"question": "q1", "script": "sibling_chain"}))
-        self.assertEqual(report(self.ask({"question": "q2", "script": "report"}))["state"]["sibling"], TOKEN)
+        # The report turn has its own token: a task left over into it would record that token, or none yet.
+        self.assertEqual(report(self.ask({"question": "q2", "script": "report"}, token=TOKEN2))["state"]["sibling"],
+                         TOKEN)
+
+    def test_a19b_a_handled_child_failure_does_not_retire(self):
+        self.assert_final(self.ask({"question": "q1", "script": "handled_child"}))
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+    def test_a19b_an_ordinary_failure_before_the_turn_returned_does_not_retire(self):
+        # Accepted trade-off: a fire-and-forget child's ordinary exception that ends during the turn is not judged.
+        self.assert_final(self.ask({"question": "q1", "script": "sibling_fast_plain"}))
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
 
     def test_an_exception_before_run_turns_try_is_a_setup_error_and_the_worker_stays(self):
         frames = self.ask({"question": "q1", "script": "pre_try"})
@@ -1460,6 +1500,10 @@ class AnswerRetireTests(unittest.TestCase):
 
     def test_a19b_a_sibling_that_fails_at_once_retires(self):
         frames = self.retire({"question": "q1", "script": "sibling_fast"}, "final")
+        self.assertEqual(frames[-1]["type"], "final")
+
+    def test_a19b_a_drained_task_ending_in_an_ordinary_exception_retires(self):
+        frames = self.retire({"question": "q1", "script": "sibling_late_plain"}, "final")
         self.assertEqual(frames[-1]["type"], "final")
 
     def test_a19b_an_aclose_whose_finally_raises_retires(self):

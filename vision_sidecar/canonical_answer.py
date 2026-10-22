@@ -384,6 +384,7 @@ class AnswerWorker:
                 kind, values, retire = "final", {"data": result["data"], "persist": result["persist"]}, False
                 fallback = result["rerank_fallback"]
             if not retire:
+                tasks.begin_drain()
                 drain(loop)
                 retire = tasks.unclean(turn_task)
         if kind in ("final", "error"):
@@ -806,6 +807,8 @@ class TurnTasks:
         self.loop = loop
         self.tasks: list[asyncio.Task] = []
         self.previous = None
+        self.drained: set[asyncio.Task] = set()
+        self.drain_index: int | None = None
 
     def __enter__(self):
         self.previous = self.loop.get_task_factory()
@@ -822,16 +825,29 @@ class TurnTasks:
         self.loop.set_task_factory(self.previous)
         return False
 
+    def begin_drain(self):
+        """The turn has returned: every task still pending now, and every task created from now on (the finalizer's
+        `aclose` tasks, tasks spawned while draining), is a drained task."""
+        self.drained = {task for task in asyncio.all_tasks(self.loop) if not task.done()}
+        self.drain_index = len(self.tasks)
+
     def unclean(self, turn):
-        """True when a task of the turn other than `turn` itself ended in an exception other than CancelledError,
-        whenever it ended (before, during or after the drain). Reading exception() marks it retrieved."""
-        for task in self.tasks:
+        """Whether the turn retires after its drain (w2b_design.md §4.4): a task other than `turn` that ended in a
+        BaseException that is not an Exception (a boundary crossed: SideEffectDenied, GatewayRefused, ...) whenever
+        it ended, or a drained task that ended in any exception other than CancelledError. A child whose ordinary
+        exception ended before the turn returned was the route's to await and handle. Reading exception() marks
+        every outcome retrieved."""
+        drained = self.drained | set(self.tasks[self.drain_index:] if self.drain_index is not None else ())
+        unclean = False
+        for task in set(self.tasks) | drained:
             if task is turn or not task.done() or task.cancelled():
                 continue
             error = task.exception()
-            if error is not None and not isinstance(error, asyncio.CancelledError):
-                return True
-        return False
+            if error is None or isinstance(error, asyncio.CancelledError):
+                continue
+            if not isinstance(error, Exception) or task in drained:
+                unclean = True
+        return unclean
 
 
 def drain(loop):
