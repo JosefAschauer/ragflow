@@ -135,7 +135,8 @@ merged).** Answer-mode transport per `audits/vision_critical_path_20261018/w2b_d
 `fork-answer.v1` frames, drain and retirement, the reviewed copies of the route's error helpers (digests in
 `RouteCopyDriftTests`), `SetupAnswer`, RC-21's answer-mode `rerank_fallback` (`caf052cec`); contract
 `vision_sidecar/ANSWER.md`. Pins A1-A21 green on the host and in the lab runtime (A12a/A20 on the lab database
-network, read-only), each mutation-checked. No Go change; nothing starts answer mode yet. Next: implementation
+network, read-only), each mutation-checked; A12a's row-name half is unexercised (the lab has no `conversation`
+row; its unmatched-id query still pins the 1054 mask). No Go change; nothing starts answer mode yet. Next: implementation
 review, merge (no ingestion RUNNING), D14 rc2 merge, R1, W2c.
 
 **Checkpoint 2026-10-20 — W2a step 0 PASS; PB-5; paid gate.** All commits local and unpushed. Step-0 harness and
