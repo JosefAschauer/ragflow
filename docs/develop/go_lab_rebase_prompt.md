@@ -2129,3 +2129,25 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   (Infinity: the helper, `InsertMetadata`, and since fix round 9 `UpdateMetadata`, which encodes the incoming
   fields before it checks out the database) (each mutation-checked), and from fix round 9
   `TestUpdateDatasetDocumentMaxLengthIsTheForks`.
+
+## L35 — Answer mode runs reviewed copies of the fork's chat route; RC-21's `rerank_fallback` key moves with Go's strict decoder (W2b, 2026-10-22)
+
+`vision_sidecar/canonical_answer.py` (contract `vision_sidecar/ANSWER.md`, `fork-answer.v1`) runs the fork's chat
+turn from reviewed copies, because the route module cannot be imported (`api.apps` calls `init_settings()`):
+`run_turn` copies `session_completion` (`chat_api.py`), with `_get_bool_request_flag` and `_sanitize_json_floats`;
+`error_body`, `get_json_result`, `get_error_data_result` and `get_data_error_result` copy `api/utils/api_utils.py`
+(`server_error_response` and its helpers build Quart responses). The copies live outside the vendor tree, so the
+manifest's `lab_change` records cannot hold them.
+
+- Why: the answer worker must answer what the fork's route answers (event payloads, error bodies and HTTP status,
+  the shadow state its `finally` saves), and a re-vendor that changes the route must not leave a stale copy.
+- Anchors: `canonical_answer.run_turn`, `error_body` and the helpers; `AnswerWorker.handle` (frames, drain and
+  retirement); `main`.
+- Pins: `test_canonical_answer.RouteCopyDriftTests` digests every copied vendored function (`ast` source segment,
+  sha256). A re-vendor that moves a digest: re-review the copy against the new source, then update the digest in
+  the same commit. The behaviour pins are `AnswerWorkerTests`, `AnswerRetireTests`, `LabDatabaseTests` and the host
+  validator and error-body tests (lab-runtime suite, `vision_sidecar/README.md`).
+- RC-21: answer mode's `final` and `error` frames carry `rerank_fallback` (no Go reader yet, W2d). The query half
+  (R1) adds `rerank_fallback` to every query `result` frame; Go decodes those frames with `DisallowUnknownFields`
+  (`internal/forkquery/route/frame.go`), so the worker key and Go's `WorkerResult` field change in one commit, and
+  the api is rebuilt from that commit before the worker change reaches the bind-mounted checkout.

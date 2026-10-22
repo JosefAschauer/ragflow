@@ -177,10 +177,17 @@ docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0
 ```
 
 The operator symbol maps are mounted as the api mounts them (D13): `test_canonical_answer` runs a real
-`isolate("answer")` and `isolate("query")` with them and requires the mount. `test_canonical_answer` (answer mode's
-first slice: `isolate("answer")`, `_symbol_map_reads`, the endpoint check, the narrowing, the loader and the route
-copy), `test_answer_stub` and `test_w2a_step0` (the W2a step-0 stub and driver) also run on the host
-(`python3 -B -m unittest test_canonical_answer test_answer_stub test_w2a_step0`; the lab-runtime cells skip there).
+`isolate("answer")` and `isolate("query")` with them and requires the mount. `test_canonical_answer` (answer mode,
+`ANSWER.md`: `isolate("answer")`, `_symbol_map_reads`, the endpoint check, the narrowing, the loader, the route
+copy, the frames, drain and retirement), `test_answer_stub` and `test_w2a_step0` (the W2a step-0 stub and driver)
+also run on the host (`python3 -B -m unittest test_canonical_answer test_answer_stub test_w2a_step0`; the
+lab-runtime cells skip there).
+
+`test_canonical_answer.LabDatabaseTests` (the narrowed ORM against the lab schema and the real `main()` up to
+`ready`, read-only as `golab_answer`) also skip in the command above: they need the lab database network and the
+answer-mode secret. Run them with the same command, `--network ragflow-go-lab_qdrant-go-private` instead of
+`--network none`, `-v /home/jo/rf/config_go/secrets/answer-db-password:/run/secrets/answer-db-password:ro` added,
+and the module `test_canonical_answer.LabDatabaseTests`.
 
 `test_q1e_driver` and `test_q1e_window` (Gate Q1 slice Q1-e2a) also run on the host interpreter, which the driver and
 the window script use (`python3 -B -m unittest test_q1e_driver test_q1e_window`); their mutation check is

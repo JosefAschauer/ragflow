@@ -130,6 +130,14 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-22 — W2b implemented in `/home/jo/rf/ragflow_go-w2b` (branch `lab/w2b-answer-frames`, not
+merged).** Answer-mode transport per `audits/vision_critical_path_20261018/w2b_design.md`: `main()`, the
+`fork-answer.v1` frames, drain and retirement, the reviewed copies of the route's error helpers (digests in
+`RouteCopyDriftTests`), `SetupAnswer`, RC-21's answer-mode `rerank_fallback` (`caf052cec`); contract
+`vision_sidecar/ANSWER.md`. Pins A1-A21 green on the host and in the lab runtime (A12a/A20 on the lab database
+network, read-only), each mutation-checked. No Go change; nothing starts answer mode yet. Next: implementation
+review, merge (no ingestion RUNNING), D14 rc2 merge, R1, W2c.
+
 **Checkpoint 2026-10-20 — W2a step 0 PASS; PB-5; paid gate.** All commits local and unpushed. Step-0 harness and
 answer-mode first slice merged (`bc5c54112`, `a61d7b3ee`); run 1 FAIL (evaluator `final` default; section walk
 202/647 serial full-scan scrolls, 163/558 s); PB-5 fix merged (`14703a72f`, production patch in the register); run 2

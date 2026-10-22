@@ -343,8 +343,8 @@ class AnswerWorker:
         except Exception:
             frames.terminal("boundary", {"code": "request_invalid"}, False)
             return
+        # run_turn resets the recorder at its start; the records are taken after the drain.
         recorder = self.modules["rerank_fallback"]
-        recorder.reset()
         stream = stream_mode(turn["request"])
         fallback = []
         with binding:
