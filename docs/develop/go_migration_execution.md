@@ -130,6 +130,14 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-22 (later) — W2b merged (`79a67ca62`).** Two implementation review rounds (gpt-6-astra
+fix-then-merge, gpt-6.1-sol merge-with-recorded-gaps) and two fix rounds (operator asked for the second): the
+drain judges every task the turn created (`TurnTasks`); a turn retires on any non-`Exception` `BaseException` in
+one of its tasks, or on any exception in a task drained after the turn returned; a child failure the route handled
+does not retire. Remaining risk in `w2b_design.md` §11. Merged with no ingestion RUNNING; vendor verify true;
+retrieval smoke on the three datasets HTTP 200, 30 chunks each; api/ingestor logs clean; answer mode still not
+started by Go (W2d). Next: D14 rc2 merge — `audits/vision_critical_path_20261018/handover_s2e_d14_merge.md`.
+
 **Checkpoint 2026-10-22 — W2b implemented in `/home/jo/rf/ragflow_go-w2b` (branch `lab/w2b-answer-frames`, not
 merged).** Answer-mode transport per `audits/vision_critical_path_20261018/w2b_design.md`: `main()`, the
 `fork-answer.v1` frames, drain and retirement, the reviewed copies of the route's error helpers (digests in
