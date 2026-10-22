@@ -97,12 +97,14 @@ class _RecordingChatModel:
         self.model_config = {"model_type": "chat", "llm_factory": "OpenAI"}
         self.mdl = None
         self.sent_messages = None
+        self.gen_conf = None
 
     def bind_tools(self, toolcall_session, tools):
         pass
 
     async def async_chat(self, system_prompt, messages, gen_conf, **_kwargs):
         self.sent_messages = messages
+        self.gen_conf = dict(gen_conf)
         return "RAGFlow is a RAG engine."
 
 
@@ -115,14 +117,14 @@ class _StubRAGTools:
         return "You are a helpful assistant."
 
 
-def _drive_rag_agent(monkeypatch, messages):
+def _drive_rag_agent(monkeypatch, messages, dialog=_DIALOG):
     chat_mdl = _RecordingChatModel()
     monkeypatch.setattr(dialog_service, "get_models", lambda _dialog, **_kw: ([_KB], None, None, chat_mdl, None, None))
     monkeypatch.setattr(dialog_service, "RAGTools", _StubRAGTools)
     monkeypatch.setattr(dialog_service, "tts", lambda _mdl, _text: None)
 
     async def _run():
-        return [ev async for ev in dialog_service.rag_agent(_DIALOG, messages, False, reasoning="2")]
+        return [ev async for ev in dialog_service.rag_agent(dialog, messages, False, reasoning="2")]
 
     events = asyncio.run(_run())
     assert events, "rag_agent must yield an answer event"
@@ -248,3 +250,21 @@ def test_render_reasoning_system_prompt_replaces_optional_missing_parameters():
 
     # Missing optional parameters are replaced with a space, matching async_chat.
     assert rendered == "Lang:  ."
+
+
+@pytest.mark.p2
+def test_rc26_non_stream_outer_request_sends_no_penalties(monkeypatch, caplog):
+    """A tool model without a terminal short-circuit (LiteLLM) regenerates the cited answer in the outer request
+    (w2a/paid/answer_penalty_design.md v2, RC-26); the dialog row itself keeps its values."""
+    import logging
+
+    setting = {"temperature": 0.1, "presence_penalty": 0.5, "frequency_penalty": 0.5}
+    dialog = SimpleNamespace(**{**vars(_DIALOG), "llm_setting": dict(setting)})
+    with caplog.at_level(logging.INFO):
+        chat_mdl = _drive_rag_agent(monkeypatch, [{"role": "user", "content": "What is RAGFlow?"}], dialog=dialog)
+
+    assert chat_mdl.gen_conf == {"temperature": 0.1}
+    assert dialog.llm_setting == setting
+    assert [r.getMessage().split(":", 1)[0] for r in caplog.records
+            if "are not applied to answers that cite or to grounding" in r.getMessage()] == [
+        "Removed presence_penalty=0.5, frequency_penalty=0.5"]
