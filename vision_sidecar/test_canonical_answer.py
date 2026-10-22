@@ -1019,11 +1019,18 @@ def install_script(modules):
         await asyncio.sleep(0)
 
     async def spawned():
-        await asyncio.sleep(0)
+        # More loop steps than the drain's gather needs to finish (step counting, no wall clock): a single drain
+        # pass returns while this task is still pending.
+        for _ in range(20):
+            await asyncio.sleep(0)
         STATE["sibling"] = cq.current().token
 
     async def chain(turn):
         await after_turn(turn)
+        # Outlast the drain's first loop pass, so this task is pending when the drain takes its snapshot and the
+        # spawned task appears only while that pass's gather runs.
+        for _ in range(20):
+            await asyncio.sleep(0)
         asyncio.get_running_loop().create_task(spawned())
 
     async def fails_plain():
