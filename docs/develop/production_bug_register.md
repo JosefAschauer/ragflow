@@ -649,3 +649,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       when the locator budget is computed.
     - `_locator_text_for_grounder` reformats the locator after the token trim, so its size can drift slightly from
       the trimmed budget.
+- **Stage-2 answer degenerates into word salad (candidate, quality, 2026-10-22).** In the lab W2a paid runs, 3 of 17
+  answers (governor_vessel RC-25 control, insomnia_acupoints step23, sinusitis_a non-stream step23c) start on topic and
+  then run into thousands of characters of unrelated term lists. Two of them fail faithfulness; citations stop. The
+  answer call is `OpenAI_APIChat` on the TCM model via OpenRouter. Production's stored answers for the same 11 cases
+  (2026-07..09) show none, so whether production is affected now is unknown. Cause not investigated (answer gen_conf,
+  completion cap or repetition settings, provider route). Evidence:
+  `audits/vision_critical_path_20261018/w2a/paid/rc25_control_results.md`.
+
