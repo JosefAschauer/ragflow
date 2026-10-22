@@ -45,3 +45,22 @@ Readout:
 
 Not decided here: the fix. It is an operator setting (the dialog's penalties, the same in production) or code (the
 answer's own sampling in `_multimodal_generation_config`), and comes after the result.
+
+## Result (2026-10-22, 20 calls, 531,084 tokens; `replay/replay_results.jsonl`, script `replay/answer_replay.py`)
+
+| setting | answers | well-formed `[ID:n]` | malformed (`[ ID :19 ]`) | word-salad tails | repeated paragraphs |
+|---|---|---|---|---|---|
+| presence/frequency 0.5/0.5 (dialog today) | 10 | 187 | 29 | 4 of 6 bad-case answers; milder drift (dropped articles, run-on noun chains) in most others | 0 |
+| 0/0 | 10 | 545 | 0 | 0 | ≤ 1 per answer |
+
+- The control reproduced the drift on governor_vessel (Parasail 2,980 tok, Venice 1,626 tok) and insomnia_acupoints
+  (Parasail 10,144 tok, Venice 1,354 tok): 0 citations in the last 3,000 chars, function-word share 1-11%. It did not
+  reproduce the severe tail on sinusitis_a non-stream: generation at temperature 0 is not fully deterministic across
+  runs.
+- 0/0 gave coherent answers on all 5 cases and both providers, with 2-4× the citations. There were no loops: the
+  longest answer, herpes_table on Parasail at 4,285 tok, is a long table whose rows repeat a pattern label but carry
+  different formulas and citations.
+- Mechanism: a frequency penalty taxes every repeated token, and every citation marker repeats the same tokens. The
+  model therefore cites less, breaks the marker format, and in long answers runs out of common words.
+- **H confirmed.** The dialog's presence and frequency penalties degrade cited answers: fewer and malformed citations
+  in all long answers, and word salad in some. This applies to production too: same dialog values, same model.
