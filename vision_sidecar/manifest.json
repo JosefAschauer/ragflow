@@ -4854,19 +4854,19 @@
       "sha256": "b9f725cd1ec08d323e0a67be141a3023b25e92322da994bf13bdcf1d27bfc5cf"
     },
     "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
-      "bytes": 116779,
+      "bytes": 117952,
       "dirty": false,
       "lab_change": {
         "fork_sha256": "2ab7b8a3a0dc1f961e45b2be75e80019d404bb683333a02805e1ac0b81e9011e",
         "plan": "docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_timeout_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/grounding_dup_design.md; docs/develop/audits/vision_critical_path_20261018/w2a/paid/answer_penalty_design.md",
-        "reason": "RC-24: Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder; RC-25: Grounding per region (design v2): flow pins on the real async_chat with a scripted grounder (harness extended with text-only chunks, source payloads, budgets); RC-26: Answer penalties (design v2): helper pins and request pins on the real async_chat/async_ask (harness records gen_conf and grounder transport; dialog model types and text knowledge knobs; unflagged final event of a suppressed stream)",
+        "reason": "RC-24: Grounding request timeout (design v2): batched and single grounding flow pins on the real async_chat with a scripted grounder; RC-25: Grounding per region (design v2): flow pins on the real async_chat with a scripted grounder (harness extended with text-only chunks, source payloads, budgets); RC-26: Answer penalties (design v2): helper pins and request pins on the real async_chat/async_ask (harness records gen_conf and grounder transport; dialog model types and text knowledge knobs; opt-in unflagged final event of a suppressed stream)",
         "register": [
           "RC-24",
           "RC-25",
           "RC-26"
         ]
       },
-      "sha256": "e5d9133d5f8bf163731fd13ee36b6dd2c4947524d418fe8f89864cb55a67b04f"
+      "sha256": "63671b24ea15303f3bfaa959c31dc217976191b88234cf561e21e77f20a8cceb"
     },
     "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
       "bytes": 141341,
