@@ -1,0 +1,31 @@
+ Container ragflow-go-w2a-paid-paid-run-fc2b8488e117 Creating 
+ Container ragflow-go-w2a-paid-paid-run-fc2b8488e117 Created 
+# W2a paid run evidence
+
+mode: paid
+cases.json sha256: 3f2866f066e8773b8add1e1a55c642dc5880633a26eba2f6fe73d79fe5751b83
+worker exit: 0
+backstop kill: None
+turns run: 1 of 1
+harness (Go-role) statements: ["SELECT kb_ids FROM dialog WHERE id = %s", "SELECT k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, k.pagerank, p.kb_id, p.parser_config FROM knowledgebase AS k LEFT JOIN fork_dataset_profile p ON p.kb_id = k.id WHERE k.id IN (%s) ORDER BY k.id", "SELECT extra FROM tenant_model_instance WHERE id = %s"]
+import seconds: 23.852
+provenance: {"fork_commit": "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb", "manifest_sha256": "97ae7510b687ed6ede99cee295635b0df29cad967647cdc4b126a2662ed46410", "symbol_maps": [{"name": "astrology.json", "sha256": "5bfdcc708e4b3f49ac5369f0fe328d956d70a2c246f5bba93d6fdb982abae66e"}, {"name": "chemistry.json", "sha256": "ae3d50419302e333e06ef6603df1f8cebf0f0dd9772636984d40ad95ab079a9a"}, {"name": "homeopathy.json", "sha256": "d514c528c3c572fcd3e7d1e2e3ed28bc595fbb8da0dd9802403866ece8ece3f1"}, {"name": "math.json", "sha256": "6822eaf0e8f6394ee2d684f00b8ca3c7de8cb090eb5719c3b380e53c1e52c86e"}, {"name": "music.json", "sha256": "13e4ec799956546a837e26cfc8bb37bc06f3e23d09e13afbbd875da66ef990cf"}, {"name": "tarot.json", "sha256": "36d63a23e45f2543341e61ba84c2780c22b7eb70ed4f204b2f5dff52870e6af9"}, {"name": "tcm.json", "sha256": "8d6ec5a63a7f337adddba576c2e355bca04d27401da9f33b5f6c925886dfe4e6"}]}
+masked: {"api_4_conversation": ["message", "reference"], "chat_channel": ["agent_id"], "conversation": ["message", "reference"], "document": ["artifact_enrichment_version", "parser_config", "run"], "knowledgebase": ["parser_config", "structure_task_finish_at", "structure_task_id", "visual_graph_task_id"], "task": ["chunk_credit"], "tenant": ["tenant_vision_rerank_id", "tenant_vision_retrieval_id", "vision_rerank_id", "vision_retrieval_id"], "tenant_llm": ["profile", "runtime_model_name"]}
+loader statements: [{"sql": "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s", "params": 1}]
+control rerank_before: {"ok": true, "scores": [0.984544]}
+control rerank_after: {"ok": true, "scores": [0.9845]}
+stop: {"type": "stop", "after": "governor_vessel", "reason": "provider error unclassified"}
+probe egress_before: 341 targets, 0 not in their wanted state
+probe egress_after: 341 targets, 0 not in their wanted state
+redactions: worker records 0, worker stderr 0, driver 0
+worker peak VmHWM MiB: 2058
+
+| turn | pass | seconds | chat calls | responses (ids) | attempts | rows | clients | tokens (prompt/completion/total) | peak RSS MiB | failures | findings | lab vs production shape |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| governor_vessel | FAIL | 220.244 | 47 | 47 (43) | 57 | {"A1": 1, "F1": 1, "G": 45} | {"OpenAI_APICV": 45, "OpenAI_APIChat": 2} | 149356/13381/162737 | 2058 | provider error unclassified (async_chat); provider error unclassified (async_chat); provider error unclassified (async_chat); provider error unclassified (async_chat) | 14 HTTP attempts to the chat endpoint without a response id; chat-completions error RateLimitError status 429; chat-completions error RateLimitError status 429; chat-completions error RateLimitError status 429; chat-completions error BadRequestError status 400 | {"lab": {"answer_chars": 4902, "citations": 21, "reference_chunks": 48}, "production": {"answer_chars": 3971, "citations": 10, "reference_chunks": 57}} |
+
+run failures: -
+totals: chat-completions calls 47, HTTP attempts 57, total tokens 162737 (measured 162737, estimated 0 for cancelled calls)
+
+result: FAIL
+

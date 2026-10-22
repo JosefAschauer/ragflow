@@ -64,3 +64,14 @@ answer's own sampling in `_multimodal_generation_config`), and comes after the r
   model therefore cites less, breaks the marker format, and in long answers runs out of common words.
 - **H confirmed.** The dialog's presence and frequency penalties degrade cited answers: fewer and malformed citations
   in all long answers, and word salad in some. This applies to production too: same dialog values, same model.
+
+## RC-26 live check (2026-10-22 16:06-16:10 UTC, main `215748e80`; `rc26_check/`, key scan clean)
+
+The lab TCM dialog was set back to 0.5/0.5 for one paid governor_vessel turn, then restored to 0/0 (D19).
+- The RC-26 INFO line was logged.
+- Answer: 4,902 chars, 48 well-formed `[ID:n]`, 0 malformed, coherent to the end. A1 used 1,450 completion tokens
+  and finished with stop. The same case before RC-26 (rc25_control): 28,575 chars, 4 citations, word salad.
+- Harness verdict FAIL, from its strict paid stop rule only: grounding batches 0/1/2 got 429 rate limits and batch 8
+  a 400. Each was retried successfully, with no grounding gap. These are provider-side transient errors; unrelated
+  to RC-26, which does not touch the CV grounder's request.
+- 162,737 tokens.
