@@ -639,6 +639,8 @@ def run(name):
         out.update(ok=True, data=result["data"], persist=result["persist"])
     except ca.TurnError as error:
         out.update(ok=False, phase=error.phase, error=type(error.error).__name__, text=str(error.error), persist=error.persist)
+    except ca.SetupAnswer as error:
+        out.update(ok=False, setup_answer=error.body)
     except c.BoundaryError as error:
         out.update(ok=False, boundary=str(error))
     out.update(events=events, seen=dict(seen),
@@ -712,7 +714,9 @@ class RunTurnTests(unittest.TestCase):
 
     def test_setup_and_generate_errors_carry_their_phase_and_shadow_state(self):
         missing = self.run_cell("dialog_missing")
-        self.assertEqual((missing["phase"], missing["error"], missing["persist"]), ("setup", "LookupError", None))
+        # The route answers "Chat not found!" without an exception (chat_api.py:1632-1633).
+        self.assertEqual(missing["setup_answer"], {"code": 102, "message": "Chat not found!"})
+        self.assertNotIn("phase", missing)
         before = self.run_cell("error_before_yield")
         self.assertEqual((before["phase"], before["persist"]), ("generate", None))
         after = self.run_cell("error_after_yield")
@@ -734,33 +738,913 @@ class RunTurnTests(unittest.TestCase):
                 self.assertEqual(result["seen"], {})
 
 
+# ---------------------------------------------------------------- answer frames (w2b_design.md §4, host pins)
+TOKEN = "answer-token-0123456789"
+TOKEN2 = "answer-token-second-0123"
+KB = {"id": "kb1", "tenant_id": "t1", "status": "1", "embd_id": "e@x", "tenant_embd_id": None, "permission": "me",
+      "parser_config": {}, "name": "kb", "language": "English", "pagerank": 0}
+START = {"type": "start", "gateway_url": "http://127.0.0.1:9", "allow": [["127.0.0.1", 9]],
+         "settings": {"qdrant": dict(b.QDRANT_TEXT_SPARSE)},
+         "database": {"host": "127.0.0.1", "port": 3306, "name": "ragflow_go", "user": "golab_answer",
+                      "max_connections": 4}}
+
+
+def answer_frame(rid, request, chat_id="d", session_id="s", message_id="m1", **changes):
+    frame = {"type": "answer", "request_id": rid, "token": TOKEN, "chat_id": chat_id, "session_id": session_id,
+             "message_id": message_id, "tenant_ids": ["t1"], "kbs": [dict(KB)],
+             "conversation": {"id": session_id, "dialog_id": chat_id, "name": "n", "user_id": "u",
+                              "message": [{"role": "assistant", "content": "Hi"},
+                                          {"role": "user", "content": "q1", "id": message_id}],
+                              "reference": []},
+             "request": request}
+    frame.update(changes)
+    return frame
+
+
+def read_frames(fd):
+    """Every frame written to a pipe's read end (the write end already closed)."""
+    import canonical_query as cq
+    out = []
+    while True:
+        frame = cq.read_frame(fd, limit=c.MAX_OUTPUT)
+        if frame is None:
+            return out
+        out.append(frame)
+
+
+class StartFrameTests(unittest.TestCase):
+    def test_exact_keys_and_type(self):
+        self.assertEqual(ca.read_answer_start(START), {k: v for k, v in START.items() if k != "type"})
+        for frame, code in ((dict(START, documents=None), "envelope_fields"),
+                            ({k: v for k, v in START.items() if k != "database"}, "envelope_fields"),
+                            (dict(START, type="begin"), "start_frame")):
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                ca.read_answer_start(frame)
+
+
+class AnswerFrameTests(unittest.TestCase):
+    """A16 (host): the answer frame validator, one cell per refusal."""
+
+    def test_valid_frame(self):
+        turn, binding = ca.read_answer(answer_frame("a-1", {"question": "q1"}))
+        self.assertEqual(sorted(turn), ["chat_id", "conversation", "message_id", "request", "session_id"])
+        self.assertEqual((binding.binding.token, binding.binding.tenant_ids), (TOKEN, ["t1"]))
+
+    def test_refusals(self):
+        good = answer_frame("a-1", {"question": "q1"})
+        conversation = good["conversation"]
+        cells = (
+            ({k: v for k, v in good.items() if k != "message_id"}, "envelope_fields"),
+            (dict(good, documents=["doc1"]), "envelope_fields"),
+            (dict(good, token="short"), "token"),
+            (dict(good, chat_id="bad id"), "identifier"),
+            (dict(good, tenant_ids=[]), "tenant_ids"),
+            (dict(good, tenant_ids=["t2", "t1"]), "tenant_ids"),
+            (dict(good, tenant_ids=["bad tenant"]), "identifier"),
+            (dict(good, kbs=[dict(KB, status="0")]), "kb_status"),
+            (dict(good, conversation=dict(conversation, id="other")), "conversation"),
+            (dict(good, conversation=dict(conversation, dialog_id="other")), "conversation"),
+            (dict(good, conversation=dict(conversation, message={})), "conversation"),
+            (dict(good, request=["question"]), "request"),
+        )
+        for frame, code in cells:
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                ca.read_answer(frame)
+
+
+class HandleValidationTests(unittest.TestCase):
+    """A16/A17 (host): handle answers request errors with a boundary frame and stays; protocol errors raise."""
+
+    def handle(self, frame):
+        worker = object.__new__(ca.AnswerWorker)
+        read_fd, write_fd = os.pipe()
+        try:
+            worker.handle(frame, None, write_fd, write_fd)
+        finally:
+            os.close(write_fd)
+        frames = read_frames(read_fd)
+        os.close(read_fd)
+        return frames
+
+    def test_request_errors_answer_boundary(self):
+        good = answer_frame("a-1", {"question": "q1"})
+        for frame, code in ((dict(good, documents=None), "envelope_fields"), (dict(good, token="short"), "token"),
+                            (dict(good, request="x"), "request")):
+            with self.subTest(code=code):
+                self.assertEqual(self.handle(frame), [{"type": "boundary", "request_id": "a-1", "seq": 1,
+                                                       "code": code, "retire": False}])
+
+    def test_an_unexpected_validation_failure_is_request_invalid(self):
+        with patch.object(ca, "read_answer", side_effect=ValueError("x")):
+            self.assertEqual(self.handle(answer_frame("a-1", {})),
+                             [{"type": "boundary", "request_id": "a-1", "seq": 1, "code": "request_invalid",
+                               "retire": False}])
+
+    def test_protocol_errors_raise(self):
+        for frame, code in (({"type": "retrieve", "request_id": "a-1"}, "frame_type"),
+                            (answer_frame("bad id", {}), "identifier")):
+            with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
+                self.handle(frame)
+
+
+class ErrorBodyTests(unittest.TestCase):
+    """A7 (host): server_error_response's branch choice, body and HTTP status (api_utils.py:138-156)."""
+
+    def test_branches(self):
+        class Coded(Exception):
+            code = 401
+
+        class RaisingCode(Exception):
+            @property
+            def code(self):
+                raise RuntimeError("no code")
+
+        class RaisingRepr(Exception):
+            def __repr__(self):
+                raise RuntimeError("no repr")
+
+        cells = (
+            (RuntimeError("boom"), {"code": 100, "message": "RuntimeError('boom')", "data": None}, 200),
+            (Coded("denied"), {"code": 401, "message": "Unauthorized", "data": None}, 401),
+            (RuntimeError("Unauthorized key"), {"code": 401, "message": "Unauthorized", "data": None}, 401),
+            (RuntimeError("HTTP 401"), {"code": 401, "message": "Unauthorized", "data": None}, 401),
+            (RuntimeError("index_not_found_exception: x"),
+             {"code": 100, "message": "No chunk found, please upload file and parse it.", "data": None}, 200),
+            (RuntimeError("resource not_found"),
+             {"code": 102, "message": "No chunk found! Check the chunk status please!"}, 200),
+            (RaisingCode("plain"), {"code": 100, "message": "RaisingCode('plain')", "data": None}, 200),
+            (RaisingRepr("plain"), {"code": 100, "message": "<unrepresentable>", "data": None}, 200),
+        )
+        for error, body, status in cells:
+            with self.subTest(error=type(error).__name__ + str(error)):
+                self.assertEqual(ca.error_body(error), (body, status))
+
+    def test_stream_payload_and_route_bodies(self):
+        self.assertEqual(ca.stream_error_body(RuntimeError("boom")),
+                         {"code": 500, "message": "boom", "data": {"answer": "**ERROR**: boom", "reference": []}})
+        self.assertEqual(ca.get_data_error_result(message="Chat not found!"),
+                         {"code": 102, "message": "Chat not found!"})
+
+
+class AnswerBoundaryTests(unittest.TestCase):
+    def test_schema_divergent_names_its_column_only(self):
+        self.assertEqual(ca.answer_boundary(c.SideEffectDenied("schema_divergent:tenant.vision_rerank_id")),
+                         ("schema_divergent", "tenant.vision_rerank_id"))
+        self.assertEqual(ca.answer_boundary(c.SideEffectDenied("schema_divergent:Tenant.x")),
+                         ("boundary_failure", None))
+        self.assertEqual(ca.answer_boundary(c.BoundaryError("token")), ("token", None))
+        self.assertEqual(ca.answer_boundary(c.SideEffectDenied("model_endpoint")), ("model_endpoint", None))
+
+
+class FrameStreamTests(unittest.TestCase):
+    """§4.3/§4.4 (host): seq counts written frames only; encode failures never consume a seq."""
+
+    def stream(self):
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        return ca.Frames("a-1", write_fd, write_fd), read_fd, write_fd
+
+    def test_event_limits_and_seq(self):
+        frames, read_fd, write_fd = self.stream()
+        frames.event({"answer": "a"})
+        for data, code in (({"answer": "x" * (ca.MAX_EVENT + 1)}, "output_limit"),
+                           ({"answer": "\ud800"}, "output_encoding"), ({"answer": float("nan")}, "output_nonfinite")):
+            with self.subTest(code=code), self.assertRaisesRegex(c.SideEffectDenied, "^%s$" % code):
+                frames.event(data)
+        self.assertEqual(frames.terminal("boundary", {"code": "output_limit"}, True), "output_limit")
+        os.close(write_fd)
+        self.assertEqual(read_frames(read_fd), [
+            {"type": "event", "request_id": "a-1", "seq": 1, "data": {"answer": "a"}},
+            {"type": "boundary", "request_id": "a-1", "seq": 2, "code": "output_limit", "retire": True}])
+
+    def test_a_terminal_that_does_not_encode_becomes_boundary_keeping_retire(self):
+        frames, read_fd, write_fd = self.stream()
+        self.assertEqual(frames.terminal("final", {"data": {"answer": "\ud800"}, "persist": None,
+                                                   "rerank_fallback": []}, False), "output_encoding")
+        os.close(write_fd)
+        self.assertEqual(read_frames(read_fd), [{"type": "boundary", "request_id": "a-1", "seq": 1,
+                                                 "code": "output_encoding", "retire": False}])
+
+    def test_the_boundary_replacement_keeps_retire_true(self):
+        frames, read_fd, write_fd = self.stream()
+        self.assertEqual(frames.terminal("final", {"data": {"answer": "\ud800"}, "persist": None,
+                                                   "rerank_fallback": []}, True), "output_encoding")
+        os.close(write_fd)
+        self.assertEqual(read_frames(read_fd), [{"type": "boundary", "request_id": "a-1", "seq": 1,
+                                                 "code": "output_encoding", "retire": True}])
+
+
+class RecorderRefusalTests(unittest.TestCase):
+    """A14 (host): the image refusal WARNING of the same function and file is not a fallback."""
+
+    def test_image_refusal_warning_is_not_recorded(self):
+        import logging
+        source = (HERE / "vendor" / "rag" / "nlp" / "search.py").read_text(encoding="utf-8")
+        refusal = ("Post-fusion rerank: image %s of candidate %d refused by the Qwen2-VL smart_resize "
+                   "contract (%s)")
+        self.assertIn('"Post-fusion rerank: image %s of candidate %d refused by the Qwen2-VL smart_resize "', source)
+        search = "/sidecar/vendor/rag/nlp/search.py"
+        recorder = ca.RerankFallbackRecorder(search)
+        recorder.emit(logging.LogRecord("root", logging.WARNING, search, 2113, refusal, ("img", 0, "too wide"), None,
+                                        func=ca.RERANK_FUNCTION))
+        self.assertEqual(recorder.take(), [])
+
+
+# ---------------------------------------------------------------- the answer worker end to end (w2b_design.md §6, L)
+ANSWER_LAUNCHER = r"""
+import asyncio, json, logging, sys, threading, time
+from types import SimpleNamespace
+sys.path.insert(0, "/sidecar")
+import canonical as c, canonical_answer as ca, canonical_query as cq
+GAPS = {t: set(v) for t, v in json.loads(sys.argv[1]).items()}
+STATE = {"agent_closed": None, "sibling": None}
+FINAL_REF = {"chunks": [{"chunk_id": "c0", "content_with_weight": "x"}], "doc_aggs": [{"doc_id": "d"}]}
+
+
+def lab_schema(db, name):
+    # Test launcher: the schema SELECT needs the lab database (LabDatabaseTests run the real one); here the fork's own
+    # columns minus the lab's gaps. Everything else is the worker as Go starts it, with a scripted async_chat.
+    from api.db import db_models as m
+    return {model._meta.table_name: {f.column_name for f in model._meta.sorted_fields}
+            - GAPS.get(model._meta.table_name, set()) for model in ca.fork_models(m)}
+
+
+def install_script(modules):
+    from lab_imports import VENDOR
+    from common.misc_utils import thread_pool_exec
+    real = modules["dialog_service"]
+    # A function with the vendored search.py's path and Dealer method name, so the WARNING is the fork's own shape.
+    scope = {"logging": logging}
+    exec(compile("def _rerank_candidates_post_fusion(template, error):\n    logging.warning(template, error)\n",
+                 str((VENDOR / "rag/nlp/search.py").resolve()), "exec"), scope)
+    log_fallback = scope["_rerank_candidates_post_fusion"]
+
+    def fallbacks():
+        for template, kind in ca.RERANK_FALLBACKS.items():
+            log_fallback(template, RuntimeError(kind + " down"))
+
+    class Coded(Exception):
+        code = 401
+
+    class Dialogs:
+        @staticmethod
+        def get_by_id(chat_id):
+            if chat_id == "missing":
+                return False, None
+            if chat_id == "setup-401":
+                raise Coded("denied")
+            return True, SimpleNamespace(id=chat_id, llm_id="" if chat_id == "no-llm" else "m@i@p", tenant_id="t1",
+                                         llm_setting={"temperature": 0.1})
+
+    class Tenants:
+        @staticmethod
+        def get_by_id(tenant_id):
+            return True, None
+
+    async def sibling(seconds, outcome):
+        await asyncio.sleep(seconds)
+        if outcome == "denied":
+            raise c.SideEffectDenied("late")
+        STATE["sibling"] = cq.current().token
+
+    async def fails_at_once():
+        raise c.SideEffectDenied("fast")
+
+    async def after_turn(turn):
+        # Handshake, no wall clock: the turn task is done, then two more steps, so this task runs on inside the
+        # drain (the loop that ran the turn stops at the end of the pass in which the turn finished).
+        while not turn.done():
+            await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    async def spawned():
+        # More loop steps than the drain's gather needs to finish (step counting, no wall clock): a single drain
+        # pass returns while this task is still pending.
+        for _ in range(20):
+            await asyncio.sleep(0)
+        STATE["sibling"] = cq.current().token
+
+    async def chain(turn):
+        await after_turn(turn)
+        # Outlast the drain's first loop pass, so this task is pending when the drain takes its snapshot and the
+        # spawned task appears only while that pass's gather runs.
+        for _ in range(20):
+            await asyncio.sleep(0)
+        asyncio.get_running_loop().create_task(spawned())
+
+    async def fails_plain():
+        raise RuntimeError("child")
+
+    async def fails_after_turn(turn):
+        await after_turn(turn)
+        raise RuntimeError("late child")
+
+    generation = modules["generation_params"]
+    pop_generation_config = generation.pop_generation_config
+
+    def scripted_pop(req):
+        # An ordinary exception on run_turn's lines before its `try` (no JSON value reaches one today).
+        if req.get("script") == "pre_try":
+            raise RuntimeError("pre-try")
+        return pop_generation_config(req)
+    generation.pop_generation_config = scripted_pop
+
+    def late_fallback():
+        time.sleep(0.5)
+        log_fallback(next(iter(ca.RERANK_FALLBACKS)), RuntimeError("late"))
+
+    async def async_chat(dia, msg, stream, **kwargs):
+        script = kwargs.get("script", "plain")
+        if script == "report":
+            temperature = dia.llm_setting.get("temperature")
+            report = {"kwargs": {k: [type(v).__name__, repr(v)] for k, v in kwargs.items()},
+                      "temperature": [type(temperature).__name__, repr(temperature)], "state": dict(STATE)}
+            STATE.update(agent_closed=None, sibling=None)
+            yield {"answer": "REPORT:" + json.dumps(report), "reference": {}, "final": False}
+        elif script in ("fallback", "fallback_error"):
+            fallbacks()
+            if script == "fallback_error":
+                raise RuntimeError("boom")
+        elif script == "error_before":
+            raise RuntimeError("boom")
+        elif script == "late_fallback":
+            threading.Thread(target=late_fallback, daemon=True).start()
+        elif script == "sibling_clean":
+            asyncio.get_running_loop().create_task(sibling(0.5, "clean"))
+        elif script == "sibling_denied":
+            asyncio.get_running_loop().create_task(sibling(0.2, "denied"))
+        elif script == "sibling_fast":
+            asyncio.get_running_loop().create_task(fails_at_once())
+        elif script == "sibling_chain":
+            asyncio.get_running_loop().create_task(chain(asyncio.current_task()))
+        elif script == "handled_child":
+            # A gathered child the route awaits and handles (dialog_service's grounding batches, :2746/:2780).
+            try:
+                await asyncio.gather(fails_plain(), asyncio.sleep(0))
+            except Exception:
+                pass
+        elif script == "sibling_fast_plain":
+            # A fire-and-forget child whose ordinary exception ends before the turn returns.
+            await asyncio.wait([asyncio.get_running_loop().create_task(fails_plain())])
+        elif script == "sibling_late_plain":
+            asyncio.get_running_loop().create_task(fails_after_turn(asyncio.current_task()))
+        elif script == "refused_blocked":
+            # A grounding-batch sibling blocked inside a thread_pool_exec call (an executor thread that never ends).
+            asyncio.ensure_future(thread_pool_exec(threading.Event().wait))
+            await asyncio.sleep(0.2)
+            raise cq.GatewayRefused("doc_scope")
+        elif script == "big_event":
+            yield {"answer": "x" * (17 * 1024 * 1024), "reference": {}, "final": False}
+        elif script == "huge_final":
+            yield {"answer": "x" * (65 * 1024 * 1024), "reference": {}, "final": True}
+            return
+        elif script == "think":
+            for part in ({"answer": "", "start_to_think": True}, {"answer": "hidden"},
+                         {"answer": "", "end_to_think": True}, {"answer": "visible"}):
+                yield dict(part, reference={}, final=False)
+            yield {"answer": "", "reference": dict(FINAL_REF), "final": True}
+            return
+        elif script == "deltas":
+            yield {"answer": "Part ", "reference": {}, "final": False}
+            yield {"answer": "one ", "reference": {}, "final": False}
+            yield {"answer": "Part one <think>hidden</think>answer [ID:0]", "reference": dict(FINAL_REF), "final": True}
+            return
+        yield {"answer": "Part one ", "reference": {}, "final": False}
+        if script == "error_after":
+            raise RuntimeError("boom")
+        if script == "refused":
+            raise cq.GatewayRefused("doc_scope")
+        if script == "schema":
+            raise c.SideEffectDenied("schema_divergent:tenant.vision_rerank_id")
+        if script == "surrogate":
+            yield {"answer": "\ud800", "reference": {}, "final": False}
+        yield {"answer": "Part one <think>hidden</think>answer [ID:0]", "reference": dict(FINAL_REF), "final": True}
+
+    async def rag_agent(dia, msg, stream, **kwargs):
+        try:
+            async for ans in async_chat(dia, msg, stream, **kwargs):
+                yield ans
+        finally:
+            # The route's `break` leaves this generator to the loop's aclose task: the drain awaits it.
+            if kwargs.get("script") == "aclose_raises":
+                raise c.SideEffectDenied("aclose")
+            await asyncio.sleep(0.5)
+            STATE["agent_closed"] = True
+
+    modules["dialog_service"] = SimpleNamespace(DialogService=Dialogs, async_chat=async_chat, rag_agent=rag_agent,
+                                                _extract_visible_answer=real._extract_visible_answer)
+    modules["user_service"] = SimpleNamespace(TenantService=Tenants)
+
+
+load = ca.load_answer_modules
+
+
+def scripted(*args, **kwargs):
+    modules = load(*args, **kwargs)
+    install_script(modules)
+    return modules
+
+
+ca.lab_schema = lab_schema
+ca.read_database_password = lambda: "not-a-password"
+ca.load_answer_modules = scripted
+raise SystemExit(ca.main())
+"""
+TERMINAL = ("final", "error", "refused", "boundary", "fatal")
+VISIBLE = "<think>Part one hidden</think>\n\nanswer [ID:0]"  # dialog_service._extract_visible_answer
+
+
+class AnswerProcess:
+    """The answer worker as a child process, driven by frames."""
+
+    def __init__(self, command):
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        cwd=str(HERE), env={"PATH": "/usr/bin:/bin"})
+        assert self.process.stdin and self.process.stdout and self.process.stderr
+        self.stdin, self.stdout, self.stderr = self.process.stdin, self.process.stdout, self.process.stderr
+        self.out = self.stdout.fileno()
+
+    @classmethod
+    def scripted(cls):
+        return cls([sys.executable, "-B", "-c", ANSWER_LAUNCHER, GAPS_ARG])
+
+    def send_raw(self, blob):
+        self.stdin.write(blob)
+        self.stdin.flush()
+
+    def send(self, value):
+        import canonical_query as cq
+        self.send_raw(cq.encode_frame(value))
+
+    def _read(self, size, deadline):
+        import select
+        import time
+        data = b""
+        while len(data) < size:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([self.out], [], [], remaining)[0]:
+                raise TimeoutError("no frame from the worker")
+            chunk = os.read(self.out, min(size - len(data), 1 << 20))
+            if not chunk:
+                raise EOFError("worker closed its output")
+            data += chunk
+        return data
+
+    def recv(self, timeout=120):
+        import time
+        deadline = time.monotonic() + timeout
+        size = int.from_bytes(self._read(4, deadline), "big")
+        return json.loads(self._read(size, deadline))
+
+    def start(self, frame=None):
+        self.send(frame or START)
+        return self.recv(timeout=600)
+
+    def ask(self, frame, raw=None):
+        """Every frame of one answer, through its terminal frame."""
+        if raw is not None:
+            self.send_raw(raw)
+        else:
+            self.send(frame)
+        frames = []
+        while not frames or frames[-1]["type"] not in TERMINAL:
+            frames.append(self.recv())
+        return frames
+
+    def exit_code(self, timeout):
+        try:
+            return self.process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def close(self):
+        if self.process.poll() is None:
+            self.stdin.close()
+            try:
+                self.process.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        else:
+            self.stdin.close()
+        stderr = self.stderr.read().decode(errors="replace")
+        if not self.stdout.closed:
+            self.stdout.close()
+        self.stderr.close()
+        return self.process.returncode, stderr
+
+
+def report(frames):
+    """The scripted async_chat's report of what it received (the first event, or the non-stream answer)."""
+    first = frames[0]["data"]
+    assert first["answer"].startswith("REPORT:"), first
+    return json.loads(first["answer"][len("REPORT:"):])
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class AnswerWorkerTests(unittest.TestCase):
+    """One worker for every cell that does not retire: each answers and the worker serves the next frame."""
+
+    worker: AnswerProcess
+    counter = 0
+
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = AnswerProcess.scripted()
+        ready = cls.worker.start()
+        if ready.get("type") != "ready":
+            raise AssertionError((ready, cls.worker.close()))
+
+    @classmethod
+    def tearDownClass(cls):
+        code, stderr = cls.worker.close()
+        assert code == 0, (code, stderr)
+
+    def rid(self):
+        type(self).counter += 1
+        return "a-%d" % self.counter
+
+    def ask(self, request, **changes):
+        rid = self.rid()
+        frames = self.worker.ask(answer_frame(rid, request, **changes))
+        for seq, frame in enumerate(frames, 1):
+            self.assertEqual((frame["request_id"], frame["seq"]), (rid, seq), frame)
+        return frames
+
+    def assert_final(self, frames):
+        final = frames[-1]
+        self.assertEqual(final["type"], "final", final)
+        self.assertIs(final["retire"], False)
+        return final
+
+    def test_a1_stream_events_then_final(self):
+        frames = self.ask({"question": "q1", "script": "plain"})
+        events, final = frames[:-1], self.assert_final(frames)
+        self.assertEqual([e["type"] for e in events], ["event", "event"])
+        for event in events:
+            self.assertEqual((event["data"]["id"], event["data"]["session_id"], event["data"]["chat_id"]),
+                             ("m1", "s", "d"))
+        self.assertEqual([e["data"]["answer"] for e in events], ["Part one ", VISIBLE])
+        self.assertIsNone(final["data"])
+        self.assertEqual(final["persist"]["message"]["content"], VISIBLE)
+        self.assertEqual(final["persist"]["reference"]["doc_aggs"], [{"doc_id": "d"}])
+        self.assertEqual(final["rerank_fallback"], [])
+
+    def test_a2_legacy_stream_accumulates(self):
+        frames = self.ask({"question": "q1", "script": "deltas", "legacy": "true"})
+        final = self.assert_final(frames)
+        self.assertEqual([e["data"]["answer"] for e in frames[:-1]], ["Part ", "Part one ", VISIBLE])
+        # The legacy branch formats the final answer before extracting the visible part (chat_api.py legacy loop):
+        # the shadow state keeps the model's full final text.
+        self.assertEqual(final["persist"]["message"]["content"], "Part one <think>hidden</think>answer [ID:0]")
+
+    def test_a3_non_stream_answers_the_first_yield_and_drains_the_closed_generator(self):
+        frames = self.ask({"question": "q1", "script": "plain", "stream": False})
+        self.assertEqual(len(frames), 1)
+        final = self.assert_final(frames)
+        self.assertEqual(final["data"]["answer"], "Part one ")
+        self.assertEqual(final["persist"]["message"]["content"], "Part one ")
+        # The rag_agent generator's aclose ran before the terminal frame (drained), not during the next turn.
+        self.assertIs(report(self.ask({"question": "q2", "script": "report"}))["state"]["agent_closed"], True)
+
+    def test_a4_final_with_an_empty_answer_keeps_the_shadow_content(self):
+        frames = self.ask({"question": "q1", "script": "think"})
+        self.assertEqual(self.assert_final(frames)["persist"]["message"]["content"], "<think>hidden</think>visible")
+
+    def test_a8_setup_errors_in_both_modes(self):
+        cells = (("no-llm", {"code": 100, "message": "LookupError('No default chat model for tenant.')", "data": None},
+                  200),
+                 ("missing", {"code": 102, "message": "Chat not found!"}, 200),
+                 ("setup-401", {"code": 401, "message": "Unauthorized", "data": None}, 401))
+        for chat_id, body, status in cells:
+            for stream in (True, False):
+                with self.subTest(chat_id=chat_id, stream=stream):
+                    frames = self.ask({"question": "q1", "stream": stream}, chat_id=chat_id)
+                    self.assertEqual(frames, [{"type": "error", "request_id": frames[0]["request_id"], "seq": 1,
+                                               "phase": "setup", "data": body, "http_status": status, "persist": None,
+                                               "rerank_fallback": [], "retire": False}])
+
+    def test_a9_request_values_reach_the_fork_exactly(self):
+        rid = self.rid()
+        import canonical_query as cq
+        frame = answer_frame(rid, {"question": "q1", "script": "report", "custom_param": 9007199254740993,
+                                   "temperature": "TEMPERATURE", "thinking": "enabled"})
+        raw = cq.encode_frame(frame)[4:].replace(b'"TEMPERATURE"', b"0.70")
+        frames = self.worker.ask(None, raw=len(raw).to_bytes(4, "big") + raw)
+        seen = report(frames)
+        self.assertEqual(seen["kwargs"]["custom_param"], ["int", "9007199254740993"])
+        self.assertEqual(seen["kwargs"]["thinking"], ["str", "'enabled'"])
+        self.assertNotIn("temperature", seen["kwargs"])
+        self.assertEqual(seen["temperature"], ["float", "0.7"])
+
+    def test_a10_quote_parameters_and_enabled_flags_forward_as_the_fork(self):
+        seen = report(self.ask({"question": "q1", "script": "report", "quote": False, "knowledge_extra": "v",
+                                "temperature": 0.9, "temperature_enabled": False}))
+        self.assertEqual(seen["kwargs"]["quote"], ["bool", "False"])
+        self.assertEqual(seen["kwargs"]["knowledge_extra"], ["str", "'v'"])
+        self.assertNotIn("temperature_enabled", seen["kwargs"])
+        # temperature_enabled false drops the request's temperature: the dialog's own setting stays.
+        self.assertEqual(seen["temperature"], ["float", "0.1"])
+
+    def test_a11_doc_ids_absent_stays_absent_and_a_string_passes(self):
+        self.assertNotIn("doc_ids", report(self.ask({"question": "q1", "script": "report"}))["kwargs"])
+        seen = report(self.ask({"question": "q1", "script": "report", "doc_ids": "a,b"}))
+        self.assertEqual(seen["kwargs"]["doc_ids"], ["str", "'a,b'"])
+
+    def test_a12_session_id_comes_from_the_frame(self):
+        frames = self.ask({"question": "q1", "script": "report"}, session_id="s-frame")
+        self.assertEqual(report(frames)["kwargs"]["session_id"], ["str", "'s-frame'"])
+        self.assertEqual({f["data"]["session_id"] for f in frames if f["type"] == "event"}, {"s-frame"})
+
+    def test_a13_fallback_records_on_final(self):
+        final = self.assert_final(self.ask({"question": "q1", "script": "fallback"}))
+        self.assertEqual(final["rerank_fallback"], [{"kind": "multimodal", "error": "multimodal down"},
+                                                    {"kind": "cross_encoder", "error": "cross_encoder down"}])
+
+    def test_a14_an_untaken_record_never_reaches_the_next_turn(self):
+        import time
+        self.assertEqual(self.assert_final(self.ask({"question": "q1", "script": "late_fallback"}))["rerank_fallback"],
+                         [])
+        time.sleep(1.5)  # the record lands after the turn's terminal frame
+        boundary = self.ask({"question": "q1", "pass_all_history": True})
+        self.assertEqual((boundary[-1]["type"], boundary[-1]["code"]), ("boundary", "pass_all_history"))
+        self.assertEqual(self.assert_final(self.ask({"question": "q1", "script": "plain"}))["rerank_fallback"], [])
+
+    def test_a16_request_errors_answer_boundary_and_the_worker_stays(self):
+        good = answer_frame("x", {"question": "q1"})
+        for changes, code in (({"documents": ["doc1"]}, "envelope_fields"), ({"token": "short"}, "token"),
+                              ({"conversation": dict(good["conversation"], id="other")}, "conversation"),
+                              ({"request": ["q1"]}, "request")):
+            with self.subTest(code=code):
+                rid = self.rid()
+                self.assertEqual(self.worker.ask(dict(answer_frame(rid, {"question": "q1"}), **changes)),
+                                 [{"type": "boundary", "request_id": rid, "seq": 1, "code": code, "retire": False}])
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+    def test_a19b_clean_outcomes_drain_and_stay(self):
+        # A stream final with a sibling task still running: drained, still bound, before the terminal frame.
+        self.assert_final(self.ask({"question": "q1", "script": "sibling_clean"}))
+        self.assertEqual(report(self.ask({"question": "q2", "script": "report"}))["state"]["sibling"], TOKEN)
+        # A setup error and a pre-await boundary: the worker answers the next frame.
+        self.assertEqual(self.ask({"question": "q1"}, chat_id="missing")[-1]["retire"], False)
+        refused = self.ask({"question": "q1", "pass_all_history": "on"})
+        self.assertEqual(refused, [{"type": "boundary", "request_id": refused[0]["request_id"], "seq": 1,
+                                    "code": "pass_all_history", "retire": False}])
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+    def test_a19b_a_task_spawned_while_draining_is_drained_in_a_second_pass(self):
+        self.assert_final(self.ask({"question": "q1", "script": "sibling_chain"}))
+        # The report turn has its own token: a task left over into it would record that token, or none yet.
+        self.assertEqual(report(self.ask({"question": "q2", "script": "report"}, token=TOKEN2))["state"]["sibling"],
+                         TOKEN)
+
+    def test_a19b_a_handled_child_failure_does_not_retire(self):
+        self.assert_final(self.ask({"question": "q1", "script": "handled_child"}))
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+    def test_a19b_an_ordinary_failure_before_the_turn_returned_does_not_retire(self):
+        # Accepted trade-off: a fire-and-forget child's ordinary exception that ends during the turn is not judged.
+        self.assert_final(self.ask({"question": "q1", "script": "sibling_fast_plain"}))
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+    def test_an_exception_before_run_turns_try_is_a_setup_error_and_the_worker_stays(self):
+        frames = self.ask({"question": "q1", "script": "pre_try"})
+        self.assertEqual(frames, [{"type": "error", "request_id": frames[0]["request_id"], "seq": 1, "phase": "setup",
+                                   "data": {"code": 100, "message": "RuntimeError('pre-try')", "data": None},
+                                   "http_status": 200, "persist": None, "rerank_fallback": [], "retire": False}])
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+    def test_a_terminal_over_the_output_limit_becomes_boundary_and_the_worker_stays(self):
+        frames = self.ask({"question": "q1", "script": "huge_final", "stream": False})
+        self.assertEqual([(f["type"], f.get("code"), f.get("retire")) for f in frames],
+                         [("boundary", "output_limit", False)])
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}))
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class AnswerRetireTests(unittest.TestCase):
+    """Each cell ends its worker: retirement (exit 0 right after the terminal frame), a protocol error or a broken
+    frame stream (exit 1)."""
+
+    def worker(self):
+        worker = AnswerProcess.scripted()
+        self.addCleanup(lambda: worker.close() if worker.process.returncode is None else None)
+        try:
+            ready = worker.start()
+        except (EOFError, TimeoutError) as error:
+            raise AssertionError((error, worker.close())) from error
+        self.assertEqual(ready["type"], "ready", ready)
+        return worker
+
+    def retire(self, request, expected_code, **changes):
+        """The turn's frames; the worker exits 0 within 10 s of the request and names the retirement on stderr."""
+        import time
+        worker = self.worker()
+        began = time.monotonic()
+        frames = worker.ask(answer_frame("r-1", request, **changes))
+        self.assertEqual([f["seq"] for f in frames], list(range(1, len(frames) + 1)))
+        self.assertIs(frames[-1]["retire"], True, frames[-1])
+        self.assertEqual(worker.exit_code(timeout=10), 0)
+        self.assertLess(time.monotonic() - began, 10)
+        code, stderr = worker.close()
+        self.assertEqual(code, 0)
+        self.assertTrue(stderr.endswith("canonical-answer: retired %s\n" % expected_code), stderr)
+        return frames
+
+    def test_a5_stream_error_after_a_yield(self):
+        frames = self.retire({"question": "q1", "script": "error_after"}, "error")
+        self.assertEqual([f["type"] for f in frames], ["event", "error"])
+        error = frames[-1]
+        self.assertEqual((error["phase"], error["http_status"]), ("generate", None))
+        self.assertEqual(error["data"], {"code": 500, "message": "boom",
+                                         "data": {"answer": "**ERROR**: boom", "reference": []}})
+        self.assertEqual(error["persist"]["message"]["content"], "Part one ")
+        self.assertEqual(error["rerank_fallback"], [])
+
+    def test_a6_a13_stream_error_before_a_yield_carries_the_fallbacks(self):
+        frames = self.retire({"question": "q1", "script": "fallback_error"}, "error")
+        self.assertEqual(len(frames), 1)
+        error = frames[0]
+        self.assertEqual((error["type"], error["phase"], error["http_status"], error["persist"]),
+                         ("error", "generate", None, None))
+        self.assertEqual(error["data"]["code"], 500)
+        self.assertEqual(error["rerank_fallback"], [{"kind": "multimodal", "error": "multimodal down"},
+                                                    {"kind": "cross_encoder", "error": "cross_encoder down"}])
+
+    def test_a7_non_stream_generate_error_is_the_server_error_body(self):
+        frames = self.retire({"question": "q1", "script": "error_before", "stream": False}, "error")
+        self.assertEqual(frames, [{"type": "error", "request_id": "r-1", "seq": 1, "phase": "generate",
+                                   "data": {"code": 100, "message": "RuntimeError('boom')", "data": None},
+                                   "http_status": 200, "persist": None, "rerank_fallback": [], "retire": True}])
+
+    def test_a18_an_event_over_the_limit(self):
+        frames = self.retire({"question": "q1", "script": "big_event"}, "output_limit")
+        self.assertEqual(frames, [{"type": "boundary", "request_id": "r-1", "seq": 1, "code": "output_limit",
+                                   "retire": True}])
+
+    def test_a18_an_event_with_a_lone_surrogate(self):
+        frames = self.retire({"question": "q1", "script": "surrogate"}, "output_encoding")
+        self.assertEqual([(f["type"], f["seq"], f.get("code")) for f in frames],
+                         [("event", 1, None), ("boundary", 2, "output_encoding")])
+
+    def test_a19_refused_mid_turn(self):
+        frames = self.retire({"question": "q1", "script": "refused"}, "refused")
+        self.assertEqual(frames[-1], {"type": "refused", "request_id": "r-1", "seq": 2, "retire": True})
+
+    def test_a19_schema_divergent_names_the_column(self):
+        frames = self.retire({"question": "q1", "script": "schema"}, "schema_divergent")
+        self.assertEqual(frames[-1], {"type": "boundary", "request_id": "r-1", "seq": 2, "code": "schema_divergent",
+                                      "detail": "tenant.vision_rerank_id", "retire": True})
+
+    def test_a19b_a_sibling_blocked_in_a_thread_does_not_hold_the_exit(self):
+        frames = self.retire({"question": "q1", "script": "refused_blocked"}, "refused")
+        self.assertEqual(frames[-1]["type"], "refused")
+
+    def test_a19b_a_drained_sibling_that_raises_a_base_exception_retires(self):
+        frames = self.retire({"question": "q1", "script": "sibling_denied"}, "final")
+        self.assertEqual(frames[-1]["type"], "final")
+
+    def test_a19b_a_sibling_that_fails_at_once_retires(self):
+        frames = self.retire({"question": "q1", "script": "sibling_fast"}, "final")
+        self.assertEqual(frames[-1]["type"], "final")
+
+    def test_a19b_a_drained_task_ending_in_an_ordinary_exception_retires(self):
+        frames = self.retire({"question": "q1", "script": "sibling_late_plain"}, "final")
+        self.assertEqual(frames[-1]["type"], "final")
+
+    def test_a19b_an_aclose_whose_finally_raises_retires(self):
+        frames = self.retire({"question": "q1", "script": "aclose_raises", "stream": False}, "final")
+        self.assertEqual([(f["type"], f["data"]["answer"]) for f in frames], [("final", "Part one ")])
+
+    def test_an_invalid_start_frame_is_fatal(self):
+        worker = AnswerProcess.scripted()
+        self.addCleanup(lambda: worker.close() if worker.process.returncode is None else None)
+        self.assertEqual(worker.start(dict(START, documents=None)), {"type": "fatal", "code": "envelope_fields"})
+        self.assertEqual(worker.close(), (1, "canonical-answer: envelope_fields\n"))
+
+    def test_a17_protocol_errors_are_fatal(self):
+        for frame, code in (({"type": "retrieve", "request_id": "r-1"}, "frame_type"),
+                            (answer_frame("bad id", {"question": "q1"}), "identifier")):
+            with self.subTest(code=code):
+                worker = self.worker()
+                self.assertEqual(worker.ask(frame), [{"type": "fatal", "code": code}])
+                exit_code, stderr = worker.close()
+                self.assertEqual(exit_code, 1)
+                self.assertTrue(stderr.endswith("canonical-answer: %s\n" % code), stderr)
+
+    def test_a_broken_frame_stream_ends_the_worker_with_exit_1(self):
+        # Stream mode fails on the first event; non-stream on the terminal frame (no events precede it).
+        for stream in (True, False):
+            with self.subTest(stream=stream):
+                worker = self.worker()
+                worker.stdout.close()
+                worker.send(answer_frame("r-1", {"question": "q1", "script": "plain", "stream": stream}))
+                self.assertEqual(worker.exit_code(timeout=30), 1)
+                self.assertTrue(worker.close()[1].endswith("canonical-answer: frame_write\n"))
+
+
+# ---------------------------------------------------------------- against the lab database (A12a, A20)
+ANSWER_DB_PASSWORD = Path("/run/secrets/answer-db-password")
+LAB_DATABASE = {"host": "mysql-go", "port": 3306, "name": "ragflow_go", "user": "golab_answer", "max_connections": 4}
+
+CONVERSATION_PROBE = r"""
+import json, sys
+sys.path.insert(0, "/sidecar")
+import canonical_answer as ca, canonical_bootstrap as b
+b.arm_input_deadline()
+b.isolate("answer")
+database = json.loads(sys.argv[1])
+b.allow_database(database["host"], database["port"])
+modules = ca.load_answer_modules(database, ca.read_database_password(), set())
+db = modules["db_models"].DB
+row = db.execute_sql("SELECT id, dialog_id, name FROM conversation ORDER BY create_time DESC LIMIT 1").fetchone()
+out = {"row": list(row) if row else None}
+# MySQL resolves the selected columns before it matches rows: an id that matches nothing still answers 1054 for an
+# unmasked column the lab lacks.
+cells = {"unmatched": ("w2b-no-such-session", "x")}
+if row:
+    cells["latest"] = (row[0], row[1])
+for key, (pid, dialog_id) in cells.items():
+    try:
+        found = list(modules["conversation_service"].ConversationService.query(id=pid, dialog_id=dialog_id))
+        out[key] = [conversation.name for conversation in found]
+    except Exception as error:
+        out["error"] = type(error).__name__ + ": " + str(error)[:300]
+print(json.dumps(out))
+"""
+
+
+@unittest.skipUnless(LAB_RUNTIME and ANSWER_DB_PASSWORD.exists(),
+                     "needs the lab runtime on the lab database network with the golab_answer secret")
+class LabDatabaseTests(unittest.TestCase):
+    """Read-only (SELECT-only user) against the lab database: the narrowed ORM on a row Go wrote (A12a) and the real
+    main() up to ready (A20)."""
+
+    def test_a12a_conversation_query_on_the_narrowed_orm(self):
+        done = subprocess.run([sys.executable, "-B", "-c", CONVERSATION_PROBE, json.dumps(LAB_DATABASE)],
+                              capture_output=True, timeout=600, cwd=str(HERE), env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0, done.stderr.decode()[-3000:])
+        result = json.loads(done.stdout.decode().splitlines()[-1])
+        self.assertNotIn("error", result)
+        self.assertEqual(result["unmatched"], [])
+        if result["row"] is not None:
+            self.assertEqual(result["latest"], [result["row"][2]])
+
+    def test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof(self):
+        worker = AnswerProcess([sys.executable, "-B", str(HERE / "canonical_answer.py")])
+        self.addCleanup(lambda: worker.close() if worker.process.returncode is None else None)
+        ready = worker.start(dict(START, database=dict(LAB_DATABASE)))
+        self.assertEqual(ready["type"], "ready", ready)
+        self.assertEqual(ready["protocol"], "fork-answer.v1")
+        self.assertEqual(ready["masked"], EXPECTED_MASKED)
+        self.assertEqual(sorted(ready["provenance"]), ["fork_commit", "manifest_sha256", "symbol_maps"])
+        self.assertGreater(ready["import_seconds"], 0)
+        code, stderr = worker.close()
+        self.assertEqual(code, 0, stderr)
+        self.assertTrue(stderr.startswith("canonical-answer: ready import_seconds="), stderr)
+
+
 class RouteCopyDriftTests(unittest.TestCase):
     """canonical_answer.run_turn, _get_bool_request_flag and _sanitize_json_floats are reviewed copies of the vendored
-    route (W0 §3.3). The copy lives outside the vendor tree, so the manifest's lab_change record (vendored files only)
-    cannot hold it; these digests are its record. A re-vendor that changes any copied function fails here: re-review
-    the copy against the new source, then update the digest. Digest = sha256 of ast.get_source_segment (the def
-    through its last line, decorators excluded: the route's decorators are not copied)."""
+    route (W0 §3.3); error_body, get_json_result, get_error_data_result and get_data_error_result of the vendored
+    api_utils (w2b_design.md §4.5). The copies live outside the vendor tree, so the manifest's lab_change record
+    (vendored files only) cannot hold them; these digests are their record. A re-vendor that changes any copied
+    function fails here: re-review the copy against the new source, then update the digest. Digest = sha256 of
+    ast.get_source_segment (the def through its last line, decorators excluded: the route's decorators are not
+    copied)."""
 
-    ROUTE = HERE / "vendor/api/apps/restful_apis/chat_api.py"
+    ROUTE = "api/apps/restful_apis/chat_api.py"
+    API_UTILS = "api/utils/api_utils.py"
     REVIEWED = {
         # chat_api.py:1599-1815 (decorators :1597-1598); run_turn, with _format_answer and _iter_sse_payloads inside it
-        "session_completion": "2c32defeca7744b0c4edecae10915df179df2c8d0624b679c1071fa699e92058",
+        (ROUTE, "session_completion"): "2c32defeca7744b0c4edecae10915df179df2c8d0624b679c1071fa699e92058",
         # chat_api.py:422-430
-        "_get_bool_request_flag": "858be4b0e3133b2700aa4fd844ab08e1711a98268762e242ea3c04a348a65db5",
+        (ROUTE, "_get_bool_request_flag"): "858be4b0e3133b2700aa4fd844ab08e1711a98268762e242ea3c04a348a65db5",
         # chat_api.py:65-94
-        "_sanitize_json_floats": "80b5c43a7f0a6088e057440f1a4cca8147b3604e53f5a9f80baa87a615966885",
+        (ROUTE, "_sanitize_json_floats"): "80b5c43a7f0a6088e057440f1a4cca8147b3604e53f5a9f80baa87a615966885",
+        # api_utils.py:138-156 -> canonical_answer.error_body
+        (API_UTILS, "server_error_response"): "e21b97ce075164a38d7bcb5ad54ce1be71e761a0eadd73e0ea7eb3aa0629edd9",
+        # api_utils.py:256-258
+        (API_UTILS, "get_json_result"): "d03960a4ffad8550cc3698ea4f4c1e179d0761463e4ce0b52a260d16840e7f37",
+        # api_utils.py:411-422
+        (API_UTILS, "get_error_data_result"): "8b274cc24840c98bdc2b677e404faa203edca67c6dad7efc72b44471cadbc673",
+        # api_utils.py:123-135
+        (API_UTILS, "get_data_error_result"): "86787437f5eddd84ae0cad7853de2c20f31206967b6710b0184d9e51ee01c115",
     }
 
     def test_the_copied_route_functions_are_the_reviewed_ones(self):
         import ast
         import hashlib
-        source = self.ROUTE.read_text(encoding="utf-8")
         found = {}
-        for node in ast.parse(source).body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in self.REVIEWED:
-                segment = ast.get_source_segment(source, node)
-                assert segment is not None
-                found[node.name] = hashlib.sha256(segment.encode()).hexdigest()
+        for path in sorted({path for path, _ in self.REVIEWED}):
+            source = (HERE / "vendor" / path).read_text(encoding="utf-8")
+            names = {name for copied, name in self.REVIEWED if copied == path}
+            for node in ast.parse(source).body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names:
+                    segment = ast.get_source_segment(source, node)
+                    assert segment is not None
+                    found[(path, node.name)] = hashlib.sha256(segment.encode()).hexdigest()
         self.assertEqual(found, self.REVIEWED)
 
 

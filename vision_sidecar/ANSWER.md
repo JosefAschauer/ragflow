@@ -1,0 +1,191 @@
+# Answer mode wire contract (`fork-answer.v1`)
+
+The fork's chat turn (`POST /api/v1/chats/<chat_id>/completions`, `session_completion`) in a long-lived worker
+(`docs/develop/audits/vision_critical_path_20261018/w0_design_v3.md` §2-§3, `w2b_design.md` §3-§4). Go owns the
+route shell (request decoding, authorization, the refusals, the session's turn-start and final writes) and the read
+gateway; the worker reads the lab database as a SELECT-only user and writes nothing.
+
+## Process
+
+- Start: `/lab-python/bin/python -B /sidecar/canonical_answer.py`, cwd `/sidecar`, clean environment, the query
+  mode's read-only mounts plus `/run/secrets/answer-db-password` and the operator symbol maps at
+  `/config/symbol_maps` (D13). One request at a time per worker.
+- Isolation: `canonical_bootstrap.isolate("answer")`: as query mode (QUERY.md "Process"), with `ANSWER_READS` (the
+  database password and the admitted symbol maps) instead of the rerank key.
+- Network: the start frame's `allow` endpoints and the database `host:port` (`allow_database`); every other socket
+  is denied. No Redis.
+- Order: dup fds 1/2 and send both to `/dev/null`; arm the input deadline; read the start frame; validate it
+  (`read_answer_start`, then `read_database` and the query start validator for the endpoints to admit);
+  `isolate("answer")`; `allow_endpoint` per `allow` entry and `allow_database(database.host, database.port)`;
+  `AnswerWorker(start)` (loader steps 1-9, below); `ready`; then one `answer` frame at a time until EOF (exit 0).
+- Budgets are the parent's: start-up budget, request deadline, RSS cap and kills. The worker never times itself.
+- stdout carries frames only. stderr carries `canonical-answer: ready import_seconds=… rss_mib=… max_rss_mib=…`
+  at `ready`, `canonical-answer: retired <code>` before a retirement exit 0, `canonical-answer: frame_write` when the
+  frame stream breaks (exit 1), and `canonical-answer: <code>` after a `fatal` frame (exit 1).
+
+## Frames
+
+Framing and JSON rules as QUERY.md (4-byte big-endian length, one UTF-8 JSON object; duplicate keys,
+`NaN`/`Infinity` and depth over 64 refused). Inbound frames ≤ 16 MiB, `event` frames ≤ 16 MiB, terminal frames
+≤ 64 MiB.
+
+### start (parent → worker, once)
+
+```json
+{"type": "start", "gateway_url": "http://127.0.0.1:9384", "allow": [["127.0.0.1", 9384], ["model-egress", 18080]],
+ "settings": {"qdrant": {"sparse_model": "token", "sparse_vocab_size": 4294967296, "text_index_tokenizer": "multilingual"}},
+ "database": {"host": "mysql-go", "port": 3306, "name": "ragflow_go", "user": "golab_answer", "max_connections": 4}}
+```
+
+Exact key set. `gateway_url`, `allow` and `settings` as QUERY.md; `database` is where the SELECT-only user connects
+(`port` 1-65535, `max_connections` 1-64, `name`/`user` identifiers). No password travels: the worker reads it once
+from `/run/secrets/answer-db-password` before `ready`.
+
+### ready (worker → parent, once)
+
+`{"type": "ready", "protocol": "fork-answer.v1", "import_seconds", "rss_bytes", "max_rss_bytes", "provenance":
+{"fork_commit", "manifest_sha256", "symbol_maps": [{"name", "sha256"}]}, "masked": {"<table>": ["<column>", …]},
+"executed": [...]}`. `masked` is the narrowing's result (loader step 4): with the worker's logs on `/dev/null`,
+`ready` is where Go logs it.
+
+### answer (parent → worker)
+
+```json
+{"type": "answer", "request_id": "a-1", "token": "<gateway token>", "chat_id": "…", "session_id": "…",
+ "message_id": "<id of the stored question>", "tenant_ids": ["<sorted, distinct>"], "kbs": [<QUERY.md kb rows>],
+ "conversation": {"id": "<session_id>", "dialog_id": "<chat_id>", "name": "…", "user_id": "…",
+                  "message": [...], "reference": [...]},
+ "request": {<the client's body>}}
+```
+
+- Exact key set. `type` ≠ `answer` or an invalid `request_id` is a protocol error (`fatal`, exit 1).
+- Everything else is checked per request and answered `boundary` (the worker stays): `token`, `tenant_ids`, `kbs`
+  (as QUERY.md), `chat_id` / `session_id` / `message_id` (identifiers), `conversation` (lists `message` and
+  `reference`, `id` = `session_id`, `dialog_id` = `chat_id`), `request` an object. A check that fails with an
+  unexpected exception answers `boundary` `request_invalid`.
+- `conversation` is the stored session after Go's turn-start writes: `message` already ends with the question.
+- `request` is the client's body; the worker applies the route's pops and flags in the fork's order. Integers stay
+  exact and floats parse as the fork's `request.json` parses them.
+- There is no `documents` key: the document restriction is the gateway delegation Go registers; the fork's own
+  `doc_ids` travel inside `request` (see "Recorded deviations").
+
+### event (worker → parent, 0..n per answer)
+
+`{"type": "event", "request_id", "seq", "data": <the route's payload data, after _sanitize_json_floats>}`, written
+as soon as the route yields it. `seq` starts at 1 per request and goes up by 1 across events and the terminal frame;
+a seq is consumed only by a frame that was written. An event that does not encode (`output_nonfinite`,
+`output_encoding`, `output_type`) or is over 16 MiB (`output_limit`) raises `SideEffectDenied(<code>)` inside the
+route; the turn ends with a `boundary` frame of that code at the failed event's seq, and the worker retires.
+
+### Terminal frames (exactly one per answer)
+
+| outcome | frame |
+|---|---|
+| success | `{"type": "final", "request_id", "seq", "data": <non-stream: the answer; stream: null>, "persist": {"message", "reference"} \| null, "rerank_fallback": [...], "retire"}` |
+| route exception | `{"type": "error", "request_id", "seq", "phase": "setup" \| "generate", "data", "http_status", "persist", "rerank_fallback": [...], "retire"}` (below) |
+| gateway refusal (`GatewayRefused` escaped) | `{"type": "refused", "request_id", "seq", "retire"}` |
+| lab boundary | `{"type": "boundary", "request_id", "seq", "code", ["detail"], "retire"}` |
+
+- `persist` is the shadow state the fork's stream `finally` would save: `conversation.message[-1]` and
+  `conversation.reference[-1]`, null without an assistant message.
+- `boundary`: request validation, an adapter or boundary denial (`SideEffectDenied`: `model_endpoint`,
+  `kb_scope`, …), `run_turn`'s own refusals before its first await (`pass_all_history`, `no_store_history`,
+  `chat_model_override`, `conversation`, `request`), an event or a terminal frame that does not encode. `detail` is
+  present only for `schema_divergent` and names the masked column (`<table>.<column>`, `[a-z_]+\.[a-z_]+`).
+- A terminal frame that does not encode (for example `persist` over 64 MiB) is replaced by `boundary` with the
+  encode code, keeping its `retire` value. Never `fatal`.
+- `rerank_fallback` (RC-21): the fork's post-fusion rerank fallback WARNINGs of this request
+  (`{"kind": "multimodal" | "cross_encoder", "error": str}`), on `final` and `error`; `[]` when nothing fell back.
+  The recorder is reset at the start of the request and taken after the drain.
+- Nothing is persisted on `refused` / `boundary`. Events already sent stay sent; Go discards the turn.
+
+#### error bodies (reviewed copies of the fork's response helpers)
+
+- `phase` "setup" (both modes) and `phase` "generate" in non-stream mode: `data` = `server_error_response(e)`'s
+  body (`api_utils.py:138-156`, copied as `error_body`): `getattr(e, "code") == 401` or `unauthorized`/`401` in
+  `repr(e).lower()` → `{"code": 401, "message": "Unauthorized", "data": null}`, `http_status` 401 (a failure inside
+  that check is logged and skipped); `index_not_found_exception` in `repr(e)` → `{"code": 100, "message": "No chunk
+  found, please upload file and parse it.", "data": null}`; `not_found` in `str(e)` → `{"code": 102, "message":
+  "No chunk found! Check the chunk status please!"}` (no `data` key); else `{"code": 100, "message": repr(e),
+  "data": null}`. Every branch but 401 is HTTP 200. `persist` null.
+- `phase` "generate", stream mode: `data` = `{"code": 500, "message": str(e), "data": {"answer": "**ERROR**: " +
+  str(e), "reference": []}}`, `http_status` null, `persist` = the shadow state.
+- Dialog missing: the route answers `get_data_error_result(message="Chat not found!")` without an exception →
+  `error` phase "setup", `data` `{"code": 102, "message": "Chat not found!"}`, `http_status` 200.
+- An exception of `run_turn`'s lines before its `try` (inside the route's outer `try`, for example
+  `pop_generation_config`) → `error` phase "setup" with the `server_error_response` body.
+- `str(e)` / `repr(e)` that raise become `"<unrepresentable>"`.
+- Non-stream success: Go answers `{"code": 0, "message": "success", "data": final.data}` (the route's
+  `get_json_result`).
+
+### Drain and retirement
+
+The fork's turn can leave work on the worker's event loop and threads (suspended `async_chat` generators and their
+`asyncio.gather` siblings, the `aclose` task of a generator the route left with `break`, `thread_pool_exec` threads).
+Each turn ends in one of two ways, decided before its terminal frame is written:
+
+- **Retire** after `refused`, `error` phase "generate", and a `boundary` raised inside the route
+  (`SideEffectDenied`, including a failed event encode): the terminal frame carries `"retire": true`, the worker
+  writes `canonical-answer: retired <code>` (the boundary code, or `refused` / `error` / `final`) and calls
+  `os._exit(0)` (no interpreter shutdown, which would join a thread still inside a gateway call).
+- **Drain** after `final`, `error` phase "setup" and the pre-await boundaries: still bound to the request, the
+  worker collects cyclic garbage (so a generator kept alive by a cycle is finalized now), then awaits every task
+  left on its loop (one loop pass first, so a finalizer's `aclose` task exists), repeating until none remain. The
+  loop's task factory records every task created during the turn. The turn retires as above (the terminal frame
+  then carries `"retire": true`) when (a) a task other than the turn ended in a `BaseException` that is not an
+  `Exception` (`SideEffectDenied`, `GatewayRefused`: a boundary crossed), whenever it ended, or (b) a drained task
+  (still pending when the turn returned, or created after it: `aclose` tasks, tasks spawned while draining) ended
+  in any exception other than `CancelledError`. A child's ordinary exception that ended before the turn returned
+  is the route's to handle and does not retire (this also leaves a fire-and-forget child's early ordinary failure
+  unjudged). Otherwise `"retire": false` and the worker reads the next frame. The drain has no bound of its own; the parent's request deadline and kill bound it.
+
+`retire` is on every terminal frame, so the parent never sends to a retiring worker; the exit only confirms it.
+
+A failed write of an `event` or terminal frame (parent gone, possibly mid-frame) is not a turn outcome: stderr
+`canonical-answer: frame_write`, `os._exit(1)`, no `fatal` frame. A failed write of `ready` or `fatal` goes through
+`main`'s start-up/protocol path instead: stderr `canonical-answer: <code>`, exit 1.
+
+## What the worker runs
+
+The reviewed copy `run_turn` of the route's lines W0 §3.3 lists, in the fork's order, and the route helpers
+`_get_bool_request_flag` and `_sanitize_json_floats`; the error bodies above are reviewed copies of
+`api_utils.server_error_response`, `get_json_result`, `get_error_data_result` and `get_data_error_result` (the
+originals build Quart responses). Skipped because Go has done them: `_normalize_completion_messages`,
+`_ensure_owned_chat`, `ConversationService.get_by_id` and the dialog-match check, `_create_session_for_completion`,
+the pass_all branch, `get_api_key`, `_generate_and_persist` and its saves, the SSE response and the keepalive relay.
+The copies' sources are pinned by digest (`test_canonical_answer.RouteCopyDriftTests`).
+
+## Read gateway
+
+As QUERY.md ("Read gateway"), under the request's token. The answer path also reads document metadata through
+`settings.docStoreConn` (shapes S26 and S27 of `w0_design_v3.md` §2.5-§2.6), which Go serves from W2c on; until
+then those reads are refusals.
+
+## Settings contract and loader (`load_answer_modules`, W0 §2.3)
+
+1. `lab_imports.activate`; `common.settings` only. 2. `settings.DATABASE` from the start frame and the password.
+3. `FACTORY_LLM_INFOS` from `/lab-assets/conf/llm_factories.json` (never `init_settings()`, never `api.apps`).
+4. `api.db.db_models` and its pool identity; one `information_schema.columns` SELECT; every fork model narrowed to
+the lab columns (absent and relocated columns raise `SideEffectDenied("schema_divergent:<table>.<column>")`).
+6. The retrieval core and the answer path, origin-checked; `_generation_params.py` by file path. 7. Adapters: kb rows
+from the frame, `configure()` as query mode with `settings.docStoreConn` = the gateway-routed connection.
+8. The endpoint check on every model construction (`SideEffectDenied("model_endpoint")`). 9. The RC-21 recorder.
+
+## Recorded deviations the worker owns
+
+- `persist` is null before any assistant message (the fork's `finally` saves the session as it stands).
+- Non-stream and setup errors persist nothing (`persist` null).
+- A terminal frame over 64 MiB becomes `boundary` and nothing is saved, where the fork's `finally` would save.
+- A Go/fork document-scope mismatch surfaces as `refused` mid-turn, possibly after events went out (query mode
+  checks `doc_ids == documents` up front; the fork derives `doc_ids` inside `async_chat`). Go discards such a turn.
+- Retirement after unclean turns: the worker process ends after `refused`, `error` phase "generate" and route
+  boundaries; the parent replaces it.
+
+## Tests
+
+`test_canonical_answer.py`: the start and answer validators, `handle`'s request errors, the error bodies, the
+frame stream and the recorder on the host; in the lab runtime a real `main()` with the real loader (the schema
+SELECT and the password replaced) and a scripted `async_chat` (`AnswerWorkerTests`: cells that stay;
+`AnswerRetireTests`: cells that end the worker), and on the lab database network with the `golab_answer` secret
+(`LabDatabaseTests`: the narrowed ORM against the lab schema and the real `main()` up to `ready`). Commands:
+`vision_sidecar/README.md` "Lab-runtime test suite".

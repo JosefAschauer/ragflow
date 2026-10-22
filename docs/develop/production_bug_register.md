@@ -541,6 +541,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (answer mode selection differs from rerank-success runs). Operator decision D8 (2026-10-19): keep the fallback and make it visible. Lab fix scheduled in S2 (the worker reports
   the rerank failure to Go, which logs it at WARNING and marks the answer); production fix (to carry over): log the
   fallback where operators see it and carry the same marker in the response; recorded with the lab fix.
+  Lab status (2026-10-22, W2b, `w2b_design.md` §5): the answer-mode worker carries the records as
+  `rerank_fallback: [{"kind": "multimodal" | "cross_encoder", "error": str}]` on its `final` and `error` frames
+  (`vision_sidecar/ANSWER.md`; no Go reader yet). The query half (worker field on every `result` frame, Go's strict
+  decoder, WARNING and the `/retrieval` envelope marker) is slice R1 after the D14 merge; the chat marker and
+  WARNING are W2d.
 - **RC-22 (code-read 2026-10-19 by the re-vendor review; same code in the fork; fixed 2026-10-19):** the dataflow vector
   rule can disagree with the store on a compiled chunk. `rag/svr/task_executor_refactor/embedding_utils.py`
   `dataflow_stored_view` (vendored `:57-67`, fork `:57`) builds the view `dataflow_chunk_takes_vectors` (`:70-76`)

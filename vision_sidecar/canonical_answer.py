@@ -1,14 +1,15 @@
-"""Answer mode (fork-answer.v1), first slice: the loader and the turn runner.
+"""Answer mode (fork-answer.v1): the fork's chat turn in a long-lived worker.
 
 Design: docs/develop/audits/vision_critical_path_20261018/w0_design_v3.md §2.1-2.3 (mode, database access, loader
-steps 1-9), §3.3 (what the worker runs: a reviewed copy of the fork route `session_completion`), §7 (RC-21).
-The worker runs the fork's chat code the way production runs it: it reads the lab MySQL through the fork's ORM as
-the SELECT-only user, every fork model narrowed to the lab columns whose value is the fork's; dataset rows come
-from the caller, document metadata and store reads through the gateway. Frames and transport are W2b; the W2a
-step-0 driver (harness/w2a_step0.py) calls `AnswerWorker` and `run_turn` in-process.
+steps 1-9), §3.3 (what the worker runs: a reviewed copy of the fork route `session_completion`), §7 (RC-21); frames,
+transport, drain and retirement: w2b_design.md §3-§4 (ANSWER.md). The worker runs the fork's chat code the way
+production runs it: it reads the lab MySQL through the fork's ORM as the SELECT-only user, every fork model narrowed
+to the lab columns whose value is the fork's; dataset rows come from the caller, document metadata and store reads
+through the gateway. The W2a step-0 driver (harness/w2a_step0.py) calls `AnswerWorker` and `run_turn` in-process.
 """
 import asyncio
 from copy import deepcopy
+import gc
 import hashlib
 import importlib
 import importlib.util
@@ -18,7 +19,10 @@ import logging
 import math
 import os
 from pathlib import Path
+import re
+import resource
 import sys
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -49,6 +53,13 @@ RERANK_FALLBACKS = {
     "endpoint to restore consistent mode selection.": "multimodal",
     "Post-fusion cross-encoder rerank failed (%s); falling back to RRF order.": "cross_encoder",
 }
+START_FIELDS = ("type", "gateway_url", "allow", "settings", "database")
+ANSWER_FIELDS = ("type", "request_id", "token", "chat_id", "session_id", "message_id", "tenant_ids", "kbs",
+                 "conversation", "request")
+# The narrowing's code (MaskedColumn): Go names the column from the boundary frame's detail.
+SCHEMA_DIVERGENT = re.compile(r"schema_divergent:([a-z_]+\.[a-z_]+)")
+# fork-answer.v1 event frames: the inbound frame limit; terminal frames: canonical.MAX_OUTPUT (encode_frame).
+MAX_EVENT = cq.MAX_FRAME
 
 
 # ---------------------------------------------------------------- start
@@ -64,6 +75,14 @@ def read_database(database):
     if type(database["max_connections"]) is not int or not 1 <= database["max_connections"] <= 64:
         raise BoundaryError("database")
     return dict(database)
+
+
+def read_answer_start(frame):
+    """The start frame's shape (w2b_design.md §4.1): the four raw keys, which AnswerWorker validates itself."""
+    fields(frame, START_FIELDS)
+    if frame["type"] != "start":
+        raise BoundaryError("start_frame")
+    return {key: frame[key] for key in START_FIELDS if key != "type"}
 
 
 def read_database_password():
@@ -309,6 +328,76 @@ class AnswerWorker:
         if self.modules["redis_conn"].REDIS_CONN.is_alive():
             raise BoundaryError("redis_reachable")
 
+    def handle(self, frame, loop, out_fd, err_fd):
+        """One answer frame -> its events and exactly one terminal frame (w2b_design.md §4.2-§4.4). A frame that is
+        not an answer with a valid request_id is a protocol error (BoundaryError to main: fatal, exit 1). A retiring
+        turn ends the process with exit 0 after its terminal frame."""
+        if frame.get("type") != "answer":
+            raise BoundaryError("frame_type")
+        identifier(frame.get("request_id"))
+        frames = Frames(frame["request_id"], out_fd, err_fd)
+        try:
+            turn, binding = read_answer(frame)
+        except BoundaryError as error:
+            frames.terminal("boundary", _boundary_values(error), False)
+            return
+        except Exception:
+            frames.terminal("boundary", {"code": "request_invalid"}, False)
+            return
+        # run_turn resets the recorder at its start; the records are taken after the drain.
+        recorder = self.modules["rerank_fallback"]
+        stream = stream_mode(turn["request"])
+        fallback = []
+        with binding, TurnTasks(loop) as tasks:
+            turn_task = loop.create_task(run_turn(self.modules, turn, frames.event))
+            try:
+                result = loop.run_until_complete(turn_task)
+            except TurnError as error:
+                if error.phase == "generate" and stream:
+                    values = {"phase": "generate", "data": stream_error_body(error.error), "http_status": None,
+                              "persist": error.persist}
+                else:
+                    body, status = error_body(error.error)
+                    values = {"phase": error.phase, "data": body, "http_status": status, "persist": None}
+                kind, retire = "error", error.phase == "generate"
+            except SetupAnswer as error:
+                kind, values, retire = "error", {"phase": "setup", "data": error.body, "http_status": 200,
+                                                 "persist": None}, False
+            except BoundaryError as error:
+                # Only run_turn's own checks before its first await raise it bare (inside, the route wraps every
+                # Exception in TurnError).
+                kind, values, retire = "boundary", _boundary_values(error), False
+            except Exception as error:
+                # run_turn's lines before its `try` (pop_generation_config, ...): the route's outer try answers them
+                # with server_error_response (chat_api.py:1816-1817); nothing ran yet.
+                body, status = error_body(error)
+                kind, values, retire = "error", {"phase": "setup", "data": body, "http_status": status,
+                                                 "persist": None}, False
+            except cq.GatewayRefused:
+                kind, values, retire = "refused", {}, True
+            except (KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as error:
+                # SideEffectDenied from the route or a failed event encode; any other BaseException the fork raises.
+                kind, values, retire = "boundary", _boundary_values(error), True
+            else:
+                kind, values, retire = "final", {"data": result["data"], "persist": result["persist"]}, False
+                fallback = result["rerank_fallback"]
+            if not retire:
+                tasks.begin_drain()
+                drain(loop)
+                retire = tasks.unclean(turn_task)
+        if kind in ("final", "error"):
+            values["rerank_fallback"] = fallback + recorder.take()
+        code = frames.terminal(kind, values, retire)
+        if retire:
+            try:
+                os.write(err_fd, ("canonical-answer: retired %s\n" % code).encode())
+            except OSError:
+                pass
+            # No interpreter shutdown: concurrent.futures would join a sibling thread still inside a gateway call.
+            os._exit(0)
+
 
 # ---------------------------------------------------------------- the request binding
 class AnswerBinding(cq.Binding):
@@ -385,6 +474,15 @@ class TurnError(Exception):
         self.persist = persist
 
 
+class SetupAnswer(Exception):
+    """The route's own answer during setup without an exception: `body` is what it returns (chat_api.py:1632-1633,
+    "Chat not found!" through get_data_error_result), HTTP 200."""
+
+    def __init__(self, body):
+        super().__init__(body.get("message"))
+        self.body = body
+
+
 def shadow_conversation(conversation):
     """The stored session as Go sends it (§3.2), as the route's `conv`; never the narrowed ORM row."""
     fields(conversation, ("id", "dialog_id", "name", "user_id", "message", "reference"))
@@ -408,7 +506,8 @@ async def run_turn(modules, turn, emit):
 
     `turn` = {"chat_id", "session_id", "message_id", "conversation", "request"}; `conversation.message` already
     ends with the question Go stored. `emit(data)` receives each stream payload's `data`. Returns
-    {"data": <non-stream answer | None>, "persist": …, "rerank_fallback": [...]}; raises TurnError."""
+    {"data": <non-stream answer | None>, "persist": …, "rerank_fallback": [...]}; raises TurnError, SetupAnswer (the
+    route's "Chat not found!" answer) and, before its first await, BoundaryError for the shapes Go refuses."""
     dialog_service = modules["dialog_service"]
     structure_answer = modules["conversation_service"].structure_answer
     generation = modules["generation_params"]
@@ -441,7 +540,7 @@ async def run_turn(modules, turn, emit):
         found: Any = await thread_pool_exec(dialog_service.DialogService.get_by_id, chat_id)
         e, dia = found
         if not e:
-            raise LookupError("Chat not found!")
+            raise SetupAnswer(get_data_error_result(message="Chat not found!"))
         # store, not pass_all (chat_api.py:1648-1657), on the stored history that already holds the question.
         msg = []
         for m in conv.message:
@@ -466,6 +565,8 @@ async def run_turn(modules, turn, emit):
         generation.merge_generation_config(dia, chat_model_config)
         legacy = _get_bool_request_flag(req, "legacy", default=False)
         stream_mode = req.pop("stream", True)
+    except SetupAnswer:
+        raise
     except Exception as error:
         raise TurnError("setup", error, None) from error
 
@@ -540,3 +641,293 @@ def run_turn_sync(modules, turn, emit, loop=None):
     """run_turn on the worker's event loop (one turn at a time)."""
     loop = loop or asyncio.new_event_loop()
     return loop.run_until_complete(run_turn(modules, turn, emit))
+
+
+# ---------------------------------------------------------------- the route's error bodies (w2b_design.md §4.5)
+# RetCode values (common/constants.py:45-58), as plain ints: the body travels as JSON.
+RET_EXCEPTION_ERROR = 100
+RET_DATA_ERROR = 102
+RET_UNAUTHORIZED = 401
+
+
+def get_json_result(code=0, message="success", data=None):
+    """Reviewed copy of api/utils/api_utils.py:256-258 (the body; _safe_jsonify is plain jsonify, :57-60)."""
+    return {"code": code, "message": message, "data": data}
+
+
+def get_error_data_result(message="Sorry! Data missing!", code=RET_DATA_ERROR):
+    """Reviewed copy of api/utils/api_utils.py:411-422: no `data` key."""
+    result_dict = {"code": code, "message": message}
+    response = {}
+    for key, value in result_dict.items():
+        if value is None and key != "code":
+            continue
+        response[key] = value
+    return response
+
+
+def get_data_error_result(code=RET_DATA_ERROR, message="Sorry! Data missing!"):
+    """Reviewed copy of api/utils/api_utils.py:123-135 (its log line dropped: the worker's logs go nowhere)."""
+    result_dict = {"code": code, "message": message}
+    response = {}
+    for key, value in result_dict.items():
+        if value is None and key != "code":
+            continue
+        response[key] = value
+    return response
+
+
+def _rendered(render, error):
+    """str(e) / repr(e), or "<unrepresentable>" when it raises (as canonical_query.error_frame)."""
+    try:
+        return render(error)
+    except Exception:
+        return "<unrepresentable>"
+
+
+def error_body(e):
+    """Reviewed copy of api/utils/api_utils.py:138-156 (server_error_response): (body, HTTP status). The 401 check
+    that raises is logged and skipped, as the fork does; every branch but 401 answers HTTP 200."""
+    try:
+        msg = repr(e).lower()
+        if getattr(e, "code", None) == 401 or ("unauthorized" in msg) or ("401" in msg):
+            return get_json_result(code=RET_UNAUTHORIZED, message="Unauthorized"), RET_UNAUTHORIZED
+    except Exception as ex:
+        logging.warning(f"error checking authorization: {_rendered(str, ex)}")
+
+    if _rendered(repr, e).find("index_not_found_exception") >= 0:
+        body = get_json_result(code=RET_EXCEPTION_ERROR, message="No chunk found, please upload file and parse it.")
+        return body, 200
+
+    if "not_found" in _rendered(str, e):
+        return get_error_data_result(message="No chunk found! Check the chunk status please!"), 200
+
+    return get_json_result(code=RET_EXCEPTION_ERROR, message=_rendered(repr, e)), 200
+
+
+def stream_error_body(e):
+    """The stream generator's error payload (chat_api.py:1781-1789)."""
+    text = _rendered(str, e)
+    return {"code": 500, "message": text, "data": {"answer": "**ERROR**: " + text, "reference": []}}
+
+
+def answer_boundary(error):
+    """(code, detail): `schema_divergent:<table>.<column>` names its column in `detail`; every other code has none."""
+    match = SCHEMA_DIVERGENT.fullmatch(_rendered(str, error))
+    if match:
+        return "schema_divergent", match.group(1)
+    return cq.boundary_code(error), None
+
+
+# ---------------------------------------------------------------- answer frames (w2b_design.md §4.2-§4.4)
+def read_answer(frame):
+    """Validate an answer frame's request (the caller has checked `type` and `request_id`). Returns the turn and its
+    binding; a BoundaryError names what is wrong."""
+    fields(frame, ANSWER_FIELDS)
+    for key in ("chat_id", "session_id", "message_id"):
+        identifier(frame[key])
+    tenants = frame["tenant_ids"]
+    if not isinstance(tenants, list) or not tenants:
+        raise BoundaryError("tenant_ids")
+    for tenant in tenants:
+        identifier(tenant)
+    binding = bound(frame["token"], tenants, frame["kbs"])
+    conversation = shadow_conversation(frame["conversation"])
+    if conversation.id != frame["session_id"] or conversation.dialog_id != frame["chat_id"]:
+        raise BoundaryError("conversation")
+    if not isinstance(frame["request"], dict):
+        raise BoundaryError("request")
+    turn = {key: frame[key] for key in ("chat_id", "session_id", "message_id", "conversation", "request")}
+    return turn, binding
+
+
+def stream_mode(request):
+    """Whether the route streams: run_turn's `req.pop("stream", True)`, read by truth value."""
+    return bool(request.get("stream", True))
+
+
+class Frames:
+    """One request's frame stream: seq counts written frames only; a failed write ends the worker (exit 1)."""
+
+    def __init__(self, request_id, out_fd, err_fd):
+        self.request_id = request_id
+        self.out_fd = out_fd
+        self.err_fd = err_fd
+        self.seq = 0
+
+    def frame(self, kind, **values):
+        return dict({"type": kind, "request_id": self.request_id, "seq": self.seq + 1}, **values)
+
+    def write(self, blob):
+        try:
+            cq.write_frame(self.out_fd, blob)
+        except OSError:
+            # The parent is gone or the stream is broken, possibly mid-frame: no fatal frame can follow.
+            try:
+                os.write(self.err_fd, b"canonical-answer: frame_write\n")
+            except OSError:
+                pass
+            os._exit(1)
+        self.seq += 1
+
+    def event(self, data):
+        """run_turn's `emit`: one event frame now. A payload that does not encode, or is over the event limit,
+        raises SideEffectDenied (a BaseException: no fork handler and no run_turn handler turns it into an answer)."""
+        try:
+            blob = cq.encode_frame(self.frame("event", data=data))
+            if len(blob) - 4 > MAX_EVENT:
+                raise BoundaryError("output_limit")
+        except BoundaryError as error:
+            raise SideEffectDenied(cq.boundary_code(error)) from None
+        self.write(blob)
+
+    def terminal(self, kind, values, retire):
+        """Write the one terminal frame; a frame that does not encode becomes `boundary` with the encode code,
+        keeping the retire decision. Returns the code of the frame written."""
+        try:
+            blob = cq.encode_frame(self.frame(kind, **values, retire=retire))
+            code = values.get("code", kind)
+        except BoundaryError as error:
+            code = cq.boundary_code(error)
+            blob = cq.encode_frame(self.frame("boundary", code=code, retire=retire))
+        self.write(blob)
+        return code
+
+
+def _boundary_values(error):
+    code, detail = answer_boundary(error)
+    return {"code": code} if detail is None else {"code": code, "detail": detail}
+
+
+class TurnTasks:
+    """Every task created on the loop while one turn runs (the loop's task factory, restored on exit): the turn's
+    siblings, tasks they spawn, and the `aclose` tasks the async generator finalizer creates (loop.create_task)."""
+
+    def __init__(self, loop):
+        self.loop = loop
+        self.tasks: list[asyncio.Task] = []
+        self.previous = None
+        self.drained: set[asyncio.Task] = set()
+        self.drain_index: int | None = None
+
+    def __enter__(self):
+        self.previous = self.loop.get_task_factory()
+        previous = self.previous
+
+        def factory(loop, coro, **kwargs):
+            task = previous(loop, coro, **kwargs) if previous is not None else asyncio.Task(coro, loop=loop, **kwargs)
+            self.tasks.append(task)
+            return task
+        self.loop.set_task_factory(factory)
+        return self
+
+    def __exit__(self, *exc):
+        self.loop.set_task_factory(self.previous)
+        return False
+
+    def begin_drain(self):
+        """The turn has returned: every task still pending now, and every task created from now on (the finalizer's
+        `aclose` tasks, tasks spawned while draining), is a drained task."""
+        self.drained = {task for task in asyncio.all_tasks(self.loop) if not task.done()}
+        self.drain_index = len(self.tasks)
+
+    def unclean(self, turn):
+        """Whether the turn retires after its drain (w2b_design.md §4.4): a task other than `turn` that ended in a
+        BaseException that is not an Exception (a boundary crossed: SideEffectDenied, GatewayRefused, ...) whenever
+        it ended, or a drained task that ended in any exception other than CancelledError. A child whose ordinary
+        exception ended before the turn returned was the route's to await and handle. Reading exception() marks
+        every outcome retrieved."""
+        drained = self.drained | set(self.tasks[self.drain_index:] if self.drain_index is not None else ())
+        unclean = False
+        for task in set(self.tasks) | drained:
+            if task is turn or not task.done() or task.cancelled():
+                continue
+            error = task.exception()
+            if error is None or isinstance(error, asyncio.CancelledError):
+                continue
+            if not isinstance(error, Exception) or task in drained:
+                unclean = True
+        return unclean
+
+
+def drain(loop):
+    """Await every task left on the loop (the turn's siblings, tasks they spawn, a closed async generator's
+    `aclose`), repeating until none remain. Outcomes are judged from TurnTasks."""
+    # Async generators kept alive by reference cycles are finalized now, inside this turn's binding.
+    gc.collect()
+    while True:
+        # The async generator finalizer schedules `create_task(agen.aclose())` with call_soon: one loop pass first.
+        loop.run_until_complete(asyncio.sleep(0))
+        pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
+        if not pending:
+            return
+        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+
+
+def _rss_bytes():
+    for line in open("/proc/self/status", encoding="ascii"):
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1]) * 1024
+    return 0
+
+
+def main():
+    from canonical import failure_code
+    out_fd = os.dup(1)
+    err_fd = os.dup(2)
+    try:
+        # Fork and native logs never reach the frame stream.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), 1)
+            os.dup2(sink.fileno(), 2)
+        from canonical_bootstrap import allow_database, allow_endpoint, arm_input_deadline, executed, isolate
+        # The start frame is read under the input deadline; isolate("answer") cancels it.
+        arm_input_deadline()
+        frame = cq.read_frame(0)
+        if frame is None:
+            raise BoundaryError("start_frame")
+        start = read_answer_start(frame)
+        database = read_database(start["database"])
+        # Validated here for the endpoints to admit; AnswerWorker validates the raw keys again.
+        allow = cq.read_start({"type": "start", "gateway_url": start["gateway_url"], "allow": start["allow"],
+                               "settings": start["settings"]})["allow"]
+        isolate("answer")
+        for host, port in allow:
+            allow_endpoint(host, port)
+        allow_database(database["host"], database["port"])
+        began = time.monotonic()
+        worker = AnswerWorker(start)
+        import_seconds = time.monotonic() - began
+        rss = _rss_bytes()
+        max_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+        cq.write_frame(out_fd, cq.encode_frame({
+            "type": "ready", "protocol": PROTOCOL, "import_seconds": round(import_seconds, 3), "rss_bytes": rss,
+            "max_rss_bytes": max_rss, "provenance": worker.modules["provenance"], "masked": worker.modules["masked"],
+            "executed": executed()}))
+        os.write(err_fd, ("canonical-answer: ready import_seconds=%.2f rss_mib=%d max_rss_mib=%d\n"
+                          % (import_seconds, rss >> 20, max_rss >> 20)).encode())
+        loop = asyncio.new_event_loop()
+        while True:
+            frame = cq.read_frame(0)
+            if frame is None:
+                return 0
+            worker.handle(frame, loop, out_fd, err_fd)
+    except SystemExit:
+        raise
+    except BaseException as error:
+        # Never echo exception text: a fixed code, on the frame stream and on stderr.
+        code = failure_code(error)
+        try:
+            cq.write_frame(out_fd, cq.encode_frame({"type": "fatal", "code": code}))
+        except OSError:
+            pass
+        os.write(err_fd, ("canonical-answer: " + code + "\n").encode())
+        return 1
+    finally:
+        os.close(out_fd)
+        os.close(err_fd)
+
+
+if __name__ == "__main__":
+    sys.modules["canonical_answer"] = sys.modules[__name__]
+    raise SystemExit(main())
