@@ -1010,8 +1010,10 @@ def install_script(modules):
         raise c.SideEffectDenied("fast")
 
     async def chain():
-        await asyncio.sleep(0.2)
-        asyncio.get_running_loop().create_task(sibling(0.3, "clean"))
+        # Outlives the turn, so the drain's first pass finds this task and the next one is created inside it.
+        await asyncio.sleep(1.0)
+        # Long enough that an undrained task is still pending when the next turn reports.
+        asyncio.get_running_loop().create_task(sibling(2.0, "clean"))
 
     generation = modules["generation_params"]
     pop_generation_config = generation.pop_generation_config
