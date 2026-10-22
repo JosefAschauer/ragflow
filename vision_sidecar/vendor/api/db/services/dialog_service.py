@@ -425,6 +425,31 @@ class DialogService(CommonService):
         return list(objs)
 
 
+_ANSWER_PENALTY_KEYS = ("presence_penalty", "frequency_penalty")
+
+
+def strip_answer_penalties(gen_conf: dict | None) -> tuple[dict, dict]:
+    """A copy of ``gen_conf`` without presence/frequency penalties, and the non-zero values removed.
+
+    Answers that cite repeat their `[ID:N]` markers and grounding copies source text verbatim; both
+    penalties tax exactly those repeated tokens (RC-26). The input is never mutated."""
+    stripped = dict(gen_conf or {})
+    removed = {}
+    for key in _ANSWER_PENALTY_KEYS:
+        value = stripped.pop(key, None)
+        if value is not None and value != 0:
+            removed[key] = value
+    return stripped, removed
+
+
+def _log_stripped_answer_penalties(removed: dict) -> None:
+    logging.info(
+        "Removed %s: presence/frequency penalties are not applied to answers that cite or to grounding: "
+        "they suppress repeated citation markers and distort verbatim extraction",
+        ", ".join(f"{key}={value}" for key, value in removed.items()),
+    )
+
+
 async def async_chat_solo(dialog, messages, stream=True, session_id=None):
     if dialog.llm_id:
         if dialog.tenant_llm_id:
@@ -2157,6 +2182,17 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     structured_citation_attribution = bool(dialog.llm_setting.get("structured_citation_attribution", False))
     if citation_enabled:
         prompt4citation = citation_prompt()
+    answer_penalties_disclosed = False
+
+    def _without_answer_penalties(conf: dict) -> dict:
+        """`conf` for a cited answer or grounding request; the first non-zero removal of the turn is logged."""
+        nonlocal answer_penalties_disclosed
+        stripped, removed = strip_answer_penalties(conf)
+        if removed and not answer_penalties_disclosed:
+            answer_penalties_disclosed = True
+            _log_stripped_answer_penalties(removed)
+        return stripped
+
     msg.extend([{"role": m["role"], "content": re.sub(r"##\d+\$\$", "", m["content"])} for m in messages if m["role"] != "system"])
     fit_budget = derive_prompt_budget(
         max_tokens,
@@ -2186,6 +2222,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     final_answer_history = text_answer_history
     final_answer_images = text_answer_images
     final_gen_conf = text_answer_gen_conf
+    # The text answer asks for [ID:N] only with citations on; the grounded Stage-2 prompt always does.
+    final_answer_cites = citation_enabled
     # Grounding sees the Top-K package (`multimodal_prompt_candidates`), not
     # the token-fitted `kb_prompt` subset. Token packing is for the text
     # answer prompt only; otherwise a large ranked page never reaches Stage-1.
@@ -2591,10 +2629,10 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     "content": "Extract the relevant evidence from the text-only locator blocks. Do not answer yet.",
                 }
             ]
-            grounding_gen_conf = _bound_grounding_gen_conf(
+            grounding_gen_conf = _without_answer_penalties(_bound_grounding_gen_conf(
                 {**multimodal_gen_conf, "temperature": 0.0},
                 max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
-            )
+            ))
             grounding_timeout_seconds = vision_grounding_request_timeout_seconds(dialog.llm_setting)
 
             async def _ground_one_batch(batch_i: int, specs_b: list, uris_b: list, regions_b: list[int], locator_b: str):
@@ -2832,10 +2870,10 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             # setdefaults temperature, so a dialog that explicitly sets one would
             # otherwise make grounding non-deterministic. The final-answer config
             # is intentionally left respecting the dialog temperature.
-            grounding_gen_conf = _bound_grounding_gen_conf(
+            grounding_gen_conf = _without_answer_penalties(_bound_grounding_gen_conf(
                 {**multimodal_gen_conf, "temperature": 0.0},
                 max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
-            )
+            ))
             # A timeout is no image-limit error: it takes the mode's no-evidence route below.
             raw_grounded = await _async_multimodal_chat(
                 multimodal_mdl,
@@ -3012,6 +3050,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 final_answer_images = multimodal_images if llm_model_config.get("model_type") != LLMType.CHAT.value else None
                 final_answer_mdl = _resolve_answer_model(chat_mdl)
                 final_gen_conf = multimodal_gen_conf
+                final_answer_cites = True
                 multimodal_final_answer_active = True
                 if pre_indexed_evidence is not None:
                     # Slice 2b batched path: evidence was already indexed per-batch
@@ -3761,6 +3800,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         res["final"] = True
         yield res
         return
+
+    if final_answer_cites:
+        final_gen_conf = _without_answer_penalties(final_gen_conf)
 
     if langfuse_tracer:
         try:
@@ -5213,10 +5255,14 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
         final["audio_binary"] = None
         yield final
     else:
+        # A tool model without a terminal short-circuit regenerates the cited answer in this outer request.
+        outer_gen_conf, removed_penalties = strip_answer_penalties(gen_conf)
+        if removed_penalties:
+            _log_stripped_answer_penalties(removed_penalties)
         if model_type == "chat":
-            answer = await chat_mdl.async_chat(rag_tools.sys_prompt(), agent_messages, gen_conf)
+            answer = await chat_mdl.async_chat(rag_tools.sys_prompt(), agent_messages, outer_gen_conf)
         else:
-            answer = await chat_mdl.async_chat(rag_tools.sys_prompt(), agent_messages, gen_conf, images=image_files)
+            answer = await chat_mdl.async_chat(rag_tools.sys_prompt(), agent_messages, outer_gen_conf, images=image_files)
         user_content = agent_messages[-1].get("content", "[content not available]")
         logging.debug("User: {}|Assistant: {}".format(user_content, answer))
         res = await decorate_answer(answer)

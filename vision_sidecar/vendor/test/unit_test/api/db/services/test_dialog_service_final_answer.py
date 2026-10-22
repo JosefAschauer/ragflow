@@ -1282,11 +1282,12 @@ _STALL = None  # a scripted grounder reply that never arrives
 class _ScriptedGrounder:
     """Answers each call from `script(regions, attempt)`: a reply string, or _STALL. `regions` = the chunk indices
     whose images the call carries (for an image-free call: its `[Region N | text-only]` locator blocks); `attempt` =
-    how many calls carried the same regions before. Each call records its system prompt and image count."""
+    how many calls carried the same regions before. Each call records its system prompt, image count, gen_conf and
+    transport (images in the messages, or the `images` keyword)."""
 
-    def __init__(self, script):
+    def __init__(self, script, factory="OpenAI"):
         self.script = script
-        self.model_config = {"llm_name": "grounder-rc24", "llm_factory": "OpenAI", "model_type": "image2text"}
+        self.model_config = {"llm_name": "grounder-rc24", "llm_factory": factory, "model_type": "image2text"}
         self.calls = []
 
     async def async_chat(self, system, history, gen_conf, **kwargs):
@@ -1297,7 +1298,8 @@ class _ScriptedGrounder:
         images = tuple(int(n) for n in re.findall(r"IMG(\d+)", json.dumps(history) + json.dumps(kwargs.get("images"))))
         regions = images or tuple(int(n) for n in re.findall(r"\[Region (\d+) \| text-only\]", system))
         call = {"regions": regions, "started": time.monotonic(), "cancelled": False, "system": system,
-                "images": len(images), "history": history}
+                "images": len(images), "history": history, "gen_conf": dict(gen_conf),
+                "transport": "images-kwarg" if "images" in kwargs else "chat-messages"}
         attempt = sum(1 for c in self.calls if c["regions"] == regions)
         self.calls.append(call)
         reply = self.script(regions, attempt)
@@ -1319,13 +1321,16 @@ class _RecordingAnswerModel(_StreamingChatModel):
     def __init__(self, answer: str):
         super().__init__(answer)
         self.prompts = []
+        self.gen_confs = []
 
     async def async_chat_streamly_delta(self, system_prompt, messages, gen_conf, **_kwargs):
         self.prompts.append(system_prompt)
+        self.gen_confs.append(dict(gen_conf))
         yield self.answer
 
     async def async_chat(self, system_prompt, messages, gen_conf, **_kwargs):
         self.prompts.append(system_prompt)
+        self.gen_confs.append(dict(gen_conf))
         return self.answer
 
 
@@ -1335,14 +1340,15 @@ def _region_reply(regions):
 
 def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=None, mode=None, text_only_texts=(),
                      source_texts=None, chunk_extra=None, image_limit=1, crops=None, budgets=None, load_images=True,
-                     shared_limit=None):
+                     shared_limit=None, llm_types=("chat",), knowledges=(), allow_unflagged_final=False):
     """One async_chat turn over len(chunk_texts) vision chunks (chunk i = image IMGi), then one text-only chunk per
     `text_only_texts` (no image). `batched` forces the batched route (provider image cap `image_limit`, one region
     per batch unless `setting` says otherwise); otherwise the single call. `source_texts[i]` = the source payload text
     of vision chunk i (the main locator), `chunk_extra[i]` = field overrides, `crops` = the source-crop preference,
     `budgets` = the (main, text-only, per text-only block) locator budgets, `shared_limit` = the shared locator token
-    limit, `load_images` = False (every image load fails) or the number of image loads that succeed. Returns (final
-    event, answer model)."""
+    limit, `load_images` = False (every image load fails) or the number of image loads that succeed, `llm_types` = the
+    dialog model's types, `knowledges` = the text knowledge kb_prompt returns (none: citations off),
+    `allow_unflagged_final` = accept the last event when none is flagged final. Returns (final event, answer model)."""
     answer_mdl = _RecordingAnswerModel("Grounded answer.")
 
     def vchunk(i, text):
@@ -1393,7 +1399,7 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
     monkeypatch.setattr(document_service.DocumentService, "get_by_ids", classmethod(lambda cls, ids: []))
     monkeypatch.setattr(doc_metadata_service.DocMetadataService, "get_document_metadata", classmethod(lambda cls, i: {}))
     monkeypatch.setattr(vision_pipeline, "_GROUNDING_IMAGE_LIMIT_CACHE", {})
-    monkeypatch.setattr(dialog_service, "resolve_model_type", lambda _tid, _llm_id: ["chat"])
+    monkeypatch.setattr(dialog_service, "resolve_model_type", lambda _tid, _llm_id: list(llm_types))
     monkeypatch.setattr(dialog_service.TenantLLMService, "llm_id2llm_type", lambda _llm_id: "chat")
     monkeypatch.setattr(dialog_service, "resolve_model_config", lambda _tid, _type, _llm_id: _LLM_CONFIG)
     monkeypatch.setattr(dialog_service.TenantLangfuseService, "filter_by_tenant", lambda tenant_id: None)
@@ -1404,7 +1410,8 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
     monkeypatch.setattr(dialog_service.DocMetadataService, "get_flatted_meta_by_kbs", lambda _ids: {})
     monkeypatch.setattr(dialog_service.settings, "retriever", VisionRetriever(), raising=False)
     monkeypatch.setattr(dialog_service, "label_question", lambda _q, _kbs: "")
-    monkeypatch.setattr(dialog_service, "kb_prompt", lambda _kbinfos, _max_tokens, **_kw: ([], deepcopy(chunks)))
+    monkeypatch.setattr(dialog_service, "kb_prompt",
+                        lambda _kbinfos, _max_tokens, **_kw: (list(knowledges), deepcopy(chunks)))
     monkeypatch.setattr(dialog_service, "_resolve_grounder_model", lambda _dialog, _chat_mdl: grounder)
     monkeypatch.setattr(dialog_service, "_prompt_image_ids", fake_prompt_image_ids)
     monkeypatch.setattr(dialog_service, "_prompt_image_data_uris_with_specs", fake_uris)
@@ -1431,8 +1438,11 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
                                "vision_grounding_regions_per_batch": 1, **(setting or {})})
     events = _collect(dialog_service.async_chat(dialog, [{"role": "user", "content": "What do the images say?"}],
                                                 stream=True, quote=True))
-    final = [event for event in events if event.get("final") is True][0]
-    return final, answer_mdl
+    finals = [event for event in events if event.get("final") is True]
+    if allow_unflagged_final:
+        # A suppressed stream (several windows, claim anchors, the verifier) yields its one answer event unflagged.
+        finals = finals or events[-1:]
+    return finals[0], answer_mdl
 
 
 def _grounding_gaps(caplog):
@@ -2219,3 +2229,333 @@ def test_rc25_end_to_end_a_grounder_copying_every_passage_it_is_shown(monkeypatc
             assert not foreign, (index, block)
     for note in notes:
         assert len(re.findall(re.escape(note), evidence)) == 1
+
+
+# ---------------------------------------------------------------------------
+# Answer penalties (w2a/paid/answer_penalty_design.md v2, RC-26): cited answers and grounding are sent without
+# presence/frequency penalties, with one INFO line per turn; uncited answers keep the dialog's penalties. Request
+# pins run the real async_chat / rag_agent / async_ask with recording models.
+# ---------------------------------------------------------------------------
+
+_PENALTIES = {"presence_penalty": 0.5, "frequency_penalty": 0.5}
+
+
+def _penalty_keys(gen_conf):
+    return sorted(k for k in gen_conf if k in _PENALTIES)
+
+
+def _penalty_lines(caplog):
+    return [m for m in _messages(caplog) if "are not applied to answers that cite or to grounding" in m]
+
+
+def _rc26_drive_text(monkeypatch, *, dialog=None, knowledges=("RAGFlow is a RAG engine.",), question="What is RAGFlow?",
+                     stream=True, **chat_kwargs):
+    """One async_chat turn on the text path (no images); `dialog` defaults to _make_dialog with 0.5/0.5 penalties."""
+    answer_mdl = _RecordingAnswerModel("RAGFlow is a RAG engine.")
+    monkeypatch.setattr(dialog_service, "resolve_model_type", lambda _tid, _llm_id: ["chat"])
+    monkeypatch.setattr(dialog_service.TenantLLMService, "llm_id2llm_type", lambda _llm_id: "chat")
+    monkeypatch.setattr(dialog_service, "resolve_model_config", lambda _tid, _type, _llm_id: _LLM_CONFIG)
+    monkeypatch.setattr(dialog_service.TenantLangfuseService, "filter_by_tenant", lambda tenant_id: None)
+    monkeypatch.setattr(dialog_service, "get_models",
+                        lambda _dialog, **_kwargs: ([_KB], answer_mdl, None, answer_mdl, None, None))
+    monkeypatch.setattr(dialog_service.KnowledgebaseService, "get_field_map", lambda _kb_ids: {})
+    monkeypatch.setattr(dialog_service.KnowledgebaseService, "get_by_ids", lambda _ids: [_KB])
+    monkeypatch.setattr(dialog_service.settings, "retriever", _StubRetriever(), raising=False)
+    monkeypatch.setattr(dialog_service, "label_question", lambda _q, _kbs: "")
+    monkeypatch.setattr(dialog_service, "kb_prompt",
+                        lambda _kbinfos, _max_tokens, **_kw: (list(knowledges), deepcopy(_KBINFOS["chunks"])))
+    if dialog is None:
+        dialog = _make_dialog(answer_mdl)
+        dialog.llm_setting = {"temperature": 0.1, **_PENALTIES}
+    chat_kwargs.setdefault("quote", True)
+    _collect(dialog_service.async_chat(dialog, [{"role": "user", "content": question}], stream=stream, **chat_kwargs))
+    assert answer_mdl.gen_confs, "the answer model must be called"
+    return answer_mdl
+
+
+@pytest.mark.p2
+def test_rc26_helper_removes_both_non_zero_penalties_and_reports_them():
+    stripped, removed = dialog_service.strip_answer_penalties({"temperature": 0.1, **_PENALTIES})
+    assert stripped == {"temperature": 0.1}
+    assert removed == _PENALTIES
+
+
+@pytest.mark.p2
+@pytest.mark.parametrize("alone", ["presence_penalty", "frequency_penalty"])
+def test_rc26_helper_reports_only_the_non_zero_penalty(alone):
+    other = next(k for k in _PENALTIES if k != alone)
+    stripped, removed = dialog_service.strip_answer_penalties({alone: 0.3, other: 0})
+    assert stripped == {}
+    assert removed == {alone: 0.3}
+
+
+@pytest.mark.p2
+def test_rc26_helper_removes_zero_penalties_without_reporting_them():
+    stripped, removed = dialog_service.strip_answer_penalties({"presence_penalty": 0, "frequency_penalty": 0.0})
+    assert stripped == {} and removed == {}
+
+
+@pytest.mark.p2
+def test_rc26_helper_leaves_a_conf_without_penalties_unchanged():
+    conf = {"temperature": 0.1, "max_tokens": 512}
+    assert dialog_service.strip_answer_penalties(conf) == (conf, {})
+    assert dialog_service.strip_answer_penalties(None) == ({}, {})
+
+
+@pytest.mark.p2
+def test_rc26_helper_keeps_every_other_key():
+    conf = {"temperature": 0.7, "top_p": 0.75, "max_tokens": 512, "max_completion_tokens": 256, "stop": ["\n"],
+            **_PENALTIES}
+    stripped, _ = dialog_service.strip_answer_penalties(conf)
+    assert stripped == {k: v for k, v in conf.items() if k not in _PENALTIES}
+
+
+@pytest.mark.p2
+def test_rc26_helper_never_mutates_its_input():
+    conf = {"temperature": 0.1, **_PENALTIES}
+    before = deepcopy(conf)
+    stripped, _ = dialog_service.strip_answer_penalties(conf)
+    assert conf == before and stripped is not conf
+
+
+@pytest.mark.p2
+def test_rc26_helper_is_idempotent():
+    once, _ = dialog_service.strip_answer_penalties({"temperature": 0.1, **_PENALTIES})
+    twice, removed = dialog_service.strip_answer_penalties(once)
+    assert twice == once and removed == {}
+
+
+@pytest.mark.p2
+def test_rc26_grounded_stage2_single_window_sends_no_penalties_and_logs_once(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False,
+                                    setting=dict(_PENALTIES))
+
+    assert "Grounded region 0 text." in _stage2(answer_mdl)
+    assert len(answer_mdl.gen_confs) == 1 and _penalty_keys(answer_mdl.gen_confs[0]) == []
+    assert _penalty_lines(caplog) == [
+        "Removed presence_penalty=0.5, frequency_penalty=0.5: presence/frequency penalties are not applied to answers "
+        "that cite or to grounding: they suppress repeated citation markers and distort verbatim extraction"
+    ]
+
+
+@pytest.mark.p2
+def test_rc26_grounded_stage2_multi_window_sends_no_penalties_in_any_window_and_logs_once(monkeypatch, caplog):
+    monkeypatch.setattr(dialog_service, "partition_evidence_windows",
+                        lambda units, _limit, _cost: ([[unit] for unit in units], []))
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
+                                    setting={"vision_grounding_parallel_batches": 2, **_PENALTIES},
+                                    allow_unflagged_final=True)
+
+    assert any(m.startswith("Stage-2 answer split into 2 windows") for m in _messages(caplog))
+    assert len(answer_mdl.gen_confs) == 2
+    assert [_penalty_keys(conf) for conf in answer_mdl.gen_confs] == [[], []]
+    assert len(_penalty_lines(caplog)) == 1
+
+
+@pytest.mark.p2
+def test_rc26_cited_text_answer_sends_no_penalties_and_logs(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        answer_mdl = _rc26_drive_text(monkeypatch)
+
+    assert [_penalty_keys(conf) for conf in answer_mdl.gen_confs] == [[]]
+    assert answer_mdl.gen_confs[0]["temperature"] == 0.1
+    assert len(_penalty_lines(caplog)) == 1
+
+
+def _assert_penalties_kept(answer_mdl, caplog):
+    assert [{k: conf.get(k) for k in _PENALTIES} for conf in answer_mdl.gen_confs] == [_PENALTIES]
+    assert _penalty_lines(caplog) == []
+
+
+@pytest.mark.p2
+def test_rc26_text_answer_with_dialog_quote_off_keeps_penalties(monkeypatch, caplog):
+    dialog = _make_dialog(None)
+    dialog.llm_setting = {"temperature": 0.1, **_PENALTIES}
+    dialog.prompt_config["quote"] = False
+    with caplog.at_level(logging.INFO):
+        answer_mdl = _rc26_drive_text(monkeypatch, dialog=dialog)
+    _assert_penalties_kept(answer_mdl, caplog)
+
+
+@pytest.mark.p2
+def test_rc26_text_answer_with_request_quote_off_keeps_penalties(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        answer_mdl = _rc26_drive_text(monkeypatch, quote=False)
+    _assert_penalties_kept(answer_mdl, caplog)
+
+
+@pytest.mark.p2
+def test_rc26_text_answer_without_knowledge_keeps_penalties(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        answer_mdl = _rc26_drive_text(monkeypatch, knowledges=())
+    _assert_penalties_kept(answer_mdl, caplog)
+
+
+@pytest.mark.p2
+def test_rc26_passage_extraction_text_answer_keeps_penalties(monkeypatch, caplog):
+    assert dialog_service._is_passage_extraction_query("Give me the full text of the RAGFlow passage.")
+    with caplog.at_level(logging.INFO):
+        answer_mdl = _rc26_drive_text(monkeypatch, question="Give me the full text of the RAGFlow passage.")
+    _assert_penalties_kept(answer_mdl, caplog)
+
+
+@pytest.mark.p2
+def test_rc26_condensed_fallback_with_citations_sends_no_penalties(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False,
+                                         knowledges=["Passage 0."], setting=dict(_PENALTIES))
+
+    assert _no_evidence_route(caplog) == ["condensed retrieved-text answer"]
+    assert "ID: 0\nPassage 0." in answer_mdl.prompts[-1]
+    assert dialog_service.citation_prompt() in answer_mdl.prompts[-1]
+    assert [_penalty_keys(conf) for conf in answer_mdl.gen_confs] == [[]]
+    assert len(_penalty_lines(caplog)) == 1
+
+
+@pytest.mark.p2
+def test_rc26_text_fallback_without_citations_keeps_penalties(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _STALL)
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _drive_grounding(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False,
+                                         setting=dict(_PENALTIES))
+
+    assert len(grounder.calls) == 1 and grounder.calls[0]["cancelled"]
+    assert _no_evidence_route(caplog) == ["condensed retrieved-text answer"]
+    assert dialog_service.citation_prompt() not in answer_mdl.prompts[-1]
+    assert [{k: conf.get(k) for k in _PENALTIES} for conf in answer_mdl.gen_confs] == [_PENALTIES]
+    # the stalled grounding request itself was stripped, so the turn logs once
+    assert _penalty_keys(grounder.calls[0]["gen_conf"]) == [] and len(_penalty_lines(caplog)) == 1
+
+
+@pytest.mark.p2
+@pytest.mark.parametrize("batched", [False, True], ids=["single-call", "batched"])
+@pytest.mark.parametrize("transport", ["chat-messages", "images-kwarg"])
+def test_rc26_grounding_sends_no_penalties_on_either_transport(monkeypatch, caplog, transport, batched):
+    if transport == "chat-messages":
+        grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+        llm_types = ("chat",)
+    else:
+        grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions), factory="Gemini")
+        llm_types = ("image2text",)
+    with caplog.at_level(logging.INFO):
+        _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=batched,
+                    llm_types=llm_types, setting=dict(_PENALTIES))
+
+    assert _batched_path_completed(caplog)
+    assert len(grounder.calls) == (2 if batched else 1)
+    assert {c["transport"] for c in grounder.calls} == {transport}
+    assert [_penalty_keys(c["gen_conf"]) for c in grounder.calls] == [[]] * len(grounder.calls)
+    assert grounder.calls[0]["gen_conf"]["temperature"] == 0.0
+
+
+@pytest.mark.p2
+def test_rc26_claim_anchor_mode_stage2_still_sends_no_penalties(monkeypatch, caplog):
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    with caplog.at_level(logging.INFO):
+        _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False,
+                                    setting={"structured_citation_attribution": True, **_PENALTIES},
+                                    allow_unflagged_final=True)
+
+    assert "Grounded region 0 text." in _stage2(answer_mdl)
+    assert answer_mdl.gen_confs and [_penalty_keys(c) for c in answer_mdl.gen_confs] == [[]] * len(answer_mdl.gen_confs)
+
+
+def _load_generation_params():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(dialog_service.__file__).resolve().parents[2] / "apps" / "restful_apis" / "_generation_params.py"
+    spec = importlib.util.spec_from_file_location("rc26_generation_params", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.p2
+def test_rc26_request_override_penalties_are_stripped_at_the_cited_request(monkeypatch, caplog):
+    params = _load_generation_params()
+    dialog = _make_dialog(None)
+    request = {"question": "What is RAGFlow?", "presence_penalty": 0.4, "frequency_penalty": 0.6,
+               "presencePenaltyEnabled": True}
+    # session_completion: pop the request's generation fields, merge them into the dialog before async_chat.
+    params.merge_generation_config(dialog, params.pop_generation_config(request))
+    assert dialog.llm_setting == {"temperature": 0.1, "presence_penalty": 0.4, "frequency_penalty": 0.6}
+    with caplog.at_level(logging.INFO):
+        answer_mdl = _rc26_drive_text(monkeypatch, dialog=dialog)
+
+    assert [_penalty_keys(conf) for conf in answer_mdl.gen_confs] == [[]]
+    assert [line.split(":", 1)[0] for line in _penalty_lines(caplog)] == [
+        "Removed presence_penalty=0.4, frequency_penalty=0.6"]
+
+
+@pytest.mark.p2
+def test_rc26_two_turns_each_log_once(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        first = _rc26_drive_text(monkeypatch)
+        second = _rc26_drive_text(monkeypatch)
+
+    assert [_penalty_keys(conf) for conf in first.gen_confs + second.gen_confs] == [[], []]
+    assert len(_penalty_lines(caplog)) == 2
+
+
+@pytest.mark.p2
+def test_rc26_solo_chat_keeps_penalties(monkeypatch, caplog):
+    answer_mdl = _RecordingAnswerModel("Hello.")
+    monkeypatch.setattr(dialog_service, "resolve_model_type", lambda _tid, _llm_id: ["chat"])
+    monkeypatch.setattr(dialog_service, "resolve_model_config", lambda _tid, _type, _llm_id: _LLM_CONFIG)
+    monkeypatch.setattr(dialog_service, "LLMBundle", lambda *_a, **_kw: answer_mdl)
+    dialog = _make_dialog(None)
+    dialog.kb_ids = []
+    dialog.llm_setting = {"temperature": 0.1, **_PENALTIES}
+    with caplog.at_level(logging.INFO):
+        _collect(dialog_service.async_chat(dialog, [{"role": "user", "content": "Hello?"}], stream=True))
+    assert answer_mdl.gen_confs, "the solo chat model must be called"
+    _assert_penalties_kept(answer_mdl, caplog)
+
+
+@pytest.mark.p2
+def test_rc26_async_ask_keeps_penalties(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        chat_mdl = _drive_async_ask_with_config(monkeypatch, search_config={"llm_setting": {
+            "temperature": 0.2, "temperature_enabled": True,
+            "presence_penalty": 0.3, "presence_penalty_enabled": True,
+            "frequency_penalty": 0.25, "frequency_penalty_enabled": True,
+        }})
+    assert chat_mdl.gen_conf is not None
+    assert {k: chat_mdl.gen_conf.get(k) for k in _PENALTIES} == {"presence_penalty": 0.3, "frequency_penalty": 0.25}
+    assert _penalty_lines(caplog) == []
+
+
+@pytest.mark.p2
+def test_rc26_faithfulness_verify_repair_and_revise_send_no_penalties():
+    from api.db.services import answer_faithfulness as af
+
+    class _Recorder:
+        def __init__(self, reply):
+            self.reply = reply
+            self.gen_confs = []
+
+        async def async_chat(self, system_prompt, history, gen_conf, **_kwargs):
+            self.gen_confs.append(dict(gen_conf))
+            return self.reply
+
+    verdict = af.FaithfulnessVerdict(False, "unsupported", unfaithful_spans=("claim X",))
+    verifier, repairer, reviser = _Recorder("OK"), _Recorder("Repaired."), _Recorder("Revised.")
+
+    async def _run():
+        await af.verify_answer_faithfulness(answer_mdl=verifier, question="Q?", evidence="Evidence text.",
+                                            answer="A long enough answer about the evidence text [ID:0]. " * 4,
+                                            llm_setting={"answer_faithfulness_check": True, **_PENALTIES})
+        await af.repair_unfaithful_answer(answer_mdl=repairer, original_answer="Answer.", verdict=verdict)
+        await af.revise_unfaithful_answer(answer="Answer.", evidence="Evidence.", verdict=verdict, chat_mdl=reviser,
+                                          max_tokens=256)
+
+    asyncio.run(_run())
+    confs = verifier.gen_confs + repairer.gen_confs + reviser.gen_confs
+    assert len(confs) == 3
+    assert [_penalty_keys(conf) for conf in confs] == [[], [], []]
