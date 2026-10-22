@@ -600,6 +600,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Not fixed, noted:** `LLMBundle.async_chat` (`llm_service.py:600-607`) ends its Langfuse generation only on
     `Exception`. A cancelled (timed-out) call leaves the span open and skips `_report_usage`. This is pre-existing;
     the timeout makes it routine. Cancelling also does not stop the provider's generation, which may still be billed.
+    **Fixed in the fork 2026-10-22** (`f65316eb6`, invariant 189), together with the same defect in
+    `async_chat_streamly` and `async_chat_streamly_delta` (a closed or cancelled stream). All three end the
+    generation through `LLMBundle._end_generation_on_error`, which is best effort and never replaces the re-raised
+    exception. Pins: `test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py`. Not in the lab: the
+    vendored `llm_service.py` still has the old handlers. Take it with the invariant 188 re-vendor.
+  - **Production status:** fixed in the fork (`f65316eb6`, invariant 189; the hunks applied cleanly), committed, not
+    deployed. No GUI field.
 - **RC-25 (observed 2026-10-21 in W2a paid runs; pre-existing in production since at least 2026-07-13; fixed in the lab
   2026-10-21, lab_change):** grounding misattributes and duplicates evidence across batches. `dialog_service.py`
   built one locator over all prompt chunks: the main locator plus a `[Region N | text-only]` section carrying full
@@ -649,6 +656,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       when the locator budget is computed.
     - `_locator_text_for_grounder` reformats the locator after the token trim, so its size can drift slightly from
       the trimmed budget.
+  - **Production status:** fixed in the fork (`f65316eb6`, invariant 190; one combined vendor diff
+    `4222ab4a3..2ce5a1601` applied cleanly), committed, not deployed. Pre-fix, 36 + 7 of the ported tests fail on
+    the old fork code. Mutants (region isolation, merge dedupe, image-batch locator) are killed.
+- **The SSE relay's silence bound does not count grounding calls (candidate, 2026-10-22; pre-existing in the
+  fork).** `api/apps/restful_apis/chat_api.py` `_default_sse_idle_timeout` sets how long the producer may stay
+  silent before the relay cancels it: `LLM_TIMEOUT_SECONDS × (1 + GROUNDING_MAX_CALLS)`, which is 1,200 s with
+  production's environment. Its comment says the bound covers the sequential grounding chain.
+  - But no code calls `vision_pipeline._grounding_max_calls()`. The number of grounding calls comes from the
+    region budget and `vision_grounding_regions_per_batch`, waves of `vision_grounding_parallel_batches`.
+  - So a turn whose calls run more waves than the bound assumes can be cancelled while healthy. Grounding emits
+    nothing to the relay, and the relay's own keepalives do not reset the bound.
+  - Found by the production port's plan review (Codex). It is not caused by RC-25: RC-25 adds calls, but the
+    control run's turns got shorter (200-295 s, slowest call 71 s).
+  - Fix direction: a bound derived from the turn's actual chain, or a liveness signal from the producer per
+    finished grounding call. Needs its own design.
 - **Stage-2 answer degenerates into word salad (candidate, quality, 2026-10-22).** In the lab W2a paid runs, 3 of 17
   answers (governor_vessel RC-25 control, insomnia_acupoints step23, sinusitis_a non-stream step23c) start on topic and
   then run into thousands of characters of unrelated term lists. Two of them fail faithfulness; citations stop. The
