@@ -552,7 +552,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (`vision_sidecar/QUERY.md`); Go (`internal/forkquery/route`) decodes it strictly, logs a non-empty list at WARNING
   ("fork query rerank fell back to the fused order", request id, kinds, errors) on every outcome, and answers a
   success with a top-level `"rerank_fallback": true` next to `code` and `data`. Shared golden
-  `vision_sidecar/testdata/q1_rerank_fallback_result.json` (worker-produced, Go-decoded).
+  `vision_sidecar/testdata/q1_rerank_fallback_result.json` (worker-produced, Go-decoded). Deployed 2026-10-23;
+  live cell: with `answer-rerank-egress` stopped a reranked TCM retrieval answers code 0 with the fused order,
+  `"rerank_fallback": true` and the api WARNING (kinds `["multimodal"]`); with it started, reranked and unmarked.
+  Remaining lab half: the chat marker and WARNING (W2d).
 - **RC-22 (code-read 2026-10-19 by the re-vendor review; same code in the fork; fixed 2026-10-19):** the dataflow vector
   rule can disagree with the store on a compiled chunk. `rag/svr/task_executor_refactor/embedding_utils.py`
   `dataflow_stored_view` (vendored `:57-67`, fork `:57`) builds the view `dataflow_chunk_takes_vectors` (`:70-76`)

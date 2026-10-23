@@ -130,6 +130,24 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-23 (later) — R1 merged (`21c7df945`) and deployed: query-mode RC-21.** The query worker
+carries `rerank_fallback` on every result frame (recorder moved from `canonical_answer.py`); Go decodes it strictly,
+logs a non-empty list at WARNING on every outcome and marks a success answer `"rerank_fallback": true` next to
+`code`/`data` (`w2b_design.md` §2, §5, §12; reviews `review_r1_impl_r1.md` astra ACCEPT WITH CHANGES,
+`review_r1_impl_r2.md` sol SHIP WITH FIXES, all fixed; one recorded pin gap, §12 item 3). Shared golden
+`vision_sidecar/testdata/q1_rerank_fallback_result.json`. Checks: host sidecar 153 OK; lab runtime
+`test_canonical_query test_canonical_answer` 153 OK (full suite: only the 19 `test_q1e_window` failures that fail
+identically on main in the sandbox); `go-lab-test.sh ./internal/forkquery/...` OK; 13 mutants killed, one
+equivalent (`reset()` alone). Deploy (no ingestion RUNNING): binary by rename (old copy
+`backups/ragflow_server.20261023_pre_r1`), api restarted, smoke 4/4; main fast-forwarded; api restarted again
+(the pool keeps workers, so the merged sidecar loads only then), smoke 4/4, no marker. Admin shares the api's
+network namespace (`network_mode: container:`): restarting the api alone leaves admin unreachable ("Admin server
+is unavailable" every 3 s) — restart admin after the api. Live cell (W0 §7): `answer-rerank-egress` stopped →
+reranked TCM retrieval HTTP 200, code 0, 30 chunks, top 0.0107/0.0105/0.0103, `"rerank_fallback": true`, api
+WARNING `fork query rerank fell back to the fused order` kinds `["multimodal"]` with the connection error;
+egress started → 0.8947/0.8406/0.8359, no marker. Logs 15 min: 0 byte drift/traceback/panic in api, ingestor,
+admin. Next: W2c (gateway shapes S26/S27).
+
 **Checkpoint 2026-10-23 — D14: upstream v1.0.0-rc2 merged and deployed in the lab.** Merge `58fc184ee` (lab tip
 `c38ed47c8` + `ac29b4b29`; v0.27.3 is the 0.27 maintenance line, not a v1.0 successor), follow-ups through
 `21595693b`; per-hunk log, verification, reviews and deploy evidence in
