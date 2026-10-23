@@ -1,0 +1,12 @@
+{"t": 1792748289.3, "label": "startup", "VmHWM": 36, "VmRSS": 35}
+{"t": 1792748290.3, "label": "startup", "VmHWM": 57, "VmRSS": 49}
+{"t": 1792748291.3, "label": "startup", "VmHWM": 57, "VmRSS": 51}
+{"t": 1792748292.3, "label": "startup", "VmHWM": 57, "VmRSS": 51}
+{"t": 1792748293.3, "label": "startup", "VmHWM": 123, "VmRSS": 123}
+{"t": 1792748294.3, "label": "startup", "VmHWM": 174, "VmRSS": 174}
+{"t": 1792748295.3, "label": "startup", "VmHWM": 220, "VmRSS": 220}
+{"t": 1792748296.3, "label": "startup", "VmHWM": 274, "VmRSS": 270}
+{"t": 1792748297.3, "label": "startup", "VmHWM": 455, "VmRSS": 455}
+{"t": 1792748298.3, "label": "startup", "VmHWM": 491, "VmRSS": 491}
+{"t": 1792748299.3, "label": "startup", "VmHWM": 629, "VmRSS": 629}
+{"t": 1792748300.3, "label": "startup", "VmHWM": 685, "VmRSS": 649}

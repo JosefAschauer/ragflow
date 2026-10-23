@@ -1,0 +1,19 @@
+# W2a step 0 (free stub run) evidence
+
+mode: stub
+cases.json sha256: 3f2866f066e8773b8add1e1a55c642dc5880633a26eba2f6fe73d79fe5751b83
+worker exit: 1
+backstop kill: None
+turns run: 0 of 13
+harness (Go-role) statements: ["SELECT kb_ids FROM dialog WHERE id = %s", "SELECT k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, k.pagerank, p.kb_id, p.parser_config FROM knowledgebase AS k LEFT JOIN fork_dataset_profile p ON p.kb_id = k.id WHERE k.id IN (%s) ORDER BY k.id", "SELECT extra FROM tenant_model_instance WHERE id = %s"]
+probe egress_before: 341 targets, 0 not in their wanted state
+probe egress_after: 341 targets, 0 not in their wanted state
+redactions: worker records None, worker stderr 0, driver 0
+worker peak VmHWM MiB: 685
+
+| turn | pass | seconds | chat calls | sites | attempts | image-refusal checks | peak RSS MiB | failures | coverage |
+|---|---|---|---|---|---|---|---|---|---|
+
+run failures: ["turns run 0 of 13", "worker exit 1", "rerank controls not both ok"]
+
+result: FAIL
