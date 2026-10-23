@@ -130,6 +130,25 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-23 (W2c) — gateway shapes S26/S27/S28 merged (`1aaa63116`, branch `lab/w2c` `51a664698`); not
+deployed.** The forkquery gateway now serves the fork answer path's document-metadata reads on
+`ragflow_doc_meta_<tenant>` for every delegation tenant: S26 by-id read, S27 per-dataset scroll
+(`get_flatted_meta_by_kbs`) and S28, a third shape the W0 design did not name (`get_metadata_for_documents`,
+reached by reference-metadata enrichment, which a chat request alone can switch on). All three are scoped by
+dataset only; the document restriction is not applied (audit §4: S27 returns every document of the datasets, and
+the fork's own chat scope is wider than the request's `doc_ids`). `/exists` is relayed. Everything else on a
+doc-meta collection, including R4's create on a missing collection, gets `RefusalRoute` (D3; register RC-27).
+Delegations whose derived collection names coincide are refused.
+Route: audit `audits/vision_critical_path_20261018/w2c_audit.md` (real-client bodies recorded in the lab image,
+`w2c/recorded_doc_meta.json`; W2a's live S26 bodies match byte for byte) → `review_w2c_audit_r1.md` (gpt-6-astra,
+ACCEPT WITH CHANGES, 9 findings verified and taken) → Fable implementer → `review_w2c_impl_r1.md` (gpt-6-astra,
+SHIP, no defects). Pins: every audit §6 cell; 18 mutants, all killed (two re-specified after an unfaithful first
+version). `go-lab-test.sh ./internal/forkquery/...` (build-rc2 root) OK on the worktree and on merged main.
+Not deployed: query mode reaches no doc-meta reader (the route refuses meta filters and enrichment), so the running
+binary's behaviour would not change. The binary goes out with W2d. Open for W2d: S33 end to end (a music turn);
+the `Delegation.Documents` semantics for answer mode (audit §5); the chain race on two concurrent identical S27
+scrolls under one token (impl review N2). Next: end S2 with `handover_s3_go_chat_stream.md`.
+
 **Checkpoint 2026-10-23 (later) — R1 merged (`21c7df945`) and deployed: query-mode RC-21.** The query worker
 carries `rerank_fallback` on every result frame (recorder moved from `canonical_answer.py`); Go decodes it strictly,
 logs a non-empty list at WARNING on every outcome and marks a success answer `"rerank_fallback": true` next to

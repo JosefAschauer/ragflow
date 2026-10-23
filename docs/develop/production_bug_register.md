@@ -755,3 +755,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Go `internal/service/openai_chat.go` forwards request penalties; not traced to an answer path.
     - A suppressed-stream answer is yielded without `final: True` (multi-window, claim-anchor, faithfulness on), so
       `chat_api` skips `_extract_visible_answer` for it (consumer impact SUSPECTED).
+
+- **RC-27 (code-read 2026-10-23 by the W2c audit; same code in production, `doc_metadata_service.py` `_search_metadata`
+  and `get_flatted_meta_by_kbs` identical; not fixed):** two doc-metadata read paths behave unlike reads.
+  (a) `_search_metadata` (239-300, reached from reference-metadata enrichment, `enrich_chunks_with_document_metadata`,
+  which any chat request can switch on with `reference_metadata`/`include_metadata`) **creates** the tenant's
+  `ragflow_doc_meta_<tenant>` collection when it is missing (271-277): a read that writes. The lab gateway refuses
+  that `PUT` (`RefusalRoute`), so in the lab such a turn fails for a tenant without a doc-meta collection
+  (`audits/vision_critical_path_20261018/w2c_audit.md` §5 D3). (b) `get_flatted_meta_by_kbs` (905-997) reads only
+  `kb_ids[0]`'s tenant collection while filtering on every kb, so a dialog over datasets of several tenants misses
+  the other tenants' metadata (symbol-domain detection, meta filters). **Production fix steps:** (a) in
+  `_search_metadata` return `[]` when `index_exist` is false instead of calling `create_doc_meta_idx` (the writers
+  `insert_document_metadata`/`update_document_metadata` already create it); pin: a missing collection yields `{}`
+  from `get_metadata_for_documents` and no create call. (b) group `kb_ids` by tenant and search each tenant's
+  collection; pin: two tenants' kbs return both tenants' metadata. Then re-vendor (L1) and drop the lab deviation.
