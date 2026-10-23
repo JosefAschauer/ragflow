@@ -1110,6 +1110,11 @@ var errForkSettingsNotBackfilled = errors.New("the fork settings backfill has no
 var errMigrateLockTimeout = errors.New("timed out waiting for the migrate lock: another `ragflow_server --migrate` " +
 	"is running on this database")
 
+// errMigratePoolTooSmall refuses a --migrate whose pool allows one open
+// connection: the lock session would hold it while the migrate waits for another.
+var errMigratePoolTooSmall = errors.New("the migrate lock needs a database pool of at least two connections " +
+	"(mysql.max_connections)")
+
 // migrateLockTimeout bounds the wait for another migrator. It is far above a
 // migrate of the lab's data (seconds), so a timeout means a stuck migrator.
 const migrateLockTimeout = 30 * time.Minute
@@ -1133,14 +1138,22 @@ func migrateLockName(database string) string {
 // (the tenant_llm columns, the backfill marker, ...) then read what the first
 // one wrote, and it skips the backfill instead of completing a config a
 // server stored in between. The lock is a MySQL named lock,
-// GET_LOCK("ragflow_migrate:<database>", timeout), taken on one pinned
-// connection that fn's handle runs on and that releases it; a migrator that
-// dies drops it with its connection. Named locks are server-wide, hence the
+// GET_LOCK("ragflow_migrate:<database>", timeout), taken and released on one
+// pinned connection; a migrator that dies drops it with its connection. fn
+// runs on db's pool while that session holds the lock: GORM steps that open a
+// connection of their own (the MySQL migrator's DropTable runs in
+// db.Connection) cannot run inside a pinned connection. Named locks are server-wide, hence the
 // database in the name (migrateLockName). Other dialects (the SQLite unit
 // tests, one process) run fn on db without a lock.
 func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn func(*gorm.DB) error) error {
 	if db.Dialector.Name() != "mysql" {
 		return fn(db)
+	}
+	// The lock session holds one connection while fn uses the pool.
+	if pool, err := db.DB(); err != nil {
+		return fmt.Errorf("take the migrate lock: %w", err)
+	} else if pool.Stats().MaxOpenConnections == 1 {
+		return errMigratePoolTooSmall
 	}
 	return db.WithContext(ctx).Connection(func(conn *gorm.DB) error {
 		database := conn.Migrator().CurrentDatabase()
@@ -1158,7 +1171,7 @@ func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn
 		if acquired.Int64 != 1 {
 			return fmt.Errorf("%w (lock %s, waited %s)", errMigrateLockTimeout, name, timeout)
 		}
-		err := fn(conn)
+		err := fn(db.WithContext(ctx))
 		var released sql.NullInt64
 		releaseErr := conn.WithContext(context.WithoutCancel(ctx)).Raw("SELECT RELEASE_LOCK(?)", name).Row().Scan(&released)
 		if releaseErr == nil && released.Int64 != 1 {

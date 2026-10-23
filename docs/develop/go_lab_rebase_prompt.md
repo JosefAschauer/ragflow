@@ -798,8 +798,10 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   `migrateIngestionTaskPipelineLogID`, canvas template seeding — runs unlocked, as in server mode, and
   `addColumnIfNotExists` accepts MySQL 1060) under the MySQL named lock `ragflow_migrate:<database>`
   (`migrateLockName`: a SHA-256 of the database name when that exceeds 64 characters)
-  (`withMigrateLock`: `GET_LOCK` on one pinned connection that the migrate runs on and that
-  releases it; 30 minutes, then `errMigrateLockTimeout`). A second `--migrate` started together with
+  (`withMigrateLock`: `GET_LOCK` held and released on one pinned connection while the migrate runs
+  on the pool — rc2's `dropModelGroupTables` uses GORM's `DropTable`, which opens its own
+  `db.Connection` and fails with `invalid db` inside a pinned one (found by the D14 dry run); 30 minutes,
+  then `errMigrateLockTimeout`). A second `--migrate` started together with
   the first (two containers, a launcher beside `restart_ingestor.sh`) waits, then reads the
   first one's schema and backfill row and skips the backfill, so a config a server stored in
   between stays as stored. A migrator that dies drops the lock with its connection. Other dialects

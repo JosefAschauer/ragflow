@@ -168,3 +168,23 @@ against the code and fixed:
    for a catalog entry like nvidia/embed-qa-4.
 Deploy caveat taken: `migrateIngestionParserConfigs` aborts on an unexpected flat value; dry-run rc2's
 `--migrate` on a copy of the lab DB first.
+
+## Migrate dry run on a copy of the lab DB (2026-10-23)
+
+Backup `ragflow-go-lab/backups/ragflow_go_20261023_pre_d14.sql.gz` (mysqldump --single-transaction, "Dump
+completed"), loaded into a throwaway MySQL (same image digest, internal network, no ports).
+- Run 1 FAILED: `failed to drop tenant model group tables: drop tenant_model_group_mapping: invalid db`. rc2's
+  `dropModelGroupTables` uses GORM's MySQL `DropTable`, which runs in `db.Connection`; the lab's
+  `withMigrateLock` ran the migrate inside a pinned `Connection` (nested -> ErrInvalidDB). Merge-integration bug
+  between L18's lock and an rc2 step; upstream does not lock.
+- Fix: the lock session (`GET_LOCK`/`RELEASE_LOCK`) stays pinned, the migrate runs on the pool;
+  `errMigratePoolTooSmall` refuses a one-connection pool instead of waiting on itself. Integration pin
+  `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` now creates the two group tables and uses two-connection
+  pools, plus the pool-of-one refusal; it fails on the old code with the dry run's exact error (mutation check),
+  passes on the fix (run against the throwaway MySQL).
+- Run 2 (rebuilt binary, fresh copy): exit 0. Diff: `knowledgebase.parser_config` 27 rows and
+  `document.parser_config` 116 rows rewritten (flat Python keys with no Go consumer dropped, each logged),
+  `mysql_migration.database.version` v1.0.0-rc1 -> v1.0.0-rc2; `fork_dataset_profile`, `fork_document_config`,
+  `fork_object_inventory`, `tenant_model`, every other setting unchanged. Warning seen: "No template directories
+  found, skipping canvas template seeding" (rc2 moved the templates to internal/agent/templates; the app image
+  mounts only conf/).

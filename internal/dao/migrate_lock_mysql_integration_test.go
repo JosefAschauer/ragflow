@@ -63,12 +63,21 @@ func TestConcurrentMigratesRunOneAfterTheOtherOnMySQL(t *testing.T) {
 		t.Cleanup(func() { _ = sqlDB.Close() })
 		return db
 	}
-	dbA, dbB, observer := open(1), open(1), open(4)
+	// Two connections each: the lock session holds one while the migrate uses the pool.
+	dbA, dbB, observer := open(2), open(2), open(4)
 	ctx := t.Context()
 
 	if err := observer.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.Tenant{},
 		&entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}); err != nil {
 		t.Fatal(err)
+	}
+	// rc2's dropModelGroupTables runs GORM's DropTable, which opens a
+	// connection of its own: the migrate under the lock must allow it.
+	for _, ddl := range []string{"CREATE TABLE tenant_model_group (id VARCHAR(32) PRIMARY KEY)",
+		"CREATE TABLE tenant_model_group_mapping (id VARCHAR(32) PRIMARY KEY)"} {
+		if err := observer.Exec(ddl).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	f := backfillFixture{db: observer}
 	if err := observer.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@factory", EmbdID: "e", ASRID: "a"}).Error; err != nil {
@@ -134,12 +143,19 @@ func TestConcurrentMigratesRunOneAfterTheOtherOnMySQL(t *testing.T) {
 	}
 
 	ranC := false
-	err = withMigrateLock(ctx, open(1), time.Second, func(*gorm.DB) error {
+	err = withMigrateLock(ctx, open(2), time.Second, func(*gorm.DB) error {
 		ranC = true
 		return nil
 	})
 	if !errors.Is(err, errMigrateLockTimeout) || ranC {
 		t.Fatalf("a migrator that waited past its timeout: err = %v, ran = %v; want errMigrateLockTimeout, not run", err, ranC)
+	}
+	// A one-connection pool is refused, not left waiting on itself.
+	if err := withMigrateLock(ctx, open(1), time.Second, func(*gorm.DB) error {
+		t.Fatal("a migrate ran over a one-connection pool")
+		return nil
+	}); !errors.Is(err, errMigratePoolTooSmall) {
+		t.Fatalf("one-connection pool: err = %v, want errMigratePoolTooSmall", err)
 	}
 
 	close(proceedA)
