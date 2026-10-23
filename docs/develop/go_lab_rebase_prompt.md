@@ -214,7 +214,7 @@ Upstream takes no lock around metadata read-merge-write. The fork's `document_me
 
 The Kvrocks `DistributedLock` gains `AcquireWithin` (bounded, cancellable, Kvrocks errors kept
 separate from contention), `Renew` (a token-checked Lua `pexpire`) and `Owned`. `Acquire` is
-unchanged for its existing callers. A rebase that removes a lock site, or turns the lease refusal
+upstream's (rc2 returns `(bool, error)`, a SETNX failure no longer reads as contention). A rebase that removes a lock site, or turns the lease refusal
 into a silent write, brings back lost updates.
 
 - Anchors: `internal/service/document/metadata_lock.go`, `document_metadata.go`
@@ -404,7 +404,7 @@ for the whole call: `canonical_index.set_engine_settings` sets `settings.DOC_ENG
 `sparse_model: token`, `sparse_vocab_size: 4294967296`, `text_index_tokenizer: multilingual`, the running
 fork's `service_conf.yaml:51-53`) is sent as `settings.qdrant` in every index request
 (`forkrun.Runner.QdrantTextSparse`, set in `fork_document.go`) and in the query workers' start frame
-(`cmd/fork_retrieval.go`); `worker.ProductionQdrant` is gone. One Python constant and validator
+(`internal/server/api/fork_retrieval.go`); `worker.ProductionQdrant` is gone. One Python constant and validator
 (`canonical_bootstrap.QDRANT_TEXT_SPARSE`, `read_settings`) check both frames and refuse any other value
 (`qdrant_settings`). The other readers of these settings on the index path change nothing:
 `_text_index_tokenizer` was already `multilingual` by default, `QdrantConnection.__init__` never runs (the
@@ -1572,12 +1572,12 @@ reads the datasets, documents and models from MySQL, registers a scoped delegati
 (`internal/forkquery/worker`, `vision_sidecar/canonical_query.py`, contract `vision_sidecar/QUERY.md`).
 The worker runs the fork's own retrieval code; every read it makes goes through the loopback read
 gateway (`internal/forkquery/gateway.go`), which admits only the recorded request shapes inside the
-delegation. Composition: `cmd/fork_retrieval.go` (`startForkRetrieval`), registered by
+delegation. Composition: `internal/server/api/fork_retrieval.go` (`startForkRetrieval`), registered by
 `Router.SetForkRetrieval` for POST, GET, PUT, PATCH, DELETE and HEAD outside `AuthMiddleware`;
 without it upstream's `SearchDatasets` keeps `POST /api/v1/retrieval`. `build.sh` compiles the
-server from an explicit file list: keep `cmd/fork_retrieval.go` and `cmd/fork_admission.go` (L32)
-on it, and add every new `cmd/` file of the server (a `./cmd/` test run does not catch a missing
-entry; `bash build.sh --go` does).
+server from an explicit `cmd/` file list: the fork composition lives in `internal/server/api` since rc2
+(L36), so no fork file belongs on it; a new `cmd/` file of the server must be added (a `./cmd/` test
+run does not catch a missing entry; `bash build.sh --go` does).
 
 - Authentication is the fork's `login_required` with its default auth types (JWT, API token):
   `route.Authenticate`. The JWT is decoded as itsdangerous 2.2.0 `URLSafeTimedSerializer.loads`
@@ -1660,7 +1660,7 @@ entry; `bash build.sh --go` does).
   (`TestDifyRetrievalRefusesForkProfileDatasets`, `TestSearchBotAskNamesTheForkRefusal`,
   `TestSearchCompletionNamesTheForkRefusal`, `TestRetrievalRoutesAnswerTheForkRefusal`,
   `TestHandleNoRouteMatchesPythonMethodNotAllowed`),
-  `internal/service` (`TestAsyncChatRefusesForkProfileChats`, `TestReasoningChatIsRefusedBeforeTheHarness`,
+  `internal/service` (`TestAsyncChatRefusesForkProfileChats`, `TestAgenticChatIsRefusedBeforeTheAgent` (the guard precedes the agentic branch, L36),
   `TestChatCompletions*RefusesForkChatByName`, `TestChatbotCompletionRefusesForkChatByName`,
   `TestOpenAIChatCompletionsRefusesForkChatByName`, `TestAskServiceNamesTheForkRefusal`), the
   service subpackages' `*RefusesForkProfileDatasets`, `internal/agent/tool`
@@ -1686,7 +1686,7 @@ Storage and lock order are L18's.
   validation answers come before any read, as in the fork. The upstream create refuses on that engine.
 - Validation is the fork's own request models in the `fork-validate.v1` worker (`vision_sidecar/VALIDATE.md`) on the
   raw body and raw Content-Type header (path id injected on update). The pool starts in API mode
-  (`cmd/fork_admission.go` `startForkValidate`, config `fork_sidecar.validate`: workers 1, queue 8, startup 30 s,
+  (`internal/server/api/fork_admission.go` `startForkValidate`, config `fork_sidecar.validate`: workers 1, queue 8, startup 30 s,
   call timeout 10 s, RSS 128 MiB); without it `validate.Validators` refuses and every one of the three routes fails by
   name (plan F24). Bodies over `validate.MaxBody` are refused by name before the worker (lab deviation).
 - Codes (plan F7): the fork's create/update message 101; the top-level `ext` rule's refusal 101; the PATCH's null-name
@@ -1864,9 +1864,9 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
 - Configuration: `fork_sidecar.admit` (workers 1, queue 8, startup budget 81 s, call timeout 10 s, RSS bound
   2,240 MiB; measurements.md M4). An absent block means no workers: `forkrun.Admitters` keeps its default and every
   fork re-parse is refused with `ErrAdmissionNotConfigured`. The pool starts in API mode only
-  (`cmd/fork_admission.go` `startForkAdmission`, called by `startServer`; its stop restores the default hook, then
+  (`internal/server/api/fork_admission.go` `startForkAdmission`, called by `startServer`; its stop restores the default hook, then
   stops the pool). `PoolAdmitter.Timeout` (`admit.timeout`) bounds one frame's pool call, queue wait included;
-  `AdmitBudget` bounds the request. `build.sh` must list `cmd/fork_admission.go` (L30's list rule).
+  `AdmitBudget` bounds the request.
 - `Upsert` (connector sync, E3): the staged object is removed exactly when no row names it; the row's source fields
   are published inside the parse start, after the clear and before the enqueue (`StartParseOptions.Publish`), and
   without `auto_parse` directly. `content_hash` is NULL from the attempt's first row write until it is committed last:
@@ -1939,7 +1939,7 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   `UpdateDatasetDocument`, `document_ingest.go` `Ingest`, `chunk.go` `Parse`, `sync_document.go` (`Upsert`,
   `updateSyncDocument`, `insertSyncDocument`, `commitSyncDocument`, `ensureSyncDocumentPostWrite`,
   `retireSyncObjects`), `ingestion_service.go` `handleAndExecute`, `storage` `ObjectSizer`,
-  `fork_sidecar_config.go` `admit`, `cmd/fork_admission.go`, `cmd/ragflow_server.go` `startServer`/`runSyncer`
+  `fork_sidecar_config.go` `admit`, `internal/server/api/fork_admission.go`, `internal/server/api/server.go` `startServer` / `internal/server/syncer/server.go` `Run`
   (the syncer keeps the default hook).
 - Pins (each mutation-checked; tables in `pbp_implementation_report.md` and, for the commit under the parse lock,
   `misc_fixes_20261009.md`): `internal/ingestion/forkrun`
@@ -1970,7 +1970,7 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
 Upstream Go's `InitDefaultAdmin` created `admin` / `admin@ragflow.io` with the password `admin`. The fork's admin
 server (`admin/server/auth.py:41-111,163-281`) never falls back to a literal password, because the admin panel
 manages sandbox providers, host-level execution included. The lab runs the fork's rule in
-`internal/admin/bootstrap.go`, the one implementation (`Service.Bootstrap`, called by `runAdmin` after `setLogger`):
+`internal/admin/bootstrap.go`, the one implementation (`Service.Bootstrap`, called by `internal/server/admin/server.go` `Run` after `bootstrap.SetLogger`):
 
 - Nickname and email: `DEFAULT_SUPERUSER_NICKNAME` / `DEFAULT_SUPERUSER_EMAIL`, defaults `admin` /
   `admin@ragflow.io`, stripped with Python's `str.strip()` (`pyvalue.Strip`). A set but empty or whitespace-only
@@ -2022,7 +2022,7 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   rejected emails `net/mail` refused, and `GetEnvDefaultSuperUserNick` returned the email). Both env listings show
   only `DEFAULT_SUPERUSER_EMAIL`, never a password; the admin listing shows it raw with the default, as the fork's
   `EnvironmentsMgr.get_all` does.
-- On a rebase: keep this file's rule and the error return in `runAdmin`; an upstream change to `InitDefaultAdmin`
+- On a rebase: keep this file's rule and the error return in `internal/server/admin/server.go` `Run`; an upstream change to `InitDefaultAdmin`
   or to `DefaultSuperUser` in `environments.go` must not bring back a literal password or a second resolution path.
 - Pins (`internal/admin/bootstrap_test.go`, each mutation-checked): `TestBootstrapIdentityFromEnv`,
   `TestBootstrapRefusesBlankIdentity`, `TestBootstrapPasswordPrecedence`, `TestBootstrapGeneratesARandomPasswordFile`,
@@ -2037,7 +2037,7 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   call fails it), `TestAdminEnvironmentsListTheSuperuserEmailButNoPassword` (restores `server.Init`'s global
   configuration with `server.SaveConfig`), `TestBootstrapPasswordFileSyncsItsDirectory` (which directories are
   synced, after the rename; a failed sync), `TestRegisterNamesTheTenantAsTheForkDoes` (`internal/service`). Not
-  pinned: `runAdmin` returning the bootstrap error; the temporary file's `O_EXCL` (its random name cannot be
+  pinned: admin `Run` returning the bootstrap error; the temporary file's `O_EXCL` (its random name cannot be
   planted in a test) and its `Sync`; that a directory fsync makes the rename durable (needs a power cut).
 
 ## L34 — Python repr and json.dumps text in upstream Go goes through `internal/pyvalue` (lab fix of upstream Go, 2026-10-10)

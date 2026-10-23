@@ -28,7 +28,7 @@ Text-collection writes (`DeleteChunks`, `UpdateChunks`, `DropChunkStore`) first 
 | `SearchMetadata` | wire: `{id: [..], kb_id}` lookup and `{kb_id: [..]}` enumeration; order: reject | `_search_metadata` :239 |
 | `FilterDocIdsByMetaPushdown` | pure: nil (not pushed down) | — |
 | `GetFields`, `GetAggregation`, `GetHighlight`, `GetChunkIDs`, `GetScores` | pure, same as the Elasticsearch engine | — |
-| `CreateChunkStore`, `InsertChunks`, `IndexDocument`, `DeleteDocument`, `BulkIndex`, `RunSQL`, `KNNScores` | reject; text collections are created and written by the fork through the sidecar and gateway | `create_idx` :978, `insert` :1543, `sql` :1833 |
+| `CreateChunkStore`, `InsertChunks`, `IndexDocument`, `DeleteDocument`, `BulkIndex`, `RunSQL`, `KNNScores` | reject (rc2 adds a dataset `language` argument to `CreateChunkStore`/`InsertChunks`; unused); text collections are created and written by the fork through the sidecar and gateway | `create_idx` :978, `insert` :1543, `sql` :1833 |
 
 
 ## Vision sidecar operations included from the outset

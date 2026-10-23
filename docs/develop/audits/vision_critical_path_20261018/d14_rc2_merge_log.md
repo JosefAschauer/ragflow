@@ -128,3 +128,23 @@ through `internal/permission`; their disabled-tenant cases are dropped.
 - Lock order pin: upstream's locking checker adds the dataset row and the owner `user_tenant` row between the
   lab's knowledgebase lock and the profile lock; knowledgebase first, profile last still hold.
 - Mutation check: `TestAgenticChatIsRefusedBeforeTheAgent` fails with the guard moved after the agentic branch.
+
+## Invariant verification (read-only agent, `d14_rc2_invariant_verification.md`)
+
+L1–L36 HOLD at 080249e96; no regression beyond the three fixed above. Stale anchors updated in the rebase prompt
+(cmd/fork_* -> internal/server/api, runAdmin/startServer/runSyncer -> internal/server/{admin,api,syncer}, the
+build.sh list rule, L6 `Acquire`, L30's pin rename) and `internal/engine/qdrant/COVERAGE.md` (language argument).
+
+Gaps present since rc1 (not merge regressions; lab follow-ups, not production defects):
+1. L23/L24: `DELETE /api/v1/tenant/chunk_store` (service/tenant.go:281-296 -> qdrant `DropChunkStore`) and
+   `/tenant/metadata_store` drop a fork dataset's text points with no guard or lease.
+2. L31: the file-manager rename (file_folder.go `renameLinkedDocuments`) skips the `fork_rename_indexed` probe.
+3. L30: agent tool `wiki_query` has no fork guard; Qdrant refuses its search and the tool answers empty, not by name.
+4. knowledge_compile consumer: no fork-profile guard; only Qdrant's refusal of `contributions.Get` stops it.
+Latent, new in rc2 (L12): `internal/agentic_rag/tool_search_metadata.go` renders raw document metadata (incl.
+`outline`) without `DocumentAttributes`; unreachable for fork datasets until agentic chat serves them (Q2).
+
+Data risk closed: rc2's `migrateTenantModelMaxTokens` backfills from `tenant_llm`, which has 0 rows in the lab DB;
+`ResolveForkIndexModel`'s `ContextLength` is `tenant_model.extra.max_tokens` (4096 for the datasets' embedding
+row), the field the rc1 resolver read.
+Dead code left: `KnowledgebaseDAO.Accessible` (test callers only), upstream's `sync_document_lock.go` (unused).
