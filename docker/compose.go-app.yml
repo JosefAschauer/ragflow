@@ -28,8 +28,8 @@ x-app: &app
     - {type: bind, source: /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/ragflow_go/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
-    - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/ner.json, target: /ragflow-go/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
-    - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/synonym.json, target: /ragflow-go/rag/res/synonym.json, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/internal/rag/res/ner.json, target: /ragflow-go/internal/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
+    - {type: bind, source: /home/jo/rf/ragflow_go/internal/rag/res/synonym.json, target: /ragflow-go/internal/rag/res/synonym.json, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
     - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
@@ -82,8 +82,8 @@ services:
       - {type: bind, source: /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
-      - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/ner.json, target: /ragflow-go/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
-      - {type: bind, source: /home/jo/rf/ragflow_go/rag/res/synonym.json, target: /ragflow-go/rag/res/synonym.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/internal/rag/res/ner.json, target: /ragflow-go/internal/rag/res/ner.json, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/internal/rag/res/synonym.json, target: /ragflow-go/internal/rag/res/synonym.json, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
