@@ -409,3 +409,13 @@ func NewForkGuard(refusal error) ForkGuard {
 		return nil
 	}
 }
+
+// GetByNameAndKBID returns the dataset's documents with that name, as the
+// fork's DocumentService.query(name=..., kb_id=...) does (the database's
+// collation decides case); the fork's document PATCH reads it for its
+// duplicate-name check.
+func (dao *DocumentDAO) GetByNameAndKBID(ctx context.Context, db *gorm.DB, name, kbID string) ([]*entity.Document, error) {
+	var docs []*entity.Document
+	err := db.WithContext(ctx).Where("name = ? AND kb_id = ?", name, kbID).Find(&docs).Error
+	return docs, err
+}

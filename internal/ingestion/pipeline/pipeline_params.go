@@ -50,13 +50,46 @@ var extractorValidParamKeys = func() map[string]struct{} {
 // families) or whose param struct is not part of the schema package
 // (GeneralChunker, QAChunker) stay out of this table; Extractor and Compiler
 // keep their cpnID-prefixed dynamic whitelists.
+// titleChunkerPersistenceKeys are per-method config keys the frontend
+// persists alongside the runtime params (see transformTitleChunkerParams in
+// web/src/pages/agent/utils.ts). The runtime components only read
+// levels/hierarchy/chunk_token_cap for the active method and never touch
+// these; they are whitelisted so the stored config keeps the Hierarchy and
+// Group configurations independent of each other.
+var titleChunkerPersistenceKeys = map[string]struct{}{
+	"hierarchyRules":         {},
+	"groupRules":             {},
+	"hierarchyHierarchy":     {},
+	"hierarchyGroup":         {},
+	"hierarchyChunkTokenCap": {},
+	"groupChunkTokenCap":     {},
+}
+
+// unionParamKeys merges key sets into one for componentParamSchemaKeys entries.
+func unionParamKeys(sets ...map[string]struct{}) map[string]struct{} {
+	merged := make(map[string]struct{})
+	for _, set := range sets {
+		for k := range set {
+			merged[k] = struct{}{}
+		}
+	}
+	return merged
+}
+
+// titleFamilyParamKeys is the accepted-key set shared by TitleChunker and
+// ManualChunker: the component schema plus the per-method persistence keys.
+var titleFamilyParamKeys = unionParamKeys(
+	extractJSONTags(schema.TitleChunkerParam{}),
+	titleChunkerPersistenceKeys,
+)
+
 var componentParamSchemaKeys = map[string]map[string]struct{}{
-	"titlechunker": extractJSONTags(schema.TitleChunkerParam{}),
+	"titlechunker": titleFamilyParamKeys,
 	// ManualChunker reuses TitleChunkerParam. It pins method=group and is exempt
 	// from the token cap, so method, chunk_token_cap and include_heading_content
 	// (hierarchy-only) are accepted here but ignored by the component — the
 	// operator form omits them for the same reason.
-	"manualchunker": extractJSONTags(schema.TitleChunkerParam{}),
+	"manualchunker": titleFamilyParamKeys,
 	"tokenchunker":  extractJSONTags(schema.TokenChunkerParam{}),
 	"tokenizer":     extractJSONTags(schema.TokenizerParam{}),
 }
@@ -106,11 +139,17 @@ func isCompilerComponent(cpnID string) bool {
 		strings.HasPrefix(lowerID, "compiler_")
 }
 
+// IsParserComponentID reports whether a component ID names a Parser component.
+// A parser_config map is keyed by component ID, where the component name is not
+// available, so this is the config-side half of isParserComponent.
+func IsParserComponentID(cpnID string) bool {
+	return strings.HasPrefix(strings.ToLower(cpnID), "parser:")
+}
+
 // isParserComponent returns true if the component name or component ID
 // indicates a Parser component.
 func isParserComponent(cpnID, componentName string) bool {
-	return strings.EqualFold(componentName, "parser") ||
-		strings.HasPrefix(strings.ToLower(cpnID), "parser:")
+	return strings.EqualFold(componentName, "parser") || IsParserComponentID(cpnID)
 }
 
 // NormalizeParserConfigSetups lifts legacy nested Parser "setups" entries in
@@ -173,8 +212,17 @@ func CleanComponentParams(dslJSON []byte, rawConfig map[string]interface{}) map[
 		if s.ComponentName == "GeneralChunker" {
 			keys["delimiters"] = struct{}{}
 		}
+		if isParserComponent(s.CpnID, s.ComponentName) {
+			keys["enable_vision_enhancement"] = struct{}{}
+			keys["vlm"] = struct{}{}
+		}
 		if IsChunkerComponent(s.CpnID) {
 			keys["enable_children"] = struct{}{}
+			// parent_child is the component-scoped home of the parent/child
+			// split setting; it must survive cleaning so the chunker node keeps
+			// it (ApplyParentChildChunkerConfig derives children_delimiters
+			// from it). No flat top-level parent_child is accepted.
+			keys["parent_child"] = struct{}{}
 		}
 		for k := range componentParamSchemaKeys[strings.ToLower(s.ComponentName)] {
 			keys[k] = struct{}{}
@@ -355,34 +403,33 @@ func BuildParserConfig(dslJSON []byte, rawConfig map[string]interface{}) entity.
 }
 
 // ApplyParentChildChunkerConfig derives runtime children_delimiters from the
-// top-level parent_child setting unless the request explicitly configures the
-// chunker itself.
+// parent_child setting scoped onto each chunker component. The setting must live
+// as a "parent_child" sub-object on the chunker node itself (component-scoped);
+// flat top-level parent_child keys are not accepted.
 func ApplyParentChildChunkerConfig(componentConfig entity.JSONMap, rawConfig map[string]interface{}) {
-	parentChild, ok := rawConfig["parent_child"].(map[string]interface{})
-	if !ok {
-		return
-	}
-	componentConfig["parent_child"] = parentChild
-	useParentChild, _ := parentChild["use_parent_child"].(bool)
-	childrenDelimiters := []string{}
-	if useParentChild {
-		if delimiter, ok := parentChild["children_delimiter"].(string); ok {
-			childrenDelimiters = parserchunk.ParseDelimiterField(delimiter)
-		}
-	}
-
 	for componentID, value := range componentConfig {
 		if !IsChunkerComponent(componentID) {
 			continue
+		}
+		params, ok := value.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		parentChild, ok := params["parent_child"].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		useParentChild, _ := parentChild["use_parent_child"].(bool)
+		childrenDelimiters := []string{}
+		if useParentChild {
+			if delimiter, ok := parentChild["children_delimiter"].(string); ok {
+				childrenDelimiters = parserchunk.ParseDelimiterField(delimiter)
+			}
 		}
 		if requested, ok := rawConfig[componentID].(map[string]interface{}); ok {
 			if _, provided := requested["children_delimiters"]; provided {
 				continue
 			}
-		}
-		params, ok := value.(map[string]interface{})
-		if !ok {
-			continue
 		}
 		params["children_delimiters"] = childrenDelimiters
 	}

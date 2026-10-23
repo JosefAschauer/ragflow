@@ -30,6 +30,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/permission"
 	"ragflow/internal/service/nav"
 )
 
@@ -156,6 +157,9 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 			NotFound: true,
 			Error:    "dataset navigation requires a tenant and dataset context",
 		}), nil
+	}
+	if err := CheckCanvasDependencies(ctx, dao.DB, permission.ResourceKindDataset, datasetIDs); err != nil {
+		return "", err
 	}
 	// The named refusal comes before the nav search: NavService.Search embeds
 	// the topic with the tenant's model. The guard sees each entry and the

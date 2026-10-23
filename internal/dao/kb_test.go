@@ -171,76 +171,6 @@ func TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors(t *testing.T) {
 	}
 }
 
-// GetKBByIDAndUserID and GetKBByNameAndUserID answer as the fork's get_kb_by_id and
-// get_kb_by_name: the dataset, only when Accessible grants it.
-func TestKnowledgebaseDAO_GetKBByUserFollowsAccessible(t *testing.T) {
-	db := setupKBTestDB(t)
-	dao := NewKnowledgebaseDAO()
-	ctx := t.Context()
-
-	createKBAccessFixture(t, db, "private", string(entity.TenantPermissionMe), string(entity.StatusValid))
-	createKBAccessFixture(t, db, "team", string(entity.TenantPermissionTeam), string(entity.StatusValid))
-	createKBAccessFixture(t, db, "deleted", string(entity.TenantPermissionTeam), string(entity.StatusInvalid))
-	createTenant(t, db, "owner", string(entity.StatusValid))
-	createUserTenant(t, db, "member", "owner", string(entity.StatusValid))
-	createUserTenantWithRole(t, db, "invited", "owner", "invite", string(entity.StatusValid))
-
-	tests := []struct {
-		name, kbID, userID string
-		want               bool
-	}{
-		{"owner private", "private", "owner", true},
-		{"member private", "private", "member", false},
-		{"member team", "team", "member", true},
-		{"invited team", "team", "invited", false},
-		{"owner deleted", "deleted", "owner", false},
-		{"unrelated team", "team", "other", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			byID, err := dao.GetKBByIDAndUserID(ctx, db, tt.kbID, tt.userID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			byName, err := dao.GetKBByNameAndUserID(ctx, db, tt.kbID, tt.userID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := len(byID) == 1 && byID[0].ID == tt.kbID; got != tt.want {
-				t.Fatalf("GetKBByIDAndUserID(%q, %q) found=%v, want %v", tt.kbID, tt.userID, got, tt.want)
-			}
-			if got := len(byName) == 1 && byName[0].ID == tt.kbID; got != tt.want {
-				t.Fatalf("GetKBByNameAndUserID(%q, %q) found=%v, want %v", tt.kbID, tt.userID, got, tt.want)
-			}
-		})
-	}
-}
-
-// Two valid datasets share a name; only the second is accessible: the lookup must not
-// stop at the first row.
-func TestKnowledgebaseDAO_GetKBByNameSkipsInaccessibleDuplicates(t *testing.T) {
-	db := setupKBTestDB(t)
-	dao := NewKnowledgebaseDAO()
-	for _, kb := range []entity.Knowledgebase{
-		{ID: "a-private", TenantID: "owner", CreatedBy: "owner", Name: "shared", EmbdID: "e", Permission: string(entity.TenantPermissionMe), Status: stringPtr(string(entity.StatusValid))},
-		{ID: "b-team", TenantID: "owner", CreatedBy: "owner", Name: "shared", EmbdID: "e", Permission: string(entity.TenantPermissionTeam), Status: stringPtr(string(entity.StatusValid))},
-	} {
-		if err := db.Create(&kb).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	createTenant(t, db, "owner", string(entity.StatusValid))
-	createUserTenant(t, db, "member", "owner", string(entity.StatusValid))
-
-	got, err := dao.GetKBByNameAndUserID(t.Context(), db, "shared", "member")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0].ID != "b-team" {
-		t.Fatalf("GetKBByNameAndUserID = %+v, want b-team", got)
-	}
-}
-
 func TestUserTenantDAO_IsJoinedTenant(t *testing.T) {
 	db := setupKBTestDB(t)
 	createTenant(t, db, "on", string(entity.StatusValid))
@@ -291,7 +221,7 @@ func TestUserTenantDAO_GetJoinedTenantIDsByUserID(t *testing.T) {
 	}
 }
 
-// A database fault is an error, not a denial (the lookups and the update lock report it).
+// A database fault is an error, not a denial (AccessibleE and the update lock report it).
 func TestKnowledgebaseDAO_LookupsReportDatabaseErrors(t *testing.T) {
 	db := setupKBTestDB(t)
 	dao := NewKnowledgebaseDAO()
@@ -299,11 +229,8 @@ func TestKnowledgebaseDAO_LookupsReportDatabaseErrors(t *testing.T) {
 	if err := db.Migrator().DropTable(&entity.Tenant{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dao.GetKBByIDAndUserID(t.Context(), db, "team", "member"); err == nil {
-		t.Fatal("GetKBByIDAndUserID hid a database error as a denial")
-	}
-	if _, err := dao.GetKBByNameAndUserID(t.Context(), db, "team", "member"); err == nil {
-		t.Fatal("GetKBByNameAndUserID hid a database error as a denial")
+	if _, err := dao.AccessibleE(t.Context(), db, "team", "member"); err == nil {
+		t.Fatal("AccessibleE hid a database error as a denial")
 	}
 	if dao.Accessible(t.Context(), db, "team", "member") {
 		t.Fatal("Accessible must fail closed on a database error")
@@ -368,17 +295,11 @@ func TestKnowledgebaseDAO_DecreaseDocumentNum_ZeroDecrement(t *testing.T) {
 }
 
 // knowledgebaseQualifiedOrderExpressions are clause fragments rather than
-// column names. GetByTenantIDs prefixes the value with "knowledgebase.", so
+// column names. ListByResourceIDs prefixes the value with "knowledgebase.", so
 // these stand in for the `orderby` query parameter that reaches it from the
 // dataset list request (issue #14268).
 var knowledgebaseQualifiedOrderExpressions = []string{
 	"name, (SELECT inner_kb.id FROM knowledgebase AS inner_kb WHERE inner_kb.id = knowledgebase.id)",
-}
-
-// knowledgebaseOrderExpressions are the unprefixed counterparts used by
-// GetList.
-var knowledgebaseOrderExpressions = []string{
-	"(SELECT inner_kb.name FROM knowledgebase AS inner_kb WHERE inner_kb.id = knowledgebase.id)",
 }
 
 // seedOrderableKnowledgebases creates three datasets whose create_time order is
@@ -410,10 +331,10 @@ func assertKnowledgebaseIDOrder(t *testing.T, got, want []string, orderby string
 	}
 }
 
-// TestKnowledgebaseDAOGetByTenantIDsOrderByExpressionFallsBack checks that an
+// TestKnowledgebaseDAOListByResourceIDsOrderByExpressionFallsBack checks that an
 // `orderby` value that is not an allowed column name leaves the rows in the
 // default create_time order.
-func TestKnowledgebaseDAOGetByTenantIDsOrderByExpressionFallsBack(t *testing.T) {
+func TestKnowledgebaseDAOListByResourceIDsOrderByExpressionFallsBack(t *testing.T) {
 	db := setupKBTestDB(t)
 	if err := db.AutoMigrate(&entity.User{}); err != nil {
 		t.Fatalf("failed to migrate user: %v", err)
@@ -425,9 +346,9 @@ func TestKnowledgebaseDAOGetByTenantIDsOrderByExpressionFallsBack(t *testing.T) 
 
 	for _, orderby := range knowledgebaseQualifiedOrderExpressions {
 		t.Run(orderby, func(t *testing.T) {
-			rows, _, err := d.GetByTenantIDs(ctx, db, []string{"t1"}, "t1", 1, 10, []OrderTerm{{Column: orderby}}, "", "", "", "", nil)
+			rows, _, err := d.ListByResourceIDs(ctx, db, []string{"kb-1", "kb-2", "kb-3"}, nil, 1, 10, []OrderTerm{{Column: orderby}}, "", "", "")
 			if err != nil {
-				t.Fatalf("GetByTenantIDs with orderby %q: %v", orderby, err)
+				t.Fatalf("ListByResourceIDs with orderby %q: %v", orderby, err)
 			}
 			ids := make([]string, 0, len(rows))
 			for _, row := range rows {
@@ -438,32 +359,8 @@ func TestKnowledgebaseDAOGetByTenantIDsOrderByExpressionFallsBack(t *testing.T) 
 	}
 }
 
-// TestKnowledgebaseDAOGetListOrderByExpressionFallsBack is the GetList
-// counterpart, which builds the clause without the table prefix.
-func TestKnowledgebaseDAOGetListOrderByExpressionFallsBack(t *testing.T) {
-	db := setupKBTestDB(t)
-	pushDB(t, db)
-	seedOrderableKnowledgebases(t, db)
-	ctx := t.Context()
-	d := NewKnowledgebaseDAO()
-
-	for _, orderby := range knowledgebaseOrderExpressions {
-		t.Run(orderby, func(t *testing.T) {
-			rows, _, err := d.GetList(ctx, db, []string{"t1"}, "t1", 1, 10, []OrderTerm{{Column: orderby}}, "", "")
-			if err != nil {
-				t.Fatalf("GetList with orderby %q: %v", orderby, err)
-			}
-			ids := make([]string, 0, len(rows))
-			for _, row := range rows {
-				ids = append(ids, row.ID)
-			}
-			assertKnowledgebaseIDOrder(t, ids, []string{"kb-1", "kb-2", "kb-3"}, orderby)
-		})
-	}
-}
-
-// TestKnowledgebaseDAOOrderByAllowedColumn checks that the allowlist still
-// honors a real column in both directions on both list paths.
+// TestKnowledgebaseDAOOrderByAllowedColumn checks that the list query honors a
+// real column in both directions.
 func TestKnowledgebaseDAOOrderByAllowedColumn(t *testing.T) {
 	db := setupKBTestDB(t)
 	if err := db.AutoMigrate(&entity.User{}); err != nil {
@@ -474,9 +371,9 @@ func TestKnowledgebaseDAOOrderByAllowedColumn(t *testing.T) {
 	ctx := t.Context()
 	d := NewKnowledgebaseDAO()
 
-	rows, _, err := d.GetByTenantIDs(ctx, db, []string{"t1"}, "t1", 1, 10, []OrderTerm{{Column: "name"}}, "", "", "", "", nil)
+	rows, _, err := d.ListByResourceIDs(ctx, db, []string{"kb-1", "kb-2", "kb-3"}, nil, 1, 10, []OrderTerm{{Column: "name"}}, "", "", "")
 	if err != nil {
-		t.Fatalf("GetByTenantIDs ascending by name: %v", err)
+		t.Fatalf("ListByResourceIDs ascending by name: %v", err)
 	}
 	ids := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -484,13 +381,4 @@ func TestKnowledgebaseDAOOrderByAllowedColumn(t *testing.T) {
 	}
 	assertKnowledgebaseIDOrder(t, ids, []string{"kb-3", "kb-2", "kb-1"}, "name")
 
-	listed, _, err := d.GetList(ctx, db, []string{"t1"}, "t1", 1, 10, []OrderTerm{{Column: "name", Desc: true}}, "", "")
-	if err != nil {
-		t.Fatalf("GetList descending by name: %v", err)
-	}
-	listedIDs := make([]string, 0, len(listed))
-	for _, row := range listed {
-		listedIDs = append(listedIDs, row.ID)
-	}
-	assertKnowledgebaseIDOrder(t, listedIDs, []string{"kb-1", "kb-2", "kb-3"}, "name")
 }

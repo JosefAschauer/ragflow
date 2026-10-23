@@ -551,7 +551,7 @@ func TestRenameFailsClosedWithoutTheProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.svc.updateDocumentNameOnly(t.Context(), doc, "tenant-1", "renamed.pdf"); err == nil || !strings.Contains(err.Error(), "cannot report indexed chunks") {
+	if err := f.svc.updateDocumentNameOnly(t.Context(), doc, &entity.Knowledgebase{ID: doc.KbID, TenantID: "tenant-1"}, "renamed.pdf"); err == nil || !strings.Contains(err.Error(), "cannot report indexed chunks") {
 		t.Fatalf("rename = %v; want the fail-closed refusal", err)
 	}
 	after, err := f.svc.documentDAO.GetByID(t.Context(), f.db, "doc-1")

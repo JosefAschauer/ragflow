@@ -63,6 +63,14 @@ func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpse
 	if contentHash == "" {
 		contentHash = contentHashHex(input.SourceDocument.Blob)
 	}
+	// Serialize publication and all dependent side effects, including the
+	// unchanged-revision path. A final fingerprint CAS cannot undo stale
+	// metadata written by an earlier concurrent revision.
+	unlock, err := acquireSyncDocumentLock(ctx, input.DocumentID)
+	if err != nil {
+		return service.DocumentUpsertResult{}, err
+	}
+	defer unlock()
 
 	// if the 'file' is existing
 	existing, err := s.documentDAO.GetByID(ctx, dao.DB, input.DocumentID)
@@ -118,8 +126,8 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 		return service.DocumentUpsertResult{}, err
 	}
 
-	parserID, parserConfig := resolveDocumentParser(ctx, kb, filename, utility.FileType(filetype), copyJSONMap(kb.ParserConfig))
-	doc := s.newDatasetDocument(kb, tenantID, filename, "", filetype, parserID, parserConfig, input.SourceType, int64(len(input.SourceDocument.Blob)), input.SourceDocument.Blob)
+	selection, parserConfig := resolveDocumentParser(ctx, kb, filename, utility.FileType(filetype), kb.ParserConfig)
+	doc := s.newDatasetDocument(kb, tenantID, filename, "", filetype, selection, parserConfig, input.SourceType, int64(len(input.SourceDocument.Blob)), input.SourceDocument.Blob)
 	doc.ID = input.DocumentID
 	// The insert stores the column default, never the blob's hash; the
 	// location write below stores NULL explicitly.
@@ -487,16 +495,7 @@ func syncDocumentStagedLocation(sourceType, docID, filename string) string {
 	if sourceType == "" {
 		sourceType = "sync"
 	}
-	return fmt.Sprintf("sync/%s/.staged/%s/%s%s", sourceType, utility.GenerateToken(), docID, ext)
-}
-
-// copyJSONMap returns a shallow copy of a JSON map.
-func copyJSONMap(value entity.JSONMap) entity.JSONMap {
-	out := entity.JSONMap{}
-	for k, v := range value {
-		out[k] = v
-	}
-	return out
+	return fmt.Sprintf("sync/%s/.staged/%s/%s%s", sourceType, common.GenerateToken(), docID, ext)
 }
 
 // errorsIsRecordNotFound reports whether an error is GORM's not-found error.

@@ -53,23 +53,23 @@ func TestAsyncChatRefusesForkProfileChats(t *testing.T) {
 	}
 }
 
-// The agentic runtime is reached only through reasoning chats: the chat guard
-// refuses first, and the harness retriever is never invoked (v4 C5).
-func TestReasoningChatIsRefusedBeforeTheHarness(t *testing.T) {
-	previous := harnessRetriever
-	SetHarnessRetriever(func(context.Context, HarnessRequest) (HarnessResult, error) {
-		t.Fatal("a refused reasoning chat reached the harness retriever")
-		return HarnessResult{}, nil
-	})
-	t.Cleanup(func() { harnessRetriever = previous })
-	calls := 0
-	s := &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}
-	dialog := forkDialog()
-	dialog.PromptConfig["reasoning"] = 3
-	_, err := s.AsyncChat(t.Context(), "user-1", dialog, []map[string]interface{}{{"role": "user", "content": "why"}}, true,
-		map[string]interface{}{"reasoning": 3})
-	if !errors.Is(err, dao.ErrForkChat) {
-		t.Fatalf("error %v, want ErrForkChat", err)
+// The smart-reasoning agent searches the datasets through its own corpus
+// tools, so the chat guard refuses before it: on the agentic reasoning level
+// and on an explicit agent_mode (v4 C5). A pipeline without a model factory
+// or an agent fails differently, so ErrForkChat proves the guard answered first.
+func TestAgenticChatIsRefusedBeforeTheAgent(t *testing.T) {
+	for name, kwargs := range map[string]map[string]interface{}{
+		"reasoning level": {"reasoning": reasoningLevelAgentic},
+		"agent_mode":      {"agent_mode": "smart"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			s := &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}
+			_, err := s.AsyncChat(t.Context(), "user-1", forkDialog(), []map[string]interface{}{{"role": "user", "content": "why"}}, true, kwargs)
+			if !errors.Is(err, dao.ErrForkChat) || calls != 1 {
+				t.Fatalf("error %v after %d guard calls, want ErrForkChat from one", err, calls)
+			}
+		})
 	}
 }
 
@@ -79,7 +79,7 @@ func forkSessionService(pipeline chatPipelineRunner) *ChatSessionService {
 	store.dialogs["dialog-fork"] = forkDialog()
 	store.sessions["session-1"] = &entity.ChatSession{ID: "session-1", DialogID: "dialog-fork", UserID: strPtr("user-1"),
 		Message: json.RawMessage(`[{"role":"assistant","content":"Welcome!"}]`), Reference: json.RawMessage(`[]`)}
-	return &ChatSessionService{chatSessionDAO: store, userTenantDAO: &fakeTenantStore{}, pipeline: pipeline}
+	return &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: pipeline}
 }
 
 var forkQuestion = []map[string]interface{}{{"id": "msg-1", "role": "user", "content": "hi"}}
@@ -150,7 +150,7 @@ func forkChatDB(t *testing.T) *gorm.DB {
 func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
 	forkChatDB(t)
 	calls := 0
-	svc := &BotService{chatDAO: dao.NewChatSessionDAO(), api4ConversationDAO: dao.NewAPI4ConversationDAO(), llmService: NewLLMService(),
+	svc := &BotService{chatDAO: dao.NewChatSessionDAO(), api4ConversationDAO: dao.NewAPI4ConversationDAO(),
 		pipeline: &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}}
 	frames, code, err := svc.ChatbotCompletion(t.Context(), "tenant-1", "dialog-fork", ChatbotCompletionRequest{Question: "hi"})
 	if frames != nil || code != common.CodeDataError || !errors.Is(err, dao.ErrForkChat) {

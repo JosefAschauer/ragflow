@@ -139,11 +139,6 @@ func Init(configPath string) error {
 		return fmt.Errorf("parse log config error: %w", err)
 	}
 
-	err = globalConfig.ParseDeepDocConfig(v)
-	if err != nil {
-		return fmt.Errorf("parse deepdoc config error: %w", err)
-	}
-
 	err = globalConfig.ParseSMTPConfig(v)
 	if err != nil {
 		return fmt.Errorf("parse SMTP config error: %w", err)
@@ -184,6 +179,9 @@ func SaveConfig() (restore func()) {
 	return func() { globalConfig, globalViper = cfg, v }
 }
 
+// GetAllConfigs collects backend connection settings for administrator inspection.
+// ExportConfigs intentionally retains plaintext credentials; the admin configuration
+// endpoint restricts access to superusers, while PrintAll masks credentials in logs.
 func GetAllConfigs() ([]map[string]interface{}, error) {
 	var allConfigs []map[string]interface{}
 
@@ -217,6 +215,9 @@ func GetAllConfigs() ([]map[string]interface{}, error) {
 		allConfigs = append(allConfigs, seekDBConfig.ExportConfigs())
 	case "qdrant":
 		allConfigs = append(allConfigs, globalConfig.GetQdrantConfig().ExportConfigs())
+	case "vastbase":
+		vastbaseConfig := globalConfig.GetVastbaseConfig()
+		allConfigs = append(allConfigs, vastbaseConfig.ExportConfigs())
 	default:
 		return nil, fmt.Errorf("not supported doc engine: %s", docEngineType)
 	}

@@ -780,12 +780,12 @@ func TestPushdownIsNotClaimed(t *testing.T) {
 func TestUnsupportedDocEngineSurface(t *testing.T) {
 	e, f := newWireEngine(t, nil)
 	ctx := context.Background()
-	_, insertErr := e.InsertChunks(ctx, []map[string]any{{"id": "c1"}}, textCollection, "kb1")
+	_, insertErr := e.InsertChunks(ctx, []map[string]any{{"id": "c1"}}, textCollection, "kb1", "English")
 	_, bulkErr := e.BulkIndex(ctx, "skill_t1", nil)
 	_, sqlErr := e.RunSQL(ctx, textCollection, "select 1", []string{"kb1"}, "json")
 	_, knnErr := e.KNNScores(ctx, []map[string]any{{"id": "c1"}}, []float64{1}, 1)
 	for name, err := range map[string]error{
-		"CreateChunkStore": e.CreateChunkStore(ctx, textCollection, "kb1", 1024, "naive"),
+		"CreateChunkStore": e.CreateChunkStore(ctx, textCollection, "kb1", 1024, "naive", "English"),
 		"InsertChunks":     insertErr,
 		"IndexDocument":    e.IndexDocument(ctx, "skill_t1", "d", map[string]any{}),
 		"DeleteDocument":   e.DeleteDocument(ctx, "skill_t1", "d"),

@@ -18,15 +18,20 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
+	"ragflow/internal/permission"
+	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/pyvalue"
-	"ragflow/internal/service/dataset"
 	"ragflow/internal/tokenizer"
 
 	"go.uber.org/zap"
 )
 
 func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, userID, datasetID, status string, documentIDs []string) (map[string]interface{}, common.ErrorCode, error) {
-	kb, err := s.kbDAO.GetByIDAndTenantID(ctx, dao.DB, datasetID, userID)
+	if err := service.CheckDatasetAccess(ctx, permission.Subject{UserID: userID}, datasetID, permission.OperationUpdate); err != nil {
+		code, permissionErr := permissionresponse.Normalize(err)
+		return nil, code, permissionErr
+	}
+	kb, err := s.kbDAO.GetByID(ctx, dao.DB, datasetID)
 	if err != nil {
 		return nil, common.CodeDataError, fmt.Errorf("you don't own the dataset")
 	}
@@ -192,8 +197,11 @@ func (s *DocumentService) revertStatusToggle(ctx context.Context, tenantID, data
 }
 
 func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, datasetID, documentID string, req *UpdateDatasetDocumentRequest, present map[string]bool) (*UpdateDatasetDocumentResponse, common.ErrorCode, error) {
-	tenantID := userID
-	kb, err := s.kbDAO.GetByIDAndTenantID(ctx, dao.DB, datasetID, tenantID)
+	if err := service.CheckDatasetAccess(ctx, permission.Subject{UserID: userID}, datasetID, permission.OperationUpdate); err != nil {
+		code, permissionErr := permissionresponse.Normalize(err)
+		return nil, code, permissionErr
+	}
+	kb, err := s.kbDAO.GetByID(ctx, dao.DB, datasetID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
 			return nil, common.CodeDataError, errors.New("you don't own the dataset")
@@ -224,13 +232,33 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 		defer forkGuard.Release()
 	}
 
-	// Resolve the effective parse mode once: parse_type is authoritative when
-	// present, otherwise inherit the dataset's current mode. Both the
+	// Resolve the effective parse mode once via the shared selection value
+	// object. sel is the request selection (nil when the whole selection block
+	// was omitted); current is the dataset's persisted selection. Resolve applies
+	// PATCH semantics: an omitted block inherits the current mode. Both the
 	// parser_config cleaning and the reparse targeting derive from this single
-	// resolution so they can never disagree. (See service.ResolveParseMode.)
-	isPipeline, effParserID, effPipelineID := service.ResolveParseMode(
-		req.ParseType, req.ParserID, req.PipelineID,
-		service.ParseModeState{ParserID: kb.ParserID, PipelineID: kb.PipelineID})
+	// resolution so they can never disagree.
+	sel, selErr := service.FromRequest(req.ParseType, req.ParserID, req.PipelineID)
+	if selErr != nil {
+		return nil, common.CodeDataError, selErr
+	}
+	current := service.CurrentSelection(kb.ParserID, kb.PipelineID)
+	eff, _ := service.Resolve(current, sel)
+	isPipeline, effParserID, effPipelineID := eff.Effective()
+	if (sel != nil || present["parser_config"]) && isPipeline && effPipelineID != nil && strings.TrimSpace(*effPipelineID) != "" {
+		accessErr := permission.NewDatabaseChecker(dao.DB).CheckDependency(
+			ctx,
+			permission.Subject{UserID: userID, TenantID: kb.TenantID},
+			permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: kb.ID},
+			permission.ResourceRef{Kind: permission.ResourceKindCanvas, ID: strings.TrimSpace(*effPipelineID)},
+			permission.OperationUpdate,
+			permission.OperationUse,
+		)
+		if accessErr != nil {
+			code, permissionErr := permissionresponse.Normalize(accessErr)
+			return nil, code, permissionErr
+		}
+	}
 
 	// Apply parser_id / pipeline_id changes. parse_type is validated earlier
 	// (in validateDatasetDocumentUpdate); reparse only fires when parse_type
@@ -296,7 +324,7 @@ func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, userID, dat
 	}
 
 	if present["name"] && req.Name != nil && (doc.Name == nil || *req.Name != *doc.Name) {
-		if err = s.updateDocumentNameOnly(ctx, doc, kb.TenantID, *req.Name); err != nil {
+		if err = s.updateDocumentNameOnly(ctx, doc, kb, *req.Name); err != nil {
 			return nil, common.CodeDataError, err
 		}
 	}
@@ -452,13 +480,13 @@ func (s *DocumentService) validateDatasetDocumentUpdate(ctx context.Context, dat
 	}
 
 	if present["parse_type"] || present["parser_id"] || present["pipeline_id"] {
-		isBuiltin, _, err := service.ValidateParseTypeMode(req.ParseType, req.ParserID, req.PipelineID)
+		sel, err := service.FromRequest(req.ParseType, req.ParserID, req.PipelineID)
 		if err != nil {
 			return common.CodeDataError, err
 		}
 		// The parser_id type constraint (visual/presentation) only applies in
 		// builtin mode — in pipeline mode parser_id is not applicable.
-		if isBuiltin && present["parser_id"] && req.ParserID != nil {
+		if sel != nil && sel.IsBuiltIn() && present["parser_id"] && req.ParserID != nil {
 			parserID := strings.TrimSpace(*req.ParserID)
 			if (doc.Type == "visual" && parserID != "picture") || (isPresentationFile(doc.Name) && parserID != "presentation") {
 				return common.CodeDataError, errors.New("not supported yet")
@@ -504,14 +532,14 @@ func (s *DocumentService) validateDocumentName(ctx context.Context, doc *entity.
 		return common.CodeArgumentError, errors.New("the extension of file can't be changed")
 	}
 
-	docs, err := s.documentDAO.GetByNameAndKBID(ctx, dao.DB, newName, doc.KbID)
+	available, err := common.NameAvailable(oldName, newName, func(candidate string) (bool, error) {
+		return s.documentDAO.NameExistsInKB(ctx, dao.DB, doc.KbID, candidate)
+	})
 	if err != nil {
 		return common.CodeServerError, err
 	}
-	for _, d := range docs {
-		if d.ID != doc.ID && d.Name != nil && *d.Name == newName {
-			return common.CodeDataError, errors.New("duplicated document name in the same dataset")
-		}
+	if !available {
+		return common.CodeDataError, errors.New("duplicated document name in the same dataset")
 	}
 
 	return common.CodeSuccess, nil
@@ -654,9 +682,9 @@ func (r *UpdateDatasetDocumentRequest) pyInput(field string) (any, bool) {
 // chunk_count, token_count, progress, parser_config, meta_fields), joined by
 // "\n". A field's type error replaces its other checks; its constraints run
 // before its validator (max_length=65535 on name, chunk_method and
-// pipeline_id); the Value is str() of the input. parser_config's
-// values are checked by the Go validator (dataset.ValidateDocumentParserConfig,
-// its first error, located as pydantic's loc).
+// pipeline_id); the Value is str() of the input. parser_config's keys and
+// size are the handler's (dataset.ValidateDocumentParserConfig drops the
+// unscoped keys before this runs).
 func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) error {
 	var lines []string
 	add := func(field, message, fallback string) {
@@ -713,10 +741,6 @@ func (r *UpdateDatasetDocumentRequest) fieldErrors(present map[string]bool) erro
 					add("progress", le1, pyvalue.FloatRepr(*r.Progress))
 				}
 			}
-		case "parser_config":
-			if line := r.parserConfigError(); line != "" {
-				lines = append(lines, line)
-			}
 		case "meta_fields":
 			if err := validateMetaFields(r.metaFieldsInput()); err != nil {
 				lines = append(lines, err.Error())
@@ -745,67 +769,6 @@ func (r *UpdateDatasetDocumentRequest) maxLengthField(name string) *string {
 		return r.PipelineID
 	}
 	return nil
-}
-
-// parserConfigError is the line of parser_config's first invalid value, at
-// pydantic's loc ("parser_config.raptor.max_token") with str() of that value;
-// "" when the Go validator admits the config.
-func (r *UpdateDatasetDocumentRequest) parserConfigError() string {
-	if r.ParserConfig == nil {
-		return ""
-	}
-	// The validator reads the JSON value model (numbers as float64); a
-	// request built in code is checked as the JSON it stands for.
-	config := r.ParserConfig
-	if raw, err := json.Marshal(r.ParserConfig); err == nil {
-		var decoded map[string]any
-		if json.Unmarshal(raw, &decoded) == nil {
-			config = decoded
-		}
-	}
-	err := dataset.ValidateDocumentParserConfig(config)
-	if err == nil {
-		return ""
-	}
-	var located *dataset.ParserConfigError
-	if !errors.As(err, &located) {
-		return fmt.Sprintf("Field: <parser_config> - Message: <%s> - Value: <%s>", err.Error(), ValidationValue(r.parserConfigValue(nil)))
-	}
-	return fmt.Sprintf("Field: <parser_config.%s> - Message: <%s> - Value: <%s>", located.Loc, located.Msg,
-		ValidationValue(r.parserConfigValue(strings.Split(located.Loc, "."))))
-}
-
-// parserConfigValue is str() of the json.loads value at path inside
-// parser_config (the whole config for an empty path); for a request built in
-// code, of ParserConfig as encoding/json writes it.
-func (r *UpdateDatasetDocumentRequest) parserConfigValue(path []string) string {
-	value, ok := r.pyInput("parser_config")
-	if !ok {
-		raw, err := json.Marshal(r.ParserConfig)
-		if err != nil {
-			return ""
-		}
-		if value, err = pyvalue.JSONLoads(string(raw), maxRequestDepth, pyvalue.SurrogatePass); err != nil {
-			return ""
-		}
-	}
-	for _, step := range path {
-		switch container := value.(type) {
-		case *pyvalue.Dict:
-			if value, ok = container.Get(step); !ok {
-				return ""
-			}
-		case []any:
-			index, err := strconv.Atoi(step)
-			if err != nil || index < 0 || index >= len(container) {
-				return ""
-			}
-			value = container[index]
-		default:
-			return ""
-		}
-	}
-	return pyvalue.Str(value)
 }
 
 // metaFieldsInput is the json.loads value of meta_fields; for a request built
@@ -865,19 +828,20 @@ func (s *DocumentService) checkRename(ctx context.Context, doc *entity.Document,
 }
 
 // updateDocumentNameOnly checks the rename and applies it.
-func (s *DocumentService) updateDocumentNameOnly(ctx context.Context, doc *entity.Document, tenantID, newName string) error {
-	sqlOnly, err := s.checkRename(ctx, doc, tenantID)
+func (s *DocumentService) updateDocumentNameOnly(ctx context.Context, doc *entity.Document, kb *entity.Knowledgebase, newName string) error {
+	sqlOnly, err := s.checkRename(ctx, doc, kb.TenantID)
 	if err != nil {
 		return err
 	}
-	return s.applyDocumentRename(ctx, doc, tenantID, newName, sqlOnly)
+	return s.applyDocumentRename(ctx, doc, kb, newName, sqlOnly)
 }
 
-// applyDocumentRename renames the document and its file, and the chunks
-// unless checkRename answered sqlOnly. A caller that writes between the
+// applyDocumentRename renames the document and its file, and re-tokenizes its
+// chunks' title fields with the dataset language (the way ingestion tokenized
+// them) unless checkRename answered sqlOnly. A caller that writes between the
 // check and the rename passes the check's answer, so no second check can
 // refuse after that write.
-func (s *DocumentService) applyDocumentRename(ctx context.Context, doc *entity.Document, tenantID, newName string, sqlOnly bool) error {
+func (s *DocumentService) applyDocumentRename(ctx context.Context, doc *entity.Document, kb *entity.Knowledgebase, newName string, sqlOnly bool) error {
 	if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{"name": newName}); err != nil {
 		return errors.New("database error (Document rename)")
 	}
@@ -894,9 +858,14 @@ func (s *DocumentService) applyDocumentRename(ctx context.Context, doc *entity.D
 		return nil
 	}
 
-	titleTks, _ := tokenizer.Tokenize(newName)
-	titleSmTks, _ := tokenizer.FineGrainedTokenize(titleTks)
-	indexName := fmt.Sprintf("ragflow_%s", tenantID)
+	language := ""
+	if kb.Language != nil {
+		language = *kb.Language
+	}
+	tok := tokenizer.New(language)
+	titleTks, _ := tok.Tokenize(newName)
+	titleSmTks, _ := tok.FineGrainedTokenize(titleTks)
+	indexName := fmt.Sprintf("ragflow_%s", kb.TenantID)
 	return s.docEngine.UpdateChunks(
 		ctx,
 		map[string]interface{}{"doc_id": doc.ID},
@@ -921,9 +890,6 @@ func (s *DocumentService) updateDocumentParserConfig(ctx context.Context, docume
 	}
 
 	merged := common.DeepMergeMaps(doc.ParserConfig, config)
-	if _, ok := config["raptor"]; !ok {
-		delete(merged, "raptor")
-	}
 	pipelinepkg.ApplyParentChildChunkerConfig(merged, config)
 
 	return s.documentDAO.UpdateByID(ctx, dao.DB, documentID, map[string]interface{}{

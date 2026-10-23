@@ -9,7 +9,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
-	kvrocks "ragflow/internal/engine/kvrocks"
+	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
 
 	"go.uber.org/zap"
@@ -114,7 +114,8 @@ func (s *IngestionTaskService) CreateForDocuments(ctx context.Context, datasetID
 
 	responses := make([]*ParseDocumentResponse, 0, len(uniqueDocIDs))
 	for _, docID := range uniqueDocIDs {
-		doc, err := s.documentDAO.GetByID(ctx, dao.DB, docID)
+		// Validate dataset membership before creating or reusing a task.
+		_, err := s.documentDAO.GetByDocumentIDAndDatasetID(ctx, dao.DB, docID, datasetID)
 		if err != nil {
 			responses = append(responses, &ParseDocumentResponse{
 				DocumentID: docID,
@@ -122,14 +123,6 @@ func (s *IngestionTaskService) CreateForDocuments(ctx context.Context, datasetID
 			})
 			continue
 		}
-		if doc == nil {
-			responses = append(responses, &ParseDocumentResponse{
-				DocumentID: docID,
-				Result:     "no such document",
-			})
-			continue
-		}
-
 		task := &entity.IngestionTask{
 			DocumentID: docID,
 			UserID:     userID,
@@ -308,6 +301,8 @@ func resetDocumentForRun(ctx context.Context, docID string) error {
 
 // PrepareValidatedRun performs the document and run-log initialization only
 // after ReloadAndValidateRunIdentity has accepted the task's captured binding.
+// Committed chunk/token counts must survive redelivery so ApplyDocCounts rolls
+// only the result's delta into the knowledge base aggregate.
 func (s *IngestionTaskService) PrepareValidatedRun(ctx context.Context, task *entity.IngestionTask) {
 	if task == nil {
 		return
@@ -654,6 +649,9 @@ func (s *IngestionTaskService) createAndEnqueueWithKBCache(ctx context.Context, 
 		return nil, err
 	}
 	if existing != nil {
+		if existing.DatasetID != task.DatasetID {
+			return nil, fmt.Errorf("document id %s has an ingestion task in a different dataset", task.DocumentID)
+		}
 		switch existing.Status {
 		case common.CREATED:
 			if err = s.ensureRunIdentity(ctx, existing, kbCache); err != nil {

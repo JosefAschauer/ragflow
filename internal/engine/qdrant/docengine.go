@@ -78,10 +78,10 @@ func (e *DocEngine) FilterDocIdsByMetaPushdown(context.Context, *gorm.DB, []stri
 	return nil
 }
 
-func (e *DocEngine) CreateChunkStore(context.Context, string, string, int, string) error {
+func (e *DocEngine) CreateChunkStore(context.Context, string, string, int, string, string) error {
 	return unsupported("CreateChunkStore: text collections are created by the fork's create_idx")
 }
-func (e *DocEngine) InsertChunks(context.Context, []map[string]interface{}, string, string) ([]string, error) {
+func (e *DocEngine) InsertChunks(context.Context, []map[string]interface{}, string, string, string) ([]string, error) {
 	return nil, unsupported("InsertChunks")
 }
 func (e *DocEngine) IndexDocument(context.Context, string, string, interface{}) error {

@@ -38,9 +38,11 @@ func TestRuntimeAdapterCarriesTheForkRefusal(t *testing.T) {
 	previous := dao.DB
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = previous })
-	adapter := agenttool.NewNLPRetrievalAdapterFromDeps(nil, nil, func(context.Context, string, entity.ModelType, string) (modelModule.ModelDriver, string, *modelModule.APIConfig, int, error) {
-		t.Fatal("a refused retrieval resolved a model")
-		return nil, "", nil, 0, nil
+	refused := func() { t.Fatal("a refused retrieval resolved a model") }
+	adapter := agenttool.NewNLPRetrievalAdapterFromDeps(nil, nil, agenttool.RetrievalModelConstructors{
+		Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { refused(); return nil, nil },
+		Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },
+		Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },
 	}, nil)
 	_, err = NewRuntimeAdapter(adapter).Search(t.Context(), nil, agentrunt.RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"})
 	if !errors.Is(err, dao.ErrForkRetrieval) {

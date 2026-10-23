@@ -50,9 +50,9 @@ func TestDeleteSessionsDuplicateMessagesFollowTheForksOrder(t *testing.T) {
 		store.sessions[id] = &entity.ChatSession{ID: id, DialogID: "chat-1"}
 	}
 	svc := &ChatSessionService{
-		chatSessionDAO: store,
-		userTenantDAO:  &fakeTenantStore{},
-		pipeline:       &fakePipeline{},
+		chatSessionDAO:    store,
+		permissionChecker: store,
+		pipeline:          &fakePipeline{},
 	}
 	ids := []interface{}{"s3", "s1", "missing", "s1", "s2", "s3", "s2"}
 	result, message, code, err := svc.DeleteSessions(t.Context(), "user-1", "chat-1", map[string]interface{}{"ids": ids})
@@ -109,7 +109,7 @@ func TestDeleteSessionsKeepsEveryIDAsTheForkDoes(t *testing.T) {
 			for _, id := range []string{"s1", "s2", "s3"} {
 				store.sessions[id] = &entity.ChatSession{ID: id, DialogID: "chat-1"}
 			}
-			svc := &ChatSessionService{chatSessionDAO: store, userTenantDAO: &fakeTenantStore{}, pipeline: &fakePipeline{}}
+			svc := &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{}}
 			_, message, code, err := svc.DeleteSessions(t.Context(), "user-1", "chat-1", tc.req)
 			if err != nil {
 				message = err.Error()
@@ -178,7 +178,7 @@ func runNonStrSessionIDCases(t *testing.T, cases []nonStrSessionIDCase) {
 			for _, id := range tc.sessions {
 				store.sessions[id] = &entity.ChatSession{ID: id, DialogID: "chat-1"}
 			}
-			svc := &ChatSessionService{chatSessionDAO: store, userTenantDAO: &fakeTenantStore{}, pipeline: &fakePipeline{}}
+			svc := &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{}}
 			_, message, code, err := svc.DeleteSessions(t.Context(), "user-1", "chat-1", map[string]interface{}{"ids": tc.ids})
 			if err != nil {
 				message = err.Error()

@@ -53,8 +53,7 @@ const successFrame = `{"code": 0, "message": "", "data": true}`
 func TestSearchBotAskNamesTheForkRefusal(t *testing.T) {
 	askForkDB(t)
 	ret := &fakeChunkRetriever{err: dao.ErrForkRetrieval}
-	h := NewSearchBotHandler(nil, service.NewTenantService(), nil, ret)
-	h.SetStreamLLM(&service.ModelProviderService{})
+	h := NewSearchBotHandler(nil, service.NewTenantService(), service.NewModelFactory(), ret)
 	h.SetAskService(service.NewAskService(ret, nil, 0, 0))
 	buf := &bufferSSEWriter{}
 	h.sseWriter = buf
@@ -79,7 +78,7 @@ func TestSearchCompletionNamesTheForkRefusal(t *testing.T) {
 	askForkDB(t)
 	ret := &fakeChunkRetriever{err: dao.ErrForkRetrieval}
 	h := NewSearchHandler(service.NewSearchService(), nil)
-	h.SetCompletionDependencies(&service.ModelProviderService{}, service.NewAskService(ret, nil, 0, 0))
+	h.SetCompletionDependencies(service.NewModelFactory(), service.NewAskService(ret, nil, 0, 0))
 	buf := &bufferSSEWriter{}
 	h.sseWriter = buf
 	c, w := cw()
@@ -120,8 +119,8 @@ func forkAnswer(t *testing.T, serve func(c *gin.Context), path, body string) (in
 func TestRetrievalRoutesAnswerTheForkRefusal(t *testing.T) {
 	refusing := &fakeChunkRetriever{err: dao.ErrForkRetrieval}
 	chat := NewChatHandler(nil, nil)
-	chat.SetMindMapDependencies(nil, nil, &service.ModelProviderService{}, refusing)
-	bot := NewSearchBotHandler(nil, nil, &service.ModelProviderService{}, refusing)
+	chat.SetMindMapDependencies(nil, nil, service.NewModelFactory(), refusing)
+	bot := NewSearchBotHandler(nil, nil, service.NewModelFactory(), refusing)
 	datasets := &DatasetsHandler{searchDatasetsService: &fakeSearchDatasetsService{err: dao.ErrForkRetrieval}}
 	for _, tc := range []struct {
 		name  string

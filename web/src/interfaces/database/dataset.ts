@@ -48,7 +48,7 @@ export interface IDataset {
   token_num: number;
   update_date: string;
   update_time: number;
-  vector_similarity_weight: number;
+  keywords_similarity_weight: number;
   connectors: IConnector[];
 }
 
@@ -191,7 +191,6 @@ export interface ITestingChunk {
   highlight: string;
   positions: number[][];
   doc_type_kwd: string;
-  document_metadata?: Record<string, any>;
 }
 
 export interface ITestingDocument {

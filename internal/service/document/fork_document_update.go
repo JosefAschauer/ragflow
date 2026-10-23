@@ -187,7 +187,7 @@ func (s *DocumentService) UpdateForkDocument(ctx context.Context, tenantID, data
 		}
 	}
 	if rename != nil {
-		if err := s.applyDocumentRename(ctx, doc, kb.TenantID, *rename, renameSQLOnly); err != nil {
+		if err := s.applyDocumentRename(ctx, doc, kb, *rename, renameSQLOnly); err != nil {
 			return nil, forkDocumentRefusal(err.Error())
 		}
 	}

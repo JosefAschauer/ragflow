@@ -31,6 +31,7 @@ import (
 	"ragflow/internal/engine/oceanbase"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/engine/serenedb"
+	"ragflow/internal/engine/vastbase"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/server"
 	"ragflow/internal/tokenizer"
@@ -80,6 +81,8 @@ func InitDocEngine(ctx context.Context) error {
 					return forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}
 				}))
 			}
+		case "vastbase":
+			globalEngine, err = vastbase.NewEngine(globalConfig.GetVastbaseConfig())
 		default:
 			err = fmt.Errorf("unsupported doc engine type: %s", engineType)
 		}

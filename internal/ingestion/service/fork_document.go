@@ -168,7 +168,7 @@ func (m forkModels) VisionConfig(ctx context.Context, tenantID, ref string) (vis
 }
 
 func (forkModels) EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error) {
-	target, err := servicepkg.NewModelSolver().ResolveModelConfig(ctx, tenantID, entity.ModelTypeEmbedding, embdID)
+	target, err := servicepkg.NewModelFactory().ResolveForkIndexModel(ctx, tenantID, entity.ModelTypeEmbedding, embdID)
 	if err != nil {
 		return visioncanonical.IndexModelConfig{}, err
 	}
@@ -179,7 +179,7 @@ func (forkModels) EmbeddingConfig(ctx context.Context, tenantID, embdID string) 
 		return visioncanonical.IndexModelConfig{}, fmt.Errorf("embedding model %s has an API key; the fork sidecar takes none yet", embdID)
 	}
 	return visioncanonical.IndexModelConfig{LLMFactory: target.ProviderName, LLMName: target.ModelName, ModelType: "embedding",
-		APIBase: *target.APIConfig.BaseURL, MaxTokens: target.MaxTokens}, nil
+		APIBase: *target.APIConfig.BaseURL, MaxTokens: target.ContextLength}, nil
 }
 
 // forkProgress forwards run progress to the task's progress sink.

@@ -49,7 +49,7 @@ func TestRetrievalTestRefusesForkProfileDatasets(t *testing.T) {
 	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-fork", Profile: "fork", ParserConfig: entity.JSONMap{}}).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := &ChunkService{docEngine: &refusingEngine{t: t}, kbDAO: dao.NewKnowledgebaseDAO(), userTenantDAO: dao.NewUserTenantDAO(),
+	svc := &ChunkService{docEngine: &refusingEngine{t: t}, kbDAO: dao.NewKnowledgebaseDAO(),
 		forkGuard: dao.NewForkGuard(dao.ErrForkRetrieval)}
 	_, err = svc.RetrievalTest(t.Context(), &service.RetrievalTestRequest{Datasets: []string{"kb-fork"}, Question: "q"}, "user-1")
 	if !errors.Is(err, dao.ErrForkRetrieval) {

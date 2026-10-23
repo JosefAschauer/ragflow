@@ -16,7 +16,10 @@
 
 package entity
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // DatasetNameLimit is the maximum length for dataset name
 const DatasetNameLimit = 128
@@ -186,24 +189,47 @@ func (kb *Knowledgebase) TableName() string {
 	return "knowledgebase"
 }
 
+// KnowledgebasesLanguage returns the language to retrieve with over kbs, which
+// is only well defined when they all agree: one query is tokenized once, but
+// each dataset was indexed under its own language. A mixed set therefore falls
+// back to "" (English, no folding) rather than letting the first dataset in the
+// slice decide how the others are searched.
+func KnowledgebasesLanguage(kbs []*Knowledgebase) string {
+	language := ""
+	for i, kb := range kbs {
+		current := ""
+		if kb != nil && kb.Language != nil {
+			current = *kb.Language
+		}
+		if i == 0 {
+			language = current
+			continue
+		}
+		if !strings.EqualFold(strings.TrimSpace(current), strings.TrimSpace(language)) {
+			return ""
+		}
+	}
+	return language
+}
+
 // ToMap converts Knowledgebase to a map for JSON response
 func (kb *Knowledgebase) ToMap() map[string]interface{} {
 	result := map[string]interface{}{
-		"id":                       kb.ID,
-		"tenant_id":                kb.TenantID,
-		"name":                     kb.Name,
-		"embd_id":                  kb.EmbdID,
-		"permission":               kb.Permission,
-		"created_by":               kb.CreatedBy,
-		"doc_num":                  kb.DocNum,
-		"token_num":                kb.TokenNum,
-		"chunk_num":                kb.ChunkNum,
-		"similarity_threshold":     kb.SimilarityThreshold,
-		"vector_similarity_weight": kb.VectorSimilarityWeight,
-		"parser_id":                kb.ParserID,
-		"parser_config":            kb.ParserConfig,
-		"pagerank":                 kb.Pagerank,
-		"create_time":              kb.CreateTime,
+		"id":                         kb.ID,
+		"tenant_id":                  kb.TenantID,
+		"name":                       kb.Name,
+		"embd_id":                    kb.EmbdID,
+		"permission":                 kb.Permission,
+		"created_by":                 kb.CreatedBy,
+		"doc_num":                    kb.DocNum,
+		"token_num":                  kb.TokenNum,
+		"chunk_num":                  kb.ChunkNum,
+		"similarity_threshold":       kb.SimilarityThreshold,
+		"keywords_similarity_weight": 1 - kb.VectorSimilarityWeight,
+		"parser_id":                  kb.ParserID,
+		"parser_config":              kb.ParserConfig,
+		"pagerank":                   kb.Pagerank,
+		"create_time":                kb.CreateTime,
 	}
 
 	if kb.Avatar != nil {
@@ -275,24 +301,26 @@ type KnowledgebaseDetail struct {
 
 // KnowledgebaseListItem represents a knowledge base item in list responses
 type KnowledgebaseListItem struct {
-	ID           string  `json:"id"`
-	Avatar       *string `json:"avatar"`
-	Name         string  `json:"name"`
-	Language     *string `json:"language"`
-	Description  *string `json:"description"`
-	TenantID     string  `json:"tenant_id"`
-	Permission   string  `json:"permission"`
-	DocNum       int64   `json:"doc_num"`
-	TokenNum     int64   `json:"token_num"`
-	ChunkNum     int64   `json:"chunk_num"`
-	ParserID     string  `json:"parser_id"`
-	ParserConfig JSONMap `json:"parser_config"`
-	Pagerank     int64   `json:"pagerank"`
-	EmbdID       string  `json:"embd_id"`
-	TenantEmbdID *string `json:"tenant_embd_id,omitempty"`
-	Nickname     string  `json:"nickname"`
-	TenantAvatar *string `json:"tenant_avatar,omitempty"`
-	UpdateTime   *int64  `json:"update_time,omitempty"`
+	ID                     string  `json:"id"`
+	Avatar                 *string `json:"avatar"`
+	Name                   string  `json:"name"`
+	Language               *string `json:"language"`
+	Description            *string `json:"description"`
+	TenantID               string  `json:"tenant_id"`
+	Permission             string  `json:"permission"`
+	DocNum                 int64   `json:"doc_num"`
+	TokenNum               int64   `json:"token_num"`
+	ChunkNum               int64   `json:"chunk_num"`
+	SimilarityThreshold    float64 `json:"similarity_threshold"`
+	VectorSimilarityWeight float64 `json:"-"`
+	ParserID               string  `json:"parser_id"`
+	ParserConfig           JSONMap `json:"parser_config"`
+	Pagerank               int64   `json:"pagerank"`
+	EmbdID                 string  `json:"embd_id"`
+	TenantEmbdID           *string `json:"tenant_embd_id,omitempty"`
+	Nickname               string  `json:"nickname"`
+	TenantAvatar           *string `json:"tenant_avatar,omitempty"`
+	UpdateTime             *int64  `json:"update_time,omitempty"`
 }
 
 // DatasetOwnerFilter represents an owner option in dataset filter responses.

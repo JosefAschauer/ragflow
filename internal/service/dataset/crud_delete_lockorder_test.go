@@ -59,7 +59,7 @@ func TestDeleteDatasetFollowsTheL18LockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	locks := locktest.Record(t, db)
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), "tenant-1", kb); err != nil {
+	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
 	locks.AssertSequence(t, "document", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config")

@@ -10,6 +10,8 @@ import (
 
 	"ragflow/internal/dao"
 	modelModule "ragflow/internal/entity/models"
+	"ragflow/internal/permission"
+	"ragflow/internal/service"
 
 	"gorm.io/gorm"
 )
@@ -24,10 +26,7 @@ func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 		guarded = append(guarded, kbIDs...)
 		return dao.ErrForkRetrieval
 	}
-	h.modelSvc = &mockModelService{getEmbeddingFn: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) {
-		t.Fatal("a refused retrieval resolved the embedding model")
-		return nil, nil
-	}}
+	h.modelFactory = refusingModelFactory{t: t}
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("POST", "/api/v1/dify/retrieval", strings.NewReader(`{"knowledge_id": "kb1", "query": "q"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -47,7 +46,9 @@ func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 	}
 
 	// Access precedes the guard.
-	h.kbSvc = &mockKBService{accessibleFn: func(context.Context, string, string) bool { return false }}
+	h.kbSvc = &mockKBService{checkAccessFn: func(context.Context, permission.Subject, string, permission.Operation) error {
+		return permission.ErrPermissionDenied
+	}}
 	w = httptest.NewRecorder()
 	req, _ = http.NewRequest("POST", "/api/v1/dify/retrieval", strings.NewReader(`{"knowledge_id": "kb1", "query": "q"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -55,4 +56,17 @@ func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 	if w.Code != http.StatusUnauthorized || len(guarded) != 1 {
 		t.Errorf("inaccessible dataset: status %d, guard calls %d", w.Code, len(guarded))
 	}
+}
+
+// refusingModelFactory fails the test on any model resolution.
+type refusingModelFactory struct{ t *testing.T }
+
+func (f refusingModelFactory) NewEmbeddingModel(context.Context, service.ModelAccess, string) (*modelModule.EmbeddingModel, error) {
+	f.t.Fatal("a refused retrieval resolved the embedding model")
+	return nil, nil
+}
+
+func (f refusingModelFactory) NewDefaultChatModel(context.Context, service.ModelAccess) (*modelModule.ChatModel, error) {
+	f.t.Fatal("a refused retrieval resolved the chat model")
+	return nil, nil
 }

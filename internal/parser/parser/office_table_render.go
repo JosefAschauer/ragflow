@@ -19,7 +19,6 @@ package parser
 import (
 	"encoding/base64"
 	"fmt"
-	"html"
 	"regexp"
 	"sort"
 	"strconv"
@@ -29,6 +28,7 @@ import (
 	"go.uber.org/zap"
 
 	"ragflow/internal/common"
+	"ragflow/internal/entity"
 )
 
 // tableIllegalCharsRe replaces illegal control characters (everything except
@@ -36,128 +36,216 @@ import (
 // except TAB (0x09), LF (0x0A) and CR (0x0D).
 var tableIllegalCharsRe = regexp.MustCompile(`[\x00-\x08]|\x0B|\x0C|[\x0E-\x1F]`)
 
+// invisibleFormatCutset lists invisible Unicode format characters stripped
+// from the EDGES of cell text only (see cleanIllegalControlChars): ZERO
+// WIDTH SPACE / NON-JOINER / JOINER, WORD JOINER and the BOM. The same code
+// points are meaningful INSIDE a word — U+200D joins emoji ZWJ sequences
+// (e.g. woman technologist), U+200C is the Persian half-space — so they must
+// survive mid-cell and only accidental wrappers come off. The escapes below
+// are Go string literals naming each code point explicitly.
+const invisibleFormatCutset = "\u200b\u200c\u200d\u2060\ufeff"
+
 // numericCellRe recognises number-like cell text (integers, decimals, comma
 // thousands separators, optional leading sign/$ and trailing %). It is a
 // deliberately loose heuristic used only for header-vs-data contrast, not for
 // value parsing.
 var numericCellRe = regexp.MustCompile(`^[\$\+\-]?[\d,]+(\.\d+)?%?$`)
 
-func recordsToSpreadsheetItems(records [][]string, sheet string, sheetIndex, headerRow int, dataRows []int) []map[string]any {
+// spreadsheetSegmentRow is one emitted data row: its cells for the markup
+// and its row-aligned position tuple.
+type spreadsheetSegmentRow struct {
+	cells    []string
+	tuple    []float64
+	rowNum   int
+	colStart int
+}
+
+// trimCells returns a copy of row with every cell TrimSpace'd. The legacy
+// spreadsheet producer HTML-escaped each TrimSpace'd cell; the structured
+// TableData contract stores the already-TrimSpace'd text, which the chunker
+// re-escapes when it renders chunk text (see tableutil.RenderTableHTML), so
+// the rendered text matches the legacy HTML byte for byte.
+func trimCells(row []string) []string {
+	out := make([]string, len(row))
+	for i, c := range row {
+		out[i] = strings.TrimSpace(c)
+	}
+	return out
+}
+
+// buildSheetItems renders one sheet into its wire items: the structured
+// TableData contract (captioned table with a header row and data rows) split
+// at image anchor boundaries, interleaved with the anchored image items in
+// document order. Every segment repeats the header row (so segment 2+ never
+// loses column names) and carries a row-aligned position matrix — one tuple
+// per row in strict order, header included — so row-level consumers index
+// positions by row number with no side channel. The chunker reads the rows
+// directly and renders each emitted chunk's Text as an HTML <table> (see
+// tableutil.RenderTableHTML); no HTML markup is emitted here at the parser.
+//
+// An image lands after the last row whose (row, colStart) sorts at or before
+// its anchor; rows before the header's anchor keep the header in front of
+// the image (a header-only lead segment); fully empty rows are skipped from
+// both rows and matrix.
+//
+// Segmentation is semantic only — sheet boundaries and image anchors, never a
+// size budget. The legacy html4excel path pre-cut a fixed 12 rows here, which
+// ignored the user's chunk size; that budget belongs to the chunker (see the
+// chunker's splitSpreadsheetTable).
+//
+// Every tuple is a spreadsheet position, [sheet, rowStart, rowEnd, colStart,
+// colEnd]. The same `positions` field carries PDF layout boxes
+// ([page, left, right, top, bottom]) on PDF items, so a consumer must key the
+// vocabulary off sheet_index / ck_type and never reinterpret one as the other.
+func buildSheetItems(records [][]string, sheet string, sheetIndex, headerRow int, dataRows []int, images []map[string]any) []map[string]any {
+	sortImagesByAnchor(images)
 	if len(records) == 0 {
-		return nil
+		return images
 	}
 	if headerRow <= 0 {
 		headerRow = 1
 	}
-	if len(dataRows) != len(records)-1 {
-		dataRows = make([]int, len(records)-1)
-		for i := range dataRows {
-			dataRows[i] = headerRow + i + 1
-		}
-	}
-	maxCols := 0
-	for _, row := range records {
-		if len(row) > maxCols {
-			maxCols = len(row)
-		}
-	}
-	if maxCols == 0 {
-		return nil
-	}
 	header := append([]string(nil), records[0]...)
-	if len(header) == 0 {
-		header = padSpreadsheetRow(header, maxCols)
-	}
 	headerColEnd := len(header)
-	tableID := fmt.Sprintf("sheet-%d", sheetIndex)
-	items := make([]map[string]any, 0, len(records))
-	headerText := spreadsheetRowText(header, nil, sheet)
-	items = append(items, map[string]any{
-		"text":         headerText,
-		"doc_type_kwd": DocTypeTable,
-		"ck_type":      "table_header",
-		"table_id":     tableID,
-		"sheet":        sheet,
-		"sheet_index":  sheetIndex,
-		"cells":        header,
-		"row_start":    headerRow,
-		"row_end":      headerRow,
-		"col_start":    1,
-		"col_end":      headerColEnd,
-		"positions":    [][]float64{{float64(sheetIndex), float64(headerRow), float64(headerRow), 1, float64(headerColEnd)}},
-	})
-	for i, sourceRow := range records[1:] {
-		cells := append([]string(nil), sourceRow...)
+	if headerColEnd == 0 {
+		for _, row := range records {
+			if len(row) > headerColEnd {
+				headerColEnd = len(row)
+			}
+		}
+	}
+	if headerColEnd == 0 {
+		headerColEnd = 1
+	}
+	headerTuple := []float64{float64(sheetIndex), float64(headerRow), float64(headerRow), 1, float64(headerColEnd)} // [sheet, rowStart, rowEnd, colStart, colEnd]
+
+	rows := make([]spreadsheetSegmentRow, 0, len(records)-1)
+	for i, source := range records[1:] {
+		cells := append([]string(nil), source...)
 		colStart, colEnd := nonEmptyColumnRange(cells)
 		if colStart == 0 {
 			continue
 		}
-		rowNumber := dataRows[i]
-		items = append(items, map[string]any{
-			"text":         spreadsheetRowText(header, cells, sheet),
-			"doc_type_kwd": DocTypeText,
-			"ck_type":      "table_row",
-			"table_id":     tableID,
-			"sheet":        sheet,
-			"sheet_index":  sheetIndex,
-			"headers":      header,
-			"cells":        cells,
-			"row_start":    rowNumber,
-			"row_end":      rowNumber,
-			"col_start":    colStart,
-			"col_end":      colEnd,
-			"positions":    [][]float64{{float64(sheetIndex), float64(rowNumber), float64(rowNumber), float64(colStart), float64(colEnd)}},
+		rowNum := headerRow + i + 1
+		if len(dataRows) == len(records)-1 {
+			rowNum = dataRows[i]
+		}
+		rows = append(rows, spreadsheetSegmentRow{
+			cells:    cells,
+			tuple:    []float64{float64(sheetIndex), float64(rowNum), float64(rowNum), float64(colStart), float64(colEnd)},
+			rowNum:   rowNum,
+			colStart: colStart,
 		})
+	}
+
+	anchored := make([]struct {
+		cut int
+		img map[string]any
+	}, 0, len(images))
+	for _, img := range images {
+		row, _ := numericItemInt(img["row_start"])
+		col, _ := numericItemInt(img["col_start"])
+		cut := 0
+		for cut < len(rows) {
+			r := rows[cut]
+			if r.rowNum > row || (r.rowNum == row && r.colStart > col) {
+				break
+			}
+			cut++
+		}
+		anchored = append(anchored, struct {
+			cut int
+			img map[string]any
+		}{cut, img})
+	}
+	sort.SliceStable(anchored, func(i, j int) bool {
+		if anchored[i].cut != anchored[j].cut {
+			return anchored[i].cut < anchored[j].cut
+		}
+		ri, _ := numericItemInt(anchored[i].img["row_start"])
+		rj, _ := numericItemInt(anchored[j].img["row_start"])
+		if ri != rj {
+			return ri < rj
+		}
+		ci, _ := numericItemInt(anchored[i].img["col_start"])
+		cj, _ := numericItemInt(anchored[j].img["col_start"])
+		return ci < cj
+	})
+
+	items := make([]map[string]any, 0, len(rows)+len(images))
+	newSegment := func(body []spreadsheetSegmentRow) map[string]any {
+		matrix := make([][]float64, 0, len(body)+1)
+		matrix = append(matrix, headerTuple)
+		rowsOut := make([][]string, 0, len(body)+1)
+		headerCells := trimCells(header)
+		rowsOut = append(rowsOut, headerCells)
+		for _, r := range body {
+			cells := trimCells(r.cells)
+			// Pad short rows to the header width so every row renders the
+			// full column set with dataless cells left empty. excelize
+			// truncates each row at its last valued cell, so without this a
+			// trailing dataless column (kept as schema by
+			// trimTrailingEmptyColumns) would vanish from data rows while
+			// its <th> stays. Padding is empty-only, so the row-aligned
+			// position tuple computed above is unaffected.
+			for len(cells) < len(headerCells) {
+				cells = append(cells, "")
+			}
+			rowsOut = append(rowsOut, cells)
+			matrix = append(matrix, r.tuple)
+		}
+		grid := make([][]entity.TableCell, 0, len(rowsOut))
+		for _, r := range rowsOut {
+			cells := make([]entity.TableCell, 0, len(r))
+			for _, c := range r {
+				cells = append(cells, entity.TableCell{Text: c})
+			}
+			grid = append(grid, cells)
+		}
+		td := &entity.TableData{Grid: grid, HeaderRows: 1, Caption: sheet}
+		ti := NewTableDataJSONItem(td, sheet, matrix).(TableItem)
+		ti.Extra = map[string]any{"sheet_index": sheetIndex}
+		return ti.ToMap()
+	}
+
+	prev := 0
+	headerLeadUsed := false
+	for i := 0; i < len(anchored); {
+		cut := anchored[i].cut
+		if cut == 0 && !headerLeadUsed {
+			// A cut at 0 keeps the header in front of the image, matching the
+			// old IR's always-first header record: emit a header-only lead
+			// segment, the data rows follow in the next segment.
+			items = append(items, newSegment(nil))
+			headerLeadUsed = true
+		} else if cut > prev {
+			items = append(items, newSegment(rows[prev:cut]))
+			prev = cut
+		}
+		for i < len(anchored) && anchored[i].cut == cut {
+			items = append(items, anchored[i].img)
+			i++
+		}
+	}
+	if prev < len(rows) || !headerLeadUsed && len(rows) == 0 && len(anchored) == 0 {
+		// A header-only sheet (no data rows, no images) still emits its
+		// header as the only searchable representation of the column schema.
+		items = append(items, newSegment(rows[prev:]))
 	}
 	return items
 }
 
-func recordsToHTMLTableItem(records [][]string, sheet string, sheetIndex, headerRow int, dataRows []int) map[string]any {
-	if len(records) == 0 {
-		return nil
-	}
-	if headerRow <= 0 {
-		headerRow = 1
-	}
-	colEnd := 1
-	for _, row := range records {
-		if len(row) > colEnd {
-			colEnd = len(row)
+func sortImagesByAnchor(images []map[string]any) {
+	sort.SliceStable(images, func(i, j int) bool {
+		ri, _ := numericItemInt(images[i]["row_start"])
+		rj, _ := numericItemInt(images[j]["row_start"])
+		if ri != rj {
+			return ri < rj
 		}
-	}
-	var builder strings.Builder
-	builder.WriteString("<table><caption>")
-	builder.WriteString(html.EscapeString(sheet))
-	builder.WriteString("</caption>\n<tr>")
-	for _, cell := range records[0] {
-		builder.WriteString("<th>")
-		builder.WriteString(html.EscapeString(strings.TrimSpace(cell)))
-		builder.WriteString("</th>")
-	}
-	builder.WriteString("</tr>\n")
-	for _, row := range records[1:] {
-		builder.WriteString("<tr>")
-		for _, cell := range row {
-			builder.WriteString("<td>")
-			builder.WriteString(html.EscapeString(strings.TrimSpace(cell)))
-			builder.WriteString("</td>")
-		}
-		builder.WriteString("</tr>\n")
-	}
-	builder.WriteString("</table>\n")
-	rowStart, rowEnd := headerRow, headerRow
-	if len(dataRows) > 0 {
-		rowStart, rowEnd = dataRows[0], dataRows[len(dataRows)-1]
-	}
-	return NewTableJSONItem(builder.String(), sheet, [][]float64{{
-		float64(sheetIndex), float64(rowStart), float64(rowEnd), 1, float64(colEnd),
-	}})
-}
-
-func padSpreadsheetRow(row []string, width int) []string {
-	padded := make([]string, width)
-	copy(padded, row)
-	return padded
+		ci, _ := numericItemInt(images[i]["col_start"])
+		cj, _ := numericItemInt(images[j]["col_start"])
+		return ci < cj
+	})
 }
 
 func nonEmptyColumnRange(row []string) (int, int) {
@@ -173,70 +261,6 @@ func nonEmptyColumnRange(row []string) (int, int) {
 		end = col
 	}
 	return start, end
-}
-
-func spreadsheetRowText(headers, cells []string, sheet string) string {
-	values := headers
-	if cells != nil {
-		values = cells
-	}
-	parts := make([]string, 0, len(values))
-	for i, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if cells == nil {
-			parts = append(parts, value)
-			continue
-		}
-		header := ""
-		if i < len(headers) {
-			header = strings.TrimSpace(headers[i])
-		}
-		if header != "" {
-			parts = append(parts, header+"："+value)
-		} else {
-			parts = append(parts, value)
-		}
-	}
-	text := strings.Join(parts, "; ")
-	if cells != nil && sheet != "" && !strings.Contains(strings.ToLower(sheet), "sheet") {
-		text += " ——" + sheet
-	}
-	return text
-}
-
-func sortSpreadsheetItems(items []map[string]any) {
-	sort.SliceStable(items, func(i, j int) bool {
-		headerI := items[i]["ck_type"] == "table_header"
-		headerJ := items[j]["ck_type"] == "table_header"
-		if headerI != headerJ {
-			return headerI
-		}
-		ri, ci := spreadsheetItemCoordinate(items[i])
-		rj, cj := spreadsheetItemCoordinate(items[j])
-		if ri != rj {
-			return ri < rj
-		}
-		if ci != cj {
-			return ci < cj
-		}
-		return spreadsheetItemKindRank(items[i]) < spreadsheetItemKindRank(items[j])
-	})
-}
-
-func spreadsheetItemCoordinate(item map[string]any) (int, int) {
-	row, _ := numericItemInt(item["row_start"])
-	col, _ := numericItemInt(item["col_start"])
-	return row, col
-}
-
-func spreadsheetItemKindRank(item map[string]any) int {
-	if item["ck_type"] == "image" {
-		return 1
-	}
-	return 0
 }
 
 func numericItemInt(value any) (int, bool) {
@@ -256,9 +280,10 @@ func numericItemInt(value any) (int, bool) {
 }
 
 // deprecatedChunkRows reports the removed parser-side chunking option. Row
-// boundaries are now emitted as structured IR and the selected chunker owns
-// token-budget merging; silently accepting chunk_rows would make an existing
-// configuration look effective when it is not.
+// segmentation is now owned by the parser's semantic segments and the
+// selected chunker owns token-budget splitting; silently accepting
+// chunk_rows would make an existing configuration look effective when it is
+// not.
 func deprecatedChunkRows(setup map[string]any, parserName string) {
 	raw, exists := setup["chunk_rows"]
 	if !exists {
@@ -274,11 +299,22 @@ func deprecatedChunkRows(setup map[string]any, parserName string) {
 		zap.String("parser", parserName), zap.Int("chunk_rows", rows))
 }
 
+// deprecatedHTML4Excel reports the retired html4excel option. Both
+// spreadsheet builders collapsed into the segmented-HTML wire, so the flag
+// selects nothing anymore. Only an enabled flag warns: false is the default
+// every parser config carries, and warning there would be noise.
+func deprecatedHTML4Excel(setup map[string]any, parserName string) {
+	if enabled, ok := setup["html4excel"].(bool); ok && enabled {
+		common.Warn("spreadsheet parser ignored deprecated html4excel; spreadsheet tables are always emitted as segmented HTML",
+			zap.String("parser", parserName))
+	}
+}
+
 // extractXLSXImages returns the floating and in-cell images anchored to a
 // worksheet as structured parser items. Excelize exposes both kinds through
 // GetPictureCells/GetPictures; walking the reported anchor cells avoids
 // scanning the worksheet's entire coordinate space.
-func extractXLSXImages(f *excelize.File, sheet string) ([]map[string]any, []string) {
+func extractXLSXImages(f *excelize.File, sheet string, budget *embeddedMediaBudget) ([]map[string]any, []string) {
 	cells, err := f.GetPictureCells(sheet)
 	if err != nil {
 		return nil, []string{fmt.Sprintf("XLSX image discovery failed for sheet %q: %v", sheet, err)}
@@ -289,6 +325,7 @@ func extractXLSXImages(f *excelize.File, sheet string) ([]map[string]any, []stri
 
 	items := make([]map[string]any, 0, len(cells))
 	warnings := make([]string, 0)
+cellLoop:
 	for _, cell := range cells {
 		pictures, err := f.GetPictures(sheet, cell)
 		if err != nil {
@@ -304,24 +341,37 @@ func extractXLSXImages(f *excelize.File, sheet string) ([]map[string]any, []stri
 				warnings = append(warnings, fmt.Sprintf("XLSX image skipped for sheet %q cell %s: unsupported extension %q", sheet, cell, picture.Extension))
 				continue
 			}
-			encoded := base64.StdEncoding.EncodeToString(picture.File)
+			included, keepWalking := true, true
+			if budget != nil {
+				included, keepWalking = budget.include(picture.File)
+			}
+			if !keepWalking {
+				break cellLoop
+			}
 			alt := cell
 			if picture.Format != nil && picture.Format.AltText != "" {
 				alt = picture.Format.AltText
 			}
 			row, col := axisToRC(cell)
-			items = append(items, map[string]any{
+			item := map[string]any{
 				"text":         alt,
 				"doc_type_kwd": "image",
 				"ck_type":      "image",
-				"image":        "data:" + mimeType + ";base64," + encoded,
 				"sheet":        sheet,
 				"cell":         cell,
 				"row_start":    row,
 				"row_end":      row,
 				"col_start":    col,
 				"col_end":      col,
-			})
+			}
+			if included {
+				encoded := base64.StdEncoding.EncodeToString(picture.File)
+				item["image"] = "data:" + mimeType + ";base64," + encoded
+			} else {
+				item["image"] = nil
+				item["media_omitted"] = true
+			}
+			items = append(items, item)
 		}
 	}
 	return items, warnings
@@ -365,16 +415,49 @@ func xlsxImageMIMEType(extension string) (string, bool) {
 const maxMergeExtentCols = 1024
 
 // cleanIllegalControlChars replaces illegal control characters in all cells
-// with a single space.
+// with a single space and trims invisible Unicode format characters from
+// cell edges (see invisibleFormatCutset), which otherwise survive TrimSpace
+// and pollute search text.
 func cleanIllegalControlChars(records [][]string) [][]string {
 	out := make([][]string, len(records))
 	for i, row := range records {
 		out[i] = make([]string, len(row))
 		for j, cell := range row {
+			cell = strings.Trim(cell, invisibleFormatCutset)
 			out[i][j] = tableIllegalCharsRe.ReplaceAllString(cell, " ")
 		}
 	}
 	return out
+}
+
+// trimTrailingEmptyColumns drops trailing columns that are blank in every
+// row, header included. Only truncation happens here: remaining column
+// indices are untouched, so row-aligned position tuples built downstream stay
+// valid. A trailing column that carries a header label but no data (e.g. an
+// unfilled score column) is intentionally kept — it is real schema, and its
+// cells render empty. A header-only sheet is therefore left unchanged, and
+// so is any sheet whose trailing columns all have labels.
+func trimTrailingEmptyColumns(records [][]string) [][]string {
+	if len(records) == 0 {
+		return records
+	}
+	width := 0
+	for _, row := range records {
+		for c, cell := range row {
+			if strings.TrimSpace(cell) != "" && c+1 > width {
+				width = c + 1
+			}
+		}
+	}
+	if width == 0 {
+		return records
+	}
+	for i, row := range records {
+		if len(row) > width {
+			records[i] = row[:width]
+		}
+	}
+	return records
 }
 
 // ──────────────────────────────────────────────────────────── axis helpers
@@ -505,6 +588,58 @@ func inheritMergedHeader(records [][]string, headerRowIdx int, mm map[[2]int][2]
 		val := records[master[0]-1][master[1]-1]
 		if strings.TrimSpace(val) != "" {
 			row[c] = val
+		}
+	}
+}
+
+// inheritMergedDataCells fills empty cells of non-header rows with the value
+// of their merge master, so a vertically merged group label (e.g. A2:A4) is
+// visible on every data row instead of only the first. excelize truncates
+// each row at its last valued cell, so a slave cell past that point is absent
+// from the slice: the row is then extended exactly up to the slave column to
+// host the real inherited value. The extension is bounded by the master row's
+// own width (the master cell must exist and be non-empty), so unlike header
+// padding it cannot chase a far merge across the sheet (see padRowToWidth).
+// Call with absolute sheet row numbers, before records are reordered around
+// the header row.
+func inheritMergedDataCells(rows [][]string, headerRow int, ranges []mergeRange) {
+	for _, r := range ranges {
+		// Vertical merges only: a horizontally merged data cell is already
+		// visible via its master column, while copying its text into every
+		// slave column would render the same value twice.
+		if r.sc != r.ec {
+			continue
+		}
+		if r.sr == headerRow {
+			continue
+		}
+		// A merge mastered on the header row carries a column label, not
+		// data: copying it down would stamp the header text into every
+		// data row it spans.
+		if r.sr < 1 || r.sr > len(rows) || r.sc < 1 {
+			continue
+		}
+		masterRow := rows[r.sr-1]
+		if r.sc > len(masterRow) {
+			continue
+		}
+		master := masterRow[r.sc-1]
+		if strings.TrimSpace(master) == "" {
+			continue
+		}
+		// Start past the master row: its own cell already holds the value.
+		for row := r.sr + 1; row <= r.er && row <= len(rows); row++ {
+			if row == headerRow {
+				continue
+			}
+			// Grow a truncated row exactly up to the slave column; the
+			// appended cells stay empty except the inherited value below.
+			for len(rows[row-1]) < r.sc {
+				rows[row-1] = append(rows[row-1], "")
+			}
+			if strings.TrimSpace(rows[row-1][r.sc-1]) == "" {
+				rows[row-1][r.sc-1] = master
+			}
 		}
 	}
 }
@@ -756,6 +891,9 @@ func readSpreadsheetRecords(f *excelize.File, sheet string) ([][]string, []int, 
 		padRowToWidth(&rows[headerRow-1], mergeExtentCol(ranges))
 	}
 	inheritMergedHeader(rows, headerRow, mm)
+	// Data rows inherit their own vertical merge masters in place (no
+	// widening); see inheritMergedDataCells.
+	inheritMergedDataCells(rows, headerRow, ranges)
 
 	// Reorder so the detected header row becomes records[0]; every other row is
 	// data. For the common case (header on row 1) this is a no-op.
@@ -769,6 +907,7 @@ func readSpreadsheetRecords(f *excelize.File, sheet string) ([][]string, []int, 
 		records = append(records, r)
 		absDataRows = append(absDataRows, i+1)
 	}
+	records = trimTrailingEmptyColumns(records)
 
 	return records, absDataRows, headerRow, warnings, nil
 }

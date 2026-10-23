@@ -17,7 +17,6 @@ import (
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/service"
-	"ragflow/internal/utility"
 
 	"gorm.io/gorm"
 )
@@ -198,17 +197,17 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 
 	embdID, tenantEmbdID := tenant.EmbdID, ptrStringValue(tenant.TenantEmbdID)
 	if requestedEmbd := forkString(req["embd_id"]); requestedEmbd != "" {
-		if ok, message := d.verifyEmbeddingAvailability(ctx, requestedEmbd, tenantID); !ok {
+		if ok, message := d.verifyEmbeddingAvailability(ctx, requestedEmbd, service.ModelAccess{UserID: tenantID, TenantID: tenantID}); !ok {
 			return nil, forkRefusal(common.CodeDataError, message)
 		}
 		embdID, tenantEmbdID = requestedEmbd, ""
 	}
 	if embdID != "" && tenantEmbdID == "" {
-		target, err := service.NewModelSolver().ResolveModelConfig(ctx, tenantID, entity.ModelTypeEmbedding, embdID)
+		target, err := service.NewModelFactory().ResolveInfo(ctx, service.ModelAccess{UserID: tenantID, TenantID: tenantID}, entity.ModelTypeEmbedding, embdID)
 		if err != nil {
 			return nil, forkRefusal(common.CodeDataError, err.Error())
 		}
-		tenantEmbdID = target.ModelID
+		tenantEmbdID = target.ID
 	}
 
 	if message, err := verifyForkVisionSelection(ctx, tenantID, forkConfig); err != nil {
@@ -218,10 +217,13 @@ func (d *DatasetService) CreateForkDataset(ctx context.Context, tenantID string,
 	}
 
 	parserID := entity.GoParserID(forkParserID)
-	name = d.dedupeDatasetName(ctx, name, tenantID)
+	name, err = d.dedupeDatasetName(ctx, name, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	status := string(entity.StatusValid)
 	kb := &entity.Knowledgebase{
-		ID:           utility.GenerateToken(),
+		ID:           common.GenerateToken(),
 		Name:         name,
 		TenantID:     tenantID,
 		CreatedBy:    tenantID,
@@ -367,7 +369,7 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 		return r
 	}
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		kb, code, err := d.lockAccessibleDatasetForUpdate(tx, datasetID, tenantID)
+		kb, code, err := d.lockAccessibleDatasetForUpdate(ctx, tx, datasetID, tenantID)
 		if err != nil {
 			if code == common.CodeServerError {
 				return refuse(forkRefusal(common.CodeDataError, "Database operation failed"))
@@ -474,12 +476,12 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			} else {
 				tenantEmbdID = ""
 			}
-			if ok, message := d.verifyEmbeddingAvailability(ctx, embdID, tenantID); !ok {
+			if ok, message := d.verifyEmbeddingAvailability(ctx, embdID, service.ModelAccess{UserID: tenantID, TenantID: tenantID}); !ok {
 				return refuse(forkRefusal(common.CodeDataError, message))
 			}
 			if embdID != "" && tenantEmbdID == "" {
-				if target, err := service.NewModelSolver().ResolveModelConfig(ctx, tenantID, entity.ModelTypeEmbedding, embdID); err == nil {
-					tenantEmbdID = target.ModelID
+				if target, err := service.NewModelFactory().ResolveInfo(ctx, service.ModelAccess{UserID: tenantID, TenantID: tenantID}, entity.ModelTypeEmbedding, embdID); err == nil {
+					tenantEmbdID = target.ID
 				}
 			}
 			updates["embd_id"] = embdID

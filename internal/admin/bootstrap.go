@@ -287,8 +287,8 @@ func (s *Service) createDefaultAdmin(identity bootstrapIdentity) error {
 		return fmt.Errorf("failed to hash password: %w", err)
 	}
 
-	userID := utility.GenerateToken()
-	accessToken := utility.GenerateToken()
+	userID := common.GenerateToken()
+	accessToken := common.GenerateToken()
 	status := "1"
 	loginChannel := "password"
 	isSuperuser := true
@@ -353,7 +353,7 @@ func addTenantForAdmin(tx *gorm.DB, userID, nickname string) error {
 	}
 	status := "1"
 	userTenant := &entity.UserTenant{
-		ID:        utility.GenerateToken(),
+		ID:        common.GenerateToken(),
 		TenantID:  userID,
 		UserID:    userID,
 		InvitedBy: userID,

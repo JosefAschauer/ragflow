@@ -142,7 +142,7 @@ func newForkParseFixture(t *testing.T) *parseFixture {
 		forkrun.RunLocks, forkrun.Purgers, forkrun.Admitters = previousLocks, previousPurgers, previousAdmitters
 	})
 	f.svc = &ChunkService{kbDAO: dao.NewKnowledgebaseDAO(), documentDAO: dao.NewDocumentDAO(),
-		accessibleFunc: func(string, string) bool { return true },
+		checkDatasetAccessFunc: func(string, string) error { return nil },
 		startParseDocumentsFunc: func(_ context.Context, doc *entity.Document, _ *entity.Knowledgebase, _ string, opts document.StartParseOptions) error {
 			f.started = append(f.started, startedParse{doc: doc.ID, opts: opts})
 			return nil

@@ -88,10 +88,9 @@ func TestUpdateDatasetDocumentRequestMetaFieldsIsTheLastExactKey(t *testing.T) {
 // chunk_count, token_count, progress, parser_config, meta_fields). The texts
 // are production's (ragflow_test, _normalize_legacy_raptor_config then
 // UpdateDocumentReq(**json.loads(body)) and format_validation_error_message,
-// 2026-10-10; probes in the session scratchpad fdfix/). parser_config is
-// checked by the Go validator, so only bodies both validators refuse alike
-// are listed (the Go validator keeps unknown keys and reports its first
-// error).
+// 2026-10-10; probes in the session scratchpad fdfix/). Only parser_config's
+// type is checked here: upstream rc2 drops its unscoped keys in the handler
+// and checks only its size, so its values are not this message's.
 func TestUpdateDatasetDocumentTypeAndParserConfigErrorsJoinTheFieldErrors(t *testing.T) {
 	for body, want := range map[string]string{
 		"{\"enabled\": \"x\", \"progress\": 2}":                                           "Field: <enabled> - Message: <Input should be a valid integer> - Value: <x>\nField: <progress> - Message: <Input should be less than or equal to 1> - Value: <2>",
@@ -107,18 +106,12 @@ func TestUpdateDatasetDocumentTypeAndParserConfigErrorsJoinTheFieldErrors(t *tes
 		"{\"name\": 5}":                                                                   "Field: <name> - Message: <Input should be a valid string> - Value: <5>",
 		"{\"pipeline_id\": 5, \"enabled\": 2}":                                            "Field: <pipeline_id> - Message: <Input should be a valid string> - Value: <5>\nField: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>",
 		"{\"parser_config\": [1], \"chunk_count\": -1}":                                   "Field: <chunk_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <parser_config> - Message: <Input should be a valid dictionary or instance of ParserConfig> - Value: <[1]>",
-		"{\"meta_fields\": [1], \"token_count\": \"x\", \"name\": [1], \"chunk_method\": \"bogus\", \"pipeline_id\": 1, \"enabled\": \"y\", \"chunk_count\": -1, \"progress\": 9, \"parser_config\": {\"chunk_token_num\": \"z\"}}": "Field: <name> - Message: <Input should be a valid string> - Value: <[1]>\nField: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>\nField: <pipeline_id> - Message: <Input should be a valid string> - Value: <1>\nField: <enabled> - Message: <Input should be a valid integer> - Value: <y>\nField: <chunk_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <token_count> - Message: <Input should be a valid integer> - Value: <x>\nField: <progress> - Message: <Input should be less than or equal to 1> - Value: <9>\nField: <parser_config.chunk_token_num> - Message: <Input should be a valid integer> - Value: <z>\nField: <meta_fields> - Message: <Input should be a valid dictionary> - Value: <[1]>",
+		"{\"meta_fields\": [1], \"token_count\": \"x\", \"name\": [1], \"chunk_method\": \"bogus\", \"pipeline_id\": 1, \"enabled\": \"y\", \"chunk_count\": -1, \"progress\": 9, \"parser_config\": {\"chunk_token_num\": \"z\"}}": "Field: <name> - Message: <Input should be a valid string> - Value: <[1]>\nField: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>\nField: <pipeline_id> - Message: <Input should be a valid string> - Value: <1>\nField: <enabled> - Message: <Input should be a valid integer> - Value: <y>\nField: <chunk_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <token_count> - Message: <Input should be a valid integer> - Value: <x>\nField: <progress> - Message: <Input should be less than or equal to 1> - Value: <9>\nField: <meta_fields> - Message: <Input should be a valid dictionary> - Value: <[1]>",
 		"{\"enabled\": 2.0}":     "Field: <enabled> - Message: <Input should be a valid integer> - Value: <2.0>",
 		"{\"chunk_count\": 1.0}": "Field: <chunk_count> - Message: <Input should be a valid integer> - Value: <1.0>",
 		"{\"progress\": true}":   "Field: <progress> - Message: <Input should be a valid number> - Value: <True>",
 		"{\"enabled\": \"1\"}":   "Field: <enabled> - Message: <Input should be a valid integer> - Value: <1>",
-		"{\"parser_config\": {\"delimiter\": \"\"}, \"enabled\": 2, \"meta_fields\": {\"a\": null}}": "Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>\nField: <parser_config.delimiter> - Message: <String should have at least 1 character> - Value: <>\nField: <meta_fields> - Message: <The type is not supported: None> - Value: <{'a': None}>",
-		"{\"parser_config\": {\"raptor\": {\"max_token\": 0}}}":                                      "Field: <parser_config.raptor.max_token> - Message: <Input should be greater than or equal to 1> - Value: <0>",
-		"{\"parser_config\": {\"tag_kb_ids\": [1]}}":                                                 "Field: <parser_config.tag_kb_ids.0> - Message: <Input should be a valid string> - Value: <1>",
-		"{\"parser_config\": {\"pages\": [[1, \"x\"]]}}":                                             "Field: <parser_config.pages.0.1> - Message: <Input should be a valid integer> - Value: <x>",
-		"{\"parser_config\": {\"graphrag\": {\"method\": \"x\"}}}":                                   "Field: <parser_config.graphrag.method> - Message: <Input should be 'light', 'general' or 'ner'> - Value: <x>",
-		"{\"parser_config\": {\"raptor\": {\"prompt\": \"   \"}}}":                                   "Field: <parser_config.raptor.prompt> - Message: <String should have at least 1 character> - Value: <   >",
-		"{\"parser_config\": {\"graphrag\": {\"entity_types\": [1]}}}":                               "Field: <parser_config.graphrag.entity_types.0> - Message: <Input should be a valid string> - Value: <1>",
+		"{\"parser_config\": {\"delimiter\": \"\"}, \"enabled\": 2, \"meta_fields\": {\"a\": null}}": "Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>\nField: <meta_fields> - Message: <The type is not supported: None> - Value: <{'a': None}>",
 	} {
 		if err := updateDatasetDocumentBody(t, body); err == nil || err.Error() != want {
 			t.Errorf("%.70s:\n err  %v\n want %q", body, err, want)

@@ -75,7 +75,7 @@ func deleteDatasetWithVision(t *testing.T, forkProfile bool) (calls []string, de
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.deleteDataset(t.Context(), "tenant-1", kb); err != nil {
+	if err := service.deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
 	return calls, deletes
