@@ -130,6 +130,20 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-23 — D14: upstream v1.0.0-rc2 merged and deployed in the lab.** Merge `58fc184ee` (lab tip
+`c38ed47c8` + `ac29b4b29`; v0.27.3 is the 0.27 maintenance line, not a v1.0 successor), follow-ups through
+`21595693b`; per-hunk log, verification, reviews and deploy evidence in
+`audits/vision_critical_path_20261018/d14_rc2_merge_log.md`; decisions in the rebase prompt L36 (L29 partly
+superseded: the operator chose upstream's `internal/permission`). 51 conflicted files; three silent auto-merge
+regressions found and fixed (rc2's agentic chat branch before the fork guard, an outer sync lock in the lab's
+L32 `Upsert`, L7 test bodies) plus a fourth from review (empty-document duplicate rename). Full CGO unit tier 146
+packages OK; L1-L36 verified by a read-only agent (four rc1-era gaps recorded); reviews r1/r2 SHIP WITH FIXES, all
+fixed. A `--migrate` dry run on a DB copy caught rc2's `DropTable` failing inside the L18 migrate lock (fixed: the
+migrate runs on the pool, the lock session is watched). Deployed with no ingestion RUNNING: backup, one
+`--migrate`, api/ingestor/admin recreated; retrieval smoke on the three datasets HTTP 200, 30 chunks each; logs
+clean. Step 0 first failed (answer boundary `schema_unclassified`: rc2 dropped two fork-model tables) — fixed in
+the sidecar (`DROPPED_TABLES`). Next: R1 — `audits/vision_critical_path_20261018/handover_s2f_r1.md`.
+
 **Checkpoint 2026-10-22 (later) — W2b merged (`79a67ca62`).** Two implementation review rounds (gpt-6-astra
 fix-then-merge, gpt-6.1-sol merge-with-recorded-gaps) and two fix rounds (operator asked for the second): the
 drain judges every task the turn created (`TurnTasks`); a turn retires on any non-`Exception` `BaseException` in

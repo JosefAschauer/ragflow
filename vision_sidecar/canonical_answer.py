@@ -36,7 +36,8 @@ DATABASE_FIELDS = ("host", "port", "name", "user", "max_connections")
 # upstream value, so the fork model must never read it (w0_design_v3.md §0.1).
 RELOCATED_COLUMNS = (("knowledgebase", "parser_config"), ("document", "parser_config"))
 # Fork tables upstream Go dropped from the shared schema (v1.0.0-rc2 `dropModelGroupTables`, D14). No fork module
-# outside their own services reads them; their models are masked whole, so any use raises SideEffectDenied.
+# outside their own services reads them; every column of their models is masked (column access raises
+# SideEffectDenied; a whole-model query that names no column reaches the database and fails there).
 DROPPED_TABLES = ("tenant_model_group", "tenant_model_group_mapping")
 SCHEMA_SQL = "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s"
 # The answer path's modules besides the retrieval core (w0_design_v3.md §2.3 step 6).

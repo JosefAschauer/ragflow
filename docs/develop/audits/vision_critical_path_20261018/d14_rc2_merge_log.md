@@ -222,7 +222,7 @@ Vendor verify true.
 Step 0 (unpaid stub, `w2a/step0_d14/`): FAIL before any turn — the answer worker's schema boundary refused
 (`BoundaryError("schema_unclassified")`): rc2's `--migrate` dropped `tenant_model_group` and
 `tenant_model_group_mapping`, which the fork's db_models still define (no fork module outside their own services
-uses them). Fix: `canonical_answer.DROPPED_TABLES` masks those two models whole (any use raises
-`schema_divergent`); a stale entry or any other missing fork table still fails start-up. Pins
+uses them). Fix: `canonical_answer.DROPPED_TABLES` masks every column of those two models (column access raises
+`schema_divergent`; a column-less whole-model query reaches the database and fails there — no answer path makes one); a stale entry or any other missing fork table still fails start-up. Pins
 `test_upstream_dropped_tables_are_masked_whole_not_refused`, `test_a_stale_dropped_entry_fails_start_up_before_any_narrowing`,
 EXPECTED_MASKED extended; lab-runtime `test_canonical_answer` 93 OK; mutation (empty DROPPED_TABLES) fails the pin.

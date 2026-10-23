@@ -277,8 +277,11 @@ imported, and `QUERY_MODULES` (e.g. `knowledgebase_service.py:22`) import it.
    `SideEffectDenied("schema_divergent:<table>.<column>")`. That covers class access (query filters; the fork's
    `BaseModel.query` runs `hasattr(cls, name)` first, so the boundary also fires for a `None` filter), instance
    reads, constructor kwargs (`Model.__init__` setattr's them, :6655-6662) and aliased row values (r2 #7). The
-   worker logs the masked set per model; W2b pins it against §0.1. A lab table missing from the database, or a
-   relocated-list entry that no longer matches a fork field, fails start-up (`schema_unclassified`).
+   worker logs the masked set per model; W2b pins it against §0.1. A lab table missing from the database, a
+   relocated-list entry that no longer matches a fork field, or a `DROPPED_TABLES` entry that names no fork model,
+   fails start-up (`schema_unclassified`). `DROPPED_TABLES` (D14, 2026-10-23: `tenant_model_group`,
+   `tenant_model_group_mapping`, which upstream rc2's migrate drops) are exempt: every column of their models is
+   masked, present or not.
 5. (v3.1's execution guard is removed: with no denied tables there is nothing for it to match. r2 #6 lapses.)
 6. `QUERY_MODULES` plus `api.db.services.dialog_service`, `conversation_service`, `vision_pipeline` and
    `api.db.joint_services.tenant_model_service`, with origin checks as `load_query_modules`. The route helpers

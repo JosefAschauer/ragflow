@@ -451,7 +451,7 @@ attempt("Conversation.name:read", lambda: m.Conversation(name="n").name)
 if cell == "dropped_tables":
     out["dropped_columns"] = {model._meta.table_name: sorted(f.column_name for f in before_fields[model])
                               for model in (m.TenantModelGroup, m.TenantModelGroupMapping)}
-    attempt("TenantModelGroup.select", lambda: list(m.TenantModelGroup.select(m.TenantModelGroup.id)))
+    attempt("TenantModelGroup.id:class", lambda: list(m.TenantModelGroup.select(m.TenantModelGroup.id)))
     attempt("TenantModelGroupMapping.read", lambda: m.TenantModelGroupMapping().group_id)
 print(json.dumps(out))
 """
@@ -496,11 +496,11 @@ class NarrowingTests(unittest.TestCase):
 
     def test_upstream_dropped_tables_are_masked_whole_not_refused(self):
         # rc2's dropModelGroupTables (D14): the two tables are gone from the lab; start-up succeeds and every
-        # column of both models is masked, so any use raises schema_divergent instead of querying.
+        # column of both models is masked, so column access raises schema_divergent instead of querying.
         result = self.probe("dropped_tables")
         for table, columns in result["dropped_columns"].items():
             self.assertEqual(result["masked"][table], columns)
-        self.assertEqual(result["cases"]["TenantModelGroup.select"], "schema_divergent:tenant_model_group.id")
+        self.assertEqual(result["cases"]["TenantModelGroup.id:class"], "schema_divergent:tenant_model_group.id")
         self.assertEqual(result["cases"]["TenantModelGroupMapping.read"],
                          "schema_divergent:tenant_model_group_mapping.group_id")
 
