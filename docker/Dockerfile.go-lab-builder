@@ -10,17 +10,6 @@ RUN chmod 1777 /tmp \
         pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-RUN set -eu; \
-    archive="$(mktemp /tmp/office-oxide.XXXXXX.tar.gz)"; \
-    trap 'rm -f "$archive"' EXIT; \
-    curl --fail --location --connect-timeout 15 --max-time 120 \
-        --output "$archive" \
-        https://github.com/yfedoseev/office_oxide/releases/download/v0.1.9/native-linux-x86_64.tar.gz; \
-    printf '%s  %s\n' \
-        45b17660d0b53c87a80ec3f29feadc0b51ea8e0dcbd80d2ddbc339cdbabeb7a6 \
-        "$archive" | sha256sum --check --status; \
-    tar -xzf "$archive" -C /opt/ragflow-native-libs/office_oxide
-
 COPY --from=infiniflow/ragflow@sha256:7efb80d7651eb1ed80c0fd2f44212b8be64ee7be3a2976775fa76c78c0ef2ab7 \
     /usr/share/infinity/resource /usr/share/infinity/resource
 
