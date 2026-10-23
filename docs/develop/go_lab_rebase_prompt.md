@@ -801,7 +801,11 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (`withMigrateLock`: `GET_LOCK` held and released on one pinned connection while the migrate runs
   on the pool — rc2's `dropModelGroupTables` uses GORM's `DropTable`, which opens its own
   `db.Connection` and fails with `invalid db` inside a pinned one (found by the D14 dry run); 30 minutes,
-  then `errMigrateLockTimeout`). A second `--migrate` started together with
+  then `errMigrateLockTimeout`). While the migrate runs, the lock session checks every 2 s that it still
+  holds the lock (`IS_USED_LOCK(name) = CONNECTION_ID()`) and cancels the migrate on loss
+  (`errMigrateLockLost`); a one-connection pool is refused (`errMigratePoolTooSmall`). Pins (integration,
+  MySQL): `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` (with rc2's group tables),
+  `TestMigrateStopsWhenItsLockSessionDies` (KILL of the lock session; mutation-checked). A second `--migrate` started together with
   the first (two containers, a launcher beside `restart_ingestor.sh`) waits, then reads the
   first one's schema and backfill row and skips the backfill, so a config a server stored in
   between stays as stored. A migrator that dies drops the lock with its connection. Other dialects
@@ -2186,8 +2190,8 @@ Merge `58fc184ee` and its follow-ups; per-hunk log `audits/vision_critical_path_
   `dataset.UpstreamParserConfig` is the one builder of the upstream column for upstream create, fork create
   and the lab-data importer (parent_child scoped onto the chunker node, no flat key).
 - `Upsert` of a synced document has no outer per-document lock: upstream's `acquireSyncDocumentLock` blended
-  into the lab's L32 rewrite and deadlocked `TestSyncUpsertInterleavedAttemptsCommitOnePair`; the helper file
-  stays unused. Open: check upstream's sync scenarios (concurrent revision acks, metadata across revisions)
+  into the lab's L32 rewrite and deadlocked `TestSyncUpsertInterleavedAttemptsCommitOnePair`; upstream's helper
+  (`sync_document_lock.go`, `dao/mysql_session.go`) is deleted (review r1). Open: check upstream's sync scenarios (concurrent revision acks, metadata across revisions)
   against the L32 design.
 - Index-mode embedding config: `ModelFactory.ResolveForkIndexModel` (`internal/service/fork_index_model.go`);
   `MaxTokens` is upstream's `ContextLength`.

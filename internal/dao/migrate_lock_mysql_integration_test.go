@@ -3,6 +3,7 @@
 package dao
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
@@ -19,9 +20,9 @@ import (
 // finding 1: a --migrate started while another one holds the migrate lock
 // waits in GET_LOCK, then runs and skips the backfill, so a config a server
 // stored between the two (graphrag: {}, raptor: {} and llm_id "" as sent) and
-// a dataset created then stay as stored. Each migrator's pool has one
-// connection, so the whole migrate has to run on the connection that holds the
-// lock. A third migrator with a one-second timeout answers
+// a dataset created then stay as stored. Each pool has two connections: the lock session holds one while the
+// migrate runs on the pool (rc2's DropTable opens its own connection, so both
+// group tables exist here). A third migrator with a one-second timeout answers
 // errMigrateLockTimeout without running. It runs on the MySQL server of
 // FORKQUERY_TEST_MYSQL_DSN (a server DSN ending in "/", never the lab's
 // database) in its own database.
@@ -284,5 +285,61 @@ func TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL(t *testing.T) {
 	}
 	if exists, err := columnExists(ctx, other, "add_column_it", "parser_ids"); err != nil || !exists {
 		t.Fatalf("column exists = %v, %v", exists, err)
+	}
+}
+
+// TestMigrateStopsWhenItsLockSessionDies pins review r2 finding 1: the migrate
+// runs on the pool, so a killed lock session must stop it (its context is
+// cancelled and withMigrateLock answers errMigrateLockLost) before another
+// migrator could take the freed lock.
+func TestMigrateStopsWhenItsLockSessionDies(t *testing.T) {
+	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
+	}
+	const database = "forksettings_migrate_lock_lost_it"
+	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
+	server, err := gorm.Open(mysql.Open(dsn), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Exec("DROP DATABASE IF EXISTS " + database).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Exec("CREATE DATABASE " + database).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { server.Exec("DROP DATABASE IF EXISTS " + database) })
+	db, err := gorm.Open(newMigrationAwareDialector(dsn+database+"?charset=utf8mb4&parseTime=True&loc=Local"), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(2)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	previous := migrateLockCheckInterval
+	migrateLockCheckInterval = 50 * time.Millisecond
+	t.Cleanup(func() { migrateLockCheckInterval = previous })
+
+	err = withMigrateLock(t.Context(), db, migrateLockTimeout, func(pool *gorm.DB) error {
+		var holder int64
+		if err := server.Raw("SELECT IS_USED_LOCK(?)", migrateLockName(database)).Row().Scan(&holder); err != nil {
+			return err
+		}
+		if err := server.Exec("KILL CONNECTION ?", holder).Error; err != nil {
+			return err
+		}
+		select {
+		case <-pool.Statement.Context.Done():
+			return pool.Statement.Context.Err()
+		case <-time.After(30 * time.Second):
+			return errors.New("the migrate went on after its lock session died")
+		}
+	})
+	if !errors.Is(err, errMigrateLockLost) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v; want errMigrateLockLost and the cancelled migrate", err)
 	}
 }

@@ -1110,6 +1110,14 @@ var errForkSettingsNotBackfilled = errors.New("the fork settings backfill has no
 var errMigrateLockTimeout = errors.New("timed out waiting for the migrate lock: another `ragflow_server --migrate` " +
 	"is running on this database")
 
+// errMigrateLockLost stops a migrate whose lock session stopped holding the
+// migrate lock (killed or reset connection).
+var errMigrateLockLost = errors.New("the migrate lock was lost during the migrate")
+
+// migrateLockCheckInterval is how often the lock session confirms it holds the
+// lock while the migrate runs (far below MySQL's idle timeouts).
+var migrateLockCheckInterval = 2 * time.Second
+
 // errMigratePoolTooSmall refuses a --migrate whose pool allows one open
 // connection: the lock session would hold it while the migrate waits for another.
 var errMigratePoolTooSmall = errors.New("the migrate lock needs a database pool of at least two connections " +
@@ -1171,7 +1179,38 @@ func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn
 		if acquired.Int64 != 1 {
 			return fmt.Errorf("%w (lock %s, waited %s)", errMigrateLockTimeout, name, timeout)
 		}
-		err := fn(db.WithContext(ctx))
+		// The lock lives with this session, not with the pool fn uses: a
+		// watcher keeps the session busy (no idle timeout) and cancels fn the
+		// moment the session no longer holds the lock (killed, reset), so
+		// another migrator never runs beside this one's remaining steps.
+		fnCtx, cancel := context.WithCancelCause(ctx)
+		watched := make(chan struct{})
+		go func() {
+			defer close(watched)
+			ticker := time.NewTicker(migrateLockCheckInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-fnCtx.Done():
+					return
+				case <-ticker.C:
+				}
+				var held sql.NullInt64
+				if err := conn.WithContext(fnCtx).Raw("SELECT IS_USED_LOCK(?) = CONNECTION_ID()", name).Row().Scan(&held); err != nil || !held.Valid || held.Int64 != 1 {
+					if fnCtx.Err() == nil {
+						cancel(fmt.Errorf("%w (lock %s; check: %v)", errMigrateLockLost, name, err))
+					}
+					return
+				}
+			}
+		}()
+		err := fn(db.WithContext(fnCtx))
+		lost := context.Cause(fnCtx)
+		cancel(nil)
+		<-watched
+		if lost != nil && errors.Is(lost, errMigrateLockLost) {
+			err = errors.Join(lost, err)
+		}
 		var released sql.NullInt64
 		releaseErr := conn.WithContext(context.WithoutCancel(ctx)).Raw("SELECT RELEASE_LOCK(?)", name).Row().Scan(&released)
 		if releaseErr == nil && released.Int64 != 1 {

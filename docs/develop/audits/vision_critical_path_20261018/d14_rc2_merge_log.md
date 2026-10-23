@@ -188,3 +188,21 @@ completed"), loaded into a throwaway MySQL (same image digest, internal network,
   `fork_object_inventory`, `tenant_model`, every other setting unchanged. Warning seen: "No template directories
   found, skipping canvas template seeding" (rc2 moved the templates to internal/agent/templates; the app image
   mounts only conf/).
+
+## Review r2 (TIER complex, `review_d14_rc2_r2.md`) — final round under the two-round cap
+
+SHIP WITH FIXES, nothing block-grade. Verified and handled:
+1. (Medium, regression from the pool change) A lock session that alone dies (KILL, idle timeout, reset) freed
+   `GET_LOCK` while the migrate kept writing through the pool. Fixed: a watcher on the lock session checks
+   `IS_USED_LOCK(name) = CONNECTION_ID()` every 2 s (keeping it busy) and cancels the migrate's context on loss;
+   `errMigrateLockLost` is returned. Pin `TestMigrateStopsWhenItsLockSessionDies` (KILL CONNECTION of the lock
+   session), mutation-checked (without the cancel it fails after 30 s), passes against the throwaway MySQL.
+   Remaining window: steps already committed before the next 2 s check (idempotent migrations; a second migrator
+   would re-check them). Not re-reviewed (cap reached).
+2. Stale L36 sentence about the deleted sync lock helper corrected.
+3. Deploy step: rename `ragflow:` to `api:` in the live `/home/jo/rf/config_go/service_conf.go-lab.yaml` (after a
+   copy); golabinfra never rewrites an existing private config. Without it `trusted_proxies: []` falls back to
+   loopback defaults (port and bind address are unaffected).
+4. Pre-existing (rc1 text, not fixed here): the empty-document and PATCH duplicate-name messages are lowercase
+   without a period ("duplicated document name in the same dataset"); the fork says "Duplicated document name in
+   the same dataset." Lab parity follow-up, together with the rc1-era gaps above.
