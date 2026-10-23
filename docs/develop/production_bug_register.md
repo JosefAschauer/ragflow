@@ -27,6 +27,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   190). No errors logged since the restart (read-only check, 2026-10-22).
 - 2026-10-23 11:22 UTC: fork `854b8510c` — RC-26 (invariant 191; invariant 192 was already live through
   `web/dist`). No errors logged since the restart (read-only check, 2026-10-23).
+- 2026-10-23 14:42 UTC: fork `efd98f259`: RC-6 and RC-5 (invariant 193). No errors logged since the restart. A dry
+  run of the deletion-marker point on the live connection gives a zero vector, where before it was refused
+  (read-only, 2026-10-23).
 
 ## Entries
 
@@ -313,10 +316,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (`rag/utils/qdrant_conn.py:957`), `insert` returns it as an error list (1631-1632), and the caller ignores the
   result (314), so `_load_build_time` never finds the row. Code read by the main session 2026-10-15; production reach
   not verified. Found while planning the PB-3 remedy (`audits/go_query_seam_20261008/fq21_remedy_b_plan.md` §7).
+  Production status (2026-10-23): since fork invariant 172 the caller raises on the error list, so every structure
+  merge ended -1 (latent: production runs no structure tasks). Fixed in fork `0919d8ad5` (invariant 193, with
+  RC-6): the watermark is written with `available_int: 0`, and Qdrant stores it with a zero vector. Deployed
+  2026-10-23 14:42 UTC.
 - **RC-6:** the same class (vector-less row, insert error list ignored or unchecked), code-read by the planning agent
   and the codex review, not re-verified: deletion meta (`dataset_structure_merger.py:255-266`); the `dataset_graph`
   meta row (`knowlege_compile/structure.py:2785-2802`); the wiki map-state marker (`wiki.py:1076-1085`, content `"{}"`);
   the wiki storage row (`file_commit_service.py:105-125`; its `try` catches exceptions, not the returned error list).
+  - **Production status (2026-10-23):**
+    - **Verified as a live regression** (fork round 3, `prodbug_round3_PLAN.md` S0). Since fork invariant 172
+      (2026-10-08), `record_doc_deletion` raises on the refusal, so `DocumentService.remove_document` returns False
+      before its purge. Every document delete in a KB with a text collection failed (web, REST, file manager).
+      The server logs show no delete attempt since 10-08.
+    - **Fixed in fork `0919d8ad5`** (invariant 193). `_make_point` gives a zero vector to one closed set of
+      bookkeeping kinds when `available_int` is the number 0: `knowledge_graph_kwd` subgraph, graph, doc_deleted,
+      kg_build_meta or dataset_graph; `compile_kwd` wiki_map_state or wiki_map_state_meta. The marker writer sets
+      `available_int: 0`. Pins: `test_qdrant_bookkeeping_rows.py`, 20 cells including `remove_document` reaching
+      its purge; mutants M1-M9 killed.
+    - **Deployed** 2026-10-23 14:42 UTC.
+    - **Still open:** the wiki map-state and dataset-graph meta writers ignore insert's error list (round 3 S5).
+      The wiki storage row is dead (`"minio"`).
+  - **Lab:** the vendored `qdrant_conn.py` and `dataset_structure_merger.py` carry the old code. Re-vendor them.
 - **RC-7:** `api/db/services/document_service.py` `doc_upload_and_parse` ignores `insert`'s error list (2363) while
   crediting the chunk counts. Not re-verified.
 - **RC-8:** `rag/nlp/search.py` `retrieval_by_toc` (2882) and `retrieval_by_children` (2943-2976) start `vector_size = 1024` and gives a fetched chunk
