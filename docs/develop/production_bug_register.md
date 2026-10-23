@@ -25,6 +25,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   and the tools-path empty answer. No errors logged since the restart (read-only check, 2026-10-21).
 - 2026-10-22 14:55 UTC: fork `f65316eb6` — RC-24 (invariant 189, with the LLMBundle span fix) and RC-25 (invariant
   190). No errors logged since the restart (read-only check, 2026-10-22).
+- 2026-10-23 11:22 UTC: fork `854b8510c` — RC-26 (invariant 191; invariant 192 was already live through
+  `web/dist`). No errors logged since the restart (read-only check, 2026-10-23).
 
 ## Entries
 
@@ -708,7 +710,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Operator: set the production TCM dialog's penalties to 0/0 (the code makes this redundant for cited answers;
       the change keeps the stored settings honest).
   - **Production status:** fixed in the fork (`cac6e0b38`, invariant 191; one combined vendor diff
-    `95bac923c^..012a71b5f` applied cleanly), committed, not deployed. On the old fork code 20 + 1 of the ported
+    `95bac923c^..012a71b5f` applied cleanly), deployed 2026-10-23 11:22 UTC. On the old fork code 20 + 1 of the ported
     tests fail; mutants N1-N9 are killed; port review (codex) SHIP. Read-only 2026-10-22: the production TCM dialog
     and six other active dialogs still store 0.5/0.5 or 0.4/0.7.
   - **Follow-ups (not fixed; review r1):**
