@@ -556,6 +556,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   live cell: with `answer-rerank-egress` stopped a reranked TCM retrieval answers code 0 with the fused order,
   `"rerank_fallback": true` and the api WARNING (kinds `["multimodal"]`); with it started, reranked and unmarked.
   Remaining lab half: the chat marker and WARNING (W2d).
+  Production fix steps, retrieval half (another session applies them in the fork): (1) in `rag/nlp/search.py`
+  `_rerank_candidates_post_fusion`, record each fallback (kind and error) on the request (for example a
+  contextvar set in both `except` branches next to the existing WARNING, reset at the start of
+  `Dealer.retrieval`); the WARNING itself already reaches the fork's server log; (2) in the `POST /api/v1/retrieval`
+  route (`api/apps/restful_apis/chunk_api.py`, the `get_result(data=ranks)` success return inside the route's
+  `try`), add a top-level `"rerank_fallback": true` next to `code`/`data` when a fallback was recorded, never inside
+  `data` and never stored; (3) pin it with a failing rerank model (the route answers the marker) and a healthy
+  one (no marker). The chat half's steps are recorded with W2d.
 - **RC-22 (code-read 2026-10-19 by the re-vendor review; same code in the fork; fixed 2026-10-19):** the dataflow vector
   rule can disagree with the store on a compiled chunk. `rag/svr/task_executor_refactor/embedding_utils.py`
   `dataflow_stored_view` (vendored `:57-67`, fork `:57`) builds the view `dataflow_chunk_takes_vectors` (`:70-76`)
