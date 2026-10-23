@@ -301,8 +301,9 @@ func resetDocumentForRun(ctx context.Context, docID string) error {
 
 // PrepareValidatedRun performs the document and run-log initialization only
 // after ReloadAndValidateRunIdentity has accepted the task's captured binding.
-// Committed chunk/token counts must survive redelivery so ApplyDocCounts rolls
-// only the result's delta into the knowledge base aggregate.
+// resetDocumentForRun zeroes the document's chunk/token counts and takes them
+// out of the knowledge base aggregate in one transaction, so a redelivered run
+// re-applies its counts exactly once (rebase invariant L16).
 func (s *IngestionTaskService) PrepareValidatedRun(ctx context.Context, task *entity.IngestionTask) {
 	if task == nil {
 		return

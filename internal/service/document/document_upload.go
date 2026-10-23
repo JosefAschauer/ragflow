@@ -120,12 +120,16 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 
 // UploadEmptyDocument inserts a zero-byte "virtual" document into the dataset.
 func (s *DocumentService) UploadEmptyDocument(ctx context.Context, kb *entity.Knowledgebase, tenantID, name string) (map[string]interface{}, common.ErrorCode, error) {
-	// Fall back to a numbered name when the requested one is already taken.
-	name, err := common.UniqueFileName(name, 255, func(candidate string) (bool, error) {
-		return s.documentDAO.NameExistsInKB(ctx, dao.DB, kb.ID, candidate)
-	})
+	// The fork refuses a duplicate name here (document_api.py's
+	// DocumentService.query(name, kb_id) -> DATA_ERROR); upstream rc2
+	// auto-renames instead. A transient lookup failure means the existing-name
+	// set is unknown; fail rather than write blind and risk a duplicate.
+	existing, err := s.documentDAO.GetByNameAndKBID(ctx, dao.DB, name, kb.ID)
 	if err != nil {
 		return nil, common.CodeServerError, err
+	}
+	if len(existing) > 0 {
+		return nil, common.CodeDataError, fmt.Errorf("duplicated document name in the same dataset")
 	}
 
 	kbFolder, err := s.ensureKBFolder(ctx, kb, tenantID)

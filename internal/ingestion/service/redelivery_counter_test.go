@@ -123,7 +123,8 @@ func TestRunTask_RedeliveryAfterIncompleteRunCountsOnce(t *testing.T) {
 	applyResult(ingestor, docID, kbID)(context.Background(), nil)
 
 	// Redelivery prepares the still-RUNNING task before re-running the pipeline.
-	// Preparation must preserve the counts already included in the KB aggregate.
+	// Preparation takes the applied counts out of the KB aggregate and zeroes the
+	// document (L16), so the re-run applies them once.
 	msg := rcMsg(taskID, docID, kbID)
 	ingestor.ingestionTaskSvc.PrepareValidatedRun(context.Background(), msg)
 	if terminal := ingestor.runTask(context.Background(), msg); !terminal {

@@ -44,7 +44,7 @@ Tooling actually present in ragflow_go: zdiff3 only. rerere enabled for this mer
 | internal/service/document/document_dataset_update.go | 3 | imports union; upstream's new selection block (FromRequest/Resolve + canvas dependency permission check) ported into the lab's earlier position (after the L24 lease, before the L32 admission), conflict site empty; rename: lab check/apply split kept, both now take kb (upstream re-tokenizes the title with the dataset language) | callers updated: fork_document_update.go:190, fork_document_update_test.go:554 |
 | internal/service/document/document_ingest.go | 1 | imports union | |
 | internal/service/document/document_upload.go | 4 | upstream selection/newDatasetDocument signature + lab InsertDocument(ctx, doc, override) returning forkConfig; upstream dropped the taken-name reservation here | |
-| internal/service/document/sync_document.go | 6 | ours (L32 rewrite) except hunk 2: upstream selection signature; non-conflict upstream acquireSyncDocumentLock in Upsert kept (outer per-document lock; lab parse lock inner) | upstream rc2 fixed the same publish/ack/cleanup problems in its old structure |
+| internal/service/document/sync_document.go | 6 | ours (L32 rewrite) except hunk 2: upstream selection signature; upstream acquireSyncDocumentLock (non-conflict blend) later removed, see L36 and the review section | upstream rc2 fixed the same publish/ack/cleanup problems in its old structure |
 | internal/service/document/sync_document_test.go | add/add | ours (1289-line L32 suite) | upstream's 8 tests pin its own structure; FOLLOW-UP: check their scenarios (concurrent revision ack, cancellation ack, cleanup on lookup failure, metadata serialization across revisions) against the lab design |
 | internal/service/document/document_test.go | 3 | theirs (fixtures follow the permission package) | |
 | internal/service/file/file_delete.go | 1 | imports union | |
@@ -148,3 +148,23 @@ Data risk closed: rc2's `migrateTenantModelMaxTokens` backfills from `tenant_llm
 `ResolveForkIndexModel`'s `ContextLength` is `tenant_model.extra.max_tokens` (4096 for the datasets' embedding
 row), the field the rc1 resolver read.
 Dead code left: `KnowledgebaseDAO.Accessible` (test callers only), upstream's `sync_document_lock.go` (unused).
+
+## Review r1 (codex-code-reviewer, TIER complex; `review_d14_rc2_r1.md`)
+
+Codex gpt-6-astra: SHIP, no findings; the reviewer agent's own pass: SHIP WITH FIXES. All findings verified
+against the code and fixed:
+1. (Medium) Silent blend: rc2 made `UploadEmptyDocument` auto-rename a duplicate name; the fork (and rc1)
+   refuse with "duplicated document name in the same dataset". Refusal restored through
+   `DocumentDAO.GetByNameAndKBID` (the fork's `query(name, kb_id)`); new pin in
+   `TestUploadEmptyDocument_CreatesVirtualDocumentAndFileLink`, mutation-checked.
+2. Dead code: upstream's `sync_document_lock.go` and `dao/mysql_session.go` (+ tests) deleted (only the removed
+   lock used them).
+3. Comments from upstream af753b4e4 that contradicted L16 (`PrepareValidatedRun`, redelivery test) rewritten.
+4. `docker/config_go/service_conf.go-lab.yaml.tmpl`: `ragflow:` -> `api:` (rc2 reads only `api.*`; a fresh
+   render would otherwise drop `trusted_proxies: []`).
+5. The invited-member L29 pins assert upstream's exact hidden denial (404, "Resource not found").
+6. (Note) `ResolveForkIndexModel` precedence is extra.max_tokens, then catalog context_length, then catalog
+   max_tokens; identical for the lab's jina rows (no context_length in the jina catalog entries); differs only
+   for a catalog entry like nvidia/embed-qa-4.
+Deploy caveat taken: `migrateIngestionParserConfigs` aborts on an unexpected flat value; dry-run rc2's
+`--migrate` on a copy of the lab DB first.

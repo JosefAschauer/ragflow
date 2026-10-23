@@ -163,8 +163,8 @@ func TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers(t *testing.T) {
 	createServiceTestChannel(t, db, &entity.ChatChannel{ID: "cc-invited", TenantID: "tenant-1", Name: "bot-invited",
 		Channel: "wecom", Config: entity.JSONMap{"token": "abc"}, Status: 1})
 	createServiceTestMembershipWith(t, db, "invited", "tenant-1", "invite", "1")
-	if _, code, err := NewChatChannelService().GetChatChannel(t.Context(), "invited", "cc-invited"); err == nil || code == common.CodeSuccess {
-		t.Fatalf("invited member: code %v err %v, want a denial", code, err)
+	if _, code, err := NewChatChannelService().GetChatChannel(t.Context(), "invited", "cc-invited"); code != common.CodeNotFound || err == nil || err.Error() != "Resource not found" {
+		t.Fatalf("invited member: code %v err %v, want upstream's hidden denial", code, err)
 	}
 }
 

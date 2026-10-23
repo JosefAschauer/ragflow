@@ -628,8 +628,8 @@ func TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers(t *testing.T) {
 
 			name := "Renamed"
 			_, code, err := testDatasetUpdateService(t).UpdateDataset(t.Context(), "kb-1", tc.user, service.UpdateDatasetRequest{Name: &name})
-			if err == nil || code == common.CodeSuccess {
-				t.Fatalf("expected a denial, got code %v err %v", code, err)
+			if code != common.CodeNotFound || err == nil || err.Error() != "Resource not found" {
+				t.Fatalf("expected upstream's hidden denial, got code %v err %v", code, err)
 			}
 			persisted, err := dao.NewKnowledgebaseDAO().GetByID(t.Context(), db, "kb-1")
 			if err != nil {

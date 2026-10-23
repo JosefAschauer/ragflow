@@ -1265,6 +1265,13 @@ func TestUploadEmptyDocument_CreatesVirtualDocumentAndFileLink(t *testing.T) {
 		t.Fatalf("link count=%d, want 1", linkCount)
 	}
 	assertKBDocNum(t, kb.ID, 1)
+
+	// The fork refuses a second empty document of the same name (no rename).
+	if _, code, err := svc.UploadEmptyDocument(ctx, kb, "user-1", "draft.md"); code != common.CodeDataError || err == nil ||
+		err.Error() != "duplicated document name in the same dataset" {
+		t.Fatalf("duplicate name: code=%v err=%v, want the fork's refusal", code, err)
+	}
+	assertKBDocNum(t, kb.ID, 1)
 }
 
 func insertUserTenantForAccessCheck(t *testing.T, userID, tenantID string) {
