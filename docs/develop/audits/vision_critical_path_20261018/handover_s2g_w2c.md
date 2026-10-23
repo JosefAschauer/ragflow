@@ -26,7 +26,9 @@ the §9 rows S26/S32/S33/S35, and `w2b_design.md` §2 "Not in W2b".
    impact analysis → audit (enumeration of shapes/readers) → review → implement → review (cap 2).
 2. End S2 with `handover_s3_go_chat_stream.md`.
 
-The operator allows the Fable method for W2c (2026-10-23).
+Fable is allowed for W2c coding and planning (operator, 2026-10-23; credits available). Run the planner and
+implementer agents with `model: "fable"` (the `implementer` agent works in its own `/home/jo/rf/ragflow_go-<topic>`
+worktree; run `codegraph init` first). Reviews stay on the codex-code-reviewer tiers.
 
 ## Production is moving: re-vendor workstream (found 2026-10-23, not started)
 
