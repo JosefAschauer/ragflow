@@ -340,14 +340,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab:** the vendored `qdrant_conn.py` and `dataset_structure_merger.py` carry the old code. Re-vendor them.
 - **RC-7:** `api/db/services/document_service.py` `doc_upload_and_parse` ignores `insert`'s error list (2363) while
   crediting the chunk counts. Not re-verified.
+  Production status (2026-10-23, fork round 3, `prodbug_round3_PLAN.md`): dead code, with no caller anywhere in the
+  repository. Recorded, not fixed. The live add-chunk and update-chunk routes are fixed (invariant 198, below).
 - **RC-8:** `rag/nlp/search.py` `retrieval_by_toc` (2882) and `retrieval_by_children` (2943-2976) start `vector_size = 1024` and gives a fetched chunk
   without a vector a `[0.0]*vector_size` placeholder; `dialog_service` (233-264) takes `dim` from the first non-empty
   vector, so a 1024 placeholder before a 2048-dim chunk zeroes every hydrated vector of the answer's citations. Latent
   for any vector-less chunk; becomes reachable with the PB-3 remedy (fixed in that plan, pin B11). Not re-verified.
+  Production status (2026-10-23, fork round 3): already fixed in fork `109e9bfbf` (invariant 184; `search.py` gives
+  `[]`, pin B11).
 - **RC-9:** `common/string_utils.py` `chunk_embedding_text` (139): a `question_kwd` of blank strings (e.g. `["", ""]`)
   joins to `"\n"`, which is truthy, so the row's real content is ignored and it embeds as `"None"`. `chunk_api.update_chunk`
   already drops blank questions (`chunk_api.py:1347`); other writers do not. Lab count 0; production count not verified.
   Fixed in the lab by the PB-3 remedy (blank questions dropped; plan v3 C1, pin B1).
+  Production status (2026-10-23, fork round 3): already fixed in fork `109e9bfbf` (invariant 184).
 - **RC-10 (performance):** the text collection has payload indexes only on `content_with_weight` (text) and
   `text_lexical_generation_kwd` (keyword) — production and lab alike (read-only, 2026-10-15) — while every text
   similarity leg filters on `kb_id`, `available_int` and `is_empty` of `artifact_group_kind`/`navigation_kind_kwd`.
@@ -372,9 +377,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   builds them the same way. Production: 8 points lack `content_ltks` with `available_int` 0, all GraphRAG checkpoints
   (read-only counts), so no mother chunk exists in production; any parent-child dataset retrieves no parent text.
   Found by the PB-3 remedy C0 audit (`audits/go_query_seam_20261008/fq21_remedy_b_c0_audit.md`).
+  - **Production status (2026-10-23, operator decision D-B3: fail loudly now, embed parents in a feature round):**
+    fork `6a7dadf60` (invariant 198), not deployed.
+    - `ChunkService._insert_mother_chunks` and the legacy `insert_chunks` end the task with
+      `progress(-1, "Insert parent chunk error: ...")` and raise when the store refuses a parent batch.
+    - Effect after the deploy: a KB with a children delimiter fails its parse on Qdrant. In production that is one
+      KB, with 13 unparsed documents and 0 points.
 - **RC-12 (candidates from the same audit, not re-verified):** community-report rows get no vector and the insert raises;
   `knowlege_compile/structure.py:2877` relation rows never get a vector, so their mixed batch fails; about a dozen wiki
   and skill meta rows fail on Qdrant with the result ignored (see the C0 audit for sites).
+  - **Production status (2026-10-23, fork round 3):** still open. The community-report and relation rows still lack
+    vectors. Production has no structure templates and no community reports, so it is latent.
+  - **Since fork `6a7dadf60` (invariant 198):** the dataset-graph writer raises on a refused entity/relation batch
+    instead of dropping it. The structure compile runner (`runner.py:597-614`) logs that error and continues
+    (pre-existing containment).
+  - **The bookkeeping kinds are fixed** (invariant 193, RC-6).
 - **RC-13 (verified by review, 2026-10-16; pre-existing in the fork):** dataflow rows can reach Qdrant without a dense
   vector and fail their whole insert batch with `missing_dense_vector`. `rag/flow/tokenizer/tokenizer.py:87` (fork) skips
   embedding when its text field is empty or table-tags only, while `dataflow_service.py:145` and `task_executor.py:2322`
@@ -577,6 +594,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   live cell: with `answer-rerank-egress` stopped a reranked TCM retrieval answers code 0 with the fused order,
   `"rerank_fallback": true` and the api WARNING (kinds `["multimodal"]`); with it started, reranked and unmarked.
   Remaining lab half: the chat marker and WARNING (W2d).
+  - **Production status, retrieval half (2026-10-23):** fixed in fork `6a7dadf60` (invariant 197), not deployed.
+    - The steps below are applied. A per-request ContextVar records `{kind, error}` in both `except` branches; the
+      WARNINGs, the function name and the file are byte-identical.
+    - By operator decision D-C1, the marker is also on `POST /datasets/search`, `POST /datasets/<id>/search` and
+      `POST /searchbots/retrieval_test`.
+    - A success answers a top-level `"rerank_fallback": true`. It is never inside `data`, never on an error, never
+      stored.
+    - The chat path opens no record, so it waits for W2d.
   Production fix steps, retrieval half (another session applies them in the fork): (1) in `rag/nlp/search.py`
   `_rerank_candidates_post_fusion`, record each fallback (kind and error) on the request (for example a
   contextvar set in both `except` branches next to the existing WARNING, reset at the start of
@@ -776,6 +801,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Go `internal/service/openai_chat.go` forwards request penalties; not traced to an answer path.
     - A suppressed-stream answer is yielded without `final: True` (multi-window, claim-anchor, faithfulness on), so
       `chat_api` skips `_extract_visible_answer` for it (consumer impact SUSPECTED).
+  - **Follow-ups, production status (2026-10-23, fork round 3, `prodbug_round3_PLAN.md`):** fixed in fork
+    `6a7dadf60`, not deployed (`web/dist` is live; the Python half needs a restart).
+    - `checkParameterIsEqual`: invariant 195. It reads each field by name and compares the shown fields. A second
+      defect was fixed with it: the slider called `onChange` before `field.onChange`.
+    - Agent components: invariant 194. Penalties are stripped at the six cited call sites.
+    - Search defaults: invariant 195 (operator decision D-A1). A penalty that is off, unset or None is omitted, on
+      the backend and in the search form, and the switches follow whether a value is stored. Stored values are
+      not migrated.
+    - `LiteLLMBase` terminal short-circuit: invariant 194. One `_terminal_tool_answer` rule covers all four tool
+      loops (operator decision D-A2): an empty or failed result gets another round. `RAGTools.rag` no longer
+      appends the `[Research status]` hint, which reached users.
+    - Dead stream iterator: invariant 194, removed.
+    - Suppressed-stream answer: invariant 194. It now ends as think markers plus a delta plus the final. The
+      grounded-direct answer (R1) gets the same shape.
+    - Not fixed:
+      - Go `openai_chat.go` is lab code.
+      - The Dialog default `llm_setting` (`db_models.py:1484`) still stores 0.7/0.4; cited requests strip them.
+      - New agent nodes still default to 0.7/0.4; their cited calls strip them.
 
 - **RC-27 (code-read 2026-10-23 by the W2c audit; same code in production, `doc_metadata_service.py` `_search_metadata`
   and `get_flatted_meta_by_kbs` identical; not fixed):** two doc-metadata read paths behave unlike reads.
