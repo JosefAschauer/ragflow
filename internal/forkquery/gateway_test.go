@@ -66,6 +66,10 @@ type fakeQdrant struct {
 	next     string
 	// failInfo answers collection info with HTTP 500.
 	failInfo bool
+	// notExists answers the existence probe with false.
+	notExists bool
+	// retrieveStatus, when set, is the status of a by-id read's answer.
+	retrieveStatus int
 	// delay holds every answer back this long, or until the caller gives up.
 	delay time.Duration
 	// holdContinuation, when set, holds scroll continuations until it is
@@ -120,7 +124,7 @@ func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
 	case r.Method == http.MethodGet && strings.HasSuffix(path, "/exists"):
-		_, _ = w.Write(envelope(map[string]any{"exists": true}))
+		_, _ = w.Write(envelope(map[string]any{"exists": !f.notExists}))
 	case r.Method == http.MethodGet:
 		if f.failInfo {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -157,6 +161,11 @@ func (f *fakeQdrant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = w.Write(envelope(map[string]any{"points": points, "next_page_offset": next}))
 	case strings.HasSuffix(path, "/points"):
+		if f.retrieveStatus != 0 {
+			w.WriteHeader(f.retrieveStatus)
+			_, _ = w.Write([]byte(`{"status":{"error":"Not found: Collection doesn't exist!"},"time":0}`))
+			return
+		}
 		points := f.retrievePoints
 		if points == nil {
 			points = []any{}
@@ -390,6 +399,60 @@ func recordedSuffix(t *testing.T, name, suffix string, nth int) recordedRequest 
 	return recordedRequest{}
 }
 
+// docMetaCases returns the recorded requests of the fork's doc-meta readers
+// (testdata/doc_meta_requests.json: the fork client's serialized bodies, kept
+// as strings) by case name.
+func docMetaCases(t *testing.T) map[string][]recordedRequest {
+	t.Helper()
+	var file struct {
+		Cases map[string]struct {
+			Requests []struct {
+				Method string  `json:"method"`
+				Path   string  `json:"path"`
+				Body   *string `json:"body"`
+			} `json:"requests"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(readTestdata(t, "doc_meta_requests.json"), &file); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]recordedRequest{}
+	for name, c := range file.Cases {
+		for _, r := range c.Requests {
+			req := recordedRequest{Method: r.Method, Path: r.Path}
+			if r.Body != nil {
+				req.Body = json.RawMessage(*r.Body)
+			}
+			out[name] = append(out[name], req)
+		}
+	}
+	return out
+}
+
+// docMeta returns doc-meta case name's i-th request whose path ends in suffix.
+func docMeta(t *testing.T, name, suffix string, nth int) recordedRequest {
+	t.Helper()
+	for _, r := range docMetaCases(t)[name] {
+		if strings.HasSuffix(r.Path, suffix) {
+			if nth == 0 {
+				return r
+			}
+			nth--
+		}
+	}
+	t.Fatalf("no doc-meta request ending in %q #%d in %s", suffix, nth, name)
+	return recordedRequest{}
+}
+
+// The recorded doc-meta cases and the offset the recording's fake returned.
+const (
+	caseMetaGet    = "S26_get"
+	caseMetaByKBs  = "S27_get_flatted_meta_by_kbs"
+	caseMetaByIDs  = "SM_get_metadata_for_documents"
+	caseMetaExists = "index_exist"
+	recordedOffset = "22222222-2222-5222-8222-222222222222"
+)
+
 // caseScopes are the delegations the recorded cases ran with.
 var caseScopes = map[string]struct {
 	ds     []string
@@ -466,8 +529,11 @@ func shapeOf(t *testing.T, e *delegation, r recordedRequest) string {
 		}
 		return shape
 	case "/points":
-		if kind == visionCollection {
+		switch kind {
+		case visionCollection:
 			return shapeNeighbourFetch
+		case docMetaCollection:
+			return shapeDocMeta
 		}
 		return shapeRetrieve
 	}
@@ -597,6 +663,18 @@ func retiredUnembeddedClause() map[string]any {
 	return v
 }
 
+// setValue sets key's match-value clause.
+func setValue(filter map[string]any, key string, value any) {
+	for _, clause := range filter["must"].([]any) {
+		c := clause.(map[string]any)
+		if c["key"] == key {
+			c["match"] = map[string]any{"value": value}
+			return
+		}
+	}
+	filter["must"] = append(filter["must"].([]any), map[string]any{"key": key, "match": map[string]any{"value": value}})
+}
+
 func addMustNot(filter map[string]any, clause any) {
 	list, _ := filter["must_not"].([]any)
 	filter["must_not"] = append(list, clause)
@@ -621,11 +699,23 @@ func TestRefusals(t *testing.T) {
 	dense := recorded(t, "T13", "/points/query", 0)
 	relation := recordedSuffix(t, "VG", "/points/scroll", 0)
 	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
+	put := recorded(t, "T1", "/index", 0)
+	metaGet := docMeta(t, caseMetaGet, "/points", 0)
+	metaByKBs := docMeta(t, caseMetaByKBs, "/points/scroll", 0)
+	metaByIDs := docMeta(t, caseMetaByIDs, "/points/scroll", 0)
 	text := "/qdrant/collections/ragflow_" + TA
 	visionColl := "/qdrant/collections/ragflow_" + TA + "_" + KBV + "_vision"
+	meta := "/qdrant/collections/ragflow_doc_meta_" + TA
 	relationFilter := func(change func(f map[string]any)) []byte {
 		return mutate(t, relation, func(b map[string]any) { change(b["filter"].(map[string]any)) })
 	}
+	metaFilter := func(r recordedRequest, change func(f map[string]any)) []byte {
+		return mutate(t, r, func(b map[string]any) { change(b["filter"].(map[string]any)) })
+	}
+	// The recorded S27 names KB1 and KB2; the refusal delegation holds KB1
+	// only, so the recorded body itself is the undelegated-dataset cell, and
+	// byKB1 is its delegated form for the other cells.
+	byKB1 := func(f map[string]any) { setAny(f, "kb_id", KB1) }
 
 	type tc struct {
 		name, method, path string
@@ -648,7 +738,9 @@ func TestRefusals(t *testing.T) {
 		{"exists by GET", "GET", "/documents/exists", nil, nil, RefusalRoute},
 		// collections outside the delegation
 		{"other tenant's collection", "POST", "/qdrant/collections/ragflow_" + TC + "/points/query", hybrid.bytes(), nil, RefusalCollection},
-		{"doc meta collection", "GET", "/qdrant/collections/ragflow_doc_meta_" + TA + "/exists", nil, nil, RefusalCollection},
+		{"other tenant's doc-meta exists", "GET", "/qdrant/collections/ragflow_doc_meta_" + TC + "/exists", nil, nil, RefusalCollection},
+		{"other tenant's doc-meta by id", "POST", "/qdrant/collections/ragflow_doc_meta_" + TC + "/points", metaGet.bytes(), nil, RefusalCollection},
+		{"other tenant's doc-meta scroll", "POST", "/qdrant/collections/ragflow_doc_meta_" + TC + "/points/scroll", metaByIDs.bytes(), nil, RefusalCollection},
 		{"vision collection without vision", "GET", visionColl + "/exists", nil, nil, RefusalCollection},
 		{"query string on a read", "POST", text + "/points/query?timeout=5", hybrid.bytes(), nil, RefusalQueryString},
 		{"body on exists", "GET", text + "/exists", []byte(`{}`), nil, RefusalBody},
@@ -811,6 +903,57 @@ func TestRefusals(t *testing.T) {
 		{"neighbour fetch negative id", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["ids"] = []any{json.Number("-1")} }), nil, RefusalBody},
 		{"neighbour fetch with a filter", "POST", visionColl + "/points", mutate(t, fetch, func(b map[string]any) { b["filter"] = map[string]any{} }), nil, RefusalBody},
 		{"neighbour fetch on the text collection", "POST", text + "/points", fetch.bytes(), nil, RefusalBody},
+		// doc-meta collection (S26-S28, w2c_audit.md §4): routes
+		{"doc-meta collection info", "GET", meta, nil, nil, RefusalRoute},
+		{"doc-meta query", "POST", meta + "/points/query", hybrid.bytes(), nil, RefusalRoute},
+		{"doc-meta index", "PUT", meta + "/index?wait=true", put.bytes(), nil, RefusalRoute},
+		{"doc-meta create collection", "PUT", meta, []byte(`{"vectors":{}}`), nil, RefusalRoute},
+		{"doc-meta upsert", "PUT", meta + "/points", []byte(`{"points":[]}`), nil, RefusalRoute},
+		{"doc-meta delete points", "POST", meta + "/points/delete", []byte(`{"points":["x"]}`), nil, RefusalRoute},
+		{"doc-meta delete collection", "DELETE", meta, nil, nil, RefusalRoute},
+		// S26 envelope
+		{"doc-meta by id without the vector", "POST", meta + "/points", mutate(t, metaGet, func(b map[string]any) { b["with_vector"] = false }), nil, RefusalWithVector},
+		{"doc-meta by id two ids", "POST", meta + "/points", mutate(t, metaGet, func(b map[string]any) { b["ids"] = []any{D1, D2} }), nil, RefusalBody},
+		{"doc-meta by id with a filter", "POST", meta + "/points", mutate(t, metaGet, func(b map[string]any) { b["filter"] = map[string]any{} }), nil, RefusalBody},
+		// S27 filter and envelope
+		{"doc-meta by datasets undelegated dataset", "POST", meta + "/points/scroll", metaByKBs.bytes(), nil, RefusalKBScope},
+		{"doc-meta by datasets with a vector", "POST", meta + "/points/scroll", mutate(t, metaByKBs, func(b map[string]any) { b["with_vector"] = true }), nil, RefusalWithVector},
+		{"doc-meta by datasets with the dense vector", "POST", meta + "/points/scroll", mutate(t, metaByKBs, func(b map[string]any) { b["with_vector"] = []any{"dense"} }), nil, RefusalWithVector},
+		{"doc-meta by datasets other page size", "POST", meta + "/points/scroll", mutate(t, metaByKBs, func(b map[string]any) { b["limit"] = 1000 }), nil, RefusalLimit},
+		{"doc-meta by datasets with an exclusion", "POST", meta + "/points/scroll", metaFilter(metaByKBs, func(f map[string]any) {
+			byKB1(f)
+			f["must_not"] = []any{map[string]any{"key": "available_int", "range": map[string]any{"lt": 1}}}
+		}), nil, RefusalFilter},
+		{"doc-meta by datasets with an is_empty clause", "POST", meta + "/points/scroll", metaFilter(metaByKBs, func(f map[string]any) {
+			byKB1(f)
+			f["must"] = append(f["must"].([]any), map[string]any{"is_empty": map[string]any{"key": "navigation_kind_kwd"}})
+		}), nil, RefusalFilter},
+		{"doc-meta by datasets with a second key", "POST", meta + "/points/scroll", metaFilter(metaByKBs, func(f map[string]any) {
+			byKB1(f)
+			setAny(f, "doc_id", D1)
+		}), nil, RefusalFilter},
+		{"doc-meta by datasets empty list", "POST", meta + "/points/scroll", metaFilter(metaByKBs, func(f map[string]any) { setAny(f, "kb_id", []any{}...) }), nil, RefusalFilter},
+		// S28 filter
+		{"doc-meta by ids undelegated dataset", "POST", meta + "/points/scroll", metaFilter(metaByIDs, func(f map[string]any) { setValue(f, "kb_id", KBX) }), nil, RefusalKBScope},
+		{"doc-meta by ids dataset not a string", "POST", meta + "/points/scroll", metaFilter(metaByIDs, func(f map[string]any) { setValue(f, "kb_id", 1) }), nil, RefusalFilter},
+		{"doc-meta by ids dataset as a list", "POST", meta + "/points/scroll", metaFilter(metaByIDs, func(f map[string]any) {
+			f["must"] = []any{map[string]any{"key": "kb_id", "match": map[string]any{"any": []any{KB1}}}, f["must"].([]any)[1]}
+		}), nil, RefusalFilter},
+		{"doc-meta by ids empty ids", "POST", meta + "/points/scroll", metaFilter(metaByIDs, func(f map[string]any) { setAny(f, "id", []any{}...) }), nil, RefusalFilter},
+		{"doc-meta by ids id not a string", "POST", meta + "/points/scroll", metaFilter(metaByIDs, func(f map[string]any) { setAny(f, "id", 7) }), nil, RefusalFilter},
+		{"doc-meta by ids without the ids", "POST", meta + "/points/scroll", metaFilter(metaByIDs, func(f map[string]any) { f["must"] = f["must"].([]any)[:1] }), nil, RefusalFilter},
+		{"doc-meta by ids with a third clause", "POST", meta + "/points/scroll", metaFilter(metaByIDs, func(f map[string]any) { setAny(f, "doc_id", D1) }), nil, RefusalFilter},
+		// doc-meta shapes on other kinds, other kinds' shapes on doc-meta
+		{"doc-meta by datasets on the text collection", "POST", text + "/points/scroll", metaFilter(metaByKBs, byKB1), nil, RefusalFilter},
+		{"doc-meta by ids on the text collection", "POST", text + "/points/scroll", metaByIDs.bytes(), nil, RefusalFilter},
+		{"doc-meta by datasets on the vision collection", "POST", visionColl + "/points/scroll", metaFilter(metaByKBs, byKB1), nil, RefusalFilter},
+		{"doc-meta by ids on the vision collection", "POST", visionColl + "/points/scroll", metaByIDs.bytes(), nil, RefusalFilter},
+		{"document scroll (S16) on doc-meta", "POST", meta + "/points/scroll", scrollDocs.bytes(), []string{D1}, RefusalFilter},
+		{"group lookup (S18) on doc-meta", "POST", meta + "/points/scroll", group.bytes(), nil, RefusalFilter},
+		{"neighbour fetch (S25, four ids) on doc-meta", "POST", meta + "/points", fetch.bytes(), nil, RefusalBody},
+		{"neighbour fetch envelope (one id, no vector) on doc-meta", "POST", meta + "/points", mutate(t, fetch, func(b map[string]any) {
+			b["ids"] = b["ids"].([]any)[:1]
+		}), nil, RefusalWithVector},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1331,6 +1474,173 @@ func TestRelationPagesAreScopedByDataset(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------- doc-meta (S26-S28)
+
+// metaPoint is a doc-meta point as the fork stores it: the payload id is the
+// document, there is no doc_id.
+func metaPoint(kb, doc string) any {
+	return map[string]any{"id": "m-" + doc[:8], "payload": map[string]any{"id": doc, "kb_id": kb,
+		"meta_fields": map[string]any{"author": "x"}}, "vector": map[string]any{"dense": []any{0.1}}}
+}
+
+// Every request the fork's DocMetadataService readers send on a tenant's
+// doc-meta collection is admitted on a delegation of that tenant's datasets and
+// forwarded verbatim: the existence probe (relayed, false included), S26 by
+// id, S27 by datasets (the recorded body names the datasets of two delegated
+// tenants on one tenant's collection) with its recorded continuation, and S28
+// by dataset and ids with its continuation. The reads are dataset-scoped: the
+// delegation names D1 and the answers carry D2.
+func TestDocMetaRequestsAreAdmitted(t *testing.T) {
+	for name, want := range map[string][]string{
+		caseMetaGet:    {shapeDocMeta},
+		caseMetaByKBs:  {shapeMetaByKBs, shapeMetaByKBs},
+		caseMetaByIDs:  {shapeMetaByIDs, shapeMetaByIDs},
+		caseMetaExists: nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newEnv(t)
+			v.qdrant.paginate, v.qdrant.next = true, recordedOffset
+			v.qdrant.scrollPoints = []any{metaPoint(KB1, D2), metaPoint(KB2, D3)}
+			v.qdrant.retrievePoints = []any{metaPoint(KB1, D2)}
+			token := v.register(TA, datasets(KB1, KB2), []string{D1}, false)
+			requests := docMetaCases(t)[name]
+			var shapes []string
+			for i, r := range requests {
+				before := len(v.qdrant.forwarded())
+				got := v.send(token, r.Method, r.Path, r.bytes())
+				if got.status != http.StatusOK || got.refusal != "" {
+					t.Fatalf("request %d %s %s: status %d refusal %q body %s", i, r.Method, r.Path, got.status, got.refusal, got.body)
+				}
+				after := v.qdrant.forwarded()
+				last := after[len(after)-1]
+				if len(after) != before+1 || last.Method != r.Method || "/qdrant"+last.Path != r.Path || !bytes.Equal(last.Body, r.bytes()) {
+					t.Fatalf("request %d not forwarded verbatim: %+v", i, last)
+				}
+				if !bytes.Contains(got.body, []byte(`"result"`)) {
+					t.Fatalf("request %d answer not relayed: %s", i, got.body)
+				}
+				if shape := shapeOf(t, v.reg.entries[token], r); shape != "" {
+					shapes = append(shapes, shape)
+				}
+			}
+			if !reflect.DeepEqual(shapes, want) {
+				t.Fatalf("shapes %v, want %v", shapes, want)
+			}
+			if name == caseMetaExists {
+				v.qdrant.notExists = true
+				if got := v.send(token, "GET", requests[0].Path, nil); got.status != http.StatusOK || !bytes.Contains(got.body, []byte(`"exists":false`)) {
+					t.Fatalf("a missing collection is relayed: %+v %s", got, got.body)
+				}
+			}
+			if refused := v.reg.Refused(token); refused != nil {
+				t.Fatalf("refusals %v", refused)
+			}
+		})
+	}
+}
+
+// The doc-meta scrolls continue by the chain rule: the recorded continuation
+// after its first page, an unseen offset refused, a first page restarting the
+// chain after it completed.
+func TestDocMetaScrollsContinueByTheChainRule(t *testing.T) {
+	for _, name := range []string{caseMetaByKBs, caseMetaByIDs} {
+		t.Run(name, func(t *testing.T) {
+			first := docMeta(t, name, "/points/scroll", 0)
+			next := docMeta(t, name, "/points/scroll", 1)
+			forged := mutate(t, next, func(b map[string]any) { b["offset"] = "00000000-0000-0000-0000-000000000001" })
+			v := newEnv(t)
+			v.qdrant.paginate, v.qdrant.next = true, recordedOffset
+			token := v.register(TA, datasets(KB1, KB2), nil, false)
+			check := func(body []byte, want string) {
+				t.Helper()
+				got := v.send(token, "POST", first.Path, body)
+				if got.refusal != want || (want == "" && got.status != http.StatusOK) {
+					t.Fatalf("got %+v, want refusal %q", got, want)
+				}
+			}
+			check(next.bytes(), RefusalContinuation) // no preceding page
+			check(first.bytes(), "")
+			check(forged, RefusalContinuation) // an offset the gateway never returned
+			check(next.bytes(), "")            // the recorded continuation
+			check(next.bytes(), RefusalContinuation)
+			check(first.bytes(), "") // the next outer page restarts the chain
+			check(next.bytes(), "")
+			if chains := pendingChains(v, token); len(chains) != 0 {
+				t.Fatalf("%d chains kept after the last page", len(chains))
+			}
+		})
+	}
+}
+
+// S26's answer is checked by dataset only: a document outside the delegation's
+// documents is admitted, a point of another dataset refuses the request, an
+// empty answer and a non-200 answer are relayed.
+func TestDocMetaByIDIsCheckedByDataset(t *testing.T) {
+	get := docMeta(t, caseMetaGet, "/points", 0)
+	for name, c := range map[string]struct {
+		docs   []string
+		points []any
+		status int
+		want   string
+	}{
+		"in scope":                            {nil, []any{metaPoint(KB1, D1)}, 200, ""},
+		"another document, restricted":        {[]string{D1}, []any{metaPoint(KB1, D2)}, 200, ""},
+		"empty":                               {nil, []any{}, 200, ""},
+		"missing collection":                  {nil, nil, 404, ""},
+		"foreign dataset":                     {nil, []any{metaPoint(KBX, DXC)}, 200, RefusalRetrieve},
+		"foreign dataset among delegated":     {nil, []any{metaPoint(KB1, D1), metaPoint(KBX, DXC)}, 200, RefusalRetrieve},
+		"payload without kb_id":               {nil, []any{map[string]any{"id": "m", "payload": map[string]any{"id": D1}}}, 200, RefusalRetrieve},
+		"no payload":                          {nil, []any{map[string]any{"id": "m"}}, 200, RefusalRetrieve},
+		"foreign dataset, restricted request": {[]string{D1}, []any{metaPoint(KBX, D1)}, 200, RefusalRetrieve},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newEnv(t)
+			token := v.register(TA, datasets(KB1), c.docs, false)
+			v.qdrant.retrievePoints = c.points
+			if c.status != 200 {
+				v.qdrant.retrieveStatus = c.status
+			}
+			got := v.send(token, "POST", get.Path, get.bytes())
+			if got.refusal != c.want || (c.want == "" && got.status != c.status) || (c.want != "" && bytes.Contains(got.body, []byte("payload"))) {
+				t.Fatalf("got %+v %s, want %d %q", got, got.body, c.status, c.want)
+			}
+			if forwarded := v.qdrant.forwarded(); len(forwarded) != 1 || !bytes.Equal(forwarded[0].Body, get.bytes()) {
+				t.Fatalf("not forwarded verbatim: %+v", forwarded)
+			}
+		})
+	}
+}
+
+// S27 and S28 pages are checked by dataset only, under a document restriction
+// too: other documents of delegated datasets are admitted (S28's requested ids
+// lie outside the restriction as well), a point of another dataset refuses the
+// page and ends its chain.
+func TestDocMetaPagesAreScopedByDataset(t *testing.T) {
+	for _, name := range []string{caseMetaByKBs, caseMetaByIDs} {
+		t.Run(name, func(t *testing.T) {
+			first := docMeta(t, name, "/points/scroll", 0)
+			v := newEnv(t)
+			v.qdrant.paginate = true
+			token := v.register(TA, datasets(KB1, KB2), []string{D1}, false)
+			v.qdrant.scrollPoints = []any{metaPoint(KB1, D2), metaPoint(KB2, D3)}
+			if got := v.send(token, "POST", first.Path, first.bytes()); got.status != 200 || got.refusal != "" {
+				t.Fatalf("other documents of delegated datasets: %+v %s", got, got.body)
+			}
+			v.qdrant.scrollPoints = append(v.qdrant.scrollPoints, metaPoint(KBX, DXC))
+			got := v.send(token, "POST", first.Path, first.bytes())
+			if got.status != 403 || got.refusal != RefusalScroll || bytes.Contains(got.body, []byte(KBX)) {
+				t.Fatalf("point of another dataset: %+v %s", got, got.body)
+			}
+			if chains := pendingChains(v, token); len(chains) != 0 {
+				t.Fatalf("%d chains after a refused page", len(chains))
+			}
+			if refused := v.reg.Refused(token); !reflect.DeepEqual(refused, []string{RefusalScroll}) {
+				t.Fatalf("ledger %v", refused)
+			}
+		})
+	}
+}
+
 func TestDocumentsExistAnswersPlainExistence(t *testing.T) {
 	v := newEnv(t)
 	token := v.register(TA, datasets(KB1), []string{D1}, false)
@@ -1396,13 +1706,15 @@ func TestTwoUserIsolation(t *testing.T) {
 	}
 }
 
-// Every vision collection name the fork probes for the delegated tenants and
-// datasets is admitted, and nothing else (search.py _vision_collection_names).
+// Every collection name the fork probes for the delegated tenants and datasets
+// is admitted, and nothing else: the tenants' text and doc-meta collections,
+// and with vision every vision name (search.py _vision_collection_names).
 func TestVisionCollectionsAreDerived(t *testing.T) {
 	v := newEnv(t)
 	token := v.register(TA, datasets(KB1, KB2, KBV), nil, true)
 	e := v.reg.entries[token]
 	want := map[string]collectionKind{"ragflow_" + TA: textCollection, "ragflow_" + TB: textCollection,
+		"ragflow_doc_meta_" + TA: docMetaCollection, "ragflow_doc_meta_" + TB: docMetaCollection,
 		"ragflow_" + TA + "_vision": visionCollection, "ragflow_" + TB + "_vision": visionCollection}
 	for _, tenant := range []string{TA, TB} {
 		for _, kb := range []string{KB1, KB2, KBV} {
@@ -1413,8 +1725,9 @@ func TestVisionCollectionsAreDerived(t *testing.T) {
 		t.Fatalf("collections %v", e.collections)
 	}
 	text := v.register(TA, datasets(KB1), nil, false)
-	if got := len(v.reg.entries[text].collections); got != 1 {
-		t.Fatalf("a request without vision admits only its text collections: %v", v.reg.entries[text].collections)
+	wantText := map[string]collectionKind{"ragflow_" + TA: textCollection, "ragflow_doc_meta_" + TA: docMetaCollection}
+	if got := v.reg.entries[text].collections; !reflect.DeepEqual(got, wantText) {
+		t.Fatalf("a request without vision admits its text and doc-meta collections only: %v", got)
 	}
 }
 
@@ -1436,12 +1749,25 @@ func TestRegisterValidates(t *testing.T) {
 		"underscore in id":    func(d *Delegation) { d.Datasets = []Dataset{{ID: "a_b", TenantID: TA}, {ID: KB2, TenantID: TB}} },
 		"no datasets":         func(d *Delegation) { d.Datasets = nil },
 		"slash in a document": func(d *Delegation) { d.Documents = []string{"../x"} },
+		// Tenant doc's vision collection of dataset meta is tenant vision's
+		// doc-meta collection.
+		"colliding derived names": func(d *Delegation) {
+			d.TenantIDs = []string{"doc", "vision"}
+			d.Datasets = []Dataset{{ID: "meta", TenantID: "doc"}, {ID: KB2, TenantID: "vision"}}
+			d.Vision = true
+		},
 	} {
 		d := ok
 		change(&d)
 		if _, err := v.reg.Register(d); err == nil {
 			t.Fatalf("%s: registered", name)
 		}
+	}
+	// The same named ids without vision derive distinct names.
+	named := Delegation{UserID: TA, TenantIDs: []string{"doc", "vision"},
+		Datasets: []Dataset{{ID: "meta", TenantID: "doc"}, {ID: KB2, TenantID: "vision"}}, Deadline: deadline}
+	if _, err := v.reg.Register(named); err != nil {
+		t.Fatalf("named ids without vision: %v", err)
 	}
 }
 

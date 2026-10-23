@@ -34,7 +34,12 @@ const (
 // Shape ids, as in q1a/inventory.md. S19 includes its optional top-level
 // score_threshold and quantization rescore params, which slice Q1-c recorded
 // (the inventory's fixture had neither). S24/S25 are the visual-graph
-// neighbour expansion's reads (inventory section (f), q1vg_plan.md).
+// neighbour expansion's reads (inventory section (f), q1vg_plan.md). S26-S28
+// are the answer path's document-metadata reads on ragflow_doc_meta_<tenant>
+// (w2c_audit.md §2, recorded in testdata/doc_meta_requests.json): one document
+// by id (S26, DocMetadataService.get), every document of datasets (S27,
+// get_flatted_meta_by_kbs) and named documents of one dataset (S28,
+// get_metadata_for_documents).
 const (
 	shapeHybrid         = "S2/S10/S13/S15"
 	shapeDense          = "S14"
@@ -48,6 +53,9 @@ const (
 	shapeRetrieve       = "S17"
 	shapeVisualGraph    = "S24"
 	shapeNeighbourFetch = "S25"
+	shapeDocMeta        = "S26"
+	shapeMetaByKBs      = "S27"
+	shapeMetaByIDs      = "S28"
 )
 
 // The visual-graph relation rows the fork reads at query time
@@ -424,6 +432,23 @@ func matchAnyClause(clause any) (string, []any, bool) {
 	return key, list, ok
 }
 
+// matchValueClause reads {"key": k, "match": {"value": v}}.
+func matchValueClause(clause any) (string, any, bool) {
+	obj, err := forkindex.StrictObject(clause, "key", "match")
+	if err != nil || len(obj) != 2 {
+		return "", nil, false
+	}
+	key, ok := obj["key"].(string)
+	if !ok {
+		return "", nil, false
+	}
+	match, err := forkindex.StrictObject(obj["match"], "value")
+	if err != nil || len(match) != 1 {
+		return "", nil, false
+	}
+	return key, match["value"], true
+}
+
 // isEmptyClause reads {"is_empty": {"key": k}}.
 func isEmptyClause(clause any) (string, bool) {
 	obj, err := forkindex.StrictObject(clause, "is_empty")
@@ -707,6 +732,8 @@ func (e *delegation) checkVisionSparse(body any) error {
 
 // checkScroll admits a first scroll page (no offset) on a collection of kind.
 // The gateway checks every page's points as well: S21 carries no doc_id.
+// The doc-meta kind is settled before the key switch: S27's kb-only filter
+// and S28's match-value clause are no text shape.
 func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (string, error) {
 	top, err := requireKeys(body, []string{"filter", "limit", "with_payload", "with_vector"})
 	if err != nil {
@@ -724,6 +751,8 @@ func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (stri
 	}
 	keys := filterMatchKeys(filter)
 	switch {
+	case kind == docMetaCollection:
+		return e.checkMetaFilter(filter)
 	case kind == visionCollection:
 		return shapeGroupVision, e.checkFilter(filter, groupLeaf)
 	case keys["visual_graph_kwd"]:
@@ -743,6 +772,57 @@ func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (stri
 	}
 }
 
+// checkMetaFilter admits the doc-meta scrolls of DocMetadataService
+// (qdrant_conn.py _build_filter on its conditions), scoped to the delegation's
+// datasets only (w2c_audit.md §4): a must list and nothing else, holding either
+// one kb_id match-any clause of delegated datasets (S27: every document of the
+// datasets, the kbs of several delegated tenants allowed on one tenant's
+// collection as the fork sends them) or exactly a kb_id match-value clause
+// naming one delegated dataset and an id match-any clause of document ids
+// (S28). The ids are not checked against the delegation's documents: S27
+// returns every document of the datasets anyway, and the fork's answer scope is
+// wider than the request's documents.
+func (e *delegation) checkMetaFilter(filter map[string]any) (string, error) {
+	strict, err := forkindex.StrictObject(filter, "must")
+	if err != nil || len(strict) != 1 {
+		return "", refuse(RefusalFilter)
+	}
+	must, ok := strict["must"].([]any)
+	if !ok {
+		return "", refuse(RefusalFilter)
+	}
+	switch len(must) {
+	case 1:
+		key, kbs, ok := matchAnyClause(must[0])
+		if !ok || key != "kb_id" {
+			return "", refuse(RefusalFilter)
+		}
+		return shapeMetaByKBs, e.checkScopeValues(kbs, e.kbs, RefusalKBScope)
+	case 2:
+		var kb any
+		var ids []any
+		for _, clause := range must {
+			if key, value, ok := matchValueClause(clause); ok && key == "kb_id" && kb == nil {
+				kb = value
+				continue
+			}
+			if key, list, ok := matchAnyClause(clause); ok && key == "id" && ids == nil {
+				ids = list
+				continue
+			}
+			return "", refuse(RefusalFilter)
+		}
+		if kb == nil || ids == nil {
+			return "", refuse(RefusalFilter)
+		}
+		if err := e.checkScopeValues([]any{kb}, e.kbs, RefusalKBScope); err != nil {
+			return "", err
+		}
+		return shapeMetaByIDs, stringList(ids)
+	}
+	return "", refuse(RefusalFilter)
+}
+
 // filterMatchKeys returns the keys of the filter's match-any clauses; it only
 // selects the spec, which checkFilter then applies in full.
 func filterMatchKeys(filter map[string]any) map[string]bool {
@@ -758,8 +838,9 @@ func filterMatchKeys(filter map[string]any) map[string]bool {
 
 // ---------------------------------------------------------------- retrieve
 
-// checkRetrieve admits QdrantConnection.get as retrieval_by_children calls it:
-// one point id, payload, the dense vector, no filter (S17).
+// checkRetrieve admits QdrantConnection.get as retrieval_by_children (S17,
+// text) and DocMetadataService.get (S26, doc-meta) call it: one point id,
+// payload, the dense vector, no filter.
 func checkRetrieve(body any) error {
 	top, err := requireKeys(body, []string{"ids", "with_payload", "with_vector"})
 	if err != nil {
@@ -828,8 +909,9 @@ func checkPointID(id any) error {
 
 // checkPoints checks every returned point's payload against the delegation:
 // kb_id always; doc_id when documents is set and the delegation names
-// documents (S24's relation rows carry no doc_id: their scope is the names
-// the request sent and the S25 answer).
+// documents. documents is false for S24's relation rows (no doc_id: their
+// scope is the names the request sent and the S25 answer) and for the doc-meta
+// shapes S26-S28 (dataset-scoped only; their payload id is the document).
 func (e *delegation) checkPoints(points []any, code string, documents bool) error {
 	for _, item := range points {
 		point, ok := item.(map[string]any)

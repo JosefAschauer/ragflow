@@ -2,11 +2,13 @@
 // worker (Gate Q1, vision_sidecar/QUERY.md). Go registers one delegation per
 // retrieval request; the worker's every store read arrives here carrying the
 // delegation's token, and the gateway admits only the request shapes the fork's
-// retrieval core was recorded sending (q1a/inventory.md S1-S23 and the scroll
+// retrieval core was recorded sending (q1a/inventory.md S1-S25 and the scroll
 // continuation of q1a/continuation.md), scoped to the delegation's datasets and
-// documents. A refused request is answered HTTP 403 with X-Lab-Refusal and kept
-// in the delegation's refusal ledger, so Go fails the response even when the
-// worker answered code 0.
+// documents, and the document-metadata reads of the fork's answer path (S26-S28
+// on ragflow_doc_meta_<tenant>, w2c_audit.md), scoped to the datasets only. A
+// refused request is answered HTTP 403 with X-Lab-Refusal and kept in the
+// delegation's refusal ledger, so Go fails the response even when the worker
+// answered code 0.
 package forkquery
 
 import (
@@ -89,6 +91,10 @@ type collectionKind int
 const (
 	textCollection collectionKind = iota + 1
 	visionCollection
+	// docMetaCollection is a tenant's ragflow_doc_meta_<tenant>: one point per
+	// document holding its metadata fields and outline (payload id, kb_id),
+	// read by the fork's DocMetadataService.
+	docMetaCollection
 )
 
 // delegation is a registered Delegation with its derived scope and the
@@ -206,12 +212,32 @@ func (r *Registry) build(d Delegation) (*delegation, error) {
 			e.docs[doc] = struct{}{}
 		}
 	}
+	// Named lab ids can make two derived names coincide (tenant "doc" with
+	// dataset "meta" against tenant "vision"): such a delegation would admit one
+	// kind's shapes on the other's collection, so it is refused.
+	add := func(name string, kind collectionKind) error {
+		if _, dup := e.collections[name]; dup {
+			return errors.New("forkquery: derived collection names collide")
+		}
+		e.collections[name] = kind
+		return nil
+	}
 	for _, tenant := range d.TenantIDs {
-		e.collections["ragflow_"+tenant] = textCollection
-		if d.Vision {
-			e.collections["ragflow_"+tenant+"_vision"] = visionCollection
-			for _, ds := range d.Datasets {
-				e.collections["ragflow_"+tenant+"_"+ds.ID+"_vision"] = visionCollection
+		if err := add("ragflow_"+tenant, textCollection); err != nil {
+			return nil, err
+		}
+		if err := add("ragflow_doc_meta_"+tenant, docMetaCollection); err != nil {
+			return nil, err
+		}
+		if !d.Vision {
+			continue
+		}
+		if err := add("ragflow_"+tenant+"_vision", visionCollection); err != nil {
+			return nil, err
+		}
+		for _, ds := range d.Datasets {
+			if err := add("ragflow_"+tenant+"_"+ds.ID+"_vision", visionCollection); err != nil {
+				return nil, err
 			}
 		}
 	}

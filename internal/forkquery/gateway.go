@@ -158,6 +158,17 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 		refuseHTTP(w, e, RefusalCollection)
 		return
 	}
+	if kind == docMetaCollection {
+		// DocMetadataService's readers send only the existence probe, the
+		// by-id read (S26) and the scrolls (S27/S28); its creation of a
+		// missing collection stays a refused write (w2c_audit.md D3).
+		switch route {
+		case "GET /exists", "POST /points", "POST /points/scroll":
+		default:
+			refuseHTTP(w, e, RefusalRoute)
+			return
+		}
+	}
 	if route == "PUT /index" {
 		if r.URL.RawQuery != indexWaitQuery {
 			refuseHTTP(w, e, RefusalQueryString)
@@ -193,8 +204,9 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 	case "POST /points/scroll":
 		g.serveScroll(w, r, e, kind, collection, path, body, parsed)
 	case "POST /points":
-		// S17 (parents of child chunks, text) and S25 (visual-graph neighbours,
-		// vision): by-id reads, scoped on their answers.
+		// S17 (parents of child chunks, text), S25 (visual-graph neighbours,
+		// vision) and S26 (document metadata, doc-meta): by-id reads, scoped on
+		// their answers; the doc-meta answer by dataset only.
 		if kind == visionCollection {
 			// Only the visual-graph expansion fetches vision points by id.
 			if !e.VisualGraph {
@@ -212,7 +224,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 			refuseHTTP(w, e, refusalCode(err))
 			return
 		}
-		g.serveChecked(w, r, e, path, body, RefusalRetrieve, true, func(result any) ([]any, bool) {
+		g.serveChecked(w, r, e, path, body, RefusalRetrieve, kind != docMetaCollection, func(result any) ([]any, bool) {
 			points, ok := result.([]any)
 			return points, ok
 		}, nil)
@@ -286,7 +298,8 @@ func qdrantResult(response []byte) (any, bool) {
 // scope by itself and checks every returned point before the worker sees it:
 // a foreign point refuses the whole request (never filtered). documents
 // applies the delegation's document restriction to the points (false for the
-// visual-graph relation rows, which carry no doc_id). after runs on an
+// visual-graph relation rows, which carry no doc_id, and for the dataset-scoped
+// doc-meta shapes). after runs on an
 // admitted 200 answer's result; a non-empty code it returns refuses the
 // request instead.
 func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte, code string,
@@ -446,8 +459,9 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 	}
 	// Every page is checked: S21 carries no doc_id, so its answer is the only
 	// place the delegation's documents can be enforced. S24's relation rows
-	// have none (their documents are enforced on the names and on S25).
-	g.serveChecked(w, r, e, path, body, RefusalScroll, shape != shapeVisualGraph, scrollPoints, remember)
+	// have none (their documents are enforced on the names and on S25), and
+	// the doc-meta pages (S27/S28) are scoped by dataset only.
+	g.serveChecked(w, r, e, path, body, RefusalScroll, shape != shapeVisualGraph && kind != docMetaCollection, scrollPoints, remember)
 	if !settled {
 		// A failed or refused page ends its run without a continuation.
 		e.settleChain(chain, gen, "")

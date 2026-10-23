@@ -158,8 +158,12 @@ The copies' sources are pinned by digest (`test_canonical_answer.RouteCopyDriftT
 ## Read gateway
 
 As QUERY.md ("Read gateway"), under the request's token. The answer path also reads document metadata through
-`settings.docStoreConn` (shapes S26 and S27 of `w0_design_v3.md` §2.5-§2.6), which Go serves from W2c on; until
-then those reads are refusals.
+`settings.docStoreConn` on `ragflow_doc_meta_<tenant>`: S26 (one document by id, `DocMetadataService.get`), S27
+(every document of datasets, `get_flatted_meta_by_kbs`) and S28 (named documents of one dataset,
+`get_metadata_for_documents`), which Go serves (W2c) scoped to the delegation's datasets only — no document
+restriction, since S27 returns every document of the datasets and the fork's chat scope exceeds the request's
+documents (`w2c_audit.md` §4). The service's creation of a missing doc-meta collection stays a refused write
+(`route`, audit D3); the existence probe is relayed, `false` included.
 
 ## Settings contract and loader (`load_answer_modules`, W0 §2.3)
 

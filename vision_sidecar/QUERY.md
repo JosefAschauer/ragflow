@@ -130,7 +130,10 @@ for a fallback; both sides pin it.
 ## Read gateway (served by Go, every request carries `X-Lab-Token: <token>`)
 
 - `<gateway_url>/qdrant/...`: the Qdrant REST API as `qdrant-client` 1.18 calls it (the inventory's shapes
-  S1–S23 and the scroll continuation of `q1a/continuation.md`). `PUT …/index` is answered by Go.
+  S1–S25 and the scroll continuation of `q1a/continuation.md`, plus the answer path's document-metadata reads
+  S26–S28 on `ragflow_doc_meta_<tenant>` — one document by id, every document of datasets, named documents of
+  one dataset — which every delegation admits scoped to its datasets only, `w2c_audit.md` §4; the query worker
+  sends none of them). `PUT …/index` is answered by Go.
 - `POST <gateway_url>/documents/exists` `{"ids": [...]}` → `200 {"exists": [ids that exist]}` (plain existence;
   `DocumentService.get_by_ids(...).dicts()`); the Dealer caches these booleans for 120 s across requests, as the
   fork does.
