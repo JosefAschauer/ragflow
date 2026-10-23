@@ -77,8 +77,9 @@ In W2b (sidecar only, D14 as written):
 to keep D14 unamended): the query worker's `rerank_fallback` on every `result` frame, `QUERY.md`, Go's
 `WorkerResult` field + WARNING + `/retrieval` envelope marker, one commit, because Go decodes query result frames
 strictly (§0). Rollout for R1 (review r1 #2): build and restart the api from the R1 worktree first (its decoder
-accepts the key present or absent), then merge into the bind-mounted checkout. §5 specifies R1 so it is reviewed
-once here.
+accepts the key present or absent), then merge into the bind-mounted checkout, then restart the api again so its
+query workers load the merged sidecar (§12 item 1; rollback in the reverse order). §5 specifies R1 so it is
+reviewed once here.
 
 Not in W2b (W2c/W2d, after the D14 merge): the Go answer pool and stream reader (§4.4), the handler branch,
 refusals S11-S17/S27-S29, persistence and reload (§5.3-§5.4), the answer half of RC-21 in Go (WARNING + chat
@@ -369,3 +370,18 @@ r2 (gpt-6.1-sol, `review_w2b_impl_r2.md`, merge-with-recorded-gaps). Remaining r
 4. Pre-existing: an async generator collected between turns has its `aclose` run in the next turn's binding; the
    harness `run_turn` path has no drain/retire (harness only).
 5. A12a's row-name half is unexercised (no lab `conversation` row).
+
+## 12. R1 implementation review (2026-10-23, `review_r1_impl_r1.md`, gpt-6-astra, ACCEPT WITH CHANGES)
+
+1. Rollout (§2) did not activate R1: the pool keeps workers until they die, so workers started by the first api
+   restart keep the pre-merge sidecar. Order taken: install the R1 binary and restart the api; merge into the
+   bind-mounted checkout (no ingestion RUNNING); restart the api again; then the §5 live cell.
+   Rollback in the reverse order: revert the sidecar (and restart the api) before reinstalling a pre-R1 binary,
+   whose strict decoder rejects every frame carrying `rerank_fallback` (r2 #2).
+2. Records that do not encode no longer cost the answer: `Worker.encode` retries the frame with
+   `rerank_fallback: []` before answering by name (host pins in `FrameTests.test_output_is_finite_json` for an
+   unencodable and an oversized record; mutant "no retry" fails it).
+3. Recorded gap: no worker-side pin for an `error` or `boundary` frame carrying records. The fake world has no
+   post-rerank exception or denial (the S18 group lookup swallows a 500: probed, answers `ok` with the records);
+   every exit goes through the same `reply`, and the mutant "records only on `ok` frames" fails the refused cell.
+   Go pins those outcomes with synthetic frames (`TestRerankFallbackOnOtherOutcomes`).

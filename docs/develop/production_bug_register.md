@@ -548,6 +548,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   (`vision_sidecar/ANSWER.md`; no Go reader yet). The query half (worker field on every `result` frame, Go's strict
   decoder, WARNING and the `/retrieval` envelope marker) is slice R1 after the D14 merge; the chat marker and
   WARNING are W2d.
+  Lab status (2026-10-23, R1): the query worker carries `rerank_fallback` on every `result` frame
+  (`vision_sidecar/QUERY.md`); Go (`internal/forkquery/route`) decodes it strictly, logs a non-empty list at WARNING
+  ("fork query rerank fell back to the fused order", request id, kinds, errors) on every outcome, and answers a
+  success with a top-level `"rerank_fallback": true` next to `code` and `data`. Shared golden
+  `vision_sidecar/testdata/q1_rerank_fallback_result.json` (worker-produced, Go-decoded).
 - **RC-22 (code-read 2026-10-19 by the re-vendor review; same code in the fork; fixed 2026-10-19):** the dataflow vector
   rule can disagree with the store on a compiled chunk. `rag/svr/task_executor_refactor/embedding_utils.py`
   `dataflow_stored_view` (vendored `:57-67`, fork `:57`) builds the view `dataflow_chunk_takes_vectors` (`:70-76`)

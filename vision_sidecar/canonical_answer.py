@@ -48,15 +48,6 @@ ANSWER_MODULES = (("dialog_service", "api.db.services.dialog_service"),
 GENERATION_PARAMS = "api/apps/restful_apis/_generation_params.py"
 # Model types that may use a cloud endpoint (https); every other model is a lab-local http endpoint (§2.3 step 8).
 HTTPS_MODEL_TYPES = ("chat", "image2text")
-# RC-21 (§7): the fork's own fallback WARNINGs in Dealer._rerank_candidates_post_fusion.
-RERANK_FUNCTION = "_rerank_candidates_post_fusion"
-RERANK_FALLBACKS = {
-    "Post-fusion multimodal rerank failed (%s); falling back to RRF order. "
-    "Downstream mode selection may differ from rerank-success runs because "
-    "RRF top-N ordering is not cross-encoder calibrated. Fix the rerank "
-    "endpoint to restore consistent mode selection.": "multimodal",
-    "Post-fusion cross-encoder rerank failed (%s); falling back to RRF order.": "cross_encoder",
-}
 START_FIELDS = ("type", "gateway_url", "allow", "settings", "database")
 ANSWER_FIELDS = ("type", "request_id", "token", "chat_id", "session_id", "message_id", "tenant_ids", "kbs",
                  "conversation", "request")
@@ -211,32 +202,6 @@ def install_endpoint_check(tenant_llm_service, allow, rewrite=None):
     tenant_llm_service.model_instance = classmethod(checked)
 
 
-# ---------------------------------------------------------------- RC-21 recorder (§7)
-class RerankFallbackRecorder(logging.Handler):
-    """The fork's own post-fusion rerank fallback WARNING records, reset per request."""
-
-    def __init__(self, search_file):
-        super().__init__(logging.WARNING)
-        self.search_file = str(search_file)
-        self.records: list[dict] = []
-
-    def emit(self, record):
-        if record.pathname != self.search_file or record.funcName != RERANK_FUNCTION:
-            return
-        kind = RERANK_FALLBACKS.get(record.msg) if isinstance(record.msg, str) else None
-        if kind is None:
-            return
-        args = record.args if isinstance(record.args, tuple) else (record.args,)
-        self.records.append({"kind": kind, "error": str(args[0]) if args else ""})
-
-    def reset(self):
-        self.records = []
-
-    def take(self):
-        out, self.records = self.records, []
-        return out
-
-
 # ---------------------------------------------------------------- loader (§2.3)
 def _origin(module, vendor):
     if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(vendor):
@@ -301,7 +266,7 @@ def load_answer_modules(database, password, allow, rewrite=None, sql_observer=No
     # 8. the endpoint check on every model construction.
     install_endpoint_check(modules["tenant_llm_service"].TenantLLMService, allow, rewrite)
     # 9. RC-21.
-    recorder = RerankFallbackRecorder((VENDOR / "rag/nlp/search.py").resolve())
+    recorder = cq.RerankFallbackRecorder((VENDOR / "rag/nlp/search.py").resolve())
     logging.getLogger().addHandler(recorder)
     modules["rerank_fallback"] = recorder
     modules["masked"] = masked

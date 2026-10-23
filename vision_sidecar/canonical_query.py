@@ -10,6 +10,7 @@ mapping). Every store read goes through Go's read gateway under the request's to
 import asyncio
 import copy
 import json
+import logging
 import math
 import os
 import re
@@ -48,6 +49,16 @@ RERANK_KEY_FILE = "/run/secrets/rerank-model-api-key"
 # vision by name is answered from the request, the legacy vision id path is refused by name.
 DENIED_LOOKUPS = ("get_model_config_by_id", "get_model_config_from_provider_instance", "resolve_model_config",
                   "get_tenant_default_model_by_type", "get_composite_model_name_by_ids")
+
+# RC-21 (QUERY.md "result"): the fork's own fallback WARNINGs in Dealer._rerank_candidates_post_fusion.
+RERANK_FUNCTION = "_rerank_candidates_post_fusion"
+RERANK_FALLBACKS = {
+    "Post-fusion multimodal rerank failed (%s); falling back to RRF order. "
+    "Downstream mode selection may differ from rerank-success runs because "
+    "RRF top-N ordering is not cross-encoder calibrated. Fix the rerank "
+    "endpoint to restore consistent mode selection.": "multimodal",
+    "Post-fusion cross-encoder rerank failed (%s); falling back to RRF order.": "cross_encoder",
+}
 
 
 class GatewayRefused(BaseException):
@@ -555,12 +566,41 @@ def configure(settings, search, conn, storage, qdrant):
     settings.docStoreConn = Closed()
 
 
+# ---------------------------------------------------------------- RC-21 recorder
+class RerankFallbackRecorder(logging.Handler):
+    """The fork's own post-fusion rerank fallback WARNING records, reset per request."""
+
+    def __init__(self, search_file):
+        super().__init__(logging.WARNING)
+        self.search_file = str(search_file)
+        self.records: list[dict] = []
+
+    def emit(self, record):
+        if record.pathname != self.search_file or record.funcName != RERANK_FUNCTION:
+            return
+        kind = RERANK_FALLBACKS.get(record.msg) if isinstance(record.msg, str) else None
+        if kind is None:
+            return
+        args = record.args if isinstance(record.args, tuple) else (record.args,)
+        self.records.append({"kind": kind, "error": str(args[0]) if args else ""})
+
+    def reset(self):
+        self.records = []
+
+    def take(self):
+        out, self.records = self.records, []
+        return out
+
+
 class Worker:
     def __init__(self, start):
         from canonical_bootstrap import load_query_modules
+        from lab_imports import VENDOR
         self.allow = set(start["allow"])
         self.keys = read_model_keys()
         self.modules = load_query_modules()
+        self.rerank_fallback = RerankFallbackRecorder((VENDOR / "rag/nlp/search.py").resolve())
+        logging.getLogger().addHandler(self.rerank_fallback)
         transport = make_transport()
         conn = ci.qdrant_connection(start["gateway_url"], transport=transport)
         reads = GatewayReads(start["gateway_url"], transport)
@@ -614,27 +654,33 @@ class Worker:
     def handle(self, frame, loop):
         """One retrieve frame -> one encoded result frame. A frame that is not a retrieve with a valid
         request_id is a protocol error (BoundaryError to the caller: the worker exits); anything about the
-        request itself is answered in a result frame and the worker stays."""
+        request itself is answered in a result frame and the worker stays. Every result frame carries the
+        request's rerank fallbacks (RC-21)."""
         if frame.get("type") != "retrieve":
             raise BoundaryError("frame_type")
         identifier(frame.get("request_id"))
+        self.rerank_fallback.reset()
         base = {"type": "result", "request_id": frame["request_id"]}
+
+        def reply(answer):
+            return self.encode(base, answer, self.rerank_fallback.take())
+
         try:
             request = read_request(frame, self.allow)
             check_keys(request, self.keys)
         except BoundaryError as error:
-            return encode_frame(dict(base, ok=False, boundary=boundary_code(error)))
+            return reply(dict(base, ok=False, boundary=boundary_code(error)))
         except Exception:
             # A request the validation did not anticipate (an api_base port out of range, ...).
-            return encode_frame(dict(base, ok=False, boundary="request_invalid"))
+            return reply(dict(base, ok=False, boundary="request_invalid"))
         try:
             check_vision_models(request, self.modules["vision_rag"])
         except BoundaryError as error:
-            return encode_frame(dict(base, ok=False, boundary=boundary_code(error)))
+            return reply(dict(base, ok=False, boundary=boundary_code(error)))
         except Exception as error:
             # The fork computes the same vision decision inside the route's try (search.py:430-439), so it
             # answers code 100 with the repr (for example an unhashable vision_retrieval_id).
-            return self.encode(base, dict(base, ok=False, error=error_frame(error)))
+            return reply(dict(base, ok=False, error=error_frame(error)))
         _BOUND["current"] = Binding(request)
         try:
             ranks = loop.run_until_complete(self.retrieve(request))
@@ -647,14 +693,22 @@ class Worker:
             answer = dict(base, ok=False, error=error_frame(error))
         finally:
             _BOUND["current"] = None
-        return self.encode(base, answer)
+        return reply(answer)
 
     @staticmethod
-    def encode(base, answer):
+    def encode(base, answer, fallback):
+        """The result frame with `rerank_fallback`. Records that do not encode (a record's error text) are
+        dropped rather than failing the answer; an answer that does not encode is answered by name."""
         try:
-            return encode_frame(answer)
+            return encode_frame(dict(answer, rerank_fallback=fallback))
         except BoundaryError as error:
-            return encode_frame(dict(base, ok=False, boundary=boundary_code(error)))
+            code = boundary_code(error)
+        if fallback:
+            try:
+                return encode_frame(dict(answer, rerank_fallback=[]))
+            except BoundaryError as error:
+                code = boundary_code(error)
+        return encode_frame(dict(base, ok=False, boundary=code, rerank_fallback=[]))
 
 
 def boundary_code(error):

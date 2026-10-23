@@ -26,7 +26,8 @@ decisions) and L29 (partly superseded).
 
 1. **R1**: query-mode half of RC-21 per `w2b_design.md` §2 — worker field, Go `WorkerResult.RerankFallback`, WARNING
    log, `/retrieval` envelope `"rerank_fallback": true` next to `code`/`data`. Rollout: the Go decoder is strict, so
-   build and restart the api from the R1 worktree **before** the sidecar change reaches the live mount, then merge.
+   build and restart the api from the R1 worktree **before** the sidecar change reaches the live mount, then merge,
+   then restart the api again (its running query workers keep the old sidecar; `w2b_design.md` §12 item 1).
 2. **W2c**: Go gateway shapes S26/S27 in `internal/forkquery` — audit, review, implement.
 3. End S2 with `handover_s3_go_chat_stream.md`.
 

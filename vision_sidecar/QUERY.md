@@ -112,8 +112,20 @@ An exception while the worker decides the fork's vision branch before any work (
 search.py:430-439 inside the route's `try`; for example an unhashable `vision_retrieval_id`) is an `error` frame, as
 the fork answers code 100 with the repr. No request content ends the worker.
 
-All result frames carry `type` and `request_id`. A frame that is not a `retrieve` with a valid `request_id`, a
-malformed frame, or a start-up failure is answered with `{"type": "fatal", "code": "<code>"}` and exit 1.
+All result frames carry `type`, `request_id` and `rerank_fallback`. A frame that is not a `retrieve` with a valid
+`request_id`, a malformed frame, or a start-up failure is answered with `{"type": "fatal", "code": "<code>"}` and
+exit 1.
+
+`rerank_fallback` (RC-21): the fork's post-fusion rerank fallback WARNINGs of this request
+(`Dealer._rerank_candidates_post_fusion`: the rerank failed and the answer keeps the fused order), as
+`[{"kind": "multimodal" | "cross_encoder", "error": str}]`, `[]` when nothing fell back. The recorder is a
+root-logger handler installed when the worker starts; it is reset before each request and taken into its
+result frame, whatever the outcome. Records that do not encode (a lone surrogate in a record's `error`) are
+dropped and the frame goes out with `[]` (the answer is never lost to them); a frame replaced by an
+`encode_frame` boundary carries `[]`. Go decodes the records as strictly as the frame, logs a non-empty list at
+WARNING on every outcome, and marks a success answer with a top-level `"rerank_fallback": true` next to `code`
+and `data` (never stored, never inside `data`). `testdata/q1_rerank_fallback_result.json` is the worker's frame
+for a fallback; both sides pin it.
 
 ## Read gateway (served by Go, every request carries `X-Lab-Token: <token>`)
 

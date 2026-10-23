@@ -642,6 +642,9 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 	callCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	result, err := s.Worker.Retrieve(callCtx, frame)
+	if err == nil && result != nil && len(result.RerankFallback) > 0 {
+		warnRerankFallback(frame.RequestID, result.RerankFallback)
+	}
 	// A gateway refusal takes precedence over every answer of the worker: it may
 	// have been swallowed into a code 0 answer or surfaced as an exception.
 	if (err == nil && result != nil && result.Refused) || len(s.Delegations.Refused(token)) > 0 {
@@ -716,7 +719,23 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 		mapped[i] = out
 	}
 	ranks.Set("chunks", mapped)
+	if len(result.RerankFallback) > 0 {
+		// The answer kept the fused order: marked next to code and data, never stored.
+		return answer(http.StatusOK, map[string]any{"code": codeSuccess, "data": ranks, "rerank_fallback": true}), nil
+	}
 	return getResult(codeSuccess, "", ranks), nil
+}
+
+// warnRerankFallback logs the fork's rerank fallback WARNINGs of one worker
+// answer, whatever the route answers.
+func warnRerankFallback(requestID string, records []RerankFallback) {
+	kinds := make([]string, len(records))
+	errs := make([]string, len(records))
+	for i, record := range records {
+		kinds[i], errs[i] = record.Kind, record.Error
+	}
+	common.Warn("fork query rerank fell back to the fused order", zap.String("request_id", requestID),
+		zap.Strings("kinds", kinds), zap.Strings("errors", errs))
 }
 
 // hostPattern is canonical_index._model_endpoint's hostname check.

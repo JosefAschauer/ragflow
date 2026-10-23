@@ -29,6 +29,8 @@ HERE = Path(__file__).resolve().parent
 VG2_NAME = "VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)"
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
 GOLDEN = HERE / "testdata" / "q1_retrieval_goldens.json"
+# RC-21: the worker's result frame for a rerank that fell back; Go's strict decoder admits the same file.
+RERANK_FALLBACK_RESULT = HERE / "testdata" / "q1_rerank_fallback_result.json"
 KEY_MAPPING = {"chunk_id": "id", "content_with_weight": "content", "doc_id": "document_id",
                "important_kwd": "important_keywords", "question_kwd": "questions", "docnm_kwd": "document_keyword",
                "kb_id": "dataset_id"}  # chunk_api.py:586-594 (applied by the Go shell)
@@ -216,7 +218,19 @@ class FrameTests(unittest.TestCase):
         base = {"type": "result", "request_id": "r-1"}
         answer = dict(base, ok=False, error={"type": "builtins.KeyError", "repr": "KeyError('\ud800')", "str": "",
                                              "code": None})
-        self.assertEqual(self.roundtrip(cq.Worker.encode(base, answer)), dict(base, ok=False, boundary="output_encoding"))
+        fallback = [{"kind": "multimodal", "error": "down"}]
+        self.assertEqual(self.roundtrip(cq.Worker.encode(base, answer, fallback)),
+                         dict(base, ok=False, boundary="output_encoding", rerank_fallback=[]))
+        # RC-21: the frame carries the request's rerank fallbacks; records that do not encode never cost the
+        # answer: it goes out without them.
+        self.assertEqual(self.roundtrip(cq.Worker.encode(base, dict(base, ok=True, ranks={}), fallback)),
+                         dict(base, ok=True, ranks={}, rerank_fallback=fallback))
+        self.assertEqual(self.roundtrip(cq.Worker.encode(base, dict(base, ok=True, ranks={}),
+                                                         [{"kind": "cross_encoder", "error": "\ud800"}])),
+                         dict(base, ok=True, ranks={}, rerank_fallback=[]))
+        self.assertEqual(self.roundtrip(cq.Worker.encode(base, dict(base, ok=True, ranks={}),
+                                                         [{"kind": "cross_encoder", "error": "x" * c.MAX_OUTPUT}])),
+                         dict(base, ok=True, ranks={}, rerank_fallback=[]))
 
 
 class StartFrameTests(unittest.TestCase):
@@ -950,7 +964,7 @@ class QueryWorkerTests(unittest.TestCase):
         frame = retrieve(self.gateway.port, self.rid(), [fg.KB1])
         frame["models"]["embedding"]["api_base"] = "http://127.0.0.1:99999"
         self.assertEqual(self.worker.ask(frame), {"type": "result", "request_id": frame["request_id"], "ok": False,
-                                                  "boundary": "request_invalid"})
+                                                  "boundary": "request_invalid", "rerank_fallback": []})
         self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
 
     def test_unresolvable_vision_model_answers_text_only_as_the_fork(self):
@@ -975,10 +989,29 @@ class QueryWorkerTests(unittest.TestCase):
                                            "str": "document existence read failed: HTTP 500"})
         self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
 
+    def test_rerank_fallback_on_every_result(self):
+        # RC-21: the fork's post-fusion fallback WARNING travels on the result frame, and only on its request's.
+        frame = retrieve(self.gateway.port, "rerank-fallback-1", [fg.KB1], rerank=True, question="fail: rerank",
+                         size=3)
+        produced = self.worker.ask(frame)
+        if not RERANK_FALLBACK_RESULT.exists() or json.loads(RERANK_FALLBACK_RESULT.read_text()) != produced:
+            self.fail("testdata/q1_rerank_fallback_result.json is not the worker's frame:\n"
+                      + json.dumps(produced, indent=1, sort_keys=True))
+        self.assertEqual((produced["ok"], produced["rerank_fallback"]),
+                         (True, [{"kind": "multimodal", "error": "stub rerank failure"}]))
+        answer = self.ask([fg.KB1], rerank=True)
+        self.assertEqual((answer["ok"], answer["rerank_fallback"]), (True, []))
+        # A request refused after its rerank fell back (the group display lookup, S18) still carries the records.
+        answer = self.ask([fg.KB1], rerank=True, question="fail: rerank", cfg={"groups": True},
+                          injections=[{"kind": "scroll", "collection_kind": "text", "status": 403}])
+        self.assertEqual((answer["ok"], answer.get("refused"), answer["rerank_fallback"]),
+                         (False, True, [{"kind": "multimodal", "error": "stub rerank failure"}]))
+        self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
+
     def test_boundary_answers_and_reuse(self):
         frame = retrieve(self.gateway.port, self.rid(), [fg.KBV])  # vision dataset, no vision model
         self.assertEqual(self.worker.ask(frame), {"type": "result", "request_id": frame["request_id"], "ok": False,
-                                                  "boundary": "vision_model_missing"})
+                                                  "boundary": "vision_model_missing", "rerank_fallback": []})
         self.assertEqual(self.gateway.recorded(), [])
         answer = self.ask([fg.KB1], rerank=True, question="deny: rerank")
         self.assertEqual((answer["ok"], answer.get("boundary")), (False, "stub_denied"))
@@ -1016,7 +1049,8 @@ class QueryWorkerTests(unittest.TestCase):
                 if "extra_doc" in cfg:
                     cfg = dict(cfg, extra_doc=self.fresh_document())
                 answer = self.ask(kbs, cfg=cfg, injections=[dict(injection, status=403)], **extra)
-                self.assertEqual({k: answer[k] for k in ("ok", "refused")}, {"ok": False, "refused": True}, answer)
+                self.assertEqual({k: answer[k] for k in ("ok", "refused", "rerank_fallback")},
+                                 {"ok": False, "refused": True, "rerank_fallback": []}, answer)
                 hits = [r for r in self.gateway.recorded() if r["kind"] == injection["kind"] and
                         injection.get("collection_kind") in (None, fg.collection_kind(r["collection"]))]
                 self.assertEqual(len(hits), 1, "a refusal is never retried")
@@ -1140,7 +1174,7 @@ class KeyWorkerTests(SingleWorker):
         keyed = retrieve(gateway.port, "k2", [fg.KB1], rerank=True)
         keyed["models"]["rerank"]["needs_key"] = True
         self.assertEqual(worker.ask(keyed, TOKEN_A, ()), {"type": "result", "request_id": "k2", "ok": False,
-                                                          "boundary": "rerank_model_key"})
+                                                          "boundary": "rerank_model_key", "rerank_fallback": []})
         self.assertEqual((gateway.recorded(), self.seen(root)), ([], []))
 
     def test_keys_are_read_once_at_start(self):

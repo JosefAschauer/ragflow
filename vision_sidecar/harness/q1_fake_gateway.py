@@ -599,7 +599,8 @@ class StubError(Exception):
 def model_stubs(embedding_base, sparse_vector, np, denied):
     """Stub classes keyed by model type, as the golden generator builds them (TenantLLMService.model_instance).
     `denied` is the worker's SideEffectDenied (a rerank on a question starting with `deny:` raises it at the
-    fork's rerank swallow site)."""
+    fork's rerank swallow site); a rerank on a question starting with `fail:` fails as an endpoint does (the fork
+    falls back to RRF order and logs its RC-21 WARNING)."""
 
     class EmbeddingStub(embedding_base):
         def __init__(self, *a, **k):
@@ -644,6 +645,8 @@ def model_stubs(embedding_base, sparse_vector, np, denied):
         def score_multimodal(self, query, candidates):
             if query.startswith("deny:"):
                 raise denied("stub_denied")
+            if query.startswith("fail:"):
+                raise StubError("stub rerank failure")
             return [0.5 + 0.01 * (len(c.get("text") or "") % 17) for c in candidates], 13
 
     class SpladeStub:

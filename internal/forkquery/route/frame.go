@@ -157,13 +157,21 @@ type FrameParams struct {
 
 // WorkerResult is the result frame (QUERY.md "result").
 type WorkerResult struct {
-	Type      string          `json:"type"`
-	RequestID string          `json:"request_id"`
-	OK        bool            `json:"ok"`
-	Ranks     json.RawMessage `json:"ranks,omitempty"`
-	Error     *ErrorFrame     `json:"error,omitempty"`
-	Refused   bool            `json:"refused,omitempty"`
-	Boundary  string          `json:"boundary,omitempty"`
+	Type           string           `json:"type"`
+	RequestID      string           `json:"request_id"`
+	OK             bool             `json:"ok"`
+	Ranks          json.RawMessage  `json:"ranks,omitempty"`
+	Error          *ErrorFrame      `json:"error,omitempty"`
+	Refused        bool             `json:"refused,omitempty"`
+	Boundary       string           `json:"boundary,omitempty"`
+	RerankFallback []RerankFallback `json:"rerank_fallback,omitempty"`
+}
+
+// RerankFallback is one of the fork's post-fusion rerank fallback WARNINGs of
+// the request (RC-21): the rerank failed and the answer kept the fused order.
+type RerankFallback struct {
+	Kind  string `json:"kind"` // "multimodal" or "cross_encoder"
+	Error string `json:"error"`
 }
 
 // ErrorFrame is an exception inside the computation: {type, repr, str, code},

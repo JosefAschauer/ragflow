@@ -15,6 +15,7 @@ from unittest.mock import patch
 import canonical as c
 import canonical_answer as ca
 import canonical_bootstrap as b
+import canonical_query as cq
 
 HERE = Path(__file__).resolve().parent
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
@@ -308,14 +309,14 @@ class EndpointCheckTests(unittest.TestCase):
 class RerankFallbackRecorderTests(unittest.TestCase):
     SEARCH = "/sidecar/vendor/rag/nlp/search.py"
 
-    def record(self, msg, args, func=ca.RERANK_FUNCTION, path=SEARCH):
+    def record(self, msg, args, func=cq.RERANK_FUNCTION, path=SEARCH):
         import logging
         return logging.LogRecord("root", logging.WARNING, path, 1, msg, args, None, func=func)
 
     def test_the_two_fallback_templates_are_recorded_with_their_error(self):
-        recorder = ca.RerankFallbackRecorder(self.SEARCH)
-        multimodal = next(m for m, k in ca.RERANK_FALLBACKS.items() if k == "multimodal")
-        cross = next(m for m, k in ca.RERANK_FALLBACKS.items() if k == "cross_encoder")
+        recorder = cq.RerankFallbackRecorder(self.SEARCH)
+        multimodal = next(m for m, k in cq.RERANK_FALLBACKS.items() if k == "multimodal")
+        cross = next(m for m, k in cq.RERANK_FALLBACKS.items() if k == "cross_encoder")
         recorder.emit(self.record(multimodal, (RuntimeError("503"),)))
         recorder.emit(self.record(cross, (ValueError("timeout"),)))
         self.assertEqual(recorder.take(), [{"kind": "multimodal", "error": "503"},
@@ -323,16 +324,16 @@ class RerankFallbackRecorderTests(unittest.TestCase):
         self.assertEqual(recorder.take(), [])
 
     def test_other_warnings_of_the_function_and_other_files_do_not_match(self):
-        recorder = ca.RerankFallbackRecorder(self.SEARCH)
-        cross = next(m for m, k in ca.RERANK_FALLBACKS.items() if k == "cross_encoder")
+        recorder = cq.RerankFallbackRecorder(self.SEARCH)
+        cross = next(m for m, k in cq.RERANK_FALLBACKS.items() if k == "cross_encoder")
         recorder.emit(self.record("Post-fusion rerank: nothing to score; keeping RRF order.", ()))
         recorder.emit(self.record(cross, ("x",), path="/sidecar/vendor/rag/nlp/other.py"))
         recorder.emit(self.record(cross, ("x",), func="retrieval"))
         self.assertEqual(recorder.take(), [])
 
     def test_reset_drops_a_previous_requests_records(self):
-        recorder = ca.RerankFallbackRecorder(self.SEARCH)
-        cross = next(m for m, k in ca.RERANK_FALLBACKS.items() if k == "cross_encoder")
+        recorder = cq.RerankFallbackRecorder(self.SEARCH)
+        cross = next(m for m, k in cq.RERANK_FALLBACKS.items() if k == "cross_encoder")
         recorder.emit(self.record(cross, ("x",)))
         recorder.reset()
         self.assertEqual(recorder.take(), [])
@@ -340,8 +341,8 @@ class RerankFallbackRecorderTests(unittest.TestCase):
     def test_the_templates_are_the_vendored_search_py_text(self):
         source = (HERE / "vendor" / "rag" / "nlp" / "search.py").read_text(encoding="utf-8")
         flat = source.replace('"\n                    "', "")
-        for template in ca.RERANK_FALLBACKS:
-            with self.subTest(kind=ca.RERANK_FALLBACKS[template]):
+        for template in cq.RERANK_FALLBACKS:
+            with self.subTest(kind=cq.RERANK_FALLBACKS[template]):
                 self.assertIn('"%s"' % template, flat)
 
 
@@ -513,7 +514,7 @@ class NarrowingTests(unittest.TestCase):
 LOADER_PROBE = r"""
 import json, logging, os, sys
 sys.path.insert(0, "/sidecar")
-import canonical as c, canonical_answer as ca, canonical_bootstrap as b
+import canonical as c, canonical_answer as ca, canonical_bootstrap as b, canonical_query as cq
 b.arm_input_deadline()
 b.isolate("answer")
 gaps = {t: set(v) for t, v in json.loads(sys.argv[1]).items()}
@@ -540,7 +541,7 @@ out = {"database": db.database, "host": db.connect_params.get("host"), "user": d
        "split": list(modules["tenant_llm_service"].TenantLLMService.split_model_name_and_factory(
            "qwen/qwen3-vl-235b-a22b-instruct@def@OpenAI-API-Compatible")),
        "masked": modules["masked"], "symbol_maps": modules["provenance"]["symbol_maps"],
-       "rc21": any(isinstance(h, ca.RerankFallbackRecorder) for h in logging.getLogger().handlers),
+       "rc21": any(isinstance(h, cq.RerankFallbackRecorder) for h in logging.getLogger().handlers),
        "generation_params": modules["generation_params"].__name__, "denied": {}}
 bundle = modules["llm_service"].LLMBundle
 for name, cfg in (("https_embedding", {"llm_factory": "VLLM", "llm_name": "e", "model_type": "embedding",
@@ -597,7 +598,7 @@ RUN_TURN_PROBE = r"""
 import asyncio, importlib.util, json, os, sys
 from types import SimpleNamespace
 sys.path.insert(0, "/sidecar")
-import canonical as c, canonical_answer as ca, canonical_bootstrap as b
+import canonical as c, canonical_answer as ca, canonical_bootstrap as b, canonical_query as cq
 b.write_inert_config()
 from lab_imports import activate, VENDOR
 activate(resource_base="/lab-assets")
@@ -641,7 +642,7 @@ class Tenants:
 
 fake = SimpleNamespace(DialogService=Dialogs, async_chat=async_chat, rag_agent=rag_agent,
                        _extract_visible_answer=real._extract_visible_answer)
-recorder = ca.RerankFallbackRecorder("/sidecar/vendor/rag/nlp/search.py")
+recorder = cq.RerankFallbackRecorder("/sidecar/vendor/rag/nlp/search.py")
 modules = {"dialog_service": fake, "conversation_service": conversation_service, "generation_params": gp,
            "user_service": SimpleNamespace(TenantService=Tenants), "rerank_fallback": recorder}
 def run(name):
@@ -976,9 +977,9 @@ class RecorderRefusalTests(unittest.TestCase):
                    "contract (%s)")
         self.assertIn('"Post-fusion rerank: image %s of candidate %d refused by the Qwen2-VL smart_resize "', source)
         search = "/sidecar/vendor/rag/nlp/search.py"
-        recorder = ca.RerankFallbackRecorder(search)
+        recorder = cq.RerankFallbackRecorder(search)
         recorder.emit(logging.LogRecord("root", logging.WARNING, search, 2113, refusal, ("img", 0, "too wide"), None,
-                                        func=ca.RERANK_FUNCTION))
+                                        func=cq.RERANK_FUNCTION))
         self.assertEqual(recorder.take(), [])
 
 
@@ -1012,7 +1013,7 @@ def install_script(modules):
     log_fallback = scope["_rerank_candidates_post_fusion"]
 
     def fallbacks():
-        for template, kind in ca.RERANK_FALLBACKS.items():
+        for template, kind in cq.RERANK_FALLBACKS.items():
             log_fallback(template, RuntimeError(kind + " down"))
 
     class Coded(Exception):
@@ -1084,7 +1085,7 @@ def install_script(modules):
 
     def late_fallback():
         time.sleep(0.5)
-        log_fallback(next(iter(ca.RERANK_FALLBACKS)), RuntimeError("late"))
+        log_fallback(next(iter(cq.RERANK_FALLBACKS)), RuntimeError("late"))
 
     async def async_chat(dia, msg, stream, **kwargs):
         script = kwargs.get("script", "plain")
