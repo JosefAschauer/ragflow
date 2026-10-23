@@ -71,12 +71,18 @@ func fakeWorker() int {
 			return 0
 		}
 		var req struct {
+			Type      string `json:"type"`
 			RequestID string `json:"request_id"`
+			ChatID    string `json:"chat_id"`
 			Params    struct {
 				Question string `json:"question"`
 			} `json:"params"`
 		}
 		_ = json.Unmarshal(body, &req)
+		if req.Type == "answer" {
+			fakeAnswer(out, name, req.RequestID, req.ChatID, &hold)
+			continue
+		}
 		answer := map[string]any{"type": "result", "request_id": req.RequestID, "ok": true,
 			"ranks": map[string]any{"pid": os.Getpid(), "env": os.Environ(), "start": sf, "question": req.Params.Question}}
 		switch req.Params.Question {

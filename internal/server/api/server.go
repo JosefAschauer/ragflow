@@ -197,7 +197,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	// The fork's POST /api/v1/retrieval (Gate Q1): registry, read gateway,
 	// query workers and route shell, when fork_sidecar.query is enabled. The
 	// stop runs after the API server's shutdown below: workers, then gateway.
-	forkRetrieval, stopForkRetrieval, forkErr := startForkRetrieval(globalConfig)
+	forkRetrieval, forkGateway, stopForkRetrieval, forkErr := startForkRetrieval(globalConfig)
 	if forkErr != nil {
 		return forkErr
 	}
@@ -218,6 +218,14 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		return forkErr
 	}
 	defer stopForkValidate()
+	// The fork's chat turns (fork-answer.v1): the answer worker pool on the
+	// fork retrieval's registry and read gateway, when fork_sidecar.answer is
+	// enabled. Deferred after the retrieval's stop, it ends its workers first.
+	_, stopForkAnswer, forkErr := startForkAnswer(globalConfig, forkGateway)
+	if forkErr != nil {
+		return forkErr
+	}
+	defer stopForkAnswer()
 
 	// Initialize handler layer
 	authHandler := handler.NewAuthHandler()
