@@ -1,0 +1,69 @@
+{
+ "provenance": "Recorded 2026-10-23 (W2c): the serialized requests of the fork's own QdrantConnection (vision_sidecar vendor tree of that day) for every DocMetadataService reader of ragflow_doc_meta_<tenant>, driven by docs/develop/audits/vision_critical_path_20261018/w2c/record_doc_meta.py in image ragflow-go-lab-app:local (--network none, python -B) against a local fake Qdrant that answered one page with next_page_offset 22222222-2222-5222-8222-222222222222. Bodies are verbatim strings as sent; status and result are the recorder's notes. Ids are the golden generator's (tenant TA, datasets KB1/KB2, documents D1/D2 of gateway_test.go). Source copy: docs/develop/audits/vision_critical_path_20261018/w2c/recorded_doc_meta.json.",
+ "cases": {
+  "S26_get": {
+   "status": "ok",
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points",
+     "body": "{\"ids\":[\"d0c00001d0c00001d0c00001d0c00001\"],\"with_payload\":true,\"with_vector\":[\"dense\"]}"
+    }
+   ],
+   "result": "{'id': 'd0c00001d0c00001d0c00001d0c00001', 'kb_id': 'c0ffee01c0ffee01c0ffee01c0ffee01', 'meta_fields': {'author': 'x'}, '_score': 0.0}"
+  },
+  "S27_get_flatted_meta_by_kbs": {
+   "status": "ok",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+     "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"kb_id\",\"match\":{\"any\":[\"c0ffee01c0ffee01c0ffee01c0ffee01\",\"c0ffee02c0ffee02c0ffee02c0ffee02\"]}}]},\"with_payload\":true,\"with_vector\":false}"
+    },
+    {
+     "method": "POST",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+     "body": "{\"offset\":\"22222222-2222-5222-8222-222222222222\",\"limit\":256,\"filter\":{\"must\":[{\"key\":\"kb_id\",\"match\":{\"any\":[\"c0ffee01c0ffee01c0ffee01c0ffee01\",\"c0ffee02c0ffee02c0ffee02c0ffee02\"]}}]},\"with_payload\":true,\"with_vector\":false}"
+    }
+   ],
+   "result": "{'hits': {'total': {'value': 2, 'relation': 'eq', 'scope': 'exact'}, 'hits': [{'_id': 'd0c00001d0c00001d0c00001d0c00001', '_score': 0.0, '_source': {'id': 'd0c00001d0c00001d0c00001d0c00001', 'kb_id': 'c0ffee01c0ffee01c0ffee01c0ffee01', 'meta_fields': {'author': 'x'}, '_score': 0.0}}, {'_id': 'd0c00002d0c00002d0c00002d0c00002', '_score': 0.0, '_source': {'id': 'd0c00002d0c00002d0c00002d0c00002', 'k"
+  },
+  "SM_get_metadata_for_documents": {
+   "status": "ok",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+     "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"kb_id\",\"match\":{\"value\":\"c0ffee01c0ffee01c0ffee01c0ffee01\"}},{\"key\":\"id\",\"match\":{\"any\":[\"d0c00001d0c00001d0c00001d0c00001\",\"d0c00002d0c00002d0c00002d0c00002\"]}}]},\"with_payload\":true,\"with_vector\":false}"
+    },
+    {
+     "method": "POST",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/points/scroll",
+     "body": "{\"offset\":\"22222222-2222-5222-8222-222222222222\",\"limit\":256,\"filter\":{\"must\":[{\"key\":\"kb_id\",\"match\":{\"value\":\"c0ffee01c0ffee01c0ffee01c0ffee01\"}},{\"key\":\"id\",\"match\":{\"any\":[\"d0c00001d0c00001d0c00001d0c00001\",\"d0c00002d0c00002d0c00002d0c00002\"]}}]},\"with_payload\":true,\"with_vector\":false}"
+    }
+   ],
+   "result": "{'hits': {'total': {'value': 1, 'relation': 'eq', 'scope': 'exact'}, 'hits': [{'_id': 'd0c00001d0c00001d0c00001d0c00001', '_score': 0.0, '_source': {'id': 'd0c00001d0c00001d0c00001d0c00001', 'kb_id': 'c0ffee01c0ffee01c0ffee01c0ffee01', 'meta_fields': {'author': 'x'}, '_score': 0.0}}]}}"
+  },
+  "index_exist": {
+   "status": "ok",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/qdrant/collections/ragflow_doc_meta_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1/exists",
+     "body": null
+    }
+   ],
+   "result": "True"
+  }
+ }
+}
