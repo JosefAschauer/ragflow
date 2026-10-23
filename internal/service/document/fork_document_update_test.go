@@ -330,6 +330,7 @@ func TestApplyKBCopiesTheDatasetKeys(t *testing.T) {
 		t.Fatal("apply_kb created a row")
 	}
 
+	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 	insertTestKB(t, "kb-plain", "tenant-1", 0, 0, 0)
 	if err := applyForkKB(t.Context(), &entity.Document{ID: "doc-p", KbID: "kb-plain"}); err != nil {
 		t.Fatalf("applyForkKB on a plain dataset = %v", err)

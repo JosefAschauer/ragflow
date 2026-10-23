@@ -637,7 +637,7 @@ func (im *Importer) plan() error {
 			kbDocs = append(kbDocs, doc)
 			docs[doc.ID] = doc
 		}
-		parserConfig, err := labKnowledgebaseParserConfig(canonicalParserID(kbRow.Val("parser_id")), flat, tenant.LLMID)
+		parserConfig, err := labKnowledgebaseParserConfig(canonicalParserID(kbRow.Val("parser_id")), tenant.LLMID)
 		if err != nil {
 			return err
 		}

@@ -63,14 +63,6 @@ func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpse
 	if contentHash == "" {
 		contentHash = contentHashHex(input.SourceDocument.Blob)
 	}
-	// Serialize publication and all dependent side effects, including the
-	// unchanged-revision path. A final fingerprint CAS cannot undo stale
-	// metadata written by an earlier concurrent revision.
-	unlock, err := acquireSyncDocumentLock(ctx, input.DocumentID)
-	if err != nil {
-		return service.DocumentUpsertResult{}, err
-	}
-	defer unlock()
 
 	// if the 'file' is existing
 	existing, err := s.documentDAO.GetByID(ctx, dao.DB, input.DocumentID)

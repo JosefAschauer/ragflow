@@ -39,11 +39,7 @@ func TestMapDocument(t *testing.T) {
 }
 
 func TestMapKnowledgebase(t *testing.T) {
-	flat, err := flatParserConfig(fixtureKnowledgebaseRow(), "knowledgebase")
-	if err != nil {
-		t.Fatal(err)
-	}
-	config, err := labKnowledgebaseParserConfig("general", flat, "")
+	config, err := labKnowledgebaseParserConfig("general", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,18 +53,21 @@ func TestMapKnowledgebase(t *testing.T) {
 	if kb.TenantEmbdID == nil || *kb.TenantEmbdID != "2c388462a7a111f19b903bcfa63b3c9b" || kb.EmbdID != "2c388462a7a111f19b903bcfa63b3c9b" {
 		t.Fatalf("embedding refs %+v", kb)
 	}
-	// The create path's component-scoped shape (observed lab row).
-	for _, key := range []string{"File", "parent_child", "Parser:HipSignsRhyme", "Extractor:AutoExtractDefault", "GeneralChunker:SixApplesFall", "Tokenizer:LegalReadersDecide"} {
+	// The create path's component-scoped shape (rc2: parent_child lives on the
+	// chunker node, no flat key).
+	for _, key := range []string{"File", "Parser:HipSignsRhyme", "Extractor:AutoExtractDefault", "GeneralChunker:SixApplesFall", "Tokenizer:LegalReadersDecide"} {
 		if _, ok := config[key]; !ok {
 			t.Errorf("parser_config lacks %s: %v", key, sortedKeys(config))
 		}
 	}
-	if _, flatKey := config["chunk_token_num"]; flatKey {
-		t.Error("flat fork key leaked into knowledgebase.parser_config")
+	for _, flatKey := range []string{"chunk_token_num", "parent_child"} {
+		if _, ok := config[flatKey]; ok {
+			t.Errorf("flat key %s in knowledgebase.parser_config", flatKey)
+		}
 	}
 	chunker, _ := config["GeneralChunker:SixApplesFall"].(map[string]any)
-	if delims, ok := chunker["children_delimiters"].([]string); !ok || len(delims) != 0 {
-		t.Errorf("children_delimiters %v", chunker["children_delimiters"])
+	if pc, _ := chunker["parent_child"].(map[string]any); pc["use_parent_child"] != false {
+		t.Errorf("chunker parent_child %v", chunker["parent_child"])
 	}
 	extractor, _ := config["Extractor:AutoExtractDefault"].(map[string]any)
 	meta, _ := extractor["metadata"].(map[string]any)
@@ -78,7 +77,7 @@ func TestMapKnowledgebase(t *testing.T) {
 	if _, has := config["metadata"]; has {
 		t.Error("dataset metadata list kept")
 	}
-	withLLM, _ := labKnowledgebaseParserConfig("general", flat, "lab-chat-stub@chat-stub@OpenAI-API-Compatible")
+	withLLM, _ := labKnowledgebaseParserConfig("general", "lab-chat-stub@chat-stub@OpenAI-API-Compatible")
 	if withLLM["Extractor:AutoExtractDefault"].(map[string]any)["llm_id"] != "lab-chat-stub@chat-stub@OpenAI-API-Compatible" {
 		t.Error("tenant llm not applied to the extractor")
 	}

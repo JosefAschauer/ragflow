@@ -229,6 +229,16 @@ func TestForkBatchReparseKeepsAQueuedDeliveryWaiting(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	t.Cleanup(testutil.ReplaceDBForTest(t, db))
 	tenantID, kbID, docA, taskA := testutil.SeedTestData(t, db, testutil.WithDocID("doc-a"), testutil.WithTaskID("task-a"))
+	// The parse route's permission check needs the tenant's owner (the fork
+	// convention: the owner's user id is the tenant id).
+	if err := db.AutoMigrate(&entity.UserTenant{}); err != nil {
+		t.Fatal(err)
+	}
+	ownerStatus := string(entity.StatusValid)
+	if err := db.Create(&entity.UserTenant{ID: tenantID + "-owner", UserID: tenantID, TenantID: tenantID, Role: "owner",
+		InvitedBy: tenantID, Status: &ownerStatus}).Error; err != nil {
+		t.Fatal(err)
+	}
 	const source = "%PDF-1.7 batch"
 	runCount, runB := 1, "run-task-b"
 	nameB, locationB := "b.pdf", "doc_store/doc-b"

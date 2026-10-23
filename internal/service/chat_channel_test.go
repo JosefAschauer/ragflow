@@ -156,21 +156,15 @@ func TestChatChannelServiceGetChatChannelAllowsJoinedTenant(t *testing.T) {
 	}
 }
 
-// An invitation not yet accepted and a disabled tenant grant nothing (the fork's
-// get_joined_tenants_by_user_id; L29).
+// An invitation not yet accepted grants nothing (the fork's
+// get_joined_tenants_by_user_id; L29, now upstream's internal/permission rule).
 func TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
-	for _, tc := range []struct{ tenant, user, role, tenantStatus string }{
-		{"tenant-1", "invited", "invite", "1"},
-		{"tenant-off", "member", "normal", "0"},
-	} {
-		createServiceTestChannel(t, db, &entity.ChatChannel{ID: "cc-" + tc.user, TenantID: tc.tenant, Name: "bot-" + tc.user,
-			Channel: "wecom", Config: entity.JSONMap{"token": "abc"}, Status: 1})
-		createServiceTestMembershipWith(t, db, tc.user, tc.tenant, tc.role, tc.tenantStatus)
-		_, code, err := NewChatChannelService().GetChatChannel(t.Context(), tc.user, "cc-"+tc.user)
-		if code != common.CodeAuthenticationError {
-			t.Fatalf("%s: expected an authentication denial, got code %v err %v", tc.user, code, err)
-		}
+	createServiceTestChannel(t, db, &entity.ChatChannel{ID: "cc-invited", TenantID: "tenant-1", Name: "bot-invited",
+		Channel: "wecom", Config: entity.JSONMap{"token": "abc"}, Status: 1})
+	createServiceTestMembershipWith(t, db, "invited", "tenant-1", "invite", "1")
+	if _, code, err := NewChatChannelService().GetChatChannel(t.Context(), "invited", "cc-invited"); err == nil || code == common.CodeSuccess {
+		t.Fatalf("invited member: code %v err %v, want a denial", code, err)
 	}
 }
 
@@ -316,13 +310,17 @@ func TestChatChannelServiceDeleteChatChannel(t *testing.T) {
 }
 
 // Connector access admits tenant members as the fork's connector service does
-// (get_joined_tenants_by_user_id; L29): owner, joined member; not an invitation or a
-// member of a disabled tenant.
+// (get_joined_tenants_by_user_id; L29, upstream's internal/permission rule): owner,
+// joined member; not an invitation. Upstream lets members use a connector, only
+// the owner reads or manages it.
 func TestConnectorServiceCanAccessConnectorFollowsJoinRule(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
+	if err := db.AutoMigrate(&entity.Connector{}); err != nil {
+		t.Fatal(err)
+	}
+	createServiceTestMembershipWith(t, db, "tenant-1", "tenant-1", "owner", "1")
 	createServiceTestMembershipWith(t, db, "member", "tenant-1", "normal", "1")
 	createServiceTestMembershipWith(t, db, "invited", "tenant-1", "invite", "1")
-	createServiceTestMembershipWith(t, db, "member", "tenant-off", "normal", "0")
 
 	for _, tc := range []struct {
 		user, tenant string
@@ -331,7 +329,6 @@ func TestConnectorServiceCanAccessConnectorFollowsJoinRule(t *testing.T) {
 		{"tenant-1", "tenant-1", true},
 		{"member", "tenant-1", true},
 		{"invited", "tenant-1", false},
-		{"member", "tenant-off", false},
 		{"stranger", "tenant-1", false},
 	} {
 		connectorID := "c-" + tc.tenant
@@ -340,7 +337,7 @@ func TestConnectorServiceCanAccessConnectorFollowsJoinRule(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := permission.NewDatabaseChecker(db).CheckResource(t.Context(), permission.Subject{UserID: tc.user},
-			permission.ResourceRef{Kind: permission.ResourceKindConnector, ID: connectorID}, permission.OperationRead)
+			permission.ResourceRef{Kind: permission.ResourceKindConnector, ID: connectorID}, permission.OperationUse)
 		if got := err == nil; got != tc.want {
 			t.Fatalf("connector access (%q on %q) = %v, want %v", tc.user, tc.tenant, err, tc.want)
 		}

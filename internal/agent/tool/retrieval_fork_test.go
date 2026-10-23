@@ -25,7 +25,13 @@ func datasetDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}); err != nil {
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.UserTenant{}); err != nil {
+		t.Fatal(err)
+	}
+	// The fork convention: tenant-1's owner is the user tenant-1.
+	valid := string(entity.StatusValid)
+	if err := db.Create(&entity.UserTenant{ID: "tenant-1-owner", UserID: "tenant-1", TenantID: "tenant-1", Role: "owner",
+		InvitedBy: "tenant-1", Status: &valid}).Error; err != nil {
 		t.Fatal(err)
 	}
 	previous := dao.DB
@@ -61,16 +67,17 @@ func forkWorld(t *testing.T) (*gorm.DB, *NLPRetrievalAdapter) {
 // resolved and before any model is resolved (plan q1d3 v4 C1).
 func TestNLPRetrievalAdapterRefusesForkProfileDatasets(t *testing.T) {
 	db, adapter := forkWorld(t)
-	_, err := adapter.Search(t.Context(), db, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"})
+	ctx := forkCanvasContext(t)
+	_, err := adapter.Search(ctx, db, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"})
 	if !errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("error %v, want ErrForkRetrieval", err)
 	}
 	// A nil database (the agentic tools pass none) means the process-wide one.
-	if _, err := adapter.Search(t.Context(), nil, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"}); !errors.Is(err, dao.ErrForkRetrieval) {
+	if _, err := adapter.Search(ctx, nil, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"}); !errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("nil db: error %v, want ErrForkRetrieval", err)
 	}
 	adapter.SetForkGuard(nil)
-	if _, err := adapter.Search(t.Context(), db, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}}); err == nil || errors.Is(err, dao.ErrForkRetrieval) {
+	if _, err := adapter.Search(ctx, db, RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}}); err == nil || errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("an adapter without a guard: %v, want a configuration error", err)
 	}
 }

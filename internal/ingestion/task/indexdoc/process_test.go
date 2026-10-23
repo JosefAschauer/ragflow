@@ -8,12 +8,15 @@ import (
 	"ragflow/internal/common"
 )
 
+// The chunks' metadata folds as the fork's update_metadata_to folds it
+// (rebase invariant L7): scalars replace, an all-string list merges, a
+// structured list or dict is set only when absent. The want is the fork
+// function's own answer on these chunks.
 func TestProcessChunksForPipeline_PreservesTypedMetadata(t *testing.T) {
 	want := map[string]any{
-		"year": float64(2025), "verified": false, "scalar": map[string]any{"x": 1},
+		"year": float64(2025), "verified": false, "scalar": nil,
 		"labels": []string{"a", "b", "c"}, "object": map[string]any{"x": 1},
-		"tags":    []any{"contract", float64(123)},
-		"outline": []any{map[string]any{"title": "Intro"}},
+		"tags": false, "outline": float64(42),
 	}
 	chunks := []map[string]any{
 		{"text": "first", "metadata": map[string]any{

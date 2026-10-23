@@ -239,6 +239,8 @@ func newReparseFixture(t *testing.T) *reparseFixture {
 	if err := db.Create(&entity.Tenant{ID: "tenant-1", LLMID: "chat@cloud@OpenAI", EmbdID: "embd-1", ParserIDs: "naive"}).Error; err != nil {
 		t.Fatal(err)
 	}
+	// The fork convention: the owner's user id is the tenant id.
+	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 	f.svc = testDocumentService(t)
 	f.svc.ingestionTaskSvc.SetTaskPublisher(f.publisher)
 	f.adm = &forkrun.Admissions{Admitter: f.admitter, Store: forkrun.SQLStore{DB: db}, Objects: f.store,
@@ -604,6 +606,7 @@ func TestForkReparseRefusesAMissingOrResizedSource(t *testing.T) {
 // never reaches the worker and keeps upstream's re-parse.
 func TestUpstreamReparseNeverAdmits(t *testing.T) {
 	f := newReparseFixture(t)
+	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 	insertTestKB(t, "kb-plain", "tenant-1", 1, 30, 10)
 	f.document("doc-1", "kb-plain")
 	if code, err := f.ingest("doc-1"); code != common.CodeSuccess || err != nil {
@@ -792,6 +795,7 @@ func TestStartParseHooksRunInTheirSlots(t *testing.T) {
 	})
 	t.Run("running task", func(t *testing.T) {
 		f := newReparseFixture(t)
+		ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 		insertTestKB(t, "kb-plain", "tenant-1", 1, 30, 10)
 		f.document("doc-1", "kb-plain")
 		if err := f.db.Model(&entity.IngestionTask{}).Where("id = ?", "it-doc-1").Update("status", common.RUNNING).Error; err != nil {
@@ -865,6 +869,9 @@ func TestForkPatchRefusesACustomPipelineBeforeAnyWrite(t *testing.T) {
 	f := newReparseFixture(t)
 	f.forkDataset("kb-1")
 	f.document("doc-1", "kb-1")
+	// A canvas the caller may use, so the refusal is the fork's, not the
+	// canvas dependency check's.
+	insertTestCanvas(t, "canvas-1", "tenant-1")
 	before := f.snapshot()
 	parseType := 2
 	code, err := f.patch(&UpdateDatasetDocumentRequest{ParseType: &parseType, PipelineID: sptr("canvas-1"), Name: sptr("renamed.pdf")},
@@ -917,6 +924,7 @@ func TestForkPatchWithoutResetNeverAdmits(t *testing.T) {
 	}
 
 	plain := newReparseFixture(t)
+	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 	insertTestKB(t, "kb-1", "tenant-1", 1, 30, 10)
 	plain.document("doc-1", "kb-1")
 	if code, err := plain.patch(&UpdateDatasetDocumentRequest{ChunkMethod: sptr("book")}, "chunk_method"); code != common.CodeSuccess || err != nil {

@@ -810,7 +810,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   the backfill row, with or without fork profiles (`requireForkSettingsBackfill`; operator option A,
   review_f_d_fix finding 2), so no snapshot copies a profile the backfill has not completed and no
   config a server stored before the first `--migrate` is completed later. `--migrate` writes the
-  row on a database without profiles too. `docker/entrypoint-go.sh` (any enabled mode, the
+  row on a database without profiles too. `docker/entrypoint.sh` (any enabled mode, the
   ingestor included), `docker/launch_backend_service.sh` (any Go mode), `build.sh --run` and
   `scripts/restart_ingestor.sh` (before its in-flight check and the stop of the old ingestor) run `--migrate` before the
   server modes they start; `docker/compose.go-app.yml` has no migrate step, so its containers, like
@@ -1538,7 +1538,8 @@ tenant granted access through every caller (search, chat, document list/preview/
 `get_kb_by_name` do; upstream joined `user_tenant` without status, role, dataset status or permission, exposing a
 tenant's private (`me`) datasets to its members.
 
-- One rule, one place: `UserTenantDAO.IsJoinedTenant` (`internal/dao/user_tenant.go`). It is used by `Accessible`,
+- Until rc2 (history; the call sites below now go through `internal/permission`, see the superseded bullet):
+  one rule, one place: `UserTenantDAO.IsJoinedTenant` (`internal/dao/user_tenant.go`). It is used by `Accessible`,
   the dataset update lock (`DatasetService.lockAccessibleDatasetForUpdate`, `internal/service/dataset/update.go`),
   connector access (`ConnectorService.canAccessConnector`) and chat-channel access (`ChatChannelService.accessible`) —
   the fork's `connector_service.py:139-160` and `chat_channel_service.py:69-90` use `get_joined_tenants_by_user_id`
@@ -1548,14 +1549,19 @@ tenant's private (`me`) datasets to its members.
   neither status nor role (memory, canvas `accessible`, search/dialog/session listings) keep their status-only rule;
   they are not looser than the fork (`review_access_fix.md`, `review_access_followup.md`).
 - The lookups return database errors as errors, not as a denial.
-- On a rebase: keep the role and tenant-status conditions and the two lookups' use of `Accessible`; an upstream
-  change to either helper must keep the fork's rule. Test fixtures model accepted members as role `normal` with a
-  valid `tenant` row (the fork never creates `admin` memberships).
-- Pins: `TestKnowledgebaseDAO_Accessible` (invited, revoked, disabled-tenant, private, unknown permission),
-  `TestKnowledgebaseDAO_GetKBByUserFollowsAccessible`, `TestKnowledgebaseDAO_GetKBByNameSkipsInaccessibleDuplicates`,
-  `TestUserTenantDAO_IsJoinedTenant`, `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`,
-  `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`, `TestConnectorServiceCanAccessConnectorFollowsJoinRule`;
-  mutations removing the role check, the tenant-status check or the lookups' `Accessible` call each fail.
+- Superseded in part by upstream v1.0.0-rc2 (D14, operator 2026-10-23: follow upstream's permissioning).
+  rc2 moved every access check into `internal/permission` (#20657): a membership counts only when valid and
+  not `invite`, and tenant-visible resources need role `normal` (`membershipSatisfies`, `TenantNormalMember`),
+  which is the fork's role rule; lookup errors stay errors. `GetKBByIDAndUserID` / `GetKBByNameAndUserID` are
+  gone; `KnowledgebaseDAO.AccessibleE` keeps the fork rule for `internal/forkquery` only. Accepted deviation:
+  rc2 never reads `tenant.status`, so a member of a disabled tenant keeps access where the fork denies it
+  (a 25-line port into `GetMembership` and the dataset `QueryScope` was declined: 27 upstream fixture files
+  carry no tenant table). Upstream also narrows connectors for members to `use`/`run` (read/manage: owner).
+- Pins: `TestKnowledgebaseDAO_Accessible`, `TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors`,
+  `TestKnowledgebaseDAO_LookupsReportDatabaseErrors`, `TestUserTenantDAO_IsJoinedTenant` (forkquery's rule);
+  `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`, `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`,
+  `TestConnectorServiceCanAccessConnectorFollowsJoinRule`, `TestModelTenantReachFollowsJoinRule` (the invited
+  member through `internal/permission`).
 
 ## L30 — The fork's `POST /api/v1/retrieval` runs in the lab; every upstream retrieval path refuses fork datasets by name (Gate Q1, 2026-10-09)
 
@@ -2151,3 +2157,38 @@ manifest's `lab_change` records cannot hold them.
   (R1) adds `rerank_fallback` to every query `result` frame; Go decodes those frames with `DisallowUnknownFields`
   (`internal/forkquery/route/frame.go`), so the worker key and Go's `WorkerResult` field change in one commit, and
   the api is rebuilt from that commit before the worker change reaches the bind-mounted checkout.
+
+## L36 — Upstream v1.0.0-rc2 merge decisions (D14, 2026-10-23)
+
+Merge `58fc184ee` and its follow-ups; per-hunk log `audits/vision_critical_path_20261018/d14_rc2_merge_log.md`.
+
+- Server modes live in `internal/server/{admin,api,ingestor,syncer}`. The fork's retrieval, admission and
+  validate startup is `internal/server/api/fork_{retrieval,admission}.go`, called from `startServer` after the
+  runtime retrieval wiring; `r.SetForkRetrieval` after `router.NewRouter`. Admin `Bootstrap` runs after
+  `bootstrap.SetLogger` (L33). The L32 syncer note is in `internal/server/syncer/server.go`.
+- L30: the fork chat guard in `ChatPipelineService.AsyncChat` runs before upstream's agentic branch
+  (`agent_mode` or reasoning level 5 -> `agenticRag`, which searches through its own corpus tools). Pin:
+  `TestAgenticChatIsRefusedBeforeTheAgent` (mutation-checked: the guard after the branch lets the chat run).
+  On a merge, check every new early return in `AsyncChat` against the guard.
+- Upstream permission checks run before the lab's fork guards (retrieval adapter, dataset navigation, dify,
+  search). Lab fixtures seed the tenant's `owner` row (`user_tenant`, user id = tenant id) because rc2 derives
+  a dataset's owner from it; a lab DB tenant without exactly one active owner row cannot reach its datasets.
+- L7 and L16 hold against rc2: upstream switched `mergeDocMetadata`/`UpdateMetadataTo` to "incoming values
+  replace" and stopped zeroing counts at run start (af753b4e4). Both are not taken; upstream tests that pin them
+  were set to the fork's answers (`TestProcessChunksForPipeline_PreservesTypedMetadata`: the vendored
+  `update_metadata_to`'s own result; `TestPrepareValidatedRunResetsDocumentProgress`: zeroed counts).
+- `parser_config`: rc2 drops unscoped (flat) keys on the upstream routes and its first `--migrate`
+  (`migrateIngestionParserConfigs`, marker `v1.0.0-rc2`) rewrites `knowledgebase.parser_config` and
+  `document.parser_config`. Fork paths read `fork_dataset_profile` / `fork_document_config` only. The lab's
+  pydantic-format value checks on the upstream PATCH route are gone with upstream's flat validator.
+  `dataset.UpstreamParserConfig` is the one builder of the upstream column for upstream create, fork create
+  and the lab-data importer (parent_child scoped onto the chunker node, no flat key).
+- `Upsert` of a synced document has no outer per-document lock: upstream's `acquireSyncDocumentLock` blended
+  into the lab's L32 rewrite and deadlocked `TestSyncUpsertInterleavedAttemptsCommitOnePair`; the helper file
+  stays unused. Open: check upstream's sync scenarios (concurrent revision acks, metadata across revisions)
+  against the L32 design.
+- Index-mode embedding config: `ModelFactory.ResolveForkIndexModel` (`internal/service/fork_index_model.go`);
+  `MaxTokens` is upstream's `ContextLength`.
+- `DocumentDAO.GetByNameAndKBID` lives in `internal/dao/fork_profile.go` (the fork PATCH's duplicate-name rows).
+- Build: rc2 pins office_oxide 0.1.12 (pdfium 7809, pdf_oxide 0.3.73, ORT 1.29.0). rc2's `build.sh` deletes a
+  mismatching native dir: build a tree with other pins from its own `GO_LAB_BUILD` root.

@@ -23,10 +23,15 @@ func TestRuntimeAdapterCarriesTheForkRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}); err != nil {
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.UserTenant{}); err != nil {
 		t.Fatal(err)
 	}
 	valid := string(entity.StatusValid)
+	// The fork convention: tenant-1's owner is the user tenant-1.
+	if err := db.Create(&entity.UserTenant{ID: "tenant-1-owner", UserID: "tenant-1", TenantID: "tenant-1", Role: "owner",
+		InvitedBy: "tenant-1", Status: &valid}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Create(&entity.Knowledgebase{ID: "kb-fork", TenantID: "tenant-1", Name: "fork", EmbdID: "embed@x",
 		Permission: string(entity.TenantPermissionMe), CreatedBy: "tenant-1", ParserID: string(entity.ParserTypeNaive),
 		ParserConfig: entity.JSONMap{}, Status: &valid}).Error; err != nil {
@@ -44,7 +49,9 @@ func TestRuntimeAdapterCarriesTheForkRefusal(t *testing.T) {
 		Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },
 		Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },
 	}, nil)
-	_, err = NewRuntimeAdapter(adapter).Search(t.Context(), nil, agentrunt.RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"})
+	state := agentrunt.NewCanvasState("run-fork", "session-fork")
+	state.Sys["user_id"] = "tenant-1"
+	_, err = NewRuntimeAdapter(adapter).Search(agentrunt.WithState(t.Context(), state), nil, agentrunt.RetrievalRequest{Query: "q", DatasetIDs: []string{"kb-fork"}, TenantID: "tenant-1"})
 	if !errors.Is(err, dao.ErrForkRetrieval) {
 		t.Fatalf("error %v, want ErrForkRetrieval", err)
 	}

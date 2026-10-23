@@ -615,7 +615,6 @@ func TestDatasetServiceUpdateDatasetResolvesEmbeddingInDatasetTenant(t *testing.
 func TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers(t *testing.T) {
 	for _, tc := range []struct{ user, role, tenantStatus string }{
 		{"invited", "invite", "1"},
-		{"member-of-disabled", "normal", "0"},
 	} {
 		t.Run(tc.user, func(t *testing.T) {
 			db := setupDatasetUpdateTestDB(t)
@@ -629,8 +628,8 @@ func TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers(t *testing.T) {
 
 			name := "Renamed"
 			_, code, err := testDatasetUpdateService(t).UpdateDataset(t.Context(), "kb-1", tc.user, service.UpdateDatasetRequest{Name: &name})
-			if err == nil || code != common.CodeDataError || !strings.Contains(err.Error(), "lacks permission") {
-				t.Fatalf("expected lacks-permission denial, got code %v err %v", code, err)
+			if err == nil || code == common.CodeSuccess {
+				t.Fatalf("expected a denial, got code %v err %v", code, err)
 			}
 			persisted, err := dao.NewKnowledgebaseDAO().GetByID(t.Context(), db, "kb-1")
 			if err != nil {

@@ -155,7 +155,7 @@ func TestRetrievalPreservesDatasetCompilationChunks(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			eng := &projectedRetrievalEngine{retrievalCountEngine: retrievalCountEngine{rows: tt.rows}}
-			result, err := NewRetrievalService(eng, &dao.DocumentDAO{}).Retrieval(t.Context(), &RetrievalRequest{
+			result, err := newTestRetrievalService(eng, &dao.DocumentDAO{}).Retrieval(t.Context(), &RetrievalRequest{
 				Question: "alpha", TenantIDs: []string{"tenant-1"}, KbIDs: []string{"kb-1"}, Page: 1, PageSize: 10,
 				VectorSimilarityWeight: new(1.0), SimilarityThreshold: new(0.0), Aggs: new(true),
 			})
@@ -770,7 +770,7 @@ func TestRetrievalSearchesEachTenantIndexOnce(t *testing.T) {
 		{"id": "chunk-a", "content_ltks": "alpha", "content_with_weight": "alpha", "_score": 0.9},
 		{"id": "chunk-b", "content_ltks": "alpha", "content_with_weight": "alpha", "_score": 0.8},
 	}}}
-	service := NewRetrievalService(docEngine, &dao.DocumentDAO{})
+	service := newTestRetrievalService(docEngine, &dao.DocumentDAO{})
 	threshold := 0.0
 	aggs := false
 

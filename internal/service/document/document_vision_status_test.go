@@ -76,6 +76,7 @@ func seedVisionStatusDoc(t *testing.T, forkProfile bool) {
 	t.Helper()
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
+	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 	insertTestKB(t, "kb-1", "tenant-1", 1, 99, 7)
 	insertTestDoc(t, "doc-1", "kb-1", 99, 7)
 	if forkProfile {
@@ -219,6 +220,7 @@ func TestDocumentStatusToggleRetryAfterVisionRecovery(t *testing.T) {
 func TestDocumentStatusToggleSkipsVisionForEmptyDocuments(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
+	ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 	insertTestKB(t, "kb-1", "tenant-1", 1, 0, 0)
 	insertTestDoc(t, "doc-1", "kb-1", 0, 0)
 	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-1", Profile: entity.ForkProfileV1}).Error; err != nil {

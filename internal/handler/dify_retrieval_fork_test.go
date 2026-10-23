@@ -53,7 +53,7 @@ func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 	req, _ = http.NewRequest("POST", "/api/v1/dify/retrieval", strings.NewReader(`{"knowledge_id": "kb1", "query": "q"}`))
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(w, req)
-	if w.Code != http.StatusUnauthorized || len(guarded) != 1 {
+	if w.Code != http.StatusForbidden || len(guarded) != 1 {
 		t.Errorf("inaccessible dataset: status %d, guard calls %d", w.Code, len(guarded))
 	}
 }

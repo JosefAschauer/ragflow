@@ -13,8 +13,8 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
-	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/service"
+	"ragflow/internal/service/dataset"
 	"ragflow/internal/visioncanonical"
 )
 
@@ -434,26 +434,15 @@ func flatParserConfig(row Row, table string) (map[string]any, error) {
 	return map[string]any(m), nil
 }
 
-// labKnowledgebaseParserConfig builds knowledgebase.parser_config with the
-// steps DatasetService.CreateDataset (service/dataset/crud.go) runs for a
-// builtin parser: the builtin DSL's component defaults overlaid with the
-// request, which for a fork dataset carries only parent_child (the flat fork
-// config lives in fork_dataset_profile), the chunker's children delimiters,
-// then the component-scoped step with the tenant's chat model.
-func labKnowledgebaseParserConfig(parserID string, flat map[string]any, tenantLLMID string) (entity.JSONMap, error) {
-	dsl, err := service.LoadPipelineDSL(context.Background(), false, parserID, nil)
-	if err != nil {
+// labKnowledgebaseParserConfig is the knowledgebase.parser_config column the
+// lab's fork create stores for a builtin parser (dataset.UpstreamParserConfig
+// with no requested keys: the fork config lives in fork_dataset_profile).
+// An import fails on a DSL the create path would only log.
+func labKnowledgebaseParserConfig(parserID, tenantLLMID string) (entity.JSONMap, error) {
+	if _, err := service.LoadPipelineDSL(context.Background(), false, parserID, nil); err != nil {
 		return nil, err
 	}
-	parentChild, _ := flat["parent_child"].(map[string]any)
-	if parentChild == nil {
-		parentChild = map[string]any{"use_parent_child": false, "children_delimiter": "\n"}
-	}
-	request := map[string]any{"parent_child": parentChild}
-	config := pipelinepkg.BuildParserConfig(dsl, request)
-	config["parent_child"] = parentChild
-	pipelinepkg.ApplyParentChildChunkerConfig(config, request)
-	return service.ApplyComponentScopedParserConfig(config, tenantLLMID), nil
+	return dataset.UpstreamParserConfig(context.Background(), parserID, nil, map[string]any{}, tenantLLMID), nil
 }
 
 // visionSettingsFor is the dataset's create-time vision snapshot

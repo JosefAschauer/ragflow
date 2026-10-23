@@ -291,8 +291,11 @@ func TestUpdateForkDatasetMergesUnderTheDatasetLock(t *testing.T) {
 	if len(v.calls) != 1 || v.calls[0].Kind != validate.DatasetUpdate || v.calls[0].DatasetID != "kb-f" || string(v.calls[0].Body) != string(body) {
 		t.Fatalf("validator calls = %+v", v.calls)
 	}
-	if !reflect.DeepEqual(locked, []string{"knowledgebase", "fork_dataset_profile"}) {
-		t.Fatalf("locked tables in order = %v; want the knowledgebase row first", locked)
+	// Upstream's locking permission checker re-reads the dataset row and locks
+	// its tenant's owner row (internal/permission, knowledgebase before
+	// user_tenant) between the two.
+	if !reflect.DeepEqual(locked, []string{"knowledgebase", "knowledgebase", "user_tenant", "fork_dataset_profile"}) {
+		t.Fatalf("locked tables in order = %v; want the knowledgebase row first, the profile row last", locked)
 	}
 	got := forkProfileText(t, "kb-f")
 	for _, want := range []string{`"chunk_token_num":256`, `"keep":{"x":1.0,"y":2.0}`, `"layout_recognize":"DeepDOC"`, `"children_delimiter":""`} {

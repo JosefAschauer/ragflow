@@ -29,6 +29,7 @@ func TestSearchDatasetsRefusesForkProfileDatasets(t *testing.T) {
 	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb-fork", Profile: "fork", ParserConfig: entity.JSONMap{}}).Error; err != nil {
 		t.Fatal(err)
 	}
+	ensureDatasetTestMembership(t, "user-1", "user-1", "owner")
 	svc := NewDatasetService()
 	req := &service.SearchDatasetsRequest{Question: "q", DatasetIDs: []string{"kb-plain", "kb-fork"}}
 	_, err := svc.SearchDatasets(t.Context(), req, "user-1")

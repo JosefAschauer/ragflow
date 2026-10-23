@@ -174,7 +174,7 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		CreatedBy:    userID,
 		ParserID:     parserID,
 		PipelineID:   pipelineID,
-		ParserConfig: d.upstreamParserConfig(ctx, parserID, pipelineID, req.ParserConfig, tenant.LLMID),
+		ParserConfig: UpstreamParserConfig(ctx, parserID, pipelineID, req.ParserConfig, tenant.LLMID),
 		Permission:   permission,
 		Language:     language,
 		EmbdID:       embdID,
@@ -202,14 +202,15 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 	return datasetToMap(createdKB), common.CodeSuccess, nil
 }
 
-// upstreamParserConfig is the knowledgebase.parser_config column a new
+// UpstreamParserConfig is the knowledgebase.parser_config column a new
 // dataset stores: the pipeline DSL's config for the method or pipeline with the
 // requested keys, the parent_child block scoped onto every chunker node (its
 // default shape when none is requested) and, when one is requested, the
 // chunkers' children delimiters derived from it, and the
 // component-scoped defaults with the tenant's llm_id. A fork-profile dataset
-// stores it with no requested keys (its own config is the profile's).
-func (d *DatasetService) upstreamParserConfig(ctx context.Context, parserID string, pipelineID *string, requested map[string]interface{}, llmID string) entity.JSONMap {
+// stores it with no requested keys (its own config is the profile's), and so
+// does the lab-data importer (forkquery/labdata) for the datasets it imports.
+func UpstreamParserConfig(ctx context.Context, parserID string, pipelineID *string, requested map[string]interface{}, llmID string) entity.JSONMap {
 	isPipeline := pipelineID != nil && strings.TrimSpace(*pipelineID) != ""
 	dslJSON, dslErr := service.LoadPipelineDSL(ctx, isPipeline, parserID, pipelineID)
 	parserConfig := entity.JSONMap{}

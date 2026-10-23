@@ -2372,6 +2372,7 @@ func TestUpdateDatasetDocumentPythonValueMessages(t *testing.T) {
 		t.Helper()
 		db := setupServiceTestDB(t)
 		pushServiceDB(t, db)
+		ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 		insertTestKB(t, "kb-1", "tenant-1", 1, 10, 5)
 		insertTestDoc(t, "doc-1", "kb-1", 10, 5)
 		var req UpdateDatasetDocumentRequest

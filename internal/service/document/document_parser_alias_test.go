@@ -64,6 +64,7 @@ func TestForkPatchStoresGosParserID(t *testing.T) {
 
 	t.Run("plain dataset keeps upstream", func(t *testing.T) {
 		f := newReparseFixture(t)
+		ensureTestTenantOwner(t, "tenant-1", "tenant-1")
 		insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
 		f.document("doc-1", "kb-1")
 		setStored(f, "general")

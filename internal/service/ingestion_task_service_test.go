@@ -536,11 +536,10 @@ func TestPrepareValidatedRunResetsDocumentProgress(t *testing.T) {
 	if doc.Progress != 0 {
 		t.Fatalf("progress = %f, want 0", doc.Progress)
 	}
-	if doc.ChunkNum != 10 {
-		t.Fatalf("chunk_num = %d, want 10", doc.ChunkNum)
-	}
-	if doc.TokenNum != 100 {
-		t.Fatalf("token_num = %d, want 100", doc.TokenNum)
+	// The run takes the document's counts out of the dataset and zeroes them
+	// (rebase invariant L16; TestPrepareValidatedRunTakesDocumentCountsOutOfKnowledgebase).
+	if doc.ChunkNum != 0 || doc.TokenNum != 0 {
+		t.Fatalf("chunk_num, token_num = %d, %d; want 0, 0", doc.ChunkNum, doc.TokenNum)
 	}
 	if doc.ProgressMsg == nil || *doc.ProgressMsg != "partial" {
 		t.Fatalf("progress_msg = %v, want partial", doc.ProgressMsg)

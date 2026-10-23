@@ -1,0 +1,130 @@
+# D14 rc2 merge — resolution log (worktree /home/jo/rf/ragflow_go-d14-rc2, branch lab/d14-rc2)
+
+Target: v1.0.0-rc2 (ac29b4b29). v0.27.3 (8090ffd8b, 2026-10-23) is the 0.27 maintenance line
+(merge-base with rc2 7a750fa86, 2026-09-28; 106 commits not in rc2), not a v1.0 successor -> rc2 stays.
+Base 14bb02ee4 (rc1). 51 conflicted files / 107 hunks; 94 files changed on both sides.
+Tooling actually present in ragflow_go: zdiff3 only. rerere enabled for this merge; mergiraf NOT wired
+(no merge= attributes here) — the handover statement applied to ragflow_p1.
+
+| file | hunk | resolution | attribution / note |
+|---|---|---|---|
+| cmd/ragflow_server.go | 1 | theirs | upstream moved runAdmin/runIngestor/runSyncer/runAPI into internal/server/{admin,ingestor,syncer,api}; lab edits ported: admin Bootstrap after SetLogger (L33) -> internal/server/admin/server.go; L32 note -> internal/server/syncer/server.go; fork retrieval/admission/validate start + SetForkRetrieval -> internal/server/api/server.go; cmd/fork_{retrieval,admission,admission_test}.go git-mv'd to internal/server/api (package api) |
+| internal/dao/ingestion_task.go | 1 | theirs, then lab deletion re-applied | upstream split dao/ingestion.go into ingestion_task.go + ingestion_log.go (rename-detected); lab had deleted DeleteIfTerminal (7f10d84e6 era) -> removed from the new file; no callers remain |
+| internal/admin/service.go | 1 | ours | lab moved default-admin creation into admin/bootstrap.go (L33); upstream only renamed utility.GenerateToken -> common.GenerateToken; applied the rename in bootstrap.go (3 sites) |
+| internal/admin/user_delete.go | 1 | ours minus TenantModelGroup block | upstream deleted TenantModelGroup(+Mapping) entities; lab fork-table removals (L18/L27) kept |
+| internal/agent/tool/dataset_navigation.go | 1 | both: upstream CheckCanvasDependencies first, then lab fork guard | both are refusals before the nav search |
+| internal/dao/database.go | 1 | ours (migrateSchema under withMigrateLock) + upstream's migrateIngestionParserConfigs and migrateTenantModelMaxTokens added after migrateConversationHistory, before the fork migrations | CHECK: migrateIngestionParserConfigs vs fork-profile datasets (L2/L18/L31) |
+| internal/agent/tool/retrieval_nlp.go | 4 | (1,3) upstream modelConstructors fields + lab forkGuard; (2) ours: lab-deleted NewNLPRetrievalAdapter stays deleted (only a test used it); (4) upstream permission checks first, then lab fork guard (L30) | |
+| internal/agent/tool/retrieval_nlp_test.go | 1 | ours | test built the adapter literal after the lab deleted the constructor |
+| internal/dao/kb.go | 4 | (1) ours limited to Accessible/AccessibleE (forkquery uses AccessibleE); GetAccessibleIDs/Accessible4Deletion deleted with upstream; (2,3) theirs: new GetByNameInUserTenants; (4) theirs: GetKBByNameAndUserID, GetList, mergeConfig, DeleteByTenantID deleted (no callers) | upstream #20657 (4c9edbfdf) moved resource access into internal/permission; GetKBByIDAndUserID/GetKBByNameAndUserID have no callers left. L29 FOLLOW-UP: permission.membershipSatisfies needs role normal + valid membership (matches fork) but no tenant-status check |
+| internal/dao/kb_test.go | 1 | ours minus the two tests of the deleted lookups; LookupsReportDatabaseErrors retargeted to AccessibleE | update L29 pin list |
+| internal/dao/migration.go | 2 | both: imports union; lab fork backfill/migrate-lock block + upstream discardOrphanedColumnValues | errForkSettingsNotBackfilled text names docker/entrypoint-go.sh, renamed upstream -> check |
+| internal/engine/global.go | 2 | both: imports; qdrant (lab, L17) + vastbase (upstream) engine cases | |
+| internal/engine/kvrocks/redis.go | 1 | lab NewLock + upstream Acquire (bool, error) | upstream fixed SETNX-error collapse; lab AcquireWithin/Renew/Owned unchanged |
+| internal/handler/searchbot.go | 1 | upstream TenantStreamAdapter{Factory} + lab hadError | |
+| internal/handler/document.go | 2 | (1) imports union; (2) DEFERRED: parser_config group | |
+| internal/handler/document_test.go | 2 | (1) lab fork fakes, upstream's removal of the metadata fakes; (2) theirs (owner + normal valid memberships) | |
+| internal/ingestion/service/doc_state.go + _test.go | 3+2 | whole files = lab (HEAD) | L7: upstream rc2 switched mergeDocMetadata to "new values replace stored" and auto-merged the test bodies (PreservesExistingKey expected Bob, UnionsListValues -> ReplacesListValues); every upstream change in the pair is that semantic -> restored HEAD. Upstream's version is NOT in the merge |
+| internal/utility/metadata.go + _test.go | 2+2 | whole files = lab (HEAD) | L7: upstream rewrote UpdateMetadataTo (incoming scalars win; reflect-based); fork port stays |
+| internal/server/config.go | 4 | both (SaveConfig + upstream GetAllConfigs doc; qdrant + vastbase export cases); PrintAll keeps the lab's structural redaction (ffdb0ca75..33dfafecc, 4 review rounds); upstream's key-list maskConfigCredentials/sensitiveConfigKeys removed with their 2 tests in config_getallconfigs_test.go | two implementations -> one. Gap: lab rule redacts max_token (suffix "token") — harmless over-redaction in the log |
+| internal/server/config/doc_engine_config.go | 3 | both: Qdrant (lab, L17) + Vastbase (upstream) config; parse both | |
+| internal/server/config/environments.go | 2 | lab removal of DefaultSuperUser (L33) + upstream GetEnvironments doc; doc-engine env accepts qdrant and vastbase | |
+| internal/service/agent.go, agent_sessions.go | 3+1 | imports union; upstream AccessibleCanvasIDs (permission) replaces the lab's GetJoinedTenantIDsByUserID listing | L29 call sites now go through internal/permission -> L29 follow-up |
+| internal/service/chat_session.go | 1 | lab "sort" import; upstream dropped utility | |
+| internal/service/chat_channel.go + _test | 1+1 | theirs (accessible() moved to permission); test file keeps both the lab L29 pin (non-joined members) and upstream's list-scope test | lab pin will exercise permission's rule -> L29 follow-up |
+| internal/service/chat_pipeline.go | 2 | upstream ModelFactory fields + lab forkGuard (L30) | |
+| internal/service/chat_pipeline_test.go | 1 | theirs: upstream deleted the harness think-sink tests (the lab's one-line ForkDatasetProfile AutoMigrate edit lived inside them) | check the lab still pins chat fork-guard elsewhere |
+| internal/service/chunk/chunk.go + _test | 2+1 | lab forkGuard + upstream checkDatasetAccessFunc; lab deletion of checkDuplicateIDs kept (no callers) + upstream checkDatasetAccess | |
+| internal/service/connector.go | 3 | imports union; theirs (canAccessConnector -> permission; accessibleConnectorIDs) | L29 follow-up |
+| internal/service/dataset/crud.go | 3 | (1) upstream permission.Subject signature + lab ForkSettingsMode refusal first (L31); (2) ours (body lives in upstreamParserConfig); (3) lab upstreamParserConfig with upstream's new parent_child logic ported in (resolveParentChild, scoped onto chunker nodes, no flat key, delimiters only when requested) + upstream dedupeDatasetName (UniqueName) | fork create (fork_routes.go:229) stores the same column -> no flat parent_child key on fork datasets' knowledgebase.parser_config any more: CHECK readers |
+| internal/service/dataset/service.go | 1 | upstream fields (syncTaskDAO, checkpointLoader) + lab forkGuard | |
+| internal/service/dataset/create_test.go | 1 | imports union | |
+| internal/service/dataset/update.go | 2 | theirs (permission.NewLockingDatabaseChecker on the update lock); lab IsJoinedTenant + its leftover `if !joined` (non-conflict) removed | L29 follow-up |
+| internal/service/dataset/update_test.go | 1 | upstream ensureDatasetTestMembership + lab insertDatasetUpdateMembership (tenant status / role) kept for the L29 pin | |
+| internal/service/document/document_dataset_update.go | 3 | imports union; upstream's new selection block (FromRequest/Resolve + canvas dependency permission check) ported into the lab's earlier position (after the L24 lease, before the L32 admission), conflict site empty; rename: lab check/apply split kept, both now take kb (upstream re-tokenizes the title with the dataset language) | callers updated: fork_document_update.go:190, fork_document_update_test.go:554 |
+| internal/service/document/document_ingest.go | 1 | imports union | |
+| internal/service/document/document_upload.go | 4 | upstream selection/newDatasetDocument signature + lab InsertDocument(ctx, doc, override) returning forkConfig; upstream dropped the taken-name reservation here | |
+| internal/service/document/sync_document.go | 6 | ours (L32 rewrite) except hunk 2: upstream selection signature; non-conflict upstream acquireSyncDocumentLock in Upsert kept (outer per-document lock; lab parse lock inner) | upstream rc2 fixed the same publish/ack/cleanup problems in its old structure |
+| internal/service/document/sync_document_test.go | add/add | ours (1289-line L32 suite) | upstream's 8 tests pin its own structure; FOLLOW-UP: check their scenarios (concurrent revision ack, cancellation ack, cleanup on lookup failure, metadata serialization across revisions) against the lab design |
+| internal/service/document/document_test.go | 3 | theirs (fixtures follow the permission package) | |
+| internal/service/file/file_delete.go | 1 | imports union | |
+| internal/service/ingestion_task_service.go | 1 | ours (L16 resetDocumentForRun) | upstream af753b4e4 fixed the same redelivery double count by no longer zeroing counts; L16 keeps the lab's reset + KB decrement; upstream test expectations from that commit may need the lab semantics |
+| internal/syncer/connector/rest_api.go | 1 | ours (L34 pyvalue replaces restAPIQuoteString; upstream's tweak to the removed helper dropped) | |
+| internal/service/model_service.go + _test | 3+3 | theirs (model reach via permission; normalizeModelPermissionError; ModelFactory.resolveConfig tests) | L29 follow-up |
+| go.mod | 2 | upstream versions; golang.org/x/sys stays direct (lab) at v0.49.0 | go mod tidy pending |
+| internal/service/dataset/helpers.go | 4 | imports union; theirs: DropUnscopedParserConfigKeys + size check replace the flat validator; lab ParserConfigError (pydantic loc) dropped | DECISION (operator review): upstream rc2 discards flat parser_config keys (Go reads only component-scoped keys). On qdrant every dataset takes the fork route (L31), so the lab's pydantic-format value checks on the upstream PATCH route would only validate keys upstream now drops |
+| internal/handler/document.go | (2) | theirs: handler drops unscoped keys with a warning, refuses oversize | |
+| internal/service/document/document_dataset_update.go | — | removed parserConfigError/parserConfigValue and the parser_config value case of fieldErrors; type error kept | r7 pin: 7 parser_config value cases removed, 2 cases trimmed, doc updated |
+
+## Post-resolution compile fixes (in the merge commit)
+
+- Qdrant `DocEngine.CreateChunkStore` / `InsertChunks` take upstream's new `language` argument (unused: text
+  collections are the fork's `create_idx`; L17 contract unchanged).
+- `internal/service/dataset/fork_routes.go`: `verifyEmbeddingAvailability` takes a `service.ModelAccess`
+  (user = tenant, the fork routes' user); `NewModelSolver().ResolveModelConfig` -> `NewModelFactory().ResolveInfo`
+  (`target.ID`); `dedupeDatasetName` returns an error; `common.GenerateToken`; `lockAccessibleDatasetForUpdate(ctx, …)`.
+- `internal/service/fork_index_model.go` (lab): `ModelFactory.ResolveForkIndexModel` exposes provider/model name,
+  API config and context length for `internal/ingestion/service/fork_document.go` (upstream made `resolveConfig`
+  private; `MaxTokens` -> `ContextLength`, upstream's successor of the persisted max_tokens). CHECK at step 0: the
+  index-mode embedding `max_tokens` equals the pre-merge value.
+- `DocumentDAO.GetByNameAndKBID` re-added in `internal/dao/fork_profile.go` (upstream #20594 removed it; the fork
+  PATCH's duplicate-name check needs the rows, `DocumentService.query(name, kb_id)`).
+- Lab tests ported to upstream APIs: RetrievalModelConstructors fakes, permission-based fakes (file delete,
+  chat sessions, dify mock), `deleteDataset(ctx, kb)`, `CreateDataset(…, subject)`, `ModelFactory` arguments.
+
+## Silent-blend checks
+
+- CodeGraph pre (main checkout, c38ed47c8) vs post (worktree) index: functions in lab-touched files that vanished
+  and were absent at rc1 = only the four parser_config helpers removed on purpose. Lost call edges from surviving
+  callers whose callee still exists: 168, none into fork guards / forkrun / leases (permission refactor,
+  tokenizer API, ModelFactory). Lost lab pins: `TestKnowledgebaseDAO_GetKBBy*` (lookups deleted),
+  `TestReasoningChatIsRefusedBeforeTheHarness` -> `TestAgenticChatIsRefusedBeforeTheAgent`,
+  `TestTenantCanReachProviderTenantFollowsJoinRule` -> `TestModelTenantReachFollowsJoinRule`.
+- REAL REGRESSION found and fixed: upstream's new agentic chat branch (`s.agenticRag`) returned before the lab
+  fork chat guard; the guard now runs first (L30).
+- L7 auto-blend found and reverted: upstream's replace-semantics test bodies had merged into the lab's
+  `doc_state_test.go` (PreservesExistingKey expected the new value).
+- `docker/entrypoint-go.sh` -> `docker/entrypoint.sh` (upstream rename) kept the lab's migrate-first edits;
+  the L18 refusal text and the rebase prompt name the new file.
+- `web/`: the lab has no changes since rc1 -> package.json orphan audit not applicable.
+- Upstream `migrateIngestionParserConfigs` (first `--migrate` of rc2, marker `v1.0.0-rc2`) rewrites
+  `knowledgebase.parser_config` and `document.parser_config` of every row (drops flat keys). Fork paths read
+  `fork_dataset_profile` / `fork_document_config` only (forkquery store join, forkrun runner, Gate F
+  propagation) -> no fork semantics change; the lab deploy backs up the lab DB first.
+
+## L29 port into internal/permission (design, before code)
+
+Fork rule (`get_joined_tenants_by_user_id`): user_tenant status valid, role normal, tenant status valid. rc2's
+permission package already requires a valid membership and, for tenant-visible resources, role normal
+(`TenantNormalMember`), and treats `invite` as no membership; it never reads `tenant.status`. Every membership
+derivation gets the tenant-status condition for non-owner roles (owner access is the resource-owner path):
+`databaseSource.GetMembership` (database_source.go:46), the listings at database_source.go:407, 427, 455, 548,
+`tenantIDsForSubject` (model_resources.go:108), the dataset query scope (policy_ce.go:196-198) and
+`validateDatasetTenants` (policy_ce.go:211). `loadTenantOwnerIDs` and the owner subqueries
+(policy_ce.go:190-195) are owner lookups, not membership, and stay. Pins: the lab's L29 pins re-targeted at the
+permission package (chat channel, connector, model reach, dataset update) must fail without the condition.
+
+## L29 decision (operator, 2026-10-23)
+
+Follow upstream's permissioning. The tenant-status port was not applied (patch kept out of tree); the residual
+deviation (a member of a disabled tenant keeps access) is recorded in L29. L29 pins keep the invited-member case
+through `internal/permission`; their disabled-tenant cases are dropped.
+
+## Unit-tier round 1 (CGO builder, isolated root `ragflow-go-lab/build-rc2`) and fixes
+
+- Fork pins failing on upstream permission checks before the guards: fixtures now seed the tenant's `owner`
+  row (fork convention user id = tenant id), migrate `user_tenant`, and run agent retrieval with a runtime
+  state carrying the caller; dify/inaccessible expects upstream's 403; the custom-pipeline PATCH pin seeds an
+  accessible canvas so it still reaches the fork refusal.
+- `internal/service/model_service_test.go`: back to upstream's file plus the lab L29 pin (the lab had rewritten
+  the shared fixture for its removed resolver); `makeCanvasWithDSL` back to upstream's `owner` role.
+- `TestSyncUpsertInterleavedAttemptsCommitOnePair` hung 10 min: upstream's `acquireSyncDocumentLock` had blended
+  into the lab's `Upsert`; removed (L36).
+- `TestMapKnowledgebase`: the lab-data importer now calls `dataset.UpstreamParserConfig` (one builder; it still
+  fails on a DSL load error); pin moved to the rc2 shape.
+- L7: `TestProcessChunksForPipeline_PreservesTypedMetadata` (upstream) set to the vendored fork function's own
+  result (run with `python3 -I -B` on `vision_sidecar/vendor/common/metadata_utils.py`).
+- L16: `TestPrepareValidatedRunResetsDocumentProgress` (upstream) expects zeroed counts.
+- Lock order pin: upstream's locking checker adds the dataset row and the owner `user_tenant` row between the
+  lab's knowledgebase lock and the profile lock; knowledgebase first, profile last still hold.
+- Mutation check: `TestAgenticChatIsRefusedBeforeTheAgent` fails with the guard moved after the agentic branch.
