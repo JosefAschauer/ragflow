@@ -308,7 +308,16 @@ func (p *process) stream(ctx context.Context, request []byte, requestID string, 
 		return nil, ErrCrashed
 	}
 	w := p.watch(ctx, maxRSS, rssInterval)
+	relayed := false
+	defer func() {
+		if !relayed {
+			// onEvent panicked: end the worker and its watchdog; the panic goes on.
+			p.kill()
+			w.stop()
+		}
+	}()
 	terminal, retire, err := p.relay(request, requestID, check, onEvent)
+	relayed = true
 	answered := err == nil && w.settle()
 	w.stop()
 	switch {
@@ -363,12 +372,15 @@ func (p *process) relay(request []byte, requestID string, check, onEvent func([]
 				return nil, false, err
 			}
 		case "final", "error", "refused", "boundary":
+			if head.Retire == nil {
+				return nil, false, fmt.Errorf("%w: terminal frame without a boolean retire", ErrProtocol)
+			}
 			if check != nil {
 				if err := check(body); err != nil {
 					return nil, false, fmt.Errorf("%w: malformed terminal frame: %v", ErrProtocol, err)
 				}
 			}
-			return body, head.Retire, nil
+			return body, *head.Retire, nil
 		default:
 			return nil, false, fmt.Errorf("%w: unexpected %q frame (%s)", ErrProtocol, head.Type, p.code())
 		}

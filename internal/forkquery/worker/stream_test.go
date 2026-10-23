@@ -83,6 +83,8 @@ func fakeAnswer(out *os.File, name, id, behaviour string, hold *[][]byte) {
 		final(1, false)
 	case "reject me":
 		_ = writeFrame(out, []byte(head("final", 1)+`, "data": null, "persist": null, "rerank_fallback": [], "retire": false, "extra": 1}`), MaxResultFrame)
+	case "retire null":
+		_ = writeFrame(out, []byte(head("final", 1)+`, "data": null, "persist": null, "rerank_fallback": [], "retire": null}`), MaxResultFrame)
 	case "error generate":
 		event(1, "a")
 		_ = writeFrame(out, []byte(head("error", 2)+`, "phase": "generate", "data": {"code": 500}, "http_status": null, "persist": null, "rerank_fallback": [], "retire": false}`), MaxResultFrame)
@@ -179,7 +181,7 @@ func TestStreamRelaysEventsThenTerminal(t *testing.T) {
 // with ErrProtocol and the worker; a fresh one serves the next request.
 func TestStreamProtocolViolationsReplaceTheWorker(t *testing.T) {
 	for _, behaviour := range []string{"seq gap", "foreign id", "fatal mid-stream", "unknown type", "oversize event",
-		"oversize terminal", "reject me"} {
+		"oversize terminal", "reject me", "retire null"} {
 		t.Run(behaviour, func(t *testing.T) {
 			cfg := answerConfig(t)
 			cfg.CheckTerminal = func(terminal []byte) error {
@@ -337,5 +339,44 @@ func TestStderrGrammarReadsRetirement(t *testing.T) {
 	p.readStderr(strings.NewReader("canonical-answer: ready import_seconds=1.0 rss_mib=1 max_rss_mib=1\ncanonical-answer: retired final\n"))
 	if got := p.code(); got != "canonical-answer: retired final" {
 		t.Errorf("code() = %q", got)
+	}
+}
+
+// A panic in onEvent ends the worker and returns its lease: the panic reaches
+// the caller, the next request runs on a new worker, and Stop returns.
+func TestStreamOnEventPanicReturnsTheLease(t *testing.T) {
+	pool, err := NewPool(answerConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Start()
+	first := mustStream(t, pool)
+	recovered := func() (r any) {
+		defer func() { r = recover() }()
+		// No deadline: a context the caller cancels while unwinding would let
+		// the watchdog kill the worker in place of Stream's own cleanup.
+		_, _ = pool.Stream(context.Background(), []byte(`{"type":"answer","request_id":"panic-1","chat_id":"events then final"}`),
+			func([]byte) error { panic("consumer bug") })
+		return nil
+	}()
+	if recovered != "consumer bug" {
+		t.Fatalf("recovered %v, want the consumer's panic", recovered)
+	}
+	if !gone(first) {
+		t.Errorf("worker %d still running", first)
+	}
+	next, _, err := streamCall(t, pool, "events then final", 5*time.Second, nil)
+	if err != nil {
+		t.Fatalf("request after the panic: %v", err)
+	}
+	if streamPID(t, next) == first {
+		t.Errorf("the worker of the panicked request served again")
+	}
+	stopped := make(chan struct{})
+	go func() { pool.Stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop did not return")
 	}
 }

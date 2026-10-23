@@ -117,6 +117,7 @@ func TestDecodeTerminal(t *testing.T) {
 		"fallback null":        `{"type":"final","request_id":"a","seq":1,"data":null,"persist":null,"rerank_fallback":null,"retire":false}`,
 		"trailing":             `{"type":"refused","request_id":"a","seq":1,"retire":true} {}`,
 		"retire type":          `{"type":"refused","request_id":"a","seq":1,"retire":"yes"}`,
+		"retire null":          `{"type":"final","request_id":"a","seq":1,"data":null,"persist":null,"rerank_fallback":[],"retire":null}`,
 	}
 	for name, frame := range bad {
 		if _, err := DecodeTerminal([]byte(frame)); !errors.Is(err, ErrMalformedFrame) {

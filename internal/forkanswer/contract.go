@@ -151,6 +151,9 @@ func DecodeTerminal(frame []byte) (*Terminal, error) {
 	if err := exactKeys(keys, append([]string{"type", "request_id", "seq", "retire"}, shape.required...), shape.optional); err != nil {
 		return nil, err
 	}
+	if retire := string(bytes.TrimSpace(keys["retire"])); retire != "true" && retire != "false" {
+		return nil, fmt.Errorf("%w: retire %s is not a boolean", ErrMalformedFrame, retire)
+	}
 	var t Terminal
 	if err := strictDecode(frame, &t); err != nil {
 		return nil, err

@@ -343,10 +343,15 @@ func (p *Pool) run(ctx context.Context, request []byte, use func(w *process, req
 			l.back <- struct{}{}
 			return nil, fmt.Errorf("%w: %v", ErrDeadline, err)
 		}
-		answer, err := use(l.p, head.RequestID)
-		l.back <- struct{}{}
-		return answer, err
+		return lend(l, head.RequestID, use)
 	}
+}
+
+// lend runs use on the leased worker and returns the lease to its slot, also
+// when use panics (the slot would otherwise wait for it forever).
+func lend(l *lease, requestID string, use func(w *process, requestID string) ([]byte, error)) ([]byte, error) {
+	defer func() { l.back <- struct{}{} }()
+	return use(l.p, requestID)
 }
 
 // frameHead is what the pool reads of a frame.
@@ -360,5 +365,5 @@ type streamHead struct {
 	Type      string `json:"type"`
 	RequestID string `json:"request_id"`
 	Seq       int64  `json:"seq"`
-	Retire    bool   `json:"retire"`
+	Retire    *bool  `json:"retire"`
 }
