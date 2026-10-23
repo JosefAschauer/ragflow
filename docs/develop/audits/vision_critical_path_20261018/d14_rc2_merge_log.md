@@ -226,3 +226,9 @@ uses them). Fix: `canonical_answer.DROPPED_TABLES` masks every column of those t
 `schema_divergent`; a column-less whole-model query reaches the database and fails there — no answer path makes one); a stale entry or any other missing fork table still fails start-up. Pins
 `test_upstream_dropped_tables_are_masked_whole_not_refused`, `test_a_stale_dropped_entry_fails_start_up_before_any_narrowing`,
 EXPECTED_MASKED extended; lab-runtime `test_canonical_answer` 93 OK; mutation (empty DROPPED_TABLES) fails the pin.
+
+Step 0 re-run with the sidecar fix live (main 275a2c16c, `w2a/step0_d14b/`): PASS — 13 of 13 turns, worker exit 0,
+rerank controls ok before/after (0.9845), egress probes 341 targets in their wanted state before and after, no
+redactions, peak VmHWM 2327 MiB. The first run's evidence stays in `w2a/step0_d14/` (FAIL, schema_unclassified).
+Regular review of the sidecar change (gpt-6.1-sol): SHIP WITH FIXES, three Lows fixed (wording: a column-less
+whole-model query on a dropped model reaches the DB and fails there; pin label; w0_design_v3 §2.3 step 4).
