@@ -35,6 +35,9 @@ DATABASE_FIELDS = ("host", "port", "name", "user", "max_connections")
 # The lab keeps these fork columns in another table (internal/entity/fork_profile.go): the lab column holds Go's
 # upstream value, so the fork model must never read it (w0_design_v3.md §0.1).
 RELOCATED_COLUMNS = (("knowledgebase", "parser_config"), ("document", "parser_config"))
+# Fork tables upstream Go dropped from the shared schema (v1.0.0-rc2 `dropModelGroupTables`, D14). No fork module
+# outside their own services reads them; their models are masked whole, so any use raises SideEffectDenied.
+DROPPED_TABLES = ("tenant_model_group", "tenant_model_group_mapping")
 SCHEMA_SQL = "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s"
 # The answer path's modules besides the retrieval core (w0_design_v3.md §2.3 step 6).
 ANSWER_MODULES = (("dialog_service", "api.db.services.dialog_service"),
@@ -131,20 +134,24 @@ def fork_models(db_models):
 def narrow_models(models, lab_columns):
     """Mask, per fork model, its absent columns and the relocated ones. Returns {table: [masked columns]}.
 
-    `lab_columns` maps table -> set of columns. A fork table the lab lacks, or a relocated entry that names no fork
-    field, fails start-up with BoundaryError("schema_unclassified")."""
+    `lab_columns` maps table -> set of columns. A fork table the lab lacks (other than a DROPPED_TABLES one), a
+    relocated entry that names no fork field, or a dropped entry that names no fork model, fails start-up with
+    BoundaryError("schema_unclassified"). A DROPPED_TABLES model is masked whole."""
     by_table = {model._meta.table_name: model for model in models}
     for table, column in RELOCATED_COLUMNS:
         model = by_table.get(table)
         if model is None or column not in {field.column_name for field in model._meta.sorted_fields}:
             raise BoundaryError("schema_unclassified")
-    if any(table not in lab_columns for table in by_table):
+    if any(table not in by_table for table in DROPPED_TABLES):
+        raise BoundaryError("schema_unclassified")
+    if any(table not in lab_columns and table not in DROPPED_TABLES for table in by_table):
         raise BoundaryError("schema_unclassified")
     masked = {}
     for table, model in by_table.items():
         relocated = {column for name, column in RELOCATED_COLUMNS if name == table}
         columns = {field.column_name: field for field in model._meta.sorted_fields}
-        hidden = sorted((set(columns) - lab_columns[table]) | relocated)
+        present = set() if table in DROPPED_TABLES else lab_columns[table]
+        hidden = sorted((set(columns) - present) | relocated)
         for column in hidden:
             field = columns[column]
             model._meta.remove_field(field.name)

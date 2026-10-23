@@ -389,6 +389,12 @@ LAB_GAPS = {"api_4_conversation": {"message", "reference"}, "chat_channel": {"ag
             "tenant_llm": {"profile", "runtime_model_name"}}
 EXPECTED_MASKED = {table: sorted(columns | ({"parser_config"} if table in ("document", "knowledgebase") else set()))
                    for table, columns in LAB_GAPS.items()}
+# canonical_answer.DROPPED_TABLES (upstream rc2 dropped them, D14): masked whole.
+EXPECTED_MASKED.update({
+    "tenant_model_group": ["create_date", "create_time", "group_type", "id", "model_name", "strategy", "update_date",
+                           "update_time"],
+    "tenant_model_group_mapping": ["create_date", "create_time", "group_id", "instance_id", "model_id", "provider_id",
+                                   "status", "update_date", "update_time", "weight"]})
 GAPS_ARG = json.dumps({table: sorted(columns) for table, columns in LAB_GAPS.items()})
 
 NARROW_PROBE = r"""
@@ -409,7 +415,13 @@ if cell == "stale_relocated":
     ca.RELOCATED_COLUMNS = ca.RELOCATED_COLUMNS + (("document", "no_such_column"),)
 if cell == "missing_table":
     lab.pop("dialog")
+if cell in ("dropped_tables", "stale_dropped"):
+    lab.pop("tenant_model_group")
+    lab.pop("tenant_model_group_mapping")
+if cell == "stale_dropped":
+    ca.DROPPED_TABLES = ca.DROPPED_TABLES + ("no_such_table",)
 before = {model: set(model._meta.fields) for model in models}
+before_fields = {model: list(model._meta.sorted_fields) for model in models}
 try:
     masked = ca.narrow_models(models, lab)
 except c.BoundaryError as error:
@@ -436,6 +448,11 @@ attempt("TenantLLM.query(profile=None)", lambda: m.TenantLLM.query(profile=None)
 attempt("TenantLLM.query(profile=x)", lambda: m.TenantLLM.query(profile="x"))
 attempt("Knowledgebase.tenant_id:class", lambda: m.Knowledgebase.tenant_id)
 attempt("Conversation.name:read", lambda: m.Conversation(name="n").name)
+if cell == "dropped_tables":
+    out["dropped_columns"] = {model._meta.table_name: sorted(f.column_name for f in before_fields[model])
+                              for model in (m.TenantModelGroup, m.TenantModelGroupMapping)}
+    attempt("TenantModelGroup.select", lambda: list(m.TenantModelGroup.select(m.TenantModelGroup.id)))
+    attempt("TenantModelGroupMapping.read", lambda: m.TenantModelGroupMapping().group_id)
 print(json.dumps(out))
 """
 
@@ -474,6 +491,21 @@ class NarrowingTests(unittest.TestCase):
 
     def test_a_fork_table_missing_from_the_lab_fails_start_up_before_any_narrowing(self):
         result = self.probe("missing_table")
+        self.assertEqual(result["boundary"], "schema_unclassified")
+        self.assertTrue(result["unchanged"])
+
+    def test_upstream_dropped_tables_are_masked_whole_not_refused(self):
+        # rc2's dropModelGroupTables (D14): the two tables are gone from the lab; start-up succeeds and every
+        # column of both models is masked, so any use raises schema_divergent instead of querying.
+        result = self.probe("dropped_tables")
+        for table, columns in result["dropped_columns"].items():
+            self.assertEqual(result["masked"][table], columns)
+        self.assertEqual(result["cases"]["TenantModelGroup.select"], "schema_divergent:tenant_model_group.id")
+        self.assertEqual(result["cases"]["TenantModelGroupMapping.read"],
+                         "schema_divergent:tenant_model_group_mapping.group_id")
+
+    def test_a_stale_dropped_entry_fails_start_up_before_any_narrowing(self):
+        result = self.probe("stale_dropped")
         self.assertEqual(result["boundary"], "schema_unclassified")
         self.assertTrue(result["unchanged"])
 

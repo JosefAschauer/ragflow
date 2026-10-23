@@ -206,3 +206,23 @@ SHIP WITH FIXES, nothing block-grade. Verified and handled:
 4. Pre-existing (rc1 text, not fixed here): the empty-document and PATCH duplicate-name messages are lowercase
    without a period ("duplicated document name in the same dataset"); the fork says "Duplicated document name in
    the same dataset." Lab parity follow-up, together with the rc1-era gaps above.
+
+## Deploy (2026-10-23) and the step-0 finding
+
+Deployed: main fast-forwarded (43cc455a2), shared build root natives swapped (office_oxide 0.1.12; 0.1.9 kept as
+`native/office_oxide.rc1-0.1.9`), binary installed by rename (old copy `backups/ragflow_server.20261023_pre_d14`),
+live config `ragflow:` -> `api:` (copy `backups/service_conf.go-lab.yaml.20261023_pre_d14`), DB backup
+`backups/ragflow_go_20261023_pre_d14_migrate.sql.gz`, one `--migrate` (27 kb + 116 document parser_config rows,
+marker v1.0.0-rc2), api/ingestor/admin recreated. The first `compose run` failed before creating a container: rc2
+moved `rag/res/{ner,synonym}.json` to `internal/rag/res/` (compose mounts fixed, 43cc455a2; the Go loader reads
+`internal/rag/res` relative to /ragflow-go). Retrieval smoke: TCM/Psychology/music HTTP 200, code 0, 30 chunks each
+(17.3/6.2/3.9 s), no rerank fallback. Logs (10 min): 0 byte drift/traceback/panic/error in api, ingestor, admin.
+Vendor verify true.
+
+Step 0 (unpaid stub, `w2a/step0_d14/`): FAIL before any turn — the answer worker's schema boundary refused
+(`BoundaryError("schema_unclassified")`): rc2's `--migrate` dropped `tenant_model_group` and
+`tenant_model_group_mapping`, which the fork's db_models still define (no fork module outside their own services
+uses them). Fix: `canonical_answer.DROPPED_TABLES` masks those two models whole (any use raises
+`schema_divergent`); a stale entry or any other missing fork table still fails start-up. Pins
+`test_upstream_dropped_tables_are_masked_whole_not_refused`, `test_a_stale_dropped_entry_fails_start_up_before_any_narrowing`,
+EXPECTED_MASKED extended; lab-runtime `test_canonical_answer` 93 OK; mutation (empty DROPPED_TABLES) fails the pin.
