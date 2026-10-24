@@ -212,7 +212,10 @@ func TestSectionFilterRefusals(t *testing.T) {
 			dropMust(f, func(c map[string]any) bool { return clauseKey(c) != "is_empty:compile_kwd" })
 		}},
 		"P13 extra match key": {pages, func(f map[string]any) { setAny(f, "important_kwd", "x") }},
-		"P14 page as list":    {next, func(f map[string]any) { setAny(f, "page_num_int", json.Number("86")) }},
+		"P14 page as list (an S29 body without its exclusions)": {next, func(f map[string]any) { setAny(f, "page_num_int", json.Number("86")) }},
+		"P14 without page_num_int": {next, func(f map[string]any) {
+			dropMust(f, func(c map[string]any) bool { return clauseKey(c) != "page_num_int" })
+		}},
 		"P14 page as string":  {next, func(f map[string]any) { setValue(f, "page_num_int", "86") }},
 		"P14 fractional page": {next, func(f map[string]any) { setValue(f, "page_num_int", json.Number("86.5")) }},
 		"P14 negative page":   {next, func(f map[string]any) { setValue(f, "page_num_int", json.Number("-1")) }},

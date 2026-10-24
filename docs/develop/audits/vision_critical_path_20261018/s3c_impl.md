@@ -49,7 +49,7 @@ Pins: `internal/forkquery/section_test.go`.
 | P11 | `TestSectionFilterRefusals/P11` (`"3"`, `3.5`, `-1`, `1e2`) | M11 accept any JSON number | killed (`"3"` stays refused under M11: not a number) |
 | P12 | `…/P12` | M12 accept an empty list | killed |
 | P13 | `…/P13` | M13a `compile_kwd` optional; M13b an optional extra key | both killed |
-| P14 | `…/P14` (list, `"86"`, `86.5`, `-1`, no navigation exclusion, extra key, extra exclusion) | M11; M14 navigation exclusion optional | both killed |
+| P14 | `…/P14` (list — an S29 body without S29's exclusions —, no page clause, `"86"`, `86.5`, `-1`, no navigation exclusion, extra key, extra exclusion) | M11; M14 navigation exclusion optional; M18a S30 without the page requirement | all killed ("without page_num_int" added after review r1 F1) |
 | P15 | `…/P15` (S29 and S30: `""`, `3`, `{}`) | M15 skip the string check for a value `doc_id` | killed |
 | P16 | `…/P16` | M16 drop the cross-kind duplicate check | **survives, as the design says**: the leaves' value/any/empty key sets are disjoint, so `sameKeys` refuses the extra any `doc_id` |
 | P17 | `TestValueClausesStayRefusedOnEarlierShapes/P17` | M17 `textSearchLeaf` with `valueRequired doc_id` | killed |
@@ -66,7 +66,7 @@ Contradiction with design P18: the named mutant cannot fail the pin. The recorde
 requirement still refuses it; reading a value clause as a one-element match-any (M18b) does not reach the dispatch,
 which reads value keys separately, so it survives as well. Two guards refuse the body independently. M18c (S30
 without the page requirement **and** with S16's exclusions optional) kills it, so the pin bites once both guards
-are gone. P18 is defence in depth like P16.
+are gone. For the S16 body P18 is defence in depth like P16; S30's page requirement itself is pinned by P14 "without page_num_int" (the P6 body without its page clause), which M18a kills (review r1 F1).
 
 Classifier re-run (worktree copy of `s3b/classify.sh`, outputs kept in the scratchpad only): TCM 2246 requests,
 music 112, S33 control 3, **no refusal left**. Flips against the S3b outputs: TCM S16/filter → S29 711, → S30 112;
