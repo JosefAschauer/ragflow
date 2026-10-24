@@ -864,10 +864,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Dead stream iterator: invariant 194, removed.
     - Suppressed-stream answer: invariant 194. It now ends as think markers plus a delta plus the final. The
       grounded-direct answer (R1) gets the same shape.
-    - Not fixed:
-      - Go `openai_chat.go` is lab code.
-      - The Dialog default `llm_setting` (`db_models.py:1484`) still stores 0.7/0.4; cited requests strip them.
-      - New agent nodes still default to 0.7/0.4; their cited calls strip them.
+    - Not fixed: Go `openai_chat.go` is lab code.
+    - Fixed 2026-10-24 in fork `20e407852` (invariant 202), not deployed:
+      - The Dialog default `llm_setting` no longer stores 0.7/0.4.
+      - New agent nodes start with both penalties off at 0.
+      - The `RAGTools` router prompt moved to `rag/prompts/agentic_rag_router.md` (byte-identical render).
+  - **Lab:** re-vendor `api/db/db_models.py` and `rag/advanced_rag/agentic_rag.py` together with
+    `rag/prompts/agentic_rag_router.md`; the new prompt file must be vendored as well.
 
 - **RC-27 (code-read 2026-10-23 by the W2c audit; same code in production, `doc_metadata_service.py` `_search_metadata`
   and `get_flatted_meta_by_kbs` identical; not fixed):** two doc-metadata read paths behave unlike reads.
