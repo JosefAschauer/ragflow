@@ -6,9 +6,9 @@ import (
 	"ragflow/internal/forkquery"
 )
 
-// The route admits the visual-graph expansion's reads (S24, S25) only for a
-// vision request whose datasets have visual_graph_enabled truthy: the
-// delegation's VisualGraph flag follows the fork's master gate.
+// The route admits the visual-graph relation scroll (S24) only for a vision
+// request whose datasets have visual_graph_enabled truthy: the delegation's
+// VisualGraph flag follows the fork's master gate.
 func TestDelegationVisualGraphFollowsTheMasterGate(t *testing.T) {
 	for name, want := range map[string]bool{
 		"VG1 visual-graph neighbours (visual_graph_enabled, neighbor_k 2)":        true,

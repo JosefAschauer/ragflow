@@ -110,7 +110,8 @@ type delegation struct {
 	mu       sync.Mutex
 	refusals []string
 	// admitted counts the requests the gateway admitted to the backend per
-	// shape name (<kind>_<action>); read by the chat turn's log (W2d C5).
+	// shape name (<kind>_<action>), and object_missing the object reads
+	// answered 404 without one; read by the chat turn's log (W2d C5).
 	admitted map[string]int
 	// chains maps a scroll chain (chainKey: the SHA-256 of the collection and
 	// the first request's canonical body) to its run: a generation and the

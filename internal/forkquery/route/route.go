@@ -584,9 +584,10 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 	}
 	var datasets []forkquery.Dataset
 	var kbs []FrameKB
-	// visualGraph admits the visual-graph expansion's reads (S24, S25) only
-	// when a delegated dataset has the fork's master gate on; the fork reads
-	// it from one of them (search.py _expand_visual_neighbors).
+	// visualGraph admits the visual-graph relation scroll (S24) only when a
+	// delegated dataset has the fork's master gate on; the fork reads it from
+	// one of them (search.py _expand_visual_neighbors). The by-id vision read
+	// (S25) needs only vision.
 	visualGraph := vision && visualGraphEnabled(rows, configs)
 	seen := map[string]bool{}
 	for _, id := range kbIDs {

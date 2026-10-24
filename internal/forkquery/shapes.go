@@ -34,7 +34,8 @@ const (
 // Shape ids, as in q1a/inventory.md. S19 includes its optional top-level
 // score_threshold and quantization rescore params, which slice Q1-c recorded
 // (the inventory's fixture had neither). S24/S25 are the visual-graph
-// neighbour expansion's reads (inventory section (f), q1vg_plan.md). S26-S28
+// neighbour expansion's reads (inventory section (f), q1vg_plan.md); the
+// answer path's group hydration sends S25 too. S26-S28
 // are the answer path's document-metadata reads on ragflow_doc_meta_<tenant>
 // (w2c_audit.md §2, recorded in testdata/doc_meta_requests.json): one document
 // by id (S26, DocMetadataService.get), every document of datasets (S27,

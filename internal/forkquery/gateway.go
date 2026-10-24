@@ -48,8 +48,9 @@ const (
 	RefusalRetrieve     = "retrieve_scope"
 	RefusalScroll       = "scroll_scope"
 	RefusalObject       = "object_scope"
-	// RefusalNeighbour: a visual-graph neighbour fetched by id (S25) lies
-	// outside the delegation's datasets or documents (q1vg_plan.md).
+	// RefusalNeighbour: a vision point fetched by id (S25: a visual-graph
+	// neighbour or a group member of the answer path) lies outside the
+	// delegation's datasets or documents (q1vg_plan.md).
 	RefusalNeighbour = "neighbour_scope"
 )
 
