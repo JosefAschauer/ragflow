@@ -1623,8 +1623,9 @@ run does not catch a missing entry; `bash build.sh --go` does).
   `resolveDatasetEntries`, the adapter's own resolution: id first, name in the tenant only for an
   unresolved entry) and `nlp.RetrievalService.Search` (backstop). A nil guard is a configuration
   error, never a skip. Chats over fork-profile datasets on `POST /api/v1/chat/completions` run in
-  the answer workers (L37) when `fork_sidecar.answer.workers > 0`. Without answer workers, and on
-  every other chat entry, they are refused by name with `dao.ErrForkChat` (code 102 "fork-profile
+  the answer workers (L37) when `fork_sidecar.answer.workers > 0`. On every other chat entry, and on
+  the served route without answer workers (after its `dataset_id_spelling` and `fork_profile`
+  checks, L37), they are refused by name with `dao.ErrForkChat` (code 102 "fork-profile
   chats are served on POST /api/v1/chat/completions (lab refusal fork_profile_chat)"): by the
   session service's predicate before any session or question write (one SSE frame with code 102
   and the text as the answer, no `**ERROR**`, or JSON code 102); by `ChatbotCompletion` before it
@@ -1681,7 +1682,8 @@ run does not catch a missing entry; `bash build.sh --go` does).
   `TestSearchCompletionNamesTheForkRefusal`, `TestRetrievalRoutesAnswerTheForkRefusal`,
   `TestHandleNoRouteMatchesPythonMethodNotAllowed`),
   `internal/service` (`TestAsyncChatRefusesForkProfileChats`, `TestAgenticChatIsRefusedBeforeTheAgent` (the guard precedes the agentic branch, L36),
-  `TestChatCompletions*RefusesForkChatByName`, `TestChatbotCompletionRefusesForkChatByName`,
+  `TestChatCompletionsUnservedForkChatRefusesBeforeAnyWrite`,
+  `TestChannelMessageRefusesForkChatBeforeTheSession`, `TestChatbotCompletionRefusesForkChatByName`,
   `TestOpenAIChatCompletionsRefusesForkChatByName`, `TestAskServiceNamesTheForkRefusal`), the
   service subpackages' `*RefusesForkProfileDatasets`, `internal/agent/tool`
   (`TestNLPRetrievalAdapterRefusesForkProfileDatasets`, `TestAgentToolsCarryTheForkRefusal`,
@@ -2225,14 +2227,15 @@ delegation, owns every write and relays the worker's frames:
   handler passes a body; channels pass nil, so they are never served.
 - Predicate, before any write, for existing and new sessions alike (the session chain is split: session checks,
   then the predicate, then the upstream create). Dataset rows come from an injectable reader (default
-  `route.DBStore` on `dao.DB` at call time; a nil database is an error by name). No profiled row → upstream path.
-  Profiled rows without answer workers → `dao.ErrForkChat`. A row that matches a dialog id only under the database
-  collation → `dataset_id_spelling`. A mixed set → `fork_profile`.
+  `route.DBStore` on `dao.DB` at call time; a nil database is an error by name). In this order (`forkRoute`): no
+  profiled row → upstream path; a profiled row on an entry that passes no body → `dao.ErrForkChat`; a row that
+  matches a dialog id only under the database collation → `dataset_id_spelling`; a mixed set → `fork_profile`; no
+  answer workers → `dao.ErrForkChat`.
 - Refusals (`forkanswer.LabError`, text `lab refused <code>: <reason>`, `Unwrap` → a code-102 `CodedError`): the
   W0 §6 set (`invalid_messages`, `question_and_messages`, `no_store_history`, `pass_all_history`,
   `chat_model_override`, `tts`, `use_kg`, `sql_retrieval`, `web_search` (a provider the fork's
   `has_web_search_provider` knows and the request's flag true), `reasoning`, `keyword`, `cross_languages`,
-  `toc_enhance`, `tag_kb_ids`, `attachments`, `vision_rerank`, `meta_data_filter` auto and semi-auto,
+  `toc_enhance`, `tag_kb_ids`, `attachments`, `vision_rerank`, `meta_data_filter_auto` (method `auto` or `semi_auto`),
   `visual_graph_harvest`, `parser_config`) plus `stream_flag` (a `stream` value whose Python truth value differs
   from the handler's mode, e.g. null). `reference_metadata` and the manual meta filter are served. Every refusal is
   decided before any write.
@@ -2247,7 +2250,7 @@ delegation, owns every write and relays the worker's frames:
   closes the stream channel when the call returns). Fork sends are bounded: events by the stream deadline,
   terminal and coded frames by the delegation deadline, keepalives by their own stop; the upstream `sendOrCancel`
   only stops on the request context.
-- Outcome order: client gone → `client_disconnected`; a gateway refusal recorded for the token → `gateway_refused`;
+- Outcome order: client gone → `client_disconnected`; a gateway refusal recorded for the token → `gateway_refusal`;
   a stream error with the stream deadline passed → `worker_deadline`; other pool errors → the Q1 failure codes; a
   terminal that arrived without a stream error is served even when the deadline has just passed.
 - Writes: one `UpdateByID` per turn holding the worker's `persist` (message + reference) on `final` and on stream
