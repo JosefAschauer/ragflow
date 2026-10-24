@@ -134,3 +134,14 @@ logs the worker's retire flag; a refusal with a killed worker has no terminal), 
 
 Tests: `bash docker/go-lab-test.sh -count=1 ./internal/service/ ./internal/handler/ ./internal/forkanswer/...
 ./internal/forkquery/...` → all `ok`.
+
+## Closing checks (before the merge)
+
+- `bash docker/go-lab-test.sh -race -count=1 ./internal/service/ ./internal/handler/ ./internal/forkanswer/...
+  ./internal/forkquery/...` → `ok service 95.2s`, `ok handler`, `ok forkanswer`, `ok forkquery 41.4s`, `ok labdata`,
+  `ok route 137.8s`, `ok worker`; no `DATA RACE`.
+- Classifier outputs with slices 1-2 retained: `s3b/classify/s3c_{tcm,music,s33}_out.jsonl` (zero refusals).
+- Reviews: slice 1 r1 (`review_s3c_slice1_r1.md`) SHIP WITH FIXES → r2 SHIP; slice 2 r1 (`review_s3c_slice2_r1.md`)
+  SHIP WITH FIXES → r2 SHIP; slice L r1 SHIP (`review_s3c_sliceL_r1.md`, which also holds both r2 rounds).
+- Lab preflight for the merge (`vision_sidecar/QUERY.md` goes live in the bind mount): `ingestion_task` COMPLETED
+  112 / FAILED 8 / STOPPED 2, none RUNNING.
