@@ -17,6 +17,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"ragflow/internal/forkanswer"
 	"ragflow/internal/service"
 )
 
@@ -163,8 +165,18 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 	}
 	userID := user.ID
 
+	// The body is read once: the map below drives upstream's flow, the bytes
+	// travel to the service as the fork branch's request (W2d B1), so a
+	// fork turn sees the client's numbers and keys as sent.
+	body, err := c.GetRawData()
+	if err != nil {
+		common.ErrorWithCode(c, common.CodeBadRequest, err.Error())
+		return
+	}
+	// One Decoder.Decode, as gin's ShouldBindJSON reads it: an empty body is
+	// "EOF", a trailing value after the object is ignored.
 	var rawBody map[string]interface{}
-	if err := c.ShouldBindJSON(&rawBody); err != nil {
+	if err := json.NewDecoder(bytes.NewReader(body)).Decode(&rawBody); err != nil {
 		common.ErrorWithCode(c, common.CodeBadRequest, err.Error())
 		return
 	}
@@ -262,6 +274,7 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 				req.LLMID, genConfig, kwargs,
 				req.Legacy,
 				true, streamChan,
+				json.RawMessage(body),
 			)
 		}()
 
@@ -289,8 +302,22 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 			req.LLMID, genConfig, kwargs,
 			req.Legacy,
 			false, nil,
+			json.RawMessage(body),
 		)
 		if err != nil {
+			// A non-stream fork turn answers the route's bytes as given
+			// (W2d C1): the worker's data keeps its numbers and strings, the
+			// fork's error body keeps its HTTP status.
+			var routeSuccess *forkanswer.RouteSuccess
+			if errors.As(err, &routeSuccess) {
+				c.Data(http.StatusOK, "application/json", routeSuccess.Body)
+				return
+			}
+			var routeErr *forkanswer.RouteError
+			if errors.As(err, &routeErr) {
+				c.Data(routeErr.Status, "application/json", routeErr.Body)
+				return
+			}
 			var codedErr *common.CodedError
 			if errors.As(err, &codedErr) {
 				common.ErrorWithCode(c, codedErr.Code, codedErr.Message)

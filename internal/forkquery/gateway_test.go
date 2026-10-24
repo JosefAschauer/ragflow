@@ -1868,3 +1868,53 @@ func TestVisualGraphNeedsTheDelegationFlag(t *testing.T) {
 		t.Error("a visual-graph delegation without the vision branch was registered")
 	}
 }
+
+// C-P14 (W2d C5): the admitted-shape counters are per delegation: token A's
+// S27 pair counts one doc-meta existence probe and one scroll (its chain
+// pending while a page offset is out), token B's two S26 reads count two
+// retrieves and no scroll, an untouched token C answers an empty map, and a
+// refused request is not counted.
+func TestAdmittedCounters(t *testing.T) {
+	v := newEnv(t)
+	v.qdrant.paginate = true
+	metaGet := docMeta(t, caseMetaGet, "/points", 0)
+	metaByKBs := docMeta(t, caseMetaByKBs, "/points/scroll", 0)
+	meta := "/qdrant/collections/ragflow_doc_meta_" + TA
+	a := v.register(TA, datasets(KB1, KB2), nil, false)
+	b := v.register(TA, datasets(KB1, KB2), nil, false)
+	c := v.register(TA, datasets(KB1, KB2), nil, false)
+	if got := v.send(a, "GET", meta+"/exists", nil); got.status != 200 {
+		t.Fatalf("exists: %+v %s", got, got.body)
+	}
+	v.qdrant.scrollPoints = []any{metaPoint(KB1, D2), metaPoint(KB2, D3)}
+	if got := v.send(a, "POST", metaByKBs.Path, metaByKBs.bytes()); got.status != 200 || got.refusal != "" {
+		t.Fatalf("scroll: %+v %s", got, got.body)
+	}
+	if got := v.send(a, "POST", "/qdrant/collections/ragflow_doc_meta_"+TC+"/points", metaGet.bytes()); got.refusal != RefusalCollection {
+		t.Fatalf("other tenant: %+v", got)
+	}
+	v.qdrant.retrievePoints = []any{metaPoint(KB1, D1)}
+	for i := 0; i < 2; i++ {
+		if got := v.send(b, "POST", metaGet.Path, metaGet.bytes()); got.status != 200 || got.refusal != "" {
+			t.Fatalf("retrieve %d: %+v %s", i, got, got.body)
+		}
+	}
+	gotA := v.reg.Admitted(a)
+	pending := len(pendingChains(v, a))
+	wantA := map[string]int{"doc_meta_exists": 1, "doc_meta_scroll": 1}
+	if pending > 0 {
+		wantA["chains_pending"] = pending
+	}
+	if !reflect.DeepEqual(gotA, wantA) {
+		t.Errorf("A %v, want %v", gotA, wantA)
+	}
+	if gotB := v.reg.Admitted(b); !reflect.DeepEqual(gotB, map[string]int{"doc_meta_retrieve": 2}) {
+		t.Errorf("B %v", gotB)
+	}
+	if gotC := v.reg.Admitted(c); len(gotC) != 0 {
+		t.Errorf("C %v, want empty", gotC)
+	}
+	if got := v.reg.Admitted("unknown"); len(got) != 0 {
+		t.Errorf("unknown token %v", got)
+	}
+}

@@ -762,3 +762,29 @@ No new design round; these correct facts above. Where a line above disagrees, th
 - §10, the production 2026-10-05 extra call: it is DeepResearcher's `sufficiency_check` on `reasoning` turns
   (`dialog_service.py:1460`; review `review_w2a_r2.md` #1). Answer mode refuses `reasoning` (§6), so it is not on
   the answer path and the per-turn baseline is the non-reasoning one (`w2a_design.md`).
+
+## 16. Write-backs from W2d (2026-10-24; `w2d_design.md`, implementation `lab/w2d` d1f43c69e..0321f94a3)
+
+- §3.2 / §4.3 step 3: the implemented answer frame has no `documents` key (`canonical_answer.py` `ANSWER_FIELDS`,
+  ANSWER.md). Go sends none, and the delegation's `Documents` is nil: chats are dataset-scoped at the gateway, because
+  the fork's chat scope exceeds the request's `doc_ids` (meta-filter union, `hard_doc_ids` fallback, pinned prior
+  chunks; `w2d_design.md` §3.1). Query mode keeps its document restriction.
+- §4.1: no `/chats/:chat_id/completions` alias exists in the Go router; the served route is
+  `POST /api/v1/chat/completions` only. The predicate runs for existing and new sessions (the session chain is
+  split), and refusals moved to `ChatbotCompletion` and `HandleIncomingMessage` before their first write.
+- §4.3 order as built: `Register` → session row if new → question → `Pool.Stream` (a `Register` failure writes
+  nothing). The question comes from a `UseNumber` decode of the raw body.
+- §2.4: no `cmd/fork_answer.go`; the pool starts from `internal/server/api/fork_answer.go`. `answer.workers > 0`
+  requires `query.workers > 0` (shared registry and gateway). `db_max_connections` is its own key (default 4).
+  Defaults: workers as configured, queue 2, start-up 120 s, timeout 900 s, `max_rss_mib` 3456.
+- §6 amended (W2c D2, operator rule for fork features): `reference_metadata` and the manual `meta_data_filter` are
+  served; `auto` and `semi_auto` stay refused. New refusals: `stream_flag` (a `stream` value the handler and the
+  worker read differently, e.g. null) and `dataset_id_spelling` (a dialog id matching its row only under the
+  database collation). `web_search` follows the fork's `has_web_search_provider` (tavily, querit, serply with a key;
+  youcom keyless); a dialog with a provider but no `internet` flag in the request is served.
+- §5.1 / §5.3 as built: client disconnect ends the turn `client_disconnected` and writes nothing; a gateway refusal
+  outranks the deadline; a terminal that arrives without a stream error is served even just past the stream
+  deadline; fork sends are bounded by the turn's deadlines; one save per turn via `UpdateByID`, and a failed save
+  fails the turn `worker_result`. `rerank_fallback: true` rides the end frame or the non-stream body.
+- §8: the invariant drafted as "L35" landed as **L37** (L35 and L36 were taken); L30, L14 and the RFC :29 amendment
+  landed with it.

@@ -1,6 +1,7 @@
 // Package worker runs the fork's long-lived sidecar workers on one frame
-// protocol: the query worker (vision_sidecar/QUERY.md, fork-query.v1) and the
-// settings validator (vision_sidecar/VALIDATE.md, fork-validate.v1). Workers are
+// protocol: the query worker (vision_sidecar/QUERY.md, fork-query.v1), the
+// settings validator (vision_sidecar/VALIDATE.md, fork-validate.v1) and the
+// answer worker (vision_sidecar/ANSWER.md, fork-answer.v1, streamed). Workers are
 // children of the API process, started at API start and replaced after any
 // failure. The parent owns every budget: the start-up budget, each request's
 // deadline (queue wait included) and the resident size bound; a request never
@@ -110,6 +111,9 @@ type Config struct {
 	// CheckAnswer, when set, validates a result frame's whole shape; a frame
 	// it rejects is a protocol error that ends the worker (QUERY.md).
 	CheckAnswer func(answer []byte) error
+	// CheckTerminal, when set, validates a streamed request's terminal frame
+	// (Stream); a frame it rejects is a protocol error that ends the worker.
+	CheckTerminal func(terminal []byte) error
 	// RestartBackoff and MaxRestartBackoff space failed starts.
 	RestartBackoff    time.Duration
 	MaxRestartBackoff time.Duration
@@ -205,8 +209,13 @@ func (p *Pool) slot(index int) {
 		}
 		backoff = p.cfg.RestartBackoff
 		p.everReady.Store(true)
-		common.Info("fork worker ready", zap.String("worker", p.name), zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
-			zap.Int64("rss_bytes", w.ready.RSSBytes))
+		fields := []zap.Field{zap.String("worker", p.name), zap.Int("slot", index), zap.Float64("import_seconds", w.ready.ImportSeconds),
+			zap.Int64("rss_bytes", w.ready.RSSBytes)}
+		if len(w.ready.Masked) > 0 {
+			// The answer worker's narrowing result (ANSWER.md "ready"): its own logs go to /dev/null.
+			fields = append(fields, zap.String("masked", string(w.ready.Masked)))
+		}
+		common.Info("fork worker ready", fields...)
 		p.track(w, true)
 		p.serve(w)
 		p.track(w, false)
@@ -252,6 +261,45 @@ func (p *Pool) track(w *process, on bool) {
 // the lab's (busy, deadline, not started, crash, protocol, memory), never a
 // fork answer.
 func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
+	return p.run(ctx, request, func(w *process, requestID string) ([]byte, error) {
+		answer, err := w.call(ctx, request, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
+		if err == nil {
+			// QUERY.md: the answer is this request's result frame; anything else (a
+			// fatal frame, another request's answer, an extra frame) is a protocol
+			// error that ends the worker.
+			var got frameHead
+			if json.Unmarshal(answer, &got) != nil || got.Type != "result" || got.RequestID != requestID {
+				w.kill()
+				answer, err = nil, fmt.Errorf("%w: answer is not the request's result frame (%s)", ErrProtocol, w.code())
+			} else if p.cfg.CheckAnswer != nil {
+				if cerr := p.cfg.CheckAnswer(answer); cerr != nil {
+					w.kill()
+					answer, err = nil, fmt.Errorf("%w: malformed result frame: %v", ErrProtocol, cerr)
+				}
+			}
+		}
+		return answer, err
+	})
+}
+
+// Stream sends one request frame and relays the worker's frames until its
+// terminal frame, which it returns (ANSWER.md "Frames"). onEvent receives every
+// event frame's bytes in order; an onEvent error ends the call and kills the
+// worker. Admission, queueing, deadlines and the error set are Call's; a frame
+// out of order, another request's frame, a fatal or unknown frame, an event
+// over MaxEventFrame and a terminal frame CheckTerminal rejects are protocol
+// errors that end the worker. A terminal frame announcing retirement ends the
+// worker before it can be lent again.
+func (p *Pool) Stream(ctx context.Context, request []byte, onEvent func(frame []byte) error) ([]byte, error) {
+	return p.run(ctx, request, func(w *process, requestID string) ([]byte, error) {
+		return w.stream(ctx, request, requestID, p.cfg.CheckTerminal, onEvent, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
+	})
+}
+
+// run admits one request, waits for an idle live worker within ctx (and the
+// start-up budget while no worker has ever been ready) and lends it to use,
+// once; the worker returns to its slot when use returns.
+func (p *Pool) run(ctx context.Context, request []byte, use func(w *process, requestID string) ([]byte, error)) ([]byte, error) {
 	if len(request) == 0 || len(request) > MaxRequestFrame {
 		return nil, fmt.Errorf("%w: request of %d bytes", errFrameSize, len(request))
 	}
@@ -295,29 +343,27 @@ func (p *Pool) Call(ctx context.Context, request []byte) ([]byte, error) {
 			l.back <- struct{}{}
 			return nil, fmt.Errorf("%w: %v", ErrDeadline, err)
 		}
-		answer, err := l.p.call(ctx, request, p.cfg.MaxRSSBytes, p.cfg.RSSInterval)
-		if err == nil {
-			// QUERY.md: the answer is this request's result frame; anything else (a
-			// fatal frame, another request's answer, an extra frame) is a protocol
-			// error that ends the worker.
-			var got frameHead
-			if json.Unmarshal(answer, &got) != nil || got.Type != "result" || got.RequestID != head.RequestID {
-				l.p.kill()
-				answer, err = nil, fmt.Errorf("%w: answer is not the request's result frame (%s)", ErrProtocol, l.p.code())
-			} else if p.cfg.CheckAnswer != nil {
-				if cerr := p.cfg.CheckAnswer(answer); cerr != nil {
-					l.p.kill()
-					answer, err = nil, fmt.Errorf("%w: malformed result frame: %v", ErrProtocol, cerr)
-				}
-			}
-		}
-		l.back <- struct{}{}
-		return answer, err
+		return lend(l, head.RequestID, use)
 	}
+}
+
+// lend runs use on the leased worker and returns the lease to its slot, also
+// when use panics (the slot would otherwise wait for it forever).
+func lend(l *lease, requestID string, use func(w *process, requestID string) ([]byte, error)) ([]byte, error) {
+	defer func() { l.back <- struct{}{} }()
+	return use(l.p, requestID)
 }
 
 // frameHead is what the pool reads of a frame.
 type frameHead struct {
 	Type      string `json:"type"`
 	RequestID string `json:"request_id"`
+}
+
+// streamHead is what the pool reads of a streamed frame (ANSWER.md "Frames").
+type streamHead struct {
+	Type      string `json:"type"`
+	RequestID string `json:"request_id"`
+	Seq       int64  `json:"seq"`
+	Retire    *bool  `json:"retire"`
 }

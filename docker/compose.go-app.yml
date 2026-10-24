@@ -47,8 +47,8 @@ networks:
   model-egress:
     name: ragflow-go-lab_model-egress
     external: true
-  # The local chat stub of the TOC step (L28, docker/compose.chat-stub.yml). The sidecar is the
-  # ingestor's child (L22), so only the ingestor joins it; the api and admin do not.
+  # The local chat stub (L28, docker/compose.chat-stub.yml): the ingestor's sidecar (L22) for the TOC step,
+  # and the api's answer workers for dialogs bound to the stub (W2d, L14; admin shares the api's namespace).
   chat-stub:
     name: ragflow-go-lab_chat-stub
     external: true
@@ -69,12 +69,14 @@ services:
     # through the forwarder; the admin service shares this namespace.
     # answer-chat / answer-rerank: the live chat model and the reranker (L14 amendment 2026-10-18). extra_hosts maps
     # the production host names to the forwarders' static addresses, so model base_urls stay production's.
+    # chat-stub: the answer workers' turns on stub-bound dialogs (W2d; lab-internal, no new egress class).
     networks:
       lab:
         aliases: [ragflow-api]
       model-egress: {}
       answer-chat: {}
       answer-rerank: {}
+      chat-stub: {}
     extra_hosts:
       - "openrouter.ai:172.31.250.10"
       - "jina-reranker-m0:172.31.250.18"
@@ -96,6 +98,8 @@ services:
       # The live models' keys (production's stored strings, private copies; QUERY.md reads the rerank key once at start).
       - {type: bind, source: /home/jo/rf/config_go/secrets/chat-model-api-key, target: /run/secrets/chat-model-api-key, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/config_go/secrets/rerank-model-api-key, target: /run/secrets/rerank-model-api-key, read_only: true, bind: {create_host_path: false}}
+      # The answer workers' SELECT-only database user's password (ANSWER.md "start": read once before ready).
+      - {type: bind, source: /home/jo/rf/config_go/secrets/answer-db-password, target: /run/secrets/answer-db-password, read_only: true, bind: {create_host_path: false}}
       # Operator symbol maps (D13): a read-only copy of production's /config/symbol_maps/*.json, named by
       # fork_sidecar.env RAGFLOW_SYMBOL_MAP_PATHS. The ingestor has no mount yet (ledger item).
       - {type: bind, source: /home/jo/rf/config_go/symbol_maps, target: /config/symbol_maps, read_only: true, bind: {create_host_path: false}}

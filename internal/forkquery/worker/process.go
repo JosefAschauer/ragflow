@@ -27,11 +27,12 @@ var (
 	ErrStartup  = errors.New("worker: start-up failed")
 )
 
-// stderrGrammar is a worker's own stderr grammar (QUERY.md "Process"): the
-// ready line and "<name>: <code>" on exit 1. Nothing else is logged, so no
-// input, credential or fork output reaches the logs.
+// stderrGrammar is a worker's own stderr grammar (QUERY.md "Process",
+// ANSWER.md "Process"): the ready line, "<name>: <code>" on exit 1 and
+// "<name>: retired <code>" before a retirement exit 0. Nothing else is logged,
+// so no input, credential or fork output reaches the logs.
 func stderrGrammar(name string) *regexp.Regexp {
-	return regexp.MustCompile(`^` + regexp.QuoteMeta(name) + `: ([a-z_]{1,64}|missing_dependency:[A-Za-z0-9_.]{1,128}|runtime_failure:[A-Za-z_][A-Za-z0-9_]{0,63}:[A-Za-z0-9_.]{1,128}|ready import_seconds=[0-9.]+ rss_mib=[0-9]+ max_rss_mib=[0-9]+)$`)
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(name) + `: ([a-z_]{1,64}|retired [a-z_]{1,64}|missing_dependency:[A-Za-z0-9_.]{1,128}|runtime_failure:[A-Za-z_][A-Za-z0-9_]{0,63}:[A-Za-z0-9_.]{1,128}|ready import_seconds=[0-9.]+ rss_mib=[0-9]+ max_rss_mib=[0-9]+)$`)
 }
 
 // Ready is the worker's ready frame.
@@ -43,6 +44,8 @@ type Ready struct {
 	MaxRSSBytes   int64           `json:"max_rss_bytes"`
 	Provenance    json.RawMessage `json:"provenance"`
 	Executed      json.RawMessage `json:"executed"`
+	// Masked is the answer worker's narrowing result (ANSWER.md "ready").
+	Masked json.RawMessage `json:"masked"`
 }
 
 // process is one live worker child.
@@ -202,13 +205,68 @@ func (p *process) alive() bool { return !p.dead.Load() }
 // (tests: a deadline arriving with the answer).
 var afterAnswer func()
 
-// Outcomes of one call: the answer and the watchdog race for the call; the
-// first to settle wins.
+// Outcomes of one request: the answer and the watchdog race for the request;
+// the first to settle wins.
 const (
 	callRunning int32 = iota
 	callAnswered
 	callKilled
 )
+
+// watchdog ends one request when its context ends (ErrDeadline) or the
+// worker's resident size exceeds maxRSS (checked every rssInterval,
+// ErrMemory), killing the process, unless the request settled first.
+type watchdog struct {
+	p       *process
+	state   atomic.Int32
+	cause   error
+	done    chan struct{}
+	watched chan struct{}
+}
+
+func (p *process) watch(ctx context.Context, maxRSS int64, rssInterval time.Duration) *watchdog {
+	w := &watchdog{p: p, done: make(chan struct{}), watched: make(chan struct{})}
+	go func() {
+		defer close(w.watched)
+		ticker := time.NewTicker(rssInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-w.done:
+				return
+			case <-p.exited:
+				return
+			case <-ctx.Done():
+				w.end(ErrDeadline)
+				return
+			case <-ticker.C:
+				if p.overMemory(maxRSS) {
+					w.end(ErrMemory)
+					return
+				}
+			}
+		}
+	}()
+	return w
+}
+
+func (w *watchdog) end(why error) {
+	if w.state.CompareAndSwap(callRunning, callKilled) {
+		w.cause = why
+		w.p.kill()
+	}
+}
+
+// settle claims the request for its answer; false when the watchdog ended it first.
+func (w *watchdog) settle() bool { return w.state.CompareAndSwap(callRunning, callAnswered) }
+
+// stop ends the watchdog and waits for it; cause is readable afterwards.
+func (w *watchdog) stop() {
+	close(w.done)
+	<-w.watched
+}
+
+func (w *watchdog) killed() bool { return w.state.Load() == callKilled }
 
 // call sends one request frame and reads its answer. ctx's end, a crash, a
 // malformed frame or a resident size over maxRSS (checked every rssInterval
@@ -217,48 +275,17 @@ func (p *process) call(ctx context.Context, request []byte, maxRSS int64, rssInt
 	if !p.alive() {
 		return nil, ErrCrashed
 	}
-	var state atomic.Int32
-	var cause error
-	done := make(chan struct{})
-	watched := make(chan struct{})
-	end := func(why error) {
-		if state.CompareAndSwap(callRunning, callKilled) {
-			cause = why
-			p.kill()
-		}
-	}
-	go func() {
-		defer close(watched)
-		ticker := time.NewTicker(rssInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-p.exited:
-				return
-			case <-ctx.Done():
-				end(ErrDeadline)
-				return
-			case <-ticker.C:
-				if p.overMemory(maxRSS) {
-					end(ErrMemory)
-					return
-				}
-			}
-		}
-	}()
+	w := p.watch(ctx, maxRSS, rssInterval)
 	answer, err := p.exchange(request)
-	answered := err == nil && state.CompareAndSwap(callRunning, callAnswered)
+	answered := err == nil && w.settle()
 	if afterAnswer != nil {
 		afterAnswer()
 	}
-	close(done)
-	<-watched
+	w.stop()
 	switch {
-	case state.Load() == callKilled:
+	case w.killed():
 		p.kill() // already killed by end(); dead is set before the lease returns
-		return nil, cause
+		return nil, w.cause
 	case !answered:
 		p.kill()
 		return nil, err
@@ -268,6 +295,96 @@ func (p *process) call(ctx context.Context, request []byte, maxRSS int64, rssInt
 		return nil, ErrMemory
 	}
 	return answer, nil
+}
+
+// stream sends one request frame and relays its frames until the terminal
+// frame, under call's watchdog and post-answer resident size check. A
+// terminal frame with retire set ends the process before the lease returns
+// (ANSWER.md "Drain and retirement": the worker exits after that frame, and
+// alive() would only notice once its exit is reaped).
+func (p *process) stream(ctx context.Context, request []byte, requestID string, check, onEvent func([]byte) error,
+	maxRSS int64, rssInterval time.Duration) ([]byte, error) {
+	if !p.alive() {
+		return nil, ErrCrashed
+	}
+	w := p.watch(ctx, maxRSS, rssInterval)
+	relayed := false
+	defer func() {
+		if !relayed {
+			// onEvent panicked: end the worker and its watchdog; the panic goes on.
+			p.kill()
+			w.stop()
+		}
+	}()
+	terminal, retire, err := p.relay(request, requestID, check, onEvent)
+	relayed = true
+	answered := err == nil && w.settle()
+	w.stop()
+	switch {
+	case w.killed():
+		p.kill()
+		return nil, w.cause
+	case !answered:
+		p.kill()
+		return nil, err
+	case p.overMemory(maxRSS):
+		p.kill()
+		return nil, ErrMemory
+	case retire:
+		p.kill()
+	}
+	return terminal, nil
+}
+
+// relay writes the request frame and reads frames until the terminal one.
+// Every frame is this request's, numbered 1, 2, … across events and the
+// terminal frame (ANSWER.md "event"); events go to onEvent as read.
+func (p *process) relay(request []byte, requestID string, check, onEvent func([]byte) error) ([]byte, bool, error) {
+	if err := writeFrame(p.stdin, request, MaxRequestFrame); err != nil {
+		if errors.Is(err, errFrameSize) {
+			return nil, false, err
+		}
+		return nil, false, fmt.Errorf("%w: %v", ErrCrashed, err)
+	}
+	for seq := int64(1); ; seq++ {
+		body, err := readFrame(p.stdout, MaxResultFrame)
+		switch {
+		case errors.Is(err, errFrameSize):
+			return nil, false, fmt.Errorf("%w: %v", ErrProtocol, err)
+		case err != nil:
+			return nil, false, fmt.Errorf("%w: %v (%s)", ErrCrashed, err, p.code())
+		}
+		var head streamHead
+		switch {
+		case json.Unmarshal(body, &head) != nil:
+			return nil, false, fmt.Errorf("%w: frame %d does not decode", ErrProtocol, seq)
+		case head.RequestID != requestID:
+			return nil, false, fmt.Errorf("%w: frame %d is not the request's (%s)", ErrProtocol, seq, p.code())
+		case head.Seq != seq:
+			return nil, false, fmt.Errorf("%w: frame seq %d, want %d", ErrProtocol, head.Seq, seq)
+		}
+		switch head.Type {
+		case "event":
+			if len(body) > MaxEventFrame {
+				return nil, false, fmt.Errorf("%w: %v: event of %d bytes", ErrProtocol, errFrameSize, len(body))
+			}
+			if err := onEvent(body); err != nil {
+				return nil, false, err
+			}
+		case "final", "error", "refused", "boundary":
+			if head.Retire == nil {
+				return nil, false, fmt.Errorf("%w: terminal frame without a boolean retire", ErrProtocol)
+			}
+			if check != nil {
+				if err := check(body); err != nil {
+					return nil, false, fmt.Errorf("%w: malformed terminal frame: %v", ErrProtocol, err)
+				}
+			}
+			return body, *head.Retire, nil
+		default:
+			return nil, false, fmt.Errorf("%w: unexpected %q frame (%s)", ErrProtocol, head.Type, p.code())
+		}
+	}
 }
 
 // overMemory reports a resident size over maxRSS of the live leader.

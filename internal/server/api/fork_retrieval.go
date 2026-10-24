@@ -39,47 +39,55 @@ const (
 	forkWorkerMaxRestartBackoff  = 60 * time.Second
 )
 
+// forkGateway is what the answer workers share with the fork retrieval: its
+// delegation registry and the loopback port of its read gateway.
+type forkGateway struct {
+	registry *forkquery.Registry
+	port     int
+}
+
 // startForkRetrieval composes the fork's POST /api/v1/retrieval for the API
 // mode (Gate Q1, slice Q1-d3): the delegation registry, the read gateway on a
 // loopback server, the query worker pool and the route shell. It answers a
-// nil handler when fork_sidecar.query is not enabled. stop ends the workers,
-// then the gateway, and is called after the API server has shut down.
-func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, stop func(), err error) {
+// nil handler and gateway when fork_sidecar.query is not enabled. stop ends
+// the workers, then the gateway, and is called after the API server has shut
+// down.
+func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, gw *forkGateway, stop func(), err error) {
 	sidecar := cfg.GetForkSidecarConfig()
 	query := sidecar.Query
 	if !query.Enabled() {
-		return nil, func() {}, nil
+		return nil, nil, func() {}, nil
 	}
 	if !sidecar.Enabled() {
-		return nil, nil, errors.New("fork retrieval: fork_sidecar.python and fork_sidecar.dir are required")
+		return nil, nil, nil, errors.New("fork retrieval: fork_sidecar.python and fork_sidecar.dir are required")
 	}
 	manifest, err := os.ReadFile(filepath.Join(sidecar.Dir, "manifest.json"))
 	if err != nil {
-		return nil, nil, fmt.Errorf("fork retrieval: read sidecar manifest: %w", err)
+		return nil, nil, nil, fmt.Errorf("fork retrieval: read sidecar manifest: %w", err)
 	}
 	var head struct {
 		SourceHead string `json:"source_head"`
 	}
 	if err := json.Unmarshal(manifest, &head); err != nil || head.SourceHead == "" {
-		return nil, nil, errors.New("fork retrieval: sidecar manifest has no source_head")
+		return nil, nil, nil, errors.New("fork retrieval: sidecar manifest has no source_head")
 	}
 	catalog, err := forkrun.LoadFactoryCatalog(sidecar.Dir, manifest)
 	if err != nil {
-		return nil, nil, fmt.Errorf("fork retrieval: %w", err)
+		return nil, nil, nil, fmt.Errorf("fork retrieval: %w", err)
 	}
 	objects := storage.GetStorageFactory().GetStorage()
 	if objects == nil || dao.DB == nil {
-		return nil, nil, errors.New("fork retrieval: object storage and the database are required")
+		return nil, nil, nil, errors.New("fork retrieval: object storage and the database are required")
 	}
 	registry := forkquery.NewRegistry(dao.DB)
 	gateway, err := forkquery.NewGateway(registry, cfg.GetQdrantConfig().Endpoint(), &http.Client{},
 		func(ctx context.Context, bucket, key string) ([]byte, error) { return objects.Get(ctx, bucket, key) })
 	if err != nil {
-		return nil, nil, fmt.Errorf("fork retrieval: %w", err)
+		return nil, nil, nil, fmt.Errorf("fork retrieval: %w", err)
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return nil, nil, fmt.Errorf("fork retrieval: listen gateway: %w", err)
+		return nil, nil, nil, fmt.Errorf("fork retrieval: listen gateway: %w", err)
 	}
 	gatewayServer := &http.Server{Handler: gateway, ReadHeaderTimeout: forkGatewayReadHeaderTimeout,
 		ReadTimeout: query.Timeout, WriteTimeout: query.Timeout, IdleTimeout: forkGatewayIdleTimeout}
@@ -121,7 +129,7 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, stop func(
 	})
 	if err != nil {
 		stopGateway()
-		return nil, nil, fmt.Errorf("fork retrieval: %w", err)
+		return nil, nil, nil, fmt.Errorf("fork retrieval: %w", err)
 	}
 	pool.Start()
 	shell := &route.Shell{Store: route.DBStore{DB: dao.DB}, Worker: route.PoolWorker{Pool: pool}, Delegations: registry,
@@ -137,5 +145,5 @@ func startForkRetrieval(cfg *config.Config) (handler gin.HandlerFunc, stop func(
 		pool.Stop()
 		stopGateway()
 	}
-	return gin.WrapH(routeHandler), stop, nil
+	return gin.WrapH(routeHandler), &forkGateway{registry: registry, port: port}, stop, nil
 }

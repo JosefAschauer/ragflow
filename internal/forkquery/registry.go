@@ -107,6 +107,9 @@ type delegation struct {
 
 	mu       sync.Mutex
 	refusals []string
+	// admitted counts the requests the gateway admitted to the backend per
+	// shape name (<kind>_<action>); read by the chat turn's log (W2d C5).
+	admitted map[string]int
 	// chains maps a scroll chain (chainKey: the SHA-256 of the collection and
 	// the first request's canonical body) to its run: a generation and the
 	// next_page_offset values this gateway returned on that run and no
@@ -273,6 +276,37 @@ func (e *delegation) record(code string) {
 	if len(e.refusals) < maxLedger {
 		e.refusals = append(e.refusals, code)
 	}
+}
+
+func (e *delegation) admit(name string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.admitted == nil {
+		e.admitted = map[string]int{}
+	}
+	e.admitted[name]++
+}
+
+// Admitted returns the counts of the requests the gateway admitted under
+// token by shape name, plus chains_pending, the scroll chains still kept
+// (w2d_design.md R-8); an empty map for an unknown or untouched token.
+func (r *Registry) Admitted(token string) map[string]int {
+	out := map[string]int{}
+	r.mu.Lock()
+	e, ok := r.entries[token]
+	r.mu.Unlock()
+	if !ok {
+		return out
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for name, n := range e.admitted {
+		out[name] = n
+	}
+	if len(e.chains) > 0 {
+		out["chains_pending"] = len(e.chains)
+	}
+	return out
 }
 
 // Refused returns the refusal codes recorded for token, in order; nil for an

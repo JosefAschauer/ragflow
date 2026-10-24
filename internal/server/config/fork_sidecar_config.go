@@ -33,6 +33,9 @@ type ForkSidecarConfig struct {
 	// Validate runs the fork's request models (fork-validate.v1) for the
 	// settings routes of fork-profile datasets, when Workers > 0.
 	Validate ForkValidateConfig
+	// Answer runs the fork's chat turns (fork-answer.v1) for fork-profile
+	// datasets, when Workers > 0.
+	Answer ForkAnswerConfig
 	// QdrantTextSparse is the fork's text sparse triple, sent in every index
 	// request and in the query workers' start frame: the one source of both.
 	QdrantTextSparse ForkQdrantTextSparse
@@ -166,6 +169,50 @@ const (
 	defaultForkValidateMaxRSSMiB     = 128
 )
 
+// ForkAnswerConfig is fork_sidecar.answer: the answer workers of fork chats
+// (vision_sidecar/ANSWER.md). An absent block starts none. In a present block,
+// absent keys take the defaults below; a present key with an invalid value
+// fails start-up. The workers share the query route's registry and read
+// gateway, so they need fork_sidecar.query.
+type ForkAnswerConfig struct {
+	// Workers is the number of answer workers; 0 starts none.
+	Workers int
+	// Queue is how many turns may wait beyond the busy workers.
+	Queue         int
+	StartupBudget time.Duration
+	// Timeout is one turn's budget: queue wait plus computation.
+	Timeout     time.Duration
+	MaxRSSBytes int64
+	// Endpoints are the model endpoints the workers may reach besides the
+	// gateway (the database endpoint is admitted separately by the worker).
+	Endpoints []ForkEndpoint
+	// DBUser is the SELECT-only MySQL user the workers read the lab database
+	// as; DBMaxConnections bounds each worker's connection pool.
+	DBUser           string
+	DBMaxConnections int
+}
+
+// Enabled reports whether the answer workers run.
+func (a ForkAnswerConfig) Enabled() bool { return a.Workers > 0 }
+
+// Defaults of fork_sidecar.answer (w2d_design.md §6.3), by admit's sizing rule
+// on the measured answer worker (W2a: 23.7 s start-up, peak 2,280 MiB RSS,
+// TCM turns up to 813 s): queue 2; start-up budget the query pool's 120 s
+// (above max(30 s, 3 × 23.7 s)); timeout 900 s (W2a's per-turn cap); RSS bound
+// 1.5 × 2,280 MiB rounded up to 64 MiB = 3,456 MiB; four connections, the
+// worker admitting 1-64.
+const (
+	defaultForkAnswerQueue            = 2
+	defaultForkAnswerStartupBudget    = 120 * time.Second
+	defaultForkAnswerTimeout          = 900 * time.Second
+	defaultForkAnswerMaxRSSMiB        = 3456
+	defaultForkAnswerDBMaxConnections = 4
+	maxForkAnswerDBConnections        = 64
+)
+
+// forkAnswerDBUser is the worker's identifier rule for database.user.
+var forkAnswerDBUser = regexp.MustCompile(`^[A-Za-z0-9_]{1,32}$`)
+
 // forkEndpointHost is the worker's host pattern, lowercase: the worker
 // compares its allow list with the lowercased hostname of a model's api_base.
 var forkEndpointHost = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
@@ -220,6 +267,17 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 		return fmt.Errorf("fork_sidecar.validate: workers %d needs fork_sidecar.python and fork_sidecar.dir", validate.Workers)
 	}
 	c.forkSidecar.Validate = validate
+	answer, err := parseForkAnswer(sub.Get("answer"))
+	if err != nil {
+		return fmt.Errorf("fork_sidecar.answer: %w", err)
+	}
+	if answer.Enabled() && !c.forkSidecar.Enabled() {
+		return fmt.Errorf("fork_sidecar.answer: workers %d needs fork_sidecar.python and fork_sidecar.dir", answer.Workers)
+	}
+	if answer.Enabled() && !query.Enabled() {
+		return fmt.Errorf("fork_sidecar.answer: workers %d needs fork_sidecar.query workers (the query route's registry and read gateway)", answer.Workers)
+	}
+	c.forkSidecar.Answer = answer
 	sparse, err := parseForkQdrantTextSparse(sub.Get("qdrant_text_sparse"))
 	if err != nil {
 		return fmt.Errorf("fork_sidecar.qdrant_text_sparse: %w", err)
@@ -397,6 +455,67 @@ func parseForkQuery(raw any) (ForkQueryConfig, error) {
 		return q, fmt.Errorf("endpoints: at least one model endpoint is needed when workers > 0")
 	}
 	return q, nil
+}
+
+// parseForkAnswer reads fork_sidecar.answer strictly, as parseForkQuery reads
+// query. An absent block is the zero value (no workers).
+func parseForkAnswer(raw any) (ForkAnswerConfig, error) {
+	if raw == nil {
+		return ForkAnswerConfig{}, nil
+	}
+	a := ForkAnswerConfig{Queue: defaultForkAnswerQueue, StartupBudget: defaultForkAnswerStartupBudget,
+		Timeout: defaultForkAnswerTimeout, MaxRSSBytes: defaultForkAnswerMaxRSSMiB << 20,
+		DBMaxConnections: defaultForkAnswerDBMaxConnections}
+	block, ok := raw.(map[string]any)
+	if !ok {
+		return a, fmt.Errorf("must be a mapping")
+	}
+	keys := make([]string, 0, len(block))
+	for key := range block {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := block[key]
+		var err error
+		switch key {
+		case "workers":
+			a.Workers, err = configInt(value, 0)
+		case "queue":
+			a.Queue, err = configInt(value, 0)
+		case "startup_budget":
+			a.StartupBudget, err = configDuration(value)
+		case "timeout":
+			a.Timeout, err = configDuration(value)
+		case "max_rss_mib":
+			var mib int
+			if mib, err = configInt(value, 1); err == nil {
+				a.MaxRSSBytes = int64(mib) << 20
+			}
+		case "endpoints":
+			a.Endpoints, err = configEndpoints(value)
+		case "db_user":
+			if a.DBUser, err = configString(value); err == nil && !forkAnswerDBUser.MatchString(a.DBUser) {
+				err = fmt.Errorf("%q is not an identifier", a.DBUser)
+			}
+		case "db_max_connections":
+			if a.DBMaxConnections, err = configInt(value, 1); err == nil && a.DBMaxConnections > maxForkAnswerDBConnections {
+				err = fmt.Errorf("%d out of range 1-%d", a.DBMaxConnections, maxForkAnswerDBConnections)
+			}
+		default:
+			err = fmt.Errorf("unknown key")
+		}
+		if err != nil {
+			return a, fmt.Errorf("%s: %w", key, err)
+		}
+	}
+	if a.Enabled() && len(a.Endpoints) == 0 {
+		return a, fmt.Errorf("endpoints: at least one model endpoint is needed when workers > 0")
+	}
+	if a.Enabled() && a.DBUser == "" {
+		return a, fmt.Errorf("db_user: the SELECT-only database user is needed when workers > 0")
+	}
+	return a, nil
 }
 
 func configInt(value any, low int) (int, error) {

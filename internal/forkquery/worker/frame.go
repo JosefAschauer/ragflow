@@ -7,10 +7,12 @@ import (
 	"io"
 )
 
-// Frame bounds of every worker protocol (vision_sidecar/QUERY.md "Frames").
+// Frame bounds of every worker protocol (vision_sidecar/QUERY.md "Frames");
+// MaxEventFrame bounds a streamed event frame (ANSWER.md "Frames").
 const (
 	MaxRequestFrame = 16 << 20
 	MaxResultFrame  = 64 << 20
+	MaxEventFrame   = 16 << 20
 )
 
 var errFrameSize = errors.New("worker: frame size out of bounds")
