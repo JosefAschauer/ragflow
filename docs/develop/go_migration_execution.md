@@ -130,6 +130,18 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-24 (S3d) — S3c deployed; S33 re-run PASS on the gateway criteria; F5 recorded; RC-30.**
+Evidence: `audits/vision_critical_path_20261018/s3d_evidence.md`. Deploy at 19:59 UTC with the W2d procedure (no
+RUNNING ingestion task; backups `*.20261024_pre_s3c`; `build.sh --go` on `build-rc2`, LLD 20.1.8, help exits as
+documented; binary `be8a7340…` by rename; api then admin recreated, ingestor untouched): workers ready, retrieval smoke
+4/4 unchanged from W2d (TCM reranked 0.8947/0.8406/0.8359), 0 `byte drift|traceback|panic`, `w1/l14_probes.sh` PASS
+(3 reachable, 344 blocked, 0 unexpected). F5 stays a lab defect: production's music dialog runs paid chat and grounding
+models, and the stub cannot reproduce its multimodal path. S33 on the stub dialog `4fd968f6…`: non-stream and stream
+turns `outcome final`, `refusals []`, `text_scroll` 10 admitted (W2d: refused on the third), both answer
+`empty_response`; each turn's one chat call is a strict-stub MISS (HTTP 500, 4 attempts). RC-30 registered: the fork's
+non-stream empty-response reply is the non-final placeholder without references (same code in production). No TCM
+turn. Next: slice 4 (lab data) — `audits/vision_critical_path_20261018/handover_s3e_slice4.md`.
+
 **Checkpoint 2026-10-24 (S3c) — gateway grammar for the answer path merged (`295390834`), not deployed.**
 Evidence: `audits/vision_critical_path_20261018/s3c_impl.md` (mutation tables, classifier re-run, race run), design
 `s3c_design.md` r1, reviews `review_s3c_slice1_r1.md`, `review_s3c_slice2_r1.md`, `review_s3c_sliceL_r1.md` (each

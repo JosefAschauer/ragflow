@@ -929,3 +929,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     document), and otherwise fall back to the chunk's own `img_id`. Pin: an EPUB-shaped chunk (region units only)
     yields no derived page spec; mutant: always derive. Lab: the S3c gateway answers a non-inventoried key with an
     ordinary 404, so the lab degrades the same way until the fix is re-vendored.
+- **RC-30 (observed 2026-10-24 in the lab's S33 re-run; same code in production; not fixed):** a non-stream chat
+  turn that ends on the dialog's `empty_response` answers the non-final placeholder, without references.
+  - **Where:** `api/db/services/dialog_service.py` `async_chat`, the empty-response branch (production 2161-2162)
+    always yields a placeholder `{"reference": {}, "final": False}` before the final `{"reference": kbinfos, …,
+    "final": True}`. The non-stream route (`api/apps/restful_apis/chat_api.py`, `async for ans in rag_agent(dia, msg,
+    False, …)`) keeps the first yield and breaks, so it returns the placeholder.
+  - **Evidence:** lab music throwaway dialog `4fd968f6…` (default `empty_response`), question "How is a major scale
+    built?": non-stream answered `"final": false`, `reference {"chunks": []}`; the stream turn's final frame had the
+    same answer with `reference.total 89` and its chunks and doc aggregates
+    (`audits/vision_critical_path_20261018/s3d_evidence.md` §S33). The lab's answer worker reproduces production
+    because it runs the same route logic (`vision_sidecar/canonical_answer.py`). Production's music dialog has
+    `empty_response ""`, so the branch does not run there; dialogs with a non-empty `empty_response` are affected.
+  - **Production fix steps:** yield the placeholder only when `stream` is true (the non-stream caller then receives
+    the final answer with its references), or make the non-stream route keep the `final` yield. Pin: a non-stream
+    turn on the empty-response branch returns `final` true with `kbinfos` references; mutant: yield the placeholder
+    unconditionally.
