@@ -108,6 +108,26 @@ func TestChatCompletionsForkRefusalAnswersCode102(t *testing.T) {
 		t.Errorf("%d conversation rows, %d frames after the refusal", sessions, answerer.frames)
 	}
 
+	// Review r1 #6: the body is read as gin's ShouldBindJSON read it: one
+	// Decoder.Decode, so a trailing value after the object is ignored and the
+	// body still reaches the fork branch; an empty body is the "EOF" bind error.
+	recorder = postChatCompletions(t, h, `{"chat_id":"dialog-fork","question":"x","messages":[{"role":"user","content":"hi"}],"stream":false} 7`)
+	body = nil
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q: %v", recorder.Body.String(), err)
+	}
+	if body["code"] != float64(common.CodeDataError) || !strings.HasPrefix(body["message"].(string), "lab refused question_and_messages: ") {
+		t.Errorf("trailing value: %s", recorder.Body.String())
+	}
+	recorder = postChatCompletions(t, h, ``)
+	body = nil
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q: %v", recorder.Body.String(), err)
+	}
+	if body["code"] != float64(common.CodeBadRequest) || body["message"] != "EOF" {
+		t.Errorf("empty body: %s", recorder.Body.String())
+	}
+
 	recorder = postChatCompletions(t, h, `{"chat_id":"dialog-fork","messages":[1],"stream":false}`)
 	body = nil
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {

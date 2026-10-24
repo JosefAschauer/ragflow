@@ -17,6 +17,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -171,8 +172,10 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 		common.ErrorWithCode(c, common.CodeBadRequest, err.Error())
 		return
 	}
+	// One Decoder.Decode, as gin's ShouldBindJSON reads it: an empty body is
+	// "EOF", a trailing value after the object is ignored.
 	var rawBody map[string]interface{}
-	if err := json.Unmarshal(body, &rawBody); err != nil {
+	if err := json.NewDecoder(bytes.NewReader(body)).Decode(&rawBody); err != nil {
 		common.ErrorWithCode(c, common.CodeBadRequest, err.Error())
 		return
 	}

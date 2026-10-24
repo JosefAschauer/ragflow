@@ -410,6 +410,23 @@ func TestForkRefusals(t *testing.T) {
 			dialog: func(d *entity.Chat) { d.PromptConfig["tavily_api_key"] = "tvly-x" }, want: forkanswer.RefuseWebSearch},
 		{name: "web_search provider without body key served", dialog: func(d *entity.Chat) { d.PromptConfig["tavily_api_key"] = "tvly-x" }},
 		{name: "web_search internet without provider served", body: `{` + existing + `"internet":true,` + msgs + `}`},
+		{name: "web_search querit", body: `{` + existing + `"internet":true,` + msgs + `}`,
+			dialog: func(d *entity.Chat) {
+				d.PromptConfig["web_search_provider"] = "querit"
+				d.PromptConfig["querit_api_key"] = "q-x"
+			}, want: forkanswer.RefuseWebSearch},
+		{name: "web_search youcom keyless", body: `{` + existing + `"internet":true,` + msgs + `}`,
+			dialog: func(d *entity.Chat) { d.PromptConfig["web_search_provider"] = "youcom" }, want: forkanswer.RefuseWebSearch},
+		{name: "web_search brave unknown to the fork served", body: `{` + existing + `"internet":true,` + msgs + `}`,
+			dialog: func(d *entity.Chat) {
+				d.PromptConfig["web_search_provider"] = "brave"
+				d.PromptConfig["brave_api_key"] = "b-x"
+			}},
+		{name: "web_search tavily without key served", body: `{` + existing + `"internet":true,` + msgs + `}`,
+			dialog: func(d *entity.Chat) {
+				d.PromptConfig["web_search_provider"] = "tavily"
+				d.PromptConfig["tavily_api_key"] = "  "
+			}},
 		{name: "sql_retrieval field_map", rows: []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, `{"field_map": {"title": "text"}}`)}, want: forkanswer.RefuseSQLRetrieval},
 		{name: "tag_kb_ids", rows: []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, `{"tag_kb_ids": ["kb-tags"]}`)}, want: forkanswer.RefuseTagKBs},
 		{name: "attachments last message files", body: `{` + existing + `"messages":[{"role":"user","content":"hi","files":[{"id":"f1"}]}]}`, want: forkanswer.RefuseAttachments},
@@ -507,6 +524,114 @@ func sameJSON(t *testing.T, got json.RawMessage, want string) bool {
 		t.Fatal(err)
 	}
 	return reflect.DeepEqual(g, w)
+}
+
+// Review r1 #2: the worker reads `stream` by truth value and the handler
+// streams on null, so a body whose flag the two read differently is refused
+// before any write; agreeing shapes are served.
+func TestForkRefusalsStreamFlag(t *testing.T) {
+	rows := []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}
+	for _, c := range []struct {
+		flag   string
+		stream bool
+		refuse bool
+	}{
+		{"null", true, true}, {"null", false, false}, {"false", false, false}, {"true", true, false}, {"false", true, true}, {"true", false, true},
+	} {
+		t.Run(c.flag+" "+modeName(c.stream), func(t *testing.T) {
+			f := newForkFixture(t, forkDialog(), rows, true)
+			streamChan, err := f.run(t, `{"chat_id":"dialog-fork","session_id":"session-1","stream":`+c.flag+`,"messages":[{"role":"user","content":"hi"}]}`, true, c.stream)
+			var lab *forkanswer.LabError
+			if !errors.As(err, &lab) {
+				t.Fatalf("error %v", err)
+			}
+			if !c.refuse {
+				if lab.Code != forkanswer.FailRelay || len(f.ans.frames) != 1 {
+					t.Fatalf("served shape: %v, %d frames", err, len(f.ans.frames))
+				}
+				return
+			}
+			if !lab.Refusal || lab.Code != forkanswer.RefuseStreamFlag {
+				t.Fatalf("error %v, want stream_flag", err)
+			}
+			f.assertNoWrite(t)
+			if c.stream {
+				if frame := <-streamChan; frame != codedSSEFrame(lab.Coded()) {
+					t.Errorf("frame %q", frame)
+				}
+			}
+		})
+	}
+	// A body without the key agrees with either mode.
+	for _, stream := range []bool{true, false} {
+		f := newForkFixture(t, forkDialog(), rows, true)
+		_, err := f.run(t, forkBodyExisting, true, stream)
+		var lab *forkanswer.LabError
+		if !errors.As(err, &lab) || lab.Code != forkanswer.FailRelay {
+			t.Errorf("%s without a stream key: %v", modeName(stream), err)
+		}
+	}
+}
+
+// Review r1 #1: a dialog id that matches a fork row only under the database's
+// collation (case here) is refused dataset_id_spelling before any write when
+// served, ErrForkChat when not; the upstream path is never taken.
+func TestChatCompletionsMisspelledDatasetIDRefusesBeforeAnyWrite(t *testing.T) {
+	dialog := forkDialog()
+	dialog.KBIDs = entity.JSONSlice{"KB-Fork"}
+	rows := []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}
+	for _, stream := range []bool{true, false} {
+		f := newForkFixture(t, dialog, rows, true)
+		streamChan, err := f.run(t, forkBodyExisting, true, stream)
+		var lab *forkanswer.LabError
+		if !errors.As(err, &lab) || !lab.Refusal || lab.Code != forkanswer.RefuseDatasetIDSpelling {
+			t.Fatalf("%s: error %v, want dataset_id_spelling", modeName(stream), err)
+		}
+		f.assertNoWrite(t)
+		if stream {
+			if frame := <-streamChan; frame != codedSSEFrame(lab.Coded()) {
+				t.Errorf("frame %q", frame)
+			}
+		}
+	}
+	f := newForkFixture(t, dialog, rows, true)
+	if _, err := f.run(t, forkBodyExisting, false, false); !errors.Is(err, dao.ErrForkChat) {
+		t.Errorf("unserved: %v, want ErrForkChat", err)
+	}
+	f.assertNoWrite(t)
+	// A mis-cased id beside an exact fork id is the same refusal, not fork_profile.
+	dialog.KBIDs = entity.JSONSlice{"kb-fork", "KB-Other"}
+	f = newForkFixture(t, dialog, []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}"), forkRow("kb-other", "tenant-1", true, "{}")}, true)
+	_, err := f.run(t, forkBodyExisting, true, false)
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || lab.Code != forkanswer.RefuseDatasetIDSpelling {
+		t.Errorf("mixed exact and mis-cased: %v", err)
+	}
+	f.assertNoWrite(t)
+}
+
+// Review r1 #5: a stored row the branch cannot read fails before the question
+// is written (no orphan question); the session row of a new turn exists by then.
+func TestForkTurnUnreadableRowWritesNoQuestion(t *testing.T) {
+	for name, mutate := range map[string]func(*entity.ChatSession){
+		"message":   func(s *entity.ChatSession) { s.Message = json.RawMessage(`not json`) },
+		"reference": func(s *entity.ChatSession) { s.Reference = json.RawMessage(`{"not":"a list"}`) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}, true)
+			mutate(f.store.sessions["session-1"])
+			_, err := f.run(t, forkBodyExisting, true, false)
+			if err == nil || !strings.HasPrefix(err.Error(), "fork chat: stored "+name) {
+				t.Fatalf("error %v", err)
+			}
+			if len(f.store.updateCalled) != 0 || len(f.ans.frames) != 0 {
+				t.Errorf("%d question writes, %d frames after an unreadable row", len(f.store.updateCalled), len(f.ans.frames))
+			}
+			if len(f.reg.released) != 1 {
+				t.Errorf("delegation not released: %v", f.reg.released)
+			}
+		})
+	}
 }
 
 func decodeFrameMessage(t *testing.T, frame *forkanswer.AnswerFrame) []map[string]interface{} {
@@ -733,7 +858,7 @@ func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
 }
 
 // B-P14: a channel message to a dialog over fork datasets is refused by name
-// before the channel session exists.
+// before the channel session exists, and the user still gets a reply.
 func TestChannelMessageRefusesForkChatBeforeTheSession(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
 	if err := db.Create(forkDialog()).Error; err != nil {
@@ -748,9 +873,12 @@ func TestChannelMessageRefusesForkChatBeforeTheSession(t *testing.T) {
 		chatSessionSvc: &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{err: errors.New("must not run")}},
 		forkGuard:      refusingChatGuard(&calls)}
 	message := ChatChannelIncomingMessage{Channel: "dingtalk", AccountID: "channel-1", ChatID: "external-1", Text: "hi"}
-	_, err := svc.HandleIncomingMessage(t.Context(), message)
-	if !errors.Is(err, dao.ErrForkChat) || calls != 1 {
-		t.Fatalf("error %v (guard calls %d), want ErrForkChat", err, calls)
+	// The platform handlers only log an error, so the refusal is answered as
+	// the completion's error branch answers: the apology text, no error
+	// (review r1 #4).
+	reply, err := svc.HandleIncomingMessage(t.Context(), message)
+	if err != nil || reply != "Sorry, I couldn't process your message right now." || calls != 1 {
+		t.Fatalf("reply %q error %v (guard calls %d), want the apology after one refusal", reply, err, calls)
 	}
 	if len(store.createCalled) != 0 || len(store.updateCalled) != 0 {
 		t.Errorf("channel session written before the refusal: %d creates, %d updates", len(store.createCalled), len(store.updateCalled))

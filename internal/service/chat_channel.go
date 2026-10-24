@@ -268,7 +268,10 @@ func (s *ChatChannelService) HandleIncomingMessage(ctx context.Context, msg Chat
 			return "", errors.New("chat channel: fork guard is not configured")
 		}
 		if err := s.forkGuard(ctx, nil, kbIDs); err != nil {
-			return "", err
+			// The platform handlers only log an error: the user gets the
+			// same reply the completion's error branch gives below.
+			common.Error("chat channel completion refused", err, zap.String("channel_id", channel.ID))
+			return "Sorry, I couldn't process your message right now.", nil
 		}
 	}
 

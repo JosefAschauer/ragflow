@@ -65,7 +65,9 @@ func reason(table map[string]string, code string) string {
 // beside them.
 const (
 	RefuseProfile             = route.RefuseProfile
+	RefuseDatasetIDSpelling   = route.RefuseDatasetIDSpelling
 	RefuseParserConfig        = route.RefuseParserConfig
+	RefuseStreamFlag          = "stream_flag"
 	RefuseInvalidMessages     = "invalid_messages"
 	RefuseQuestionAndMessages = "question_and_messages"
 	RefuseNoStoreHistory      = "no_store_history"
@@ -88,6 +90,8 @@ const (
 
 var refusalReasons = map[string]string{
 	RefuseProfile:             "every dataset of the chat must carry the fork profile",
+	RefuseDatasetIDSpelling:   "the dialog's dataset ids must be spelled as stored (case and trailing spaces)",
+	RefuseStreamFlag:          "`stream` must be true or false (the route and the answer worker read null differently)",
 	RefuseParserConfig:        "a dataset's parser_config cannot be sent to the answer worker (non-finite number or nesting)",
 	RefuseInvalidMessages:     "every item of `messages` must be an object with `role` and `content`",
 	RefuseQuestionAndMessages: "`question` and `messages` cannot both be given (the question is stored, the fork answers from messages)",
