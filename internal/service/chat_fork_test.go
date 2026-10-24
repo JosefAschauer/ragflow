@@ -142,6 +142,7 @@ type fakeAnswerer struct {
 	frames    []*forkanswer.AnswerFrame
 	deadlines []time.Time
 	leaseWait time.Duration
+	leaseHook func() // runs before the lease wait (the queue phase)
 	script    []forkStep
 	terminal  *forkanswer.Terminal
 	err       error
@@ -153,6 +154,9 @@ func (f *fakeAnswerer) Stream(ctx context.Context, frame *forkanswer.AnswerFrame
 	f.frames = append(f.frames, frame)
 	deadline, _ := ctx.Deadline()
 	f.deadlines = append(f.deadlines, deadline)
+	if f.leaseHook != nil {
+		f.leaseHook()
+	}
 	if !forkWait(ctx, f.leaseWait) {
 		return nil, worker.ErrDeadline
 	}
@@ -204,6 +208,9 @@ func forkWait(ctx context.Context, d time.Duration) bool {
 type loggingStore struct {
 	*fakeSessionStore
 	log *[]string
+	// failUpdate makes the n-th UpdateByID (1-based) fail (the persist write
+	// is the second of a turn).
+	failUpdate int
 }
 
 func (s *loggingStore) Create(ctx context.Context, db *gorm.DB, conv *entity.ChatSession) error {
@@ -213,21 +220,25 @@ func (s *loggingStore) Create(ctx context.Context, db *gorm.DB, conv *entity.Cha
 
 func (s *loggingStore) UpdateByID(ctx context.Context, db *gorm.DB, id string, updates map[string]interface{}) error {
 	*s.log = append(*s.log, "update")
+	if s.failUpdate > 0 && len(s.fakeSessionStore.updateCalled)+1 == s.failUpdate {
+		return errors.New("disk full")
+	}
 	return s.fakeSessionStore.UpdateByID(ctx, db, id, updates)
 }
 
 var forkNow = time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
 
 type forkFixture struct {
-	chanCap int             // the stream channel's capacity (the handler's 32)
-	ctx     context.Context // nil: the test's
-	log     []string
-	store   *loggingStore
-	kbs     *fakeForkKBs
-	reg     *fakeDelegations
-	ans     *fakeAnswerer
-	pipe    *fakePipeline
-	svc     *ChatSessionService
+	chanCap    int             // the stream channel's capacity (the handler's 32)
+	ctx        context.Context // nil: the test's
+	streamChan chan string     // nil: run makes one of chanCap
+	log        []string
+	store      *loggingStore
+	kbs        *fakeForkKBs
+	reg        *fakeDelegations
+	ans        *fakeAnswerer
+	pipe       *fakePipeline
+	svc        *ChatSessionService
 }
 
 // newForkFixture is a session service over the fakes: the dialog with
@@ -289,7 +300,10 @@ func (f *forkFixture) run(t *testing.T, body string, served, stream bool) (chan 
 	var streamChan chan string
 	var sendTo chan<- string
 	if stream {
-		streamChan = make(chan string, f.chanCap)
+		streamChan = f.streamChan
+		if streamChan == nil {
+			streamChan = make(chan string, f.chanCap)
+		}
 		sendTo = streamChan
 	}
 	ctx := f.ctx

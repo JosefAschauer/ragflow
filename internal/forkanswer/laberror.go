@@ -185,6 +185,18 @@ type Service struct {
 	// keepalive comment (the fork's _SSE_KEEPALIVE_INTERVAL_SECONDS); zero
 	// is DefaultKeepalive.
 	KeepaliveInterval time.Duration
+	// WriteMargin is the time between the stream's end and the delegation
+	// deadline in which the terminal frames are written; zero is the route's
+	// WriteMargin (tests shorten it).
+	WriteMargin time.Duration
+}
+
+// Margin is the configured write margin.
+func (s *Service) Margin() time.Duration {
+	if s.WriteMargin > 0 {
+		return s.WriteMargin
+	}
+	return route.WriteMargin
 }
 
 // DefaultKeepalive is the fork's SSE keepalive interval (chat_api.py:107).
@@ -210,11 +222,11 @@ func (s *Service) Clock() time.Time {
 // budget plus the route's write margin; the stream context ends a margin
 // earlier (w2d_design.md §3.4, B-P13).
 func (s *Service) Deadline(now time.Time) time.Time {
-	return now.Add(s.Timeout).Add(route.WriteMargin)
+	return now.Add(s.Timeout).Add(s.Margin())
 }
 
 // StreamContext is the turn's stream context: it ends at the delegation
 // deadline minus the write margin.
 func (s *Service) StreamContext(ctx context.Context, deadline time.Time) (context.Context, context.CancelFunc) {
-	return context.WithDeadline(ctx, deadline.Add(-route.WriteMargin))
+	return context.WithDeadline(ctx, deadline.Add(-s.Margin()))
 }

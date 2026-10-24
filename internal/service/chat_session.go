@@ -95,6 +95,8 @@ type ChatSessionService struct {
 	// workers; nil keeps fork chats refused by name (chat_fork.go).
 	forkKBs    forkKBReader
 	forkAnswer *forkanswer.Service
+	// forkTimer is the fork keepalive's clock; nil is time.NewTimer (tests).
+	forkTimer func(time.Duration) forkTimer
 }
 
 // NewChatSessionService create chat session service
@@ -1180,6 +1182,23 @@ func (s *ChatSessionService) ChatCompletions(
 		}
 	}
 
+	// sendBounded is the fork path's send: it also ends when bound does, so
+	// a connected client that stops reading cannot hold a turn past its
+	// deadline (W2d slice C review r1 #1).
+	sendBounded := func(bound context.Context, data string) bool {
+		if ctx.Err() != nil || bound.Err() != nil {
+			return false
+		}
+		select {
+		case streamChan <- data:
+			return true
+		case <-ctx.Done():
+			return false
+		case <-bound.Done():
+			return false
+		}
+	}
+
 	fail := func(err error) (map[string]interface{}, error) {
 		if stream && streamChan != nil {
 			var labErr *forkanswer.LabError
@@ -1257,7 +1276,7 @@ func (s *ChatSessionService) ChatCompletions(
 		if fork {
 			result, err := s.forkTurn(ctx, forkTurnInput{userID: userID, chatID: chatID, dialog: dialog, session: session,
 				rows: rows, body: forkBody, messageID: messageID, receivedAt: receivedAt, stream: stream && streamChan != nil,
-				send: sendOrCancel})
+				send: sendBounded})
 			if err != nil {
 				return fail(err)
 			}

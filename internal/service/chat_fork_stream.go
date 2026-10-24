@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkanswer"
 	"ragflow/internal/forkquery/worker"
@@ -52,12 +53,22 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 			zap.String("outcome", outcome), zap.Bool("retire", retire), zap.Int("events", events),
 			zap.Strings("refusals", st.answer.Delegations.Refused(st.token)), zap.Any("admitted", st.answer.Delegations.Admitted(st.token)))
 	}()
+	// Every send is bounded: events by the stream context (the delegation
+	// deadline less the write margin), terminal and coded frames by the
+	// delegation deadline, keepalives by their own stop. A connected client
+	// that stops reading therefore cannot hold the worker lease or the
+	// delegation past the turn's deadline.
+	turnCtx, cancelTurn := context.WithDeadline(ctx, st.deadline)
+	defer cancelTurn()
+	streamCtx, cancel := st.answer.StreamContext(ctx, st.deadline)
+	defer cancel()
+	send := func(data string) bool { return in.send(turnCtx, data) }
 	var keepalive *forkKeepalive
 	if in.stream {
 		// Started before the stream so a turn waiting for a worker is kept
 		// alive too; stopped and joined before any frame below and on every
 		// exit (the handler closes the channel when ChatCompletions returns).
-		keepalive = startForkKeepalive(st.answer.Keepalive(), in.send)
+		keepalive = startForkKeepalive(turnCtx, st.answer.Keepalive(), in.send, s.forkTimer)
 		defer keepalive.stop()
 	}
 	onEvent := func(event *forkanswer.Event) error {
@@ -68,26 +79,29 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 		if !in.stream {
 			return nil
 		}
-		if !in.send("data:" + forkEventEnvelope(event.Data) + "\n\n") {
+		if !in.send(streamCtx, "data:"+forkEventEnvelope(event.Data)+"\n\n") {
 			return errForkClientGone
 		}
 		keepalive.signal()
 		return nil
 	}
-	streamCtx, cancel := st.answer.StreamContext(ctx, st.deadline)
-	defer cancel()
 	terminal, err := st.answer.Answerer.Stream(streamCtx, st.frame, onEvent)
 	if keepalive != nil {
 		keepalive.stop()
 	}
 	fail := func(code string) (map[string]interface{}, error) {
 		outcome = code
-		return nil, s.forkFailure(ctx, in, code)
+		return nil, s.forkFailure(turnCtx, in, code)
 	}
 	if ctx.Err() != nil {
 		// The client went away: the worker was killed on the failed send or
 		// the ended context; nothing is written (C3).
 		return fail(forkanswer.FailDisconnect)
+	}
+	if streamCtx.Err() != nil {
+		// The turn's budget ran out (a client that stopped reading included):
+		// the worker was killed by the pool's watchdog or on the failed send.
+		return fail(forkanswer.FailDeadline)
 	}
 	// A gateway refusal takes precedence over every answer of the worker.
 	if len(st.answer.Delegations.Refused(st.token)) > 0 {
@@ -121,7 +135,7 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 		}
 		outcome = "final"
 		if in.stream {
-			in.send(forkEndFrameFor(terminal))
+			send(forkEndFrameFor(terminal))
 			return nil, nil
 		}
 		return nil, &forkanswer.RouteSuccess{Body: forkSuccessBody(terminal)}
@@ -136,27 +150,28 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 			if !s.forkPersist(ctx, st, terminal.Persist) {
 				return fail(forkanswer.FailResult)
 			}
-			if in.send("data:" + addJSONSpacesOutsideStrings(forkTerminalData(terminal)) + "\n\n") {
-				in.send(forkEndFrame)
+			if send("data:" + addJSONSpacesOutsideStrings(forkTerminalData(terminal)) + "\n\n") {
+				send(forkEndFrameFor(terminal))
 			}
 			return nil, nil
 		}
 		// A setup-phase exception is the fork's plain JSON body: one frame,
 		// no end frame (recorded deviation, W0 §5.1).
-		in.send("data:" + addJSONSpacesOutsideStrings(forkTerminalData(terminal)) + "\n\n")
+		send("data:" + addJSONSpacesOutsideStrings(forkTerminalData(terminal)) + "\n\n")
 		return nil, nil
 	}
 	return fail(forkanswer.FailResult)
 }
 
 // forkFailure is the lab's failure of a turn after the stream began: the
-// coded frame through the context-aware send (never after a disconnect),
-// and the LabError that ChatCompletions' fail must not send again.
-func (s *ChatSessionService) forkFailure(ctx context.Context, in forkTurnInput, code string) error {
+// coded frame through the bounded send (never after a disconnect or past
+// the turn's deadline), and the LabError that ChatCompletions' fail must not
+// send again.
+func (s *ChatSessionService) forkFailure(turnCtx context.Context, in forkTurnInput, code string) error {
 	lab := forkanswer.Failure(code)
 	if in.stream {
-		if ctx.Err() == nil {
-			in.send(codedSSEFrame(lab.Coded()))
+		if turnCtx.Err() == nil {
+			in.send(turnCtx, codedSSEFrame(lab.Coded()))
 		}
 		lab.Sent = true
 	}
@@ -164,9 +179,9 @@ func (s *ChatSessionService) forkFailure(ctx context.Context, in forkTurnInput, 
 }
 
 // forkPersist writes the worker's persist (the shadow state's last message
-// and reference) once, through updateSessionMessages, when the client is
-// still there; a null persist writes nothing. False when the persist is not
-// the assistant message the contract names.
+// and reference) once, as updateSessionMessages writes a turn, when the
+// client is still there; a null persist writes nothing. False when the
+// persist is not the assistant message the contract names or the write fails.
 func (s *ChatSessionService) forkPersist(ctx context.Context, st forkTurnState, persist *forkanswer.Persist) bool {
 	if persist == nil || ctx.Err() != nil {
 		return true
@@ -182,14 +197,15 @@ func (s *ChatSessionService) forkPersist(ctx context.Context, st forkTurnState, 
 		common.Warn("fork answer persist reference", zap.String("session_id", st.session.ID), zap.Error(err))
 		return false
 	}
-	messages := make([]map[string]interface{}, 0, len(st.history)+2)
-	for _, item := range st.history {
-		if m, ok := item.(map[string]interface{}); ok {
-			messages = append(messages, m)
-		}
+	latest, _ := reference.(map[string]interface{})
+	// The one writer's update (updateSessionMessages' shape), called here
+	// directly so a failed save is seen: the fork's finally save would raise.
+	updates := map[string]interface{}{"history_update": dao.ConversationHistoryUpdate{Message: message,
+		QuestionID: stringValue(message["id"]), Reference: latest, AppendReference: true}}
+	if err := s.chatSessionDAO.UpdateByID(ctx, dao.DB, st.session.ID, updates); err != nil {
+		common.Warn("fork answer persist write failed", zap.String("session_id", st.session.ID), zap.Error(err))
+		return false
 	}
-	messages = append(messages, st.question, message)
-	s.updateSessionMessages(ctx, st.session, messages, []interface{}{reference})
 	return true
 }
 
@@ -249,31 +265,51 @@ func forkErrorStatus(terminal *forkanswer.Terminal) int {
 	return 200
 }
 
-// forkKeepalive sends the fork's keepalive comment after every interval of
-// silence on the stream. Events signal reset without blocking; the goroutine
-// leaves only on stop, which joins it.
-type forkKeepalive struct {
-	reset chan struct{}
-	quit  chan struct{}
-	done  chan struct{}
-	once  sync.Once
+// forkTimer is the keepalive's silence clock (time.Timer; tests inject one).
+type forkTimer interface {
+	C() <-chan time.Time
+	Reset(d time.Duration)
+	Stop()
 }
 
-func startForkKeepalive(interval time.Duration, send func(string) bool) *forkKeepalive {
-	k := &forkKeepalive{reset: make(chan struct{}, 1), quit: make(chan struct{}), done: make(chan struct{})}
+type realForkTimer struct{ *time.Timer }
+
+func (t realForkTimer) C() <-chan time.Time   { return t.Timer.C }
+func (t realForkTimer) Reset(d time.Duration) { t.Timer.Reset(d) }
+func (t realForkTimer) Stop()                 { t.Timer.Stop() }
+
+func newForkTimer(d time.Duration) forkTimer { return realForkTimer{time.NewTimer(d)} }
+
+// forkKeepalive sends the fork's keepalive comment after every interval of
+// silence on the stream. Events signal reset without blocking; the goroutine
+// leaves only on stop, which ends a send in flight (its own context) and
+// joins it.
+type forkKeepalive struct {
+	reset  chan struct{}
+	done   chan struct{}
+	cancel context.CancelFunc
+	once   sync.Once
+}
+
+func startForkKeepalive(ctx context.Context, interval time.Duration, send func(context.Context, string) bool, newTimer func(time.Duration) forkTimer) *forkKeepalive {
+	if newTimer == nil {
+		newTimer = newForkTimer
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	k := &forkKeepalive{reset: make(chan struct{}, 1), done: make(chan struct{}), cancel: cancel}
 	go func() {
 		defer close(k.done)
-		timer := time.NewTimer(interval)
+		timer := newTimer(interval)
 		defer timer.Stop()
 		for {
 			select {
-			case <-k.quit:
+			case <-ctx.Done():
 				return
 			case <-k.reset:
 				timer.Reset(interval)
-			case <-timer.C:
-				// A failed send (client gone) drops the tick; stop ends the loop.
-				send(forkKeepaliveFrame)
+			case <-timer.C():
+				// A failed send (client gone, stop) drops the tick; stop ends the loop.
+				send(ctx, forkKeepaliveFrame)
 				timer.Reset(interval)
 			}
 		}
@@ -289,8 +325,9 @@ func (k *forkKeepalive) signal() {
 	}
 }
 
-// stop ends the goroutine and waits for it; safe to call more than once.
+// stop ends the goroutine, a send in flight included, and waits for it;
+// safe to call more than once.
 func (k *forkKeepalive) stop() {
-	k.once.Do(func() { close(k.quit) })
+	k.once.Do(k.cancel)
 	<-k.done
 }

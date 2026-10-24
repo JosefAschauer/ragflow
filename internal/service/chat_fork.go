@@ -133,7 +133,9 @@ type forkTurnInput struct {
 	messageID      string
 	receivedAt     float64
 	stream         bool
-	send           func(data string) bool
+	// send is the stream's bounded send: false when the request or the
+	// given bound ends first (chat_fork_stream.go).
+	send func(bound context.Context, data string) bool
 }
 
 // forkTurn runs a fork chat turn (W0 §4.3): the refusals on the body, the

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -335,136 +336,148 @@ func TestForkDisconnectWritesNothing(t *testing.T) {
 	}
 }
 
-func countKeepalives(frames []string) int {
-	n := 0
-	for _, frame := range frames {
-		if frame == forkKeepaliveFrame {
-			n++
-		}
-	}
-	return n
+// fakeForkTimer is the keepalive's clock under the test's control: a tick
+// is the test writing to c; Reset only counts.
+type fakeForkTimer struct {
+	c      chan time.Time
+	resets atomic.Int32
 }
 
-// C-P11: keepalive comments fill the lease wait and every silence; none sit
-// between events that follow each other within the interval (each event
-// resets the silence clock, so a train of events spanning several intervals
-// gets none); none follow the end frame.
+func (t *fakeForkTimer) C() <-chan time.Time { return t.c }
+func (t *fakeForkTimer) Reset(time.Duration) { t.resets.Add(1) }
+func (t *fakeForkTimer) Stop()               {}
+
+// C-P11: keepalive comments go out on every tick of the silence clock during
+// the lease wait and the silences, the clock is reset by every event, and no
+// keepalive follows the end frame — on an injected clock, so the pin does not
+// depend on timing.
 func TestForkKeepalive(t *testing.T) {
-	const interval = 100 * time.Millisecond
-	const gap = interval / 4
+	timer := &fakeForkTimer{c: make(chan time.Time)}
 	f := newForkFixture(t, forkDialog(), forkRows, true)
-	f.svc.forkAnswer.KeepaliveInterval = interval
-	f.ans.leaseWait = 5 * interval
-	// Ten events a quarter interval apart span 2.5 intervals: with the reset
-	// no keepalive fits between them (a 75 ms stall would be needed);
-	// without it two would.
+	f.svc.forkTimer = func(time.Duration) forkTimer { return timer }
+	f.streamChan = make(chan string, 64)
+	tick := func(n int) {
+		for i := 0; i < n; i++ {
+			before := len(f.streamChan)
+			select {
+			case timer.c <- time.Now():
+			case <-time.After(2 * time.Second):
+				t.Errorf("no keepalive goroutine took the tick")
+				return
+			}
+			deadline := time.Now().Add(2 * time.Second)
+			for len(f.streamChan) == before && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}
+	f.ans.leaseHook = func() { tick(2) }
 	script := []forkStep{{event: event1}}
 	for i := 0; i < 10; i++ {
-		script = append(script, forkStep{delay: gap, event: event2})
+		script = append(script, forkStep{event: event2})
 	}
-	f.ans.script = append(script, forkStep{delay: 5 * interval, event: event3})
+	script[len(script)-1].hook = func() { tick(2) }
+	f.ans.script = append(script, forkStep{event: event3})
 	f.ans.terminal = finalTerminal(nil)
 	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	frames := drain(streamChan)
-	i1, i3 := indexOf(frames, frame1), indexOf(frames, frame3)
-	if i1 < 0 || i3 < 0 || frames[len(frames)-1] != forkEndFrame {
-		t.Fatalf("frames %q", frames)
+	want := []string{forkKeepaliveFrame, forkKeepaliveFrame, frame1}
+	for i := 0; i < 10; i++ {
+		want = append(want, frame2)
 	}
-	if lease := countKeepalives(frames[:i1]); lease < 2 {
-		t.Errorf("%d keepalives during the lease wait, want several", lease)
+	want = append(want, forkKeepaliveFrame, forkKeepaliveFrame, frame3, forkEndFrame)
+	if strings.Join(frames, "|") != strings.Join(want, "|") {
+		t.Fatalf("frames\n got %q\nwant %q", frames, want)
 	}
-	lastEvent2 := i1
-	for i := i1 + 1; i < i3; i++ {
-		if frames[i] == frame2 {
-			lastEvent2 = i
-		}
-	}
-	if between := countKeepalives(frames[i1+1 : lastEvent2]); between != 0 {
-		t.Errorf("%d keepalives inside the event train", between)
-	}
-	if silence := countKeepalives(frames[lastEvent2+1 : i3]); silence < 2 {
-		t.Errorf("%d keepalives in the silence before the last event, want several", silence)
-	}
-	if countKeepalives(frames[i3:]) != 0 {
-		t.Errorf("keepalive after the last event or the end frame: %q", frames[i3:])
+	// The four ticks reset the clock; the events' non-blocking signals
+	// coalesce in the buffered(1) reset channel, but the ticks after the
+	// train prove the goroutine looped and took at least one of them.
+	if resets := timer.resets.Load(); resets < 4+1 {
+		t.Errorf("%d clock resets, want the ticks' and at least one event's", resets)
 	}
 }
 
-// C-P11b (direct): stop returns only after the goroutine has left, even
-// while it sits in a send; the turn can therefore never return before its
-// keepalive is gone.
+// C-P11b (direct) and review r1 #1(b): stop ends a send in flight through
+// the keepalive's own context and returns only after the goroutine has left;
+// a send that ignores the context keeps stop waiting (the join).
 func TestForkKeepaliveStopJoins(t *testing.T) {
-	release := make(chan struct{})
-	sending := make(chan struct{}, 1)
-	send := func(string) bool {
-		sending <- struct{}{}
-		<-release
-		return true
-	}
-	k := startForkKeepalive(time.Millisecond, send)
-	<-sending // the goroutine is inside send
-	stopped := make(chan struct{})
-	go func() { k.stop(); close(stopped) }()
-	select {
-	case <-stopped:
-		t.Fatal("stop returned while the goroutine was still sending")
-	case <-time.After(50 * time.Millisecond):
-	}
-	close(release)
-	select {
-	case <-stopped:
-	case <-time.After(time.Second):
-		t.Fatal("stop did not return after the send ended")
-	}
-}
-
-func indexOf(frames []string, frame string) int {
-	for i, f := range frames {
-		if f == frame {
-			return i
+	t.Run("send in flight ends on stop", func(t *testing.T) {
+		timer := &fakeForkTimer{c: make(chan time.Time)}
+		sending := make(chan struct{}, 1)
+		var returned atomic.Bool
+		send := func(ctx context.Context, _ string) bool {
+			sending <- struct{}{}
+			<-ctx.Done()
+			returned.Store(true)
+			return false
 		}
-	}
-	return -1
-}
-
-// C-P11b: the keepalive goroutine is joined before the turn returns, so the
-// handler's close of the channel can never race a send (run under -race).
-func TestForkKeepaliveJoinedBeforeReturn(t *testing.T) {
-	for i := 0; i < 300; i++ {
-		f := newForkFixture(t, forkDialog(), forkRows, true)
-		f.svc.forkAnswer.KeepaliveInterval = time.Millisecond
-		f.ans.terminal = finalTerminal(nil)
-		streamChan, err := f.run(t, forkBodyMsg1, true, true)
-		if err != nil {
-			t.Fatal(err)
+		k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer })
+		timer.c <- time.Now()
+		<-sending
+		stopped := make(chan struct{})
+		go func() { k.stop(); k.stop(); close(stopped) }()
+		select {
+		case <-stopped:
+		case <-time.After(time.Second):
+			t.Fatal("stop did not end the send in flight")
 		}
-		close(streamChan) // as the handler does when ChatCompletions returns
-		time.Sleep(2 * time.Millisecond)
-	}
+		if !returned.Load() {
+			t.Error("stop returned before the goroutine left its send")
+		}
+	})
+	t.Run("stop joins", func(t *testing.T) {
+		timer := &fakeForkTimer{c: make(chan time.Time)}
+		release := make(chan struct{})
+		sending := make(chan struct{}, 1)
+		send := func(context.Context, string) bool {
+			sending <- struct{}{}
+			<-release
+			return true
+		}
+		k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer })
+		timer.c <- time.Now()
+		<-sending
+		stopped := make(chan struct{})
+		go func() { k.stop(); close(stopped) }()
+		select {
+		case <-stopped:
+			t.Fatal("stop returned while the goroutine was still sending")
+		case <-time.After(50 * time.Millisecond):
+		}
+		close(release)
+		select {
+		case <-stopped:
+		case <-time.After(time.Second):
+			t.Fatal("stop did not return after the send ended")
+		}
+	})
 }
 
 // C-P11c: a keepalive stuck in a send on a full channel with a cancelled
-// context never blocks onEvent's reset; the goroutine leaves on stop.
+// request context never blocks onEvent's reset; the goroutine leaves on stop.
 func TestForkKeepaliveResetNeverBlocks(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	full := make(chan string, 1)
 	full <- "fill"
-	send := func(data string) bool {
-		if ctx.Err() != nil {
-			return false
-		}
+	blocked := make(chan struct{}, 1)
+	send := func(bound context.Context, data string) bool {
+		blocked <- struct{}{}
 		select {
 		case full <- data:
 			return true
 		case <-ctx.Done():
 			return false
+		case <-bound.Done():
+			return false
 		}
 	}
-	k := startForkKeepalive(time.Millisecond, send)
-	time.Sleep(10 * time.Millisecond) // the goroutine is in the blocked send
+	timer := &fakeForkTimer{c: make(chan time.Time)}
+	k := startForkKeepalive(t.Context(), time.Hour, send, func(time.Duration) forkTimer { return timer })
+	timer.c <- time.Now()
+	<-blocked // the goroutine is in the blocked send
 	done := make(chan struct{})
 	go func() {
 		for i := 0; i < 100; i++ {
@@ -478,13 +491,66 @@ func TestForkKeepaliveResetNeverBlocks(t *testing.T) {
 		t.Fatal("signal blocked")
 	}
 	cancel()
-	time.Sleep(5 * time.Millisecond) // ticks keep dropping on the cancelled context
 	stopped := make(chan struct{})
 	go func() { k.stop(); k.stop(); close(stopped) }()
 	select {
 	case <-stopped:
 	case <-time.After(time.Second):
 		t.Fatal("stop did not join the goroutine")
+	}
+}
+
+// Review r1 #1(a): a connected client that stops reading (full channel, live
+// request context) cannot hold the turn: the event send ends at the stream
+// deadline, the turn fails worker_deadline, the coded frame's send ends at
+// the delegation deadline, the delegation is released and the next turn runs.
+func TestForkTurnDeadlineEndsBlockedSends(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	f.svc.forkAnswer.Timeout = 50 * time.Millisecond
+	f.svc.forkAnswer.WriteMargin = 50 * time.Millisecond
+	f.chanCap = 1
+	f.ans.script = []forkStep{{event: event1}, {event: event2}, {event: event3}}
+	f.ans.terminal = finalTerminal(persistOf(persistMessage, persistReference))
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || lab.Code != forkanswer.FailDeadline || !lab.Sent {
+		t.Fatalf("error %v, want worker_deadline with Sent", err)
+	}
+	if frames := drain(streamChan); len(frames) != 1 || frames[0] != frame1 {
+		t.Errorf("frames %q, want only the filling event", frames)
+	}
+	if len(f.ans.eventErrs) != 2 || f.ans.eventErrs[1] == nil {
+		t.Errorf("onEvent returns %v, want the second send to fail", f.ans.eventErrs)
+	}
+	f.assertNoPersist(t)
+	if len(f.reg.released) != 1 {
+		t.Fatalf("released %v", f.reg.released)
+	}
+	// The next turn runs on the same service.
+	f.chanCap = 32
+	f.ans.script = nil
+	f.ans.terminal = finalTerminal(nil)
+	f.svc.forkAnswer.Timeout = 900 * time.Second
+	f.svc.forkAnswer.WriteMargin = 0
+	streamChan, err = f.runGuarded(t, forkBodyMsg1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frames := drain(streamChan); len(frames) != 1 || frames[0] != forkEndFrame || len(f.ans.frames) != 2 {
+		t.Errorf("second turn: frames %q, %d answer frames", frames, len(f.ans.frames))
+	}
+}
+
+// Review r1 #3: a failed persist write ends the turn worker_result (the fork's
+// finally save would raise), never a served end frame or RouteSuccess.
+func TestForkFailedSaveFailsTheTurn(t *testing.T) {
+	for _, stream := range []bool{true, false} {
+		f := newForkFixture(t, forkDialog(), forkRows, true)
+		f.store.failUpdate = 2
+		f.ans.script = []forkStep{{event: event1}}
+		f.ans.terminal = finalTerminal(persistOf(persistMessage, persistReference))
+		streamChan, err := f.runGuarded(t, forkBodyMsg1, stream)
+		assertFailure(t, f, err, streamChan, stream, forkanswer.FailResult, 1)
 	}
 }
 
@@ -505,6 +571,18 @@ func TestForkRerankFallbackMarker(t *testing.T) {
 		t.Errorf("frames %q", frames)
 	}
 	f.assertPersistWritten(t)
+
+	// Review r1 #2: the generate-phase error's end frame carries it too.
+	f = newForkFixture(t, forkDialog(), forkRows, true)
+	f.ans.terminal = &forkanswer.Terminal{Type: "error", Phase: "generate", Data: json.RawMessage(`{"code":500,"message":"x","data":{"answer":"**ERROR**: x","reference":[]}}`),
+		Persist: persistOf(persistMessage, persistReference), RerankFallback: fallback}
+	streamChan, err = f.runGuarded(t, forkBodyMsg1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frames := drain(streamChan); len(frames) != 2 || frames[1] != forkEndFrameRerankFallback {
+		t.Errorf("error end frame: %q", frames)
+	}
 
 	f = newForkFixture(t, forkDialog(), forkRows, true)
 	terminal = finalTerminal(persistOf(persistMessage, persistReference))
