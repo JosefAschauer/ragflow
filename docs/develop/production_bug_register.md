@@ -239,6 +239,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   bookmarks that do not align with heading chunks are the leading hypothesis). Also noted: routing calls `anchor_of`
   for every title-matching candidate before confirmation, one lazy page fetch each (numbered section references
   only; `review_section_prefetch_r1.md` #7).
+  - **Root cause (fork round 3, 2026-10-23/24; mechanism CONFIRMED, attribution to chunk_token_num LIKELY):** no
+    bookmark ANCHORED. "Every segment stayed unresolved" is imprecise: `owning_node_index` was None for every
+    candidate, so `section_members` never ran.
+    - Invariant 162 anchored a bookmark only to a chunk on its first page whose whole text equals the title. The
+      TCM KB's 512-token merge swallows every heading into a body chunk: 0 of 2,153 bookmarks anchored on the
+      TCM copy of the Yang book, against 1,776 on the atomic control copy.
+    - Evidence: fork `docs/develop/audits/prodbug_round3_20261023/enum_B3_groups.md`.
+  - **Production status (2026-10-24):** fixed in the fork (invariant 201, amends 162 (b)/(f)), not deployed. The
+    commit hash is in the fork audit entry of the same day.
+    - A bookmark anchors to a heading UNIT: a tag-matched Docling block in `source_blocks_json`, or the whole chunk
+      when it has none. Chunks are looked up by page coverage, and membership is interval intersection.
+    - The owner is the span of all intersecting segments (operator D-2), and every outcome is traced as
+      `Evidence trace [segments]`.
+    - Measured, read-only: the Yang TCM copy anchors 1,776 bookmarks and resolves 1,558 segments, the same
+      anchored set as the control copy (0 before). No re-ingest (operator D-6).
+    - The routing note stays: confirmation is now possible, and the per-candidate lazy fetch remains.
+  - **Lab steps, in ONE lab commit:**
+    - Re-vendor `rag/utils/sections.py`, `api/db/services/section_evidence.py` and
+      `test/unit_test/api/db/services/test_section_evidence.py` (byte-identical today), plus the new
+      `test/unit_test/rag/utils/test_section_units.py` and `test/unit_test/api/db/services/test_section_span_evidence.py`.
+    - The vendored `vision_sidecar/vendor/api/db/services/dialog_service.py` is NOT byte-identical. Port by hand
+      the three-value unpack at its line ~1958 (`prompt_candidates, section_manifests, section_outcomes = await
+      assemble_section_groups(`, with `section_outcomes` initialised next to `section_manifests`) and the
+      `Evidence trace [segments]` log line after `[groups]`. Without the unpack, every outlined lab chat turn
+      raises `ValueError`.
+    - Update the vendored-file invariant in `go_lab_rebase_prompt.md`.
 
 - **Text-only grounding blocks are repeated in every batch (candidate, cost, 2026-10-21; promoted to RC-25 below, fixed in the lab).** `dialog_service.py`
   builds `locator_text` once (2283-2338) and sends it unchanged to all grounding batches (2525); its
