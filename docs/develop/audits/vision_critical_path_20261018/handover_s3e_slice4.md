@@ -37,8 +37,9 @@
 3. **Implement** in `/home/jo/rf/ragflow_go-s3e` (create it yourself, `codegraph init`, plus the gitignored mountpoints
    `.cache/`, `internal/binding/cpp/cmake-build-release/`, `ragflow_deps/cl100k_base.tiktoken`); mutation-test every
    pin; review by tier, cap two rounds.
-4. **Re-run the TCM object step**: the 8 present-in-production keys of `a5_missing_keys_prod.txt` must land in lab
-   MinIO and `fork_object_inventory`. Record in `s3e_evidence.md`; ledger checkpoint.
+4. **Re-run the TCM object step**: the 4 other present-in-production keys of `a5_missing_keys_prod.txt` must land
+   in lab MinIO and `fork_object_inventory`. The four `kind=stored` keys are also present in production; they must
+   land too if step 1 found their reference, otherwise they stay recorded as open. Record in `s3e_evidence.md`; ledger checkpoint.
 
 ## Open, not in this slice
 

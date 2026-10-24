@@ -933,15 +933,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   turn that ends on the dialog's `empty_response` answers the non-final placeholder, without references.
   - **Where:** `api/db/services/dialog_service.py` `async_chat`, the empty-response branch (production 2161-2162)
     always yields a placeholder `{"reference": {}, "final": False}` before the final `{"reference": kbinfos, …,
-    "final": True}`. The non-stream route (`api/apps/restful_apis/chat_api.py`, `async for ans in rag_agent(dia, msg,
-    False, …)`) keeps the first yield and breaks, so it returns the placeholder.
+    "final": True}`. Every non-stream consumer keeps the first yield and breaks, so it returns the placeholder:
+    `api/apps/restful_apis/chat_api.py` (`rag_agent(dia, msg, False, …)`), `openai_api.py` (`async_chat(dia, msg,
+    False, …)`, references lost when `quote` is set), `conversation_service.py` completion and iframe paths (the
+    conversation is saved from the placeholder), `api/channels/bootstrap.py` (answer text only, harmless) and the
+    lab's `vision_sidecar/canonical_answer.py`.
   - **Evidence:** lab music throwaway dialog `4fd968f6…` (default `empty_response`), question "How is a major scale
     built?": non-stream answered `"final": false`, `reference {"chunks": []}`; the stream turn's final frame had the
     same answer with `reference.total 89` and its chunks and doc aggregates
     (`audits/vision_critical_path_20261018/s3d_evidence.md` §S33). The lab's answer worker reproduces production
     because it runs the same route logic (`vision_sidecar/canonical_answer.py`). Production's music dialog has
     `empty_response ""`, so the branch does not run there; dialogs with a non-empty `empty_response` are affected.
-  - **Production fix steps:** yield the placeholder only when `stream` is true (the non-stream caller then receives
-    the final answer with its references), or make the non-stream route keep the `final` yield. Pin: a non-stream
+  - **Production fix steps:** in `async_chat`, yield the placeholder only when `stream` is true. That one change
+    fixes every non-stream consumer above, and the stream path keeps its two yields. A consumer-side fix would
+    have to change every consumer and keep the convention that a missing `final` means final
+    (`conversation_service.py` `structure_answer`). Pin: a non-stream
     turn on the empty-response branch returns `final` true with `kbinfos` references; mutant: yield the placeholder
     unconditionally.
