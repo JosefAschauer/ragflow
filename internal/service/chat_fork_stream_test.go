@@ -541,6 +541,47 @@ func TestForkTurnDeadlineEndsBlockedSends(t *testing.T) {
 	}
 }
 
+// Review r2 #1: a recorded gateway refusal outranks the way the stream ended:
+// with a send blocked past the stream deadline the turn ends gateway_refusal.
+func TestForkRefusalOutranksTheDeadline(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	f.svc.forkAnswer.Timeout = 50 * time.Millisecond
+	f.svc.forkAnswer.WriteMargin = 50 * time.Millisecond
+	f.chanCap = 1
+	f.reg.refused = []string{"doc_scope"}
+	f.ans.script = []forkStep{{event: event1}, {event: event2}}
+	f.ans.terminal = finalTerminal(persistOf(persistMessage, persistReference))
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || lab.Code != forkanswer.FailGateway || !lab.Sent {
+		t.Fatalf("error %v, want gateway_refusal", err)
+	}
+	if frames := drain(streamChan); len(frames) != 1 || frames[0] != frame1 {
+		t.Errorf("frames %q", frames)
+	}
+	f.assertNoPersist(t)
+}
+
+// Review r2 #2: a final that arrives with a nil error just as the stream
+// deadline passes is an answer, not a deadline failure: every event before
+// it reached the channel, so it is saved and the end frame goes out (within
+// the write margin).
+func TestForkFinalAtTheDeadlineIsServed(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	f.svc.forkAnswer.Timeout = 5 * time.Millisecond
+	f.svc.forkAnswer.WriteMargin = 10 * time.Second
+	f.ans.script = []forkStep{{event: event1, hook: func() { time.Sleep(30 * time.Millisecond) }}}
+	f.ans.terminal = finalTerminal(persistOf(persistMessage, persistReference))
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	if err != nil {
+		t.Fatalf("error %v, want the final served", err)
+	}
+	if frames := drain(streamChan); len(frames) != 2 || frames[0] != frame1 || frames[1] != forkEndFrame {
+		t.Errorf("frames %q", frames)
+	}
+	f.assertPersistWritten(t)
+}
+
 // Review r1 #3: a failed persist write ends the turn worker_result (the fork's
 // finally save would raise), never a served end frame or RouteSuccess.
 func TestForkFailedSaveFailsTheTurn(t *testing.T) {

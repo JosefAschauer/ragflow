@@ -23,15 +23,12 @@ import (
 // LabError with Sent set, so ChatCompletions' fail never sends it again.
 
 // forkTurnState is what forkTurn hands the relay: the registered delegation,
-// the frame as sent, the session row and its history, the question written
-// at turn start and the delegation deadline.
+// the frame as sent, the session row and the delegation deadline.
 type forkTurnState struct {
 	answer   *forkanswer.Service
 	token    string
 	frame    *forkanswer.AnswerFrame
 	session  *entity.ChatSession
-	history  []interface{}
-	question map[string]interface{}
 	deadline time.Time
 }
 
@@ -98,16 +95,19 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 		// the ended context; nothing is written (C3).
 		return fail(forkanswer.FailDisconnect)
 	}
-	if streamCtx.Err() != nil {
-		// The turn's budget ran out (a client that stopped reading included):
-		// the worker was killed by the pool's watchdog or on the failed send.
-		return fail(forkanswer.FailDeadline)
-	}
-	// A gateway refusal takes precedence over every answer of the worker.
+	// A gateway refusal takes precedence over every answer of the worker and
+	// over the way the stream ended (the Q1 route's order).
 	if len(st.answer.Delegations.Refused(st.token)) > 0 {
 		return fail(forkanswer.FailGateway)
 	}
 	if err != nil {
+		if streamCtx.Err() != nil {
+			// The turn's budget ran out (a client that stopped reading
+			// included): the worker was killed by the pool's watchdog or on
+			// the failed send. A terminal that arrived with the deadline is
+			// not an error: every event before it reached the channel.
+			return fail(forkanswer.FailDeadline)
+		}
 		common.Warn("fork answer worker call failed", zap.String("request_id", st.frame.RequestID), zap.Error(err))
 		return fail(forkPoolFailure(err))
 	}
