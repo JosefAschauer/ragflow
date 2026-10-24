@@ -1,0 +1,113 @@
+{
+ "provenance": "Recorded 2026-10-24 (S3b): request bodies of the fork's answer path (vendored PageChunks.prefetch, section_evidence.py, and the continuation pull-in of vision_pipeline.py) as the lab's recording stand-in stored them, verbatim; req_sha256 is the SHA-256 of body. Responses were not kept. The loader replaces the recorded lab ids with the golden generator's (ids: recorded -> gateway_test.go name).",
+ "ids": {
+  "18ae692a25c011f0b40b0242ac140007": "TA",
+  "415b04a62bad11f1b4cf95d41b044d0b": "KB1",
+  "fb3d6b9e7c4811f1b87fb7e4956d8186": "KB1",
+  "40c7f1847ec911f1993b31a3871b2b61": "D1",
+  "69f1d25c7e0911f1acc2755379fdd7ca": "D2",
+  "98f51b907e0911f1acc2755379fdd7ca": "D1",
+  "f24c97a388272453dcfaeb81a66758ba": "D2"
+ },
+ "requests": [
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 154,
+   "label": "sinusitis_a",
+   "req_sha256": "f38d3a51f91bc26d2d54d1f22c7581d4095f69c3639bddf6e49791d7784455c3",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"40c7f1847ec911f1993b31a3871b2b61\"}},{\"key\":\"page_num_int\",\"match\":{\"value\":86}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 175,
+   "label": "sinusitis_a",
+   "req_sha256": "3ea0657cdb46a245477b84f98a2ba98cc2b9c5811aba0a0d3f648947a2b3cf75",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"40c7f1847ec911f1993b31a3871b2b61\"}},{\"key\":\"page_num_int\",\"match\":{\"any\":[83,84,85,86,87,88,89,90,91,92,93,94,95,96,123,124,125,126,127,128,129,130,131,132,133,134,135]}},{\"is_empty\":{\"key\":\"artifact_group_kind\"}},{\"is_empty\":{\"key\":\"compile_kwd\"}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 190,
+   "label": "sinusitis_a",
+   "req_sha256": "9cd3c86ae454ea8ca2a1525212353b5ec4d645686a581372ef709357d77a9270",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"69f1d25c7e0911f1acc2755379fdd7ca\"}},{\"key\":\"page_num_int\",\"match\":{\"any\":[1103,1104,1105,1106,1107,1108,1109,1110,1111,1112,1113,1114,1115,1116,1117,1118,1119,1120,1121,1122,1123,1124,1125,1126,1127,1128,1129,1130,1131,1132,1133,1134,1135,1136,1137,1138,1139,1140,1141,1142,1143,1144,1145,1146,1147,1148,1149,1150,1151,1152,1153,1154,1155,1156,1157,1158,1159,1160,1161,1162,1163,1164,1165]}},{\"is_empty\":{\"key\":\"artifact_group_kind\"}},{\"is_empty\":{\"key\":\"compile_kwd\"}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 191,
+   "label": "sinusitis_a",
+   "req_sha256": "ea443b6c9e4e1cd08c283f745615cec12da6a69f9704fc102ed53974a4afa65e",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"offset\":\"88e6603d-c302-56fc-8dc7-3182850dbf2f\",\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"69f1d25c7e0911f1acc2755379fdd7ca\"}},{\"key\":\"page_num_int\",\"match\":{\"any\":[1103,1104,1105,1106,1107,1108,1109,1110,1111,1112,1113,1114,1115,1116,1117,1118,1119,1120,1121,1122,1123,1124,1125,1126,1127,1128,1129,1130,1131,1132,1133,1134,1135,1136,1137,1138,1139,1140,1141,1142,1143,1144,1145,1146,1147,1148,1149,1150,1151,1152,1153,1154,1155,1156,1157,1158,1159,1160,1161,1162,1163,1164,1165]}},{\"is_empty\":{\"key\":\"artifact_group_kind\"}},{\"is_empty\":{\"key\":\"compile_kwd\"}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 193,
+   "label": "sinusitis_a",
+   "req_sha256": "9cd3c86ae454ea8ca2a1525212353b5ec4d645686a581372ef709357d77a9270",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"69f1d25c7e0911f1acc2755379fdd7ca\"}},{\"key\":\"page_num_int\",\"match\":{\"any\":[1103,1104,1105,1106,1107,1108,1109,1110,1111,1112,1113,1114,1115,1116,1117,1118,1119,1120,1121,1122,1123,1124,1125,1126,1127,1128,1129,1130,1131,1132,1133,1134,1135,1136,1137,1138,1139,1140,1141,1142,1143,1144,1145,1146,1147,1148,1149,1150,1151,1152,1153,1154,1155,1156,1157,1158,1159,1160,1161,1162,1163,1164,1165]}},{\"is_empty\":{\"key\":\"artifact_group_kind\"}},{\"is_empty\":{\"key\":\"compile_kwd\"}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 194,
+   "label": "sinusitis_a",
+   "req_sha256": "ea443b6c9e4e1cd08c283f745615cec12da6a69f9704fc102ed53974a4afa65e",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"offset\":\"88e6603d-c302-56fc-8dc7-3182850dbf2f\",\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"69f1d25c7e0911f1acc2755379fdd7ca\"}},{\"key\":\"page_num_int\",\"match\":{\"any\":[1103,1104,1105,1106,1107,1108,1109,1110,1111,1112,1113,1114,1115,1116,1117,1118,1119,1120,1121,1122,1123,1124,1125,1126,1127,1128,1129,1130,1131,1132,1133,1134,1135,1136,1137,1138,1139,1140,1141,1142,1143,1144,1145,1146,1147,1148,1149,1150,1151,1152,1153,1154,1155,1156,1157,1158,1159,1160,1161,1162,1163,1164,1165]}},{\"is_empty\":{\"key\":\"artifact_group_kind\"}},{\"is_empty\":{\"key\":\"compile_kwd\"}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 202,
+   "label": "sinusitis_a",
+   "req_sha256": "3e929e0e4a184585375f709b794727bccd66a92a5ed45b0aa781ecdfd4742494",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"40c7f1847ec911f1993b31a3871b2b61\"}},{\"key\":\"page_num_int\",\"match\":{\"any\":[109]}},{\"is_empty\":{\"key\":\"artifact_group_kind\"}},{\"is_empty\":{\"key\":\"compile_kwd\"}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 1188,
+   "label": "herpes_table",
+   "req_sha256": "d6f1c13dc3f20fc55acc6dcd5d9fe82a00fae8682b7de48e98cbfeaac3a373ec",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"98f51b907e0911f1acc2755379fdd7ca\"}},{\"key\":\"page_num_int\",\"match\":{\"value\":406}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 1190,
+   "label": "herpes_table",
+   "req_sha256": "d6f1c13dc3f20fc55acc6dcd5d9fe82a00fae8682b7de48e98cbfeaac3a373ec",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"98f51b907e0911f1acc2755379fdd7ca\"}},{\"key\":\"page_num_int\",\"match\":{\"value\":406}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/tcm_store.jsonl",
+   "seq": 1200,
+   "label": "herpes_table",
+   "req_sha256": "d6f1c13dc3f20fc55acc6dcd5d9fe82a00fae8682b7de48e98cbfeaac3a373ec",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"98f51b907e0911f1acc2755379fdd7ca\"}},{\"key\":\"page_num_int\",\"match\":{\"value\":406}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"415b04a62bad11f1b4cf95d41b044d0b\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  },
+  {
+   "source": "docs/develop/audits/vision_critical_path_20261018/s3b/classify/music_store.jsonl",
+   "seq": 20,
+   "label": "music_major_scale",
+   "req_sha256": "3dd108525ef413aa45235705ef827c0b7dc8bc0d1e1aafcf319cbffe0762b9c8",
+   "method": "POST",
+   "path": "/qdrant/collections/ragflow_18ae692a25c011f0b40b0242ac140007/points/scroll",
+   "body": "{\"limit\":256,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"f24c97a388272453dcfaeb81a66758ba\"}},{\"key\":\"page_num_int\",\"match\":{\"any\":[23,24,25,26,71,72]}},{\"is_empty\":{\"key\":\"artifact_group_kind\"}},{\"is_empty\":{\"key\":\"compile_kwd\"}},{\"is_empty\":{\"key\":\"navigation_kind_kwd\"}},{\"key\":\"kb_id\",\"match\":{\"any\":[\"fb3d6b9e7c4811f1b87fb7e4956d8186\"]}}],\"must_not\":[{\"key\":\"available_int\",\"range\":{\"lt\":1.0}}]},\"with_payload\":true,\"with_vector\":false}"
+  }
+ ]
+}

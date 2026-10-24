@@ -1,0 +1,76 @@
+# S3c implementation (2026-10-24)
+
+Spec: `s3c_design.md` r1 §2-§3, brief `brief_s3c_implement.md`. Worktree `/home/jo/rf/ragflow_go-s3c`, branch
+`lab/s3c` from `8fa806186`. Nothing deployed.
+
+## Hard facts
+
+- Tests: `LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-rc2
+  bash docker/go-lab-test.sh …` (runs `build.sh --test` in the offline builder). A fresh worktree needs the
+  gitignored mountpoints `.cache/`, `internal/binding/cpp/cmake-build-release/` and `ragflow_deps/cl100k_base.tiktoken`.
+- Mutation checks: the package copied to the scratchpad, one mutant applied, overlaid read-only over
+  `/src/internal/forkquery` through `BUILDER_EXTRA`, the pin's test run; "killed" = the pin's test reports
+  `--- FAIL`.
+- Recorded bodies: `internal/forkquery/testdata/answer_requests.json`, 11 bodies copied verbatim from
+  `s3b/classify/{tcm,music}_store.jsonl` (seq 154, 175, 190, 191, 193, 194, 202, 1188, 1190, 1200; music 20). The
+  loader checks each body against its `req_sha256` and then maps the lab ids to the test ids (`ids`). Responses are
+  synthetic (the fake Qdrant of `gateway_test.go`).
+
+## Slice 1: grammar (`shapes.go`)
+
+Impact checked (CodeGraph `callers`, this session): `parseFilter` ← `checkFilter`, `checkVisualGraphFilter`;
+`checkFilter` ← `checkHybrid`, `checkDenseOnly`, `checkMaxSim`, `checkVisionSparse`, `checkScroll`;
+`filterMatchKeys` ← `checkScroll`; `checkVisualGraphFilter` ← `checkScroll`; `checkScroll` ← `serveScroll`, test
+`shapeOf`. No method values among them (Serena not needed). `checkMetaFilter` keeps its own clause reader.
+`sameKeys` became generic over the map's value type (its callers pass `map[string][]any` and now `map[string]any`).
+
+Changes: `parseFilter` reads match-value clauses into a third map and refuses a key repeated across the three clause
+kinds; `leafSpec.valueRequired`, checked first in `checkFilter` (before the match-any and is_empty sets and every
+scope check); a value `doc_id` is the one-element list on the existing doc branch; `page_num_int` non-negative JSON
+integers (`limitValue`), a non-empty list or one value; `sectionPagesLeaf` (S29) and `continuationLeaf` (S30);
+`filterMatchKeys` returns the match-any and match-value keys; `checkScroll` dispatches S29/S30 after the `id` cases;
+`checkVisualGraphFilter` refuses any value clause. Docs: shape comment, package doc (`registry.go:1-12`),
+`vision_sidecar/QUERY.md` shape list.
+
+Pins: `internal/forkquery/section_test.go`.
+
+| Pin | Test | Mutant | Result |
+|---|---|---|---|
+| P1 | `TestSectionReadsAreAdmitted/P1` | M1 drop the S29 dispatch case | killed |
+| P2 | `…/P2` | M2 require `len(pages) > 1` | killed |
+| P3 | `…/P3` | — (by design; M1 also kills it) | M1 killed |
+| P4 | `TestSectionChainDrainAndRestart` | M4 skip `restartChain` on first pages | killed |
+| P5 | `TestSectionChainRestartForgetsEarlierOffsets` | M5 keep offsets across runs | killed |
+| P6 | `TestSectionReadsAreAdmitted/P6` | M6 drop the S30 dispatch case | killed |
+| P7 | `…/P7` | — (by design; M6 also kills it) | M6 killed |
+| P8 | `TestSectionReadsAreScoped/P8` | M8 refuse a value `doc_id` under a restriction | killed |
+| P9 | `…/P9` (S29, S30) | M9 ignore the value `doc_id` on the doc branch | killed |
+| P10 | `…/P10` (S29, S30) | M10 skip the kb check for the new leaves | killed |
+| P11 | `TestSectionFilterRefusals/P11` (`"3"`, `3.5`, `-1`, `1e2`) | M11 accept any JSON number | killed (`"3"` stays refused under M11: not a number) |
+| P12 | `…/P12` | M12 accept an empty list | killed |
+| P13 | `…/P13` | M13a `compile_kwd` optional; M13b an optional extra key | both killed |
+| P14 | `…/P14` (list, `"86"`, `86.5`, `-1`, no navigation exclusion, extra key, extra exclusion) | M11; M14 navigation exclusion optional | both killed |
+| P15 | `…/P15` (S29 and S30: `""`, `3`, `{}`) | M15 skip the string check for a value `doc_id` | killed |
+| P16 | `…/P16` | M16 drop the cross-kind duplicate check | **survives, as the design says**: the leaves' value/any/empty key sets are disjoint, so `sameKeys` refuses the extra any `doc_id` |
+| P17 | `TestValueClausesStayRefusedOnEarlierShapes/P17` | M17 `textSearchLeaf` with `valueRequired doc_id` | killed |
+| P18 | `…/P18` | M18a (design's mutant) S30 without the page requirement | **survives**; see below |
+| P19 | `…/P19` | M19 drop the value refusal in `checkVisualGraphFilter` | killed |
+| P20 | `TestSectionFilterRefusals/P20` | M20 value-set check after the scope checks | killed |
+| P21 | `TestSectionReadsOnlyOnTextCollections` (per-dataset vision, legacy vision, doc-meta) | M21 S29/S30 dispatch before the kind cases | killed |
+| P22 | `TestSectionPagesAreCheckedAfterTheRead/P22` | M22 skip the kb check in `checkPoints` | killed |
+| P23 | `…/P23` | M23 `documents=false` for text scrolls | killed |
+| P24 | `TestRefusedSectionPageLeavesNoState` | — (by design) | ledger and chain assertions |
+
+Contradiction with design P18: the named mutant cannot fail the pin. The recorded S16 body carries
+`artifact_group_kind` as an exclusion, which `continuationLeaf` refuses on its own, so dropping S30's page
+requirement still refuses it; reading a value clause as a one-element match-any (M18b) does not reach the dispatch,
+which reads value keys separately, so it survives as well. Two guards refuse the body independently. M18c (S30
+without the page requirement **and** with S16's exclusions optional) kills it, so the pin bites once both guards
+are gone. P18 is defence in depth like P16.
+
+Classifier re-run (worktree copy of `s3b/classify.sh`, outputs kept in the scratchpad only): TCM 2246 requests,
+music 112, S33 control 3, **no refusal left**. Flips against the S3b outputs: TCM S16/filter → S29 711, → S30 112;
+music S16/filter → S29 28; S33 control `S21, S21, S29`.
+
+Tests: `bash docker/go-lab-test.sh -count=1 ./internal/forkquery/...` → `ok forkquery`, `ok forkquery/labdata`,
+`ok forkquery/route`, `ok forkquery/worker`.

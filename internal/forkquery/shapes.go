@@ -39,7 +39,11 @@ const (
 // (w2c_audit.md §2, recorded in testdata/doc_meta_requests.json): one document
 // by id (S26, DocMetadataService.get), every document of datasets (S27,
 // get_flatted_meta_by_kbs) and named documents of one dataset (S28,
-// get_metadata_for_documents).
+// get_metadata_for_documents). S29/S30 are the answer path's section reads on
+// a text collection (s3c_design.md §2, recorded in
+// testdata/answer_requests.json): the page window of one document
+// (S29, section_evidence.py PageChunks.prefetch) and one page of one document
+// (S30, the continuation pull-in of vision_pipeline.py).
 const (
 	shapeHybrid         = "S2/S10/S13/S15"
 	shapeDense          = "S14"
@@ -56,6 +60,8 @@ const (
 	shapeDocMeta        = "S26"
 	shapeMetaByKBs      = "S27"
 	shapeMetaByIDs      = "S28"
+	shapeSectionPages   = "S29"
+	shapeContinuation   = "S30"
 )
 
 // The visual-graph relation rows the fork reads at query time
@@ -211,12 +217,14 @@ func readEnvelope(obj map[string]any) error {
 
 // ---------------------------------------------------------------- filters
 
-// leafSpec is one admitted filter: the match-any keys it must and may carry,
-// its is_empty exclusions and its must_not clauses (qdrant_conn.py
-// _build_filter on the conditions search.py builds).
+// leafSpec is one admitted filter: the match-value and match-any keys it must
+// and may carry, its is_empty exclusions and its must_not clauses
+// (qdrant_conn.py _build_filter on the conditions search.py and the answer
+// path build).
 type leafSpec struct {
-	anyRequired []string
-	anyOptional []string
+	valueRequired []string
+	anyRequired   []string
+	anyOptional   []string
 	// docRequiredWhenRestricted makes doc_id required when the delegation
 	// names documents.
 	docRequiredWhenRestricted bool
@@ -242,45 +250,69 @@ var (
 	hydrationLeaf = leafSpec{anyRequired: []string{"id", "kb_id"}, availableInt: true}
 	// S18/S22: group display lookups of a page's members.
 	groupLeaf = leafSpec{anyRequired: []string{"id", "doc_id", "kb_id"}}
+	// S29: the section step's page window of one document, every exclusion
+	// unconditional (section_evidence.py PageChunks.prefetch).
+	sectionPagesLeaf = leafSpec{valueRequired: []string{"doc_id"}, anyRequired: []string{"kb_id", "page_num_int"},
+		emptyRequired: []string{"artifact_group_kind", "compile_kwd", "navigation_kind_kwd"}, availableInt: true}
+	// S30: the next page of a selected chunk's page (vision_pipeline.py).
+	continuationLeaf = leafSpec{valueRequired: []string{"doc_id", "page_num_int"}, anyRequired: []string{"kb_id"},
+		emptyRequired: []string{"navigation_kind_kwd"}, availableInt: true}
 )
 
-// parseFilter reads a filter of match-any and is_empty must clauses (each key
-// once) and an optional must_not list.
-func parseFilter(value any) (filter map[string]any, matches map[string][]any, empties map[string]struct{}, err error) {
+// parseFilter reads a filter of match-any, match-value and is_empty must
+// clauses (each key once across all three) and an optional must_not list.
+func parseFilter(value any) (filter map[string]any, matches map[string][]any, values map[string]any, empties map[string]struct{}, err error) {
 	filter, err = forkindex.StrictObject(value, "must", "must_not")
 	if err != nil {
-		return nil, nil, nil, refuse(RefusalFilter)
+		return nil, nil, nil, nil, refuse(RefusalFilter)
 	}
 	must, ok := filter["must"].([]any)
 	if !ok || len(must) == 0 {
-		return nil, nil, nil, refuse(RefusalFilter)
+		return nil, nil, nil, nil, refuse(RefusalFilter)
 	}
 	matches = map[string][]any{}
+	values = map[string]any{}
 	empties = map[string]struct{}{}
+	seen := map[string]struct{}{}
 	for _, clause := range must {
-		if key, list, ok := matchAnyClause(clause); ok {
-			if _, dup := matches[key]; dup {
-				return nil, nil, nil, refuse(RefusalFilter)
+		key, list, isAny := matchAnyClause(clause)
+		var scalar any
+		isValue := false
+		if !isAny {
+			key, scalar, isValue = matchValueClause(clause)
+		}
+		isEmpty := false
+		if !isAny && !isValue {
+			key, isEmpty = isEmptyClause(clause)
+			if !isEmpty {
+				return nil, nil, nil, nil, refuse(RefusalFilter)
 			}
+		}
+		if _, dup := seen[key]; dup {
+			return nil, nil, nil, nil, refuse(RefusalFilter)
+		}
+		seen[key] = struct{}{}
+		switch {
+		case isAny:
 			matches[key] = list
-			continue
+		case isValue:
+			values[key] = scalar
+		default:
+			empties[key] = struct{}{}
 		}
-		key, ok := isEmptyClause(clause)
-		if !ok {
-			return nil, nil, nil, refuse(RefusalFilter)
-		}
-		if _, dup := empties[key]; dup {
-			return nil, nil, nil, refuse(RefusalFilter)
-		}
-		empties[key] = struct{}{}
 	}
-	return filter, matches, empties, nil
+	return filter, matches, values, empties, nil
 }
 
-// checkFilter admits value as spec scoped to e.
+// checkFilter admits value as spec scoped to e. The clause sets are checked
+// before any scope, so a leaf refuses a foreign clause as filter whatever its
+// values.
 func (e *delegation) checkFilter(value any, spec leafSpec) error {
-	filter, matches, empties, err := parseFilter(value)
+	filter, matches, values, empties, err := parseFilter(value)
 	if err != nil {
+		return err
+	}
+	if err := sameKeys(values, spec.valueRequired, nil); err != nil {
 		return err
 	}
 	if err := sameKeys(matches, spec.anyRequired, spec.anyOptional); err != nil {
@@ -295,7 +327,11 @@ func (e *delegation) checkFilter(value any, spec leafSpec) error {
 	if err := e.checkScopeValues(matches["kb_id"], e.kbs, RefusalKBScope); err != nil {
 		return err
 	}
-	if docs, ok := matches["doc_id"]; ok {
+	docs, ok := matches["doc_id"]
+	if doc, isValue := values["doc_id"]; isValue {
+		docs, ok = []any{doc}, true
+	}
+	if ok {
 		if e.docs != nil {
 			if err := e.checkScopeValues(docs, e.docs, RefusalDocScope); err != nil {
 				return err
@@ -311,6 +347,21 @@ func (e *delegation) checkFilter(value any, spec leafSpec) error {
 			return err
 		}
 	}
+	if pages, ok := matches["page_num_int"]; ok {
+		if len(pages) == 0 {
+			return refuse(RefusalFilter)
+		}
+		for _, page := range pages {
+			if _, ok := limitValue(page); !ok {
+				return refuse(RefusalFilter)
+			}
+		}
+	}
+	if page, ok := values["page_num_int"]; ok {
+		if _, ok := limitValue(page); !ok {
+			return refuse(RefusalFilter)
+		}
+	}
 	return nil
 }
 
@@ -322,11 +373,11 @@ func (e *delegation) checkFilter(value any, spec leafSpec) error {
 // the names are the figure names of the request's own vision candidates, which
 // the vision search restricted to those documents.
 func (e *delegation) checkVisualGraphFilter(value any) error {
-	filter, matches, empties, err := parseFilter(value)
+	filter, matches, values, empties, err := parseFilter(value)
 	if err != nil {
 		return err
 	}
-	if _, ok := filter["must_not"]; ok || len(empties) != 0 {
+	if _, ok := filter["must_not"]; ok || len(empties) != 0 || len(values) != 0 {
 		return refuse(RefusalFilter)
 	}
 	if err := sameKeys(matches, []string{"kb_id", "knowledge_graph_kwd", "visual_graph_kwd", "important_kwd"},
@@ -361,7 +412,7 @@ func (e *delegation) checkVisualGraphFilter(value any) error {
 	return e.checkScopeValues(matches["kb_id"], e.kbs, RefusalKBScope)
 }
 
-func sameKeys(matches map[string][]any, required, optional []string) error {
+func sameKeys[V any](matches map[string]V, required, optional []string) error {
 	set := make(map[string]struct{}, len(matches))
 	for key := range matches {
 		set[key] = struct{}{}
@@ -733,7 +784,8 @@ func (e *delegation) checkVisionSparse(body any) error {
 // checkScroll admits a first scroll page (no offset) on a collection of kind.
 // The gateway checks every page's points as well: S21 carries no doc_id.
 // The doc-meta kind is settled before the key switch: S27's kb-only filter
-// and S28's match-value clause are no text shape.
+// and S28's match-value clause are no text shape. A text filter with a
+// match-value doc_id is a section read: S29 with a page list, S30 otherwise.
 func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (string, error) {
 	top, err := requireKeys(body, []string{"filter", "limit", "with_payload", "with_vector"})
 	if err != nil {
@@ -749,7 +801,7 @@ func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (stri
 	if !ok {
 		return "", refuse(RefusalFilter)
 	}
-	keys := filterMatchKeys(filter)
+	keys, values := filterMatchKeys(filter)
 	switch {
 	case kind == docMetaCollection:
 		return e.checkMetaFilter(filter)
@@ -767,6 +819,10 @@ func (e *delegation) checkScroll(kind collectionKind, body map[string]any) (stri
 		return shapeGroupText, e.checkFilter(filter, groupLeaf)
 	case keys["id"]:
 		return shapeHydration, e.checkFilter(filter, hydrationLeaf)
+	case values["doc_id"] && keys["page_num_int"]:
+		return shapeSectionPages, e.checkFilter(filter, sectionPagesLeaf)
+	case values["doc_id"]:
+		return shapeContinuation, e.checkFilter(filter, continuationLeaf)
 	default:
 		return shapeDocumentScroll, e.checkFilter(filter, documentScrollLeaf)
 	}
@@ -823,17 +879,19 @@ func (e *delegation) checkMetaFilter(filter map[string]any) (string, error) {
 	return "", refuse(RefusalFilter)
 }
 
-// filterMatchKeys returns the keys of the filter's match-any clauses; it only
-// selects the spec, which checkFilter then applies in full.
-func filterMatchKeys(filter map[string]any) map[string]bool {
-	keys := map[string]bool{}
+// filterMatchKeys returns the keys of the filter's match-any and match-value
+// clauses; it only selects the spec, which checkFilter then applies in full.
+func filterMatchKeys(filter map[string]any) (anyKeys, valueKeys map[string]bool) {
+	anyKeys, valueKeys = map[string]bool{}, map[string]bool{}
 	must, _ := filter["must"].([]any)
 	for _, clause := range must {
 		if key, _, ok := matchAnyClause(clause); ok {
-			keys[key] = true
+			anyKeys[key] = true
+		} else if key, _, ok := matchValueClause(clause); ok {
+			valueKeys[key] = true
 		}
 	}
-	return keys
+	return anyKeys, valueKeys
 }
 
 // ---------------------------------------------------------------- retrieve

@@ -4,11 +4,12 @@
 // delegation's token, and the gateway admits only the request shapes the fork's
 // retrieval core was recorded sending (q1a/inventory.md S1-S25 and the scroll
 // continuation of q1a/continuation.md), scoped to the delegation's datasets and
-// documents, and the document-metadata reads of the fork's answer path (S26-S28
-// on ragflow_doc_meta_<tenant>, w2c_audit.md), scoped to the datasets only. A
-// refused request is answered HTTP 403 with X-Lab-Refusal and kept in the
-// delegation's refusal ledger, so Go fails the response even when the worker
-// answered code 0.
+// documents, the document-metadata reads of the fork's answer path (S26-S28
+// on ragflow_doc_meta_<tenant>, w2c_audit.md), scoped to the datasets only,
+// and the answer path's section reads (S29/S30, s3c_design.md), scoped like
+// the retrieval reads. A refused request is answered HTTP 403 with
+// X-Lab-Refusal and kept in the delegation's refusal ledger, so Go fails the
+// response even when the worker answered code 0.
 package forkquery
 
 import (
