@@ -33,6 +33,10 @@ type ChatChannelService struct {
 	chatChannelDAO *dao.ChatChannelDAO
 	chatDAO        *dao.ChatDAO
 	chatSessionSvc *ChatSessionService
+	// forkGuard refuses a channel message to a dialog over fork-profile
+	// datasets by name before the channel session exists: the channel shape
+	// is not served (W2d B4).
+	forkGuard dao.ForkGuard
 }
 
 func NewChatChannelService() *ChatChannelService {
@@ -40,6 +44,7 @@ func NewChatChannelService() *ChatChannelService {
 		chatChannelDAO: dao.NewChatChannel(),
 		chatDAO:        dao.NewChatDAO(),
 		chatSessionSvc: NewChatSessionService(),
+		forkGuard:      dao.NewForkGuard(dao.ErrForkChat),
 	}
 }
 
@@ -258,6 +263,14 @@ func (s *ChatChannelService) HandleIncomingMessage(ctx context.Context, msg Chat
 		}
 		return "", err
 	}
+	if kbIDs := dialogKBIDs(dialog); len(kbIDs) > 0 {
+		if s.forkGuard == nil {
+			return "", errors.New("chat channel: fork guard is not configured")
+		}
+		if err := s.forkGuard(ctx, nil, kbIDs); err != nil {
+			return "", err
+		}
+	}
 
 	session, err := s.chatSessionSvc.GetOrCreateForChannel(ctx, dialog.ID, channel.ID, msg.ChatID)
 	if err != nil {
@@ -277,6 +290,7 @@ func (s *ChatChannelService) HandleIncomingMessage(ctx context.Context, msg Chat
 		map[string]interface{}{"quote": false},
 		false,
 		false,
+		nil,
 		nil,
 	)
 	if err != nil {

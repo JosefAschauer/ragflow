@@ -380,9 +380,10 @@ var (
 	// ErrForkRetrieval refuses an upstream retrieval entry: the fork's own
 	// route serves these datasets.
 	ErrForkRetrieval = errors.New("fork datasets are retrieved through POST /api/v1/retrieval (Gate Q1)")
-	// ErrForkChat refuses a chat over fork-profile datasets until Gate Q2
-	// serves it; a coded error so every chat route answers it in its envelope.
-	ErrForkChat = common.NewCodedError(common.CodeDataError, "fork-profile chats are served from Gate Q2 (lab refusal fork_profile_chat)")
+	// ErrForkChat refuses a chat over fork-profile datasets on every chat entry
+	// but the served one (POST /api/v1/chat/completions with answer workers,
+	// W2d); a coded error so every chat route answers it in its envelope.
+	ErrForkChat = common.NewCodedError(common.CodeDataError, "fork-profile chats are served on POST /api/v1/chat/completions (lab refusal fork_profile_chat)")
 )
 
 // ForkGuard is the predicate a retrieval entry holds: nil when none of kbIDs

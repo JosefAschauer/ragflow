@@ -344,21 +344,9 @@ func (s *Shell) serve(ctx context.Context, req Request) (Response, error) {
 	// embedding message and the vision settings follow that order, so the shell
 	// does not rely on the store for it.
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
-	configs := map[string]*pyvalue.Dict{}
-	for i := range rows {
-		if !rows[i].Profile {
-			return Response{}, refused(RefuseProfile)
-		}
-		pc := pyvalue.NewDict()
-		if rows[i].ParserConfig != "" {
-			parsed, err := loadsColumn(rows[i].ParserConfig)
-			obj, isObj := parsed.(*pyvalue.Dict)
-			if err != nil || !isObj {
-				return Response{}, refused(RefuseProfile)
-			}
-			pc = obj
-		}
-		configs[rows[i].ID] = pc
+	configs, err := ParserConfigs(rows)
+	if err != nil {
+		return Response{}, err
 	}
 	r := &resolver{ctx: ctx, store: s.Store, catalog: s.Catalog}
 	if msg := r.embeddingAgreement(rows); msg != "" {
@@ -599,16 +587,13 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 	// visualGraph admits the visual-graph expansion's reads (S24, S25) only
 	// when a delegated dataset has the fork's master gate on; the fork reads
 	// it from one of them (search.py _expand_visual_neighbors).
-	visualGraph := false
+	visualGraph := vision && visualGraphEnabled(rows, configs)
 	seen := map[string]bool{}
 	for _, id := range kbIDs {
 		if seen[id] {
 			continue // a repeated id filters nothing more (kb_id match-any)
 		}
 		seen[id] = true
-		if vision && configs[id] != nil && pyvalue.Truthy(getOr(configs[id], "visual_graph_enabled", nil)) {
-			visualGraph = true
-		}
 		row := byID[id]
 		if row == nil {
 			// The database matched id under its collation (case and accents;
@@ -621,15 +606,11 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 			return Response{}, failed(FailStore)
 		}
 		datasets = append(datasets, forkquery.Dataset{ID: id, TenantID: row.TenantID})
-		// parser_config sits at depth 3 of the frame (frame, kbs, row).
-		if !frameEncodable(configs[id], 3) {
-			return Response{}, refused(RefuseParserConfig)
+		kb, err := frameKB(row, configs[id])
+		if err != nil {
+			return Response{}, err
 		}
-		var pc strings.Builder
-		encodePy(&pc, configs[id])
-		kbs = append(kbs, FrameKB{ID: id, TenantID: row.TenantID, Status: row.Status, EmbdID: row.EmbdID,
-			TenantEmbdID: row.TenantEmbdID, Permission: row.Permission, ParserConfig: json.RawMessage(pc.String()),
-			Name: row.Name, Language: row.Language, Pagerank: row.Pagerank})
+		kbs = append(kbs, kb)
 	}
 	token, err := s.Delegations.Register(forkquery.Delegation{UserID: userID, TenantIDs: tenantIDs,
 		Datasets: datasets, Vision: vision, VisualGraph: visualGraph, Documents: docIDs, Deadline: deadline})

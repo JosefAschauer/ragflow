@@ -1,17 +1,23 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkanswer"
+	"ragflow/internal/forkquery"
+	"ragflow/internal/forkquery/route"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -34,7 +40,7 @@ func forkDialog() *entity.Chat {
 
 // AsyncChat refuses a chat over fork-profile datasets by name before the
 // goroutine, so no model is called (plan q1d3 v4 C3); a no-KB chat never
-// reaches the guard.
+// reaches the guard. It is the backstop behind the callers' own refusals.
 func TestAsyncChatRefusesForkProfileChats(t *testing.T) {
 	calls := 0
 	s := &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}
@@ -73,52 +79,611 @@ func TestAgenticChatIsRefusedBeforeTheAgent(t *testing.T) {
 	}
 }
 
-func forkSessionService(pipeline chatPipelineRunner) *ChatSessionService {
-	store := newFakeSessionStore()
-	store.dialogExists["user-1|dialog-fork"] = true
-	store.dialogs["dialog-fork"] = forkDialog()
-	store.sessions["session-1"] = &entity.ChatSession{ID: "session-1", DialogID: "dialog-fork", UserID: strPtr("user-1"),
-		Message: json.RawMessage(`[{"role":"assistant","content":"Welcome!"}]`), Reference: json.RawMessage(`[]`)}
-	return &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: pipeline}
+// --- fixtures of the fork branch -------------------------------------------
+
+// forkRow is a dataset row as route.DBStore reads it.
+func forkRow(id, tenant string, profile bool, parserConfig string) route.Knowledgebase {
+	return route.Knowledgebase{ID: id, TenantID: tenant, Status: "1", EmbdID: "embd@factory", Permission: "me", Name: id,
+		Language: "English", Profile: profile, ParserConfig: parserConfig}
 }
 
-var forkQuestion = []map[string]interface{}{{"id": "msg-1", "role": "user", "content": "hi"}}
+type fakeForkKBs struct {
+	rows  []route.Knowledgebase
+	err   error
+	calls [][]string
+}
 
-// /chat/completions, streaming: the refusal is one named frame with the
-// error's code and text as the answer, never **ERROR**, then the stream ends.
-func TestChatCompletionsStreamRefusesForkChatByName(t *testing.T) {
-	svc := forkSessionService(&fakePipeline{err: dao.ErrForkChat})
-	streamChan := make(chan string, 8)
-	_, err := svc.ChatCompletions(t.Context(), "user-1", "dialog-fork", "session-1", forkQuestion, "", nil, "", nil, nil, false, true, streamChan)
-	if !errors.Is(err, dao.ErrForkChat) {
-		t.Fatalf("error %v", err)
+func (f *fakeForkKBs) KnowledgebasesByIDs(_ context.Context, ids []string) ([]route.Knowledgebase, error) {
+	f.calls = append(f.calls, ids)
+	return f.rows, f.err
+}
+
+type fakeDelegations struct {
+	log        *[]string
+	err        error
+	registered []forkquery.Delegation
+	released   []string
+}
+
+func (f *fakeDelegations) Register(d forkquery.Delegation) (string, error) {
+	*f.log = append(*f.log, "register")
+	if f.err != nil {
+		return "", f.err
 	}
-	if len(streamChan) != 1 {
-		t.Fatalf("%d frames, want exactly one", len(streamChan))
+	f.registered = append(f.registered, d)
+	return "token-1", nil
+}
+
+func (f *fakeDelegations) Refused(string) []string { return nil }
+
+func (f *fakeDelegations) Release(token string) {
+	*f.log = append(*f.log, "release")
+	f.released = append(f.released, token)
+}
+
+type fakeAnswerer struct {
+	log       *[]string
+	frames    []*forkanswer.AnswerFrame
+	deadlines []time.Time
+}
+
+func (f *fakeAnswerer) Stream(ctx context.Context, frame *forkanswer.AnswerFrame, _ func(*forkanswer.Event) error) (*forkanswer.Terminal, error) {
+	*f.log = append(*f.log, "stream")
+	f.frames = append(f.frames, frame)
+	deadline, _ := ctx.Deadline()
+	f.deadlines = append(f.deadlines, deadline)
+	return &forkanswer.Terminal{Type: "final", RequestID: frame.RequestID, Seq: 1, RerankFallback: []route.RerankFallback{}}, nil
+}
+
+// loggingStore records the order of the fork turn's writes beside the fake
+// store's own records.
+type loggingStore struct {
+	*fakeSessionStore
+	log *[]string
+}
+
+func (s *loggingStore) Create(ctx context.Context, db *gorm.DB, conv *entity.ChatSession) error {
+	*s.log = append(*s.log, "create")
+	return s.fakeSessionStore.Create(ctx, db, conv)
+}
+
+func (s *loggingStore) UpdateByID(ctx context.Context, db *gorm.DB, id string, updates map[string]interface{}) error {
+	*s.log = append(*s.log, "update")
+	return s.fakeSessionStore.UpdateByID(ctx, db, id, updates)
+}
+
+var forkNow = time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
+
+type forkFixture struct {
+	log   []string
+	store *loggingStore
+	kbs   *fakeForkKBs
+	reg   *fakeDelegations
+	ans   *fakeAnswerer
+	pipe  *fakePipeline
+	svc   *ChatSessionService
+}
+
+// newForkFixture is a session service over the fakes: the dialog with
+// session-1, rows as given, the pipeline refusing to run, and (unless off)
+// answer workers with a 900 s budget on a fixed clock.
+func newForkFixture(t *testing.T, dialog *entity.Chat, rows []route.Knowledgebase, answerOn bool) *forkFixture {
+	t.Helper()
+	f := &forkFixture{}
+	store := newFakeSessionStore()
+	store.dialogExists["user-1|"+dialog.ID] = true
+	store.dialogs[dialog.ID] = dialog
+	store.sessions["session-1"] = &entity.ChatSession{ID: "session-1", DialogID: dialog.ID, UserID: strPtr("user-1"), Name: strPtr("First"),
+		Message: json.RawMessage(`[{"role":"assistant","content":"Welcome!"}]`), Reference: json.RawMessage(`[]`)}
+	f.store = &loggingStore{fakeSessionStore: store, log: &f.log}
+	f.kbs = &fakeForkKBs{rows: rows}
+	f.reg = &fakeDelegations{log: &f.log}
+	f.ans = &fakeAnswerer{log: &f.log}
+	f.pipe = &fakePipeline{err: errors.New("the upstream pipeline must not run")}
+	f.svc = &ChatSessionService{chatSessionDAO: f.store, permissionChecker: store, pipeline: f.pipe, forkKBs: f.kbs}
+	if answerOn {
+		f.svc.SetForkAnswer(forkanswer.Service{Answerer: f.ans, Delegations: f.reg, Timeout: 900 * time.Second,
+			Now: func() time.Time { return forkNow }})
 	}
-	frame := <-streamChan
-	want := `data:{"code": 102, "message": "` + dao.ErrForkChat.Message + `", "data": {"answer": "` + dao.ErrForkChat.Message + `", "reference": []}}` + "\n\n"
-	if frame != want {
-		t.Errorf("frame\n got %q\nwant %q", frame, want)
+	return f
+}
+
+// run calls ChatCompletions as the handler would from body: the typed fields
+// decoded with float64, the remaining keys as kwargs, the body itself as
+// forkBody (nil when served is false, the channel's shape).
+func (f *forkFixture) run(t *testing.T, body string, served, stream bool) (chan string, error) {
+	t.Helper()
+	var raw map[string]interface{}
+	if err := json.Unmarshal([]byte(body), &raw); err != nil {
+		t.Fatal(err)
+	}
+	var req struct {
+		ChatID    string                   `json:"chat_id"`
+		SessionID string                   `json:"session_id"`
+		Messages  []map[string]interface{} `json:"messages"`
+		Question  string                   `json:"question"`
+		Query     string                   `json:"query"`
+		Files     []interface{}            `json:"files"`
+		LLMID     string                   `json:"llm_id"`
+		Legacy    bool                     `json:"legacy"`
+	}
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.Question == "" {
+		req.Question = req.Query
+	}
+	for _, key := range []string{"chat_id", "session_id", "conversation_id", "messages", "question", "query", "files", "llm_id",
+		"legacy", "stream", "thinking", "temperature", "top_p", "frequency_penalty", "presence_penalty", "max_tokens"} {
+		delete(raw, key)
+	}
+	var forkBody json.RawMessage
+	if served {
+		forkBody = json.RawMessage(body)
+	}
+	var streamChan chan string
+	var sendTo chan<- string
+	if stream {
+		streamChan = make(chan string, 32)
+		sendTo = streamChan
+	}
+	_, err := f.svc.ChatCompletions(t.Context(), "user-1", req.ChatID, req.SessionID, req.Messages, req.Question, req.Files,
+		req.LLMID, nil, raw, req.Legacy, stream, sendTo, forkBody)
+	return streamChan, err
+}
+
+func (f *forkFixture) assertNoWrite(t *testing.T) {
+	t.Helper()
+	if n := len(f.store.createCalled); n != 0 {
+		t.Errorf("%d session rows created, want none", n)
+	}
+	if n := len(f.store.updateCalled); n != 0 {
+		t.Errorf("%d session updates, want none", n)
+	}
+	if f.pipe.messages != nil {
+		t.Errorf("the upstream pipeline ran")
+	}
+	if n := len(f.ans.frames); n != 0 {
+		t.Errorf("%d answer frames sent, want none", n)
+	}
+}
+
+func modeName(stream bool) string {
+	if stream {
+		return "stream"
+	}
+	return "non-stream"
+}
+
+const forkBodyExisting = `{"chat_id":"dialog-fork","session_id":"session-1","messages":[{"role":"user","content":"hi"}]}`
+const forkBodyNew = `{"chat_id":"dialog-fork","messages":[{"role":"user","content":"hi"}]}`
+
+// B-P1: a fork dialog without the served body (the channel's shape) or
+// without answer workers is refused by name before any write, whether the
+// session exists or the turn would create one, in both modes; the stream
+// gets one coded frame and never **ERROR**.
+func TestChatCompletionsUnservedForkChatRefusesBeforeAnyWrite(t *testing.T) {
+	rows := []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}
+	for _, cell := range []struct {
+		name     string
+		body     string
+		served   bool
+		answerOn bool
+	}{
+		{"unserved existing session", forkBodyExisting, false, true},
+		{"unserved new session", forkBodyNew, false, true},
+		{"answer off existing session", forkBodyExisting, true, false},
+		{"answer off new session", forkBodyNew, true, false},
+	} {
+		for _, stream := range []bool{true, false} {
+			t.Run(cell.name+" "+modeName(stream), func(t *testing.T) {
+				f := newForkFixture(t, forkDialog(), rows, cell.answerOn)
+				streamChan, err := f.run(t, cell.body, cell.served, stream)
+				if !errors.Is(err, dao.ErrForkChat) {
+					t.Fatalf("error %v, want ErrForkChat", err)
+				}
+				f.assertNoWrite(t)
+				if stream {
+					if len(streamChan) != 1 {
+						t.Fatalf("%d frames, want exactly one", len(streamChan))
+					}
+					if frame := <-streamChan; frame != codedSSEFrame(dao.ErrForkChat) || strings.Contains(frame, "**ERROR**") {
+						t.Errorf("frame %q", frame)
+					}
+				}
+			})
+		}
+	}
+}
+
+// B-P2: datasets without a fork profile keep the upstream path with the
+// served body present: the pipeline runs, the question is written, the
+// answer workers are never touched; a pipeline error keeps upstream's frame.
+func TestChatCompletionsNonForkDatasetsKeepTheUpstreamPath(t *testing.T) {
+	for name, rows := range map[string][]route.Knowledgebase{
+		"plain rows":  {forkRow("kb-fork", "tenant-1", false, "")},
+		"missing row": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newForkFixture(t, forkDialog(), rows, true)
+			f.pipe = &fakePipeline{resultChan: makeResultChan(AsyncChatResult{Answer: "Hello", Final: true, Reference: map[string]interface{}{"chunks": []interface{}{}}})}
+			f.svc.pipeline = f.pipe
+			if _, err := f.run(t, forkBodyExisting, true, false); err != nil {
+				t.Fatal(err)
+			}
+			if f.pipe.messages == nil {
+				t.Error("the upstream pipeline did not run")
+			}
+			if len(f.store.updateCalled) == 0 {
+				t.Error("the question was not written")
+			}
+			if len(f.ans.frames) != 0 || len(f.reg.registered) != 0 {
+				t.Error("the answer workers were touched")
+			}
+			if len(f.kbs.calls) != 1 {
+				t.Errorf("kb reads %v, want one", f.kbs.calls)
+			}
+		})
 	}
 	// Any other error keeps upstream's frame.
-	svc = forkSessionService(&fakePipeline{err: errors.New("boom")})
-	streamChan = make(chan string, 8)
-	_, _ = svc.ChatCompletions(t.Context(), "user-1", "dialog-fork", "session-1", forkQuestion, "", nil, "", nil, nil, false, true, streamChan)
+	f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", false, "")}, true)
+	f.pipe = &fakePipeline{err: errors.New("boom")}
+	f.svc.pipeline = f.pipe
+	streamChan, _ := f.run(t, forkBodyExisting, true, true)
 	if frame := <-streamChan; !strings.Contains(frame, `"code": 500`) || !strings.Contains(frame, "**ERROR**: boom") {
 		t.Errorf("other error frame %q", frame)
 	}
 }
 
-// /chat/completions, non-streaming: the handler's CodedError branch answers
-// HTTP 200 code 102 with the text (asserted here as the error it maps).
-func TestChatCompletionsNonStreamRefusesForkChatByName(t *testing.T) {
-	svc := forkSessionService(&fakePipeline{err: dao.ErrForkChat})
-	_, err := svc.ChatCompletions(t.Context(), "user-1", "dialog-fork", "session-1", forkQuestion, "", nil, "", nil, nil, false, false, nil)
-	var coded *common.CodedError
-	if !errors.As(err, &coded) || coded.Code != common.CodeDataError || coded.Message != dao.ErrForkChat.Message {
-		t.Fatalf("error %#v, want the code-102 refusal", err)
+// B-P3: a dialog mixing fork and non-fork datasets (or a fork dataset beside
+// an id without a row) is refused fork_profile on the served route, with no
+// write; without the served body it stays ErrForkChat.
+func TestChatCompletionsMixedDatasetsRefuseForkProfile(t *testing.T) {
+	dialog := forkDialog()
+	dialog.KBIDs = entity.JSONSlice{"kb-fork", "kb-plain"}
+	for name, rows := range map[string][]route.Knowledgebase{
+		"fork and plain":   {forkRow("kb-fork", "tenant-1", true, "{}"), forkRow("kb-plain", "tenant-1", false, "")},
+		"fork and missing": {forkRow("kb-fork", "tenant-1", true, "{}")},
+	} {
+		for _, stream := range []bool{true, false} {
+			t.Run(name+" "+modeName(stream), func(t *testing.T) {
+				f := newForkFixture(t, dialog, rows, true)
+				streamChan, err := f.run(t, forkBodyExisting, true, stream)
+				var lab *forkanswer.LabError
+				if !errors.As(err, &lab) || !lab.Refusal || lab.Code != forkanswer.RefuseProfile {
+					t.Fatalf("error %v, want the fork_profile refusal", err)
+				}
+				f.assertNoWrite(t)
+				if stream {
+					if frame := <-streamChan; frame != codedSSEFrame(lab.Coded()) {
+						t.Errorf("frame %q", frame)
+					}
+				}
+			})
+		}
 	}
+	f := newForkFixture(t, dialog, []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}"), forkRow("kb-plain", "tenant-1", false, "")}, true)
+	if _, err := f.run(t, forkBodyExisting, false, false); !errors.Is(err, dao.ErrForkChat) {
+		t.Errorf("unserved mixed set: %v, want ErrForkChat", err)
+	}
+	f.assertNoWrite(t)
+}
+
+// B-P4, B-P4b, B-P5, B-P6, B-P7: every W0 §6 refusal on its trigger source
+// (body key, dialog config, dataset row, last message) before any write, as a
+// LabError whose coded form is 102 with the lab text (the handler's non-stream
+// branch) and whose stream frame is the coded frame, never **ERROR**; the
+// served controls reach the answer workers.
+func TestForkRefusals(t *testing.T) {
+	type cell struct {
+		name   string
+		body   string
+		dialog func(*entity.Chat)
+		rows   []route.Knowledgebase
+		want   string // refusal code; "" = served
+		reason string // the fork's own text when not the table's
+	}
+	msgs := `"messages":[{"role":"user","content":"hi"}]`
+	existing := `"chat_id":"dialog-fork","session_id":"session-1",`
+	forkRows := []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}
+	cells := []cell{
+		{name: "question_and_messages", body: `{` + existing + `"question":"x",` + msgs + `}`, want: forkanswer.RefuseQuestionAndMessages},
+		{name: "question_and_messages via query", body: `{` + existing + `"query":"x",` + msgs + `}`, want: forkanswer.RefuseQuestionAndMessages},
+		{name: "flag store_history no", body: `{` + existing + `"store_history":"no",` + msgs + `}`, want: forkanswer.RefuseNoStoreHistory},
+		{name: "flag store_history_messages false", body: `{` + existing + `"store_history_messages":false,` + msgs + `}`, want: forkanswer.RefuseNoStoreHistory},
+		{name: "flag pass_all_history 1", body: `{` + existing + `"pass_all_history":1,` + msgs + `}`, want: forkanswer.RefusePassAllHistory},
+		{name: "flag pass_all_history_messages on", body: `{` + existing + `"pass_all_history_messages":"on",` + msgs + `}`, want: forkanswer.RefusePassAllHistory},
+		{name: "flag pass_all_history 0 served", body: `{` + existing + `"pass_all_history":0,` + msgs + `}`},
+		{name: "flag store_history yes served", body: `{` + existing + `"store_history":"yes",` + msgs + `}`},
+		{name: "chat_model_override", body: `{` + existing + `"llm_id":"other@factory",` + msgs + `}`, want: forkanswer.RefuseChatModelOverride},
+		{name: "tts", dialog: func(d *entity.Chat) { d.PromptConfig["tts"] = true }, want: forkanswer.RefuseTTS},
+		{name: "use_kg", dialog: func(d *entity.Chat) { d.PromptConfig["use_kg"] = true }, want: forkanswer.RefuseUseKG},
+		{name: "keyword", dialog: func(d *entity.Chat) { d.PromptConfig["keyword"] = true }, want: forkanswer.RefuseKeyword},
+		{name: "cross_languages", dialog: func(d *entity.Chat) { d.PromptConfig["cross_languages"] = []interface{}{"German"} }, want: forkanswer.RefuseCrossLanguages},
+		{name: "cross_languages empty served", dialog: func(d *entity.Chat) { d.PromptConfig["cross_languages"] = []interface{}{} }},
+		{name: "toc_enhance", dialog: func(d *entity.Chat) { d.PromptConfig["toc_enhance"] = true }, want: forkanswer.RefuseTocEnhance},
+		{name: "reasoning body 0 string", body: `{` + existing + `"reasoning":"0",` + msgs + `}`, want: forkanswer.RefuseReasoning},
+		{name: "reasoning body 0 number served", body: `{` + existing + `"reasoning":0,` + msgs + `}`},
+		{name: "reasoning config", dialog: func(d *entity.Chat) { d.PromptConfig["reasoning"] = true }, want: forkanswer.RefuseReasoning},
+		{name: "reasoning config 0 string served", dialog: func(d *entity.Chat) { d.PromptConfig["reasoning"] = "0" }},
+		{name: "web_search body internet 1", body: `{` + existing + `"internet":1,` + msgs + `}`,
+			dialog: func(d *entity.Chat) { d.PromptConfig["tavily_api_key"] = "tvly-x" }, want: forkanswer.RefuseWebSearch},
+		{name: "web_search provider without body key served", dialog: func(d *entity.Chat) { d.PromptConfig["tavily_api_key"] = "tvly-x" }},
+		{name: "web_search internet without provider served", body: `{` + existing + `"internet":true,` + msgs + `}`},
+		{name: "sql_retrieval field_map", rows: []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, `{"field_map": {"title": "text"}}`)}, want: forkanswer.RefuseSQLRetrieval},
+		{name: "tag_kb_ids", rows: []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, `{"tag_kb_ids": ["kb-tags"]}`)}, want: forkanswer.RefuseTagKBs},
+		{name: "attachments last message files", body: `{` + existing + `"messages":[{"role":"user","content":"hi","files":[{"id":"f1"}]}]}`, want: forkanswer.RefuseAttachments},
+		{name: "attachments question files", body: `{` + existing + `"question":"hi","files":[{"id":"f1"}]}`, want: forkanswer.RefuseAttachments},
+		{name: "vision_rerank", dialog: func(d *entity.Chat) { d.LLMSetting["vision_rerank_id"] = "jina-m0@factory" }, want: forkanswer.RefuseVisionRerank},
+		{name: "vision_rerank tenant", dialog: func(d *entity.Chat) { d.LLMSetting["tenant_vision_rerank_id"] = "tm-1" }, want: forkanswer.RefuseVisionRerank},
+		{name: "meta_data_filter auto", dialog: func(d *entity.Chat) { d.MetaDataFilter = &entity.JSONMap{"method": "auto"} }, want: forkanswer.RefuseMetaFilterAuto},
+		{name: "meta_data_filter semi_auto", dialog: func(d *entity.Chat) { d.MetaDataFilter = &entity.JSONMap{"method": "semi_auto"} }, want: forkanswer.RefuseMetaFilterAuto},
+		{name: "meta_data_filter manual served", dialog: func(d *entity.Chat) {
+			d.MetaDataFilter = &entity.JSONMap{"method": "manual", "manual": []interface{}{map[string]interface{}{"key": "a", "op": "=", "value": "b"}}}
+		}},
+		{name: "reference_metadata served", body: `{` + existing + `"reference_metadata":{"include":true},` + msgs + `}`},
+		{name: "visual_graph_harvest", rows: []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, `{"visual_graph_harvest": true}`)}, want: forkanswer.RefuseVisualGraphHarvest},
+		{name: "parser_config not an object", rows: []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, `[1]`)}, want: forkanswer.RefuseProfile},
+		{name: "parser_config non-finite", rows: []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, `{"x": NaN}`)}, want: forkanswer.RefuseParserConfig},
+		{name: "invalid_messages without content", body: `{` + existing + `"messages":[{"role":"user"}]}`,
+			want: forkanswer.RefuseInvalidMessages, reason: "Every item in `messages` must include `role` and `content`."},
+		{name: "invalid_messages earlier item", body: `{` + existing + `"messages":[{"role":"assistant"},{"role":"user","content":"hi"}]}`,
+			want: forkanswer.RefuseInvalidMessages, reason: "Every item in `messages` must include `role` and `content`."},
+	}
+	for _, c := range cells {
+		for _, stream := range []bool{true, false} {
+			t.Run(c.name+" "+modeName(stream), func(t *testing.T) {
+				dialog := forkDialog()
+				if c.dialog != nil {
+					c.dialog(dialog)
+				}
+				rows := c.rows
+				if rows == nil {
+					rows = forkRows
+				}
+				body := c.body
+				if body == "" {
+					body = forkBodyExisting
+				}
+				f := newForkFixture(t, dialog, rows, true)
+				streamChan, err := f.run(t, body, true, stream)
+				var lab *forkanswer.LabError
+				if !errors.As(err, &lab) {
+					t.Fatalf("error %v, want a LabError", err)
+				}
+				if c.want == "" {
+					if lab.Code != forkanswer.FailRelay || len(f.ans.frames) != 1 {
+						t.Fatalf("served cell: error %v, %d frames", err, len(f.ans.frames))
+					}
+					return
+				}
+				if !lab.Refusal || lab.Code != c.want {
+					t.Fatalf("error %v, want refusal %s", err, c.want)
+				}
+				f.assertNoWrite(t)
+				wantText := "lab refused " + c.want + ": "
+				if c.reason != "" {
+					wantText += c.reason
+				}
+				if !strings.HasPrefix(lab.Error(), wantText) {
+					t.Errorf("text %q, want prefix %q", lab.Error(), wantText)
+				}
+				var coded *common.CodedError
+				if !errors.As(err, &coded) || coded.Code != common.CodeDataError || coded.Message != lab.Error() {
+					t.Errorf("coded form %#v, want code 102 with the lab text", coded)
+				}
+				if stream {
+					if len(streamChan) != 1 {
+						t.Fatalf("%d frames, want one", len(streamChan))
+					}
+					frame := <-streamChan
+					if frame != codedSSEFrame(lab.Coded()) || strings.Contains(frame, "**ERROR**") || !strings.Contains(frame, `"code": 102`) {
+						t.Errorf("frame %q", frame)
+					}
+				}
+			})
+		}
+	}
+	// B-P7: a last item without role is Go's normalizer text, before any write.
+	for _, stream := range []bool{true, false} {
+		f := newForkFixture(t, forkDialog(), forkRows, true)
+		_, err := f.run(t, `{`+existing+`"messages":[{"content":"hi"}]}`, true, stream)
+		if err == nil || !strings.Contains(err.Error(), "not from user") {
+			t.Errorf("%s: last item without role: %v", modeName(stream), err)
+		}
+		f.assertNoWrite(t)
+	}
+}
+
+// sameJSON compares two JSON texts by value (the route encodes parser_config
+// as the fork's compact, key-sorted json.dumps).
+func sameJSON(t *testing.T, got json.RawMessage, want string) bool {
+	t.Helper()
+	var g, w interface{}
+	if err := json.Unmarshal(got, &g); err != nil {
+		t.Fatalf("%s: %v", got, err)
+	}
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(g, w)
+}
+
+func decodeFrameMessage(t *testing.T, frame *forkanswer.AnswerFrame) []map[string]interface{} {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(frame.Conversation.Message))
+	decoder.UseNumber()
+	var messages []map[string]interface{}
+	if err := decoder.Decode(&messages); err != nil {
+		t.Fatalf("frame message %s: %v", frame.Conversation.Message, err)
+	}
+	return messages
+}
+
+// B-P8, B-P9, B-P9b: the frame carries the client's body as sent, the stored
+// message and reference with their digits and fork fields, and the question
+// row and conversation.message[-1] keep an integer above 2^53 exactly.
+func TestForkTurnFrame(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}, true)
+	f.store.sessions["session-1"].Message = json.RawMessage(`[{"role":"assistant","content":"<b>Welcome</b> & more","big":9007199254740993}]`)
+	f.store.sessions["session-1"].Reference = json.RawMessage(`[{"chunks":[{"vision_scope":"page","n":9007199254740993,"image_id":"img"}],"doc_aggs":[]}]`)
+	body := `{"chat_id":"dialog-fork","session_id":"session-1","messages":[{"role":"user","content":"hi","param":9007199254740993}],` +
+		`"thinking":"enabled","temperature":0.5,"quote":true,"max_tokens":9007199254740993}`
+	_, err := f.run(t, body, true, false)
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || lab.Code != forkanswer.FailRelay {
+		t.Fatalf("error %v, want the relay placeholder after the frame", err)
+	}
+	if len(f.ans.frames) != 1 {
+		t.Fatalf("%d frames", len(f.ans.frames))
+	}
+	frame := f.ans.frames[0]
+	if !bytes.Equal(frame.Request, []byte(body)) {
+		t.Errorf("request\n got %s\nwant %s", frame.Request, body)
+	}
+	if frame.Type != "answer" || frame.ChatID != "dialog-fork" || frame.SessionID != "session-1" || frame.Token != "token-1" ||
+		frame.Conversation.ID != "session-1" || frame.Conversation.DialogID != "dialog-fork" || frame.Conversation.Name != "First" ||
+		frame.Conversation.UserID != "user-1" || !strings.HasPrefix(frame.RequestID, "a-") {
+		t.Errorf("frame head %+v", frame)
+	}
+	messages := decodeFrameMessage(t, frame)
+	if len(messages) != 2 || messages[0]["big"] != json.Number("9007199254740993") || messages[0]["content"] != "<b>Welcome</b> & more" {
+		t.Errorf("stored message in the frame: %s", frame.Conversation.Message)
+	}
+	if bytes.Contains(frame.Conversation.Message, []byte("\\u003c")) {
+		t.Errorf("HTML-escaped message: %s", frame.Conversation.Message)
+	}
+	question := messages[1]
+	if question["param"] != json.Number("9007199254740993") || question["content"] != "hi" || question["role"] != "user" ||
+		question["id"] != frame.MessageID || question["created_at"] == nil {
+		t.Errorf("question in the frame: %v (message_id %s)", question, frame.MessageID)
+	}
+	if !bytes.Contains(frame.Conversation.Reference, []byte(`"vision_scope":"page"`)) || !bytes.Contains(frame.Conversation.Reference, []byte(`9007199254740993`)) {
+		t.Errorf("reference in the frame: %s", frame.Conversation.Reference)
+	}
+	// The question row: the same map, with its digits.
+	if len(f.store.updateCalled) != 1 || len(f.store.createCalled) != 0 {
+		t.Fatalf("writes: %d updates, %d creates", len(f.store.updateCalled), len(f.store.createCalled))
+	}
+	row, _ := f.store.updateCalled[0].updates["message"].([]byte)
+	if !bytes.Contains(row, []byte(`"param":9007199254740993`)) || !bytes.Contains(row, []byte(`"id":"`+frame.MessageID+`"`)) {
+		t.Errorf("question row %s", row)
+	}
+	encoded, err := frame.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	_ = json.Unmarshal(encoded, &keys)
+	if _, ok := keys["documents"]; ok || len(keys) != 10 {
+		t.Errorf("frame keys %v", keys)
+	}
+}
+
+// B-P10: a new session is created after Register and before the question,
+// then the frame goes out with the new id and a message ending with the
+// question; the delegation is released after the stream.
+func TestForkTurnOrder(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}, true)
+	_, err := f.run(t, forkBodyNew, true, false)
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || lab.Code != forkanswer.FailRelay {
+		t.Fatalf("error %v", err)
+	}
+	if want := []string{"register", "create", "update", "stream", "release"}; strings.Join(f.log, ",") != strings.Join(want, ",") {
+		t.Fatalf("order %v, want %v", f.log, want)
+	}
+	created := f.store.createCalled[0]
+	frame := f.ans.frames[0]
+	if frame.SessionID != created.ID || frame.Conversation.ID != created.ID || created.ID == "" || frame.Conversation.Name != "New session" {
+		t.Errorf("frame session %q / %q, created %q", frame.SessionID, frame.Conversation.Name, created.ID)
+	}
+	messages := decodeFrameMessage(t, frame)
+	if len(messages) != 2 || messages[0]["role"] != "assistant" || messages[1]["role"] != "user" || messages[1]["content"] != "hi" || messages[1]["id"] != frame.MessageID {
+		t.Errorf("frame message %s", frame.Conversation.Message)
+	}
+	if f.store.updateCalled[0].id != created.ID {
+		t.Errorf("question written to %q, want %q", f.store.updateCalled[0].id, created.ID)
+	}
+	if len(f.reg.released) != 1 || f.reg.released[0] != "token-1" {
+		t.Errorf("released %v", f.reg.released)
+	}
+}
+
+// B-P10b: a Register failure leaves no session row and no question behind.
+func TestForkTurnRegisterFailureWritesNothing(t *testing.T) {
+	for _, body := range []string{forkBodyNew, forkBodyExisting} {
+		f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}, true)
+		f.reg.err = errors.New("tenant ids unsorted")
+		_, err := f.run(t, body, true, false)
+		var lab *forkanswer.LabError
+		if !errors.As(err, &lab) || lab.Refusal || lab.Code != forkanswer.FailDelegation || lab.Error() != "lab failure delegation: the read delegation could not be registered" {
+			t.Fatalf("error %v, want the delegation failure", err)
+		}
+		f.assertNoWrite(t)
+	}
+}
+
+// B-P11, B-P12, B-P13: the delegation is dataset-scoped (Documents nil, even
+// with doc_ids in the body and the message), carries the sorted distinct
+// tenants, the datasets in dialog order, the vision flags from the fork
+// parser_config, and the deadline now + timeout + the write margin; the
+// stream context ends at now + timeout; the frame rows carry the fork
+// parser_config in dialog order.
+func TestForkTurnDelegation(t *testing.T) {
+	dialog := forkDialog()
+	dialog.KBIDs = entity.JSONSlice{"kb-b", "kb-a", "kb-b"}
+	rows := []route.Knowledgebase{ // primary-key order, as the store answers
+		forkRow("kb-a", "tenant-2", true, `{"enable_vision_rag": true, "visual_graph_enabled": true, "pages": [[1, 1000000]]}`),
+		forkRow("kb-b", "tenant-1", true, `{"enable_vision_rag": false}`),
+	}
+	f := newForkFixture(t, dialog, rows, true)
+	body := `{"chat_id":"dialog-fork","session_id":"session-1","doc_ids":"doc-1,doc-2","messages":[{"role":"user","content":"hi","doc_ids":["doc-1"]}]}`
+	if _, err := f.run(t, body, true, false); err == nil {
+		t.Fatal("no error")
+	}
+	if len(f.reg.registered) != 1 {
+		t.Fatalf("registered %v", f.reg.registered)
+	}
+	d := f.reg.registered[0]
+	if d.UserID != "user-1" || strings.Join(d.TenantIDs, ",") != "tenant-1,tenant-2" || d.Documents != nil || !d.Vision || !d.VisualGraph {
+		t.Errorf("delegation %+v", d)
+	}
+	if len(d.Datasets) != 2 || d.Datasets[0] != (forkquery.Dataset{ID: "kb-b", TenantID: "tenant-1"}) || d.Datasets[1] != (forkquery.Dataset{ID: "kb-a", TenantID: "tenant-2"}) {
+		t.Errorf("datasets %+v", d.Datasets)
+	}
+	if want := forkNow.Add(900 * time.Second).Add(route.WriteMargin); !d.Deadline.Equal(want) {
+		t.Errorf("deadline %v, want %v", d.Deadline, want)
+	}
+	if want := forkNow.Add(900 * time.Second); len(f.ans.deadlines) != 1 || !f.ans.deadlines[0].Equal(want) {
+		t.Errorf("stream deadline %v, want %v", f.ans.deadlines, want)
+	}
+	frame := f.ans.frames[0]
+	if strings.Join(frame.TenantIDs, ",") != "tenant-1,tenant-2" || len(frame.KBs) != 2 || frame.KBs[0].ID != "kb-b" || frame.KBs[1].ID != "kb-a" ||
+		frame.KBs[1].TenantID != "tenant-2" || !sameJSON(t, frame.KBs[1].ParserConfig, rows[0].ParserConfig) || !sameJSON(t, frame.KBs[0].ParserConfig, rows[1].ParserConfig) {
+		t.Errorf("frame kbs %+v", frame.KBs)
+	}
+	// A vision-free set admits neither vision nor the visual graph.
+	f = newForkFixture(t, dialog, []route.Knowledgebase{forkRow("kb-a", "tenant-2", true, `{"visual_graph_enabled": true}`), forkRow("kb-b", "tenant-1", true, `{}`)}, true)
+	_, _ = f.run(t, body, true, false)
+	if d := f.reg.registered[0]; d.Vision || d.VisualGraph {
+		t.Errorf("flags without enable_vision_rag: %+v", d)
+	}
+}
+
+// The predicate without a reader and without a database errors by name
+// (never a nil dereference), before any write.
+func TestForkRouteWithoutDatabaseErrorsByName(t *testing.T) {
+	previous := dao.DB
+	dao.DB = nil
+	t.Cleanup(func() { dao.DB = previous })
+	f := newForkFixture(t, forkDialog(), nil, true)
+	f.svc.forkKBs = nil
+	_, err := f.run(t, forkBodyExisting, true, false)
+	if err == nil || err.Error() != "fork chat: no database" {
+		t.Fatalf("error %v", err)
+	}
+	f.assertNoWrite(t)
 }
 
 func forkChatDB(t *testing.T) *gorm.DB {
@@ -144,11 +709,11 @@ func forkChatDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// /chatbots/:dialog_id/completions: the refusal keeps its code 102 and text
-// as the JSON answer before any SSE frame (never the sanitized in-stream
-// frame).
+// B-P14: /chatbots/:dialog_id/completions refuses with code 102 and the text
+// before any SSE frame and before its session row and question (no
+// api4_conversation row, no message row).
 func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
-	forkChatDB(t)
+	db := forkChatDB(t)
 	calls := 0
 	svc := &BotService{chatDAO: dao.NewChatSessionDAO(), api4ConversationDAO: dao.NewAPI4ConversationDAO(),
 		pipeline: &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}}
@@ -159,10 +724,47 @@ func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("guard calls %d", calls)
 	}
+	var sessions, messages int64
+	db.Model(&entity.API4Conversation{}).Count(&sessions)
+	db.Model(&entity.API4ConversationMessage{}).Count(&messages)
+	if sessions != 0 || messages != 0 {
+		t.Errorf("%d api4_conversation rows and %d message rows written before the refusal", sessions, messages)
+	}
 }
 
-// /openai/:chat_id/chat/completions, stream and non-stream: the pre-stream
-// JSON envelope HTTP 200 code 102 with the text (no SSE event).
+// B-P14: a channel message to a dialog over fork datasets is refused by name
+// before the channel session exists.
+func TestChannelMessageRefusesForkChatBeforeTheSession(t *testing.T) {
+	db := setupChatChannelServiceTestDB(t)
+	if err := db.Create(forkDialog()).Error; err != nil {
+		t.Fatal(err)
+	}
+	chatID := "dialog-fork"
+	createServiceTestChannel(t, db, &entity.ChatChannel{ID: "channel-1", TenantID: "tenant-1", Name: "bot", Channel: "dingtalk",
+		Config: entity.JSONMap{}, ChatID: &chatID, Status: 1})
+	calls := 0
+	store := newFakeSessionStore()
+	svc := &ChatChannelService{chatChannelDAO: dao.NewChatChannel(), chatDAO: dao.NewChatDAO(),
+		chatSessionSvc: &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{err: errors.New("must not run")}},
+		forkGuard:      refusingChatGuard(&calls)}
+	message := ChatChannelIncomingMessage{Channel: "dingtalk", AccountID: "channel-1", ChatID: "external-1", Text: "hi"}
+	_, err := svc.HandleIncomingMessage(t.Context(), message)
+	if !errors.Is(err, dao.ErrForkChat) || calls != 1 {
+		t.Fatalf("error %v (guard calls %d), want ErrForkChat", err, calls)
+	}
+	if len(store.createCalled) != 0 || len(store.updateCalled) != 0 {
+		t.Errorf("channel session written before the refusal: %d creates, %d updates", len(store.createCalled), len(store.updateCalled))
+	}
+	// Without a guard the service refuses to serve, never skips.
+	svc.forkGuard = nil
+	if _, err := svc.HandleIncomingMessage(t.Context(), message); err == nil {
+		t.Error("a channel service without a guard served the message")
+	}
+}
+
+// B-P15: /openai/:chat_id/chat/completions, stream and non-stream: the
+// pre-stream JSON envelope HTTP 200 code 102 with the text (no SSE event),
+// from the pipeline's backstop guard (the route writes nothing first).
 func TestOpenAIChatCompletionsRefusesForkChatByName(t *testing.T) {
 	forkChatDB(t)
 	gin.SetMode(gin.TestMode)

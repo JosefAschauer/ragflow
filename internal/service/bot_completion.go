@@ -319,6 +319,21 @@ func (s *BotService) ChatbotCompletion(
 		code, normalizedErr := normalizeChatPermissionError(permission.ErrResourceNotFound)
 		return nil, code, normalizedErr
 	}
+	// A dialog over fork-profile datasets is refused by name before the
+	// session row and the question are written: the chatbot shape is not
+	// served (W2d B4). The pipeline's guard stays its backstop.
+	if kbIDs := dialogKBIDs(dialog); len(kbIDs) > 0 {
+		if s.pipeline == nil || s.pipeline.forkGuard == nil {
+			return nil, common.CodeServerError, errors.New("chat: fork guard is not configured")
+		}
+		if err := s.pipeline.forkGuard(ctx, nil, kbIDs); err != nil {
+			var coded *common.CodedError
+			if errors.As(err, &coded) {
+				return nil, coded.Code, err
+			}
+			return nil, common.CodeServerError, err
+		}
+	}
 
 	// 2. Resolve or create the session row.
 	//

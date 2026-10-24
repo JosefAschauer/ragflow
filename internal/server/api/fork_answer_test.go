@@ -17,9 +17,9 @@ import (
 // allows the gateway first, then answer.endpoints, and names the lab database
 // as answer.db_user without a password.
 func TestForkAnswerWiring(t *testing.T) {
-	answerer, stop, err := startForkAnswer(&config.Config{}, nil)
-	if err != nil || answerer != nil || stop == nil {
-		t.Fatalf("startForkAnswer without fork_sidecar.answer = %v, %v", answerer, err)
+	answer, stop, err := startForkAnswer(&config.Config{}, nil)
+	if err != nil || answer != nil || stop == nil {
+		t.Fatalf("startForkAnswer without fork_sidecar.answer = %v, %v", answer, err)
 	}
 	stop()
 

@@ -60,7 +60,8 @@ type ChatPipelineService struct {
 	MetadataSvc  *MetadataService
 	kbDAO        *dao.KnowledgebaseDAO
 	// forkGuard refuses a chat over fork-profile datasets by name before any
-	// model is called (Gate Q1 until Gate Q2 serves them).
+	// model is called: the backstop behind the callers' own refusals (W2d);
+	// the OpenAI route relies on it alone.
 	forkGuard dao.ForkGuard
 }
 
@@ -254,7 +255,8 @@ func (s *ChatPipelineService) AsyncChat(
 
 	// A chat over fork-profile datasets is refused by name before any model
 	// call and before the smart-reasoning agent, which searches the datasets
-	// through its own corpus tools (Gate Q1 until Gate Q2 serves them).
+	// through its own corpus tools. Fork chats are served only by the session
+	// service's own branch, which never reaches this pipeline (W2d).
 	if hasKBs {
 		if s.forkGuard == nil {
 			return nil, errors.New("chat: fork guard is not configured")

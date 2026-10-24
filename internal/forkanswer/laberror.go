@@ -1,0 +1,181 @@
+package forkanswer
+
+import (
+	"context"
+	"time"
+
+	"ragflow/internal/common"
+	"ragflow/internal/forkquery"
+	"ragflow/internal/forkquery/route"
+)
+
+// LabError is the lab's own answer on the fork chat path: a refusal of a shape
+// or feature the lab does not serve (W0 §6), or a failure of the lab's
+// machinery. It is never a fork answer; its text is fixed and never contains
+// "not_found", "401" or "unauthorized". It unwraps to a code-102 CodedError, so
+// the chat handler's non-stream CodedError branch answers it without an arm
+// of its own.
+type LabError struct {
+	Refusal bool
+	Code    string
+	// Sent reports that the fork turn already sent the frame itself; the
+	// stream path's fail does not send it again.
+	Sent   bool
+	reason string
+}
+
+func (e *LabError) Error() string {
+	if e.Refusal {
+		return "lab refused " + e.Code + ": " + e.reason
+	}
+	return "lab failure " + e.Code + ": " + e.reason
+}
+
+// Coded is the error's envelope form: code 102 with the lab text.
+func (e *LabError) Coded() *common.CodedError {
+	return common.NewCodedError(common.CodeDataError, e.Error())
+}
+
+func (e *LabError) Unwrap() error { return e.Coded() }
+
+// Refuse is the refusal code with its fixed reason.
+func Refuse(code string) *LabError {
+	return &LabError{Refusal: true, Code: code, reason: reason(refusalReasons, code)}
+}
+
+// RefuseWith is a refusal whose reason is the fork's own text (invalid_messages).
+func RefuseWith(code, reason string) *LabError {
+	return &LabError{Refusal: true, Code: code, reason: reason}
+}
+
+// Failure is the failure code with its fixed reason.
+func Failure(code string) *LabError {
+	return &LabError{Code: code, reason: reason(failureReasons, code)}
+}
+
+func reason(table map[string]string, code string) string {
+	if text, ok := table[code]; ok {
+		return text
+	}
+	return "unnamed lab code"
+}
+
+// Refusal codes of the chat path (W0 §6 as amended by w2d_design.md §4.2 B2):
+// the query route's codes where the trigger is the same, chat-only codes
+// beside them.
+const (
+	RefuseProfile             = route.RefuseProfile
+	RefuseParserConfig        = route.RefuseParserConfig
+	RefuseInvalidMessages     = "invalid_messages"
+	RefuseQuestionAndMessages = "question_and_messages"
+	RefuseNoStoreHistory      = "no_store_history"
+	RefusePassAllHistory      = "pass_all_history"
+	RefuseChatModelOverride   = "chat_model_override"
+	RefuseTTS                 = "tts"
+	RefuseUseKG               = route.RefuseUseKG
+	RefuseSQLRetrieval        = "sql_retrieval"
+	RefuseWebSearch           = "web_search"
+	RefuseReasoning           = "reasoning"
+	RefuseKeyword             = route.RefuseKeyword
+	RefuseCrossLanguages      = route.RefuseCrossLanguages
+	RefuseTocEnhance          = route.RefuseTocEnhance
+	RefuseTagKBs              = route.RefuseTagKBs
+	RefuseAttachments         = "attachments"
+	RefuseVisionRerank        = "vision_rerank"
+	RefuseMetaFilterAuto      = route.RefuseMetaFilterAuto
+	RefuseVisualGraphHarvest  = "visual_graph_harvest"
+)
+
+var refusalReasons = map[string]string{
+	RefuseProfile:             "every dataset of the chat must carry the fork profile",
+	RefuseParserConfig:        "a dataset's parser_config cannot be sent to the answer worker (non-finite number or nesting)",
+	RefuseInvalidMessages:     "every item of `messages` must be an object with `role` and `content`",
+	RefuseQuestionAndMessages: "`question` and `messages` cannot both be given (the question is stored, the fork answers from messages)",
+	RefuseNoStoreHistory:      "fork chats always store their history (store_history_messages false is not served)",
+	RefusePassAllHistory:      "pass_all_history_messages is not served on fork chats (the stored history is the turn's)",
+	RefuseChatModelOverride:   "llm_id is not served on fork chats (the dialog's chat model answers)",
+	RefuseTTS:                 "text-to-speech is not served on fork chats",
+	RefuseUseKG:               "knowledge-graph retrieval is not served on fork chats",
+	RefuseSQLRetrieval:        "datasets with a field_map (SQL retrieval) are not served on fork chats",
+	RefuseWebSearch:           "web search is not served on fork chats",
+	RefuseReasoning:           "the agentic reasoning loop is not served on fork chats",
+	RefuseKeyword:             "keyword extraction is not served on fork chats",
+	RefuseCrossLanguages:      "cross-language rewriting is not served on fork chats",
+	RefuseTocEnhance:          "TOC enhancement is not served on fork chats",
+	RefuseTagKBs:              "datasets with tag datasets are not served on fork chats",
+	RefuseAttachments:         "message attachments are not served on fork chats",
+	RefuseVisionRerank:        "a vision rerank model is not served on fork chats",
+	RefuseMetaFilterAuto:      "metadata filter generation (auto, semi_auto) needs a chat model call the lab has not measured",
+	RefuseVisualGraphHarvest:  "datasets with visual_graph_harvest push visual-graph harvests (not served in the lab)",
+}
+
+// Failure codes of the lab's machinery on the chat path.
+const (
+	FailDelegation = route.FailDelegation
+	FailWorker     = route.FailWorker
+	FailStart      = route.FailStart
+	FailBusy       = route.FailBusy
+	FailDeadline   = route.FailDeadline
+	FailMemory     = route.FailMemory
+	FailBoundary   = route.FailBoundary
+	FailResult     = route.FailResult
+	FailGateway    = route.FailGateway
+	// FailRelay ends a turn after the answer worker's terminal frame until
+	// the stream loop lands (w2d_design.md §4.3, slice C).
+	FailRelay = "turn_relay"
+)
+
+var failureReasons = map[string]string{
+	FailDelegation: "the read delegation could not be registered",
+	FailWorker:     "the answer worker did not answer",
+	FailStart:      "the answer worker has not started",
+	FailBusy:       "every answer worker is busy and the queue is full",
+	FailDeadline:   "the turn's time budget ran out",
+	FailMemory:     "the answer worker exceeded its memory bound",
+	FailBoundary:   "the answer worker refused the turn at its boundary",
+	FailResult:     "the answer worker's frame is malformed",
+	FailGateway:    "the read gateway refused a request of the answer worker",
+	FailRelay:      "the answer relay is not implemented yet (W2d slice C)",
+}
+
+// Delegations is the read gateway's registry as a chat turn uses it
+// (*forkquery.Registry): one delegation per turn, released after it.
+type Delegations interface {
+	Register(d forkquery.Delegation) (string, error)
+	Refused(token string) []string
+	Release(token string)
+}
+
+var _ Delegations = (*forkquery.Registry)(nil)
+
+// Service is what a chat turn needs from the answer workers: the Answerer,
+// the registry its delegation is registered in, and the turn budget
+// (fork_sidecar.answer.timeout).
+type Service struct {
+	Answerer    Answerer
+	Delegations Delegations
+	Timeout     time.Duration
+	// Now is the clock (tests); nil is time.Now.
+	Now func() time.Time
+}
+
+// Clock is the service's time source.
+func (s *Service) Clock() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Deadline is the delegation deadline of a turn beginning at now: the turn
+// budget plus the route's write margin; the stream context ends a margin
+// earlier (w2d_design.md §3.4, B-P13).
+func (s *Service) Deadline(now time.Time) time.Time {
+	return now.Add(s.Timeout).Add(route.WriteMargin)
+}
+
+// StreamContext is the turn's stream context: it ends at the delegation
+// deadline minus the write margin.
+func (s *Service) StreamContext(ctx context.Context, deadline time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, deadline.Add(-route.WriteMargin))
+}

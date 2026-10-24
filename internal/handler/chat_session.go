@@ -163,8 +163,16 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 	}
 	userID := user.ID
 
+	// The body is read once: the map below drives upstream's flow, the bytes
+	// travel to the service as the fork branch's request (W2d B1), so a
+	// fork turn sees the client's numbers and keys as sent.
+	body, err := c.GetRawData()
+	if err != nil {
+		common.ErrorWithCode(c, common.CodeBadRequest, err.Error())
+		return
+	}
 	var rawBody map[string]interface{}
-	if err := c.ShouldBindJSON(&rawBody); err != nil {
+	if err := json.Unmarshal(body, &rawBody); err != nil {
 		common.ErrorWithCode(c, common.CodeBadRequest, err.Error())
 		return
 	}
@@ -262,6 +270,7 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 				req.LLMID, genConfig, kwargs,
 				req.Legacy,
 				true, streamChan,
+				json.RawMessage(body),
 			)
 		}()
 
@@ -289,6 +298,7 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 			req.LLMID, genConfig, kwargs,
 			req.Legacy,
 			false, nil,
+			json.RawMessage(body),
 		)
 		if err != nil {
 			var codedErr *common.CodedError

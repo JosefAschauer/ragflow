@@ -17,10 +17,12 @@ import (
 // startForkAnswer starts the answer worker pool of the API mode
 // (fork-answer.v1, vision_sidecar/ANSWER.md) on the fork retrieval's read
 // gateway. When fork_sidecar.answer is not enabled it starts nothing and
-// answers a nil Answerer: chats over fork-profile datasets stay refused by
-// name. stop ends the workers; it is called after the API server has shut
-// down and before the gateway stops.
-func startForkAnswer(cfg *config.Config, gw *forkGateway) (answerer forkanswer.Answerer, stop func(), err error) {
+// answers a nil service: chats over fork-profile datasets stay refused by
+// name. Otherwise the service carries the pool's Answerer, the gateway's
+// registry and the turn budget for ChatSessionService.SetForkAnswer. stop
+// ends the workers; it is called after the API server has shut down and
+// before the gateway stops.
+func startForkAnswer(cfg *config.Config, gw *forkGateway) (answer *forkanswer.Service, stop func(), err error) {
 	sidecar := cfg.GetForkSidecarConfig()
 	if !sidecar.Answer.Enabled() {
 		return nil, func() {}, nil
@@ -42,7 +44,8 @@ func startForkAnswer(cfg *config.Config, gw *forkGateway) (answerer forkanswer.A
 	}
 	pool.Start()
 	common.Info("fork answer workers started", zap.Int("workers", sidecar.Answer.Workers), zap.Int("gateway_port", gw.port))
-	return forkanswer.PoolAnswerer{Pool: pool}, pool.Stop, nil
+	return &forkanswer.Service{Answerer: forkanswer.PoolAnswerer{Pool: pool}, Delegations: gw.registry,
+		Timeout: sidecar.Answer.Timeout}, pool.Stop, nil
 }
 
 // forkAnswerPoolConfig is the answer pool's worker configuration and start

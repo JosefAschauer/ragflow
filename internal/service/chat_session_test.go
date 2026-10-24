@@ -1006,7 +1006,7 @@ func TestChatCompletions_AppendOnly(t *testing.T) {
 	result, err := svc.ChatCompletions(ctx, "user-1", "dialog-1", "session-1", []map[string]interface{}{
 		{"role": "user", "content": "ignored client history"},
 		{"id": "msg-1", "role": "user", "content": "hi"},
-	}, "", nil, "", nil, nil, false, false, nil)
+	}, "", nil, "", nil, nil, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1065,7 +1065,7 @@ func TestChatCompletions_AppendOnly(t *testing.T) {
 						)}
 						svc := &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: pipeline}
 						streamChan := make(chan string, 8)
-						result, err := svc.ChatCompletions(t.Context(), "user-1", "dialog-1", sessionID, payload, "must not replace payload", nil, "", nil, map[string]interface{}{"store_history_messages": false}, legacy, stream, streamChan)
+						result, err := svc.ChatCompletions(t.Context(), "user-1", "dialog-1", sessionID, payload, "must not replace payload", nil, "", nil, map[string]interface{}{"store_history_messages": false}, legacy, stream, streamChan, nil)
 						if err != nil {
 							t.Errorf("completion failed: %v", err)
 							return
@@ -1094,7 +1094,7 @@ func TestChatCompletions_AppendOnly(t *testing.T) {
 		if len(store.updateCalled) != 2 || len(store.createCalled) != 0 || string(stored.Message) != storedMessages || string(stored.Reference) != storedReference {
 			t.Fatal("model tests changed stored history or created a session")
 		}
-		if _, err := svc.ChatCompletions(t.Context(), "user-1", "dialog-1", "", nil, "question without messages", nil, "", nil, map[string]interface{}{"store_history_messages": false}, false, false, nil); err == nil {
+		if _, err := svc.ChatCompletions(t.Context(), "user-1", "dialog-1", "", nil, "question without messages", nil, "", nil, map[string]interface{}{"store_history_messages": false}, false, false, nil, nil); err == nil {
 			t.Fatal("non-storing completion must require messages")
 		}
 	})
@@ -1145,6 +1145,7 @@ func TestChatCompletionsPassesRequestUserIDToPipeline(t *testing.T) {
 		nil,
 		false,
 		false,
+		nil,
 		nil,
 	)
 	if err != nil {
@@ -1229,6 +1230,7 @@ func TestChatCompletionsStreamFinalCarriesDecoratedReference(t *testing.T) {
 		false,
 		true,
 		streamChan,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("ChatCompletions failed: %v", err)
@@ -1328,6 +1330,7 @@ func TestChatCompletionsModelIDOverrideUsesModelResolver(t *testing.T) {
 		nil,
 		false,
 		false,
+		nil,
 		nil,
 	)
 	if err != nil {
@@ -1846,6 +1849,7 @@ func TestChatCompletions_SharedSessionReadonlyForTeammate(t *testing.T) {
 		[]map[string]interface{}{{"role": "user", "content": "hi"}},
 		"", nil, "", nil, nil,
 		false, false, nil,
+		nil,
 	)
 	if err == nil {
 		t.Fatalf("expected readonly rejection")

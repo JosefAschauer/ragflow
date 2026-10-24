@@ -221,11 +221,14 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	// The fork's chat turns (fork-answer.v1): the answer worker pool on the
 	// fork retrieval's registry and read gateway, when fork_sidecar.answer is
 	// enabled. Deferred after the retrieval's stop, it ends its workers first.
-	_, stopForkAnswer, forkErr := startForkAnswer(globalConfig, forkGateway)
+	forkAnswer, stopForkAnswer, forkErr := startForkAnswer(globalConfig, forkGateway)
 	if forkErr != nil {
 		return forkErr
 	}
 	defer stopForkAnswer()
+	if forkAnswer != nil {
+		chatSessionService.SetForkAnswer(*forkAnswer)
+	}
 
 	// Initialize handler layer
 	authHandler := handler.NewAuthHandler()

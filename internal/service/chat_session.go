@@ -39,6 +39,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	"ragflow/internal/forkanswer"
 	"ragflow/internal/permission"
 )
 
@@ -89,6 +90,11 @@ type ChatSessionService struct {
 	modelFactory         chatModelInfoResolver
 	chunkFeedbackApplier chunkFeedbackApplier
 	docEngine            engine.DocEngine
+	// forkKBs reads the dialog's dataset rows for the fork chat predicate;
+	// nil is route.DBStore over dao.DB at call time. forkAnswer is the answer
+	// workers; nil keeps fork chats refused by name (chat_fork.go).
+	forkKBs    forkKBReader
+	forkAnswer *forkanswer.Service
 }
 
 // NewChatSessionService create chat session service
@@ -1146,6 +1152,9 @@ func isChatSessionNotFound(err error) bool {
 // ChatCompletions handles chat completion matching Python's session_completion.
 // When stream=true, returns nil result and streams SSE via streamChan.
 // When stream=false, returns the structured answer map.
+// forkBody is the client's body as received, set only by the served route
+// (POST /api/v1/chat/completions); a dialog over fork-profile datasets runs
+// the fork branch on it (chat_fork.go) and is refused by name without it.
 func (s *ChatSessionService) ChatCompletions(
 	ctx context.Context,
 	userID string,
@@ -1154,20 +1163,10 @@ func (s *ChatSessionService) ChatCompletions(
 	llmID string, genConfig map[string]interface{}, kwargs map[string]interface{},
 	legacy bool,
 	stream bool, streamChan chan<- string,
+	forkBody json.RawMessage,
 ) (map[string]interface{}, error) {
 
 	receivedAt := float64(time.Now().UnixNano()) / 1e9
-	fail := func(err error) (map[string]interface{}, error) {
-		if stream && streamChan != nil {
-			if errors.Is(err, dao.ErrForkChat) {
-				s.sendSSECodedError(streamChan, dao.ErrForkChat)
-			} else {
-				s.sendSSEError(streamChan, err.Error())
-			}
-		}
-		return nil, err
-	}
-
 	sendOrCancel := func(data string) bool {
 		select {
 		case streamChan <- data:
@@ -1175,6 +1174,26 @@ func (s *ChatSessionService) ChatCompletions(
 		case <-ctx.Done():
 			return false
 		}
+	}
+
+	fail := func(err error) (map[string]interface{}, error) {
+		if stream && streamChan != nil {
+			var labErr *forkanswer.LabError
+			switch {
+			case errors.Is(err, dao.ErrForkChat):
+				s.sendSSECodedError(streamChan, dao.ErrForkChat)
+			case errors.As(err, &labErr):
+				// The lab's own answer on the fork path: its coded frame
+				// through the context-aware send, never bare, and never
+				// twice when the fork turn already sent it.
+				if !labErr.Sent {
+					sendOrCancel(codedSSEFrame(labErr.Coded()))
+				}
+			default:
+				s.sendSSEError(streamChan, err.Error())
+			}
+		}
+		return nil, err
 	}
 
 	// Correlate every log line this request emits (retrieval, model calls)
@@ -1222,7 +1241,25 @@ func (s *ChatSessionService) ChatCompletions(
 				code, normalizedErr := normalizeChatPermissionError(err)
 				return fail(common.NewCodedError(code, normalizedErr.Error()))
 			}
-		} else if storeHistoryMessages {
+		}
+		// The fork route is decided here, after the checks and before any
+		// write, for existing and new sessions alike: a fork turn hands off
+		// to its own branch and never reaches the session create, the model
+		// override, the question write or the pipeline below (W2d).
+		rows, fork, err := s.forkRoute(ctx, dialog, forkBody != nil)
+		if err != nil {
+			return fail(err)
+		}
+		if fork {
+			result, err := s.forkTurn(ctx, forkTurnInput{userID: userID, chatID: chatID, dialog: dialog, session: session,
+				rows: rows, body: forkBody, messageID: messageID, receivedAt: receivedAt, stream: stream && streamChan != nil,
+				send: sendOrCancel})
+			if err != nil {
+				return fail(err)
+			}
+			return result, nil
+		}
+		if session == nil && storeHistoryMessages {
 			session, err = s.createSessionForCompletion(ctx, chatID, dialog, userID)
 			if err != nil {
 				return fail(err)
@@ -1734,8 +1771,14 @@ func (s *ChatSessionService) getSessionMessagesAsSlice(session *entity.ChatSessi
 
 // sendSSECodedError sends a named refusal in SSE format: the error's own code
 // and text, as the answer, without the **ERROR** prefix of an unexpected
-// failure (Gate Q1: fork-profile chats).
+// failure (unserved fork-profile chats).
 func (s *ChatSessionService) sendSSECodedError(streamChan chan<- string, err *common.CodedError) {
+	streamChan <- codedSSEFrame(err)
+}
+
+// codedSSEFrame is the named refusal's frame: the error's code and text, the
+// text as the answer with an empty reference.
+func codedSSEFrame(err *common.CodedError) string {
 	wrapper := sseWrapper{
 		Code:    int(err.Code),
 		Message: err.Message,
@@ -1744,7 +1787,7 @@ func (s *ChatSessionService) sendSSECodedError(streamChan chan<- string, err *co
 			"reference": []interface{}{},
 		},
 	}
-	streamChan <- fmt.Sprintf("data:%s\n\n", marshalJSONWithSpaces(wrapper))
+	return fmt.Sprintf("data:%s\n\n", marshalJSONWithSpaces(wrapper))
 }
 
 // sendSSEError sends an error in SSE format through the stream channel.
