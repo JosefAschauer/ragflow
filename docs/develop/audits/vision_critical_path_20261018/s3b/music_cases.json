@@ -1,0 +1,56 @@
+{
+ "source": "s3b synthetic (no production row); S33's question plus one more",
+ "dialog_id": "4fd968f6552d4a44b20d842b8af51aa1",
+ "cases": [
+  {
+   "case_id": "music_major_scale",
+   "conversation_id": "3f9c09a49a7c4631817bb18f2b6b07f4",
+   "conversation_name": "s3b-record",
+   "kind": "first_turn",
+   "question": "How is a major scale built?",
+   "history": [
+    {
+     "role": "assistant",
+     "content": "Hi! I'm your assistant. What can I do for you?"
+    }
+   ],
+   "user_message": {
+    "role": "user",
+    "content": "How is a major scale built?",
+    "id": "79e02fa6b631488eb8b4eb1aa594cdbc"
+   },
+   "production_answer": null,
+   "production_reference": null,
+   "prior_reference": null,
+   "stub": {
+    "answer_shape": "focused",
+    "planner_mode": "fresh"
+   }
+  },
+  {
+   "case_id": "music_circle_fifths",
+   "conversation_id": "e33668dedc4a450fba8d5319b27cb2bf",
+   "conversation_name": "s3b-record",
+   "kind": "first_turn",
+   "question": "Explain the circle of fifths and how key signatures follow from it.",
+   "history": [
+    {
+     "role": "assistant",
+     "content": "Hi! I'm your assistant. What can I do for you?"
+    }
+   ],
+   "user_message": {
+    "role": "user",
+    "content": "Explain the circle of fifths and how key signatures follow from it.",
+    "id": "b71c3498f2d541c09719c02509d69dcb"
+   },
+   "production_answer": null,
+   "production_reference": null,
+   "prior_reference": null,
+   "stub": {
+    "answer_shape": "focused",
+    "planner_mode": "fresh"
+   }
+  }
+ ]
+}

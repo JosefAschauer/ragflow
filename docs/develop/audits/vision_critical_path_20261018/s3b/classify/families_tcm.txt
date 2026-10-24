@@ -1,0 +1,116 @@
+50 seq 191 turns 11
+    text
+    POST /points/scroll
+    must('doc_id:value=str', 'is_empty(artifact_group_kind)', 'is_empty(compile_kwd)', 'is_empty(navigation_kind_kwd)', 'kb_id:any=list[str]', 'page_num_int:any=list[int]')
+    must_not("available_int:range['lt']",)
+    ('limit=int', 'offset=str', 'with_payload=true', 'with_vector=false')
+    S16
+    filter
+661 seq 175 turns 13
+    text
+    POST /points/scroll
+    must('doc_id:value=str', 'is_empty(artifact_group_kind)', 'is_empty(compile_kwd)', 'is_empty(navigation_kind_kwd)', 'kb_id:any=list[str]', 'page_num_int:any=list[int]')
+    must_not("available_int:range['lt']",)
+    ('limit=int', 'with_payload=true', 'with_vector=false')
+    S16
+    filter
+112 seq 154 turns 13
+    text
+    POST /points/scroll
+    must('doc_id:value=str', 'is_empty(navigation_kind_kwd)', 'kb_id:any=list[str]', 'page_num_int:value=int')
+    must_not("available_int:range['lt']",)
+    ('limit=int', 'with_payload=true', 'with_vector=false')
+    S16
+    filter
+328 seq 173 turns 13
+    meta
+    POST /points
+    must()
+    must_not()
+    ('with_payload=true', 'with_vector=["dense"]')
+    S26
+    ADMIT
+13 seq 2 turns 13
+    text
+    GET /
+    info
+    ADMIT
+864 seq 1 turns 13
+    text
+    GET /exists
+    exists
+    ADMIT
+13 seq 4 turns 13
+    text
+    POST /points/query
+    must()
+    must_not()
+    ('limit=int', 'with_payload=true', 'with_vector=false')
+    S2/S10/S13/S15
+    ADMIT
+13 seq 13 turns 13
+    text
+    POST /points/scroll
+    must('from_entity_kwd:any=list[str]', 'important_kwd:any=list[str]', 'kb_id:any=list[str]', 'knowledge_graph_kwd:any=list[str]', 'visual_graph_kwd:any=list[str]')
+    must_not()
+    ('limit=int', 'with_payload=true', 'with_vector=false')
+    S24
+    ADMIT
+52 seq 19 turns 13
+    text
+    POST /points/scroll
+    must('id:any=list[str]', 'kb_id:any=list[str]')
+    must_not("available_int:range['lt']",)
+    ('limit=int', 'with_payload=true', 'with_vector=false')
+    S21
+    ADMIT
+13 seq 15 turns 13
+    text
+    POST /points/scroll
+    must('important_kwd:any=list[str]', 'kb_id:any=list[str]', 'knowledge_graph_kwd:any=list[str]', 'to_entity_kwd:any=list[str]', 'visual_graph_kwd:any=list[str]')
+    must_not()
+    ('limit=int', 'with_payload=true', 'with_vector=false')
+    S24
+    ADMIT
+13 seq 3 turns 13
+    text
+    PUT /index
+    must()
+    must_not()
+    ('field_name=str', 'field_schema=dict')
+    S1
+    ADMIT
+13 seq 10 turns 13
+    vision
+    GET /
+    info
+    ADMIT
+64 seq 5 turns 13
+    vision
+    GET /exists
+    exists
+    ADMIT
+11 seq 17 turns 11
+    vision
+    POST /points
+    must()
+    must_not()
+    ('with_payload=true', 'with_vector=false')
+    S25
+    ADMIT
+13 seq 11 turns 13
+    vision
+    POST /points/query
+    must('is_empty(artifact_group_kind)', 'is_empty(navigation_kind_kwd)', 'kb_id:any=list[str]')
+    must_not("available_int:range['lt']", 'vision_context_only_b:value=bool')
+    ('limit=int', 'using=str', 'with_payload=true', 'with_vector=false')
+    S20
+    ADMIT
+13 seq 7 turns 13
+    vision
+    POST /points/query
+    must()
+    must_not()
+    ('limit=int', 'using=str', 'with_payload=true', 'with_vector=false')
+    S19
+    ADMIT

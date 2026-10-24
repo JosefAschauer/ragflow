@@ -1,0 +1,12 @@
+0f819dab4069cf27 present
+27794ce599911080 absent
+3b68a7ad88655e66 present
+4bf2fe6617960445 present
+4edefb06b31f5860 absent
+53b8fcc7897f0b6a absent
+a0844ae424262a33 absent
+cb102d7419ca43bb present
+e6e05fe14fa2e431 present
+f9a896d081325f66 present
+fcf27997930c1185 present
+ffb754b903ebcbd6 present

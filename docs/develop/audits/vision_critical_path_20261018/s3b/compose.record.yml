@@ -1,0 +1,87 @@
+# S3b recording run (handover_s3b_answer_shapes.md step 1): docker/compose.w2a-step0.yml with the stand-in's
+# every-body recording copy bound over the harness, the output in s3b/out and S3B_DIALOG/S3B_CHAT_INSTANCE passed
+# through for a non-TCM dialog. Free by the same topology as step 0 (no answer-chat network, no key).
+# W2a step 0: the free stub run of answer mode (docs/develop/audits/vision_critical_path_20261018/w2a_design.md,
+# "Step 0 harness" item 4). One one-off container: the driver, the recording stand-in, the answer stub and the
+# isolated answer worker, all inside it on loopback (vision_sidecar/harness/w2a_step0.py). Zero paid calls by
+# topology: it never joins ragflow-go-lab_answer-chat (the OpenRouter forwarder), has no openrouter.ai host mapping
+# and no /run/secrets/*-api-key; the worker's allow list omits openrouter.ai:443 and the endpoint check rewrites only
+# the TCM chat instance's base URL to the loopback stub.
+#
+# Prerequisites (w2a_design.md): D13's maps in /home/jo/rf/config_go/symbol_maps, no ingestion task RUNNING, a fresh
+# lab DB backup, the golab_answer user, and the evidence directory created group-writable for gid 1000 (the
+# container runs as 0:1000 without capabilities):
+#   mkdir -m 2775 /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/w2a/step0
+# Run (the lab stack, qdrant-go, model-egress and answer-rerank-egress up):
+#   docker compose -f docker/compose.w2a-step0.yml run --rm step0
+#
+# MinIO read credentials: the lab has no read-only MinIO user. The lab passes MinIO to the api through
+# service_conf.go-lab.yaml (docker/compose.go-app.yml); the stand-in reads the `minio` section of that same file,
+# mounted read-only at the api's path, and only calls get_object. The worker cannot read it (canonical_bootstrap's
+# audit hook admits no /ragflow-go path), so the write-capable golab password in the same file stays outside it.
+#
+# The paid variant (steps 1-3) differs from this spec by exactly: networks + answer-chat; extra_hosts +
+# "openrouter.ai:172.31.250.10" (as docker/compose.go-app.yml); openrouter.ai:443 in the worker's allow list; no
+# stub rewrite (the TCM chat instance's own base URL and key, from tenant_model_instance through the ORM); no stub
+# process. That spec is docker/compose.w2a-paid.yml (w2a/paid_design.md).
+name: ragflow-go-s3b-record
+
+networks:
+  lab:
+    name: ragflow-go-lab_qdrant-go-private
+    external: true
+  model-egress:
+    name: ragflow-go-lab_model-egress
+    external: true
+  answer-rerank:
+    name: ragflow-go-lab_answer-rerank
+    external: true
+
+services:
+  step0:
+    image: ragflow-go-lab-app:local
+    pull_policy: never
+    restart: "no"
+    read_only: true
+    user: "0:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,size=1g,mode=1777
+    mem_limit: 12g
+    memswap_limit: 12g
+    cpus: 8
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    # qdrant-go-private: mysql-go, minio-go, qdrant-go. model-egress: the local Jina runtime. answer-rerank: the
+    # reranker forwarder. All three are internal networks whose forwarders each reach one fixed local target.
+    networks: [lab, model-egress, answer-rerank]
+    # Without it the reranker does not resolve and the fork silently falls back to RRF (docker/compose.go-app.yml).
+    extra_hosts:
+      - "jina-reranker-m0:172.31.250.18"
+    working_dir: /sidecar
+    entrypoint: ["/lab-python/bin/python"]
+    command: ["-B", "/sidecar/harness/w2a_step0.py", "run", "--cases", "/w2a/cases.json", "--out", "/w2a-out"]
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar, target: /sidecar, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/python, target: /lab-python, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/site-packages, target: /lab-python/lib/python3.13/site-packages, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/assets, target: /lab-assets, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/rag-res, target: /lab-assets/rag/res, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/nltk-data, target: /lab-assets/ragflow_deps/nltk_data, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf, target: /lab-assets/conf, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts, target: /lab-assets/rag/prompts, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/hf-cache, target: /lab-hf, read_only: true, bind: {create_host_path: false}}
+      # Operator symbol maps (D13), as the api mounts them.
+      - {type: bind, source: /home/jo/rf/config_go/symbol_maps, target: /config/symbol_maps, read_only: true, bind: {create_host_path: false}}
+      # The SELECT-only database user (W0 §2.2) and the lab conf the stand-in reads MinIO from.
+      - {type: bind, source: /home/jo/rf/config_go/secrets/answer-db-password, target: /run/secrets/answer-db-password, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}
+      # Inputs (cases.json, read-only) and the evidence directory.
+      - {type: bind, source: /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/w2a, target: /w2a, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/s3b/out, target: /w2a-out, read_only: false, bind: {create_host_path: false}}
+      # S3b: the recording copy of the harness over the checked-in one, and its case files.
+      - {type: bind, source: /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/s3b/record_answer_shapes.py, target: /sidecar/harness/w2a_step0.py, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/docs/develop/audits/vision_critical_path_20261018/s3b, target: /s3b, read_only: true, bind: {create_host_path: false}}
