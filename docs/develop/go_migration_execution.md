@@ -130,6 +130,26 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-24 (W2d deploy and S33) — deployed; S33 FAIL on an unenumerated answer-mode chunk read.**
+Evidence: `audits/vision_critical_path_20261018/w2d/s33_evidence.md`. Deploy (none RUNNING; backups
+`ragflow_server`/`service_conf`/DB dump `*.20261024_pre_w2d`): `build.sh --go` on the `build-rc2` root (LLD 20.1.8,
+help OK), binary by rename; lab conf `fork_sidecar.answer` (workers 1, endpoints `model-egress:18080`,
+`jina-reranker-m0:8000`, `openrouter.ai:443`, `chat-stub:18090`, `db_user golab_answer`) and `log.level: info`
+(upstream's `warn` default dropped every `fork worker ready` and the per-turn `fork answer turn` line); api and admin
+recreated, ingestor untouched (still `warn` until its next restart). Answer worker ready (25.4 s, 1,527 MiB, `masked`
+logged); retrieval smoke 4/4 unchanged from R1; logs clean; `w1/l14_probes.sh` PASS (3/337/0) and
+`chat-stub:18090` reachable. Lab data: the stub instance and model were copied under tenant `18ae692a…` (its
+default `llm_id` named a model registered only under ingest-check), dummy key `lab-chat-stub`; throwaway chat
+`4fd968f6…` kept. S33: HTTP 200 code 102 `lab failure gateway_refusal` after 26 s. The S27 pair was admitted
+(`doc_meta_exists` 1, `doc_meta_scroll` 1, plus S26), then the gateway refused (`filter`) the section step's page
+window from `section_evidence.PageChunks.prefetch` (`doc_id` `match.value`, `page_num_int` `match.any`;
+body captured read-only on the api's loopback). The continuation pull-in (`vision_pipeline.py:4281`) is a second
+unadmitted shape behind it. W2c enumerated only doc-meta readers, and W2a recorded hashes, not bodies. Every fork
+chat turn that reaches the section step fails until the gateway admits these shapes. Also Low: the turn log
+shows `retire` false on gateway refusal (`chat_fork_stream.go:100` returns before :117). Next: an enumeration
+audit of every answer-path Qdrant reader against the gateway grammar (recorded bodies), review, then design and
+implement; re-run S33 on chat `4fd968f6…`, then a stream turn.
+
 **Checkpoint 2026-10-24 (W2d, with W4's stream loop and W3's stream-path save) — the Go seam for fork chats on
 `lab/w2d` (`d1f43c69e`..`0321f94a3`); not deployed.** `POST /api/v1/chat/completions` serves chats over
 fork-profile datasets in answer workers (`go_lab_rebase_prompt.md` L37; L30, L14 and the RFC :29 amendment

@@ -1,0 +1,208 @@
+[
+ {
+  "path": "/qdrant/collections/ragflow_<t>/points/scroll",
+  "body": {
+   "limit": 256,
+   "filter": {
+    "must": [
+     {
+      "key": "id",
+      "match": {
+       "any": [
+        "a447227a870cb5ab",
+        "9b3a420eb9dcfb7b",
+        "c3c3fecd4a20631c",
+        "4bc91694a2afd22c",
+        "e9edf0c1dd2867ce",
+        "a76e02a648a8c5ff",
+        "3e153e7a29f857f5",
+        "76d200a66058aa9b",
+        "bff371bf1ff46559",
+        "498befa118b625f5",
+        "a3334f3c71aed96c",
+        "616e8180ccbed629",
+        "19a21a0ce86ce20c",
+        "e30e959a061bcedd",
+        "b990579425d6cf09",
+        "280d66f266689c3a",
+        "4f2eb37a24725326",
+        "bb3142aa84534594",
+        "57aa819cb95ca764",
+        "79f189db384b1d10",
+        "55d8087e8f01aa83",
+        "abf60e84712b6ad9",
+        "61dc91fe471ab1c9",
+        "8bbd004bfb2ecf33",
+        "5cc29f67f404df20",
+        "44f430d723edf451",
+        "afbe6f3d490e129c",
+        "842997ac1dd42a50",
+        "045dfe5338a2211a",
+        "c9bfcaa7a91ac471",
+        "9afa7a4baaa81bce",
+        "3c345ba4b98c994d",
+        "519ae60042733ab9",
+        "5cb42af42c07ace6",
+        "1d21cd67d4b3954f",
+        "7ebc63ea04f20b19",
+        "6724a11d5c524239",
+        "3324ff9c32bdbbce",
+        "17bfe709dea087c7",
+        "f3f296ab5c09d4d7",
+        "456b79d320b69748",
+        "c994e61bb0a2afdd",
+        "ea77d21fc9df8824",
+        "b73cfb2b716c4369",
+        "7d59b7f01238a279",
+        "7a082bc143ef52e5",
+        "28c66f4bc0b0a6aa",
+        "ed5b8e497dc367d3",
+        "29b56569016c9db7",
+        "9eec691ed6b1c400",
+        "745165ead06fa5dd",
+        "45a64efc396c2c00",
+        "5012cbb16d414ad4",
+        "f84c121cb4aaca7e",
+        "951f76cd8c175cea",
+        "89fbc45d39787c4a",
+        "6d99c5a15fadeefd",
+        "233eb99b38f29f13",
+        "6cb6ed0aae5fc1f1",
+        "945c49bd14ce9fea",
+        "c2161d0c2226fe0d",
+        "ceb9c5bd7f293b76",
+        "fe822b35343b4b32",
+        "cffc70c4618bd569",
+        "31d1bc42088aa133",
+        "83e1f50762a1cd54",
+        "2f92985fa42bcf04",
+        "1dccd96e2101c694"
+       ]
+      }
+     },
+     {
+      "key": "kb_id",
+      "match": {
+       "any": [
+        "fb3d6b9e7c4811f1b87fb7e4956d8186"
+       ]
+      }
+     }
+    ],
+    "must_not": [
+     {
+      "key": "available_int",
+      "range": {
+       "lt": 1.0
+      }
+     }
+    ]
+   },
+   "with_payload": true,
+   "with_vector": false
+  }
+ },
+ {
+  "path": "/qdrant/collections/ragflow_<t>/points/scroll",
+  "body": {
+   "limit": 256,
+   "filter": {
+    "must": [
+     {
+      "key": "id",
+      "match": {
+       "any": [
+        "a447227a870cb5ab",
+        "9b3a420eb9dcfb7b",
+        "c3c3fecd4a20631c",
+        "4bc91694a2afd22c",
+        "e9edf0c1dd2867ce",
+        "a76e02a648a8c5ff"
+       ]
+      }
+     },
+     {
+      "key": "kb_id",
+      "match": {
+       "any": [
+        "fb3d6b9e7c4811f1b87fb7e4956d8186"
+       ]
+      }
+     }
+    ],
+    "must_not": [
+     {
+      "key": "available_int",
+      "range": {
+       "lt": 1.0
+      }
+     }
+    ]
+   },
+   "with_payload": true,
+   "with_vector": false
+  }
+ },
+ {
+  "path": "/qdrant/collections/ragflow_<t>/points/scroll",
+  "body": {
+   "limit": 256,
+   "filter": {
+    "must": [
+     {
+      "key": "doc_id",
+      "match": {
+       "value": "f24c97a388272453dcfaeb81a66758ba"
+      }
+     },
+     {
+      "key": "page_num_int",
+      "match": {
+       "any": [
+        23,
+        24,
+        25,
+        26,
+        71,
+        72
+       ]
+      }
+     },
+     {
+      "is_empty": {
+       "key": "artifact_group_kind"
+      }
+     },
+     {
+      "is_empty": {
+       "key": "compile_kwd"
+      }
+     },
+     {
+      "is_empty": {
+       "key": "navigation_kind_kwd"
+      }
+     },
+     {
+      "key": "kb_id",
+      "match": {
+       "any": [
+        "fb3d6b9e7c4811f1b87fb7e4956d8186"
+       ]
+      }
+     }
+    ],
+    "must_not": [
+     {
+      "key": "available_int",
+      "range": {
+       "lt": 1.0
+      }
+     }
+    ]
+   },
+   "with_payload": true,
+   "with_vector": false
+  }
+ }
+]
