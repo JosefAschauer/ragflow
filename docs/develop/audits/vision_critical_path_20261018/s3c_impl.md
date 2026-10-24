@@ -74,3 +74,43 @@ music S16/filter → S29 28; S33 control `S21, S21, S29`.
 
 Tests: `bash docker/go-lab-test.sh -count=1 ./internal/forkquery/...` → `ok forkquery`, `ok forkquery/labdata`,
 `ok forkquery/route`, `ok forkquery/worker`.
+
+## Slice 2: gateway (`gateway.go`)
+
+Impact checked (CodeGraph `callers`): `serveObject` ← `ServeHTTP`; `serveQdrant` (forkquery) ← `ServeHTTP`;
+`serveNeighbours`, `checkNeighbourFetch` ← `serveQdrant`. `Delegation.VisualGraph` is read only by the vision
+`POST /points` gate (removed) and `checkScroll`'s S24 case (kept); writers `route.go:616` and `chat_fork.go:180`
+unchanged. Counter names: nothing gates on them (`Admitted` feeds the answer turn log and `forkanswer`); `object` now
+counts only reads that reach storage, `object_missing` is new. Worker side: `canonical_query.py` `get_object` turns
+any non-200 into `RuntimeError` (only 403 + marker is `GatewayRefused`), unchanged; `harness/q1_fake_gateway.py` is
+a recording harness, not touched.
+
+Changes: the vision by-id read drops its `VisualGraph` gate (A6; `checkNeighbourFetch` and `serveNeighbours`
+unchanged, counter `vision_neighbours` kept); `serveObject` counts the inventory for `(bucket, bucket, key)`
+without the document restriction first: 0 → 404 without a marker and `object_missing`; then the restricted count
+(0 → `object_scope`); then `admit("object")` and the storage read. Docs: `checkNeighbourFetch`, `serveNeighbours`,
+`serveObject` comments, `Delegation.VisualGraph` doc (`registry.go`), `QUERY.md` object route line. The S3b
+classifier (`s3b/zz_s3b_classify_test.go`) mirrors the gate drop.
+
+Flipped existing pins: `TestObjectsComeFromTheDelegatedInventory` loses "key outside the inventory" and "key of
+another dataset's bucket" (now P29/P30 in `TestObjectMissesAnswerNotFound`); "object of a non-delegated doc" keeps
+`object_scope`; `TestVisualGraphNeedsTheDelegationFlag` now admits the by-id read without the visual graph and
+expects it forwarded once (the relation scroll stays refused, unforwarded).
+
+| Pin | Test | Mutant | Result |
+|---|---|---|---|
+| P25 | `TestVisualGraphNeedsTheDelegationFlag` (admitted, forwarded once verbatim, `vision_neighbours` 1) | M25 restore the `VisualGraph` gate | killed |
+| P26 | same test, foreign-kb point | M26 skip `checkPoints` in `serveNeighbours` | killed |
+| P27 | `TestNeighbourFetchIsCheckedAfterTheRead`, `TestDocMetaByIDIsCheckedByDataset` (unchanged) | — (by design) | pass |
+| P28 | `TestVisionVectorReadStaysRefused` (`with_vector: ["vision_late"]`, with and without the visual graph, nothing forwarded) | M28 admit a list `with_vector` | killed |
+| P29 | `TestObjectMissesAnswerNotFound/P29` (404, no marker, `object_missing` only, empty ledger, 0 storage reads) | M29a restore the refusal; M29b read storage before the count | both killed |
+| P30 | `…/P30` | M30 count without the bucket | killed |
+| P31 | `…/P31` (`object_scope`, ledger `[object_scope]`, 0 reads) | M31 drop the restricted count | killed |
+| P32 | `…/P32` (`object_scope`, no inventory query: GORM query callback counter) | M32 drop the bucket check | killed |
+| P33 | `…/P33` (inventoried key, no stored object: 502, `object` 1, 1 read) | M33 map the storage error to 404 | killed |
+
+Classifier re-run with the mirrored gate: TCM 2246 (11 S25 by-id reads), music 112, S33 3; zero refusals. The A5
+object keys are not classified (the classifier covers Qdrant routes); their lab data is slice 4.
+
+Tests: `bash docker/go-lab-test.sh -count=1 ./internal/forkquery/...` → `ok forkquery`, `ok forkquery/labdata`,
+`ok forkquery/route`, `ok forkquery/worker`.

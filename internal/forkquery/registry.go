@@ -53,7 +53,8 @@ type Delegation struct {
 	// VisualGraph is true when the vision branch may expand visual-graph
 	// neighbours: a delegated dataset has visual_graph_enabled truthy (the
 	// fork's master gate, search.py _expand_visual_neighbors). It admits the
-	// relation scroll (S24) and the neighbour fetch (S25); it needs Vision.
+	// relation scroll (S24); it needs Vision. The by-id vision read (S25)
+	// needs only Vision: the answer path's group hydration sends it too.
 	VisualGraph bool
 	// Documents are the allowed document ids, or nil when the request is not
 	// restricted to documents. A non-nil list is non-empty.

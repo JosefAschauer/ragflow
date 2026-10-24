@@ -101,9 +101,6 @@ func s3bVerdict(e *delegation, method, path, query, body string) (kind, shape, r
 		return kind, shape, "", continuation
 	default: // POST /points
 		if k == visionCollection {
-			if !e.VisualGraph {
-				return kind, "", RefusalRoute, false
-			}
 			if err := checkNeighbourFetch(parsed); err != nil {
 				return kind, "", refusalCode(err), false
 			}

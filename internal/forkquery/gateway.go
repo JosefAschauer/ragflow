@@ -15,6 +15,8 @@ import (
 
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkindex"
+
+	"gorm.io/gorm"
 )
 
 // Wire names of the worker contract (vision_sidecar/QUERY.md).
@@ -210,19 +212,17 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 	case "POST /points/scroll":
 		g.serveScroll(w, r, e, kind, collection, path, body, parsed)
 	case "POST /points":
-		// S17 (parents of child chunks, text), S25 (visual-graph neighbours,
-		// vision) and S26 (document metadata, doc-meta): by-id reads, scoped on
-		// their answers; the doc-meta answer by dataset only.
+		// S17 (parents of child chunks, text), S25 (visual-graph neighbours
+		// and the answer path's group members, vision) and S26 (document
+		// metadata, doc-meta): by-id reads, scoped on their answers; the
+		// doc-meta answer by dataset only.
 		if kind == visionCollection {
-			// Only the visual-graph expansion fetches vision points by id.
-			if !e.VisualGraph {
-				refuseHTTP(w, e, RefusalRoute)
-				return
-			}
 			if err := checkNeighbourFetch(parsed); err != nil {
 				refuseHTTP(w, e, refusalCode(err))
 				return
 			}
+			// Counted under the visual-graph name for log continuity: the
+			// answer path's group hydration sends the same body.
 			e.admit("vision_neighbours")
 			g.serveNeighbours(w, r, e, path, body)
 			return
@@ -354,10 +354,11 @@ func (g *Gateway) serveChecked(w http.ResponseWriter, r *http.Request, e *delega
 	writeResponse(w, status, header, response)
 }
 
-// serveNeighbours serves S25: a point outside the delegation's datasets
-// refuses the request; under a document restriction, a point of another
-// document of a delegated dataset is removed from the answer, so the fork's
-// expansion skips it as a neighbour it could not fetch. The fork itself fetches
+// serveNeighbours serves the by-id vision reads (S25: visual-graph neighbours
+// and the answer path's group members): a point outside the delegation's
+// datasets refuses the request; under a document restriction, a point of
+// another document of a delegated dataset is removed from the answer, so the
+// fork skips it as a point it could not fetch. The fork itself fetches
 // by id without a filter and appends such neighbours across the request's
 // document_ids (fork defect F-Q-16, fixed in the lab: q1vg_plan.md).
 func (g *Gateway) serveNeighbours(w http.ResponseWriter, r *http.Request, e *delegation, path string, body []byte) {
@@ -686,8 +687,11 @@ func (g *Gateway) serveExists(w http.ResponseWriter, r *http.Request, e *delegat
 }
 
 // serveObject serves one object of a delegated dataset's fork object
-// inventory (multimodal rerank images); when the delegation names documents
-// the object must belong to one of them.
+// inventory (multimodal rerank and answer images). A key the dataset's
+// inventory does not list answers 404 without reading storage: an ordinary
+// error, which the fork skips per image (s3c_design.md §2.4). When the
+// delegation names documents, an inventoried object of another document is
+// refused.
 func (g *Gateway) serveObject(w http.ResponseWriter, r *http.Request, e *delegation, body []byte) {
 	if r.Method != http.MethodGet || len(body) != 0 {
 		refuseHTTP(w, e, RefusalRoute)
@@ -703,23 +707,33 @@ func (g *Gateway) serveObject(w http.ResponseWriter, r *http.Request, e *delegat
 		refuseHTTP(w, e, RefusalObject)
 		return
 	}
-	e.admit("object")
 	ctx, cancel := g.bounded(r.Context(), e)
 	defer cancel()
-	query := g.reg.db.WithContext(ctx).Model(&entity.ForkObjectInventory{}).
-		Where("kb_id = ? AND bucket = ? AND object_key = ?", bucket, bucket, key)
-	if e.Documents != nil {
-		query = query.Where("doc_id IN ?", e.Documents)
+	inventory := func() *gorm.DB {
+		return g.reg.db.WithContext(ctx).Model(&entity.ForkObjectInventory{}).
+			Where("kb_id = ? AND bucket = ? AND object_key = ?", bucket, bucket, key)
 	}
 	var count int64
-	if err := query.Count(&count).Error; err != nil {
+	if err := inventory().Count(&count).Error; err != nil {
 		backendFailure(w)
 		return
 	}
 	if count == 0 {
-		refuseHTTP(w, e, RefusalObject)
+		e.admit("object_missing")
+		http.Error(w, "forkquery: object not inventoried", http.StatusNotFound)
 		return
 	}
+	if e.Documents != nil {
+		if err := inventory().Where("doc_id IN ?", e.Documents).Count(&count).Error; err != nil {
+			backendFailure(w)
+			return
+		}
+		if count == 0 {
+			refuseHTTP(w, e, RefusalObject)
+			return
+		}
+	}
+	e.admit("object")
 	data, err := g.objects(ctx, bucket, key)
 	if err != nil || len(data) > forkindex.MaxObjectBytes {
 		backendFailure(w)

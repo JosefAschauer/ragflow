@@ -139,8 +139,9 @@ for a fallback; both sides pin it.
 - `POST <gateway_url>/documents/exists` `{"ids": [...]}` → `200 {"exists": [ids that exist]}` (plain existence;
   `DocumentService.get_by_ids(...).dicts()`); the Dealer caches these booleans for 120 s across requests, as the
   fork does.
-- `GET <gateway_url>/objects/get?bucket=<kb id>&key=<object key>` → `200` raw bytes (multimodal rerank images;
-  the worker asks only for buckets of the request's datasets).
+- `GET <gateway_url>/objects/get?bucket=<kb id>&key=<object key>` → `200` raw bytes (multimodal rerank and
+  answer images; the worker asks only for buckets of the request's datasets). A key the dataset's fork object
+  inventory does not list answers `404` without a marker, an ordinary error (the fork skips that image).
 - Refusal marker: HTTP 403 with header `X-Lab-Refusal: <code>`. The worker's httpx transport turns it into
   `GatewayRefused(BaseException)`, which the fork's `except Exception` swallow sites cannot catch; it is not
   retried. Any other status is an ordinary error and keeps the fork's retry and swallow behaviour (for example a

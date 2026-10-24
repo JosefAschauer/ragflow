@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -202,6 +203,9 @@ type env struct {
 	slowObjects bool
 	// noVisualGraph registers vision delegations without the visual graph.
 	noVisualGraph bool
+	// objectReads counts object storage reads; inventoryQueries counts the
+	// fork object inventory's queries.
+	objectReads, inventoryQueries atomic.Int64
 }
 
 func newEnv(t *testing.T) *env {
@@ -220,7 +224,15 @@ func newEnv(t *testing.T) *env {
 	v.qdrant = &fakeQdrant{t: t}
 	qdrant := httptest.NewServer(v.qdrant)
 	t.Cleanup(qdrant.Close)
+	if err := db.Callback().Query().Before("gorm:query").Register("count_inventory", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Model.(*entity.ForkObjectInventory); ok {
+			v.inventoryQueries.Add(1)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	gateway, err := NewGateway(v.reg, qdrant.URL, qdrant.Client(), func(ctx context.Context, bucket, key string) ([]byte, error) {
+		v.objectReads.Add(1)
 		if v.slowObjects {
 			<-ctx.Done()
 			return nil, ctx.Err()
@@ -1667,9 +1679,7 @@ func TestObjectsComeFromTheDelegatedInventory(t *testing.T) {
 	for name, c := range map[string]struct {
 		token, query, want string
 	}{
-		"key outside the inventory":          {token, "bucket=" + KBV + "&key=other.png", RefusalObject},
 		"bucket outside the delegation":      {token, "bucket=" + KBX + "&key=x.png", RefusalObject},
-		"key of another dataset's bucket":    {token, "bucket=" + KB1 + "&key=page-1-pk.png", RefusalObject},
 		"object of a non-delegated doc":      {restricted, "bucket=" + KBV + "&key=page-1-pk.png", RefusalObject},
 		"extra parameter":                    {token, "bucket=" + KBV + "&key=page-1-pk.png&x=1", RefusalQueryString},
 		"repeated key":                       {token, "bucket=" + KBV + "&key=a&key=b", RefusalQueryString},
@@ -1679,6 +1689,60 @@ func TestObjectsComeFromTheDelegatedInventory(t *testing.T) {
 		if got := get(c.token, c.query); got.status != 403 || got.refusal != c.want {
 			t.Fatalf("%s: %+v", name, got)
 		}
+	}
+}
+
+// P29-P33 (s3c_design.md §2.4): a key the requested dataset's inventory does
+// not list answers 404 without a marker or a ledger entry and reads no storage
+// (outside the inventory, or inventoried under another delegated dataset's
+// bucket); an inventoried object of another document under a restriction stays
+// object_scope, a foreign bucket is refused before the inventory is queried,
+// and a storage error on an inventoried key stays a 502. object counts the
+// reads that reach storage, object_missing the misses.
+func TestObjectMissesAnswerNotFound(t *testing.T) {
+	v := newEnv(t)
+	if err := v.db.Create(&entity.ForkObjectInventory{DocID: DV, Bucket: KBV, Key: "page-3-pk.png", KbID: KBV, TaskID: "t1"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		docs        []string
+		query       string
+		status      int
+		refusal     string
+		admitted    map[string]int
+		reads       int64
+		noInventory bool
+	}{
+		"P29 key outside the inventory":       {nil, "bucket=" + KBV + "&key=other.png", 404, "", map[string]int{"object_missing": 1}, 0, false},
+		"P30 key of another dataset's bucket": {nil, "bucket=" + KB1 + "&key=page-1-pk.png", 404, "", map[string]int{"object_missing": 1}, 0, false},
+		"P31 object of another document":      {[]string{D1}, "bucket=" + KBV + "&key=page-1-pk.png", 403, RefusalObject, map[string]int{}, 0, false},
+		"P32 bucket outside the delegation":   {nil, "bucket=" + KBX + "&key=x.png", 403, RefusalObject, map[string]int{}, 0, true},
+		"P33 storage error":                   {nil, "bucket=" + KBV + "&key=page-3-pk.png", 502, "", map[string]int{"object": 1}, 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			token := v.register(TA, datasets(KB1, KBV), c.docs, true)
+			reads, queries := v.objectReads.Load(), v.inventoryQueries.Load()
+			got := v.send(token, "GET", "/objects/get?"+c.query, nil)
+			if got.status != c.status || got.refusal != c.refusal {
+				t.Fatalf("got %d %q %s, want %d %q", got.status, got.refusal, got.body, c.status, c.refusal)
+			}
+			if r := v.objectReads.Load() - reads; r != c.reads {
+				t.Fatalf("%d storage reads, want %d", r, c.reads)
+			}
+			if q := v.inventoryQueries.Load() - queries; (q == 0) != c.noInventory {
+				t.Fatalf("%d inventory queries", q)
+			}
+			if admitted := v.reg.Admitted(token); !reflect.DeepEqual(admitted, c.admitted) {
+				t.Fatalf("admitted %v, want %v", admitted, c.admitted)
+			}
+			var ledger []string
+			if c.refusal != "" {
+				ledger = []string{c.refusal}
+			}
+			if refused := v.reg.Refused(token); !reflect.DeepEqual(refused, ledger) {
+				t.Fatalf("ledger %v, want %v", refused, ledger)
+			}
+		})
 	}
 }
 
@@ -1834,10 +1898,12 @@ func TestRecheckReturnsDatabaseErrors(t *testing.T) {
 	}
 }
 
-// S24 and S25 serve only a delegation whose datasets have the visual graph on
+// S24 serves only a delegation whose datasets have the visual graph on
 // (Delegation.VisualGraph, set by the route from visual_graph_enabled): a
-// vision delegation without it is refused both, before Qdrant is reached, and
-// the flag needs the vision branch.
+// vision delegation without it is refused the relation scroll before Qdrant is
+// reached, and the flag needs the vision branch. The by-id vision read (S25)
+// needs only the vision branch: the answer path's group hydration sends it
+// whatever the visual graph (A6, s3c_design.md §2.5; P25, P26).
 func TestVisualGraphNeedsTheDelegationFlag(t *testing.T) {
 	var scroll recordedRequest
 	for _, r := range recordedCases(t)["VG"] {
@@ -1850,22 +1916,52 @@ func TestVisualGraphNeedsTheDelegationFlag(t *testing.T) {
 		t.Fatal("no recorded relation scroll")
 	}
 	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
-	// With the flag both are admitted (TestRecordedRequestsAreAdmitted); without it neither.
 	v := newEnv(t)
 	v.noVisualGraph = true
 	token := v.register(TA, datasets(KBV), nil, true)
 	if got := v.send(token, "POST", scroll.Path, scroll.bytes()); got.status != 403 || got.refusal != RefusalFilter {
 		t.Errorf("relation scroll without the visual graph: %+v", got)
 	}
-	if got := v.send(token, "POST", fetch.Path, fetch.bytes()); got.status != 403 || got.refusal != RefusalRoute {
-		t.Errorf("neighbour fetch without the visual graph: %+v", got)
-	}
 	if forwarded := v.qdrant.forwarded(); len(forwarded) != 0 {
-		t.Errorf("%d refused requests reached Qdrant", len(forwarded))
+		t.Errorf("the refused relation scroll reached Qdrant: %+v", forwarded)
+	}
+	v.qdrant.retrievePoints = []any{map[string]any{"id": "n", "payload": map[string]any{"kb_id": KBV, "doc_id": DV}}}
+	if got := v.send(token, "POST", fetch.Path, fetch.bytes()); got.status != 200 || got.refusal != "" {
+		t.Errorf("P25 by-id vision read without the visual graph: %+v %s", got, got.body)
+	}
+	if forwarded := v.qdrant.forwarded(); len(forwarded) != 1 || !bytes.Equal(forwarded[0].Body, fetch.bytes()) {
+		t.Errorf("by-id vision read not forwarded verbatim once: %+v", forwarded)
+	}
+	if admitted := v.reg.Admitted(token); admitted["vision_neighbours"] != 1 {
+		t.Errorf("admitted %v", admitted)
+	}
+	v.qdrant.retrievePoints = []any{map[string]any{"id": "n", "payload": map[string]any{"kb_id": KBX, "doc_id": DXC}}}
+	if got := v.send(token, "POST", fetch.Path, fetch.bytes()); got.status != 403 || got.refusal != RefusalNeighbour || bytes.Contains(got.body, []byte(KBX)) {
+		t.Errorf("P26 foreign point without the visual graph: %+v %s", got, got.body)
 	}
 	if _, err := v.reg.Register(Delegation{UserID: TA, TenantIDs: []string{TA}, Datasets: datasets(KBV), VisualGraph: true,
 		Deadline: v.now.Add(time.Minute)}); err == nil {
 		t.Error("a visual-graph delegation without the vision branch was registered")
+	}
+}
+
+// P28: the patch-grounding vector read (A4, qdrant_conn.py
+// retrieve_vision_vectors: vision_late vectors by id) stays refused with or
+// without the visual graph, before Qdrant is reached; it is admitted together
+// with the RC-28 fix (s3c_design.md §2.5).
+func TestVisionVectorReadStaysRefused(t *testing.T) {
+	fetch := recordedSuffix(t, "VG", "_vision/points", 0)
+	body := mutate(t, fetch, func(b map[string]any) { b["with_vector"] = []any{visionLateVector} })
+	for _, visualGraph := range []bool{true, false} {
+		v := newEnv(t)
+		v.noVisualGraph = !visualGraph
+		token := v.register(TA, datasets(KBV), nil, true)
+		if got := v.send(token, "POST", fetch.Path, body); got.status != 403 || got.refusal != RefusalWithVector {
+			t.Errorf("visual graph %v: %+v", visualGraph, got)
+		}
+		if forwarded := v.qdrant.forwarded(); len(forwarded) != 0 {
+			t.Errorf("visual graph %v: the refused read reached Qdrant", visualGraph)
+		}
 	}
 }
 

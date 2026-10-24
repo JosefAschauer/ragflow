@@ -921,9 +921,10 @@ func checkRetrieve(body any) error {
 }
 
 // checkNeighbourFetch admits get_points_payloads as _expand_visual_neighbors
-// calls it on a vision collection (S25): the neighbours' point ids, payload
-// only, no filter. The ids are the relation rows' other endpoints, so the
-// answer is checked against the delegation's datasets and documents instead.
+// and the answer path's _hydrate_group_members call it on a vision collection
+// (S25): point ids, payload only, no filter. The ids are the relation rows'
+// other endpoints or a group's members, so the answer is checked against the
+// delegation's datasets and documents instead.
 func checkNeighbourFetch(body any) error {
 	top, err := requireKeys(body, []string{"ids", "with_payload", "with_vector"})
 	if err != nil {
