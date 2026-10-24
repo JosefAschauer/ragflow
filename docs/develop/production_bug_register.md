@@ -882,3 +882,47 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   `insert_document_metadata`/`update_document_metadata` already create it); pin: a missing collection yields `{}`
   from `get_metadata_for_documents` and no create call. (b) group `kb_ids` by tenant and search each tenant's
   collection; pin: two tenants' kbs return both tenants' metadata. Then re-vendor (L1) and drop the lab deviation.
+
+- **RC-28 (observed 2026-10-24 by the S3c design, read-only counts in production and the lab; same code in
+  production; not fixed):** patch grounding never runs, because vision page points are stored without their image
+  size.
+  - **Where:** `rag/svr/task_executor.py` `build_vision_points` (production 1187): the page unit gets
+    `image_width`/`image_height` (production 1315-1316), but the stored `payload` dict (production 1424-1442) does not
+    copy them. The reader `rag/nlp/search.py` `_ground_page_candidates` (production 883; gate at 904, sizes at 948)
+    grounds a page candidate only when both are > 0. Vendored at the same paths (`task_executor.py:1314`, `:1423`;
+    `search.py:808-857`).
+  - **Evidence:** 0 points with `image_width > 0` in all 8 production vision collections (about 92k points; the
+    payloads lack the key) and in all 9 lab vision collections (about 57k, including lab-ingested datasets).
+    TCM has `vision_grounding_enabled` true, so this feature is silently dead on every dialog.
+  - **Production fix steps:** copy `image_width` and `image_height` from the unit into `payload` for page units
+    (`unit.get(...)`; the region loaders `_load_region_vision_units` and `_load_structural_region_vision_units` never
+    set them). Pin: a page unit's stored payload carries both sizes; mutant: drop the copy. Existing points need a
+    backfill without re-encoding: the page units do NOT name their image in `img_id` (a read-only scroll found no
+    point naming any derived page key), so compute the key from each page-scope point as the reader does,
+    `<kb_id>-xxh64("vision::<doc_id>::<page_num_int[0]>")` (`vision_pipeline.py` `_derived_vision_page_image_id`),
+    read that object's size (it is the encoder image whose size the unit recorded, `"image": encoder_image`), and
+    `set_payload` both fields; skip and count points whose object is missing. Turning this on is a behaviour change: `retrieve_vision_vectors`
+    (`qdrant_conn.py` `retrieve_vision_vectors`, a by-id read with `with_vector: ["vision_late"]`) then runs for
+    every grounded page candidate, which adds latency per turn. Measure that before deploying.
+  - **Lab coupling:** the lab gateway refuses that by-id read today (S3c design §2.5, shape "A4", recorded as an
+    open refusal). The lab change that re-vendors this fix must admit A4 in the same commit; otherwise every grounded
+    turn fails with `with_vector`.
+
+- **RC-29 (observed 2026-10-24 in the S3b recording and checked read-only in production; same code in production;
+  not fixed):** the multimodal answer derives page images for documents that have none.
+  - **Where:** `api/db/services/vision_pipeline.py` `_derived_vision_page_image_id` (production 2763), used as the
+    fallback of `_page_context_image_id_for_page` (2825). It returns `<kb>-xxh64("vision::<doc>::<page>")` and assumes
+    that `build_vision_points` stored a page image for every page. That is false for documents without page-scope
+    vision units.
+  - **Evidence:** TCM document `4dcff8ae399ba379b45c4475b9fe09d8` (`Acupuncture Physical Medicine - Seem,
+    Mark.epub`) has 0 page-scope and 351 region-scope vision points in production. In the S3b recording, turns
+    `insomnia_acupoints` and `low_back_followup` asked for its derived page images of pages 359-362. None exists in
+    production MinIO (`audits/vision_critical_path_20261018/s3b/classify/a5_missing_keys_prod.txt`), and the fork
+    logs `Multimodal final answer skipped image load failure ... kind=page` (production 5450) and continues. Each miss
+    costs a storage round trip and takes one of the turn's `max_images` slots, so the answer gets fewer images than
+    it could.
+  - **Production fix steps:** derive a page image id only for a document that has page-scope vision units (for
+    example, carry the scope set in the source-chunk payloads already fetched, or check existence once per
+    document), and otherwise fall back to the chunk's own `img_id`. Pin: an EPUB-shaped chunk (region units only)
+    yields no derived page spec; mutant: always derive. Lab: the S3c gateway answers a non-inventoried key with an
+    ordinary 404, so the lab degrades the same way until the fix is re-vendored.
