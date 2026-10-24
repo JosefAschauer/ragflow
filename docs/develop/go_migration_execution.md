@@ -130,6 +130,20 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-24 (S3c) — gateway grammar for the answer path merged (`295390834`), not deployed.**
+Evidence: `audits/vision_critical_path_20261018/s3c_impl.md` (mutation tables, classifier re-run, race run), design
+`s3c_design.md` r1, reviews `review_s3c_slice1_r1.md`, `review_s3c_slice2_r1.md`, `review_s3c_sliceL_r1.md` (each
+slice SHIP after at most two rounds). Slice 1: match-value clauses in the leaf grammar, S29 (section page window,
+`PageChunks.prefetch`) and S30 (continuation pull-in) on text collections, scoped like the retrieval reads, one
+grammar for query and answer mode; the S3b classifier admits every recorded A1/A1c/A2 row (TCM 2246, music 112,
+S33 control `S21, S21, S29`, zero refusals). Slice 2: the vision by-id read (S25/A6) needs only Vision; an object key
+the dataset's inventory does not list answers 404 without a marker or storage read (`object_missing`), another
+document's inventoried object under a restriction stays `object_scope`; A4 stays refused (operator, 2026-10-24,
+admitted with the RC-28 re-vendor). Slice L: the turn log reads `retire` before the refusal return (nil guarded) and
+is Warn whenever the turn is not final. Pins P1-P36 mutation-tested (P16, and the design's P18 mutant, survive by
+construction: recorded). Next: deploy, F5, S33 re-run plus one stream turn, then slice 4 (lab data) —
+`audits/vision_critical_path_20261018/handover_s3d_deploy.md`.
+
 **Checkpoint 2026-10-24 (W2d deploy and S33) — deployed; S33 FAIL on an unenumerated answer-mode chunk read.**
 Evidence: `audits/vision_critical_path_20261018/w2d/s33_evidence.md`. Deploy (none RUNNING; backups
 `ragflow_server`/`service_conf`/DB dump `*.20261024_pre_w2d`): `build.sh --go` on the `build-rc2` root (LLD 20.1.8,
