@@ -742,6 +742,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     control run's turns got shorter (200-295 s, slowest call 71 s).
   - Fix direction: a bound derived from the turn's actual chain, or a liveness signal from the producer per
     finished grounding call. Needs its own design.
+  - **Production status (2026-10-24):** fixed in fork `2d6ed6e86` (invariant 199, round 3 C7), not deployed.
+    - The producer reports liveness after each unit of silent work: an `LLMBundle.async_chat` call, a
+      `Dealer.retrieval`, each streamed chunk, and each failed provider attempt and its back-off.
+    - The relay counts a report as activity. It keeps two clocks: keepalive frames from the last frame sent,
+      silence from the last activity.
+    - The bound is per dialog: `max(LLM_TIMEOUT_SECONDS, vision_grounding_request_timeout_seconds) +
+      keepalive`. A grounder timeout of 0 means no bound, and `SSE_IDLE_TIMEOUT_SECONDS` still overrides.
+    - Recorded gaps: a CV Stage-2 model's hidden SDK retries; `KGSearch.retrieval` is not decorated.
+    - Lab: the vendored `chat_model.py` and `llm_service.py` carry the old code (re-vendor). The relay
+      (`chat_api`) is not vendored; the lab's Go gateway has its own stream path.
 - **Stage-2 answer degenerates into word salad (candidate, quality, 2026-10-22; root-caused and promoted to RC-26 below).** In the lab W2a paid runs, 3 of 17
   answers (governor_vessel RC-25 control, insomnia_acupoints step23, sinusitis_a non-stream step23c) start on topic and
   then run into thousands of characters of unrelated term lists. Two of them fail faithfulness; citations stop. The
