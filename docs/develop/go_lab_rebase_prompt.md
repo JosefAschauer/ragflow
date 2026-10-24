@@ -603,6 +603,15 @@ block"). With `answer-rerank-egress` stopped, a reranked retrieval does not fail
 unreranked order with code 0 and its WARNING goes to `/dev/null` (register RC-21). A spend cap on the OpenRouter key is recommended, not enforced. Graph building
 (GraphRAG, visual graph) with this paid model needs the operator's explicit permission (operator D6, 2026-10-19).
 
+W2d amendment (answer workers, L37): the answer workers' allow list is the gateway's loopback port plus
+`fork_sidecar.answer.endpoints`; the lab database endpoint (`mysql-go:3306`, lab-internal) is admitted separately by
+the worker's `allow_database`. OpenRouter is reached under its real host name through the W1 forwarder
+(`openrouter.ai:443`). The api (and admin, which shares its network namespace) joins the lab-internal `chat-stub`
+network (`ragflow-go-lab_chat-stub`), so answer workers can serve dialogs bound to the lab chat stub
+(`chat-stub:18090`); this is a lab-internal destination, not a new egress class. The api mounts
+`/run/secrets/answer-db-password` for the workers' SELECT-only database user. Repeat the probes from the api after
+recreating it with this topology.
+
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 
 `internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go
@@ -1613,12 +1622,17 @@ run does not catch a missing entry; `bash build.sh --go` does).
   search, which embeds the topic, over the trimmed entries plus the ids they resolve to through
   `resolveDatasetEntries`, the adapter's own resolution: id first, name in the tenant only for an
   unresolved entry) and `nlp.RetrievalService.Search` (backstop). A nil guard is a configuration
-  error, never a skip. Chats over fork-profile datasets are refused by
-  `ChatPipelineService.AsyncChat` (`dao.ErrForkChat`, code 102 "fork-profile chats are served from
-  Gate Q2 (lab refusal fork_profile_chat)") with a per-route envelope: `/chat/completions` JSON
-  code 102 or one SSE frame with code 102 and the text as the answer (no `**ERROR**`); the OpenAI
-  route JSON code 102 in both modes; `/chatbots/:dialog_id/completions` JSON code 102 before any
-  frame. Ask carries the refusal's text and `/searchbots/ask` sends no code-0 frame after an error.
+  error, never a skip. Chats over fork-profile datasets on `POST /api/v1/chat/completions` run in
+  the answer workers (L37) when `fork_sidecar.answer.workers > 0`. Without answer workers, and on
+  every other chat entry, they are refused by name with `dao.ErrForkChat` (code 102 "fork-profile
+  chats are served on POST /api/v1/chat/completions (lab refusal fork_profile_chat)"): by the
+  session service's predicate before any session or question write (one SSE frame with code 102
+  and the text as the answer, no `**ERROR**`, or JSON code 102); by `ChatbotCompletion` before it
+  creates a session or writes the question (JSON code 102); by
+  `ChatChannelService.HandleIncomingMessage` before it creates a channel session (the user gets the
+  channel's apology reply); and on the OpenAI route by `ChatPipelineService.AsyncChat`'s backstop
+  guard (JSON code 102 in both modes). A mixed fork/upstream dataset set on the served route is
+  refused `fork_profile`. Ask carries the refusal's text and `/searchbots/ask` sends no code-0 frame after an error.
   The canvas Retrieval component and an Agent's retrieval tools end the run with a terminal error
   event that carries the text; `dataset_navigation_by_tree` answers the refusal as its error. The
   Qdrant engine's `Search` refusals also name the route (backstop, L17).
@@ -2198,3 +2212,80 @@ Merge `58fc184ee` and its follow-ups; per-hunk log `audits/vision_critical_path_
 - `DocumentDAO.GetByNameAndKBID` lives in `internal/dao/fork_profile.go` (the fork PATCH's duplicate-name rows).
 - Build: rc2 pins office_oxide 0.1.12 (pdfium 7809, pdf_oxide 0.3.73, ORT 1.29.0). rc2's `build.sh` deletes a
   mismatching native dir: build a tree with other pins from its own `GO_LAB_BUILD` root.
+
+## L37 — Fork chats run in the lab's answer workers; Go owns the route shell and the writes (W2d, 2026-10-24)
+
+Rule. With `fork_sidecar.answer.workers > 0` (which needs `query.workers > 0`: the answer pool shares the query
+route's delegation registry and read gateway), a chat over fork-profile datasets on `POST /api/v1/chat/completions`
+runs the fork's route steps and `async_chat` in long-lived answer workers (`vision_sidecar/canonical_answer.py`, L35;
+contract `vision_sidecar/ANSWER.md`). Go decides the route, refuses what it does not serve, registers the
+delegation, owns every write and relays the worker's frames:
+- Raw body. The handler reads the body once (`c.GetRawData`), decodes the map with one `json.Decoder.Decode` (gin's
+  single-value semantics) and passes the bytes to `ChatSessionService.ChatCompletions` as `forkBody`. Only this
+  handler passes a body; channels pass nil, so they are never served.
+- Predicate, before any write, for existing and new sessions alike (the session chain is split: session checks,
+  then the predicate, then the upstream create). Dataset rows come from an injectable reader (default
+  `route.DBStore` on `dao.DB` at call time; a nil database is an error by name). No profiled row → upstream path.
+  Profiled rows without answer workers → `dao.ErrForkChat`. A row that matches a dialog id only under the database
+  collation → `dataset_id_spelling`. A mixed set → `fork_profile`.
+- Refusals (`forkanswer.LabError`, text `lab refused <code>: <reason>`, `Unwrap` → a code-102 `CodedError`): the
+  W0 §6 set (`invalid_messages`, `question_and_messages`, `no_store_history`, `pass_all_history`,
+  `chat_model_override`, `tts`, `use_kg`, `sql_retrieval`, `web_search` (a provider the fork's
+  `has_web_search_provider` knows and the request's flag true), `reasoning`, `keyword`, `cross_languages`,
+  `toc_enhance`, `tag_kb_ids`, `attachments`, `vision_rerank`, `meta_data_filter` auto and semi-auto,
+  `visual_graph_harvest`, `parser_config`) plus `stream_flag` (a `stream` value whose Python truth value differs
+  from the handler's mode, e.g. null). `reference_metadata` and the manual meta filter are served. Every refusal is
+  decided before any write.
+- Turn order (`service.forkTurn`): `Register` (deadline = now + `answer.timeout` + `route.WriteMargin`) → the
+  session row if new → the question (built from a `UseNumber` decode of the body, so large integers survive) →
+  `Pool.Stream`; `Release` is deferred. A `Register` failure writes nothing. `Delegation.Documents` is nil: reads
+  stay inside the dialog's datasets (the fork's chat scope exceeds the request's `doc_ids`). The worker's doc-meta
+  reads (`settings.docStoreConn`) go through the gateway under the turn's token.
+- Relay (`service.forkRelay`): each `event` goes out as `{"code": 0, "message": "", "data": …}` built by byte
+  concatenation (no re-marshal, no HTML escaping); a keepalive goroutine sends `: keepalive` after 15 s of silence,
+  is reset without blocking and is stopped and joined before every terminal frame and on every exit (the handler
+  closes the stream channel when the call returns). Fork sends are bounded: events by the stream deadline,
+  terminal and coded frames by the delegation deadline, keepalives by their own stop; the upstream `sendOrCancel`
+  only stops on the request context.
+- Outcome order: client gone → `client_disconnected`; a gateway refusal recorded for the token → `gateway_refused`;
+  a stream error with the stream deadline passed → `worker_deadline`; other pool errors → the Q1 failure codes; a
+  terminal that arrived without a stream error is served even when the deadline has just passed.
+- Writes: one `UpdateByID` per turn holding the worker's `persist` (message + reference) on `final` and on stream
+  `error` phase `generate`; a failed save fails the turn `worker_result`. Disconnect, deadline, worker failure,
+  `refused` and `boundary` write no assistant row. A setup error is one `data:` frame without the end frame; a
+  non-stream answer or error is written verbatim with `c.Data` (`forkanswer.RouteSuccess` / `RouteError`). A
+  non-empty `rerank_fallback` is logged and marked `"rerank_fallback": true` on the end frame or the non-stream
+  body, never stored.
+- Pool. `worker.Pool.Stream` is additive: `Call`, `call` and `exchange` behave as before. It checks seq, request id
+  and frame kind, bounds events at 16 MiB and terminals at 64 MiB, kills on context end and on an `onEvent` error,
+  returns the lease even when `onEvent` panics, requires a boolean `retire` and kills a retiring worker before its
+  lease returns.
+- Other chat entries keep the refusal (L30): `ChatbotCompletion` and `HandleIncomingMessage` before their first
+  write, the OpenAI route through `AsyncChat`'s backstop guard.
+
+Why. RFC :17/:25/:29 keep answer construction and citations in Python and the history writer in Go (no terminal
+recheck under D6, RFC amendment). The refusal-before-write order keeps a refused or failed turn from leaving rows
+that the fork would not have written; the bounded sends keep one stalled client from holding the only worker.
+
+Anchors: `internal/forkanswer` (`Start`, `AnswerFrame`, `DecodeTerminal`, `LabError`, `Service`),
+`internal/forkquery/worker` (`Pool.Stream`, `process.stream`), `internal/service/chat_fork.go` (`forkRoute`,
+`forkRefusals`, `forkTurn`), `internal/service/chat_fork_stream.go` (`forkRelay`, `forkPersist`,
+`startForkKeepalive`), `internal/server/api/fork_answer.go` (`startForkAnswer`), config
+`fork_sidecar.answer.{workers,queue,startup_budget,timeout,max_rss_mib,endpoints,db_user,db_max_connections}`.
+Design and reviews: `docs/develop/audits/vision_critical_path_20261018/w2d_design.md`, `review_w2d_*`.
+
+Pins: worker `TestStreamRelaysEventsThenTerminal`, `TestStreamProtocolViolationsReplaceTheWorker`,
+`TestStreamDeadline`, `TestStreamMemoryAfterTheTerminal`, `TestStreamRetireReplacesTheWorker`,
+`TestStreamConsumerError`, `TestStreamOnEventPanicReturnsTheLease`, `TestStderrGrammarReadsRetirement`;
+forkanswer `TestStartFrame`, `TestDecodeTerminal`, `TestPoolAnswerer`, `TestLabErrorForms`; config
+`TestParseForkAnswerConfig`; api `TestForkAnswerWiring`; service `TestChatCompletionsUnservedForkChatRefusesBeforeAnyWrite`,
+`TestChatCompletionsMisspelledDatasetIDRefusesBeforeAnyWrite`, `TestChatCompletionsMixedDatasetsRefuseForkProfile`,
+`TestChatCompletionsNonForkDatasetsKeepTheUpstreamPath`, `TestForkRefusals`, `TestForkRefusalsStreamFlag`,
+`TestForkTurnOrder`, `TestForkTurnRegisterFailureWritesNothing`, `TestForkTurnFrame`, `TestForkTurnDelegation`,
+`TestForkTurnUnreadableRowWritesNoQuestion`, `TestForkStreamRelaysEventsAndSavesPersist`, `TestForkKeepalive*`,
+`TestForkTurnDeadlineEndsBlockedSends`, `TestForkRefusalOutranksTheDeadline`, `TestForkFinalAtTheDeadlineIsServed`,
+`TestForkFailedSaveFailsTheTurn`, `TestForkCancelledSendsNeverBlock`, `TestForkPostStreamFailureIsNotResent`,
+`TestChannelMessageRefusesForkChatBeforeTheSession`, `TestChatbotCompletionRefusesForkChatByName`; handler
+`TestChatCompletionsForkRefusalAnswersCode102`, `TestChatCompletionsForkRouteBodies`; forkquery
+`TestAdmittedCounters`. Every pin was mutation-checked (`w2d_slice{A,B,C}_impl.md`). On a merge, re-check that no
+new write in `ChatCompletions`, `ChatbotCompletion` or `HandleIncomingMessage` precedes its fork check.

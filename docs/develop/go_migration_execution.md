@@ -130,6 +130,38 @@ Production is applying the F-Q-3 sparse fix. Same day: lab admission's `llm_extr
 the fork's exact gates (214e36c71; a metadata schema alone was refused, 12 of 25 production KBs carry
 one).
 
+**Checkpoint 2026-10-24 (W2d, with W4's stream loop and W3's stream-path save) — the Go seam for fork chats on
+`lab/w2d` (`d1f43c69e`..`0321f94a3`); not deployed.** `POST /api/v1/chat/completions` serves chats over
+fork-profile datasets in answer workers (`go_lab_rebase_prompt.md` L37; L30, L14 and the RFC :29 amendment
+updated; W0 write-back §16). Slice A: additive `worker.Pool.Stream` (seq/id/kind checks, 16/64 MiB bounds, retire
+kills before the lease returns, lease returned on an `onEvent` panic), `internal/forkanswer`, config
+`fork_sidecar.answer.*`, startup in `internal/server/api/fork_answer.go`, compose (api joins `chat-stub`, mounts
+`answer-db-password`). Slice B: raw body from the handler, predicate and every W0 §6 refusal before any write
+(plus `stream_flag`, `dataset_id_spelling`; `reference_metadata` and the manual meta filter served), turn order
+`Register` → session → question → stream, refusals moved to `ChatbotCompletion` and `HandleIncomingMessage`.
+Slice C: the fork-only relay (byte-concatenated envelope, 15 s keepalive goroutine joined before every terminal,
+sends bounded by the turn's deadlines), one save per turn from the worker's `persist`, refusal before deadline.
+W2c inputs decided: `Delegation.Documents` nil (dataset scope); the S27 chain race is unreachable (one request per
+worker, sequential callers); doc-meta reads go under the turn's token; S33 is a lab e2e cell after deploy.
+Route: design `w2d_design.md` (Fable planner) → `review_w2d_design_r1.md` (astra REVISE, 13 taken) →
+`review_w2d_design_r2.md` (sol SHIP WITH FIXES, 5 taken; cap reached, operator: fix then implement) → slice A
+(Opus implementer; `review_w2d_sliceA_r1.md` astra SHIP WITH FIXES, 2 fixed) → slice B (Fable;
+`review_w2d_sliceB_r1.md` astra SHIP WITH FIXES, 6 fixed, #7 merge gate met by C) → slice C (Fable;
+`review_w2d_sliceC_r1.md` astra SHIP WITH FIXES incl. a High stalled-reader hang, fixed; `review_w2d_sliceC_r2.md`
+astra SHIP WITH FIXES, refusal/deadline order fixed and checked by the main session). Mutant runs: A 28, B 56, C 46,
+all killed (`w2d_slice{A,B,C}_impl.md`). Checks: `go-lab-test.sh -race` over service, handler, forkanswer,
+forkquery, server, visioncanonical, forksettings and dao, 21 packages OK on `0321f94a3`; build with LLD 20.1.8,
+`--help` and `--api --help` OK. Pre-existing lab test defect, not fixed: `-race` fails `internal/service/document`
+(`TestSyncUpsertInterleavedAttemptsCommitOnePair`, `TestSyncUpsertSupersedingClearFollowsTheCommit`; races at
+`document_test.go:114`, `sync_document.go:86/336`, `document.go:331`), confirmed on `7a7d5cf5b` before W2d; plain
+runs pass (L36's sync-lock note). Deploy prerequisites: the `answer` block in `service_conf.go-lab.yaml` (endpoints
+`chat-stub:18090`, `openrouter.ai:443`; `db_user`), the `answer-db-password` secret file present, api and admin recreated with
+the compose change (no ingestion RUNNING), egress probes repeated, then S33. Open risks: memory headroom (R-2),
+`maxChains` 64 per delegation over a chat turn's scrolls (R-8), one worker's ~24 s respawn after a retiring turn
+(R-9), terminal frames to a stalled client blocking up to the 30 s write margin, a slow save delaying `Release`, the
+real pool's deadline path covered by reading only. Next: deploy W2d and run S33, then end S3 with
+`handover_s4_citations.md`.
+
 **Checkpoint 2026-10-23 (W2c) — gateway shapes S26/S27/S28 merged (`1aaa63116`, branch `lab/w2c` `51a664698`); not
 deployed.** The forkquery gateway now serves the fork answer path's document-metadata reads on
 `ragflow_doc_meta_<tenant>` for every delegation tenant: S26 by-id read, S27 per-dataset scroll
