@@ -186,6 +186,11 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 			refuseHTTP(w, e, RefusalBody)
 			return
 		}
+		if suffix == "/exists" {
+			e.admit(kindName(kind) + "_exists")
+		} else {
+			e.admit(kindName(kind) + "_info")
+		}
 		g.relay(w, r, e, path, body)
 		return
 	}
@@ -200,6 +205,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 			refuseHTTP(w, e, refusalCode(err))
 			return
 		}
+		e.admit(kindName(kind) + "_query")
 		g.relay(w, r, e, path, body)
 	case "POST /points/scroll":
 		g.serveScroll(w, r, e, kind, collection, path, body, parsed)
@@ -217,6 +223,7 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 				refuseHTTP(w, e, refusalCode(err))
 				return
 			}
+			e.admit("vision_neighbours")
 			g.serveNeighbours(w, r, e, path, body)
 			return
 		}
@@ -224,11 +231,25 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 			refuseHTTP(w, e, refusalCode(err))
 			return
 		}
+		e.admit(kindName(kind) + "_retrieve")
 		g.serveChecked(w, r, e, path, body, RefusalRetrieve, kind != docMetaCollection, func(result any) ([]any, bool) {
 			points, ok := result.([]any)
 			return points, ok
 		}, nil)
 	}
+}
+
+// kindName is a collection kind's name in the admitted-shape counters.
+func kindName(kind collectionKind) string {
+	switch kind {
+	case textCollection:
+		return "text"
+	case visionCollection:
+		return "vision"
+	case docMetaCollection:
+		return "doc_meta"
+	}
+	return "unknown"
 }
 
 // relay forwards the exact request bytes and answers Qdrant's response.
@@ -436,6 +457,7 @@ func (g *Gateway) serveScroll(w http.ResponseWriter, r *http.Request, e *delegat
 		refuseHTTP(w, e, RefusalContinuation)
 		return
 	}
+	e.admit(kindName(kind) + "_scroll")
 	scrollPoints := func(result any) ([]any, bool) {
 		page, ok := result.(map[string]any)
 		if !ok {
@@ -575,6 +597,7 @@ func (g *Gateway) answerIndex(w http.ResponseWriter, ctx context.Context, e *del
 		refuseHTTP(w, e, RefusalBody)
 		return
 	}
+	e.admit("text_index")
 	status, _, response, err := g.forward(ctx, e, http.MethodGet, collectionPrefix+collection, "", "", nil)
 	if err != nil || status != http.StatusOK {
 		backendFailure(w)
@@ -635,6 +658,7 @@ func (g *Gateway) serveExists(w http.ResponseWriter, r *http.Request, e *delegat
 			ids = append(ids, id)
 		}
 	}
+	e.admit("documents_exists")
 	ctx, cancel := g.bounded(r.Context(), e)
 	defer cancel()
 	present := map[string]struct{}{}
@@ -679,6 +703,7 @@ func (g *Gateway) serveObject(w http.ResponseWriter, r *http.Request, e *delegat
 		refuseHTTP(w, e, RefusalObject)
 		return
 	}
+	e.admit("object")
 	ctx, cancel := g.bounded(r.Context(), e)
 	defer cancel()
 	query := g.reg.db.WithContext(ctx).Model(&entity.ForkObjectInventory{}).

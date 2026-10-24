@@ -1,0 +1,614 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"ragflow/internal/common"
+	"ragflow/internal/forkanswer"
+	"ragflow/internal/forkquery/route"
+	"ragflow/internal/forkquery/worker"
+)
+
+// Slice C pins (w2d_design.md §5.3): the stream loop, persistence, keepalive,
+// disconnect and the lab marker, on the scripted fake answerer.
+
+const forkBodyMsg1 = `{"chat_id":"dialog-fork","session_id":"session-1","messages":[{"id":"msg-1","role":"user","content":"hi"}]}`
+
+var forkRows = []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}
+
+const (
+	event1 = `{"answer":"<think>step</think>","big":9007199254740993}`
+	event2 = `{"answer":"Tom & Jerry — ünïcode","reference":{}}`
+	event3 = `{"answer":"done","reference":{"chunks":[{"id":"c1","vision_scope":"page"}],"doc_aggs":[]},"id":"msg-1"}`
+	frame1 = "data:{\"code\": 0, \"message\": \"\", \"data\": {\"answer\": \"<think>step</think>\", \"big\": 9007199254740993}}\n\n"
+	frame2 = "data:{\"code\": 0, \"message\": \"\", \"data\": {\"answer\": \"Tom & Jerry — ünïcode\", \"reference\": {}}}\n\n"
+	frame3 = "data:{\"code\": 0, \"message\": \"\", \"data\": {\"answer\": \"done\", \"reference\": {\"chunks\": [{\"id\": \"c1\", \"vision_scope\": \"page\"}], \"doc_aggs\": []}, \"id\": \"msg-1\"}}\n\n"
+)
+
+func persistOf(message, reference string) *forkanswer.Persist {
+	return &forkanswer.Persist{Message: json.RawMessage(message), Reference: json.RawMessage(reference)}
+}
+
+const (
+	persistMessage   = `{"role":"assistant","content":"done","id":"msg-1","big":9007199254740993}`
+	persistReference = `{"chunks":[{"id":"c1","vision_scope":"page","n":9007199254740993}],"doc_aggs":[]}`
+)
+
+func finalTerminal(persist *forkanswer.Persist) *forkanswer.Terminal {
+	return &forkanswer.Terminal{Type: "final", Data: json.RawMessage("null"), Persist: persist, RerankFallback: []route.RerankFallback{}}
+}
+
+// run with a guard: a turn that does not return within the bound fails the
+// test instead of hanging the package.
+func (f *forkFixture) runGuarded(t *testing.T, body string, stream bool) (chan string, error) {
+	t.Helper()
+	type result struct {
+		ch  chan string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		ch, err := f.run(t, body, true, stream)
+		done <- result{ch, err}
+	}()
+	select {
+	case r := <-done:
+		return r.ch, r.err
+	case <-time.After(10 * time.Second):
+		t.Fatal("the turn did not return within 10 s")
+		return nil, nil
+	}
+}
+
+func (f *forkFixture) assertPersistWritten(t *testing.T) {
+	t.Helper()
+	if len(f.store.updateCalled) != 2 {
+		t.Fatalf("%d session updates, want the question and the persist", len(f.store.updateCalled))
+	}
+	write := f.store.updateCalled[1]
+	message, _ := write.updates["message"].([]byte)
+	reference, _ := write.updates["reference"].([]byte)
+	if !bytes.Contains(message, []byte(`"big":9007199254740993`)) || !bytes.Contains(message, []byte(`"role":"assistant"`)) || !bytes.Contains(message, []byte(`"id":"msg-1"`)) {
+		t.Errorf("persist message row %s", message)
+	}
+	if !bytes.Contains(reference, []byte(`"vision_scope":"page"`)) || !bytes.Contains(reference, []byte(`"n":9007199254740993`)) || bytes.Contains(reference, []byte("rerank_fallback")) {
+		t.Errorf("persist reference row %s", reference)
+	}
+	messages := parseMessages(f.store.sessions["session-1"].Message)
+	if len(messages) != 3 || stringValue(messages[2]["role"]) != "assistant" || stringValue(messages[1]["id"]) != "msg-1" {
+		t.Errorf("stored messages after the turn: %s", f.store.sessions["session-1"].Message)
+	}
+}
+
+func (f *forkFixture) assertNoPersist(t *testing.T) {
+	t.Helper()
+	if len(f.store.updateCalled) != 1 {
+		t.Errorf("%d session updates, want only the question", len(f.store.updateCalled))
+	}
+}
+
+// C-P1, C-P2, C-P13: every event is forwarded as the worker wrote it, inside
+// the envelope assembled by concatenation (digits, <think>, & and raw
+// non-ASCII intact), then the end frame; one write holds persist.message
+// (its id the question's) and persist.reference; legacy and retire change
+// nothing.
+func TestForkStreamRelaysEventsAndSavesPersist(t *testing.T) {
+	for name, c := range map[string]struct {
+		body   string
+		retire bool
+	}{
+		"plain":  {forkBodyMsg1, false},
+		"legacy": {strings.Replace(forkBodyMsg1, `"session_id"`, `"legacy":true,"session_id"`, 1), false},
+		"retire": {forkBodyMsg1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newForkFixture(t, forkDialog(), forkRows, true)
+			f.ans.script = []forkStep{{event: event1}, {event: event2}, {event: event3}}
+			terminal := finalTerminal(persistOf(persistMessage, persistReference))
+			terminal.Retire = c.retire
+			f.ans.terminal = terminal
+			streamChan, err := f.runGuarded(t, c.body, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			frames := drain(streamChan)
+			want := []string{frame1, frame2, frame3, forkEndFrame}
+			if strings.Join(frames, "|") != strings.Join(want, "|") {
+				t.Fatalf("frames\n got %q\nwant %q", frames, want)
+			}
+			f.assertPersistWritten(t)
+			if len(f.reg.released) != 1 {
+				t.Errorf("released %v", f.reg.released)
+			}
+		})
+	}
+}
+
+// C-P3: a non-stream final answers the route's envelope with the worker's
+// data bytes (spaced, never re-marshalled) and writes persist.
+func TestForkNonStreamFinal(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	terminal := finalTerminal(persistOf(persistMessage, persistReference))
+	terminal.Data = json.RawMessage(`{"answer":"<think>t</think> ü & 9007199254740993","reference":{"chunks":[]},"id":"msg-1"}`)
+	f.ans.terminal = terminal
+	_, err := f.runGuarded(t, forkBodyMsg1, false)
+	var success *forkanswer.RouteSuccess
+	if !errors.As(err, &success) {
+		t.Fatalf("error %v, want RouteSuccess", err)
+	}
+	want := `{"code": 0, "message": "success", "data": {"answer": "<think>t</think> ü & 9007199254740993", "reference": {"chunks": []}, "id": "msg-1"}}`
+	if string(success.Body) != want {
+		t.Errorf("body\n got %s\nwant %s", success.Body, want)
+	}
+	f.assertPersistWritten(t)
+}
+
+// C-P4, C-P5: a generate-phase error in stream mode writes persist when
+// present (nothing when null), then the frame's 500 payload, then the end frame.
+func TestForkStreamErrorGenerate(t *testing.T) {
+	errorData := `{"code":500,"message":"boom","data":{"answer":"**ERROR**: boom","reference":[]}}`
+	for name, persist := range map[string]*forkanswer.Persist{"persist": persistOf(persistMessage, persistReference), "null": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := newForkFixture(t, forkDialog(), forkRows, true)
+			f.ans.script = []forkStep{{event: event1}, {event: event2}}
+			f.ans.terminal = &forkanswer.Terminal{Type: "error", Phase: "generate", Data: json.RawMessage(errorData), Persist: persist,
+				RerankFallback: []route.RerankFallback{}}
+			streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			frames := drain(streamChan)
+			want := []string{frame1, frame2, "data:{\"code\": 500, \"message\": \"boom\", \"data\": {\"answer\": \"**ERROR**: boom\", \"reference\": []}}\n\n", forkEndFrame}
+			if strings.Join(frames, "|") != strings.Join(want, "|") {
+				t.Fatalf("frames\n got %q\nwant %q", frames, want)
+			}
+			if persist != nil {
+				f.assertPersistWritten(t)
+			} else {
+				f.assertNoPersist(t)
+			}
+		})
+	}
+}
+
+// C-P6: a non-stream generate-phase error answers the frame's body verbatim
+// with its HTTP status (null → 200); nothing is written.
+func TestForkNonStreamError(t *testing.T) {
+	status401 := 401
+	status200 := 200
+	for name, c := range map[string]struct {
+		body   string
+		status *int
+		want   int
+	}{
+		"generic":         {`{"code":100,"message":"RuntimeError('x')","data":null}`, &status200, 200},
+		"401":             {`{"code":401,"message":"Unauthorized","data":null}`, &status401, 401},
+		"index_not_found": {`{"code":100,"message":"No chunk found, please upload file and parse it.","data":null}`, &status200, 200},
+		"not_found":       {`{"code":102,"message":"No chunk found! Check the chunk status please!"}`, nil, 200},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newForkFixture(t, forkDialog(), forkRows, true)
+			f.ans.terminal = &forkanswer.Terminal{Type: "error", Phase: "generate", Data: json.RawMessage(c.body), HTTPStatus: c.status,
+				RerankFallback: []route.RerankFallback{}}
+			_, err := f.runGuarded(t, forkBodyMsg1, false)
+			var routeErr *forkanswer.RouteError
+			if !errors.As(err, &routeErr) || routeErr.Status != c.want || string(routeErr.Body) != c.body {
+				t.Fatalf("error %v (%+v), want status %d body %s", err, routeErr, c.want, c.body)
+			}
+			f.assertNoPersist(t)
+		})
+	}
+}
+
+// C-P7: a setup-phase error is the fork's plain body: one data: frame and no
+// end frame in stream mode, the body with its status in non-stream; no write.
+func TestForkSetupError(t *testing.T) {
+	status401 := 401
+	status200 := 200
+	body := `{"code":102,"message":"Chat not found!"}`
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	f.ans.terminal = &forkanswer.Terminal{Type: "error", Phase: "setup", Data: json.RawMessage(body), HTTPStatus: &status200,
+		Persist: persistOf(persistMessage, persistReference), RerankFallback: []route.RerankFallback{}}
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frames := drain(streamChan); len(frames) != 1 || frames[0] != "data:{\"code\": 102, \"message\": \"Chat not found!\"}\n\n" {
+		t.Errorf("stream frames %q", frames)
+	}
+	f.assertNoPersist(t)
+
+	f = newForkFixture(t, forkDialog(), forkRows, true)
+	f.ans.terminal = &forkanswer.Terminal{Type: "error", Phase: "setup", Data: json.RawMessage(`{"code":401,"message":"Unauthorized","data":null}`),
+		HTTPStatus: &status401, RerankFallback: []route.RerankFallback{}}
+	_, err = f.runGuarded(t, forkBodyMsg1, false)
+	var routeErr *forkanswer.RouteError
+	if !errors.As(err, &routeErr) || routeErr.Status != 401 || !strings.Contains(string(routeErr.Body), "Unauthorized") {
+		t.Errorf("non-stream setup error %v %+v", err, routeErr)
+	}
+	f.assertNoPersist(t)
+}
+
+func assertFailure(t *testing.T, f *forkFixture, err error, streamChan chan string, stream bool, code string, afterEvents int) {
+	t.Helper()
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || lab.Refusal || lab.Code != code {
+		t.Fatalf("error %v, want lab failure %s", err, code)
+	}
+	if lab.Sent != stream {
+		t.Errorf("Sent %v in %s mode", lab.Sent, modeName(stream))
+	}
+	var coded *common.CodedError
+	if !errors.As(err, &coded) || coded.Code != common.CodeDataError || !strings.HasPrefix(coded.Message, "lab failure "+code+": ") {
+		t.Errorf("coded form %#v", coded)
+	}
+	if stream {
+		frames := drain(streamChan)
+		if len(frames) != afterEvents+1 || frames[len(frames)-1] != codedSSEFrame(lab.Coded()) {
+			t.Errorf("frames %q, want %d events then the coded frame", frames, afterEvents)
+		}
+	}
+	f.assertNoPersist(t)
+	if len(f.reg.released) != 1 {
+		t.Errorf("released %v", f.reg.released)
+	}
+}
+
+// C-P8: refused, boundary, a non-empty ledger beside a final, and a persist
+// that is not an assistant message: the lab failure by name through the
+// context-aware send, Sent set, no write, no end frame, the delegation released.
+func TestForkNamedFailures(t *testing.T) {
+	for name, c := range map[string]struct {
+		terminal *forkanswer.Terminal
+		ledger   []string
+		code     string
+	}{
+		"refused":                          {&forkanswer.Terminal{Type: "refused"}, nil, forkanswer.FailGateway},
+		"boundary":                         {&forkanswer.Terminal{Type: "boundary", Code: "schema_divergent", Detail: "dialog.foo"}, nil, forkanswer.FailBoundary},
+		"ledger":                           {finalTerminal(persistOf(persistMessage, persistReference)), []string{"doc_scope"}, forkanswer.FailGateway},
+		"persist not an assistant message": {finalTerminal(persistOf(`{"role":"user","content":"x"}`, persistReference)), nil, forkanswer.FailResult},
+		"persist not an object":            {finalTerminal(persistOf(`[1]`, persistReference)), nil, forkanswer.FailResult},
+	} {
+		for _, stream := range []bool{true, false} {
+			t.Run(name+" "+modeName(stream), func(t *testing.T) {
+				f := newForkFixture(t, forkDialog(), forkRows, true)
+				f.ans.script = []forkStep{{event: event1}}
+				f.ans.terminal = c.terminal
+				f.reg.refused = c.ledger
+				streamChan, err := f.runGuarded(t, forkBodyMsg1, stream)
+				assertFailure(t, f, err, streamChan, stream, c.code, 1)
+			})
+		}
+	}
+}
+
+// C-P9: every pool error is its own failure code; nothing is written.
+func TestForkPoolErrors(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code string
+	}{
+		{worker.ErrBusy, forkanswer.FailBusy}, {worker.ErrNotStarted, forkanswer.FailStart}, {worker.ErrDeadline, forkanswer.FailDeadline},
+		{worker.ErrMemory, forkanswer.FailMemory}, {worker.ErrProtocol, forkanswer.FailResult}, {worker.ErrCrashed, forkanswer.FailWorker},
+		{forkanswer.ErrMalformedFrame, forkanswer.FailResult},
+	} {
+		for _, stream := range []bool{true, false} {
+			t.Run(c.code+" "+modeName(stream), func(t *testing.T) {
+				f := newForkFixture(t, forkDialog(), forkRows, true)
+				f.ans.err = c.err
+				streamChan, err := f.runGuarded(t, forkBodyMsg1, stream)
+				assertFailure(t, f, err, streamChan, stream, c.code, 0)
+			})
+		}
+	}
+}
+
+// C-P10: a client gone after the first event: the next send fails, onEvent
+// returns the error the pool kills on, nothing is sent after the cancel,
+// nothing is written, the delegation is released.
+func TestForkDisconnectWritesNothing(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	ctx, cancel := context.WithCancel(t.Context())
+	f.ctx = ctx
+	f.ans.script = []forkStep{{event: event1, hook: cancel}, {event: event2}, {event: event3}}
+	f.ans.terminal = finalTerminal(persistOf(persistMessage, persistReference))
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || lab.Code != forkanswer.FailDisconnect || !lab.Sent {
+		t.Fatalf("error %v, want the disconnect failure with Sent", err)
+	}
+	if frames := drain(streamChan); len(frames) != 1 || frames[0] != frame1 {
+		t.Errorf("frames after the cancel: %q", frames)
+	}
+	if len(f.ans.eventErrs) != 2 || f.ans.eventErrs[0] != nil || f.ans.eventErrs[1] == nil {
+		t.Errorf("onEvent returns %v, want nil then the kill", f.ans.eventErrs)
+	}
+	f.assertNoPersist(t)
+	if len(f.reg.released) != 1 {
+		t.Errorf("released %v", f.reg.released)
+	}
+}
+
+func countKeepalives(frames []string) int {
+	n := 0
+	for _, frame := range frames {
+		if frame == forkKeepaliveFrame {
+			n++
+		}
+	}
+	return n
+}
+
+// C-P11: keepalive comments fill the lease wait and every silence; none sit
+// between events that follow each other within the interval (each event
+// resets the silence clock, so a train of events spanning several intervals
+// gets none); none follow the end frame.
+func TestForkKeepalive(t *testing.T) {
+	const interval = 100 * time.Millisecond
+	const gap = interval / 4
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	f.svc.forkAnswer.KeepaliveInterval = interval
+	f.ans.leaseWait = 5 * interval
+	// Ten events a quarter interval apart span 2.5 intervals: with the reset
+	// no keepalive fits between them (a 75 ms stall would be needed);
+	// without it two would.
+	script := []forkStep{{event: event1}}
+	for i := 0; i < 10; i++ {
+		script = append(script, forkStep{delay: gap, event: event2})
+	}
+	f.ans.script = append(script, forkStep{delay: 5 * interval, event: event3})
+	f.ans.terminal = finalTerminal(nil)
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := drain(streamChan)
+	i1, i3 := indexOf(frames, frame1), indexOf(frames, frame3)
+	if i1 < 0 || i3 < 0 || frames[len(frames)-1] != forkEndFrame {
+		t.Fatalf("frames %q", frames)
+	}
+	if lease := countKeepalives(frames[:i1]); lease < 2 {
+		t.Errorf("%d keepalives during the lease wait, want several", lease)
+	}
+	lastEvent2 := i1
+	for i := i1 + 1; i < i3; i++ {
+		if frames[i] == frame2 {
+			lastEvent2 = i
+		}
+	}
+	if between := countKeepalives(frames[i1+1 : lastEvent2]); between != 0 {
+		t.Errorf("%d keepalives inside the event train", between)
+	}
+	if silence := countKeepalives(frames[lastEvent2+1 : i3]); silence < 2 {
+		t.Errorf("%d keepalives in the silence before the last event, want several", silence)
+	}
+	if countKeepalives(frames[i3:]) != 0 {
+		t.Errorf("keepalive after the last event or the end frame: %q", frames[i3:])
+	}
+}
+
+// C-P11b (direct): stop returns only after the goroutine has left, even
+// while it sits in a send; the turn can therefore never return before its
+// keepalive is gone.
+func TestForkKeepaliveStopJoins(t *testing.T) {
+	release := make(chan struct{})
+	sending := make(chan struct{}, 1)
+	send := func(string) bool {
+		sending <- struct{}{}
+		<-release
+		return true
+	}
+	k := startForkKeepalive(time.Millisecond, send)
+	<-sending // the goroutine is inside send
+	stopped := make(chan struct{})
+	go func() { k.stop(); close(stopped) }()
+	select {
+	case <-stopped:
+		t.Fatal("stop returned while the goroutine was still sending")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("stop did not return after the send ended")
+	}
+}
+
+func indexOf(frames []string, frame string) int {
+	for i, f := range frames {
+		if f == frame {
+			return i
+		}
+	}
+	return -1
+}
+
+// C-P11b: the keepalive goroutine is joined before the turn returns, so the
+// handler's close of the channel can never race a send (run under -race).
+func TestForkKeepaliveJoinedBeforeReturn(t *testing.T) {
+	for i := 0; i < 300; i++ {
+		f := newForkFixture(t, forkDialog(), forkRows, true)
+		f.svc.forkAnswer.KeepaliveInterval = time.Millisecond
+		f.ans.terminal = finalTerminal(nil)
+		streamChan, err := f.run(t, forkBodyMsg1, true, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		close(streamChan) // as the handler does when ChatCompletions returns
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// C-P11c: a keepalive stuck in a send on a full channel with a cancelled
+// context never blocks onEvent's reset; the goroutine leaves on stop.
+func TestForkKeepaliveResetNeverBlocks(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	full := make(chan string, 1)
+	full <- "fill"
+	send := func(data string) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		select {
+		case full <- data:
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	}
+	k := startForkKeepalive(time.Millisecond, send)
+	time.Sleep(10 * time.Millisecond) // the goroutine is in the blocked send
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 100; i++ {
+			k.signal()
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("signal blocked")
+	}
+	cancel()
+	time.Sleep(5 * time.Millisecond) // ticks keep dropping on the cancelled context
+	stopped := make(chan struct{})
+	go func() { k.stop(); k.stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("stop did not join the goroutine")
+	}
+}
+
+// C-P12: a non-empty rerank_fallback marks the stream end frame and the
+// non-stream envelope, and is never stored.
+func TestForkRerankFallbackMarker(t *testing.T) {
+	fallback := []route.RerankFallback{{Kind: "multimodal", Error: "egress down"}}
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	terminal := finalTerminal(persistOf(persistMessage, persistReference))
+	terminal.RerankFallback = fallback
+	f.ans.terminal = terminal
+	f.ans.script = []forkStep{{event: event3}}
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frames := drain(streamChan); len(frames) != 2 || frames[1] != forkEndFrameRerankFallback {
+		t.Errorf("frames %q", frames)
+	}
+	f.assertPersistWritten(t)
+
+	f = newForkFixture(t, forkDialog(), forkRows, true)
+	terminal = finalTerminal(persistOf(persistMessage, persistReference))
+	terminal.Data = json.RawMessage(`{"answer":"a"}`)
+	terminal.RerankFallback = fallback
+	f.ans.terminal = terminal
+	_, err = f.runGuarded(t, forkBodyMsg1, false)
+	var success *forkanswer.RouteSuccess
+	if !errors.As(err, &success) || string(success.Body) != `{"code": 0, "message": "success", "data": {"answer": "a"}, "rerank_fallback": true}` {
+		t.Errorf("non-stream body %v %s", err, success)
+	}
+	f.assertPersistWritten(t)
+}
+
+// C-P15: a full, undrained channel with a cancelled context: no send blocks
+// the turn (event, failure frame, end frame), nothing is written, the
+// delegation is released.
+func TestForkCancelledSendsNeverBlock(t *testing.T) {
+	for name, c := range map[string]struct {
+		script   []forkStep
+		terminal *forkanswer.Terminal
+		err      error
+	}{
+		"event":      {[]forkStep{{event: event1}, {event: event2}}, finalTerminal(nil), nil},
+		"refused":    {[]forkStep{{event: event1}}, &forkanswer.Terminal{Type: "refused"}, nil},
+		"pool error": {[]forkStep{{event: event1}}, nil, worker.ErrCrashed},
+		"end frame":  {[]forkStep{{event: event1}}, finalTerminal(persistOf(persistMessage, persistReference)), nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newForkFixture(t, forkDialog(), forkRows, true)
+			f.chanCap = 1
+			ctx, cancel := context.WithCancel(t.Context())
+			f.ctx = ctx
+			// The first event fills the channel; the client is then gone.
+			c.script[0].hook = cancel
+			f.ans.script = c.script
+			f.ans.terminal = c.terminal
+			f.ans.err = c.err
+			streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+			var lab *forkanswer.LabError
+			if !errors.As(err, &lab) || !lab.Sent || lab.Code != forkanswer.FailDisconnect {
+				t.Fatalf("error %v", err)
+			}
+			if frames := drain(streamChan); len(frames) != 1 || frames[0] != frame1 {
+				t.Errorf("frames %q, want only the filling event", frames)
+			}
+			f.assertNoPersist(t)
+			if len(f.reg.released) != 1 {
+				t.Errorf("released %v", f.reg.released)
+			}
+		})
+	}
+}
+
+// C-P15b (review r2 N2): a post-stream failure travels back through
+// ChatCompletions' fail without a second or a bare send: with a full
+// channel and a gone client the call returns at once and the channel holds
+// exactly the two event frames.
+func TestForkPostStreamFailureIsNotResent(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	f.chanCap = 2
+	ctx, cancel := context.WithCancel(t.Context())
+	f.ctx = ctx
+	f.ans.script = []forkStep{{event: event1}, {event: event2, hook: cancel}}
+	f.ans.terminal = &forkanswer.Terminal{Type: "refused"}
+	streamChan, err := f.runGuarded(t, forkBodyMsg1, true)
+	var lab *forkanswer.LabError
+	if !errors.As(err, &lab) || !lab.Sent {
+		t.Fatalf("error %v, want a sent LabError", err)
+	}
+	if frames := drain(streamChan); len(frames) != 2 || frames[0] != frame1 || frames[1] != frame2 {
+		t.Errorf("frames %q, want exactly the two events", frames)
+	}
+	if len(f.reg.released) != 1 {
+		t.Errorf("released %v", f.reg.released)
+	}
+	// With the client still there, the failure frame goes out once.
+	f = newForkFixture(t, forkDialog(), forkRows, true)
+	f.ans.script = []forkStep{{event: event1}}
+	f.ans.terminal = &forkanswer.Terminal{Type: "refused"}
+	streamChan, err = f.runGuarded(t, forkBodyMsg1, true)
+	errors.As(err, &lab)
+	if frames := drain(streamChan); len(frames) != 2 || frames[1] != codedSSEFrame(lab.Coded()) {
+		t.Errorf("frames %q, want the event then one coded frame", frames)
+	}
+}
+
+// The turn's persist write goes through the one upstream writer: the fake
+// store applies history_update as the DAO does, appending the assistant
+// message and its reference to the stored row.
+func TestForkPersistAppendsToTheStoredRow(t *testing.T) {
+	f := newForkFixture(t, forkDialog(), forkRows, true)
+	f.ans.terminal = finalTerminal(persistOf(persistMessage, persistReference))
+	if _, err := f.runGuarded(t, forkBodyMsg1, false); err == nil {
+		t.Fatal("no RouteSuccess")
+	}
+	session := f.store.sessions["session-1"]
+	references := parseReferenceList(session.Reference)
+	if len(references) != 1 {
+		t.Fatalf("references %s", session.Reference)
+	}
+	reference, _ := references[0].(map[string]interface{})
+	chunks, _ := reference["chunks"].([]interface{})
+	if len(chunks) != 1 {
+		t.Errorf("stored reference %s", session.Reference)
+	}
+}

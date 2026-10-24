@@ -2,6 +2,8 @@ package forkanswer
 
 import (
 	"context"
+	"encoding/json"
+	"strconv"
 	"time"
 
 	"ragflow/internal/common"
@@ -124,9 +126,9 @@ const (
 	FailBoundary   = route.FailBoundary
 	FailResult     = route.FailResult
 	FailGateway    = route.FailGateway
-	// FailRelay ends a turn after the answer worker's terminal frame until
-	// the stream loop lands (w2d_design.md §4.3, slice C).
-	FailRelay = "turn_relay"
+	// FailDisconnect is a client gone before the answer ended: the worker is
+	// killed and nothing is written (w2d_design.md §4.3 C3).
+	FailDisconnect = "client_disconnected"
 )
 
 var failureReasons = map[string]string{
@@ -139,14 +141,32 @@ var failureReasons = map[string]string{
 	FailBoundary:   "the answer worker refused the turn at its boundary",
 	FailResult:     "the answer worker's frame is malformed",
 	FailGateway:    "the read gateway refused a request of the answer worker",
-	FailRelay:      "the answer relay is not implemented yet (W2d slice C)",
+	FailDisconnect: "the client went away before the answer ended",
 }
+
+// RouteSuccess is a non-stream fork turn's answer: the route's JSON envelope
+// as bytes, written by the handler as given (c.Data), so the worker's data
+// keeps its numbers and strings and the lab marker has a carrier. It travels
+// in ChatCompletions' error position (the handler is its only reader).
+type RouteSuccess struct{ Body json.RawMessage }
+
+func (*RouteSuccess) Error() string { return "fork answer: non-stream success" }
+
+// RouteError is a non-stream fork turn's route exception: the fork's
+// server_error_response body with its HTTP status, written as given.
+type RouteError struct {
+	Status int
+	Body   json.RawMessage
+}
+
+func (e *RouteError) Error() string { return "fork answer: route error " + strconv.Itoa(e.Status) }
 
 // Delegations is the read gateway's registry as a chat turn uses it
 // (*forkquery.Registry): one delegation per turn, released after it.
 type Delegations interface {
 	Register(d forkquery.Delegation) (string, error)
 	Refused(token string) []string
+	Admitted(token string) map[string]int
 	Release(token string)
 }
 
@@ -161,6 +181,21 @@ type Service struct {
 	Timeout     time.Duration
 	// Now is the clock (tests); nil is time.Now.
 	Now func() time.Time
+	// KeepaliveInterval is the silence after which a stream turn sends a
+	// keepalive comment (the fork's _SSE_KEEPALIVE_INTERVAL_SECONDS); zero
+	// is DefaultKeepalive.
+	KeepaliveInterval time.Duration
+}
+
+// DefaultKeepalive is the fork's SSE keepalive interval (chat_api.py:107).
+const DefaultKeepalive = 15 * time.Second
+
+// Keepalive is the configured keepalive interval.
+func (s *Service) Keepalive() time.Duration {
+	if s.KeepaliveInterval > 0 {
+		return s.KeepaliveInterval
+	}
+	return DefaultKeepalive
 }
 
 // Clock is the service's time source.

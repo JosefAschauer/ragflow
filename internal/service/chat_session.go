@@ -1168,6 +1168,10 @@ func (s *ChatSessionService) ChatCompletions(
 
 	receivedAt := float64(time.Now().UnixNano()) / 1e9
 	sendOrCancel := func(data string) bool {
+		// A gone client gets nothing more, even while the buffer has room.
+		if ctx.Err() != nil {
+			return false
+		}
 		select {
 		case streamChan <- data:
 			return true

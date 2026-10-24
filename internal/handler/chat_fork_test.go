@@ -27,8 +27,9 @@ func (s *stubDelegations) Register(forkquery.Delegation) (string, error) {
 	s.registered++
 	return "token", nil
 }
-func (s *stubDelegations) Refused(string) []string { return nil }
-func (s *stubDelegations) Release(string)          {}
+func (s *stubDelegations) Refused(string) []string        { return nil }
+func (s *stubDelegations) Admitted(string) map[string]int { return nil }
+func (s *stubDelegations) Release(string)                 {}
 
 type stubAnswerer struct{ frames int }
 
@@ -139,5 +140,41 @@ func TestChatCompletionsForkRefusalAnswersCode102(t *testing.T) {
 	db.Model(&entity.ChatSession{}).Count(&sessions)
 	if sessions != 0 {
 		t.Errorf("%d conversation rows after the bind error", sessions)
+	}
+}
+
+type scriptedAnswerer struct{ terminal *forkanswer.Terminal }
+
+func (s *scriptedAnswerer) Stream(_ context.Context, frame *forkanswer.AnswerFrame, _ func(*forkanswer.Event) error) (*forkanswer.Terminal, error) {
+	t := *s.terminal
+	t.RequestID = frame.RequestID
+	t.Seq = 1
+	return &t, nil
+}
+
+// C-P3, C-P6 through the handler: a non-stream fork final is written as the
+// route's bytes (c.Data, application/json) with the worker's data intact; a
+// route error is written with the frame's status and body verbatim.
+func TestChatCompletionsForkRouteBodies(t *testing.T) {
+	forkHandlerDB(t)
+	body := `{"chat_id":"dialog-fork","messages":[{"role":"user","content":"hi"}],"stream":false}`
+	svc := service.NewChatSessionService()
+	svc.SetForkAnswer(forkanswer.Service{Answerer: &scriptedAnswerer{terminal: &forkanswer.Terminal{Type: "final",
+		Data: json.RawMessage(`{"answer":"<think>t</think> ü & 9007199254740993","reference":{"chunks":[]}}`)}},
+		Delegations: &stubDelegations{}, Timeout: time.Minute})
+	recorder := postChatCompletions(t, NewChatSessionHandler(svc, nil), body)
+	want := `{"code": 0, "message": "success", "data": {"answer": "<think>t</think> ü & 9007199254740993", "reference": {"chunks": []}}}`
+	if recorder.Code != http.StatusOK || recorder.Body.String() != want || !strings.HasPrefix(recorder.Header().Get("Content-Type"), "application/json") {
+		t.Errorf("final: %d %q %q", recorder.Code, recorder.Body.String(), recorder.Header().Get("Content-Type"))
+	}
+
+	status := 401
+	svc = service.NewChatSessionService()
+	svc.SetForkAnswer(forkanswer.Service{Answerer: &scriptedAnswerer{terminal: &forkanswer.Terminal{Type: "error", Phase: "generate",
+		Data: json.RawMessage(`{"code":401,"message":"Unauthorized","data":null}`), HTTPStatus: &status}},
+		Delegations: &stubDelegations{}, Timeout: time.Minute})
+	recorder = postChatCompletions(t, NewChatSessionHandler(svc, nil), body)
+	if recorder.Code != 401 || recorder.Body.String() != `{"code":401,"message":"Unauthorized","data":null}` {
+		t.Errorf("route error: %d %q", recorder.Code, recorder.Body.String())
 	}
 }

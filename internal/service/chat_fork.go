@@ -138,9 +138,8 @@ type forkTurnInput struct {
 
 // forkTurn runs a fork chat turn (W0 §4.3): the refusals on the body, the
 // dialog and the rows, then Register → session Create → the question →
-// Answerer.Stream, and nothing is written before Register. The relay of the
-// worker's frames is slice C; until it lands the turn ends FailRelay after
-// the terminal frame.
+// Answerer.Stream, and nothing is written before Register. The worker's
+// frames are relayed and the turn ends by forkRelay (chat_fork_stream.go).
 func (s *ChatSessionService) forkTurn(ctx context.Context, in forkTurnInput) (map[string]interface{}, error) {
 	body, err := decodeNumbers(in.body)
 	if err != nil {
@@ -226,14 +225,8 @@ func (s *ChatSessionService) forkTurn(ctx context.Context, in forkTurnInput) (ma
 		Conversation: forkanswer.Conversation{ID: session.ID, DialogID: in.chatID, Name: name, UserID: in.userID,
 			Message: message, Reference: referenceJSON},
 		Request: in.body}
-	streamCtx, cancel := answer.StreamContext(ctx, deadline)
-	defer cancel()
-	terminal, err := answer.Answerer.Stream(streamCtx, frame, func(*forkanswer.Event) error { return nil })
-	// Slice C: the relay of events, keepalive, persistence and the terminal's
-	// outcome (w2d_design.md §4.3). Until then the turn fails loud by name.
-	common.Info("fork answer turn", zap.String("request_id", frame.RequestID), zap.String("session_id", session.ID),
-		zap.Bool("terminal", terminal != nil), zap.Error(err))
-	return nil, forkanswer.Failure(forkanswer.FailRelay)
+	return s.forkRelay(ctx, in, forkTurnState{answer: answer, token: token, frame: frame, session: session,
+		history: stored, question: question, deadline: deadline})
 }
 
 // forkLabError is a route helper's refusal as the chat path's LabError; any

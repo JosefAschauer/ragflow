@@ -29,6 +29,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"ragflow/internal/forkanswer"
 	"ragflow/internal/service"
 )
 
@@ -304,6 +305,19 @@ func (h *ChatSessionHandler) ChatCompletions(c *gin.Context) {
 			json.RawMessage(body),
 		)
 		if err != nil {
+			// A non-stream fork turn answers the route's bytes as given
+			// (W2d C1): the worker's data keeps its numbers and strings, the
+			// fork's error body keeps its HTTP status.
+			var routeSuccess *forkanswer.RouteSuccess
+			if errors.As(err, &routeSuccess) {
+				c.Data(http.StatusOK, "application/json", routeSuccess.Body)
+				return
+			}
+			var routeErr *forkanswer.RouteError
+			if errors.As(err, &routeErr) {
+				c.Data(routeErr.Status, "application/json", routeErr.Body)
+				return
+			}
 			var codedErr *common.CodedError
 			if errors.As(err, &codedErr) {
 				common.ErrorWithCode(c, codedErr.Code, codedErr.Message)

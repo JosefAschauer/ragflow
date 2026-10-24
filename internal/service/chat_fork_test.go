@@ -18,6 +18,7 @@ import (
 	"ragflow/internal/forkanswer"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/route"
+	"ragflow/internal/forkquery/worker"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -103,6 +104,8 @@ type fakeDelegations struct {
 	err        error
 	registered []forkquery.Delegation
 	released   []string
+	refused    []string       // the ledger Refused answers
+	admitted   map[string]int // the counters Admitted answers
 }
 
 func (f *fakeDelegations) Register(d forkquery.Delegation) (string, error) {
@@ -114,25 +117,86 @@ func (f *fakeDelegations) Register(d forkquery.Delegation) (string, error) {
 	return "token-1", nil
 }
 
-func (f *fakeDelegations) Refused(string) []string { return nil }
+func (f *fakeDelegations) Refused(string) []string { return f.refused }
+
+func (f *fakeDelegations) Admitted(string) map[string]int { return f.admitted }
 
 func (f *fakeDelegations) Release(token string) {
 	*f.log = append(*f.log, "release")
 	f.released = append(f.released, token)
 }
 
+// forkStep is one step of a scripted answer worker: a wait, an event, a hook.
+type forkStep struct {
+	delay time.Duration
+	event string // the event's data bytes; "" sends none
+	hook  func()
+}
+
+// fakeAnswerer plays a script: the lease wait, the steps, then the terminal
+// (default: final without persist) or err. It calls onEvent synchronously
+// and returns its error as Pool.Stream would after the kill; a context that
+// ends while it waits is the watchdog's ErrDeadline.
 type fakeAnswerer struct {
 	log       *[]string
 	frames    []*forkanswer.AnswerFrame
 	deadlines []time.Time
+	leaseWait time.Duration
+	script    []forkStep
+	terminal  *forkanswer.Terminal
+	err       error
+	eventErrs []error
 }
 
-func (f *fakeAnswerer) Stream(ctx context.Context, frame *forkanswer.AnswerFrame, _ func(*forkanswer.Event) error) (*forkanswer.Terminal, error) {
+func (f *fakeAnswerer) Stream(ctx context.Context, frame *forkanswer.AnswerFrame, onEvent func(*forkanswer.Event) error) (*forkanswer.Terminal, error) {
 	*f.log = append(*f.log, "stream")
 	f.frames = append(f.frames, frame)
 	deadline, _ := ctx.Deadline()
 	f.deadlines = append(f.deadlines, deadline)
-	return &forkanswer.Terminal{Type: "final", RequestID: frame.RequestID, Seq: 1, RerankFallback: []route.RerankFallback{}}, nil
+	if !forkWait(ctx, f.leaseWait) {
+		return nil, worker.ErrDeadline
+	}
+	seq := int64(0)
+	for _, step := range f.script {
+		if !forkWait(ctx, step.delay) {
+			return nil, worker.ErrDeadline
+		}
+		if step.event != "" {
+			seq++
+			err := onEvent(&forkanswer.Event{Type: "event", RequestID: frame.RequestID, Seq: seq, Data: json.RawMessage(step.event)})
+			f.eventErrs = append(f.eventErrs, err)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if step.hook != nil {
+			step.hook()
+		}
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.terminal != nil {
+		t := *f.terminal
+		t.RequestID = frame.RequestID
+		if t.Seq == 0 {
+			t.Seq = seq + 1
+		}
+		return &t, nil
+	}
+	return &forkanswer.Terminal{Type: "final", RequestID: frame.RequestID, Seq: seq + 1, RerankFallback: []route.RerankFallback{}}, nil
+}
+
+func forkWait(ctx context.Context, d time.Duration) bool {
+	if d == 0 {
+		return true
+	}
+	select {
+	case <-time.After(d):
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // loggingStore records the order of the fork turn's writes beside the fake
@@ -155,21 +219,23 @@ func (s *loggingStore) UpdateByID(ctx context.Context, db *gorm.DB, id string, u
 var forkNow = time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
 
 type forkFixture struct {
-	log   []string
-	store *loggingStore
-	kbs   *fakeForkKBs
-	reg   *fakeDelegations
-	ans   *fakeAnswerer
-	pipe  *fakePipeline
-	svc   *ChatSessionService
+	chanCap int             // the stream channel's capacity (the handler's 32)
+	ctx     context.Context // nil: the test's
+	log     []string
+	store   *loggingStore
+	kbs     *fakeForkKBs
+	reg     *fakeDelegations
+	ans     *fakeAnswerer
+	pipe    *fakePipeline
+	svc     *ChatSessionService
 }
 
 // newForkFixture is a session service over the fakes: the dialog with
 // session-1, rows as given, the pipeline refusing to run, and (unless off)
-// answer workers with a 900 s budget on a fixed clock.
+// answer workers with a 900 s budget (B-P13 sets the fixed clock).
 func newForkFixture(t *testing.T, dialog *entity.Chat, rows []route.Knowledgebase, answerOn bool) *forkFixture {
 	t.Helper()
-	f := &forkFixture{}
+	f := &forkFixture{chanCap: 32}
 	store := newFakeSessionStore()
 	store.dialogExists["user-1|"+dialog.ID] = true
 	store.dialogs[dialog.ID] = dialog
@@ -182,8 +248,7 @@ func newForkFixture(t *testing.T, dialog *entity.Chat, rows []route.Knowledgebas
 	f.pipe = &fakePipeline{err: errors.New("the upstream pipeline must not run")}
 	f.svc = &ChatSessionService{chatSessionDAO: f.store, permissionChecker: store, pipeline: f.pipe, forkKBs: f.kbs}
 	if answerOn {
-		f.svc.SetForkAnswer(forkanswer.Service{Answerer: f.ans, Delegations: f.reg, Timeout: 900 * time.Second,
-			Now: func() time.Time { return forkNow }})
+		f.svc.SetForkAnswer(forkanswer.Service{Answerer: f.ans, Delegations: f.reg, Timeout: 900 * time.Second})
 	}
 	return f
 }
@@ -224,12 +289,52 @@ func (f *forkFixture) run(t *testing.T, body string, served, stream bool) (chan 
 	var streamChan chan string
 	var sendTo chan<- string
 	if stream {
-		streamChan = make(chan string, 32)
+		streamChan = make(chan string, f.chanCap)
 		sendTo = streamChan
 	}
-	_, err := f.svc.ChatCompletions(t.Context(), "user-1", req.ChatID, req.SessionID, req.Messages, req.Question, req.Files,
+	ctx := f.ctx
+	if ctx == nil {
+		ctx = t.Context()
+	}
+	_, err := f.svc.ChatCompletions(ctx, "user-1", req.ChatID, req.SessionID, req.Messages, req.Question, req.Files,
 		req.LLMID, nil, raw, req.Legacy, stream, sendTo, forkBody)
 	return streamChan, err
+}
+
+// drain reads every frame the turn left in the channel (the turn has returned).
+func drain(streamChan chan string) []string {
+	var frames []string
+	for {
+		select {
+		case frame := <-streamChan:
+			frames = append(frames, frame)
+		default:
+			return frames
+		}
+	}
+}
+
+// assertServed is a served turn's outcome: stream → no error and the end
+// frame last; non-stream → the RouteSuccess carrier; one frame to the worker.
+func (f *forkFixture) assertServed(t *testing.T, err error, streamChan chan string, stream bool) {
+	t.Helper()
+	if len(f.ans.frames) != 1 {
+		t.Fatalf("%d answer frames, want one (error %v)", len(f.ans.frames), err)
+	}
+	if stream {
+		if err != nil {
+			t.Fatalf("stream turn error %v", err)
+		}
+		frames := drain(streamChan)
+		if len(frames) == 0 || frames[len(frames)-1] != forkEndFrame {
+			t.Fatalf("stream frames %q, want the end frame last", frames)
+		}
+		return
+	}
+	var success *forkanswer.RouteSuccess
+	if !errors.As(err, &success) {
+		t.Fatalf("non-stream turn error %v, want RouteSuccess", err)
+	}
 }
 
 func (f *forkFixture) assertNoWrite(t *testing.T) {
@@ -464,17 +569,12 @@ func TestForkRefusals(t *testing.T) {
 				}
 				f := newForkFixture(t, dialog, rows, true)
 				streamChan, err := f.run(t, body, true, stream)
-				var lab *forkanswer.LabError
-				if !errors.As(err, &lab) {
-					t.Fatalf("error %v, want a LabError", err)
-				}
 				if c.want == "" {
-					if lab.Code != forkanswer.FailRelay || len(f.ans.frames) != 1 {
-						t.Fatalf("served cell: error %v, %d frames", err, len(f.ans.frames))
-					}
+					f.assertServed(t, err, streamChan, stream)
 					return
 				}
-				if !lab.Refusal || lab.Code != c.want {
+				var lab *forkanswer.LabError
+				if !errors.As(err, &lab) || !lab.Refusal || lab.Code != c.want {
 					t.Fatalf("error %v, want refusal %s", err, c.want)
 				}
 				f.assertNoWrite(t)
@@ -541,17 +641,12 @@ func TestForkRefusalsStreamFlag(t *testing.T) {
 		t.Run(c.flag+" "+modeName(c.stream), func(t *testing.T) {
 			f := newForkFixture(t, forkDialog(), rows, true)
 			streamChan, err := f.run(t, `{"chat_id":"dialog-fork","session_id":"session-1","stream":`+c.flag+`,"messages":[{"role":"user","content":"hi"}]}`, true, c.stream)
-			var lab *forkanswer.LabError
-			if !errors.As(err, &lab) {
-				t.Fatalf("error %v", err)
-			}
 			if !c.refuse {
-				if lab.Code != forkanswer.FailRelay || len(f.ans.frames) != 1 {
-					t.Fatalf("served shape: %v, %d frames", err, len(f.ans.frames))
-				}
+				f.assertServed(t, err, streamChan, c.stream)
 				return
 			}
-			if !lab.Refusal || lab.Code != forkanswer.RefuseStreamFlag {
+			var lab *forkanswer.LabError
+			if !errors.As(err, &lab) || !lab.Refusal || lab.Code != forkanswer.RefuseStreamFlag {
 				t.Fatalf("error %v, want stream_flag", err)
 			}
 			f.assertNoWrite(t)
@@ -565,11 +660,8 @@ func TestForkRefusalsStreamFlag(t *testing.T) {
 	// A body without the key agrees with either mode.
 	for _, stream := range []bool{true, false} {
 		f := newForkFixture(t, forkDialog(), rows, true)
-		_, err := f.run(t, forkBodyExisting, true, stream)
-		var lab *forkanswer.LabError
-		if !errors.As(err, &lab) || lab.Code != forkanswer.FailRelay {
-			t.Errorf("%s without a stream key: %v", modeName(stream), err)
-		}
+		streamChan, err := f.run(t, forkBodyExisting, true, stream)
+		f.assertServed(t, err, streamChan, stream)
 	}
 }
 
@@ -655,13 +747,7 @@ func TestForkTurnFrame(t *testing.T) {
 	body := `{"chat_id":"dialog-fork","session_id":"session-1","messages":[{"role":"user","content":"hi","param":9007199254740993}],` +
 		`"thinking":"enabled","temperature":0.5,"quote":true,"max_tokens":9007199254740993}`
 	_, err := f.run(t, body, true, false)
-	var lab *forkanswer.LabError
-	if !errors.As(err, &lab) || lab.Code != forkanswer.FailRelay {
-		t.Fatalf("error %v, want the relay placeholder after the frame", err)
-	}
-	if len(f.ans.frames) != 1 {
-		t.Fatalf("%d frames", len(f.ans.frames))
-	}
+	f.assertServed(t, err, nil, false)
 	frame := f.ans.frames[0]
 	if !bytes.Equal(frame.Request, []byte(body)) {
 		t.Errorf("request\n got %s\nwant %s", frame.Request, body)
@@ -711,10 +797,7 @@ func TestForkTurnFrame(t *testing.T) {
 func TestForkTurnOrder(t *testing.T) {
 	f := newForkFixture(t, forkDialog(), []route.Knowledgebase{forkRow("kb-fork", "tenant-1", true, "{}")}, true)
 	_, err := f.run(t, forkBodyNew, true, false)
-	var lab *forkanswer.LabError
-	if !errors.As(err, &lab) || lab.Code != forkanswer.FailRelay {
-		t.Fatalf("error %v", err)
-	}
+	f.assertServed(t, err, nil, false)
 	if want := []string{"register", "create", "update", "stream", "release"}; strings.Join(f.log, ",") != strings.Join(want, ",") {
 		t.Fatalf("order %v, want %v", f.log, want)
 	}
@@ -763,6 +846,7 @@ func TestForkTurnDelegation(t *testing.T) {
 		forkRow("kb-b", "tenant-1", true, `{"enable_vision_rag": false}`),
 	}
 	f := newForkFixture(t, dialog, rows, true)
+	f.svc.forkAnswer.Now = func() time.Time { return forkNow }
 	body := `{"chat_id":"dialog-fork","session_id":"session-1","doc_ids":"doc-1,doc-2","messages":[{"role":"user","content":"hi","doc_ids":["doc-1"]}]}`
 	if _, err := f.run(t, body, true, false); err == nil {
 		t.Fatal("no error")

@@ -41,7 +41,7 @@ func TestLabErrorForms(t *testing.T) {
 			t.Errorf("refusal %s without a reason", code)
 		}
 	}
-	for _, code := range []string{FailDelegation, FailWorker, FailStart, FailBusy, FailDeadline, FailMemory, FailBoundary, FailResult, FailGateway, FailRelay} {
+	for _, code := range []string{FailDelegation, FailWorker, FailStart, FailBusy, FailDeadline, FailMemory, FailBoundary, FailResult, FailGateway, FailDisconnect} {
 		if _, ok := failureReasons[code]; !ok {
 			t.Errorf("failure %s without a reason", code)
 		}
