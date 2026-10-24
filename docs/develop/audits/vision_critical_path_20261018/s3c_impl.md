@@ -114,3 +114,23 @@ object keys are not classified (the classifier covers Qdrant routes); their lab 
 
 Tests: `bash docker/go-lab-test.sh -count=1 ./internal/forkquery/...` → `ok forkquery`, `ok forkquery/labdata`,
 `ok forkquery/route`, `ok forkquery/worker`.
+
+Review r1 (`review_s3c_slice2_r1.md`, SHIP WITH FIXES): four Low comment fixes (route.go `visualGraph`,
+`visual_graph_test.go` doc, `RefusalNeighbour` and the shape-id comment, `admitted` doc naming `object_missing`),
+applied in the follow-up commit; no code change.
+
+## Slice L (`internal/service/chat_fork_stream.go`)
+
+Impact checked: `forkRelay` ← `forkTurn` (`chat_fork.go:145`), CodeGraph. The change touches only the turn log's
+two fields: `retire` is read from a non-nil terminal right after `Stream` (before every return, so a refused turn
+logs the worker's retire flag; a refusal with a killed worker has no terminal), and the entry is `Warn` whenever
+`outcome` is not `final` (refusals, failures and the fork's own `error_*` terminals). No caller reads the log.
+
+| Pin | Test (`chat_fork_turnlog_test.go`, zap observer on `common.Logger`) | Mutant | Result |
+|---|---|---|---|
+| P34 | refused ledger + `refused` terminal with `Retire` → one entry, Warn, `retire` true, outcome `gateway_refusal` | M34 read `Retire` after the refusal return (the pre-slice code) | killed |
+| P35 | refused ledger + `ErrCrashed`, no terminal → Warn, `retire` false, no panic | M35 drop the nil guard | killed (nil dereference panic) |
+| P36 | final turn → Info | M36 log every turn at Warn | killed |
+
+Tests: `bash docker/go-lab-test.sh -count=1 ./internal/service/ ./internal/handler/ ./internal/forkanswer/...
+./internal/forkquery/...` → all `ok`.

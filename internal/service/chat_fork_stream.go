@@ -46,7 +46,12 @@ const (
 func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st forkTurnState) (map[string]interface{}, error) {
 	outcome, retire, events := "unknown", false, 0
 	defer func() {
-		common.Info("fork answer turn", zap.String("request_id", st.frame.RequestID), zap.String("session_id", st.session.ID),
+		// Every turn that did not end in a final answer is a Warn.
+		log := common.Info
+		if outcome != "final" {
+			log = common.Warn
+		}
+		log("fork answer turn", zap.String("request_id", st.frame.RequestID), zap.String("session_id", st.session.ID),
 			zap.String("outcome", outcome), zap.Bool("retire", retire), zap.Int("events", events),
 			zap.Strings("refusals", st.answer.Delegations.Refused(st.token)), zap.Any("admitted", st.answer.Delegations.Admitted(st.token)))
 	}()
@@ -83,6 +88,11 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 		return nil
 	}
 	terminal, err := st.answer.Answerer.Stream(streamCtx, st.frame, onEvent)
+	if terminal != nil {
+		// Read before any return: a refused worker retires (canonical_answer.py),
+		// and a refusal can also arrive with no terminal (a killed worker).
+		retire = terminal.Retire
+	}
 	if keepalive != nil {
 		keepalive.stop()
 	}
@@ -114,7 +124,6 @@ func (s *ChatSessionService) forkRelay(ctx context.Context, in forkTurnInput, st
 	if terminal == nil {
 		return fail(forkanswer.FailResult)
 	}
-	retire = terminal.Retire
 	if len(terminal.RerankFallback) > 0 {
 		kinds := make([]string, 0, len(terminal.RerankFallback))
 		for _, f := range terminal.RerankFallback {
