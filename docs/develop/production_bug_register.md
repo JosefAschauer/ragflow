@@ -370,6 +370,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   of the points tied at the 1,024 cut-off are returned. Dropping the indexes again restores the slow timings.
   Also found: in the unindexed collection the approximate tcm-q7 dense leg returned only 68 results, all PB-3 rows
   (exact search returns 1,024); after a forced HNSW rebuild it returned 1,024.
+  - **Production status (2026-10-24, fork round 3 S6):** fixed in fork (invariant 200), not deployed. The
+    commit hash is in the fork audit entry of the same day.
+    - Text collections: keyword indexes on `kb_id`, `doc_id`, `artifact_group_kind`, `navigation_kind_kwd`,
+      `compile_kwd` and `knowledge_graph_kwd`, plus an integer index on `available_int`.
+    - Vision collections: `kb_id`, `doc_id`, `available_int`, `artifact_group_kind`, `navigation_kind_kwd` and
+      `vision_context_only_b` (bool).
+    - The indexes are created with a new collection only, never on a request. Existing collections get them from
+      `scripts/ensure_qdrant_filter_indexes.py --apply` (operator, in a quiet window; decision D-B2). A read-only
+      dry run on 2026-10-24 found the production text collection and all 8 vision collections missing every one.
+  - **Lab steps:** before re-vendoring `rag/utils/qdrant_conn.py`, widen the gateway's `checkPayloadIndex`
+    (`internal/ingestion/forkindex/gateway.go`) and its L-invariant in `go_lab_rebase_prompt.md` to admit these
+    fields and schema types. Otherwise every new lab collection refuses its own indexes; the fork only logs that
+    at WARNING.
 - **RC-11 (verified, 2026-10-15):** parent ("mother") chunks are never stored on Qdrant. `rag/svr/task_executor_refactor/
   chunk_service.py` `_create_mother_chunks` (373-406) keeps only an allow-list of fields, which drops the `q_<dim>_vec`
   vector; `_make_point` then raises `missing_dense_vector` (`rag/utils/qdrant_conn.py:957`), `insert` returns it as an
