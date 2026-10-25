@@ -950,3 +950,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`conversation_service.py` `structure_answer`). Pin: a non-stream
     turn on the empty-response branch returns `final` true with `kbinfos` references; mutant: yield the placeholder
     unconditionally.
+  - **Production status (2026-10-25):** fixed in fork `14b4a7fed` (invariant 203), not deployed.
+    - The fork found the same shape at three more `async_chat` sites, which are fixed too: the grounded top-K
+      overflow notice, the irreducible-prompt overflow notice, and the deep-research progress events (a non-stream
+      deep-research turn answered `<retrieving>`). All four yield their non-final events only when `stream` is
+      true.
+    - Pin: `test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py`, 9 cells, including
+      `rag_agent(stream=False)`.
+  - **Lab steps:** re-vendor `api/db/services/dialog_service.py` into `vision_sidecar/vendor/` (the four
+    `# invariant 203` gates) and copy the pin file. Then re-run the S33 non-stream cell on the music throwaway
+    dialog: expect `final` true (or absent) with `reference.total` > 0. `canonical_answer.py` needs no change.
