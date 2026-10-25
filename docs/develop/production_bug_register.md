@@ -924,6 +924,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab coupling:** the lab gateway refuses that by-id read today (S3c design §2.5, shape "A4", recorded as an
     open refusal). The lab change that re-vendors this fix must admit A4 in the same commit; otherwise every grounded
     turn fails with `with_vector`.
+  - **Production status (2026-10-25):** fixed in the fork as invariant 206, NOT deployed (needs a restart, then the
+    backfill). Design: fork `docs/develop/audits/prodbug_round4_20261025/design_RC28.md`.
+    - **Corrections to this entry:** page points DO name their image in `img_id` (`<kb_id>-<id>`, all 26,726
+      checked), so the backfill reads it. Grounding is on by default for every dialog, with top-k 12, not 5.
+    - **Two more layers found:** the reader's `infer_patch_grid` guessed the grid wrongly (16 of 17 real points) and
+      scored the 4 + 7 template tokens as patches; and the span-of-active-cells box covered the whole page on every
+      measured page. The fix uses the exact layout (`jina_v4_patch_layout`, owned by the model; None, so no
+      grounding, for unmeasured models) and a measured box rule (strongest 8-connected block ≥ p90; pilot in design
+      §13). `vision_patch_percentile` default 90; the 9 stored 75s get migrated. Parser-region snapping is off until
+      the coordinate defect below is fixed.
+    - **New defect, own item next:** parser `position_int` is PDF points of the untrimmed page, while many stored
+      page images are trimmed by an unrecorded margin (design §12). It affects region crops
+      (`_load_structural_region_vision_units`) and the disabled region snapping.
+    - **Cost:** about 0.4 s per vision turn (the by-id late-vector read for 12 candidates).
+  - **Lab steps:** re-vendor `rag/svr/task_executor.py`, `rag/utils/patch_grounding.py`, `rag/nlp/search.py`,
+    `rag/llm/vision_retrieval_model.py`, `api/db/services/llm_service.py`, `rag/utils/vision_rag.py`,
+    `api/utils/validation_utils.py`, the dataset form default, `scripts/backfill_vision_page_sizes.py` and the
+    invariant 206 pins. Admit shape A4 in the same lab commit. Then dry-run the backfill on the lab collections.
 
 - **RC-29 (observed 2026-10-24 in the S3b recording and checked read-only in production; same code in production;
   not fixed):** the multimodal answer derives page images for documents that have none.
