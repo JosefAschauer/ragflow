@@ -943,6 +943,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     document), and otherwise fall back to the chunk's own `img_id`. Pin: an EPUB-shaped chunk (region units only)
     yields no derived page spec; mutant: always derive. Lab: the S3c gateway answers a non-inventoried key with an
     ordinary 404, so the lab degrades the same way until the fix is re-vendored.
+  - **Production status (2026-10-25):** fixed in fork `45395f75a` (invariant 205), not deployed. Plan: fork
+    `docs/develop/audits/prodbug_round4_20261025/plan_RC29.md`.
+    - Signal: `Document.type` in {pdf, visual}. Ingestion renders page units only for those types
+      (`_render_vision_units`). One `Document` lookup per spec-builder call; it falls back to deriving only on a
+      database error.
+    - A region of any other document (an EPUB figure, or an image artifact) is its own `stored` image, once, with
+      no page spec.
+    - Residuals: native-prose PDF pages without a region have no page unit by design, so a derived id there still
+      misses; PDFs in vision-off datasets have `type=pdf`.
+  - **Lab steps:** re-vendor `api/db/services/vision_pipeline.py` and copy `test_vision_page_image_docs_inv205.py`.
+    The lab answer worker needs read access to the `document` table's `type` (it already reads documents). Re-run an
+    S3b turn over the TCM EPUB (`insomnia_acupoints`): it should request no `vision::<doc>::<page>` key.
 - **RC-30 (observed 2026-10-24 in the lab's S33 re-run; same code in production; not fixed):** a non-stream chat
   turn that ends on the dialog's `empty_response` answers the non-final placeholder, without references.
   - **Where:** `api/db/services/dialog_service.py` `async_chat`, the empty-response branch (production 2161-2162)
