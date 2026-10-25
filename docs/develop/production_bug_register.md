@@ -943,7 +943,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     document), and otherwise fall back to the chunk's own `img_id`. Pin: an EPUB-shaped chunk (region units only)
     yields no derived page spec; mutant: always derive. Lab: the S3c gateway answers a non-inventoried key with an
     ordinary 404, so the lab degrades the same way until the fix is re-vendored.
-  - **Production status (2026-10-25):** fixed in fork `45395f75a` (invariant 205), not deployed. Plan: fork
+  - **Production status (2026-10-25):** fixed in fork `45395f75a` (invariant 205), DEPLOYED 2026-10-25 12:56 UTC. Plan: fork
     `docs/develop/audits/prodbug_round4_20261025/plan_RC29.md`.
     - Signal: `Document.type` in {pdf, visual}. Ingestion renders page units only for those types
       (`_render_vision_units`). One `Document` lookup per spec-builder call; it falls back to deriving only on a
