@@ -885,6 +885,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   `insert_document_metadata`/`update_document_metadata` already create it); pin: a missing collection yields `{}`
   from `get_metadata_for_documents` and no create call. (b) group `kb_ids` by tenant and search each tenant's
   collection; pin: two tenants' kbs return both tenants' metadata. Then re-vendor (L1) and drop the lab deviation.
+  - **Production status (2026-10-25):** fixed in fork `b21d55431` (invariant 204), not deployed. Enumeration:
+    fork `docs/develop/audits/prodbug_round4_20261025/enum_RC27.md`.
+    - (a) and (b) as above. An unknown kb in the list is skipped: peewee's `get_by_id` raises, so the old
+      `if not kb` never ran.
+    - New, same class: `filter_doc_ids_by_meta_pushdown` resolved only the first tenant. On Qdrant its
+      `index_exist` check returned `[]` when that tenant had no collection, which scoped the turn to `["-999"]`.
+      Now `None` (the in-memory fallback) when the kbs span tenants.
+    - New, needed by (a): `QdrantConnection.get` raised 404 on a missing collection after two 1 s retries (verified
+      in production). It now returns None at once, as ES/OB/GaussDB do; other errors are still retried and raised.
+  - **Lab steps:** re-vendor `api/db/services/doc_metadata_service.py` and `rag/utils/qdrant_conn.py`, and copy
+    `test_doc_metadata_tenant_reads_inv204.py` and `test_qdrant_get_missing_collection_inv204.py`. Then drop the
+    lab deviation for the doc-meta `PUT` refusal on reads (W2c audit §5 D3). A read for a tenant without a
+    doc-meta collection must answer empty, with no `PUT`. Check that the gateway's by-id read of a missing
+    collection answers 404 (the connector maps it to None).
 
 - **RC-28 (observed 2026-10-24 by the S3c design, read-only counts in production and the lab; same code in
   production; not fixed):** patch grounding never runs, because vision page points are stored without their image
