@@ -865,7 +865,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Suppressed-stream answer: invariant 194. It now ends as think markers plus a delta plus the final. The
       grounded-direct answer (R1) gets the same shape.
     - Not fixed: Go `openai_chat.go` is lab code.
-    - Fixed 2026-10-24 in fork `20e407852` (invariant 202), not deployed:
+    - Fixed 2026-10-24 in fork `20e407852` (invariant 202), DEPLOYED 2026-10-25 11:22 UTC:
       - The Dialog default `llm_setting` no longer stores 0.7/0.4.
       - New agent nodes start with both penalties off at 0.
       - The `RAGTools` router prompt moved to `rag/prompts/agentic_rag_router.md` (byte-identical render).
@@ -885,7 +885,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   `insert_document_metadata`/`update_document_metadata` already create it); pin: a missing collection yields `{}`
   from `get_metadata_for_documents` and no create call. (b) group `kb_ids` by tenant and search each tenant's
   collection; pin: two tenants' kbs return both tenants' metadata. Then re-vendor (L1) and drop the lab deviation.
-  - **Production status (2026-10-25):** fixed in fork `b21d55431` (invariant 204), not deployed. Enumeration:
+  - **Production status (2026-10-25):** fixed in fork `b21d55431` (invariant 204), DEPLOYED 2026-10-25 11:22 UTC. Enumeration:
     fork `docs/develop/audits/prodbug_round4_20261025/enum_RC27.md`.
     - (a) and (b) as above. An unknown kb in the list is skipped: peewee's `get_by_id` raises, so the old
       `if not kb` never ran.
@@ -964,7 +964,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`conversation_service.py` `structure_answer`). Pin: a non-stream
     turn on the empty-response branch returns `final` true with `kbinfos` references; mutant: yield the placeholder
     unconditionally.
-  - **Production status (2026-10-25):** fixed in fork `14b4a7fed` (invariant 203), not deployed.
+  - **Production status (2026-10-25):** fixed in fork `14b4a7fed` (invariant 203), DEPLOYED 2026-10-25 11:22 UTC.
     - The fork found the same shape at three more `async_chat` sites, which are fixed too: the grounded top-K
       overflow notice, the irreducible-prompt overflow notice, and the deep-research progress events (a non-stream
       deep-research turn answered `<retrieving>`). All four yield their non-final events only when `stream` is
