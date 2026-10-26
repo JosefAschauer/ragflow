@@ -418,11 +418,18 @@ class ChunkService:
             if self._task_context.has_canceled_func(task_id):
                 self._task_context.progress_cb(-1, msg="Task has been canceled.")
                 return False
-            await self._intercept_doc_store_insert(mothers[b : b + doc_bulk_size], search.index_name(task_tenant_id), task_dataset_id, refresh=False)
+            doc_store_result = await self._intercept_doc_store_insert(mothers[b : b + doc_bulk_size], search.index_name(task_tenant_id), task_dataset_id, refresh=False)
 
             if self._task_context.has_canceled_func(task_id):
                 self._task_context.progress_cb(-1, msg="Task has been canceled.")
                 return False
+
+            # RC-11 (invariant 198): a parent chunk the store refuses fails the task like a
+            # refused main chunk; it is never a silently dropped row.
+            if doc_store_result:
+                error_message = f"Insert parent chunk error: {doc_store_result}, please check log file and Elasticsearch/Infinity status!"
+                self._task_context.progress_cb(-1, msg=error_message)
+                raise Exception(error_message)
 
         return True
 

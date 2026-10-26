@@ -217,14 +217,22 @@ async def apply_meta_data_filter(
         preserves the incoming scope: None means unrestricted, while [] is an
         explicitly empty scope and must not be broadened.
     """
+    incoming_scope = list(base_doc_ids) if base_doc_ids is not None else None
     if not meta_data_filter or meta_data_filter.get("method") == "disabled":
-        return list(base_doc_ids) if base_doc_ids is not None else None
+        return incoming_scope
+
+    method = meta_data_filter.get("method")
+    if method not in ("auto", "semi_auto", "manual"):
+        # Fork (F-Q-11): an unknown or missing method used to fall through to an
+        # empty scope, i.e. an empty answer with no error.
+        raise ValueError(f"Unknown meta_data_filter method {method!r}; expected disabled, auto, semi_auto or manual.")
 
     from rag.prompts.generator import gen_meta_filter  # move from the top of the file to avoid circular import
 
     doc_ids = list(base_doc_ids) if base_doc_ids else []
-
-    method = meta_data_filter.get("method")
+    # Fork (F-Q-11): a filter that never ran (semi_auto without usable keys, manual
+    # without conditions) keeps the incoming scope instead of narrowing it to [].
+    applied = False
 
     # Memoised metadata loader. ``_get_metas`` materialises the dict at most
     # once per call; downstream branches that never reach an in-memory eval
@@ -244,6 +252,7 @@ async def apply_meta_data_filter(
     if method == "auto":
         filters: dict = await gen_meta_filter(chat_mdl, _get_metas(), question)
         logging.debug(f"Metadata filter(auto) generated: {filters}")
+        applied = True
         doc_ids.extend(_run_metadata_filter(filters["conditions"], filters.get("logic", "and")))
         if not doc_ids:
             return None
@@ -266,6 +275,7 @@ async def apply_meta_data_filter(
             if filtered_metas:
                 filters: dict = await gen_meta_filter(chat_mdl, filtered_metas, question, constraints=constraints)
                 logging.debug(f"Metadata filter(semi_auto) generated: {filters}")
+                applied = True
                 doc_ids.extend(_run_metadata_filter(filters["conditions"], filters.get("logic", "and")))
                 if not doc_ids:
                     return None
@@ -274,9 +284,14 @@ async def apply_meta_data_filter(
         if manual_value_resolver:
             filters = [manual_value_resolver(flt) for flt in filters]
         logging.debug(f"Metadata filter(manual): {filters}")
-        doc_ids.extend(_run_metadata_filter(filters, meta_data_filter.get("logic", "and")))
-        if filters and not doc_ids:
-            doc_ids = ["-999"]
+        if filters:
+            applied = True
+            doc_ids.extend(_run_metadata_filter(filters, meta_data_filter.get("logic", "and")))
+            if not doc_ids:
+                doc_ids = ["-999"]
+
+    if not applied:
+        return incoming_scope
 
     logging.debug(f"apply_meta_data_filter meta_filter={meta_data_filter}, returning doc_ids={doc_ids}")
     return doc_ids

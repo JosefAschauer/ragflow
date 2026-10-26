@@ -660,7 +660,8 @@ class TestTaskHandlerBuildToc:
         ctx.llm_id = "llm_1"
         ctx.language = "en"
 
-        docs = [{"id": "chunk_0", "content_with_weight": "text", "doc_id": "doc_1", "page_num_int": [1], "top_int": [0]}]
+        # The TOC row copies the last chunk carrying a dense vector (invariant 184, toc_source_row).
+        docs = [{"id": "chunk_0", "content_with_weight": "text", "doc_id": "doc_1", "page_num_int": [1], "top_int": [0], "q_4_vec": [1.0] * 4}]
         toc_result = [{"chunk_id": "0", "title": "Section 1"}]
 
         def mock_asyncio_run(coro):

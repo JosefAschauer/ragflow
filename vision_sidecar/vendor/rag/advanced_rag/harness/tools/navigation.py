@@ -39,6 +39,7 @@ from rag.advanced_rag.harness.chunk_utils import (
     _xml_escape,
 )
 from rag.llm.tool_decorator import tool
+from rag.nlp.search import VisionSettingsConflict
 
 _LOG = logging.getLogger(__name__)
 
@@ -542,6 +543,8 @@ async def _content_recall_docs(tools, query: str, doc_scope: list[str] | None = 
             aggs=True,
             highlight=False,
         )
+    except VisionSettingsConflict:
+        raise  # a configuration error, not "no hits" (F-Q-4)
     except Exception:
         _LOG.exception("[Dataset navigation] content-recall retrieval failed")
         return []
@@ -1412,6 +1415,8 @@ async def _recall_chunk_ids_in_doc(tools, query: str, doc_id: str, top_n: int) -
             # which is the point, since they are the structure.
             must_not={"exists": "compile_kwd"},
         )
+    except VisionSettingsConflict:
+        raise  # a configuration error, not "no hits" (F-Q-4)
     except Exception:
         _LOG.exception("[navigate_structure] chunk recall failed for doc=%s", doc_id)
         return []

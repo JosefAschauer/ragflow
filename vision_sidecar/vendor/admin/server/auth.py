@@ -18,6 +18,7 @@
 import logging
 import os
 import secrets
+import tempfile
 import uuid
 from functools import wraps
 from datetime import datetime
@@ -184,15 +185,29 @@ def _write_bootstrap_password_file(password: str) -> str | None:
     """
     target_dir = os.path.join(get_project_base_directory(), "logs")
     path = os.path.join(target_dir, "admin_bootstrap_password.txt")
+    tmp_path = None
     try:
         os.makedirs(target_dir, exist_ok=True)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        # Fork: a fresh 0600 file (mkstemp: O_EXCL) renamed over the target. os.replace
+        # replaces a planted symlink itself, never its target, and a pre-existing
+        # file's looser mode cannot survive.
+        fd, tmp_path = tempfile.mkstemp(dir=target_dir, prefix=".admin_bootstrap_")
         with os.fdopen(fd, "w") as fh:
             fh.write(password + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
         return path
     except OSError as e:
         logging.error(f"Failed to write the admin bootstrap password file {path}: {e}")
         return None
+    finally:
+        if tmp_path is not None:
+            try:
+                os.unlink(tmp_path)
+            except OSError as e:
+                logging.error(f"Could not remove the temporary bootstrap password file {tmp_path} ({e}); it holds the password, delete it manually.")
 
 
 def init_default_admin():
@@ -214,24 +229,35 @@ def init_default_admin():
             "creator": "system",
             "status": "1",
         }
+        password_file = None
+        if not env_name:
+            # Fork: the generated password is persisted BEFORE the account exists, so no
+            # superuser can ever exist whose password nobody knows.
+            password_file = _write_bootstrap_password_file(password)
+            if not password_file:
+                logging.error(
+                    f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set, "
+                    f"and the bootstrap password file could not be written. No superuser was created: "
+                    f"make the logs directory writable or set {ADMIN_DEFAULT_PASSWORD_ENV}, then restart."
+                )
+                raise AdminException("Can't init admin: the bootstrap password file could not be written.", 500)
         if not UserService.save(**default_admin):
             raise AdminException("Can't init admin.", 500)
-        add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
+        try:
+            add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
+        except Exception:
+            # Fork: no half-created superuser. The service calls each close their
+            # connection, so they cannot share one DB.atomic(); undo the rows instead,
+            # and the next start bootstraps again (with a new password file).
+            _remove_half_created_admin(default_admin["id"])
+            raise
         if env_name:
             logging.info(f"Created default superuser {DEFAULT_SUPERUSER_EMAIL} with the password from {env_name}. Change it after the first login.")
         else:
-            password_file = _write_bootstrap_password_file(password)
-            if password_file:
-                logging.warning(
-                    f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set. "
-                    f"Created default superuser {DEFAULT_SUPERUSER_EMAIL}; its randomly generated password was written once to {password_file} (mode 0600). Read it there and change it immediately after the first login."
-                )
-            else:
-                logging.error(
-                    f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set, "
-                    f"and the bootstrap password file could not be written. The randomly generated password for {DEFAULT_SUPERUSER_EMAIL} is NOT recoverable: "
-                    f"delete the account and re-run with {ADMIN_DEFAULT_PASSWORD_ENV} set."
-                )
+            logging.warning(
+                f"No superuser found and neither {ADMIN_DEFAULT_PASSWORD_ENV} nor {DEFAULT_SUPERUSER_PASSWORD_ENV} is set. "
+                f"Created default superuser {DEFAULT_SUPERUSER_EMAIL}; its randomly generated password was written once to {password_file} (mode 0600). Read it there and change it immediately after the first login."
+            )
     elif not any([u.is_active == ActiveEnum.ACTIVE.value for u in users]):
         raise AdminException("No active admin. Please update 'is_active' in db manually.", 500)
     else:
@@ -249,9 +275,8 @@ def init_default_admin():
         default_admin_rows = [u for u in users if u.email == DEFAULT_SUPERUSER_EMAIL]
         if default_admin_rows:
             default_admin = default_admin_rows[0].to_dict()
-            exist, default_admin_tenant = TenantService.get_by_id(default_admin["id"])
-            if not exist:
-                add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
+            # Backfills a missing tenant and a missing owner membership alike.
+            add_tenant_for_admin(default_admin, UserTenantRole.OWNER)
         elif any(u.email != DEFAULT_SUPERUSER_EMAIL for u in users):
             # Active superuser(s) exist but none match the configured
             # DEFAULT_SUPERUSER_EMAIL — the operator set the env var to a
@@ -295,10 +320,35 @@ def add_tenant_for_admin(user_info: dict, role: str):
     usr_tenant = {"tenant_id": user_info["id"], "user_id": user_info["id"], "invited_by": user_info["id"], "role": role}
 
     # tenant_llm = get_init_tenant_llm(user_info["id"])
-    TenantService.insert(**tenant)
-    UserTenantService.insert(**usr_tenant)
+    # Fork: idempotent, so a start after a half-finished bootstrap repairs whichever row is missing.
+    exist, _ = TenantService.get_by_id(user_info["id"])
+    if not exist:
+        TenantService.insert(**tenant)
+        logging.info(f"Added tenant for email: {user_info['email']}, A default tenant has been set; changing the default models after login is strongly recommended.")
+    memberships = UserTenantService.query(tenant_id=user_info["id"], user_id=user_info["id"])
+    if not memberships:
+        UserTenantService.insert(**usr_tenant)
+        logging.info(f"Added owner membership of tenant {user_info['id']} for email: {user_info['email']}")
+    elif not any(m.role == role for m in memberships):
+        # A self-row with another role is not repaired automatically (it may be deliberate); surface it.
+        logging.error(
+            f"Admin {user_info['email']} has no '{role}' membership of its own tenant {user_info['id']} "
+            f"(found roles: {sorted({str(m.role) for m in memberships})}); fix the user_tenant row manually."
+        )
     # TenantLLMService.insert_many(tenant_llm)
-    logging.info(f"Added tenant for email: {user_info['email']}, A default tenant has been set; changing the default models after login is strongly recommended.")
+
+
+def _remove_half_created_admin(user_id: str):
+    """Undo a bootstrap that failed after the superuser row was written."""
+    for label, undo in (
+        ("membership", lambda: UserTenantService.filter_delete([UserTenantService.model.tenant_id == user_id, UserTenantService.model.user_id == user_id])),
+        ("tenant", lambda: TenantService.delete_by_id(user_id)),
+        ("superuser", lambda: UserService.delete_by_id(user_id)),
+    ):
+        try:
+            undo()
+        except Exception:
+            logging.exception(f"Admin bootstrap failed and its {label} row {user_id} could not be removed; remove it manually before the next start.")
 
 
 def check_admin_auth(func):

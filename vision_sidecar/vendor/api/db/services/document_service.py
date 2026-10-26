@@ -774,6 +774,16 @@ class DocumentService(CommonService):
         return bool(cls.delete_document_and_update_kb_counts(doc.id))
 
     @classmethod
+    def removal_failure_reason(cls, doc_id) -> str:
+        """Why remove_document answered False, for the caller's message (fork, F-L-4 follow-up):
+        workers still settling (retry later) or a real failure (the cause is in the server log)."""
+        from api.db.services.task_service import TaskService
+
+        if any(0 <= (task.progress or 0) < 1 for task in TaskService.query(doc_id=doc_id)):
+            return "is still being processed; retry the delete shortly"
+        return "could not be removed (cancel, purge or delete failed; see the server log)"
+
+    @classmethod
     @DB.connection_context()
     def delete_chunk_images(cls, doc, tenant_id):
         image_ids = []
@@ -1407,9 +1417,16 @@ class DocumentService(CommonService):
 
     @classmethod
     @DB.connection_context()
-    def update_parser_config(cls, id, config):
-        if not config:
+    def update_parser_config(cls, id, config, remove_keys=None):
+        """Merge ``config`` into the stored document config (adds and overwrites only).
+
+        ``remove_keys`` (fork, F-SET-6/F-SET-12): top-level keys to delete after the merge;
+        a merge cannot remove a key by omission (an enrichment-override reset, a legacy
+        ``ext`` envelope).
+        """
+        if not config and not remove_keys:
             return
+        config = config or {}
         e, d = cls.get_by_id(id)
         if not e:
             raise LookupError(f"Document({id}) not found.")
@@ -1425,8 +1442,13 @@ class DocumentService(CommonService):
                     old[k] = v
 
         dfs_update(d.parser_config, config)
-        if not config.get("raptor") and d.parser_config.get("raptor"):
+        # Fork (F-SET-13): only an explicitly cleared `raptor` deletes the stored one. A
+        # partial write that simply carries no raptor (vision propagation, metadata,
+        # method defaults) used to delete the dataset owner's RAPTOR settings.
+        if "raptor" in config and not config["raptor"] and d.parser_config.get("raptor"):
             del d.parser_config["raptor"]
+        for key in remove_keys or ():
+            d.parser_config.pop(key, None)
         cls.update_by_id(id, {"parser_config": d.parser_config})
 
     @classmethod
@@ -2061,11 +2083,24 @@ class DocumentService(CommonService):
                 kb_table_num_map[kb_id] = count
                 if kb_table_num_map[kb_id] <= 0:
                     KnowledgebaseService.delete_field_map(kb_id)
-        if doc.get("pipeline_id", ""):
-            queue_dataflow(tenant_id, flow_id=doc["pipeline_id"], task_id=get_uuid(), doc_id=doc["id"], user_id=llm_user_id)
-        else:
+        try:
+            if doc.get("pipeline_id", ""):
+                queue_dataflow(tenant_id, flow_id=doc["pipeline_id"], task_id=get_uuid(), doc_id=doc["id"], user_id=llm_user_id)
+                return
             bucket, name = File2DocumentService.get_storage_address(doc_id=doc["id"])
-            queue_tasks(doc, bucket, name, 0, user_id=llm_user_id)
+        except Exception as exc:
+            # Fork (F-L-8 follow-up): the caller already stamped the document RUNNING; a failure
+            # that leaves no unfinished task row would keep it RUNNING forever.
+            from api.db.services.task_service import TaskService
+
+            if not any(0 <= (task.progress or 0) < 1 for task in TaskService.query(doc_id=doc["id"])):
+                DocumentService.update_by_id(doc["id"], {
+                    "run": TaskStatus.FAIL.value,
+                    "progress": -1,
+                    "progress_msg": f"{datetime.now().strftime('%H:%M:%S')} Could not start parsing: {exc}",
+                })
+            raise
+        queue_tasks(doc, bucket, name, 0, user_id=llm_user_id)
 
 
 def queue_raptor_o_graphrag_tasks(sample_doc, ty, priority, fake_doc_id="", doc_ids=None):
@@ -2224,24 +2259,20 @@ def get_queue_length(priority, suffix="common"):
 
 
 def embed_upload_chunks(embd_mdl, cks, title, batch_size=16):
-    """Give the uploaded chunks with evidence text a dense (and model sparse) vector of
-    their content; a chunk without evidence text gets none (PB-3). Returns the vector size
-    (the title's when no chunk has text) and the token count."""
+    """Give the uploaded chunks with evidence text a dense vector of their content; a chunk
+    without evidence text gets none (PB-3). The sparse vector is attached afterwards by
+    ``EmbeddingUtils.attach_sparse_vectors`` (invariant 172), which skips the same rows.
+    Returns the vector size (the title's when no chunk has text) and the token count."""
     embedded = [c for c in cks if row_has_evidence_text(c)]
     texts = [c["content_with_weight"] for c in embedded]
-    vectors, sparse_vectors, tokens = [], [], 0
+    vectors, tokens = [], 0
     for i in range(0, len(texts), batch_size):
         vts, c = embd_mdl.encode(texts[i : i + batch_size])
         vectors.extend(vts.tolist())
-        if embd_mdl.supports_sparse():
-            sparse_vts, _ = embd_mdl.encode_sparse(texts[i : i + batch_size])
-            sparse_vectors.extend(sparse_vts)
         tokens += c
     assert len(embedded) == len(vectors)
     for i, d in enumerate(embedded):
         d["q_%d_vec" % len(vectors[i])] = vectors[i]
-        if sparse_vectors:
-            attach_sparse_vector(d, sparse_vectors[i])
     if vectors:
         return len(vectors[0]), tokens
     vts, c = embd_mdl.encode([title])
@@ -2337,7 +2368,7 @@ def doc_upload_and_parse(conversation_id, file_objs, user_id):
         cks = [c for c in docs if c["doc_id"] == doc_id]
 
         if parser_ids[doc_id] != ParserType.PICTURE.value:
-            from rag.graphrag.general.mind_map_extractor import MindMapExtractor
+            from rag.advanced_rag.knowlege_compile.mind_map_extractor import MindMapExtractor
 
             mindmap = MindMapExtractor(llm_bdl)
             try:
@@ -2362,6 +2393,11 @@ def doc_upload_and_parse(conversation_id, file_objs, user_id):
 
         vector_size, token_counts[doc_id] = embed_upload_chunks(embd_mdl, cks, doc_nm[doc_id])
         chunk_counts[doc_id] = len(cks)
+        # Invariant 172: the canonical text sparse vector (title + embedding text of the stored row,
+        # as ingestion and the sparse migration build it), not bare content.
+        from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
+
+        EmbeddingUtils.attach_sparse_vectors(cks)
         for b in range(0, len(cks), es_bulk_size):
             if try_create_idx:
                 if not settings.docStoreConn.index_exist(idxnm, kb_id):

@@ -331,6 +331,9 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
             n_neighbors=max(2, n_neighbors),
             n_components=min(12, len(embeddings) - 2),
             metric="cosine",
+            # Fork (F-R-1): seeded like the GMM steps; unseeded UMAP changed cluster
+            # membership, and so the summaries, on every run.
+            random_state=random_state,
         ).fit_transform(embeddings)
         if self._clustering_method == AHC_CLUSTERING_METHOD:
             logging.info("RAPTOR: using clustering_method=%s before _get_clusters_ahc", self._clustering_method)
@@ -820,14 +823,14 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
         async def summarize(ck_idx: list[int]):
             """Summarize one classic RAPTOR cluster into the chunk list.
 
-            On success appends ``(summary_text, summary_vec, src_ids)``
+            On success returns ``((summary_text, summary_vec, src_ids, ti), ck_idx)``
             where ``src_ids`` is the order-preserving deduped union of
             the ``source_chunk_ids`` of every chunk indexed in
             ``ck_idx`` — i.e. the full leaf set that contributed to
-            the cluster, even through nested summaries.
+            the cluster, even through nested summaries. The layer appends
+            the results in cluster order (fork, F-R-2: appending here put
+            them in LLM completion order).
             """
-            nonlocal chunks
-
             texts = [chunks[i][0] for i in ck_idx]
             result = await self._summarize_texts(texts, callback, task_id)
             if result is not None:
@@ -841,10 +844,8 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
                             seen.add(src)
                             merged_ids.append(src)
                 summary_ti, summary_text, summary_vec = result
-                chunks.append((summary_text, summary_vec, merged_ids, summary_ti))
-                # Index of the just-appended summary; map it to its
-                # immediate children for the tree materializer below.
-                parent_child_map[len(chunks) - 1] = list(ck_idx)
+                return (summary_text, summary_vec, merged_ids, summary_ti), list(ck_idx)
+            return None
 
         while end - start > 1:
             self._check_task_canceled(task_id, "layer processing")
@@ -861,7 +862,11 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
                 # into one parent, so the upper tree doesn't descend one
                 # node per layer (N -> N-1 -> N-2 -> ... each a full
                 # clustering + summarize pass).
-                await summarize(list(range(start, end)))
+                summarized = await summarize(list(range(start, end)))
+                if summarized is not None:
+                    entry, children = summarized
+                    chunks.append(entry)
+                    parent_child_map[len(chunks) - 1] = children
                 produced = len(chunks) - end
                 if produced == 0:
                     logging.warning("RAPTOR layer produced no summaries; stopping materialization")
@@ -910,13 +915,21 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
                 self._check_task_canceled(task_id, "before cluster processing")
                 tasks.append(asyncio.create_task(summarize(ck_idx)))
             try:
-                await asyncio.gather(*tasks, return_exceptions=False)
+                results = await asyncio.gather(*tasks, return_exceptions=False)
             except Exception as e:
                 logging.error(f"Error in RAPTOR cluster processing: {e}")
                 for t in tasks:
                     t.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
                 raise
+            for summarized in results:
+                if summarized is None:
+                    continue
+                entry, children = summarized
+                chunks.append(entry)
+                # Index of the just-appended summary; map it to its immediate
+                # children for the tree materializer below.
+                parent_child_map[len(chunks) - 1] = children
 
             produced = len(chunks) - end
             assert produced <= n_clusters, "{} vs. {}".format(produced, n_clusters)

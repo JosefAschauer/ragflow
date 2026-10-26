@@ -39,6 +39,7 @@ from common.misc_utils import thread_pool_exec
 from common.token_utils import num_tokens_from_string
 from rag.nlp import rag_tokenizer, search
 from rag.utils.raptor_utils import (
+    RAPTOR_LEAF_EXCLUDED_FIELDS,
     collect_raptor_chunk_ids,
     collect_raptor_methods,
     get_raptor_clustering_method,
@@ -48,9 +49,9 @@ from rag.utils.raptor_utils import (
     make_raptor_summary_chunk_id,
     should_skip_raptor,
 )
-from common.string_utils import row_has_evidence_text
 from rag.svr.task_executor_refactor.embedding_utils import EmbeddingUtils
 from rag.svr.task_executor_refactor.task_context import TaskContext
+from common.string_utils import row_has_evidence_text
 
 RAPTOR_SOURCE_FIELDS = ["content_with_weight", "question_kwd", "artifact_label"]
 
@@ -329,7 +330,8 @@ class RaptorService:
         # ``fields`` is provided.
         fields = ["id"] + RAPTOR_SOURCE_FIELDS + [vctr_nm]
         rows, skipped_chunks, without_text = raptor_source_rows(
-            settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True),
+            settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True,
+                                          exclude_fields=RAPTOR_LEAF_EXCLUDED_FIELDS, available_only=True, retrieve_all=True),
             vctr_nm, doc_id)
         chunks: List[Tuple[str, np.ndarray, str]] = [
             (d["content_with_weight"], np.array(d[vctr_nm]), str(d.get("id") or "")) for d in rows]
@@ -351,18 +353,24 @@ class RaptorService:
         ctx = self._task_context
         chunks: List[Tuple[str, np.ndarray, str]] = []
         skipped_chunks = 0
+        without_text = 0
 
-        fields = ["id", "content_with_weight", vctr_nm]
+        fields = ["id"] + RAPTOR_SOURCE_FIELDS + [vctr_nm]
         for doc_id in doc_ids:
             if doc_id in skipped_doc_ids:
                 continue
-            for d in settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True):
-                if vctr_nm not in d or d[vctr_nm] is None:
-                    skipped_chunks += 1
-                    logging.warning(f"RAPTOR: Chunk missing vector field '{vctr_nm}' in doc {doc_id}, skipping")
-                    continue
-                chunks.append((d["content_with_weight"], np.array(d[vctr_nm]), str(d.get("id") or "")))
+            # Fork: the dataset-level loader takes the same rule as the per-document one (the lab
+            # changed only _load_doc_chunks).
+            rows, doc_skipped, doc_without_text = raptor_source_rows(
+                settings.retriever.chunk_list(doc_id, ctx.tenant_id, [str(ctx.kb_id)], fields=fields, sort_by_position=True,
+                                              exclude_fields=RAPTOR_LEAF_EXCLUDED_FIELDS, available_only=True, retrieve_all=True),
+                vctr_nm, doc_id)
+            chunks.extend((d["content_with_weight"], np.array(d[vctr_nm]), str(d.get("id") or "")) for d in rows)
+            skipped_chunks += doc_skipped
+            without_text += doc_without_text
 
+        if without_text > 0:
+            self._task_context.progress_cb(msg=f"[RAPTOR] {without_text} chunks without evidence text carry no vectors; not summarized.")
         if skipped_chunks > 0:
             self._task_context.progress_cb(msg=f"[WARN] Skipped {skipped_chunks} chunks without vector field '{vctr_nm}'.")
 

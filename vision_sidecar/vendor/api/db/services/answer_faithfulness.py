@@ -259,6 +259,10 @@ async def repair_unfaithful_answer(
         logging.warning("Answer faithfulness repair failed (passing through original): %s", exc)
         return None
     repaired = (repaired or "").strip() if isinstance(repaired, str) else ""
+    if repaired.startswith("**ERROR**"):
+        # Fork (Go-lab register, 2026-10-20): the model's error text is not a repaired answer.
+        logging.warning("Answer faithfulness repair failed (passing through original): %s", repaired)
+        return None
     if not repaired:
         return None
     return repaired
@@ -312,6 +316,10 @@ async def revise_unfaithful_answer(
         logging.warning("Answer revision failed (passing through original): %s", exc)
         return AnswerRevisionResult(answer, False, f"revision_error: {exc}")
     revised = (revised or "").strip() if isinstance(revised, str) else ""
+    if revised.startswith("**ERROR**"):
+        # Fork (Go-lab register, 2026-10-20): the model's error text is not a revised answer.
+        logging.warning("Answer revision failed (passing through original): %s", revised)
+        return AnswerRevisionResult(answer, False, f"revision_error: {revised}")
     if not revised:
         return AnswerRevisionResult(answer, False, "empty_revision")
     return AnswerRevisionResult(revised, True, "revised")

@@ -30,7 +30,7 @@ from api.db.joint_services.tenant_model_service import (
     resolve_model_config,
     resolve_model_type,
 )
-from api.db.services.dialog_service import _stream_with_think_delta
+from api.db.services.dialog_service import _log_stripped_answer_penalties, _stream_with_think_delta, strip_answer_penalties
 from api.db.services.llm_service import LLMBundle
 from common.connection_utils import timeout
 from common.constants import LLMType
@@ -95,6 +95,9 @@ class LLMParam(ComponentParamBase):
 
 class LLM(ComponentBase):
     component_name = "LLM"
+    # Invariant 194: the removal of answer penalties is logged once per component run (`_prepare_prompt_variables`
+    # starts a run). A class default so subclasses built without `__init__` (the ingestion Extractor) read it.
+    _answer_penalties_disclosed = False
 
     def __init__(self, canvas, component_id, param: ComponentParamBase):
         super().__init__(canvas, component_id, param)
@@ -297,8 +300,26 @@ class LLM(ComponentBase):
         )
         return text_parts, image_data_uris
 
+    def _answer_cites(self) -> bool:
+        """True when this run's prompt asks for `[ID:n]` markers: `citation_prompt` is appended to it."""
+        return bool(self._param.cite and self._canvas.get_reference()["chunks"])
+
+    def _request_gen_conf(self, cites: bool) -> dict:
+        """The node's generation settings for one request. A request that cites sends no presence/frequency
+        penalties (invariant 191's rule: they tax the repeated markers; invariant 194 for agent components);
+        the first non-zero removal of a component run is logged."""
+        gen_conf = self._param.gen_conf()
+        if not cites:
+            return gen_conf
+        stripped, removed = strip_answer_penalties(gen_conf)
+        if removed and not self._answer_penalties_disclosed:
+            self._answer_penalties_disclosed = True
+            _log_stripped_answer_penalties(removed)
+        return stripped
+
     def _prepare_prompt_variables(self):
         self.imgs = []
+        self._answer_penalties_disclosed = False
         if self._param.visual_files_var:
             visual_val = self._canvas.get_variable_value(self._param.visual_files_var)
             self.imgs.extend(self._extract_data_images(visual_val))
@@ -361,7 +382,7 @@ class LLM(ComponentBase):
             )
 
         user_defined_prompt, sys_prompt = self._extract_prompts(sys_prompt)
-        if self._param.cite and self._canvas.get_reference()["chunks"]:
+        if self._answer_cites():
             sys_prompt += citation_prompt(user_defined_prompt)
 
         return sys_prompt, msg, user_defined_prompt
@@ -376,19 +397,20 @@ class LLM(ComponentBase):
             sys_prompt = re.sub(rf"<{tag}>(.*?)</{tag}>", "", sys_prompt, flags=re.DOTALL | re.IGNORECASE)
         return pts, sys_prompt
 
-    async def _generate_async(self, msg: list[dict], **kwargs) -> str:
+    async def _generate_async(self, msg: list[dict], *, cites: bool = False, **kwargs) -> str:
+        gen_conf = self._request_gen_conf(cites)
         if not self.imgs:
-            return await self.chat_mdl.async_chat(msg[0]["content"], msg[1:], self._param.gen_conf(), **kwargs)
-        return await self.chat_mdl.async_chat(msg[0]["content"], msg[1:], self._param.gen_conf(), images=self.imgs, **kwargs)
+            return await self.chat_mdl.async_chat(msg[0]["content"], msg[1:], gen_conf, **kwargs)
+        return await self.chat_mdl.async_chat(msg[0]["content"], msg[1:], gen_conf, images=self.imgs, **kwargs)
 
-    async def _generate_streamly(self, msg: list[dict], **kwargs) -> AsyncGenerator[str]:
+    async def _generate_streamly(self, msg: list[dict], *, cites: bool = False, **kwargs) -> AsyncGenerator[str]:
         stream_kwargs = {"images": self.imgs} if self.imgs else {}
         stream_kwargs.update(kwargs)
-        stream = self.chat_mdl.async_chat_streamly_delta(msg[0]["content"], msg[1:], self._param.gen_conf(), **stream_kwargs)
+        stream = self.chat_mdl.async_chat_streamly_delta(msg[0]["content"], msg[1:], self._request_gen_conf(cites), **stream_kwargs)
         async for _, value, _ in _stream_with_think_delta(stream, min_tokens=0):
             yield value
 
-    async def _stream_output_async(self, prompt, msg):
+    async def _stream_output_async(self, prompt, msg, cites: bool = False):
         msg_fit, fit_error = self.fit_messages(prompt, msg, self.chat_mdl.max_length)
         if fit_error:
             logging.error("LLM streaming prompt fit error: %s", fit_error)
@@ -404,7 +426,7 @@ class LLM(ComponentBase):
         stream_kwargs = {"images": self.imgs} if self.imgs else {}
         extra_chat_kwargs = self._get_chat_template_kwargs()
         stream_kwargs.update(extra_chat_kwargs)
-        stream = self.chat_mdl.async_chat_streamly_delta(msg_fit[0]["content"], msg_fit[1:], self._param.gen_conf(), **stream_kwargs)
+        stream = self.chat_mdl.async_chat_streamly_delta(msg_fit[0]["content"], msg_fit[1:], self._request_gen_conf(cites), **stream_kwargs)
         async for _, ans, _ in _stream_with_think_delta(stream, min_tokens=0):
             if self.check_if_canceled("LLM streaming"):
                 return
@@ -433,6 +455,7 @@ class LLM(ComponentBase):
             return re.sub(r"```\n*$", "", ans, flags=re.DOTALL)
 
         prompt, msg, _ = self._prepare_prompt_variables()
+        cites = self._answer_cites()
         extra_chat_kwargs = self._get_chat_template_kwargs()
         error: str = ""
         output_structure = None
@@ -453,7 +476,7 @@ class LLM(ComponentBase):
                     self.set_output("_ERROR", fit_error)
                     return
                 error = ""
-                ans = await self._generate_async(msg_fit, **extra_chat_kwargs)
+                ans = await self._generate_async(msg_fit, cites=cites, **extra_chat_kwargs)
                 msg_fit.pop(0)
                 if ans.find("**ERROR**") >= 0:
                     logging.error(f"LLM response error: {ans}")
@@ -472,7 +495,7 @@ class LLM(ComponentBase):
         downstreams = self._canvas.get_component(self._id)["downstream"] if self._canvas.get_component(self._id) else []
         ex = self.exception_handler()
         if any([self._canvas.get_component_obj(cid).component_name.lower() == "message" for cid in downstreams]) and not (ex and ex["goto"]):
-            self.set_output("content", partial(self._stream_output_async, prompt, deepcopy(msg)))
+            self.set_output("content", partial(self._stream_output_async, prompt, deepcopy(msg), cites=cites))
             return
 
         error = ""
@@ -486,7 +509,7 @@ class LLM(ComponentBase):
                 error = fit_error
                 break
             error = ""
-            ans = await self._generate_async(msg_fit, **extra_chat_kwargs)
+            ans = await self._generate_async(msg_fit, cites=cites, **extra_chat_kwargs)
             msg_fit.pop(0)
             if ans.find("**ERROR**") >= 0:
                 logging.error(f"LLM response error: {ans}")

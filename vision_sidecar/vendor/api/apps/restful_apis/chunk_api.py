@@ -58,7 +58,7 @@ from api.utils.reference_metadata_utils import (
     resolve_reference_metadata_preferences,
 )
 from common import settings
-from common.constants import LLMType, ParserType, RetCode, TaskStatus
+from common.constants import PAGERANK_FLD, LLMType, ParserType, RetCode, TaskStatus
 from common.doc_store.doc_store_base import OrderByExpr
 from common.metadata_utils import apply_meta_data_filter, convert_conditions, filter_doc_ids_by_metadata
 from common.misc_utils import thread_pool_exec
@@ -68,7 +68,7 @@ from common.tag_feature_utils import validate_tag_features
 from rag.app.tag import label_question
 from rag.nlp import search
 from rag.prompts.generator import cross_languages, keyword_extraction
-from rag.utils.sparse_vector import attach_sparse_vector, build_sparse_text
+from rag.utils.sparse_vector import attach_sparse_vector, sparse_source_text
 
 
 def _encode_with_request_user(embd_mdl, texts, req):
@@ -101,19 +101,23 @@ def _encode_chunk_dense(embd_mdl, model_config, doc, text, req):
     return v, title_weight, c
 
 
-def _attach_chunk_sparse_vector(embd_mdl, d, title, text):
+def _attach_chunk_sparse_vector(embd_mdl, d, stored=None):
     """Give a hand-written chunk the model sparse vector ingestion gives every
-    parsed chunk (``rag/svr/task_executor.embedding``): title + the chunk's
-    embedding text, through the document-side ``encode_sparse``. Without it the
-    chunk is invisible to the sparse leg of hybrid retrieval."""
+    parsed chunk, through the document-side ``encode_sparse``. Without it the
+    chunk is invisible to the sparse leg of hybrid retrieval.
+
+    Invariant 172: the input is ``sparse_source_text`` of the row AS IT WILL BE
+    STORED (the same function ingestion and the migration use), so an edit
+    encodes the stored payload merged with the update: a surviving
+    ``heading_prefix_kwd``, questions and label are honoured."""
     if not (hasattr(embd_mdl, "supports_sparse") and embd_mdl.supports_sparse()):
         return
-    sparse_vectors, _ = embd_mdl.encode_sparse([build_sparse_text(title, text)])
+    sparse_vectors, _ = embd_mdl.encode_sparse([sparse_source_text({**(stored or {}), **d})])
     if sparse_vectors:
         attach_sparse_vector(d, sparse_vectors[0])
 
 
-def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weighted=True):
+def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weighted=True, stored=None):
     """Give a hand-written chunk its dense and sparse vectors from its embedding
     ``text``. A chunk without evidence text (``text == ""``, e.g. markup-only
     content) is not encoded and gets no vector keys (PB-3). Returns the token
@@ -123,7 +127,7 @@ def _attach_chunk_vectors(embd_mdl, model_config, doc, d, text, req, title_weigh
     v, title_weight, c = _encode_chunk_dense(embd_mdl, model_config, doc, text, req)
     v = title_weight * v[0] + (1 - title_weight) * v[1] if title_weighted else v[1]
     d[f"q_{len(v)}_vec"] = v.tolist()
-    _attach_chunk_sparse_vector(embd_mdl, d, doc.name, text)
+    _attach_chunk_sparse_vector(embd_mdl, d, stored=stored)
     return c
 
 
@@ -542,8 +546,10 @@ async def retrieval_test(tenant_id, dataset_id=None):
     else:
         return get_error_data_result("`highlight` should be a boolean")
     include_metadata, metadata_fields = _resolve_reference_metadata(req)
+    # RC-21 (invariant 197): one fallback record per request, closed when the route returns.
+    rerank_record = search.begin_rerank_fallback_record()
     try:
-        tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+        tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
         e, kb = KnowledgebaseService.get_by_id(kb_ids[0])
         if not e:
             return get_error_data_result(message="Dataset not found!")
@@ -608,11 +614,17 @@ async def retrieval_test(tenant_id, dataset_id=None):
             "kb_id": "dataset_id",
         }
         ranks["chunks"] = [{key_mapping.get(key, key): value for key, value in chunk.items()} for chunk in ranks["chunks"]]
+        if search.rerank_fallbacks():
+            # The reranker failed and the fused order was answered: the marker sits beside
+            # code/data on a success only, never inside data (which chat references persist).
+            return {"code": RetCode.SUCCESS, "data": ranks, "rerank_fallback": True}
         return get_result(data=ranks)
     except Exception as e:
         if "not_found" in str(e):
             return get_result(message="No chunk found! Check the chunk status please!", code=RetCode.DATA_ERROR)
         return server_error_response(e)
+    finally:
+        search.end_rerank_fallback_record(rerank_record)
 
 
 @manager.route("/datasets/<dataset_id>/documents/<document_id>/chunks", methods=["GET"])  # noqa: F821
@@ -696,7 +708,9 @@ async def list_chunks(tenant_id, dataset_id, document_id):
         for chunk_id in sres.ids:
             d = {
                 "id": chunk_id,
-                "content": (remove_redundant_spaces(sres.highlight[chunk_id]) if question and chunk_id in sres.highlight else sres.field[chunk_id].get("content_with_weight", "")),
+                # Fork (3750a4dd3, lost in the #14291 rewrite; restored in round 3): `content` is the raw chunk text;
+                # a keyword search adds the highlighted text separately.
+                "content": sres.field[chunk_id].get("content_with_weight", ""),
                 "document_id": sres.field[chunk_id]["doc_id"],
                 "docnm_kwd": sres.field[chunk_id]["docnm_kwd"],
                 "important_keywords": sres.field[chunk_id].get("important_kwd", []),
@@ -708,6 +722,8 @@ async def list_chunks(tenant_id, dataset_id, document_id):
                 "available": bool(int(sres.field[chunk_id].get("available_int", "1"))),
                 "positions": sres.field[chunk_id].get("position_int", []),
             }
+            if question and chunk_id in sres.highlight:
+                d["highlight"] = remove_redundant_spaces(sres.highlight[chunk_id]).strip()
             res["chunks"].append(d)
             _ = Chunk(**d)
     return get_result(data=res)
@@ -1185,6 +1201,10 @@ async def add_chunk(tenant_id, dataset_id, document_id):
         if not all(isinstance(q, str) for q in req["questions"]):
             return get_error_data_result("`questions` must be a list of strings")
 
+    # Fork (F-Q-15): tokenise (tokens, sparse and text-lexical vectors) in the
+    # dataset's language for this request, as ingestion does.
+    _, chunk_kb = KnowledgebaseService.get_by_id(dataset_id)
+    rag_tokenizer.tokenizer.set_language(getattr(chunk_kb, "language", None))
     chunk_id = xxhash.xxh64((req["content"] + document_id).encode("utf-8")).hexdigest()
     d = {
         "id": chunk_id,
@@ -1202,6 +1222,10 @@ async def add_chunk(tenant_id, dataset_id, document_id):
     d["kb_id"] = dataset_id
     d["docnm_kwd"] = doc.name
     d["doc_id"] = document_id
+    # Round 3: a hand-added chunk carries the dataset's pagerank like a parsed one (the legacy create did; the
+    # #14291 migration dropped it, so such a chunk ranked below parsed chunks of the same dataset).
+    if getattr(chunk_kb, "pagerank", 0):
+        d[PAGERANK_FLD] = int(chunk_kb.pagerank)
 
     if "tag_kwd" in req:
         if not isinstance(req["tag_kwd"], list):
@@ -1228,7 +1252,16 @@ async def add_chunk(tenant_id, dataset_id, document_id):
     model_config = _resolve_document_embedding_model_config(document_id, dataset_tenant_id)
     embd_mdl = TenantLLMService.model_instance(model_config)
     c = _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d), req)
-    settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
+    # insert reports a refusal as a non-empty error list, not an exception (invariant 198).
+    insert_errors = settings.docStoreConn.insert([d], search.index_name(dataset_tenant_id), dataset_id)
+    if insert_errors:
+        if d.get("img_id"):
+            # The chunk id is new, so the image stored above belongs to this refused chunk only (review r1 #3).
+            try:
+                settings.STORAGE_IMPL.rm(dataset_id, chunk_id)
+            except Exception:
+                logging.exception("Failed to remove the image of a refused chunk. dataset_id=%s chunk_id=%s", dataset_id, chunk_id)
+        return get_error_data_result(message=f"Index inserting failure: {insert_errors}")
 
     DocumentService.increment_chunk_num(doc.id, doc.kb_id, c, 1, 0)
     key_mapping = {
@@ -1344,6 +1377,9 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
             return get_error_data_result(message="`content` is required")
     else:
         content = chunk.get("content_with_weight", "")
+    # Fork (F-Q-15): the dataset's language for this request, as ingestion does.
+    _, chunk_kb = KnowledgebaseService.get_by_id(dataset_id)
+    rag_tokenizer.tokenizer.set_language(getattr(chunk_kb, "language", None))
     d = {"id": chunk_id, "content_with_weight": content}
     d["content_ltks"] = rag_tokenizer.tokenize(d["content_with_weight"])
     d["content_sm_ltks"] = rag_tokenizer.fine_grained_tokenize(d["content_ltks"])
@@ -1394,8 +1430,9 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
         d = beAdoc(d, arr[0], arr[1], not any([rag_tokenizer.is_chinese(t) for t in q + a]))
 
     _attach_chunk_vectors(embd_mdl, model_config, doc, d, _chunk_embedding_text(d, stored=chunk), req,
-                          title_weighted=doc.parser_id != ParserType.QA)
-    settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id)
+                          title_weighted=doc.parser_id != ParserType.QA, stored=chunk)
+    if not settings.docStoreConn.update({"id": chunk_id}, d, search.index_name(dataset_tenant_id), dataset_id):
+        return get_error_data_result(message="Index updating failure")
     # The chunk's vision region/page points are derived from its text and follow
     # its availability, as in switch_chunks (invariant 168).
     if not DocumentService.sync_vision_points_to_chunk(dataset_tenant_id, doc, chunk_id):

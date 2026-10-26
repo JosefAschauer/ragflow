@@ -1070,8 +1070,11 @@ async def _wiki_commit_active_map_state(
     # every row in the new generation has been persisted.
     for row in rows:
         row["id"] = _stable_row_id(WIKI_MAP_STATE_COMPILE_KWD, generation, row["doc_id"], row["source_chunk_ids"][0])
+    # insert reports a refusal as a non-empty error list, not an exception (invariant 198).
     if rows:
-        await thread_pool_exec(settings.docStoreConn.insert, rows, index, kb_id)
+        errors = await thread_pool_exec(settings.docStoreConn.insert, rows, index, kb_id)
+        if errors:
+            raise RuntimeError(f"wiki_map: state rows insert failed for kb={kb_id}: {list(errors)[:3]}")
     marker = {
         "id": _stable_row_id(WIKI_MAP_STATE_META_COMPILE_KWD, kb_id),
         "doc_id": "",
@@ -1082,7 +1085,9 @@ async def _wiki_commit_active_map_state(
         "content_with_weight": "{}",
         "available_int": 0,
     }
-    await thread_pool_exec(settings.docStoreConn.insert, [marker], index, kb_id)
+    errors = await thread_pool_exec(settings.docStoreConn.insert, [marker], index, kb_id)
+    if errors:
+        raise RuntimeError(f"wiki_map: state marker insert failed for kb={kb_id}: {list(errors)[:3]}")
     if previous_generation and previous_generation != generation:
         try:
             await thread_pool_exec(
@@ -3546,6 +3551,10 @@ async def _wiki_chat_text(
         return ""
     if isinstance(raw, tuple):
         raw = raw[0]
+    if (raw or "").startswith("**ERROR**"):
+        # Fork (Go-lab register, 2026-10-20): the model's error text is not page content.
+        logging.warning("wiki_refine: chat call failed: %s", raw)
+        return ""
     return _wiki_strip_think(raw or "")
 
 

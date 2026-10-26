@@ -33,6 +33,7 @@ from enum import StrEnum
 
 from common.aimlapi_utils import attribution_headers
 from common.misc_utils import thread_pool_exec
+from common.liveness import report_liveness
 from common.llm_request_context import current_llm_user
 from common.token_utils import num_tokens_from_string, total_token_count_from_response, usage_from_response
 from rag.llm import FACTORY_DEFAULT_BASE_URL, LITELLM_PROVIDER_PREFIX, SupportedLiteLLMProvider
@@ -67,6 +68,97 @@ class ReActMode(StrEnum):
 ERROR_PREFIX = "**ERROR**"
 LENGTH_NOTIFICATION_CN = "······\n由于大模型的上下文窗口大小限制，回答已经被大模型截断。"
 LENGTH_NOTIFICATION_EN = "...\nThe answer is truncated by your chosen LLM due to its limitation on context length."
+
+
+class ProviderReplyError(RuntimeError):
+    """An HTTP 200 reply without a usable answer: no choices (a gateway such as OpenRouter answers a failed
+    upstream provider with an in-body ``{"error": ...}``), or an empty choice that ended in an error or a
+    content filter. Classified by ``error_code`` or the provider's status ``code``, never by its prose."""
+
+    def __init__(self, message: str, *, code: int | None = None, error_code: LLMErrorCode | None = None):
+        super().__init__(message)
+        self.code = code
+        self.error_code = error_code
+
+
+def _in_body_error(obj):
+    """The provider's in-body ``error`` of a reply or a choice (kept by the SDK as an extra field), or None."""
+    extra = getattr(obj, "model_extra", None)
+    return extra.get("error") if isinstance(extra, dict) else None
+
+
+def _status_code(error) -> int | None:
+    code = error.get("code") if isinstance(error, dict) else None
+    if isinstance(code, bool):
+        return None
+    try:
+        return int(code)
+    except (TypeError, ValueError):
+        return None
+
+
+def provider_reply_error(response, what: str = "no choices") -> ProviderReplyError:
+    """Describe a reply that carries no answer, naming the provider's in-body error. Without one the
+    message is fixed (the reply's repr goes to the log only: its timestamps and token counts would read as
+    status codes to the keyword classifier)."""
+    error = _in_body_error(response)
+    if error is None:
+        logging.warning("provider returned %s and no error body: %r", what, response)
+        return ProviderReplyError(f"provider returned {what}")
+    detail = json.dumps(error, ensure_ascii=False, default=str)
+    return ProviderReplyError(f"provider returned {what}: {detail}", code=_status_code(error))
+
+
+def classify_provider_reply(error: ProviderReplyError) -> LLMErrorCode | None:
+    """The error code of a provider reply error, from its explicit kind or its status code; None when it
+    has neither (the caller's keyword scan of the provider text then decides)."""
+    if error.error_code is not None:
+        return error.error_code
+    code = error.code
+    if code is None:
+        return None
+    if code == 429:
+        return LLMErrorCode.ERROR_RATE_LIMIT
+    if code == 408:
+        return LLMErrorCode.ERROR_TIMEOUT
+    if code >= 500:
+        return LLMErrorCode.ERROR_SERVER
+    if code in (401, 403):
+        return LLMErrorCode.ERROR_AUTHENTICATION
+    if code == 402:
+        return LLMErrorCode.ERROR_QUOTA
+    if code == 404:
+        return LLMErrorCode.ERROR_MODEL
+    if 400 <= code < 500:
+        return LLMErrorCode.ERROR_INVALID_REQUEST
+    return LLMErrorCode.ERROR_GENERIC
+
+
+def check_empty_answer(choice, model_name: str) -> None:
+    """For a choice whose content is empty: raise when it ended in an error or a content filter, else log
+    it. The answer stays "" (also when cut by the length limit: a bare truncation notice would pass every
+    caller's empty-answer fallback as content)."""
+    finish = getattr(choice, "finish_reason", None)
+    if finish == "content_filter":
+        raise ProviderReplyError("provider returned an empty answer (finish_reason=content_filter)",
+                                 error_code=LLMErrorCode.ERROR_CONTENT_FILTER)
+    if finish == "error":
+        raise provider_reply_error(choice, "an empty answer (finish_reason=error)")
+    logging.warning("%s returned an empty answer (finish_reason=%s)", model_name, finish)
+
+
+def check_tool_round_reply(response, model_name: str, *, in_body_first: bool = False) -> None:
+    """Raise ProviderReplyError when a tool-loop round has no usable reply: no choices, or a final answer
+    (no tool call) that is empty and ended in an error or a content filter. `in_body_first`: litellm builds
+    one empty choice for a body without choices, so its surviving in-body error decides first."""
+    if not getattr(response, "choices", None) or not response.choices[0].message:
+        raise provider_reply_error(response)
+    message = response.choices[0].message
+    if getattr(message, "tool_calls", None) or (message.content or "").strip():
+        return
+    if in_body_first and _in_body_error(response) is not None:
+        raise provider_reply_error(response)
+    check_empty_answer(response.choices[0], model_name)
 
 
 # Generation parameters that are safe to forward to the underlying completion
@@ -312,6 +404,26 @@ def _move_litellm_provider_body_fields(provider: SupportedLiteLLMProvider | str 
     return completion_args
 
 
+def _terminal_tool_answer(model, results) -> str | None:
+    """The final answer a terminal tool produced in this round, or None when the loop must go on.
+
+    Invariant 194: one rule for every tool loop, Base and LiteLLMBase, streaming or not. A terminal tool
+    composes the final answer itself (`rag` is always terminal; dialog_service also sets `terminal_tools`,
+    which a probe wrapper may drop), so its non-empty result is returned instead of being fed back for
+    another model round — otherwise the react loop re-invokes `rag` every round. A failed call or an empty
+    result is fed back as a tool message, and the model gets another round."""
+    terminal = getattr(model, "terminal_tools", None) or {"rag"}
+    for _tc, name, _args, result, err in results:
+        if name not in terminal or err:
+            continue
+        out = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False) if result is not None else ""
+        if out.strip():
+            logging.info("[Tool loop] The %s tool produced the final answer — done.", name)
+            return out
+        logging.info("[Tool loop] The %s tool returned no answer; the model gets another round.", name)
+    return None
+
+
 class Base(ABC):
     def __init__(self, key, model_name, base_url, **kwargs):
         timeout = int(os.environ.get("LLM_TIMEOUT_SECONDS", 600))
@@ -336,6 +448,8 @@ class Base(ABC):
         return min(60.0, self.base_delay * (2**attempt)) * random.uniform(0.75, 1.25)
 
     def _classify_error(self, error):
+        if isinstance(error, ProviderReplyError) and (code := classify_provider_reply(error)) is not None:
+            return code
         error_str = str(error).lower()
 
         keywords_mapping = [
@@ -483,11 +597,14 @@ class Base(ABC):
         if self._should_retry(error_code):
             delay = self._get_delay(attempt)
             logging.warning(f"Error: {error_code}. Retrying in {delay:.2f} seconds... (Attempt {attempt + 1}/{self.max_retries})")
+            report_liveness()  # invariant 199: the failed attempt and its back-off are two units of silent work
             time.sleep(delay)
+            report_liveness()
             return None
 
         msg = f"{ERROR_PREFIX}: {error_code} - {str(e)}"
         logging.error(f"sync base giving up: {msg}")
+        report_liveness()
         return msg
 
     async def _exceptions_async(self, e, attempt):
@@ -499,11 +616,14 @@ class Base(ABC):
         if self._should_retry(error_code):
             delay = self._get_delay(attempt)
             logging.warning(f"Error: {error_code}. Retrying in {delay:.2f} seconds... (Attempt {attempt + 1}/{self.max_retries})")
+            report_liveness()  # invariant 199: the failed attempt and its back-off are two units of silent work
             await asyncio.sleep(delay)
+            report_liveness()
             return None
 
         msg = f"{ERROR_PREFIX}: {error_code} - {str(e)}"
         logging.error(f"async base giving up: {msg}")
+        report_liveness()
         return msg
 
     def _verbose_tool_use(self, name, args, res):
@@ -638,19 +758,31 @@ class Base(ABC):
             try:
                 for _ in range(self.max_rounds + 1):
                     logging.info(f"{self.tools=}")
-                    response = await self.async_client.chat.completions.create(model=self.model_name, messages=history, **self._tool_request_kwargs(), **gen_conf, **extra_request_kwargs)
-                    _add_round_usage(response)
-                    if not response.choices or not response.choices[0].message:
-                        raise Exception(f"500 response structure error. Response: {response}")
+                    # Fork (Go-lab register, 2026-10-20): a reply without an answer (no choices; an empty final
+                    # answer that ended in an error or a filter) is classified by its in-body status code and
+                    # retried HERE, on this round's history: the outer loop would re-run every tool that ran.
+                    # A fixed "500" text used to retry every such reply, an in-body 400 too.
+                    for round_attempt in range(self.max_retries + 1):
+                        response = await self.async_client.chat.completions.create(model=self.model_name, messages=history, **self._tool_request_kwargs(), **gen_conf, **extra_request_kwargs)
+                        _add_round_usage(response)
+                        try:
+                            check_tool_round_reply(response, self.model_name)
+                            break
+                        except ProviderReplyError as e:
+                            error = await self._exceptions_async(e, round_attempt)
+                            if error:
+                                return error, tk_count
 
                     if not hasattr(response.choices[0].message, "tool_calls") or not response.choices[0].message.tool_calls:
                         _reasoning = getattr(response.choices[0].message, "reasoning_content", None) or getattr(response.choices[0].message, "reasoning", None)
                         if _reasoning:
                             ans += "<think>" + _reasoning + "</think>"
 
-                        ans += response.choices[0].message.content
-                        if response.choices[0].finish_reason == "length":
-                            ans = self._length_stop(ans)
+                        content = response.choices[0].message.content or ""
+                        if content.strip():  # an empty answer was checked (and logged) above; None raised TypeError
+                            ans += content
+                            if response.choices[0].finish_reason == "length":
+                                ans = self._length_stop(ans)
 
                         return ans, tk_count
 
@@ -671,30 +803,28 @@ class Base(ABC):
 
                     logging.info(f"Response tool_calls={response.choices[0].message.tool_calls}")
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in response.choices[0].message.tool_calls])
-                    # Terminal-tool short-circuit (mirror of the streaming
-                    # variant at the top of this file): a terminal tool already
-                    # produces the final answer, so return its result instead of
-                    # feeding it back for another LLM round. Without this the
-                    # non-streaming react loop keeps re-invoking `rag` every
-                    # round (Q654 spun 17 tree passes → 15 min). `rag` is always
-                    # terminal, so default to {"rag"} even if a probe wrapper
-                    # dropped the configured terminal_tools.
-                    _terminal = getattr(self, "terminal_tools", None) or {"rag"}
-                    for tc, name, args, result, err in results:
-                        if name in _terminal and not err:
-                            logging.info("[Tool loop] The %s tool produced the final answer — done.", name)
-                            out = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-                            if out:
-                                ans += out
-                            self.last_usage = dict(agg_usage)
-                            return ans, tk_count
+                    terminal_answer = _terminal_tool_answer(self, results)
+                    if terminal_answer is not None:
+                        ans += terminal_answer
+                        self.last_usage = dict(agg_usage)
+                        return ans, tk_count
                     history = self._append_history_batch(history, results)
                     for tc, name, args, result, err in results:
                         ans += self._verbose_tool_use(name, args, err if err else result)
 
                 logging.warning(f"Exceed max rounds: {self.max_rounds}")
                 history.append({"role": "user", "content": f"Exceed max rounds: {self.max_rounds}"})
-                response, token_count = await self._async_chat(history, gen_conf)
+                # Fork (Go-lab register, 2026-10-20): a provider reply error of this one call is retried
+                # here; escaping to the outer loop would re-run every tool that already ran.
+                for fallback_attempt in range(self.max_retries + 1):
+                    try:
+                        response, token_count = await self._async_chat(history, gen_conf)
+                        break
+                    except ProviderReplyError as e:
+                        error = await self._exceptions_async(e, fallback_attempt)
+                        if error:
+                            response, token_count = error, 0
+                            break
                 ans += response
                 # _async_chat set self.last_usage to its own call; fold it into the aggregate.
                 _fb = getattr(self, "last_usage", None) or {}
@@ -853,18 +983,11 @@ class Base(ABC):
                         yield "</think>"
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in tcs])
 
-                    # Terminal-tool short-circuit: stream a terminal tool's
-                    # result (already the final answer) and stop the loop.
-                    _terminal = getattr(self, "terminal_tools", None)
-                    if _terminal:
-                        for tc, name, args, result, err in results:
-                            if name in _terminal and not err:
-                                logging.info(f"[Tool loop] The {name} tool produced the final answer — done.")
-                                out = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-                                if out:
-                                    yield out
-                                yield total_tokens
-                                return
+                    terminal_answer = _terminal_tool_answer(self, results)
+                    if terminal_answer is not None:
+                        yield terminal_answer
+                        yield total_tokens
+                        return
 
                     history = self._append_history_batch(history, results)
                     for tc, name, args, result, err in results:
@@ -940,10 +1063,14 @@ class Base(ABC):
 
         # Capture prompt/completion split for accurate Langfuse + run aggregation.
         self.last_usage = usage_from_response(response)
-        if not response.choices or not response.choices[0].message or not response.choices[0].message.content:
-            return "", 0
-        ans = response.choices[0].message.content.strip()
-        if response.choices[0].finish_reason == "length":
+        # Fork (Go-lab register, 2026-10-20): an HTTP 200 without choices is a provider error, retried
+        # under async_chat's policy by its status code; it used to come back as a silent empty answer.
+        if not response.choices or not response.choices[0].message:
+            raise provider_reply_error(response)
+        ans = (response.choices[0].message.content or "").strip()
+        if not ans:
+            check_empty_answer(response.choices[0], self.model_name)
+        elif response.choices[0].finish_reason == "length":
             ans = self._length_stop(ans)
         return ans, total_token_count_from_response(response)
 
@@ -2187,6 +2314,8 @@ class LiteLLMBase(ABC):
         return min(60.0, self.base_delay * (2**attempt)) * random.uniform(0.75, 1.25)
 
     def _classify_error(self, error):
+        if isinstance(error, ProviderReplyError) and (code := classify_provider_reply(error)) is not None:
+            return code
         error_str = str(error).lower()
 
         keywords_mapping = [
@@ -2275,10 +2404,16 @@ class LiteLLMBase(ABC):
                 # Capture the prompt/completion split for accurate per-call usage
                 # reporting (Langfuse + agent run aggregation).
                 self.last_usage = usage_from_response(response)
-                if not response.choices or not response.choices[0].message or not response.choices[0].message.content:
-                    return "", 0
-                ans = response.choices[0].message.content.strip()
-                if response.choices[0].finish_reason == "length":
+                # Fork (Go-lab register, 2026-10-20): as Base._async_chat — no choices is a provider error.
+                if not response.choices or not response.choices[0].message:
+                    raise provider_reply_error(response)
+                ans = (response.choices[0].message.content or "").strip()
+                if not ans:
+                    # litellm builds one empty choice for a body without choices; its in-body error survives
+                    if _in_body_error(response) is not None:
+                        raise provider_reply_error(response)
+                    check_empty_answer(response.choices[0], self.model_name)
+                elif response.choices[0].finish_reason == "length":
                     ans = self._length_stop(ans)
 
                 return ans, total_token_count_from_response(response)
@@ -2407,7 +2542,9 @@ class LiteLLMBase(ABC):
         if self._should_retry(error_code):
             delay = self._get_delay(attempt)
             logging.warning(f"Error: {error_code}. Retrying in {delay:.2f} seconds... (Attempt {attempt + 1}/{self.max_retries})")
+            report_liveness()  # invariant 199: the failed attempt and its back-off are two units of silent work
             await asyncio.sleep(delay)
+            report_liveness()
             return None
         error_detail = str(e)
         if self.provider == SupportedLiteLLMProvider.Nvidia and "function" in error_detail.lower() and "not found for account" in error_detail.lower():
@@ -2415,6 +2552,7 @@ class LiteLLMBase(ABC):
             error_detail = f"NVIDIA hosted endpoint '{model_name}' is unavailable or deprecated; refresh the provider model list and select an active Free Endpoint. Original error: {error_detail}"
         msg = f"{ERROR_PREFIX}: {error_code} - {error_detail}"
         logging.error(f"async_chat_streamly giving up: {msg}")
+        report_liveness()
         return msg
 
     def _verbose_tool_use(self, name, args, res):
@@ -2544,16 +2682,23 @@ class LiteLLMBase(ABC):
                     logging.info(f"HAS TOOL:{len(self.tools)}\n{history=}")
 
                     completion_args = self._construct_completion_args(history=history, stream=False, tools=True, **gen_conf)
-                    response = await litellm.acompletion(
-                        **completion_args,
-                        drop_params=True,
-                        timeout=self.timeout,
-                    )
+                    # Fork (Go-lab register, 2026-10-20): as Base.async_chat_with_tools — a reply without an
+                    # answer is retried on this round's history, never by re-running the tools.
+                    for round_attempt in range(self.max_retries + 1):
+                        response = await litellm.acompletion(
+                            **completion_args,
+                            drop_params=True,
+                            timeout=self.timeout,
+                        )
 
-                    _add_usage(response)
-
-                    if not hasattr(response, "choices") or not response.choices or not response.choices[0].message:
-                        raise Exception(f"500 response structure error. Response: {response}")
+                        _add_usage(response)
+                        try:
+                            check_tool_round_reply(response, self.model_name, in_body_first=True)
+                            break
+                        except ProviderReplyError as e:
+                            error = await self._exceptions_async(e, round_attempt)
+                            if error:
+                                return error, tk_count
 
                     message = response.choices[0].message
                     reasoning_content = None
@@ -2563,9 +2708,11 @@ class LiteLLMBase(ABC):
                     if not hasattr(message, "tool_calls") or not message.tool_calls:
                         if reasoning_content:
                             ans += f"<think>{reasoning_content}</think>"
-                        ans += message.content or ""
-                        if response.choices[0].finish_reason == "length":
-                            ans = self._length_stop(ans)
+                        content = message.content or ""
+                        if content.strip():  # an empty answer was checked (and logged) above
+                            ans += content
+                            if response.choices[0].finish_reason == "length":
+                                ans = self._length_stop(ans)
                         return self._sanitize_answer(ans), tk_count
 
                     async def _exec_tool(tc):
@@ -2585,6 +2732,11 @@ class LiteLLMBase(ABC):
 
                     logging.info(f"Response tool_calls={message.tool_calls}")
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in message.tool_calls])
+                    terminal_answer = _terminal_tool_answer(self, results)
+                    if terminal_answer is not None:
+                        ans += terminal_answer
+                        self.last_usage = dict(agg_usage)
+                        return self._sanitize_answer(ans), tk_count
                     history = self._append_history_batch(
                         history,
                         results,
@@ -2776,20 +2928,11 @@ class LiteLLMBase(ABC):
                         yield "</think>"
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in tcs])
 
-                    # Terminal-tool short-circuit: a terminal tool already
-                    # produces the final answer, so stream its result and stop
-                    # instead of feeding it back for another LLM round.
-                    # `rag` is always terminal (dialog_service sets terminal_tools,
-                    # but a probe wrapper may drop it, so default to {"rag"}).
-                    _terminal = getattr(self, "terminal_tools", None) or {"rag"}
-                    for tc, name, args, result, err in results:
-                        if name in _terminal and not err:
-                            logging.info(f"[Tool loop] The {name} tool produced the final answer — done.")
-                            out = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-                            if out:
-                                yield out
-                            yield total_tokens
-                            return
+                    terminal_answer = _terminal_tool_answer(self, results)
+                    if terminal_answer is not None:
+                        yield terminal_answer
+                        yield total_tokens
+                        return
 
                     history = self._append_history_batch(
                         history,

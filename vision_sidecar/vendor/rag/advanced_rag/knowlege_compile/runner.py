@@ -280,6 +280,65 @@ async def _upsert_dataset_nav_from_page_index(
 # ----- non-tree compilation core -------------------------------------
 
 
+async def _rebuild_dataset_structure_graphs(
+    *,
+    active_templates,
+    merge_scope_by_tid,
+    compile_kwds_by_tid,
+    tenant_id: str,
+    kb_id: str,
+    progress_cb,
+    cancel_check,
+) -> list[str]:
+    """(Re)project the merged entity/relation rows of dataset-scope templates into one KB-wide graph.
+
+    Runs once per document-parse completion; the last document to finish produces the complete dataset graph.
+    A failure does not fail the parse (its chunks are already stored), but it is reported in the task's progress
+    log, not only the server log (round 3): the dataset graph is stale until a later rebuild succeeds. Returns the
+    failed compile_kwds."""
+    failed = []
+    for template_id, _ in active_templates:
+        if merge_scope_by_tid[template_id] != MERGE_SCOPE_DATASET:
+            continue
+        # The row is filtered by the template's *top-level* kind (e.g.
+        # ``knowledge_graph``, ``session_graph``), which — unlike ``config.kind``
+        # — distinguishes the knowledge_graph family. Resolve it from the
+        # template record; on failure leave it unstamped (the read side falls
+        # back to resolving kind from the template id).
+        structure_kind = None
+        try:
+            saved_template = CompilationTemplateService.get_saved(template_id, tenant_id)
+            if saved_template:
+                structure_kind = (saved_template.get("kind") or "").strip() or None
+        except Exception:
+            logging.exception("dataset structure graph: failed to resolve top-level kind for template %s", template_id)
+        for compile_kwd in sorted(compile_kwds_by_tid[template_id]):
+            if cancel_check():
+                raise TaskCanceledException("Task was cancelled before dataset structure graph rebuild")
+            try:
+                progress_cb(msg=f"Rebuilding dataset structure graph (compile_kwd={compile_kwd}) ...")
+                await rebuild_dataset_structure_graph_json(
+                    tenant_id,
+                    kb_id,
+                    compile_kwd,
+                    compilation_template_id=template_id,
+                    structure_kind=structure_kind,
+                )
+            except TaskCanceledException:
+                raise
+            except Exception as error:
+                logging.exception(
+                    "dataset structure graph rebuild failed for kb=%s compile_kwd=%s template=%s",
+                    kb_id,
+                    compile_kwd,
+                    template_id,
+                )
+                failed.append(compile_kwd)
+                progress_cb(msg=f"Dataset structure graph rebuild FAILED (compile_kwd={compile_kwd}): {error}. "
+                                "The document's chunks are kept; the dataset graph is stale until a later rebuild succeeds.")
+    return failed
+
+
 async def run_structure_compile_over_batches(
     *,
     active_templates: list[tuple[str, dict]],
@@ -570,48 +629,15 @@ async def run_structure_compile_over_batches(
         finally:
             flush_tasks.clear()
 
-    # ── Dataset structure graph ──────────────────────────────────────────
-    # For dataset-scope templates the entity/relation rows are now merged
-    # across documents, so (re)project them into a single KB-wide graph. This
-    # runs once per document-parse completion; the last document to finish
-    # produces the complete dataset graph. Best-effort — a failure here must
-    # not fail the parse.
-    for template_id, _ in active_templates:
-        if merge_scope_by_tid[template_id] != MERGE_SCOPE_DATASET:
-            continue
-        # The row is filtered by the template's *top-level* kind (e.g.
-        # ``knowledge_graph``, ``session_graph``), which — unlike ``config.kind``
-        # — distinguishes the knowledge_graph family. Resolve it from the
-        # template record; on failure leave it unstamped (the read side falls
-        # back to resolving kind from the template id).
-        structure_kind = None
-        try:
-            saved_template = CompilationTemplateService.get_saved(template_id, tenant_id)
-            if saved_template:
-                structure_kind = (saved_template.get("kind") or "").strip() or None
-        except Exception:
-            logging.exception("dataset structure graph: failed to resolve top-level kind for template %s", template_id)
-        for compile_kwd in sorted(compile_kwds_by_tid[template_id]):
-            if cancel_check():
-                raise TaskCanceledException("Task was cancelled before dataset structure graph rebuild")
-            try:
-                progress_cb(msg=f"Rebuilding dataset structure graph (compile_kwd={compile_kwd}) ...")
-                await rebuild_dataset_structure_graph_json(
-                    tenant_id,
-                    kb_id,
-                    compile_kwd,
-                    compilation_template_id=template_id,
-                    structure_kind=structure_kind,
-                )
-            except TaskCanceledException:
-                raise
-            except Exception:
-                logging.exception(
-                    "dataset structure graph rebuild failed for kb=%s compile_kwd=%s template=%s",
-                    kb_id,
-                    compile_kwd,
-                    template_id,
-                )
+    await _rebuild_dataset_structure_graphs(
+        active_templates=active_templates,
+        merge_scope_by_tid=merge_scope_by_tid,
+        compile_kwds_by_tid=compile_kwds_by_tid,
+        tenant_id=tenant_id,
+        kb_id=kb_id,
+        progress_cb=progress_cb,
+        cancel_check=cancel_check,
+    )
 
     await _upsert_dataset_nav_from_page_index(
         active_templates=active_templates,

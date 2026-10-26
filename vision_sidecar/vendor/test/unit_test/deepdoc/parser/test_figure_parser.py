@@ -82,6 +82,8 @@ def _load_figure_parser(monkeypatch):
         return lambda function: function
 
     _module(monkeypatch, "common.connection_utils", timeout=timeout)
+    # figure_parser imports TaskCanceledException; the stubbed `common` package had none (stub drift).
+    _module(monkeypatch, "common.exceptions", TaskCanceledException=type("TaskCanceledException", (Exception,), {}))
     _module(
         monkeypatch,
         "rag.app.picture",

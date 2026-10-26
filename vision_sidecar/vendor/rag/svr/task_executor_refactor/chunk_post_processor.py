@@ -36,8 +36,8 @@ from api.db.services.doc_metadata_service import DocMetadataService
 from api.db.services.llm_service import LLMBundle
 from common import settings
 from common.constants import TAG_FLD, LLMType
-from common.string_utils import row_has_evidence_text
 from common.metadata_utils import enforce_metadata_schema, schema_enforcement_gaps, turn2jsonschema, update_metadata_to
+from common.string_utils import row_has_evidence_text
 from rag.graphrag.utils import get_llm_cache, get_tags_from_cache, set_llm_cache, set_tags_to_cache
 from rag.nlp import rag_tokenizer
 from rag.prompts.generator import content_tagging, gen_metadata, keyword_extraction, question_proposal

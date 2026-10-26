@@ -1340,15 +1340,15 @@ def _region_reply(regions):
 
 def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=None, mode=None, text_only_texts=(),
                      source_texts=None, chunk_extra=None, image_limit=1, crops=None, budgets=None, load_images=True,
-                     shared_limit=None, llm_types=("chat",), knowledges=(), allow_unflagged_final=False):
+                     shared_limit=None, llm_types=("chat",), knowledges=()):
     """One async_chat turn over len(chunk_texts) vision chunks (chunk i = image IMGi), then one text-only chunk per
     `text_only_texts` (no image). `batched` forces the batched route (provider image cap `image_limit`, one region
     per batch unless `setting` says otherwise); otherwise the single call. `source_texts[i]` = the source payload text
     of vision chunk i (the main locator), `chunk_extra[i]` = field overrides, `crops` = the source-crop preference,
     `budgets` = the (main, text-only, per text-only block) locator budgets, `shared_limit` = the shared locator token
     limit, `load_images` = False (every image load fails) or the number of image loads that succeed, `llm_types` = the
-    dialog model's types, `knowledges` = the text knowledge kb_prompt returns (none: citations off),
-    `allow_unflagged_final` = accept the last event when none is flagged final. Returns (final event, answer model)."""
+    dialog model's types, `knowledges` = the text knowledge kb_prompt returns (none: citations off). Returns
+    (final event, answer model); a suppressed stream also ends in a final event (invariant 194)."""
     answer_mdl = _RecordingAnswerModel("Grounded answer.")
 
     def vchunk(i, text):
@@ -1439,9 +1439,6 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
     events = _collect(dialog_service.async_chat(dialog, [{"role": "user", "content": "What do the images say?"}],
                                                 stream=True, quote=True))
     finals = [event for event in events if event.get("final") is True]
-    if allow_unflagged_final:
-        # A suppressed stream (several windows, claim anchors, the verifier) yields its one answer event unflagged.
-        finals = finals or events[-1:]
     return finals[0], answer_mdl
 
 
@@ -2347,8 +2344,7 @@ def test_rc26_grounded_stage2_multi_window_sends_no_penalties_in_any_window_and_
     grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
     with caplog.at_level(logging.INFO):
         _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True,
-                                    setting={"vision_grounding_parallel_batches": 2, **_PENALTIES},
-                                    allow_unflagged_final=True)
+                                    setting={"vision_grounding_parallel_batches": 2, **_PENALTIES})
 
     assert any(m.startswith("Stage-2 answer split into 2 windows") for m in _messages(caplog))
     assert len(answer_mdl.gen_confs) == 2
@@ -2458,8 +2454,7 @@ def test_rc26_claim_anchor_mode_stage2_still_sends_no_penalties(monkeypatch, cap
     grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
     with caplog.at_level(logging.INFO):
         _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False,
-                                    setting={"structured_citation_attribution": True, **_PENALTIES},
-                                    allow_unflagged_final=True)
+                                    setting={"structured_citation_attribution": True, **_PENALTIES})
 
     assert "Grounded region 0 text." in _stage2(answer_mdl)
     assert answer_mdl.gen_confs and [_penalty_keys(c) for c in answer_mdl.gen_confs] == [[]] * len(answer_mdl.gen_confs)

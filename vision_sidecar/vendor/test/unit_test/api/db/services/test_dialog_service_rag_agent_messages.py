@@ -268,3 +268,81 @@ def test_rc26_non_stream_outer_request_sends_no_penalties(monkeypatch, caplog):
     assert [r.getMessage().split(":", 1)[0] for r in caplog.records
             if "are not applied to answers that cite or to grounding" in r.getMessage()] == [
         "Removed presence_penalty=0.5, frequency_penalty=0.5"]
+
+
+@pytest.mark.p2
+def test_rc26_stream_outer_request_sends_no_penalties(monkeypatch):
+    """Round-3 review r1 P1: the streamed outer request may also answer with citations itself, so it is stripped
+    like the non-stream one (invariant 191)."""
+
+    class _StreamingChatModel(_RecordingChatModel):
+        async def async_chat_streamly_delta(self, system_prompt, messages, gen_conf, **_kwargs):
+            self.gen_conf = dict(gen_conf)
+            yield "RAGFlow is a RAG engine."
+
+    setting = {"temperature": 0.1, "presence_penalty": 0.5, "frequency_penalty": 0.5}
+    dialog = SimpleNamespace(**{**vars(_DIALOG), "llm_setting": dict(setting)})
+    chat_mdl = _StreamingChatModel()
+    monkeypatch.setattr(dialog_service, "get_models", lambda _dialog, **_kw: ([_KB], None, None, chat_mdl, None, None))
+    monkeypatch.setattr(dialog_service, "RAGTools", _StubRAGTools)
+    monkeypatch.setattr(dialog_service, "tts", lambda _mdl, _text: None)
+
+    async def _run():
+        return [ev async for ev in dialog_service.rag_agent(dialog, [{"role": "user", "content": "q"}], True, reasoning="2")]
+
+    events = asyncio.run(_run())
+    assert events
+    assert chat_mdl.gen_conf == {"temperature": 0.1}
+    assert dialog.llm_setting == setting
+
+
+class _CapturingRAGTools(_StubRAGTools):
+    last = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _CapturingRAGTools.last = self
+
+
+def _drive_stream_relay(monkeypatch, outer_stream):
+    """The outer tool loop as a stream: `outer_stream(tools)` yields the outer model's text and may call the sinks
+    the relay installed on the RAGTools instance."""
+
+    class _Model(_RecordingChatModel):
+        async def async_chat_streamly_delta(self, system_prompt, messages, gen_conf, **_kwargs):
+            async for piece in outer_stream(_CapturingRAGTools.last):
+                yield piece
+
+    chat_mdl = _Model()
+    monkeypatch.setattr(dialog_service, "get_models", lambda _dialog, **_kw: ([_KB], None, None, chat_mdl, None, None))
+    monkeypatch.setattr(dialog_service, "RAGTools", _CapturingRAGTools)
+    monkeypatch.setattr(dialog_service, "tts", lambda _mdl, _text: None)
+
+    async def _run():
+        return [ev async for ev in dialog_service.rag_agent(_DIALOG, [{"role": "user", "content": "q"}], True, reasoning="2")]
+
+    return asyncio.run(_run())
+
+
+@pytest.mark.p2
+def test_stream_relay_shows_the_inner_answer_once_after_a_terminal_rag_call(monkeypatch):
+    async def outer(tools):
+        tools.tool_started_sink()
+        tools.answer_sink("The research answer.", False)
+        yield "The research answer."  # the terminal loop repeats the tool result as text
+
+    events = _drive_stream_relay(monkeypatch, outer)
+    answers = [e["answer"] for e in events if not e.get("final") and e.get("answer") == "The research answer."]
+    assert answers == ["The research answer."]
+
+
+@pytest.mark.p2
+def test_stream_relay_keeps_the_models_answer_after_an_empty_rag_call(monkeypatch):
+    """Review r1 #3: an empty `rag` result gets another model round (invariant 194); its answer is shown."""
+
+    async def outer(tools):
+        tools.tool_started_sink()  # rag ran and streamed nothing
+        yield "The model's own answer."
+
+    events = _drive_stream_relay(monkeypatch, outer)
+    assert any(e.get("answer") == "The model's own answer." and not e.get("final") for e in events)

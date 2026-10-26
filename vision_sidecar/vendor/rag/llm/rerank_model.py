@@ -573,7 +573,10 @@ def _encode_image_for_jina(image) -> str | None:
         image.save(buf, format="JPEG", quality=75, optimize=True)
         b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         return f"data:image/jpeg;base64,{b64}"
-    except Exception:
+    except Exception as exc:
+        # The candidate goes on without its image (text-only, or an empty-text
+        # document when it has no OCR text), so the loss must be visible.
+        logging.warning("Rerank image encode failed for %s (%s); candidate is scored without its image", type(image).__name__, exc)
         return None
 
 

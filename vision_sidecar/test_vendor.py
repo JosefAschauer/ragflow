@@ -29,97 +29,14 @@ class VendorTests(unittest.TestCase):
         result = vendor.verify(lab_imports.VENDOR, manifest)
         self.assertTrue(result["verified"])
         self.assertFalse(result["static_dependency_complete"])
-        self.assertEqual(3, len(result["missing_local_imports"]))
+        self.assertEqual(2, len(result["missing_local_imports"]))
         for path in lab_imports.origins().values():
             self.assertTrue(Path(path).is_relative_to(lab_imports.VENDOR))
 
-    # The lab changes recorded under the operator ruling of 2026-10-08 (L1), with the fork digests they replace
-    # (q1e3_prodbug_fix_plan.md §4.1, fq21_remedy_b_plan.md Q10; production bug register PB-1..PB-3).
-    LAB_CHANGES = {
-        "rag/llm/rerank_model.py": ("dd2c4fbd09c2704b263d8c590e28742fbcde9db782159aec639d05e87faa94a2", ["PB-1"]),
-        "api/db/services/llm_service.py": ("931cdffe8596a8ff8742104328e77effd4e5e2c6630894bfa6ddd710fba525e4",
-                                           ["PB-1"]),
-        "rag/nlp/search.py": ("608d113b4e2db0d4e865c7d841f05673fdc03e159260c769f31d749fb848c8af",
-                              ["PB-1", "PB-2", "PB-3", "RC-3"]),
-        "rag/nlp/synonym.py": ("e2050486003b8c0cd8c0f16b2b00da560374c81366fd896ea731c0562da4dd1a", ["PB-2"]),
-        "rag/utils/qdrant_conn.py": ("dcaba51340845752080cb6cef949621e5c12867c0d01cb76e4e6cd987bf1f410", ["PB-3"]),
-        "common/string_utils.py": ("41e220d1d352b197d936f3f81373cad935dbe012fb7b608f9e62871d52caae54",
-                                   ["PB-3", "PB-4"]),
-        "rag/utils/sparse_vector.py": ("fa04b35472a4b20baedcb83a5237896b5d7d0ccfc7671cddcd1ee61c45c548c5", ["PB-3"]),
-        "rag/utils/text_sparse_migration.py": ("f2cc1b265976dbb300dfb23e7c5f9fe0271297addf170d770ddc309a9a41313c",
-                                               ["PB-3"]),
-        "rag/utils/text_lexical_migration.py": ("6a1edc2998c9b1a40b4ab0308c37acd98597048a6c5daad999a153e0118f0b67",
-                                                ["PB-3"]),
-        "rag/svr/task_executor.py": ("c8a054c83eabb6529b9cd6a3da5105c7ea7a9a6990cb8ec1a995e08c8e4ba58a",
-                                     ["PB-3", "RC-13", "RC-14"]),
-        "rag/svr/task_executor_refactor/embedding_utils.py": (
-            "b4821d10ebcfb18a648371d904f1aa4554aef9534dc7303bc984e9b5161597cd", ["PB-3", "RC-13", "RC-15", "RC-22"]),
-        "api/db/joint_services/tenant_model_service.py": (
-            "8fa01a1326e0d16627bca0e0261e403bf3f4cc475921aeaa69ea051694cdab4f", ["RC-23"]),
-        "test/unit_test/api/db/joint_services/test_tenant_model_service.py": (
-            "75c2db5350662d0c5d210653a22700148b5dbee133459f12080d27ecdc792ddd", ["RC-23"]),
-        "rag/svr/task_executor_refactor/embedding_service.py": (
-            "4b28bee7609281984967f60c34ddbecf1712cae72ef4d3267037c34ff506bdb6", ["PB-3"]),
-        "rag/svr/task_executor_refactor/chunk_post_processor.py": (
-            "ad4331f7ed03bb6ef5fd56a798ab5b84ea1f560517b08cf8fccfb05f60d420ba", ["PB-3"]),
-        "rag/svr/task_executor_refactor/artifact_enrichment.py": (
-            "a6ea54092d698ea400c60be55ee96ba05cb44f8a3ec3ce3e59d094d81b123c7a", ["PB-3"]),
-        "rag/svr/task_executor_refactor/task_handler.py": (
-            "226dab5ecf1cbbfda893504f87c2058843d8e4dbd7163db5a9432d0d1c2cab9b", ["PB-3"]),
-        "api/db/services/document_service.py": ("819345c388f2eb35813cb78a853e855aa8c9bc3cf4f1960d9e7d1b6714c52169",
-                                                ["PB-3"]),
-        "api/apps/restful_apis/chunk_api.py": ("f85b09144ed7098823d94c7c546e7bb48ab5fbce8104988ffc430ef5294c22be", ["PB-3"]),
-        "test/unit_test/rag/svr/task_executor_refactor/test_embedding_utils.py": (
-            "66044e337f8971d9fc75592afb50c536ef3ef99ad1a6fff8c528b7894612022d", ["PB-3"]),
-        "rag/svr/task_executor_refactor/dataflow_service.py": (
-            "00402854bc7aa8cf3588b0847b877d48751c9d33e768f3ef634a4f92019e3f45", ["PB-3", "RC-13", "RC-14"]),
-        "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": (
-            "5aec8b0245d5ffb101113d4867484d58cb267c6d33e038fbdb1e4bc6a13b4b96", ["RC-14"]),
-        "rag/flow/parser/parser.py": ("88b5b87c64ed5ab7b814e29c88e5f3ba56ec9cc4e27e5441d70af8944ec5fb79",
-                                      ["RC-14", "RC-17", "RC-18"]),
-        "rag/flow/extractor/extractor.py": ("0d71837d2270b829a31e17bf3c14a2cc9d5c002726cffc596713bdf66571a632",
-                                            ["RC-16"]),
-        "rag/flow/tokenizer/tokenizer.py": ("d995bed6f7d9fcc7a1fbb87e448ab464f4edd3c70362c7a7246c8f2d3ff866ad", ["PB-3"]),
-        "rag/advanced_rag/knowlege_compile/raptor.py": (
-            "557034ba134d3e466924b86e3cb8fbad1298c997b4160798fe2d7ee65876150b", ["PB-3"]),
-        "rag/svr/task_executor_refactor/raptor_service.py": (
-            "895dfd555a5c165c3b9f2363fbb3f857e80a881280322837785cc920ac9797a3", ["PB-3"]),
-        "test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py": (
-            "95f248f3b93f17bf3698d0097f5a75c44e66fde13203ce33339d9350f91a5fcd", ["PB-3"]),
-        # fork 109e9bfbf's rollback stand-in, re-vendored 2026-10-19 (L1)
-        "test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py": (
-            "48f54fa0d66470ec43dbbbbb84795ff501b0b594334c5e01e4f22a01be4e59ff", ["PB-3"]),
-        # section walk page fetches (w2a/section_prefetch_design.md v2.1)
-        "api/db/services/section_evidence.py": (
-            "837ef9484c49ce224bc1a516388cd623242f6513287b9f9c01d18764725a49c0", ["PB-5"]),
-        "rag/utils/sections.py": ("f012611d26a23c255ba7dc72f1ad7fb7578bdc2dea9747264bc033e7fe52c8b2", ["PB-5"]),
-        "test/unit_test/api/db/services/test_section_evidence.py": (
-            "e7eadcb02871e7dfad998e837c171673823c18a08223b46f003423e65e4daec0", ["PB-5"]),
-        # grounding request timeout (w2a/paid/grounding_timeout_design.md v2); RC-25 = grounding per region
-        # (w2a/paid/grounding_dup_design.md v2); RC-26 = answer penalties (w2a/paid/answer_penalty_design.md v2)
-        "rag/utils/vision_rag.py": ("02c7396e62a65a01526c7e7ff83c550894bb8173e3e62e1b05feeade08d50d41", ["RC-24"]),
-        "api/apps/restful_apis/chat_api.py": ("9314cce224450c17e279faa8fb204f59f870ad109d4548f4c31a69ffa6975c19",
-                                              ["RC-24"]),
-        "api/db/services/vision_pipeline.py": ("80d86769070ec2b54dbe255588fd83248980afcbdf47184b4a91683bdb7ba056",
-                                               ["RC-24", "RC-25", "RC-29"]),
-        "api/db/services/dialog_service.py": ("a0365d4191129fd87db880263dd1f4eef5062c53dfcc59f56945e4478f534111",
-                                              ["RC-24", "RC-25", "RC-26"]),
-        "rag/llm/chat_model.py": ("e99a532dd7e5b9631c6391cc3add62ef8669c471ec673cd621d13d9a7e49a0e4", ["RC-24"]),
-        "test/unit_test/api/db/services/test_grounding_table_glue.py": (
-            "d3b2e87f604a7ce83ad4e369ccdcc20c84a4dcebd8d642a6dae3654557a762d7", ["RC-24"]),
-        "test/unit_test/api/db/services/test_vision_toggles.py": (
-            "404e96fa0a34248ad3ab24b4e4c49d28572fd802aa4a9fcf59d6180351dcf5e9", ["RC-24"]),
-        "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": (
-            "afc7063d469d6e301741f879ed8ca9696467f425cec701371e6b3f1d6f33d1a7", ["RC-24"]),
-        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
-            "2ab7b8a3a0dc1f961e45b2be75e80019d404bb683333a02805e1ac0b81e9011e", ["RC-24", "RC-25", "RC-26"]),
-        "rag/prompts/vision_multimodal_grounding.md": (
-            "95e50d08f54d5f69369191ae27a18aa6dac95a7b84b4e5f65a1263dfa633b954", ["RC-25"]),
-        "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": (
-            "c8669db496eeda9a20cf654c79f596d4c02659ea730a03cbed4aabd0ace4867e", ["RC-25"]),
-        "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": (
-            "a651e32d067cf84af692879c052c8dbd100faaf7c786cdedd6d0414ad95191c9", ["RC-26"]),
-    }
+    # The lab changes recorded under the operator ruling of 2026-10-08 (L1), with the fork digests they replace.
+    # None since the r34 re-vendor to fork e2261192e: the fork's bytes supersede every earlier record
+    # (revendor_r34_enumeration.md §3).
+    LAB_CHANGES = {}
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
         manifest = json.loads((vendor.BASE / "manifest.json").read_text())
@@ -191,8 +108,13 @@ class VendorTests(unittest.TestCase):
 
     def test_path_allowlist(self):
         for name in (".env", "conf/service_conf.yaml", "rag/res/deepdoc/model.onnx",
-                     "rag/__pycache__/a.py", "logs/a.py", "secrets/a.py", "untracked.py"):
+                     "rag/__pycache__/a.py", "logs/a.py", "secrets/a.py", "untracked.py", "scripts/x.py",
+                     "scripts/verify_vision_rebase.sh"):
             self.assertFalse(vendor.safe_name(name), name)
+        # The fork's operator scripts the vendored pins and the lab data steps need (r34 decision 3).
+        for name in ("scripts/backfill_vision_page_sizes.py", "scripts/migrate_pb3_text_vectors.py",
+                     "scripts/ensure_qdrant_filter_indexes.py", "scripts/reconcile_heading_prefix_sparse.py"):
+            self.assertTrue(vendor.safe_name(name), name)
         for name in ("../rag/a.py", "/rag/a.py"):
             with self.assertRaises(ValueError):
                 vendor.safe_name(name)

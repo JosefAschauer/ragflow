@@ -201,6 +201,8 @@ class _TextIndexParams:
 
 class _PayloadSchemaType:
     KEYWORD = "keyword"
+    INTEGER = "integer"
+    BOOL = "bool"
 
 
 class _FakeQdrantClient:
@@ -227,8 +229,9 @@ class _FakeQdrantClient:
             self.collections[collection_name]["sparse_vectors"].update(copy.deepcopy(sparse_vectors_config))
         return True
 
-    def create_payload_index(self, collection_name, field_name, field_schema=None, wait=True):
+    def create_payload_index(self, collection_name, field_name, field_schema=None, wait=True, timeout=None):
         self.collections[collection_name]["payload_indexes"][field_name] = field_schema
+        self.last_index_timeout = timeout
         return True
 
     def delete_collection(self, collection_name):
@@ -431,6 +434,14 @@ class _FakeQdrantClient:
 
     @staticmethod
     def _matches_condition(payload, condition):
+        if isinstance(condition, _Filter):
+            # A nested filter, as Qdrant evaluates it: every must, no must_not, one should when any are given.
+            match = _FakeQdrantClient._matches_condition
+            return (all(match(payload, c) for c in condition.must)
+                    and not any(match(payload, c) for c in condition.must_not)
+                    and (not condition.should or any(match(payload, c) for c in condition.should)))
+        if isinstance(condition, _IsEmptyCondition):
+            return payload.get(condition.is_empty.key) in (None, [])
         field_value = payload.get(condition.key)
         if condition.match is not None:
             if hasattr(condition.match, "any"):

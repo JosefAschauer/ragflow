@@ -53,10 +53,15 @@ class KGSearch(Dealer):
         result = await self._chat(llm, hint_prompt, [{"role": "user", "content": "Output:"}], {})
         try:
             keywords_data = json_repair.loads(result)
+            # Fork (F-Q-9): json_repair returns '' or a list for non-object answers;
+            # those go to the brace-extraction recovery below.
+            if not isinstance(keywords_data, dict):
+                raise ValueError(f"not a JSON object: {type(keywords_data).__name__}")
             type_keywords = keywords_data.get("answer_type_keywords", [])
             entities_from_query = keywords_data.get("entities_from_query", [])[:5]
             return type_keywords, entities_from_query
-        except json_repair.JSONDecodeError:
+        # json_repair has no JSONDecodeError attribute (0.60.1); naming it made this clause raise AttributeError.
+        except (ValueError, TypeError):
             try:
                 result = result.replace(hint_prompt[:-1], "").replace("user", "").replace("model", "").strip()
                 result = "{" + result.split("{")[1].split("}")[0] + "}"

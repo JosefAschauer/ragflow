@@ -52,6 +52,7 @@ from rag.advanced_rag.harness.tools.search import _compact_keywords, _resolve_re
 from rag.app.tag import label_question
 from rag.llm.tool_decorator import tool
 from rag.prompts.generator import (
+    PROMPT_JINJA_ENV,
     citation_prompt,
     form_message,
     gen_meta_filter,
@@ -60,6 +61,7 @@ from rag.prompts.generator import (
     multi_queries_gen,
     sufficiency_select,
 )
+from rag.prompts.template import load_prompt
 from rag.utils.web_search_conn import WebSearchProvider
 
 # Tokens held back from the model's context when fitting retrieved evidence
@@ -314,15 +316,9 @@ class RAGTools:
         # threshold (≥0.85 n-gram Jaccard) so near-identical phrasing is caught
         # without confusing genuinely different questions.
         self._rag_cache: dict[str, tuple[str, set[str]]] = {}
-        # Sufficiency verdict of the most recent agentic-graph run, used by the outer
-        # loop (via `rag`) to decide whether to re-run research and how to rephrase
-        # the next question. Set in run_agentic_rag.
+        # Sufficiency verdict of the most recent agentic-graph run, logged by `rag`
+        # (invariant 194: never appended to its terminal answer). Set in run_agentic_rag.
         self._rag_verdict: dict | None = None
-        # Outer-loop guardrail: count of consecutive rag calls that ended
-        # UNANSWERABLE / INSUFFICIENT (evidence conflicts or missing). Once this
-        # exceeds a threshold, `rag` tells the outer LLM to stop re-running, so we
-        # keep the outer loop's question-rewrite value while bounding useless retries.
-        self._consecutive_unanswerable = 0
 
         # Per-request retrieval cache keyed by the effective query + scope, so
         # the same question is never retrieved twice within one turn (e.g.
@@ -375,31 +371,9 @@ class RAGTools:
         model only has to decide between answering-with-retrieval (``rag``)
         and an explicit single-document summary (``summarize_document``).
         """
-        summarize_line = (
-            "- Call `summarize_document` ONLY when the user explicitly asks to summarise a specific document ('summarise the security audit', 'tldr the onboarding guide'). It needs a document ID.\n"
-            if self.has_unstructured()
-            else ""
-        )
-        router_prompt = (
-            "You are a smart agent. For any question that needs "
-            "evidence from the knowledge bases or the web, call the `rag` tool "
-            "with a self-contained question — it runs the full search-and-answer "
-            "pipeline and returns a cited answer.\n"
-            "After the `rag` tool returns, do not call `rag` again for the same "
-            "user question. Use the returned cited answer as the final answer "
-            "unless the user explicitly asks a new question.\n"
-            "CRITICAL — preserve the full multi-hop structure when phrasing the "
-            "`rag` question. A question that compares two or more DISTINCT "
-            'targets or needs an arithmetic result across them ("how much taller '
-            'is X than Y", "how many days after A\'s death did B die", "which of '
-            'these was discovered last") MUST keep every target and relation in '
-            "the question you pass to `rag`. Never rewrite a comparison into a "
-            "single-entity question — dropping the second entity (e.g. the "
-            'purchaser in "how many days after his death did the man who '
-            'purchased it in 1933 die") makes the pipeline answer only the first '
-            "part. Pass the complete comparison.\n"
-            f"{summarize_line}"
-            "Do not invent facts and do not fabricate document IDs."
+        # Invariant 202 (d): the router text lives in rag/prompts/agentic_rag_router.md.
+        router_prompt = PROMPT_JINJA_ENV.from_string(load_prompt("agentic_rag_router")).render(
+            has_unstructured=self.has_unstructured()
         )
         if self.system_prompt:
             return f"{self.system_prompt}\n\n{router_prompt}"
@@ -888,45 +862,21 @@ class RAGTools:
             if question and final and not self.text_attachments_content:
                 self._rag_cache[question] = (final, _question_keywords(question))
 
-            # Expose the sufficiency verdict to the outer LLM so it can decide whether
-            # to re-run `rag` from the reported gaps (Google "missing pieces" feedback)
-            # instead of guessing from the answer text. This is appended to the tool
-            # result — it does NOT change the final answer (the graph's formalize_answer
-            # composes that independently from kbinfos).
-            #
-            # Outer-loop guardrail: bound useless re-runs. If consecutive rag calls keep
-            # ending insufficient (UNANSWERABLE / INSUFFICIENT / CONFLICTING), tell the
-            # outer LLM to STOP re-running and answer from the existing evidence — the
-            # corpus likely lacks the data, so re-querying different angles won't help
-            # and only inflates latency / risks timeout.
+            # Invariant 194: `rag` is terminal (rag_agent sets terminal_tools={"rag"}; the
+            # tool loops default to it), so its return value is the user's answer and no
+            # model reads it. The sufficiency verdict is logged, never appended: a hint for
+            # an outer model would reach the user, and with an empty research answer a
+            # hint alone would count as a non-empty terminal answer.
             verdict = getattr(self, "_rag_verdict", None)
-            insufficient_statuses = {"UNANSWERABLE", "INSUFFICIENT", "CONFLICTING"}
-            if isinstance(verdict, dict):
-                status = verdict.get("status")
-                missing = verdict.get("missing_claims") or []
-                feedback = verdict.get("feedback") or ""
-                hard = verdict.get("hard_violations") or []
-                conf = verdict.get("agent_confidence")
-                if status and status != "SUFFICIENT":
-                    status_hint = {
-                        "USEFUL_BUT_INCOMPLETE": "evidence is partially sufficient (gaps remain)",
-                        "INSUFFICIENT": "evidence is not yet sufficient",
-                        "CONFLICTING": "evidence contains conflicts",
-                    }.get(status, f"sufficiency status: {status}")
-                    missing_txt = ("; missing: " + "; ".join(missing[:3])) if missing else ""
-                    hard_txt = ("; hard gaps: " + ", ".join(str(x) for x in hard[:3])) if hard else ""
-                    conf_txt = f"; agent confidence: {conf:.2f}" if isinstance(conf, (int, float)) else ""
-                    fb_txt = f"; feedback: {feedback[:200]}" if feedback else ""
-                    # Guardrail counter.
-                    if status in insufficient_statuses:
-                        self._consecutive_unanswerable += 1
-                    else:
-                        self._consecutive_unanswerable = 0
-                    _GUA = 2  # consecutive-insufficient threshold
-                    if self._consecutive_unanswerable >= _GUA:
-                        final = f"{final}\n\n[Research status] {status_hint}{missing_txt}{hard_txt}{conf_txt}{fb_txt}. STOP calling rag again: {self._consecutive_unanswerable} consecutive research rounds returned insufficient evidence. The sources likely lack the required data. Give your best answer from the evidence already gathered; do not re-run rag."
-                    else:
-                        final = f"{final}\n\n[Research status] {status_hint}{missing_txt}{hard_txt}{conf_txt}{fb_txt}. If these gaps are material, call rag again with a question focused on them."
+            if isinstance(verdict, dict) and verdict.get("status") and verdict.get("status") != "SUFFICIENT":
+                logging.info(
+                    "rag: research verdict %s; missing: %s; hard gaps: %s; agent confidence: %s; feedback: %s",
+                    verdict.get("status"),
+                    "; ".join(str(m) for m in (verdict.get("missing_claims") or [])[:3]) or "-",
+                    ", ".join(str(h) for h in (verdict.get("hard_violations") or [])[:3]) or "-",
+                    verdict.get("agent_confidence"),
+                    str(verdict.get("feedback") or "")[:200] or "-",
+                )
             call_stats.log()
             return final
 

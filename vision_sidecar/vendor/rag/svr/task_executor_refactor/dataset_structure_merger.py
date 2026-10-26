@@ -139,57 +139,56 @@ async def _index_search(
     index = _index_name(tenant_id)
     if not settings.docStoreConn.index_exist(index, kb_id):
         return []
-    try:
-        res = await thread_pool_exec(
-            settings.docStoreConn.search,
-            fields,
-            [],
-            condition,
-            [],
-            OrderByExpr(),
-            offset,
-            limit,
-            index,
-            [kb_id],
-        )
-        field_map = settings.docStoreConn.get_fields(res, fields) or {}
-        return list(field_map.values())
-    except Exception:
-        logging.exception("structure_merge: search failed for kb=%s", kb_id)
-        return []
+    # Invariant 172: a failed search raises. An empty list is only a real "no rows".
+    res = await thread_pool_exec(
+        settings.docStoreConn.search,
+        fields,
+        [],
+        condition,
+        [],
+        OrderByExpr(),
+        offset,
+        limit,
+        index,
+        [kb_id],
+    )
+    field_map = settings.docStoreConn.get_fields(res, fields) or {}
+    return list(field_map.values())
+
+
+def _raise_on_insert_errors(result, what: str, kb_id: str) -> None:
+    """``insert`` reports failure as a non-empty error list (Qdrant, ES), not always an exception."""
+    if isinstance(result, (list, tuple)) and result:
+        raise RuntimeError(f"structure_merge: {what} failed for kb={kb_id}: {list(result)[:3]}")
 
 
 async def _index_delete(tenant_id: str, kb_id: str, condition: dict) -> None:
     index = _index_name(tenant_id)
-    try:
-        await thread_pool_exec(settings.docStoreConn.delete, condition, index, kb_id)
-    except Exception:
-        logging.exception("structure_merge: delete failed for kb=%s cond=%s", kb_id, condition)
+    await thread_pool_exec(settings.docStoreConn.delete, condition, index, kb_id)
 
 
 async def _index_insert(tenant_id: str, kb_id: str, rows: list[dict]) -> None:
     if not rows:
         return
     index = _index_name(tenant_id)
-    try:
-        insert = settings.docStoreConn.insert
-        if _supports_bulk_refresh(type(settings.docStoreConn)):
-            await thread_pool_exec(insert, rows, index, kb_id, refresh=False)
-        else:
-            await thread_pool_exec(insert, rows, index, kb_id)
-    except Exception:
-        logging.exception("structure_merge: insert failed for kb=%s", kb_id)
+    insert = settings.docStoreConn.insert
+    if _supports_bulk_refresh(type(settings.docStoreConn)):
+        result = await thread_pool_exec(insert, rows, index, kb_id, refresh=False)
+    else:
+        result = await thread_pool_exec(insert, rows, index, kb_id)
+    _raise_on_insert_errors(result, "row insert", kb_id)
 
 
 async def _refresh_index(tenant_id: str, kb_id: str) -> None:
-    """Refresh search visibility once after a merge, instead of per bulk write."""
+    """Refresh search visibility once after a merge, instead of per bulk write.
+
+    Raises when the refresh fails (an exception, or ``False`` as ES/OpenSearch return)."""
     refresh_idx = getattr(settings.docStoreConn, "refresh_idx", None)
     if not callable(refresh_idx):
         return
-    try:
-        await thread_pool_exec(refresh_idx, _index_name(tenant_id))
-    except Exception:
-        logging.exception("structure_merge: final index refresh failed for kb=%s", kb_id)
+    result = await thread_pool_exec(refresh_idx, _index_name(tenant_id))
+    if result is False:
+        raise RuntimeError(f"structure_merge: final index refresh reported failure for kb={kb_id}")
 
 
 async def _embed_rows(embd_mdl, rows: list[dict], texts: list[str]) -> None:
@@ -262,8 +261,10 @@ def record_doc_deletion(tenant_id: str, kb_id: str, doc_id: str) -> None:
             "knowledge_graph_kwd": _DELETION_META_KWD,
             "compile_kwd": "*",
             "create_timestamp_flt": datetime.datetime.now().timestamp(),
+            # Invariant 193: a vector-less bookkeeping row, never retrieved; Qdrant stores it with a zero vector.
+            "available_int": 0,
         }
-        settings.docStoreConn.insert([row], index, kb_id)
+        _raise_on_insert_errors(settings.docStoreConn.insert([row], index, kb_id), "deletion marker insert", kb_id)
         _UPGRADED_TABLES.add((index, kb_id))
     except Exception:
         logging.exception("structure_merge: failed to record doc deletion kb=%s doc=%s", kb_id, doc_id)
@@ -281,14 +282,13 @@ async def _load_last_build_time(tenant_id: str, kb_id: str, compile_kwd: str, te
     index = _index_name(tenant_id)
     if not settings.docStoreConn.index_exist(index, kb_id):
         return None
-    try:
-        row = await thread_pool_exec(settings.docStoreConn.get, meta_id, index, [kb_id])
-        if row:
-            ts = row.get("build_timestamp_flt")
-            if ts is not None and isinstance(ts, (int, float)) and ts > 0:
-                return float(ts)
-    except Exception:
-        logging.exception("structure_merge: failed to load build time for kb=%s compile=%s", kb_id, compile_kwd)
+    # Invariant 172: a read error raises. None means "never built" and triggers a FULL rebuild that
+    # deletes rows, so only a genuinely missing row may produce it.
+    row = await thread_pool_exec(settings.docStoreConn.get, meta_id, index, [kb_id])
+    if row:
+        ts = row.get("build_timestamp_flt")
+        if ts is not None and isinstance(ts, (int, float)) and ts > 0:
+            return float(ts)
     return None
 
 
@@ -306,12 +306,16 @@ async def _save_build_time(tenant_id: str, kb_id: str, compile_kwd: str, templat
         "knowledge_graph_kwd": _META_ROW_KWD,
         "build_timestamp_flt": timestamp,
         "create_time": datetime.datetime.now().isoformat(),
+        # Invariant 193: a vector-less bookkeeping row, never retrieved; Qdrant stores it with a zero vector.
+        "available_int": 0,
     }
     existing = await thread_pool_exec(settings.docStoreConn.get, meta_id, index, [kb_id])
     if existing:
-        await thread_pool_exec(settings.docStoreConn.update, {"id": meta_id}, payload, index, kb_id)
+        updated = await thread_pool_exec(settings.docStoreConn.update, {"id": meta_id}, payload, index, kb_id)
+        if updated is False:
+            raise RuntimeError(f"structure_merge: build watermark update failed for kb={kb_id}")
     else:
-        await thread_pool_exec(settings.docStoreConn.insert, [payload], index, kb_id)
+        _raise_on_insert_errors(await thread_pool_exec(settings.docStoreConn.insert, [payload], index, kb_id), "build watermark insert", kb_id)
 
 
 def _bucket_id(name: str, bucket_count: int = _BUCKET_COUNT) -> int:
@@ -412,7 +416,8 @@ async def _merge_bucket(
 
     await _embed_rows(embd_mdl, rows_out, embedding_texts)
     # Invariant 171: these entity/relation rows are searchable (available_int=1); the marker rows
-    # (kg_build_meta, deletion meta) carry no content and stay without a vector.
+    # (kg_build_meta, deletion meta) carry no content and are never embedded (available_int=0; on Qdrant a zero
+    # vector, invariant 193).
     await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, rows_out)
 
     return rows_out
@@ -500,7 +505,8 @@ async def _merge_relations(
 
     await _embed_rows(embd_mdl, rows_out, embedding_texts)
     # Invariant 171: these entity/relation rows are searchable (available_int=1); the marker rows
-    # (kg_build_meta, deletion meta) carry no content and stay without a vector.
+    # (kg_build_meta, deletion meta) carry no content and are never embedded (available_int=0; on Qdrant a zero
+    # vector, invariant 193).
     await thread_pool_exec(EmbeddingUtils.attach_sparse_vectors, rows_out)
 
     return rows_out
@@ -546,22 +552,20 @@ async def _cleanup_deleted_docs(
     cursor: dict[str, str] = {}  # meta_row_id → deleted_doc_id
     offset = 0
     while True:
-        try:
-            res = await thread_pool_exec(
-                settings.docStoreConn.search,
-                ["id", "deleted_doc_id"],
-                [],
-                {"kb_id": [kb_id], "knowledge_graph_kwd": [_DELETION_META_KWD]},
-                [],
-                OrderByExpr(),
-                offset,
-                _PAGE_SIZE,
-                index,
-                [kb_id],
-            )
-            fm = settings.docStoreConn.get_fields(res, ["id", "deleted_doc_id"]) or {}
-        except Exception:
-            break
+        # Invariant 172: a failed marker scan raises (it must not read as "no markers").
+        res = await thread_pool_exec(
+            settings.docStoreConn.search,
+            ["id", "deleted_doc_id"],
+            [],
+            {"kb_id": [kb_id], "knowledge_graph_kwd": [_DELETION_META_KWD]},
+            [],
+            OrderByExpr(),
+            offset,
+            _PAGE_SIZE,
+            index,
+            [kb_id],
+        )
+        fm = settings.docStoreConn.get_fields(res, ["id", "deleted_doc_id"]) or {}
         if not fm:
             break
         for row in fm.values():
@@ -592,26 +596,21 @@ async def _cleanup_deleted_docs(
 
     ids_to_delete: list[str] = []
     ids_to_update: list[tuple[str, list[str]]] = []  # (row_id, new_doc_ids)
-    pass2_ok = True
     offset = 0
     while True:
-        try:
-            res = await thread_pool_exec(
-                settings.docStoreConn.search,
-                ["id", "doc_ids_kwd"],
-                [],
-                dataset_del_cond,
-                [],
-                OrderByExpr(),
-                offset,
-                _PAGE_SIZE,
-                index,
-                [kb_id],
-            )
-            fm = settings.docStoreConn.get_fields(res, ["id", "doc_ids_kwd"]) or {}
-        except Exception:
-            pass2_ok = False
-            break
+        res = await thread_pool_exec(
+            settings.docStoreConn.search,
+            ["id", "doc_ids_kwd"],
+            [],
+            dataset_del_cond,
+            [],
+            OrderByExpr(),
+            offset,
+            _PAGE_SIZE,
+            index,
+            [kb_id],
+        )
+        fm = settings.docStoreConn.get_fields(res, ["id", "doc_ids_kwd"]) or {}
         if not fm:
             break
         for row in fm.values():
@@ -626,9 +625,6 @@ async def _cleanup_deleted_docs(
         if len(fm) < _PAGE_SIZE:
             break
         offset += _PAGE_SIZE
-
-    if not pass2_ok:
-        return False  # marker rows preserved for retry
 
     # Execute deletions
     if ids_to_delete:
@@ -649,19 +645,15 @@ async def _cleanup_deleted_docs(
             compile_kwd,
         )
         for rid, remaining in ids_to_update:
-            try:
-                await thread_pool_exec(
-                    settings.docStoreConn.update,
-                    {"id": [rid]},
-                    {"doc_ids_kwd": remaining},
-                    index,
-                    kb_id,
-                )
-            except Exception:
-                logging.exception(
-                    "structure_merge: failed to update doc_ids_kwd on row %s",
-                    rid,
-                )
+            updated = await thread_pool_exec(
+                settings.docStoreConn.update,
+                {"id": [rid]},
+                {"doc_ids_kwd": remaining},
+                index,
+                kb_id,
+            )
+            if updated is False:
+                raise RuntimeError(f"structure_merge: doc_ids_kwd update reported failure on row {rid} (kb={kb_id})")
 
     # Markers are NOT deleted here — caller (run_structure_merge) deletes
     # them once after all (compile_kwd, template_id) pairs succeed.
@@ -682,22 +674,20 @@ async def _consume_deletion_markers(tenant_id: str, kb_id: str) -> None:
     offset = 0
     all_marker_ids: list[str] = []
     while True:
-        try:
-            res = await thread_pool_exec(
-                settings.docStoreConn.search,
-                ["id"],
-                [],
-                {"kb_id": [kb_id], "knowledge_graph_kwd": [_DELETION_META_KWD]},
-                [],
-                OrderByExpr(),
-                offset,
-                _PAGE_SIZE,
-                index,
-                [kb_id],
-            )
-            fm = settings.docStoreConn.get_fields(res, ["id"]) or {}
-        except Exception:
-            break
+        # Invariant 172: raise before any delete; a partial scan must not delete a partial set.
+        res = await thread_pool_exec(
+            settings.docStoreConn.search,
+            ["id"],
+            [],
+            {"kb_id": [kb_id], "knowledge_graph_kwd": [_DELETION_META_KWD]},
+            [],
+            OrderByExpr(),
+            offset,
+            _PAGE_SIZE,
+            index,
+            [kb_id],
+        )
+        fm = settings.docStoreConn.get_fields(res, ["id"]) or {}
         if not fm:
             break
         all_marker_ids.extend(row["id"] for row in fm.values() if row.get("id"))
@@ -717,7 +707,7 @@ async def _do_build(
     embd_mdl,
     incremental: bool = True,
     disabled_doc_ids: set[str] | None = None,
-) -> bool:
+) -> tuple[bool, float]:
     """Core build logic — read doc_graph rows, bucket, merge, write dataset rows.
 
     When *incremental* is True, only processes rows changed since the last build
@@ -728,8 +718,9 @@ async def _do_build(
     up incrementally (:func:`_cleanup_deleted_docs`) so that deleting a
     document no longer forces a full rebuild.
 
-    Returns ``True`` if deletion markers were processed successfully (or no
-    markers existed), ``False`` if a store error prevented cleanup.
+    Returns ``(cleanup_ok, build_timestamp)``: ``cleanup_ok`` is ``False`` when the deletion
+    cleanup could not run; ``build_timestamp`` is the watermark the caller must save once the
+    whole merge is visible. Any store failure raises (invariant 172).
     """
     cleanup_ok = True
     disabled_doc_ids = disabled_doc_ids or set()
@@ -756,10 +747,7 @@ async def _do_build(
         await _index_delete(tenant_id, kb_id, del_cond)
         # Also delete the meta rows
         meta_id = _meta_row_id(kb_id, compile_kwd, template_id)
-        try:
-            await thread_pool_exec(settings.docStoreConn.delete, {"id": [meta_id]}, index, kb_id)
-        except Exception:
-            pass
+        await thread_pool_exec(settings.docStoreConn.delete, {"id": [meta_id]}, index, kb_id)
 
     # ── Incremental: clean up ghosts from deleted docs ───────────────
     if incremental and last_build_time is not None:
@@ -861,11 +849,11 @@ async def _do_build(
         lambda rows: _merge_relations(tenant_id, kb_id, compile_kwd, template_id, rows, embd_mdl, structure_kind),
     )
 
-    # ── Save build timestamp ─────────────────────────────────────────
+    # Invariant 172: the watermark is NOT saved here. The caller saves it only after every template
+    # built and the index refresh succeeded; a failure above raised, so no timestamp is returned.
     import datetime
 
-    await _save_build_time(tenant_id, kb_id, compile_kwd, template_id, datetime.datetime.now().timestamp())
-    return cleanup_ok
+    return cleanup_ok, datetime.datetime.now().timestamp()
 
 
 async def run_structure_merge(ctx: TaskContext) -> None:
@@ -899,11 +887,16 @@ async def run_structure_merge(ctx: TaskContext) -> None:
             raise RuntimeError(f"Knowledge base {ctx.kb_id} not found")
     except Exception:
         logging.exception("structure_merge: failed to bind embedding model for kb=%s", ctx.kb_id)
-        progress(1.0, "Failed to bind embedding model — aborting.")
+        progress(-1, "Failed to bind embedding model — aborting.")
         return
 
     progress(0.0, "Scanning doc_graph rows...")
-    pairs = await _collect_structure_pairs(ctx.tenant_id, ctx.kb_id)
+    try:
+        pairs = await _collect_structure_pairs(ctx.tenant_id, ctx.kb_id)
+    except Exception as e:
+        logging.exception("structure_merge: doc_graph scan failed for kb=%s", ctx.kb_id)
+        progress(-1, f"Failed to scan doc_graph rows: {e}")
+        return
     if not pairs:
         progress(1.0, "No doc_graph rows found.")
         return
@@ -923,18 +916,26 @@ async def run_structure_merge(ctx: TaskContext) -> None:
                 kind_ok = merge_all or (structure_kind == target_kind)
                 keep = kind_ok
         except Exception:
+            # Invariant 172: a failed lookup is a failure, not "ineligible". A template that
+            # resolves to another kind, or does not exist (falsy), stays legitimately ineligible.
+            lookup_failed.add(template_id)
             logging.exception("structure_merge: failed to resolve template %s", template_id)
         result = (keep, structure_kind)
         template_meta[template_id] = result
         return result
 
+    lookup_failed: set[str] = set()
     eligible = []
     for compile_kwd, template_id in sorted(pairs):
         keep, structure_kind = _resolve_template(template_id)
         if keep:
             eligible.append((compile_kwd, template_id, structure_kind))
+    lookup_failures = [f"{t} (template lookup failed)" for t in sorted(lookup_failed)]
 
     if not eligible:
+        if lookup_failures:
+            progress(-1, f"No template could be built; failed: {', '.join(lookup_failures)}")
+            return
         kind_label = "any kind" if merge_all else (target_kind or task_type)
         progress(1.0, f"No eligible templates for {kind_label}.")
         return
@@ -946,14 +947,20 @@ async def run_structure_merge(ctx: TaskContext) -> None:
     rebuild_all = bool(disabled_doc_ids)
     total = len(eligible)
     rebuilt = 0
-    all_cleanup_ok = True
+    all_cleanup_ok = not lookup_failures
+    failed: list[str] = list(lookup_failures)
+    built: list[tuple[str, Optional[str], float]] = []  # (compile_kwd, template_id, watermark)
     for i, (compile_kwd, template_id, structure_kind) in enumerate(eligible):
         if ctx.has_canceled_func(ctx.id):
-            progress(1.0, f"Cancelled after {rebuilt}/{total} dataset graph(s).")
+            if failed:
+                # Invariant 172: a cancel must not turn an earlier failure into success.
+                progress(-1, f"Cancelled after {rebuilt}/{total} dataset graph(s); failed: {', '.join(failed)}")
+            else:
+                progress(1.0, f"Cancelled after {rebuilt}/{total} dataset graph(s).")
             return
         progress(0.05 + 0.9 * (i / total), f"Building dataset graph {i + 1}/{total} ...")
         try:
-            cleanup_ok = await _do_build(
+            cleanup_ok, build_ts = await _do_build(
                 ctx.tenant_id,
                 ctx.kb_id,
                 compile_kwd,
@@ -963,23 +970,50 @@ async def run_structure_merge(ctx: TaskContext) -> None:
                 incremental=not rebuild_all,
                 disabled_doc_ids=disabled_doc_ids,
             )
-            if not cleanup_ok:
+            if cleanup_ok:
+                built.append((compile_kwd, template_id, build_ts))
+                rebuilt += 1
+            else:
+                # Unclean (e.g. the deletion cleanup could not run): no watermark, no marker
+                # consumption, final -1; the next run redoes it from the old watermark.
                 all_cleanup_ok = False
-            rebuilt += 1
+                failed.append(f"{compile_kwd}/{template_id} (cleanup incomplete)")
         except Exception:
             all_cleanup_ok = False
+            failed.append(f"{compile_kwd}/{template_id}")
             logging.exception("structure_merge: build failed for kb=%s compile_kwd=%s", ctx.kb_id, compile_kwd)
 
-    # Bulk inserts use refresh=False; make the complete merge visible once all
-    # templates have been written instead of waiting on every bulk request.
-    await _refresh_index(ctx.tenant_id, ctx.kb_id)
+    # Invariant 172. Bulk inserts use refresh=False; make the complete merge visible once all
+    # templates have been written. Watermarks are saved only for templates that built cleanly and
+    # only after the refresh succeeded; a failure leaves the old watermark so the next run re-merges
+    # (row ids are stable upserts, so rows written before a failure are simply rewritten).
+    try:
+        await _refresh_index(ctx.tenant_id, ctx.kb_id)
+        for compile_kwd, template_id, build_ts in built:
+            try:
+                await _save_build_time(ctx.tenant_id, ctx.kb_id, compile_kwd, template_id, build_ts)
+            except Exception:
+                all_cleanup_ok = False
+                failed.append(f"{compile_kwd}/{template_id} (watermark)")
+                logging.exception("structure_merge: watermark save failed for kb=%s compile_kwd=%s", ctx.kb_id, compile_kwd)
+    except Exception as e:
+        logging.exception("structure_merge: final index refresh failed for kb=%s", ctx.kb_id)
+        progress(-1, f"Built {rebuilt}/{total} dataset graph(s) but the index refresh failed: {e}")
+        return
 
-    # Delete pending deletion markers only after every pair has been
-    # processed successfully.  If any pair had a store error the markers
-    # survive so the next run retries the cleanup.
+    # Delete pending deletion markers only after every pair was processed and saved. If any pair
+    # failed the markers survive so the next run retries the cleanup.
     if all_cleanup_ok:
-        await _consume_deletion_markers(ctx.tenant_id, ctx.kb_id)
+        try:
+            await _consume_deletion_markers(ctx.tenant_id, ctx.kb_id)
+        except Exception as e:
+            logging.exception("structure_merge: consuming deletion markers failed for kb=%s", ctx.kb_id)
+            progress(-1, f"Built {rebuilt}/{total} dataset graph(s) but consuming deletion markers failed: {e}")
+            return
 
+    if failed:
+        progress(-1, f"Built {rebuilt}/{total} dataset graph(s); failed: {', '.join(failed)}")
+        return
     progress(1.0, f"Built {rebuilt}/{total} dataset graph(s).")
 
 
@@ -998,22 +1032,20 @@ async def _collect_structure_pairs(tenant_id: str, kb_id: str) -> set[tuple[str,
     pairs: set[tuple[str, str]] = set()
     offset = 0
     while True:
-        try:
-            res = await thread_pool_exec(
-                settings.docStoreConn.search,
-                ["id", "compile_kwd", "compilation_template_ids"],
-                [],
-                {"knowledge_graph_kwd": ["entity"]},
-                [],
-                OrderByExpr(),
-                offset,
-                _PAGE_SIZE,
-                index,
-                [kb_id],
-            )
-            field_map = settings.docStoreConn.get_fields(res, ["id", "compile_kwd", "compilation_template_ids"]) or {}
-        except Exception:
-            break
+        # Invariant 172: a failed scan raises; a partial pair set must not read as "no doc_graph rows".
+        res = await thread_pool_exec(
+            settings.docStoreConn.search,
+            ["id", "compile_kwd", "compilation_template_ids"],
+            [],
+            {"knowledge_graph_kwd": ["entity"]},
+            [],
+            OrderByExpr(),
+            offset,
+            _PAGE_SIZE,
+            index,
+            [kb_id],
+        )
+        field_map = settings.docStoreConn.get_fields(res, ["id", "compile_kwd", "compilation_template_ids"]) or {}
         if not field_map:
             break
         for row in field_map.values():

@@ -554,7 +554,9 @@ class ParserConfig(Base):
     image_context_size: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0)]
     table_context_size: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0)]
     image_table_context_window: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0)]
-    overlapped_percent: Annotated[int | None, Field(default=None, exclude_if=lambda value: value is None, ge=0, le=100)]
+    # Fork (F-SET-2): a number in [0, 100]. The UI sends a fraction (0..0.3); the runtime
+    # (normalize_overlapped_percent) accepts both scales, so the typed model must too.
+    overlapped_percent: Annotated[int | float | None, Field(default=None, exclude_if=lambda value: value is None, ge=0, le=100)]
     mineru_parse_method: Annotated[Literal["auto", "txt", "ocr"] | None, Field(default=None, exclude_if=lambda value: value is None)]
     mineru_formula_enable: Annotated[bool | None, Field(default=None, exclude_if=lambda value: value is None)]
     mineru_table_enable: Annotated[bool | None, Field(default=None, exclude_if=lambda value: value is None)]
@@ -605,7 +607,7 @@ class ParserConfig(Base):
     vision_global_prefetch_k: Annotated[int, Field(default=512, ge=64, le=4096)]
     vision_score_threshold: Annotated[float, Field(default=0.0, ge=0.0, le=1.0)]
     vision_iou_threshold: Annotated[float, Field(default=0.3, ge=0.0, le=1.0)]
-    vision_patch_percentile: Annotated[int, Field(default=75, ge=50, le=99)]
+    vision_patch_percentile: Annotated[int, Field(default=90, ge=50, le=99)]  # invariant 206
     vision_quantization: Annotated[Literal["none", "int8", "binary"], Field(default="none")]
     vision_token_pool: Annotated[Literal["none", "mean_2", "mean_4"], Field(default="none")]
     compilation_template_group_id: Annotated[list[str], Field(default_factory=list)]
@@ -656,11 +658,20 @@ class ParserConfig(Base):
             out[k] = "indexing" if val == "vectorize" else val
         return out
 
-    @model_validator(mode="after")
-    def validate_vision_selection(self):
-        if self.enable_vision_rag and not (self.vision_retrieval_id or self.tenant_vision_retrieval_id):
-            raise ValueError("vision_retrieval_id or tenant_vision_retrieval_id is required when enable_vision_rag is true")
-        return self
+    @field_validator("ext", mode="after")
+    @classmethod
+    def validate_typed_ext_fields(cls, v: dict) -> dict:
+        # Fork (F-SET-2): the services flatten `ext` over the validated keys, so a value
+        # for a typed field must pass the same check here; unknown keys stay allowed
+        # (invariant 164c: ext is the UI's envelope for runtime-only knobs).
+        typed = {key: value for key, value in (v or {}).items() if key in cls.model_fields and key != "ext"}
+        if typed:
+            cls.model_validate(typed)
+        return v
+
+    # Fork (F-SET-3): the "vision needs a model" check moved to CreateDatasetReq. Here it
+    # refused partial updates ({"enable_vision_rag": true}) whose stored config has the
+    # model; update_dataset re-checks the merged config (_verify_vision_retrieval_selection).
 
     @field_validator("compilation_template_group_id", mode="before")
     @classmethod
@@ -766,6 +777,14 @@ class CreateDatasetReq(Base):
     parser_config: Annotated[ParserConfig | None, Field(default=None)]
     auto_metadata_config: Annotated[AutoMetadataConfig | None, Field(default=None)]
     ext: Annotated[dict, Field(default={})]
+
+    @model_validator(mode="after")
+    def validate_vision_selection(self):
+        # A create carries the whole config, so vision needs its model here (F-SET-3).
+        cfg = self.parser_config
+        if cfg is not None and cfg.enable_vision_rag and not (cfg.vision_retrieval_id or cfg.tenant_vision_retrieval_id):
+            raise ValueError("vision_retrieval_id or tenant_vision_retrieval_id is required when enable_vision_rag is true")
+        return self
 
     @field_validator("pipeline_id", mode="before")
     @classmethod
@@ -1055,6 +1074,12 @@ class UpdateDatasetReq(CreateDatasetReq):
     pagerank: Annotated[int, Field(default=0, ge=0, le=100)]
     language: Annotated[str | None, Field(default=None, max_length=32)]
     connectors: Annotated[list[dict[str, Any]], Field(default_factory=list)]
+
+    @model_validator(mode="after")
+    def validate_vision_selection(self):
+        # An update is partial: the stored config may hold the model. update_dataset
+        # checks the merged config instead (_verify_vision_retrieval_selection, F-SET-3).
+        return self
 
     @field_validator("dataset_id", mode="before")
     @classmethod

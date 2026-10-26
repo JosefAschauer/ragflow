@@ -207,11 +207,25 @@ def get_llm_cache(llmnm, txt, history, genconf):
     bin = REDIS_CONN.get(k)
     if not bin:
         return None
+    if _is_llm_error_answer(bin):
+        # Fork (F-T-3): a failure cached before the guard below; never serve it.
+        return None
     return bin
+
+
+def _is_llm_error_answer(value) -> bool:
+    """A chat-model failure returned as text (chat_model.ERROR_PREFIX), not an answer."""
+    text = value.decode("utf-8", "ignore") if isinstance(value, (bytes, bytearray)) else str(value)
+    return text.lstrip().startswith("**ERROR**")
 
 
 def set_llm_cache(llmnm, txt, v, history, genconf):
     """Store an LLM completion *v* in Redis keyed by a hash of model/text/history/config."""
+    if _is_llm_error_answer(v):
+        # Fork (F-T-3): a failed call returns its error as text; caching it made every
+        # rerun within 24 h reuse the failure without calling the model.
+        logging.warning("LLM cache: not caching an error answer for %s", llmnm)
+        return
     hasher = xxhash.xxh64()
     hasher.update((str(llmnm) + str(txt) + str(history) + str(genconf)).encode("utf-8"))
     k = hasher.hexdigest()

@@ -151,6 +151,7 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _fallback_evidence_blocks,
     _fuse_retrieval_chunks,
     _has_image_eligible_evidence,
+    _image_eligible_chunk_indices,
     _index_grounded_evidence,
     _normalize_int,
     _parse_grounded_regions,
@@ -1246,7 +1247,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
 
     check_langfuse_tracer_ts = timer()
     kbs, embd_mdl, rerank_mdl, chat_mdl, tts_mdl, vision_rerank_mdl = get_models(dialog, trace_context=trace_context, langfuse_session_id=session_id)
-    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
     toolcall_session, tools = kwargs.get("toolcall_session"), kwargs.get("tools")
     if toolcall_session and tools:
         chat_mdl.bind_tools(toolcall_session, tools)
@@ -1513,14 +1514,17 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
 
             await callback("<START_DEEP_RESEARCH>")
             task = asyncio.create_task(reasoner.research(kbinfos, questions[-1], questions[-1], callback=callback))
+            # invariant 203: the progress events go to a stream only; a non-stream consumer keeps the first event
             while True:
                 msg = await queue.get()
                 if msg.find("<START_DEEP_RESEARCH>") == 0:
-                    yield {"answer": "<retrieving>", "reference": {}, "audio_binary": None, "final": False}
+                    if stream:
+                        yield {"answer": "<retrieving>", "reference": {}, "audio_binary": None, "final": False}
                 elif msg.find("<END_DEEP_RESEARCH>") == 0:
-                    yield {"answer": "</retrieving>", "reference": {}, "audio_binary": None, "final": False}
+                    if stream:
+                        yield {"answer": "</retrieving>", "reference": {}, "audio_binary": None, "final": False}
                     break
-                else:
+                elif stream:
                     yield {"answer": msg, "reference": {}, "audio_binary": None, "final": False}
 
             await task
@@ -1954,8 +1958,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     # of ordinary member chunks (kb_prompt emits a group whole or not at all). A catalog turn lists
     # scattered examples by design — its selected chunks stay single.
     section_manifests: list[dict] = []
+    section_outcomes: list[dict] = []
     if section_catalog.kb_ids:
-        prompt_candidates, section_manifests = await assemble_section_groups(
+        prompt_candidates, section_manifests, section_outcomes = await assemble_section_groups(
             prompt_candidates, section_resolutions, section_catalog,
             group_selected=selection_mode != "catalog",
         )
@@ -2118,6 +2123,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     section_report = group_completeness(section_manifests, prompt_emission)
     if section_report:
         logging.info("Evidence trace [groups]: %s", section_report)
+    if section_outcomes:
+        # invariant 201: every examined selection chunk, grouped or not, with its status and span
+        logging.info("Evidence trace [segments]: %s", section_outcomes)
     section_items = unresolved_reference_items(section_resolutions, section_report)
     section_note = render_unresolved_note(section_items)
     final_evidence_source = "text"
@@ -2153,7 +2161,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         # The raw value is still used for TTS (which has its own tag-
         # stripping in clean_tts_text).
         escaped_answer = html.escape(empty_res)
-        yield {"answer": escaped_answer, "reference": {}, "prompt": "", "audio_binary": None, "final": False}
+        # invariant 203: a non-stream consumer keeps the first event, so only a stream gets the placeholder
+        if stream:
+            yield {"answer": escaped_answer, "reference": {}, "prompt": "", "audio_binary": None, "final": False}
         yield {"answer": escaped_answer, "reference": kbinfos, "prompt": "\n\n### Query:\n%s" % " ".join(questions), "audio_binary": tts(tts_mdl, empty_res), "final": True}
         return
 
@@ -2303,8 +2313,13 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         # count, NOT the total. Otherwise the budget reserves image-token
         # protection for text-only chunks (which won't render any images),
         # starving the locator text and silently dropping `[Text K | text-only]`
-        # blocks before the grounder sees them.
-        image_eligible_chunk_count = max(0, len(multimodal_prompt_chunks) - len(text_only_indices))
+        # blocks before the grounder sees them. Invariant 196: the count uses the
+        # predicate the evidence summary, the spec builder and `sendable_chunk_count`
+        # use, so a source-routed artifact (no image of its own, an image in its
+        # source payload) is counted as the image it sends.
+        image_eligible_chunk_count = len(
+            _image_eligible_chunk_indices(multimodal_prompt_chunks, multimodal_source_chunk_payloads)
+        )
         locator_text_budget = _multimodal_locator_text_budget(
             multimodal_answer_mode,
             prompt_chunk_count=len(multimodal_prompt_chunks),
@@ -3169,7 +3184,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         "window without cutting a Top-K unit. Choose a model with a "
                         "larger window."
                     )
-                    yield {"answer": overflow, "reference": {}, "prompt": "", "audio_binary": None, "final": False}
+                    if stream:  # invariant 203
+                        yield {"answer": overflow, "reference": {}, "prompt": "", "audio_binary": None, "final": False}
                     yield {"answer": overflow, "reference": kbinfos, "prompt": "", "audio_binary": None, "final": True}
                     return
                 if not packed_windows:
@@ -3250,7 +3266,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             used_token_count,
             send_limit,
         )
-        yield {"answer": overflow, "reference": {}, "prompt": "", "audio_binary": None, "final": False}
+        if stream:  # invariant 203
+            yield {"answer": overflow, "reference": {}, "prompt": "", "audio_binary": None, "final": False}
         yield {"answer": overflow, "reference": kbinfos, "prompt": "", "audio_binary": None, "final": True}
         return
     if "max_tokens" in final_gen_conf:
@@ -3793,12 +3810,35 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
 
         return {"answer": think + answer, "reference": refs, "prompt": re.sub(r"\n", "  \n", prompt), "created_at": time.time()}
 
+    async def _finished_answer_events(res: dict, spoken: str):
+        """A finished answer in the streaming shape (invariant 194): one delta carrying the decorated text and
+        the audio, then the final event carrying the reference. A lone final event reaches an OpenAI-compatible
+        stream client as no content, and the web client drops a final's text after earlier deltas. A non-stream
+        turn keeps its one event."""
+        if stream:
+            visible = res["answer"]
+            # Reasoning travels between think markers, as on the streaming path (review r1 #4), so an
+            # OpenAI-compatible client receives it as reasoning_content, not as answer content.
+            if "</think>" in visible:
+                think, visible = visible.split("</think>", 1)
+                think = think.replace("<think>", "", 1)
+                yield {"answer": "", "reference": {}, "audio_binary": None, "final": False, "start_to_think": True}
+                if think:
+                    yield {"answer": think, "reference": {}, "audio_binary": None, "final": False}
+                yield {"answer": "", "reference": {}, "audio_binary": None, "final": False, "end_to_think": True}
+            yield {"answer": visible, "reference": {}, "audio_binary": tts(tts_mdl, spoken), "final": False}
+            res["audio_binary"] = None
+            res["final"] = True
+        else:
+            res["audio_binary"] = tts(tts_mdl, spoken)
+        yield res
+
     if direct_final_answer is not None:
         logging.debug("Assistant (grounded-direct): %s", direct_final_answer)
         res = await decorate_answer(direct_final_answer)
-        res["audio_binary"] = tts(tts_mdl, direct_final_answer)
         res["final"] = True
-        yield res
+        async for event in _finished_answer_events(res, direct_final_answer):
+            yield event
         return
 
     if final_answer_cites:
@@ -3822,10 +3862,6 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             logger.warning("Langfuse start_observation failed; continuing without tracing: %s", e)
             langfuse_tracer = None
             langfuse_generation = None
-
-    if stream:
-        if llm_model_config["model_type"] == "chat":
-            stream_iter = chat_mdl.async_chat_streamly_delta(prompt + prompt4citation, msg[1:], gen_conf)
 
     # Multimodal grounded answers keep the existing non-streaming verifier
     # path so a failed check can be prepended before the answer. Text-only
@@ -3885,8 +3921,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         user_content = final_answer_history[-1].get("content", "[content not available]") if final_answer_history else "[content not available]"
         logging.debug("User: {}|Assistant: {}".format(user_content, answer))
         res = await decorate_answer(answer)
-        res["audio_binary"] = tts(tts_mdl, answer)
-        yield res
+        async for event in _finished_answer_events(res, answer):
+            yield event
 
     return
 
@@ -4664,7 +4700,7 @@ async def async_ask(question, kb_ids, tenant_id, chat_llm_name=None, search_conf
     if rerank_model_config:
         rerank_mdl = LLMBundle(tenant_id, rerank_model_config)
     max_tokens = chat_mdl.max_length
-    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
 
     if meta_data_filter:
         doc_ids = await apply_meta_data_filter(
@@ -4788,7 +4824,7 @@ async def gen_mindmap(question, kb_ids, tenant_id, search_config={}):
     kbs = KnowledgebaseService.get_by_ids(kb_ids)
     if not kbs:
         return {"error": "No KB selected"}
-    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
     embd_owner_tenant_id = kbs[0].tenant_id
     embd_model_config = _resolve_shared_kb_model_config(
         kbs,
@@ -5002,7 +5038,7 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
             logging.info("rag_agent: dropping image attachments for text-only chat model")
     use_web_search = _should_use_web_search(prompt_config, kwargs.get("internet"))
     logging.debug("web_search kb=%s configured=%s internet=%r enabled=%s", bool(dialog.kb_ids), has_web_search_provider(prompt_config), kwargs.get("internet"), use_web_search)
-    tenant_ids = list(set([kb.tenant_id for kb in kbs]))
+    tenant_ids = list(dict.fromkeys(kb.tenant_id for kb in kbs))  # request order, not hash order (F-Q-10)
     # "reasoning" arrives as "1".."4" mapping to the ordered THINKING_MODES
     # (low, medium, high, ultra); fall back to "medium" on anything else.
     from rag.advanced_rag.harness.config import THINKING_MODES
@@ -5138,12 +5174,18 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
         rag_tools.answer_sink = _answer_sink
         rag_tools.tool_started_sink = _tool_started_sink
 
+        # Round-3 review r1 P1: the streamed outer request may answer with citations itself, so it sends no
+        # penalties either, like the non-stream branch below (RC-26).
+        stream_gen_conf, stream_removed_penalties = strip_answer_penalties(gen_conf)
+        if stream_removed_penalties:
+            _log_stripped_answer_penalties(stream_removed_penalties)
+
         async def _drive_stream():
             try:
                 if model_type == "chat":
-                    stream_iter = chat_mdl.async_chat_streamly_delta(rag_tools.sys_prompt(), agent_messages, gen_conf)
+                    stream_iter = chat_mdl.async_chat_streamly_delta(rag_tools.sys_prompt(), agent_messages, stream_gen_conf)
                 else:
-                    stream_iter = chat_mdl.async_chat_streamly_delta(rag_tools.sys_prompt(), agent_messages, gen_conf, images=image_files)
+                    stream_iter = chat_mdl.async_chat_streamly_delta(rag_tools.sys_prompt(), agent_messages, stream_gen_conf, images=image_files)
                 async for kind, value, state in _stream_with_think_delta(stream_iter):
                     event_queue.put_nowait(("stream", kind, value, state.in_think if state is not None else False))
             except Exception:
@@ -5158,6 +5200,7 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
         think_closed = False
         outer_tool_started = False
         pending_outer_text = []
+        post_tool_outer_text = []
 
         async def _close_think_and_flush_answer():
             nonlocal answer_started, think_closed
@@ -5202,10 +5245,13 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
                         yield {"answer": value, "reference": {}, "audio_binary": None, "final": False}
                     continue
                 if item[0] == "stream_done":
-                    if not outer_tool_started and pending_outer_text:
+                    # Invariant 194 (review r1 #3): when no `rag` call streamed an answer (an empty result gets
+                    # another model round), the outer text after the tool round is the model's own answer.
+                    unanswered_outer_text = post_tool_outer_text if outer_tool_started and not answer_deltas else []
+                    if (not outer_tool_started and pending_outer_text) or unanswered_outer_text:
                         async for output in _close_think_and_flush_answer():
                             yield output
-                        for value in pending_outer_text:
+                        for value in pending_outer_text if not outer_tool_started else unanswered_outer_text:
                             answer_deltas.append(value)
                             yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "final": False}
                         pending_outer_text.clear()
@@ -5220,12 +5266,16 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
                 # arrives after the research-complete log.  The state tells us
                 # whether this is still inside the model's think section.
                 # Once that section is closed and the terminal tool has
-                # started, subsequent text is the aggregate tool result and is
-                # intentionally ignored.
+                # started, subsequent text is the aggregate tool result: it is
+                # kept aside and used only when no `rag` call answered.
                 if in_think:
                     value = re.sub(r"</?think>", "", value)
                     if value:
                         yield {"answer": value, "reference": {}, "audio_binary": None, "final": False}
+                elif outer_tool_started:
+                    value = re.sub(r"</?think>", "", value)
+                    if value:
+                        post_tool_outer_text.append(value)
                 elif not outer_tool_started:
                     # Some providers omit explicit reasoning metadata and
                     # emit plain text before the tool call. Keep it pending
@@ -5255,10 +5305,13 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
         final["audio_binary"] = None
         yield final
     else:
-        # A tool model without a terminal short-circuit regenerates the cited answer in this outer request.
+        # The outer model may answer with citations itself (no tool call), so this request sends no penalties
+        # either (RC-26).
         outer_gen_conf, removed_penalties = strip_answer_penalties(gen_conf)
         if removed_penalties:
             _log_stripped_answer_penalties(removed_penalties)
+        # Invariant 194: the terminal short-circuit returns the answer of the `rag` call that ended the loop
+        # (RAGTools.rag returns the composed answer unchanged); a failed or empty call gets another model round.
         if model_type == "chat":
             answer = await chat_mdl.async_chat(rag_tools.sys_prompt(), agent_messages, outer_gen_conf)
         else:

@@ -358,6 +358,29 @@ class _JinaEmbeddingsV4Adapter(_LocalVisionAdapter):
         return Base._strip_zero_tokens(np.asarray(embedding, dtype=np.float32))
 
 
+# Invariant 206: how a jina-embeddings-v4 page multivector is laid out. The image
+# processor values are the model's preprocessor_config.json (Qwen2VLImageProcessor);
+# the template "<|im_start|>user\n<|vision_start|>…<|vision_end|>Describe the image.<|im_end|>\n"
+# tokenizes to 4 tokens before the patches and 7 after. Measured on stored production
+# points for the local model and the HuggingFace retrieval runtime (2026-10-25).
+_JINA_V4_IMAGE_PROCESSOR = {"patch_size": 14, "merge_size": 2, "min_pixels": 3136, "max_pixels": 602112}
+_JINA_V4_TEMPLATE_PREFIX_TOKENS = 4
+_JINA_V4_TEMPLATE_SUFFIX_TOKENS = 7
+
+
+def jina_v4_patch_layout(image_width: int, image_height: int, num_tokens: int):
+    from rag.utils.patch_grounding import qwen2vl_patch_layout
+
+    return qwen2vl_patch_layout(
+        image_width,
+        image_height,
+        num_tokens,
+        prefix=_JINA_V4_TEMPLATE_PREFIX_TOKENS,
+        suffix=_JINA_V4_TEMPLATE_SUFFIX_TOKENS,
+        **_JINA_V4_IMAGE_PROCESSOR,
+    )
+
+
 class _NemotronColEmbedAdapter(_LocalVisionAdapter):
     """Nemotron-Embed / ColBERT-family retrieval via forward_images / forward_queries."""
 
@@ -701,6 +724,11 @@ class Base(ABC):
     def __init__(self, key, model_name, **kwargs):
         pass
 
+    def patch_layout(self, image_width: int, image_height: int, num_tokens: int):
+        """The exact patch layout of a stored page multivector, or None when the
+        model's layout has not been measured (invariant 206: no grounding then)."""
+        return None
+
     @staticmethod
     def _to_numpy(tensor: torch.Tensor) -> np.ndarray:
         return tensor.detach().float().cpu().numpy()
@@ -970,6 +998,13 @@ class HuggingFaceVisionRetrieval(Base):
             self.device = None
             with self._local_resources():
                 pass
+
+    def patch_layout(self, image_width: int, image_height: int, num_tokens: int):
+        # Same model and template on the local path and the retrieval runtime; needs no loaded model. The name test
+        # is the local adapter's own (`_JinaEmbeddingsV4Adapter.matches`); the token-count check guards the rest.
+        if is_jina_v4_retrieval_profile(self.profile, self.model_name) or "jina-embeddings-v4" in (self.model_name or "").lower():
+            return jina_v4_patch_layout(image_width, image_height, num_tokens)
+        return None
 
     @classmethod
     def _resolve_adapter(cls, model_name: str, resolved_model_path: str, config_dict: dict[str, Any]) -> type[_LocalVisionAdapter]:

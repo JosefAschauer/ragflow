@@ -432,3 +432,62 @@ async def test_original_raptor_stops_when_transient_summary_fails(monkeypatch, r
     assert len(chunks) == 2
     assert [chunk[0] for chunk in chunks] == [chunk[0] for chunk in input_chunks]
     assert layers == [(0, 2)]
+
+
+def test_umap_reduction_is_seeded(monkeypatch, raptor_module):
+    """Invariant 183 (F-R-1): UMAP gets the layer's random_state, like the GMM steps."""
+    seen = {}
+
+    class RecordingUMAP:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+        def fit_transform(self, embeddings):
+            return np.asarray(embeddings, dtype=float)
+
+    monkeypatch.setattr(sys.modules["umap"], "UMAP", RecordingUMAP)
+    raptor = _make_raptor(raptor_module, tree_builder=raptor_module.RAPTOR_TREE_BUILDER)
+    raptor.clustering(np.random.default_rng(0).normal(size=(12, 4)), random_state=7)
+    assert seen["random_state"] == 7
+
+
+@pytest.mark.asyncio
+async def test_classic_layers_keep_cluster_order_not_completion_order(monkeypatch, raptor_module):
+    """Invariant 183 (F-R-2): summaries that finish in reverse order are still stored in cluster order,
+    and the small-layer collapse still produces its top summary."""
+    import asyncio
+
+    raptor = _make_raptor(raptor_module, tree_builder=raptor_module.RAPTOR_TREE_BUILDER, small_layer_collapse=2)
+    labels = [0, 0, 1, 1, 2, 2]
+    monkeypatch.setattr(raptor, "clustering", lambda emb, random_state, task_id="": (3, labels) if len(emb) == 6 else (1, [0] * len(emb)))
+
+    async def summarize_in_reverse(texts, callback=None, task_id=""):
+        first = texts[0]
+        await asyncio.sleep(0.01 * (10 - len(first)) if first.startswith("leaf") else 0)
+        if first.startswith("leaf"):
+            index = int(first[4:])
+            await asyncio.sleep(0.02 * (6 - index))  # cluster 0 finishes last
+        return 0, f"sum({first})", np.array([1.0, 0.0])
+
+    monkeypatch.setattr(raptor, "_summarize_texts", summarize_in_reverse)
+    leaves = [(f"leaf{i}", np.array([1.0, float(i)]), [f"c{i}"]) for i in range(6)]
+    chunks, layers = await raptor(leaves, random_state=0)
+
+    assert [c[0] for c in chunks[6:9]] == ["sum(leaf0)", "sum(leaf2)", "sum(leaf4)"]
+    assert layers[1] == (6, 9)
+    assert layers[-1] == (9, 10) and chunks[9][0] == "sum(sum(leaf0))"
+
+
+@pytest.mark.asyncio
+async def test_the_small_layer_collapse_still_appends_its_summary(monkeypatch, raptor_module):
+    """Invariant 183 (F-R-2): summarize() returns its entry; the small-N collapse path must append it."""
+    raptor = _make_raptor(raptor_module, tree_builder=raptor_module.RAPTOR_TREE_BUILDER, small_layer_collapse=8)
+
+    async def summarize(texts, callback=None, task_id=""):
+        return 0, "top", np.array([1.0, 0.0])
+
+    monkeypatch.setattr(raptor, "_summarize_texts", summarize)
+    leaves = [(f"leaf{i}", np.array([1.0, float(i)]), [f"c{i}"]) for i in range(4)]
+    chunks, layers = await raptor(leaves, random_state=0)
+    assert [c[0] for c in chunks] == ["leaf0", "leaf1", "leaf2", "leaf3", "top"]
+    assert layers == [(0, 4), (4, 5)]

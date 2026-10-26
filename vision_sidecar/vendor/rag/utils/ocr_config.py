@@ -24,6 +24,7 @@ OCR-capable parsers.
 
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
 from typing import Any
 
@@ -41,6 +42,9 @@ def normalize_ocr_config(config: Any) -> dict[str, Any]:
     raw = config if isinstance(config, dict) else {}
     mode = str(raw.get("mode") or "auto").strip().lower()
     if mode not in {"auto", "explicit", "inherit"}:
+        # Fork (F-OCR-4): a stored or API-supplied value the validator never saw (legacy
+        # rows) still falls back to auto, but visibly.
+        logging.warning("OCR config: unknown mode %r treated as 'auto'", raw.get("mode"))
         mode = "auto"
 
     languages = raw.get("languages")
@@ -56,6 +60,7 @@ def normalize_ocr_config(config: Any) -> dict[str, Any]:
 
     scan_policy = str(raw.get("scan_policy") or "auto").strip().lower()
     if scan_policy not in {"auto", "force", "never"}:
+        logging.warning("OCR config: unknown scan_policy %r treated as 'auto'", raw.get("scan_policy"))
         scan_policy = "auto"
 
     return {

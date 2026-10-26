@@ -128,6 +128,22 @@ class DocMetadataService:
         return f"ragflow_doc_meta_{tenant_id}"
 
     @staticmethod
+    def _kb_ids_by_tenant(kb_ids: list[str]) -> dict[str, list[str]]:
+        """{tenant_id: [kb_id, ...]} in the given order; an unknown kb is skipped (invariant 204: each tenant has
+        its own doc-meta collection, so a list that spans tenants is read per tenant)."""
+        by_tenant: dict[str, list[str]] = {}
+        for kb_id in kb_ids:
+            try:
+                kb = Knowledgebase.get_by_id(kb_id)
+            except Knowledgebase.DoesNotExist:
+                kb = None
+            if not kb:
+                logging.debug("doc metadata: unknown kb %s skipped", kb_id)
+                continue
+            by_tenant.setdefault(kb.tenant_id, []).append(kb_id)
+        return by_tenant
+
+    @staticmethod
     def _extract_metadata(flat_meta: dict) -> dict:
         """
         Extract metadata from ES/Infinity document format.
@@ -260,21 +276,15 @@ class DocMetadataService:
                 all_results.extend(cls._search_metadata(kb_id, condition=batch_condition))
             return all_results
 
-        kb = Knowledgebase.get_by_id(kb_id)
-        if not kb:
+        tenant_ids = list(cls._kb_ids_by_tenant([kb_id]))
+        if not tenant_ids:
             return []
+        index_name = cls._get_doc_meta_index_name(tenant_ids[0])
 
-        tenant_id = kb.tenant_id
-        index_name = cls._get_doc_meta_index_name(tenant_id)
-
-        # Check if metadata index exists, create if it doesn't
+        # invariant 204: a read never creates the collection; the writers do. No collection, no metadata.
         if not settings.docStoreConn.index_exist(index_name, ""):
-            logging.debug(f"Metadata index {index_name} does not exist, creating it")
-            result = settings.docStoreConn.create_doc_meta_idx(index_name)
-            if result is False:
-                logging.error(f"Failed to create metadata index {index_name}")
-                return []
-            logging.debug(f"Successfully created metadata index {index_name}")
+            logging.debug(f"Metadata index {index_name} does not exist; no metadata")
+            return []
 
         # Add sort by id for ES to enable search_after on large data
         order_by = OrderByExpr()
@@ -889,7 +899,8 @@ class DocMetadataService:
         tenant_id = doc.knowledgebase.tenant_id
         index_name = cls._get_doc_meta_index_name(tenant_id)
 
-        # Try to get metadata from ES/Infinity. Doc-meta tables are
+        # Try to get metadata from ES/Infinity. A missing collection is None on every engine (invariant 204: Qdrant's
+        # `get` returns None for it too), so a store error still raises here. Doc-meta tables are
         # per-tenant, not per-kb; pass ``[]`` to avoid the Infinity
         # connector building a non-existent ``<tenant>_<kb>`` table name.
         metadata_doc = settings.docStoreConn.get(doc_id, index_name, [])
@@ -919,49 +930,47 @@ class DocMetadataService:
             Metadata dictionary in format: {field_name: {value: [doc_ids]}}
         """
         try:
-            # Get tenant_id from first KB
-            kb = Knowledgebase.get_by_id(kb_ids[0])
-            if not kb:
-                return {}
-
-            tenant_id = kb.tenant_id
-            index_name = cls._get_doc_meta_index_name(tenant_id)
-
-            condition = {"kb_id": kb_ids}
             order_by = OrderByExpr()
             if not settings.DOC_ENGINE_INFINITY:
                 order_by.asc("id")
 
-            # Paginate to support datasets with more than 10,000 documents.
-            page_size = 1000
-            offset = 0
+            # invariant 204: each tenant's datasets are read from that tenant's collection (was kb_ids[0]'s only).
             all_results = []
-            while True:
-                batch = settings.docStoreConn.search(
-                    select_fields=["*"],
-                    highlight_fields=[],
-                    condition=condition,
-                    match_expressions=[],
-                    order_by=order_by,
-                    offset=offset,
-                    limit=page_size,
-                    index_names=index_name,
-                    knowledgebase_ids=kb_ids,
-                )
-                batch_docs = list(cls._iter_search_results(batch))
-                if not batch_docs:
-                    break
-                all_results.extend(batch_docs)
-                logging.debug(
-                    "[get_flatted_meta_by_kbs] offset=%d batch=%d total=%d kb_ids=%s",
-                    offset,
-                    len(batch_docs),
-                    len(all_results),
-                    kb_ids,
-                )
-                if len(batch_docs) < page_size:
-                    break
-                offset += page_size
+            for tenant_id, tenant_kb_ids in cls._kb_ids_by_tenant(kb_ids).items():
+                index_name = cls._get_doc_meta_index_name(tenant_id)
+                if not settings.docStoreConn.index_exist(index_name, ""):
+                    continue
+                condition = {"kb_id": tenant_kb_ids}
+
+                # Paginate to support datasets with more than 10,000 documents.
+                page_size = 1000
+                offset = 0
+                while True:
+                    batch = settings.docStoreConn.search(
+                        select_fields=["*"],
+                        highlight_fields=[],
+                        condition=condition,
+                        match_expressions=[],
+                        order_by=order_by,
+                        offset=offset,
+                        limit=page_size,
+                        index_names=index_name,
+                        knowledgebase_ids=tenant_kb_ids,
+                    )
+                    batch_docs = list(cls._iter_search_results(batch))
+                    if not batch_docs:
+                        break
+                    all_results.extend(batch_docs)
+                    logging.debug(
+                        "[get_flatted_meta_by_kbs] offset=%d batch=%d total=%d kb_ids=%s",
+                        offset,
+                        len(batch_docs),
+                        len(all_results),
+                        tenant_kb_ids,
+                    )
+                    if len(batch_docs) < page_size:
+                        break
+                    offset += page_size
 
             # Aggregate metadata over all retrieved results
             meta = {}
@@ -1022,15 +1031,16 @@ class DocMetadataService:
             return None
 
         try:
-            kb = Knowledgebase.get_by_id(kb_ids[0])
+            tenant_ids = list(cls._kb_ids_by_tenant(kb_ids))
         except Exception as e:
-            logging.warning(f"Metadata filter cannot resolve tenant for kb {kb_ids[0]}: {e}")
+            logging.warning(f"Metadata filter cannot resolve tenants for kbs {kb_ids}: {e}")
             return None
-        if not kb:
+        # invariant 204: one query reads one tenant's collection; a list that spans tenants is answered in memory
+        # over every tenant's metadata (get_flatted_meta_by_kbs), never by one tenant's answer.
+        if len(tenant_ids) != 1:
             return None
 
-        tenant_id = kb.tenant_id
-        index_name = cls._get_doc_meta_index_name(tenant_id)
+        index_name = cls._get_doc_meta_index_name(tenant_ids[0])
 
         if not settings.docStoreConn.index_exist(index_name, ""):
             return []

@@ -425,11 +425,14 @@ def vision_iou_threshold(parser_config: dict | None) -> float:
     return max(0.0, min(val, 1.0))
 
 
+VISION_PATCH_PERCENTILE_DEFAULT = 90  # invariant 206: the measured box rule (RC-28 design §13)
+
+
 def vision_patch_percentile(parser_config: dict | None) -> int:
     try:
-        val = int((parser_config or {}).get("vision_patch_percentile", 75) or 75)
+        val = int((parser_config or {}).get("vision_patch_percentile", VISION_PATCH_PERCENTILE_DEFAULT) or VISION_PATCH_PERCENTILE_DEFAULT)
     except (TypeError, ValueError):
-        val = 75
+        val = VISION_PATCH_PERCENTILE_DEFAULT
     return max(50, min(val, 99))
 
 

@@ -233,6 +233,9 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
     """
     errors: list[str] = []
     success_count = 0
+    # Files/folders kept because a document could not be removed (F-L-4). A list, not a set: a
+    # file listed directly AND inside a listed folder must still count for that folder.
+    kept_while_settling: list[str] = []
 
     def _get_space_uuid_by_name(tenant_id, space_name, authorization):
         """Get space UUID by space name from Go backend"""
@@ -315,13 +318,11 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
             return False
 
     def _delete_single_file(file) -> int:
-        try:
-            if file.location:
-                settings.STORAGE_IMPL.rm(file.parent_id, file.location)
-        except Exception as e:
-            logger.exception(f"Fail to remove object: {file.parent_id}/{file.location}")
-            errors.append(f"Failed to remove object {file.parent_id}/{file.location}: {e}")
-
+        # Fork (F-L-4): the linked documents go first. remove_document answers False
+        # while a document's workers are still settling (invariant 170); the blob, the
+        # links and the file row must then stay, or the document is left CANCELed with
+        # no file to reparse and no way to finish the delete.
+        settling = False
         informs = File2DocumentService.get_by_file_id(file.id)
         for inform in informs:
             doc_id = inform.document_id
@@ -336,7 +337,18 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
                 continue
 
             if not DocumentService.remove_document(doc, tenant_id):
-                errors.append(f"Failed to remove document {doc_id} for file {file.id}")
+                settling = True
+                errors.append(f"Document {doc_id} of file {file.id} {DocumentService.removal_failure_reason(doc_id)}")
+        if settling:
+            kept_while_settling.append(file.id)
+            return 0
+
+        try:
+            if file.location:
+                settings.STORAGE_IMPL.rm(file.parent_id, file.location)
+        except Exception as e:
+            logger.exception(f"Fail to remove object: {file.parent_id}/{file.location}")
+            errors.append(f"Failed to remove object {file.parent_id}/{file.location}: {e}")
 
         try:
             File2DocumentService.delete_by_file_id(file.id)
@@ -396,6 +408,24 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
             current_space_name = folder.name
             logger.info(f"Processing space folder '{folder.name}' - will delete all skill indexes within")
 
+        sub_files = FileService.list_all_files_by_parent_id(folder.id)
+        logger.info(f"Folder '{folder.name}': found {len(sub_files)} children to delete")
+
+        kept_before = len(kept_while_settling)
+        for sub_file in sub_files:
+            if sub_file.type == FileType.FOLDER.value:
+                deleted += _delete_folder_recursive(sub_file, tenant_id)
+            else:
+                deleted += _delete_single_file(sub_file)
+        if len(kept_while_settling) > kept_before:
+            # Fork (F-L-4): a file below was kept because its document could not be
+            # removed yet; removing the folder row, its skill index or its storage
+            # bucket would orphan it.
+            kept_while_settling.append(folder.id)
+            return deleted
+
+        # Fork (F-L-4): after the children, so a kept child never loses its skill index. If
+        # the index delete fails, the folder row stays and a retry repeats it.
         if is_skill_folder and current_space_name and not is_space_folder:
             logger.info(f"Deleting skill index for skill '{folder.name}' in space '{current_space_name}'")
             index_deleted = _delete_skill_index(tenant_id, current_space_name, folder.name, auth_header)
@@ -403,14 +433,6 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
                 logger.error(f"Aborting folder deletion due to index deletion failure: folder={folder.name}, space={current_space_name}")
                 errors.append(f"Failed to delete skill index for folder '{folder.name}' in space '{current_space_name}'. Folder deletion aborted to prevent orphaned indexes.")
                 return deleted
-        sub_files = FileService.list_all_files_by_parent_id(folder.id)
-        logger.info(f"Folder '{folder.name}': found {len(sub_files)} children to delete")
-
-        for sub_file in sub_files:
-            if sub_file.type == FileType.FOLDER.value:
-                deleted += _delete_folder_recursive(sub_file, tenant_id)
-            else:
-                deleted += _delete_single_file(sub_file)
         try:
             FileService.delete(folder)
         except Exception as e:

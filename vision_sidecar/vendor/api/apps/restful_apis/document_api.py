@@ -36,6 +36,8 @@ from api.apps.services.document_api_service import (
     update_chunk_method,
     update_document_status_only,
     reset_document_for_reparse,
+    reparse_blocked,
+    apply_document_availability_to_stores,
     merge_document_parser_config,
 )
 from api.db import VALID_FILE_TYPES, FileType
@@ -303,6 +305,54 @@ async def update_document(tenant_id, dataset_id, document_id):
     if error_msg:
         return get_error_data_result(message=error_msg, code=error_code)
 
+    # "parser_id" provided but does not match with existing doc's file type
+    if "parser_id" in req and ((doc.type == FileType.VISUAL and req["parser_id"] != "picture") or (re.search(r"\.(ppt|pptx|pages)$", doc.name) and req["parser_id"] != "presentation")):
+        return get_data_error_result(message="Not supported yet!")
+
+    # Fork (F-SET-10/F-OCR-2): decide everything before the first write. The config
+    # used to be written before the reparse precondition could refuse, so a refused
+    # request still changed the stored config, and its retry saw no change and never
+    # reset the document.
+    parser_config_template_group_changed = False
+    parser_config_ocr_override_changed = False
+    parser_config_remove_keys = []
+    old_parser_config = dict(doc.parser_config or {})
+    # A parser_config change OR a per-document enrichment-override RESET both go through here (a reset
+    # may arrive with no other parser_config change — e.g. "inherit dataset" for this document).
+    if update_doc_req.parser_config or update_doc_req.parser_config_reset_keys:
+        # Merge submitted values (if any) onto the stored config, then DELETE the requested
+        # enrichment-override keys so the document inherits the dataset again (deep_merge cannot
+        # remove a key by omission).
+        merged_parser_config = merge_document_parser_config(
+            old_parser_config,
+            req.get("parser_config") or {},
+            update_doc_req.parser_config.ext if update_doc_req.parser_config else None,
+        )
+        merged_keys = set(merged_parser_config)
+        DocumentService.apply_enrichment_override_reset(merged_parser_config, update_doc_req.parser_config_reset_keys)
+        # F-SET-12/F-SET-6: the stored row must lose the reset keys and a legacy `ext`
+        # envelope; update_parser_config only adds and overwrites.
+        parser_config_remove_keys = sorted(merged_keys - set(merged_parser_config))
+        if "ext" in old_parser_config:
+            parser_config_remove_keys.append("ext")
+        req["parser_config"] = merged_parser_config
+        parser_config_ocr_override_changed = document_ocr_override_changed(
+            old_parser_config,
+            req["parser_config"],
+        )
+        parser_config_template_group_touched = _normalize_parser_config_compilation_template_group_ids(req["parser_config"])
+        parser_config_template_group_changed = parser_config_template_group_touched and _compilation_template_group_id_changed(old_parser_config, req["parser_config"])
+
+    chunk_method = update_doc_req.chunk_method
+    reparse_needed = (
+        "pipeline_id" in req
+        or bool(chunk_method and (doc.parser_id.lower() != chunk_method.lower() or doc.pipeline_id))
+        or parser_config_template_group_changed
+        or parser_config_ocr_override_changed
+    )
+    if reparse_needed and (error := reparse_blocked(doc)):
+        return error
+
     # All validations passed, now perform all updates
     # meta_fields provided, then update it
     if "meta_fields" in req:
@@ -317,36 +367,11 @@ async def update_document(tenant_id, dataset_id, document_id):
         if error := update_document_name_only(document_id, req["name"]):
             return error
 
-    # "parser_id" provided but does not match with existing doc's file type
-    if "parser_id" in req and ((doc.type == FileType.VISUAL and req["parser_id"] != "picture") or (re.search(r"\.(ppt|pptx|pages)$", doc.name) and req["parser_id"] != "presentation")):
-        return get_data_error_result(message="Not supported yet!")
-
-    parser_config_template_group_changed = False
-    parser_config_ocr_override_changed = False
     # parser config provided (already validated in UpdateDocumentReq), update it.
     # Changing the document-scoped knowledge compilation template group must
     # not remove the existing chunks.
-    # A parser_config change OR a per-document enrichment-override RESET both go through here (a reset
-    # may arrive with no other parser_config change — e.g. "inherit dataset" for this document).
     if update_doc_req.parser_config or update_doc_req.parser_config_reset_keys:
-        old_parser_config = dict(doc.parser_config or {})
-        # Merge submitted values (if any) onto the stored config, then DELETE the requested
-        # enrichment-override keys so the document inherits the dataset again (deep_merge cannot
-        # remove a key by omission).
-        merged_parser_config = merge_document_parser_config(
-            old_parser_config,
-            req.get("parser_config") or {},
-            update_doc_req.parser_config.ext if update_doc_req.parser_config else None,
-        )
-        DocumentService.apply_enrichment_override_reset(merged_parser_config, update_doc_req.parser_config_reset_keys)
-        req["parser_config"] = merged_parser_config
-        parser_config_ocr_override_changed = document_ocr_override_changed(
-            old_parser_config,
-            req["parser_config"],
-        )
-        parser_config_template_group_touched = _normalize_parser_config_compilation_template_group_ids(req["parser_config"])
-        parser_config_template_group_changed = parser_config_template_group_touched and _compilation_template_group_id_changed(old_parser_config, req["parser_config"])
-        DocumentService.update_parser_config(doc.id, req["parser_config"])
+        DocumentService.update_parser_config(doc.id, req["parser_config"], remove_keys=parser_config_remove_keys)
         # Per-doc enrichment override changed on a settled doc → re-enrich WITHOUT a reparse
         # (refetches the persisted config + guards internally; no-op unless a real change). A reset
         # (key removed) is a change vs old_parser_config, so this also fires on "inherit".
@@ -2180,24 +2205,18 @@ async def batch_update_document_status(tenant_id, dataset_id):
                 has_error = True
                 continue
 
-            current_status = str(doc.status)
-            if current_status == status:
-                result[doc_id] = {"status": status}
-                continue
-            if not DocumentService.update_by_id(doc_id, {"status": str(status)}):
+            if str(doc.status) != status and not DocumentService.update_by_id(doc_id, {"status": str(status)}):
                 result[doc_id] = {"error": "Database error (Document update)!"}
                 has_error = True
                 continue
 
-            status_int = int(status)
+            # Fork (F-V-2/F-T-1): the stores are (re)applied even when the stored status
+            # already matches, so a retry after a failed store step reconciles; the TOC row
+            # and compiled products keep their own availability; a vision failure is an error.
+            # Vision points survive a disable for a later re-enable.
             if getattr(doc, "chunk_num", 0) > 0:
                 try:
-                    ok = settings.docStoreConn.update(
-                        {"doc_id": doc_id},
-                        {"available_int": status_int},
-                        search.index_name(kb.tenant_id),
-                        doc.kb_id,
-                    )
+                    store_error = apply_document_availability_to_stores(doc_id, kb.tenant_id, doc.kb_id, int(status))
                 except Exception as exc:
                     msg = str(exc)
                     if "3022" in msg:
@@ -2206,17 +2225,8 @@ async def batch_update_document_status(tenant_id, dataset_id):
                         result[doc_id] = {"error": f"Document store update failed: {msg}"}
                     has_error = True
                     continue
-                if not ok:
-                    result[doc_id] = {"error": "Database error (docStore update)!"}
-                    has_error = True
-                    continue
-                # Mirror availability to the vision collection so a disabled doc also
-                # leaves vision-retrieval scope (chunks survive for later re-enable).
-                try:
-                    DocumentService.update_vision_doc_availability(doc_id, kb.tenant_id, doc.kb_id, status_int)
-                except Exception as exc:
-                    logging.exception("Vision availability update failed for doc %s", doc_id)
-                    result[doc_id] = {"error": f"Vision availability update failed: {exc}"}
+                if store_error:
+                    result[doc_id] = {"error": store_error}
                     has_error = True
                     continue
             result[doc_id] = {"status": status}

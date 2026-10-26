@@ -2796,10 +2796,15 @@ async def _struct_upsert_dataset_graph_json(
     if structure_kind:
         meta_row["compilation_template_kind_kwd"] = str(structure_kind)
     old = await thread_pool_exec(settings.docStoreConn.get, meta_id, index, [kb_id])
+    # The store reports a refusal by its own signal, not an exception: update answers False,
+    # insert a non-empty error list (invariant 198).
     if old:
-        await thread_pool_exec(settings.docStoreConn.update, {"id": meta_id}, {k: v for k, v in meta_row.items() if k != "id"}, index, kb_id)
+        if not await thread_pool_exec(settings.docStoreConn.update, {"id": meta_id}, {k: v for k, v in meta_row.items() if k != "id"}, index, kb_id):
+            raise RuntimeError(f"structure: dataset_graph meta update failed for kb={kb_id_str} compile_kwd={compile_kwd}")
     else:
-        await thread_pool_exec(settings.docStoreConn.insert, [meta_row], index, kb_id)
+        errors = await thread_pool_exec(settings.docStoreConn.insert, [meta_row], index, kb_id)
+        if errors:
+            raise RuntimeError(f"structure: dataset_graph meta insert failed for kb={kb_id_str} compile_kwd={compile_kwd}: {list(errors)[:3]}")
 
     # Write individual entity/relation rows (scope_kwd="dataset", searchable).
     rows = []
@@ -2874,7 +2879,11 @@ async def _struct_upsert_dataset_graph_json(
         rows.append(row)
 
     if rows:
-        await thread_pool_exec(settings.docStoreConn.insert, rows, index, kb_id)
+        errors = await thread_pool_exec(settings.docStoreConn.insert, rows, index, kb_id)
+        if errors:
+            # Invariant 198 (round-3 review r1): a refused graph batch must not leave a discoverable meta row with
+            # no graph behind it. On Qdrant, vector-less relation rows are refused (register RC-12, open).
+            raise RuntimeError(f"structure: dataset_graph rows insert failed for kb={kb_id_str} compile_kwd={compile_kwd}: {list(errors)[:3]}")
 
 
 async def rebuild_dataset_structure_graph_json(
