@@ -1036,3 +1036,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     expand a vision page hit when its text runs over the page edge? Is live top 12 being one book a separate
     diversity issue? Needs its own design, plus the operator's decision on scope.
   - **Production status:** open.
+
+- **RC-32 (observed 2026-10-26 in the fork's RC-28 answer comparison; pre-existing; not fixed):** patch grounding's
+  boxes reach no answer model on multimodal dialogs.
+  - **Where:**
+    - `rag/nlp/search.py` `_ground_page_candidates` sets `grounded_bbox`.
+    - Its answer-side consumer is the `Region bbox=` node in `rag/prompts/generator.py` `kb_prompt` (727). That
+      text reaches the model only on the text-answer path.
+    - With `vision_multimodal_answer` on, `api/db/services/dialog_service.py` answers from the multimodal
+      grounder's evidence. `vision_pipeline.py` `build_specs_for_page` builds page images and crops from text
+      positions, never from `grounded_bbox`.
+  - **Evidence:**
+    - One ViDoRe case on TCM dialog settings (fork design_RC28 §13.2): 25 boxes and 25 Region nodes, yet none of
+      the 27 outgoing model calls carries a `bbox=`.
+    - Server logs: 91 multimodal final answers, 0 text fallbacks.
+    - Every grounded production dialog except Tarot has `vision_multimodal_answer` on.
+  - **Effect:** about 0.4 s per retrieval with page candidates, for output that only reaches the reference payload
+    and the follow-up turn state.
+  - **Fix options (operator decision):**
+    - a `page-crop` spec from `grounded_bbox` for page candidates;
+    - skip grounding on multimodal dialogs;
+    - leave it as it is.
+  - **Production status:** open.
