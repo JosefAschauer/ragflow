@@ -101,8 +101,13 @@ func s3bVerdict(e *delegation, method, path, query, body string) (kind, shape, r
 		return kind, shape, "", continuation
 	default: // POST /points
 		if k == visionCollection {
-			if err := checkNeighbourFetch(parsed); err != nil {
+			lateVectors, err := checkNeighbourFetch(parsed)
+			if err != nil {
 				return kind, "", refusalCode(err), false
+			}
+			if lateVectors {
+				// A4, patch grounding's late-vector read (counted as vision_late_vectors).
+				return kind, "vision_late_vectors", "", false
 			}
 			return kind, shapeNeighbourFetch, "", false
 		}

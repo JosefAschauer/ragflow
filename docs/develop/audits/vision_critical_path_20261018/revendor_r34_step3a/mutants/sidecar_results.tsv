@@ -1,0 +1,13 @@
+MS1	lab	rc=1	KILLED	dataset_api.py:149-158: every field default is filled; parser_config holds only the sent keys
+MS1b	lab	rc=1	KILLED	Each route function is pinned whole: a statement inserted where no pinned text sat before
+MS1c	lab	rc=1	KILLED	The dump's ext is answered beside the dump, unfiltered: Go applies the fork's _dataset_ext_fields ... FAIL
+MS4	lab	rc=1	KILLED	  test_chunk_mode_tokenises_the_title_in_the_task_language
+MS7b	lab	rc=1	KILLED	test_goldens_are_what_the_vendored_route_answers
+done
+MS2	host	rc=1	KILLED	test_canonical_answer.ErrorBodyTests.test_branches
+MS5a	host	rc=1	KILLED	test_canonical_index_chat.CacheAdapterTests.test_an_error_answer_is_neither_served_nor_written
+MS5b	host	rc=1	KILLED	test_canonical_index_chat.CacheAdapterTests.test_an_error_answer_is_neither_served_nor_written
+MS3a	host	rc=1	KILLED	test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision
+MS3b	host	rc=1	KILLED	test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision
+MV1a	host	-	KILLED	test_vendor.VendorTests.test_path_allowlist (drop reconcile script from EXACT)
+MV1b	host	-	KILLED	test_vendor.VendorTests.test_path_allowlist (admit scripts/*.py)

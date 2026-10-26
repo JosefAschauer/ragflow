@@ -1,0 +1,1 @@
+    if getattr(e, "code", None) == 401:

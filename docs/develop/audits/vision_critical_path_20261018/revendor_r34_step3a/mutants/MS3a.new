@@ -1,0 +1,1 @@
+        vision_ids = {cfg.get("vision_retrieval_id") for cfg in configs if cfg.get("vision_retrieval_id")}

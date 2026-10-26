@@ -1,0 +1,2 @@
+        vision_ids = {str(cfg.get("vision_retrieval_id") or cfg.get("tenant_vision_retrieval_id") or "")
+                      for cfg in configs}

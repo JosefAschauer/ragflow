@@ -1,0 +1,1 @@
+	for _, key := range []string{"metadata", "built_in_metadata"} {

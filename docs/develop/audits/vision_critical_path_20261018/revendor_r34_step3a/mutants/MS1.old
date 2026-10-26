@@ -1,0 +1,4 @@
+        if create:
+            sent, _ = await self.vu.validate_and_parse_json_request(request, model, exclude_unset=True)
+            if req.get("parser_config") is not None:
+                req["parser_config"] = (sent or {}).get("parser_config")

@@ -1,0 +1,16 @@
+	if steps.quantize != "" {
+		if err := store.SetVisionQuantization(ctx, steps.perDataset, steps.quantize); err != nil {
+			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision quantization '%s' was not applied to %s (%v).", steps.quantize, steps.perDataset, err))
+		}
+	}
+	cleared := 0
+	for _, collection := range steps.wipe {
+		n, err := store.DeleteSparseVectorsByDataset(ctx, collection, kbID)
+		if err != nil {
+			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision sparse settings were not applied: clearing the old sparse vectors in %s failed (%v); %d sparse vector(s) were already cleared, retry to finish.", collection, err, cleared))
+		}
+		cleared += n
+		common.Info("fork dataset vision sparse settings changed: cleared sparse vectors", zap.String("kb_id", kbID),
+			zap.String("collection", collection), zap.Int("cleared", n))
+	}
+	return nil

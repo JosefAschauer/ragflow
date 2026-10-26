@@ -1,0 +1,4 @@
+	want := "1"
+	if !g.docEnabled.Load() {
+		want = "0"
+	}

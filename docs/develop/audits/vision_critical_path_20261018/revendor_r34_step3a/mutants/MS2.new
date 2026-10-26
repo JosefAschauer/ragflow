@@ -1,0 +1,2 @@
+    msg = repr(e).lower()
+    if getattr(e, "code", None) == 401 or "unauthorized" in msg or "401" in msg:

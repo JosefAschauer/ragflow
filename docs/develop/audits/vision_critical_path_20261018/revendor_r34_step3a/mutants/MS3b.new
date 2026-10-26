@@ -1,0 +1,1 @@
+        consistent = len(vision_ids) == 1
