@@ -95,11 +95,17 @@ func (r *resolver) decideVision(rows []Knowledgebase, configs map[string]*pyvalu
 	}
 	refText, isText := ref.(string)
 	if !isText {
-		// A list, dict or other non-string id is looked up as a name and raises
+		// A list, dict or other non-string id is looked up as a name and fails
 		// inside the swallow (search.py:494-503), so the fork answers text-only.
-		// The text is the failure of a list or dict holding a canonical ref
-		// (split_model_name's rsplit); any failure gives the same answer.
-		plan.vision = VisionLookupError{LookupError: "'" + pyTypeName(ref) + "' object has no attribute 'rsplit'"}
+		// A list or dict of a canonical ref fails at split_model_name's rsplit
+		// (measured); a scalar fails elsewhere in the name lookup, with the same
+		// answer, so its text only names the value.
+		message := "vision_retrieval_id " + pyvalue.Repr(ref) + " is not a model name"
+		switch ref.(type) {
+		case []any, *pyvalue.Dict:
+			message = "'" + pyTypeName(ref) + "' object has no attribute 'rsplit'"
+		}
+		plan.vision = VisionLookupError{LookupError: message}
 		return plan, nil
 	}
 	var model *resolved

@@ -198,7 +198,54 @@ Nothing beyond the audited list. After the ports: `./internal/forksettings/...` 
 
 ### 6.1 Gate 4
 
-PENDING (filled in below when the runs finish).
+`revendor_r34_step3a/gate4/` (`run_modules.sh`: one `python -B -m unittest -v <module>` per process in
+`ragflow-go-lab-app:local`, the `suite_run.sh` mounts, the tree under test at `/sidecar` read-only; `summary.tsv` per
+tree). 32 modules globbed, 32 run on each tree, each with its own `Ran N`. Worktree 1,146 tests, main tree (baseline,
+`/home/jo/rf/ragflow_go/vision_sidecar` read-only) 1,144. Failures on both trees are the same and environmental only:
+`test_q1e_window` 19 (docker not runnable inside) and `test_q1e3_prodbug` n8a (no `internal/` in the mount). The first
+worktree run also failed `test_q1e_prod` 2 (the harness's vendored usage lines, fixed and re-run green:
+`worktree_fix/`).
+
+| module | worktree ran / skipped / failed | main ran / skipped / failed |
+|---|---|---|
+| test_answer_stub | 10 / 0 / 0 | 10 / 0 / 0 |
+| test_auth_goldens | 2 / 0 / 0 | 2 / 0 / 0 |
+| test_canonical | 33 / 1 / 0 | 33 / 1 / 0 |
+| test_canonical_admit | 13 / 0 / 0 | 13 / 0 / 0 |
+| test_canonical_answer | 93 / 2 / 0 | 93 / 2 / 0 |
+| test_canonical_index | 29 / 0 / 0 | 29 / 0 / 0 |
+| test_canonical_index_chat | 56 / 0 / 0 | 55 / 0 / 0 |
+| test_canonical_index_language | 13 / 0 / 0 | 12 / 0 / 0 |
+| test_canonical_index_toc | 35 / 0 / 0 | 35 / 0 / 0 |
+| test_canonical_index_vision | 46 / 0 / 0 | 46 / 0 / 0 |
+| test_canonical_plan | 34 / 0 / 0 | 34 / 0 / 0 |
+| test_canonical_query | 60 / 0 / 0 | 60 / 0 / 0 |
+| test_canonical_validate | 31 / 0 / 0 | 33 / 0 / 0 |
+| test_chat_stub | 8 / 0 / 0 | 8 / 0 / 0 |
+| test_fork_settings_golden | 27 / 0 / 0 | 25 / 0 / 0 |
+| test_form_goldens | 2 / 0 / 0 | 2 / 0 / 0 |
+| test_prodbug_evidence_text | 7 / 1 / 0 | 7 / 1 / 0 |
+| test_prodbug_index_writers | 79 / 0 / 0 | 79 / 0 / 0 |
+| test_prodbug_qdrant_fork | 2 / 0 / 0 | 2 / 2 / 0 |
+| test_prodbug_qdrant_write | 18 / 0 / 0 | 18 / 0 / 0 |
+| test_prodbug_rerank_refusal | 10 / 0 / 0 | 10 / 0 / 0 |
+| test_prodbug_synonym_order | 6 / 0 / 0 | 6 / 0 / 0 |
+| test_q1e3 | 106 / 1 / 0 | 106 / 1 / 0 |
+| test_q1e3_prodbug | 67 / 0 / 1 (n8a) | 67 / 0 / 1 (n8a) |
+| test_q1e_driver | 27 / 0 / 0 | 27 / 0 / 0 |
+| test_q1e_prod | 102 / 0 / 0 (after the fix) | 102 / 0 / 0 |
+| test_q1e_servers | 48 / 2 / 0 | 48 / 2 / 0 |
+| test_q1e_window | 48 / 0 / 19 | 48 / 0 / 19 |
+| test_retrieval_goldens | 13 / 1 / 0 | 13 / 1 / 0 |
+| test_vendor | 22 / 0 / 0 | 22 / 0 / 0 |
+| test_vendored_inv171 | 1 / 0 / 0 | 1 / 0 / 0 |
+| test_w2a_step0 | 98 / 8 / 0 | 98 / 8 / 0 |
+
+Count deltas: `test_canonical_validate` -2 (the lab ext-rule cells gone, the envelope and create-only vision cells
+added), `test_fork_settings_golden` +2 (F-SET-5, F-SET-6), `test_canonical_index_chat` +1 (S5),
+`test_canonical_index_language` +1 (S4); `test_prodbug_qdrant_fork` no longer needs git (it compares with the manifest).
+The regeneration tests ran in the image: settings golden (two hash seeds) and retrieval golden (forward, reverse, seeds
+4 and 8) byte-equal to the committed files.
 
 ### 6.2 Gate 5
 
@@ -254,6 +301,7 @@ fork's own test environment (its verify gate), not run here; gate 4 covers the l
 | MS5a / MS5b | cache serves / writes an error answer | test_an_error_answer_is_neither_served_nor_written |
 | MS7b | `VisionStub.patch_layout` removed (lab) | test_goldens_are_what_the_vendored_route_answers (generator exits) |
 | MV1a / MV1b | a script dropped from EXACT / `scripts/*.py` admitted | test_path_allowlist |
+| (pre-3a lines) | the vendored usage call sites at their pre-re-vendor lines | test_q1e_prod.VendoredAssertionTests (2 red in the first gate-4 run, `gate4/worktree/test_q1e_prod.log`) |
 
 Not mutated: the vendor-side behaviour pins that moved with the fork bytes (TOC F-T-3 retry, B3/B4/VG2, index-writer
 re-baselines, tokenizer reset): their pins are the fork's own vendored pins (gate 5).
@@ -264,11 +312,25 @@ re-baselines, tokenizer reset): their pins are the fork's own vendored pins (gat
 - `canonical_answer.error_body` mirrors the fork's unguarded `getattr(e, "code", None)`: an exception whose `code`
   property raises now raises out of the handler, as the fork's does (pinned); in the answer worker that ends the
   process instead of answering. Reached only by an exception class with a raising `code` property.
-- G5: a non-string scalar `vision_retrieval_id` plans a lookup failure (text-only) without a lookup; the fork's
-  MySQL lookup of a non-string name could match a numeric-looking model name by implicit cast. No lab data has one.
+- G5: a non-string `vision_retrieval_id` plans a lookup failure (text-only) without a lookup. For a list or dict of a
+  canonical ref the frame's text is the fork's measured `'list' object has no attribute 'rsplit'`; for a scalar the
+  fork's exception was not measured (it fails later in the name lookup), so the frame's text only names the value;
+  the answer (code 0, text-only) is the same. The fork's MySQL lookup of a non-string name could match a
+  numeric-looking model name by implicit cast. No lab data has a non-string id.
 - inv-176: with both ext values wrong, the fork names the first in the request's order; Go names `similarity_threshold`
   first (a decoded object has no order).
 - `validate_integration_test.go` (integration tier, real worker) was edited (ext envelope, F-SET-15, F-SET-3 flip) but
-  not run: the offline builder has no lab Python.
+  not run: the offline builder has no lab Python. The same three requests ran through the real worker in gate 4
+  (`test_canonical_validate`: `test_ext_envelope_travels_as_validated`, `test_create_full_dump_with_aliases_and_defaults`,
+  `test_vision_selection_is_checked_on_create_only`, all green), which is the evidence for the edited assertions.
+- `chunkMethodSteps` / `DatasetChunkMethodBlock` leave `req["parser_config"]` = the method defaults, where the fork sets
+  it to `deep_merge(defaults, flatten(stored))`; the stored result is the same (the merge runs in
+  `ApplyConfigWrite`'s DefaultsFor), and no Go reader takes `body["parser_config"]` after planning (checked:
+  `fork_document_update.go`). The service's `DocumentEffects.CheckReset` is unchanged by 3a; only the golden's test
+  double records `reparse_blocked`.
+- Gate 4 found a stale vendored-line pin the enumeration missed (`harness/q1e_prod_retrieval.py` usage call sites);
+  re-pointed, and the two prose cites of the same lines (`q1e_driver.py`, `w2a_step0.py`). Other harness cites into
+  `rag/nlp/search.py` are descriptive and not re-pointed: `gen_retrieval_goldens.py:815-824, 1175, 1449`,
+  `q1e_data_gates.py:12, 18, 557, 619`, `q1e_driver.py:1426`, `q1e_fq20_recompute.py:62`, `w2a_step0.py:95`.
 - Records not updated here: ledger checkpoint, production bug register lab-status lines, `revendor_r34_plan.md`
   status (design §7); left to the main agent with the gate-8 results.

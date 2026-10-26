@@ -694,7 +694,7 @@ func TestVisionIDSetIsTheForks(t *testing.T) {
 		{name: "modern + legacy-different", ids: [2][2]any{{"ref", "-"}, {"-", "7"}}},
 		{name: "modern + missing id", ids: [2][2]any{{"ref", "-"}, {"-", "-"}}},
 		{name: "modern + legacy-equal", ids: [2][2]any{{"ref", "-"}, {"-", "ref"}}, model: true},
-		{name: "a numeric id", ids: [2][2]any{{json.Number("5"), "-"}, {json.Number("5"), "-"}}, lookup: rsplit("int")},
+		{name: "a numeric id", ids: [2][2]any{{json.Number("5"), "-"}, {json.Number("5"), "-"}}, lookup: "vision_retrieval_id 5 is not a model name"},
 		{name: "a list id", ids: [2][2]any{{[]any{"ref"}, "-"}, {[]any{"ref"}, "-"}}, lookup: rsplit("list")},
 		{name: "an empty list id", ids: [2][2]any{{[]any{}, "-"}, {[]any{}, "-"}}},
 		{name: "a zero id", ids: [2][2]any{{json.Number("0"), "-"}, {json.Number("0"), "-"}}},

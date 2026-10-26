@@ -91,7 +91,7 @@ ERROR_CODE = re.compile(r"\*\*ERROR\*\* ?:? ?(raised:\w+|[A-Z][A-Z_]+ - )")
 TABLE = re.compile(r"(?:FROM|JOIN)\s+`?(?:\w+`?\.`?)?(\w+)`?", re.IGNORECASE)
 # httpx gives `port None` for a scheme's default port.
 DEFAULT_PORTS = {"http": 80, "https": 443}
-# The chat-call methods of LLMBundle (each a model request). LLMBundle.image_refusal (llm_service.py:384) is not one:
+# The chat-call methods of LLMBundle (each a model request). LLMBundle.image_refusal (llm_service.py:414) is not one:
 # it is the reranker's local image-size check, called once per candidate image (search.py:2069-2105); it is counted
 # apart and never capped.
 CHAT_METHODS = ("async_chat", "async_chat_streamly", "async_chat_streamly_delta", "describe", "describe_with_prompt",
