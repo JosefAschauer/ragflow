@@ -1,0 +1,14 @@
+# Gate 8 progress (r34 step 3a)
+- 1 preflight: ingestion_task COMPLETED 112, FAILED 8, STOPPED 2, 0 RUNNING; free -g avail 26 (swap 7/7 used)
+- 2 dataset created via Go API: kb f31af30df0d74c7787c0a374b6929661 (r34-gate8-throwaway), tenant 18ae692a25c011f0b40b0242ac140007; TCM profile config with graphrag/raptor/artifact enrichment/visual_graph off, pages [[29,43]]
+- upload: doc 447a52b1fb87406f9b55f47845b9ac73 (yang.pdf sha256 93ac4dcd…, from lab MinIO TCM/), doc pages [[29,43]]
+- attempt 1 (kb f31af30d…, doc 447a52b1…): ingest FAILED "fork profile: stage not admitted: vision:adaptive_scope, parent_chunks" (deployed old Go); dataset deleted via API (code 0, success 1), vision collection 404. Evidence gate8/attempt1/
+- attempt 2: kb e1a25f31e0e44c0ebd2726856bae2ccd, doc aaefbf390409493fad5864e0571475bc; vision_adaptive_scope false, parent_child off (both refused by deployed Go ingest)
+- ingest COMPLETED 17:19:42 (43 chunks); vision collection 18 points (9 page, 9 region), 0 sized
+- 3 backfill: dry run page_points 9 would_write 9; apply written 9 (log bf/out/backfill_apply.jsonl, 18 lines); vendor_tool verify true (1289 files) after each; 9/9 page points sized after
+- 4 dialog 803d27958170481e8be62d43f88e09f3 (TCM clone, tenant_llm 2c389cc2…, tenant_rerank 2c38846c…, kb e1a25f31…)
+- 5 harness on dialog 803d…: PASS 5/5 (4 stream + 1 non-stream), "Patch grounding: localized 8/8" x5, A4 x5 (8 ids, resp 9,486,296 B max), 0 image-load skips, 0 traceback/byte drift, 1 asyncio "Task was destroyed" at shutdown (also 1 in step-1 and control runs)
+- 6 replay: 305 classified, 0 refusals, A4 5/5 vision_late_vectors; negative control with_vector [dense,late] -> refusal with_vector
+- next: TCM 13-turn worktree + main control (design gate 8 first sentence)
+- cleanup done (chat delete 0/1, GET 404; dataset delete 0/1, GET 404; vision collections 404; 0 text points; 0 kb/profile/doc rows; dialog row status 0 (soft); 2 ingestion_task rows survive; 0 MinIO objects)
+- TCM 13 turns: worktree FAIL 1/13 (sinusitis_a paid_call_cap, G1 100+ calls, text-only 75 vs 29), control PASS 13/13; running remaining 12 on worktree

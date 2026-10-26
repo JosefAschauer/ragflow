@@ -349,3 +349,126 @@ Each finding checked by the main agent.
 - F6 (G3 pinned only on the Go side; no index-mode sidecar cell for a disabled document's vision `available_int` 0):
   recorded as a test gap; the wiring is read as correct (`canonical_index.py:550-570` routes `get_by_id` to the
   gateway's `document_status`).
+
+## 10. Gate 8 (design §4 item 8; run 2026-10-26 17:04-18:05 UTC)
+
+Raw outputs: `revendor_r34_step3a/gate8/` (`api/`, `backfill/`, `harness/`, `replay/`, `tcm13/`, `cleanup/`, the
+scripts and compose overrides in `tools/`, the running log `gate8_progress.md`). The lab service_conf used by the
+backfill holds the lab MinIO password and stays in the session scratchpad (not committed).
+
+**Outcome.** (a) sidecar side of RC-28 on sized page points: **PASS**. (b) G1 through the Go gateway checks: **PASS**.
+The design's other gate-8 criterion, all 13 TCM turns on the worktree with a same-day main-tree control at PASS 13/13:
+**FAIL** on the worktree (control PASS 13/13); see 10.6. That result blocks the merge until it is ruled on.
+
+### 10.1 Preflight
+`ingestion_task`: COMPLETED 112, FAILED 8, STOPPED 2, none RUNNING; `free -g`: 26 GiB available (swap 7/7 used).
+Worktree on `revendor/r34`. No api/admin/ingestor recreate; the live binary dir was not touched.
+
+### 10.2 Throwaway dataset through the lab Go API (deployed old Go + old sidecar)
+- Client: a helper container in the api's netns (`tools/labapi.sh`), token `tcm-copy-api-token` (tenant
+  `18ae692a25c011f0b40b0242ac140007`, `dialog_id` NULL) on stdin only.
+- Config: TCM's `fork_dataset_profile.parser_config` (`api/tcm_profile_parser_config.json`) with the vision keys
+  unchanged, and: `graphrag.use_graphrag`, `raptor.use_raptor`, `artifact_enrichment_enabled`, `visual_graph_enabled`
+  false (no LLM stage; no graph is built), `pages [[29,43]]` (Yang, *Chinese Herbal Medicines*, chapter 2), the stored
+  `tenant_llm_id` / `tenant_vision_retrieval_id` left out. `embedding_model` `jinaai/jina-embeddings-v4@default@HuggingFace`
+  (the tenant has no default; its HuggingFace instance is `http://model-egress:18080`). Go's create stored
+  `tenant_vision_retrieval_id` `2c388462…` itself (the design's "none has it" inventories the pre-existing datasets).
+- Attempt 1 (kb `f31af30df0d74c7787c0a374b6929661`, doc `447a52b1fb87406f9b55f47845b9ac73`): ingest FAILED
+  `fork profile: stage not admitted: vision:adaptive_scope, parent_chunks` (the deployed Go admits neither stage);
+  deleted through the API (code 0, `success_count` 1), no collection created (`api/attempt1/`).
+- Attempt 2: kb **`e1a25f31e0e44c0ebd2726856bae2ccd`**, doc `aaefbf390409493fad5864e0571475bc`, with also
+  `vision_adaptive_scope` false and `parent_child.use_parent_child` false. Source = the TCM document
+  `f177f224ff4d1472f44bd2349210acf1` read from lab MinIO (`mc cat`, sha256 `93ac4dcd…`). `POST /documents/ingest`
+  17:14:57, COMPLETED 17:19:42, 43 chunks. Collection **`ragflow_18ae692a25c011f0b40b0242ac140007_e1a25f31e0e44c0ebd2726856bae2ccd_vision`**:
+  18 points (9 page: pages 29, 30, 32, 34, 36, 38, 40, 41, 42; 9 region), 0 with `image_width`
+  (`api/vision_points_before.json`).
+
+### 10.3 Backfill (design §6 invocation, worktree vendored `scripts/backfill_vision_page_sizes.py`)
+`tools/backfill.sh` + `tools/run_backfill.py`: lab image, `--user 0:1000 --cap-drop ALL --read-only`, network
+`ragflow-go-lab_qdrant-go-private` only (qdrant-go, minio-go; it also carries mysql-go, which the conf points away
+from: mysql `127.0.0.1:1`, redis empty), `/sidecar` = the worktree's `vision_sidecar` read-only, lab conf at
+`/conf/service_conf.yaml` via `RAGFLOW_CONFIG`, `DOC_ENGINE=qdrant`, `STORAGE_IMPL=MINIO`, `python -B`,
+`PYTHONDONTWRITEBYTECODE=1`, every write under `/out` (scratchpad). The wrapper refuses any argv other than
+`--collection <the throwaway>` and aborts unless the resolved endpoints are the lab ones; it printed
+`PREFLIGHT qdrant=http://qdrant-go:6333 minio_host=minio-go:9000 bucket=ragflow-go prefix='' storage=RAGFlowMinio`.
+- Dry run: `{'page_points': 9, 'would_write': 9}`, sizes 943×1355 (one 930×1355, two ×1356): the fork's single-bucket
+  MinIO mode reads the Go layout `<kb>/<key>` as is (`backfill/backfill_dryrun.log`).
+- Apply `--apply --log /out/backfill_apply.jsonl`: `{'page_points': 9, 'written': 9}`, 18 log lines (intent + done);
+  afterwards 9/9 page points sized, regions unchanged (`api/vision_points_after.json`).
+- `python3 -B vision_sidecar/vendor_tool.py verify` on the worktree after each run: verified, 1,289 files
+  (`backfill/vendor_verify_after_*.log`); `git status` of `vision_sidecar/` clean.
+- No other collection was passed; no other script applied.
+
+### 10.4 Stub harness on a throwaway dialog (goal a)
+- Dialog **`803d27958170481e8be62d43f88e09f3`** (`POST /chats`), a clone of the step-0 harness's dialog (TCM
+  `7e44d1a3…`): `llm_setting` and `prompt_config` equal as JSON, the same `llm_id`, `rerank_id`, thresholds and
+  `top_n`; Go resolved `tenant_llm_id` `2c389cc2…` and `tenant_rerank_id` `2c38846c…`, both TCM's.
+  `dataset_ids` = [the throwaway]. (A first create was refused before the parse finished: code 102 "doesn't own
+  parsed file".)
+- Run: `s3b/compose.record.yml` as in step 1 (`/sidecar`, vendor `conf/`, `rag/prompts` from the worktree; the
+  worktree's `s3b/record_answer_shapes.py` over the harness), `-e S3B_DIALOG=803d…`, four synthetic first-turn cases on
+  pp. 29-43 (`harness/cases.json`), `--non-stream g8_ma_huang_gui_zhi`. Free by topology (stub chat; egress probes
+  341 targets, 0 not in their wanted state, before and after; rerank control ok before and after).
+- Result **PASS 5/5** (`harness/step0_summary.txt`): 41 chat calls per turn (G1 39), all stub rows matched.
+- Patch grounding: `Patch grounding: localized 8/8 page candidates, 0 without a patch layout` once per turn (5);
+  `grounded_bbox` present in the records.
+- A4 (`POST …_vision/points`, `with_vector: ["vision_late"]`, 8 ids): 5 reads, all HTTP 200, `resp_bytes`
+  9,486,295-9,486,296 (about 1.19 MB per page point).
+- `skipped image load failure` 0; `traceback|byte drift` 0 (one `RuntimeWarning … enable tracemalloc to get the object
+  allocation traceback` line); one `ERROR asyncio Task was destroyed but it is pending!` at worker shutdown, also once
+  in each of the step-1 and control runs of this morning (pre-existing shutdown artefact).
+
+### 10.5 Replay through the Go gateway checks (goal b)
+`s3b/classify.sh` in the worktree (the overlay `zz_s3b_classify_test.go` on a copy of the worktree's
+`internal/forkquery`, `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-rc2`, `TMPDIR` in the scratchpad) over the
+recorded store log, scope = the throwaway dataset, `vision: true`, `visual_graph: false` (its stored value):
+- **305 requests classified, 0 refusals**; A4: **5/5 admitted as `vision_late_vectors`** (the name the live gateway
+  counts with `e.admit("vision_late_vectors")`, `gateway.go:228`); also text `exists` 120, S30 65, S29 30, S21 20,
+  doc-meta S26 10, vision `exists` 25, S19 5, S20 5, `info` 10, S1 5, S2/S10/S13/S15 5 (`replay/r34g8_out.jsonl`).
+- The worktree's live route checks every vision `POST /points` with `checkNeighbourFetch` regardless of the
+  delegation's `VisualGraph` (`gateway.go:216-235`), as the overlay does.
+- Negative control: seq 13 with `with_vector: ["vision_dense","vision_late"]` -> `refusal: with_vector`. (The second
+  mutant set `with_payload: true`, which the recorded body already had: it tested nothing.)
+- Size against the cap: largest A4 response 9,486,296 B vs `maxRequestBytes` 64 MiB = 67,108,864 B (`gateway.go:64`,
+  applied to the relay response at `:306`): 14 %. The throwaway has 9 page points; a TCM read at the dialog's
+  `vision_grounding_topk` 25 is larger. Measured read-only on lab qdrant-go, the same body shape for 25 TCM page
+  points (`with_payload: true`, `with_vector: ["vision_late"]`): 28,041,490 B (42 % of the cap), late lengths 32-771
+  tokens (`api/tcm_a4_probe_status.txt`). Not measured: the largest page points of TCM or other datasets.
+
+### 10.6 The 13 TCM turns (design: PASS 13/13, worktree vs same-day main control) — FAIL on the worktree
+`tools/compose.r34_g8tcm_wt.yml` / `…_main.yml` (step 1's overrides, new output dirs), `w2a/cases.json`, run one after
+the other (`tcm13/`).
+
+| | control (main tree) | worktree |
+|---|---|---|
+| result | PASS 13/13 | FAIL, 1 of 13 turns run |
+| sinusitis_a | 56 chat calls (G1 54), text-only grounding calls 29 | stopped at the harness cap (`paid_call_cap`, `CALL_CAP` 100): 100 G1 attempts, 75 of them with no image (control 29), the 22 two-image and 3 one-image calls identical |
+| `skipped image load failure` | 16 (as step 1) | 0 in the turns that ran |
+
+The remaining turns on the worktree (`--only` the other 10 stream cases, `--non-stream low_back_followup`):
+sinusitis_b PASS (96 chat calls, text-only 69; control 50 calls, 28), lung_qi_herbs PASS (60, 33; control 54, 27),
+herpes_table PASS (42, 15; control 42, 15), stomach_meridian_chart FAIL at the same cap (105 calls, plus 1 stub MISS
+on `gen_json_validated` after the cap), the other 7 not run (the run stops at a failed turn). So the worktree's
+grounding fan-out grows in 3 of 4 measured turns, twice past the harness's paid-spend cap of 100 calls per turn.
+
+Reading: only the text-only grounding calls grow; the image calls and their bodies do not. The worktree also logs
+`Grounding region budget: 25 of 48 candidate units selected …` (vendored `vision_pipeline.py:4479`, fork `efc6763e0`,
+R4), which the control's worker log never prints; the enumeration and the design text name no "region budget" change.
+Whether this is the target fork's intended behaviour (then the harness's D18 budget, "~50-60 calls per TCM turn", is
+stale against the target and a paid TCM turn roughly doubles its grounding calls) or an unenumerated delta of the
+vendor update is not decided here. Not changed: `CALL_CAP` (a spend guard of the harness).
+
+### 10.7 Cleanup (through the Go API)
+`DELETE /chats {"ids":["803d…"]}` code 0 `success_count` 1, `GET /chats/803d…` 404 (the row stays with `status` 0,
+Go's soft delete). `DELETE /datasets {"ids":["e1a25f31…"]}` code 0 `success_count` 1, `GET` 404. Both vision
+collections (attempts 1 and 2) 404; text collection `ragflow_18ae…` 0 points of either kb; 0 `knowledgebase`,
+`fork_dataset_profile`, `document` rows; 0 MinIO objects under either kb prefix. The 2 `ingestion_task` rows of the two
+documents survive (as in F-h). `ingestion_task` totals after: COMPLETED 113, FAILED 9, STOPPED 2.
+
+### 10.8 Not run / caveats
+- The 7 TCM turns after stomach_meridian_chart and `sinusitis_a#non_stream` on the worktree: UNVERIFIED.
+- G1 through the live Go gateway: no free harness reaches it (design §9); the replay runs the gateway's checks, not its
+  relay or the live counter.
+- Live paid turns: not run (not approved).
+- One stray read-only `curl` from the host to `127.0.0.1:6333` (a GET of the then-nonexistent throwaway collection,
+  answered 404) may have reached a non-lab Qdrant; every other Qdrant call went to qdrant-go on the lab network.
