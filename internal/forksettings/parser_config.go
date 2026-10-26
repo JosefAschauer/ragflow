@@ -107,7 +107,7 @@ func methodDefaults(method string) (map[string]any, bool) {
 			"raptor":          map[string]any{"use_raptor": false},
 			"graphrag":        map[string]any{"use_graphrag": false},
 		}, true
-	case "tag", "resume", "table", "one", "email", "picture":
+	case "tag", "resume", "table", "one", "email", "picture", "audio":
 		return nil, true
 	}
 	return nil, false
@@ -115,20 +115,17 @@ func methodDefaults(method string) (map[string]any, bool) {
 
 // GetParserConfig ports get_parser_config (api_utils.py): the method's
 // defaults over the base defaults, the given config over them, then the
-// parent_child flattening into children_delimiter. An empty method is naive.
-// `audio` answers ErrAudioDefaults (lab F-SET-11), any other method the table
-// lacks ErrUnknownChunkMethod (the fork's KeyError; Go's `general` must be
+// parent_child flattening into children_delimiter. An empty method is naive;
+// `audio` has no method defaults (F-SET-11). A method the table lacks is
+// ErrUnknownChunkMethod (the fork's ValueError; Go's `general` must be
 // translated first). A parent_child that is not an object is ErrNotObject.
 func GetParserConfig(chunkMethod string, parserConfig map[string]any, env Env) (map[string]any, error) {
 	if chunkMethod == "" {
 		chunkMethod = "naive"
 	}
-	if chunkMethod == "audio" {
-		return nil, ErrAudioDefaults
-	}
 	defaults, known := methodDefaults(chunkMethod)
 	if !known {
-		return nil, fmt.Errorf("%w: %q", ErrUnknownChunkMethod, chunkMethod)
+		return nil, fmt.Errorf("%w: Unknown chunk method '%s'.", ErrUnknownChunkMethod, chunkMethod)
 	}
 	base := baseParserDefaults(env)
 	var merged map[string]any
@@ -288,32 +285,62 @@ func mergeParserConfig(stored, incoming map[string]any) map[string]any {
 }
 
 // mergeDocumentParserConfig ports merge_document_parser_config
-// (document_api_service.py): submitted with the validated ext keys over it,
-// merged over the existing document config. `ext` stays a key.
+// (document_api_service.py): submitted without its `ext`, the validated ext
+// keys over it (the submitted ext object when there are none: validatedExt
+// nil), merged over the existing document config with its legacy `ext`
+// folded in (flattenDocumentParserConfigExt). The result holds no `ext` of
+// either (F-SET-6).
 func mergeDocumentParserConfig(existing, submitted, validatedExt map[string]any) map[string]any {
 	incoming := make(map[string]any, len(submitted)+len(validatedExt))
 	for k, v := range submitted {
+		if k != "ext" {
+			incoming[k] = v
+		}
+	}
+	envelope := validatedExt
+	if envelope == nil {
+		envelope, _ = submitted["ext"].(map[string]any)
+	}
+	for k, v := range envelope {
 		incoming[k] = v
 	}
-	for k, v := range validatedExt {
-		incoming[k] = v
+	return deepMerge(flattenDocumentParserConfigExt(existing), incoming)
+}
+
+// flattenDocumentParserConfigExt ports flatten_document_parser_config_ext
+// (document_api_service.py): a shallow copy of a document config with a
+// literal `ext` object folded under its top level (top-level values win)
+// and the `ext` key removed (F-SET-6). config is not changed.
+func flattenDocumentParserConfigExt(config map[string]any) map[string]any {
+	flat := make(map[string]any, len(config))
+	ext, _ := config["ext"].(map[string]any)
+	for k, v := range ext {
+		flat[k] = v
 	}
-	return deepMerge(existing, incoming)
+	for k, v := range config {
+		if k != "ext" {
+			flat[k] = v
+		}
+	}
+	return flat
 }
 
 // ConfigWrite is one DocumentService.update_parser_config call: Config is
 // merged into the stored document config.
 type ConfigWrite struct {
 	Config map[string]any
-	// ResetKeys are enrichment-override keys the PATCH's reset removed from
-	// Config (lab F-SET-12): the write deletes them from the stored config too.
-	ResetKeys []string
+	// RemoveKeys are the call's remove_keys: top-level keys deleted after the
+	// merge (the PATCH's enrichment-override reset keys, F-SET-12, and a
+	// stored legacy `ext`, F-SET-6).
+	RemoveKeys []string
 	// DefaultsFor is set when Config is the method defaults of a chunk-method
-	// switch without parser_config (update_chunk_method). Lab F-SET-1: the
-	// stored keys win; only default keys the stored config lacks are added.
+	// switch without parser_config (update_chunk_method, F-SET-1): the write
+	// stores deep_merge(defaults, flattenDocumentParserConfigExt(stored)), so
+	// the stored keys win, nested defaults are added and a stored `ext` is
+	// folded in and removed.
 	DefaultsFor string
 	// replan is the PATCH's submitted delta. When set, ApplyConfigWrite
-	// re-derives Config and ResetKeys from the stored config it is given
+	// re-derives Config and RemoveKeys from the stored config it is given
 	// (the row locked by the writer), so a write planned from an earlier
 	// read cannot restore that read's values over a concurrent write.
 	replan *configDelta
@@ -328,41 +355,42 @@ type configDelta struct {
 }
 
 // merge is the PATCH's parser_config block on stored: the fork's merge, the
-// enrichment-override reset and the template-group normalisation.
+// enrichment-override reset and the template-group normalisation; removed
+// are the keys the write deletes (the reset keys, and `ext` when stored has
+// one).
 func (d *configDelta) merge(stored map[string]any) (merged map[string]any, removed []string) {
 	merged = mergeDocumentParserConfig(stored, d.submitted, d.ext)
 	removed = applyEnrichmentOverrideReset(merged, d.resetKeys)
+	if _, ok := stored["ext"]; ok {
+		removed = append(removed, "ext")
+	}
 	normalizeTemplateGroupIDs(merged)
 	return merged, removed
 }
 
-// ApplyConfigWrite ports DocumentService.update_parser_config's merge on a
-// copy of the stored config, under the lab rules: (the config after, whether
-// it is written). The merge adds new keys, merges objects recursively and
-// replaces every other value. Lab F-SET-13: the stored `raptor` is never
-// deleted as a side effect (the fork deletes it when Config has no truthy
-// raptor). An empty Config without ResetKeys writes nothing (nil, false): the
-// stored config stays as it is. A stored config that is not an object cannot
-// be merged into (ErrType, the fork's TypeError).
+// ApplyConfigWrite ports DocumentService.update_parser_config on a copy of
+// the stored config: (the config after, whether it is written). The merge
+// adds new keys, merges objects recursively and replaces every other value;
+// a falsy `raptor` in Config deletes the stored one (F-SET-13: only an
+// explicit clear does); then RemoveKeys are deleted. An empty Config without
+// RemoveKeys writes nothing (nil, false): the stored config stays as it is.
+// A stored config that is not an object cannot be merged into (ErrType, the
+// fork's TypeError).
 func ApplyConfigWrite(stored any, w ConfigWrite) (map[string]any, bool, error) {
 	storedObj, isObj := stored.(map[string]any)
 	if w.DefaultsFor != "" {
 		if !isObj {
 			return nil, false, fmt.Errorf("%w: stored parser_config is not an object", ErrType)
 		}
-		after := copyObject(w.Config)
-		if after == nil {
-			after = map[string]any{}
+		w.Config = deepMerge(w.Config, flattenDocumentParserConfigExt(storedObj))
+		if _, ok := storedObj["ext"]; ok {
+			w.RemoveKeys = []string{"ext"}
 		}
-		for k, v := range storedObj {
-			after[k] = deepCopy(v)
-		}
-		return after, true, nil
 	}
 	if w.replan != nil && isObj {
-		w.Config, w.ResetKeys = w.replan.merge(storedObj)
+		w.Config, w.RemoveKeys = w.replan.merge(storedObj)
 	}
-	if !truthy(w.Config) && (len(w.ResetKeys) == 0 || !isObj) {
+	if !truthy(w.Config) && (len(w.RemoveKeys) == 0 || !isObj) {
 		return nil, false, nil
 	}
 	if !isObj {
@@ -372,10 +400,11 @@ func ApplyConfigWrite(stored any, w ConfigWrite) (map[string]any, bool, error) {
 	if after == nil {
 		after = map[string]any{}
 	}
-	if truthy(w.Config) {
-		dfsUpdate(after, w.Config)
+	dfsUpdate(after, w.Config)
+	if raptor, sent := w.Config["raptor"]; sent && !truthy(raptor) && truthy(after["raptor"]) {
+		delete(after, "raptor")
 	}
-	for _, k := range w.ResetKeys {
+	for _, k := range w.RemoveKeys {
 		delete(after, k)
 	}
 	return after, true, nil

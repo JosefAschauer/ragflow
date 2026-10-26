@@ -248,6 +248,12 @@ func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
 			body:    `{"vision_quantization":"int8"}`,
 			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "quantize " + perDatasetVision + " int8 gen=0", "unlock gen=1"},
 			record:  visionRecord(map[string]string{"vision_quantization": "int8"})},
+		"quantization and sparse off: quantization first, the wipes last (F-SET-16)": {chunks: 5,
+			existing: []string{perDatasetVision, legacyVision}, body: `{"vision_quantization":"int8","vision_sparse_mode":"off"}`,
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
+				"quantize " + perDatasetVision + " int8 gen=0", "wipe " + perDatasetVision + " gen=0", "wipe " + legacyVision + " gen=0",
+				"unlock gen=1"},
+			record: visionRecord(map[string]string{"vision_quantization": "int8", "vision_sparse_mode": "off", "vision_sparse_model_id": ""})},
 		"quantization, no collection": {chunks: 5,
 			body:    `{"vision_quantization":"binary"}`,
 			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"}},
@@ -399,9 +405,36 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
 				f.fail["wipe "+perDatasetVision] = errors.New("qdrant 500")
 			},
-			message: "vision store step sparse wipe on " + perDatasetVision + " failed: qdrant 500",
+			message: "Vision sparse settings were not applied: clearing the old sparse vectors in " + perDatasetVision +
+				" failed (qdrant 500); 0 sparse vector(s) were already cleared, retry to finish.",
 			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
 				"wipe " + perDatasetVision + " gen=0", "unlock gen=0"}},
+		"the second wipe fails: the refusal names the vectors already cleared": {body: `{"parser_config":{"vision_sparse_mode":"off"}}`,
+			chunks: 5, existing: []string{perDatasetVision, legacyVision},
+			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
+				f.fail["wipe "+legacyVision] = errors.New("qdrant 500")
+			},
+			message: "Vision sparse settings were not applied: clearing the old sparse vectors in " + legacyVision +
+				" failed (qdrant 500); 3 sparse vector(s) were already cleared, retry to finish.",
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
+				"wipe " + perDatasetVision + " gen=0", "wipe " + legacyVision + " gen=0", "unlock gen=0"}},
+		"quantization fails: no sparse vector is wiped (F-SET-16)": {
+			body: `{"parser_config":{"vision_quantization":"int8","vision_sparse_mode":"off"}}`, chunks: 5,
+			existing: []string{perDatasetVision, legacyVision},
+			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
+				f.fail["quantize "+perDatasetVision+" int8"] = errors.New("qdrant 500")
+			},
+			message: "Vision quantization 'int8' was not applied to " + perDatasetVision + " (qdrant 500).",
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
+				"quantize " + perDatasetVision + " int8 gen=0", "unlock gen=0"}},
+		"the empty-dataset reset fails": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`,
+			existing: []string{perDatasetVision},
+			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
+				f.fail["drop "+perDatasetVision] = errors.New("qdrant 500")
+			},
+			message: "Vision settings were not applied: the dataset's vision collection " + perDatasetVision + " could not be reset (qdrant 500).",
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "points " + perDatasetVision + " gen=0",
+				"drop " + perDatasetVision + " gen=0", "unlock gen=0"}},
 		"existence check fails": {body: `{"parser_config":{"vision_quantization":"int8"}}`,
 			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
 				f.fail["exists "+perDatasetVision] = errors.New("qdrant down")

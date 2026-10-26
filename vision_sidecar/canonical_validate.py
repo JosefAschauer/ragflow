@@ -44,9 +44,6 @@ FORK_MAX_CONTENT_LENGTH = 1_000_000_000
 # 2026-10-09); plan v2 F1 / F25. The worker refuses to start with other versions: pydantic's messages are the
 # contract, werkzeug supplies the request parsing (BadRequest, RequestEntityTooLarge, the form parsers).
 PRODUCTION_VERSIONS = {"pydantic": "2.12.5", "pydantic_core": "2.41.5", "quart": "0.20.0", "werkzeug": "3.1.8"}
-# Request-model fields a top-level `ext` key may not name (plan v2.2 N1, v2.3 V22-7): the envelope itself, the
-# path id, the column aliases' fields and the auto-metadata mapping. Any key that is no field is refused as well.
-EXT_RESERVED = ("ext", "dataset_id", "chunk_method", "embedding_model", "auto_metadata_config")
 # Route helpers run as the fork's own source, cut by `ast` from the manifest-verified vendored files. The digest is
 # of the dedented definition from its first decorator (none today, so it equals the F-a golden's rule: the
 # `_normalize_legacy_raptor_config` digest equals its header entry); a decorator added by a re-vendor is drift.
@@ -61,16 +58,18 @@ EXTRACTED = {
 # The route functions this worker stands for (dataset_api.py `create` and `update`, document_api.py
 # `update_document`), pinned whole by the same digest rule (decorators included): any change to a route stops the
 # worker at start-up and makes the re-vendor a reviewed event. The worker runs, per route, the fork's own statements
-# up to the model call: `validate_and_parse_json_request(request, CreateDatasetReq)`,
+# up to the model call: `validate_and_parse_json_request(request, CreateDatasetReq)` and its second, exclude_unset
+# parse that keeps only the sent parser_config keys (F-SET-15),
 # `validate_and_parse_json_request(request, UpdateDatasetReq, extras={"dataset_id": ...}, exclude_unset=True)`,
-# and `get_request_json()`, `_normalize_legacy_raptor_config(req)`, the null-name refusal, `UpdateDocumentReq(**req)`.
+# and `get_request_json()`, `_normalize_legacy_raptor_config(req)`, the null-name refusal, `UpdateDocumentReq(**req)`
+# (every write of update_document, reparse_blocked included, comes after it).
 ROUTE_FUNCTIONS = {
     ("api/apps/restful_apis/dataset_api.py", "create"):
-        "245d84b0904d2ce84cc9fa0196d3e7b7c49513dc752ce7c12410e45cfad97525",
+        "3fb133d1203c7083e4789976a72073e77ecfa303fb63577219e998ccfa9a9ebf",
     ("api/apps/restful_apis/dataset_api.py", "update"):
         "1507c26445104539586df7bd975a25d63e67ae5740bb49fddf66e9f934636449",
     ("api/apps/restful_apis/document_api.py", "update_document"):
-        "b633bcb7457d8b65a79e3d05cc4f98f25c3c2ad61fd7e8b6db4ef2985af8b022",
+        "d9321ced4f260815f6980379343d81b9d46fc1f6ef08d47d0ffb52f6a23e5739",
 }
 # The module-scope names the pinned routes and helpers resolve at call time and the worker hard-wires (its
 # `self.vu.<model>`, the exec'd helpers, the helpers' `request`): each must have exactly one binding in its module,
@@ -258,8 +257,9 @@ class Worker:
         self.helpers = self.modules["helpers"]
 
     async def dataset(self, kind, request, path):
-        """dataset_api.py:148-150 (create) and :300-304 (update): the fork's own validate_and_parse_json_request,
-        then the lab's top-level `ext` rule (plan v2.2/v2.3, F-SET-8)."""
+        """dataset_api.py:149-158 (create) and :309-312 (update): the fork's own validate_and_parse_json_request; on
+        create the second, exclude_unset parse whose sent parser_config keys replace the dump's (F-SET-15). The dump's
+        `ext` envelope travels as validated: Go applies the fork's `_dataset_ext_fields` to it (inv-176)."""
         create = kind == "dataset_create"
         model = self.vu.CreateDatasetReq if create else self.vu.UpdateDatasetReq
         extras = None if create else {"dataset_id": path["dataset_id"]}
@@ -267,31 +267,11 @@ class Worker:
                                                                  exclude_unset=not create)
         if err is not None:
             return {"ok": False, "stage": "request", "message": err}
-        # The dump's `ext` is never merged raw (N1): only the validated values of admitted keys travel, and Go
-        # applies them after its auto_metadata_config mapping, as the fork orders its raw merge.
-        ext = req.pop("ext", None) or {}
-        answer = {"ok": True, "dump": req, "ext": {}}
-        if not ext:
-            return answer
-        names = model.model_fields
-        for key in ext:
-            if key not in names:
-                return {"ok": False, "stage": "ext", "refused_key": key, "reason": "unknown_field"}
-            if key in EXT_RESERVED:
-                return {"ok": False, "stage": "ext", "refused_key": key, "reason": "reserved_field"}
-        # V22-5: the body with the admitted keys overlaid (`ext` wins) plus the injected path id.
-        body = await request.get_json()
-        overlay = {key: value for key, value in body.items() if key != "ext"}
-        overlay.update(ext)
-        if extras is not None:
-            overlay.update(extras)
-        try:
-            second = model(**overlay)
-        except self.vu.ValidationError as error:
-            return {"ok": False, "stage": "ext", "message": self.vu.format_validation_error_message(error)}
-        dump = second.model_dump(by_alias=True, exclude_unset=not create)
-        answer["ext"] = {key: dump.get(names[key].serialization_alias or key) for key in ext}
-        return answer
+        if create:
+            sent, _ = await self.vu.validate_and_parse_json_request(request, model, exclude_unset=True)
+            if req.get("parser_config") is not None:
+                req["parser_config"] = (sent or {}).get("parser_config")
+        return {"ok": True, "dump": req, "ext": req.pop("ext", {})}
 
     async def document(self, request):
         """document_api.py:274-297: the route's body decoding (`get_request_json()`), its RAPTOR normaliser on the

@@ -1,9 +1,14 @@
 package forksettings
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"ragflow/internal/pyvalue"
@@ -11,95 +16,174 @@ import (
 
 // The dataset update path (update_dataset, dataset_api_service.py), in the
 // fork's order: ApplyDatasetExt, DatasetParserConfigBlock, PlanVisionGuard,
-// DatasetChunkMethodBlock; after the config is stored,
-// PropagateVisionSettings. req is the validator's partial dump (by alias:
-// parser_id, embd_id).
+// DatasetChunkMethodBlock, PlanVisionStoreSteps on the resulting config;
+// after the config is stored, PropagateVisionSettings. req is the
+// validator's partial dump (by alias: parser_id, embd_id).
+
+// datasetExtFields is _DATASET_EXT_FIELDS (dataset_api_service.py): the
+// columns a top-level `ext` envelope may set.
+var datasetExtFields = []string{"similarity_threshold", "vector_similarity_weight"}
+
+// DatasetExtFields ports _dataset_ext_fields (dataset_api_service.py,
+// inv-176): the accepted columns of a top-level `ext` envelope (each value
+// float() of a number in [0, 1], a JSON float token), or the fork's refusal
+// message. nil is no envelope. Where several values are wrong the fork names
+// the first in the request's order; a decoded object has no order, so the
+// refusal names the first in datasetExtFields order. An integer too large
+// for a float is ErrOverflow (the fork's float() raises).
+func DatasetExtFields(ext any) (map[string]any, string, error) {
+	if ext == nil {
+		return map[string]any{}, "", nil
+	}
+	envelope, ok := ext.(map[string]any)
+	if !ok {
+		return nil, "'ext' must be an object", nil
+	}
+	var unknown []string
+	for key := range envelope {
+		if !slices.Contains(datasetExtFields, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return nil, fmt.Sprintf("'ext' may only set %s; refused: %s", strings.Join(datasetExtFields, ", "),
+			strings.Join(unknown, ", ")), nil
+	}
+	accepted := map[string]any{}
+	for _, key := range datasetExtFields {
+		value, present := envelope[key]
+		if !present {
+			continue
+		}
+		number, isNumber := value.(json.Number)
+		if !isNumber {
+			return nil, fmt.Sprintf("'ext.%s' must be a number between 0 and 1", key), nil
+		}
+		f, err := extFloat(number)
+		if err != nil {
+			return nil, "", fmt.Errorf("ext.%s: %w", key, err)
+		}
+		if !(0 <= f && f <= 1) {
+			return nil, fmt.Sprintf("'ext.%s' must be a number between 0 and 1", key), nil
+		}
+		accepted[key] = json.Number(pyvalue.FloatRepr(f))
+	}
+	return accepted, "", nil
+}
+
+// extFloat is Python's float() of a JSON number: a float token is the
+// double json.loads reads (out of range: an infinity), an integer token is
+// converted (out of range: ErrOverflow).
+func extFloat(n json.Number) (float64, error) {
+	s := string(n)
+	if strings.ContainsAny(s, ".eE") {
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
+			return 0, fmt.Errorf("%w: %s", ErrType, s)
+		}
+		return f, nil
+	}
+	i, ok := new(big.Int).SetString(s, 10)
+	if !ok {
+		return 0, fmt.Errorf("%w: %s", ErrType, s)
+	}
+	f, _ := new(big.Float).SetInt(i).Float64()
+	if math.IsInf(f, 0) {
+		return 0, fmt.Errorf("%w: int too large to convert to float", ErrOverflow)
+	}
+	return f, nil
+}
 
 // ApplyDatasetExt ports update_dataset's ext and auto_metadata_config block
-// on req, in place: auto_metadata_config is removed and mapped into
-// parser_config (metadata from its `fields`, enable_metadata from its
-// `enabled`), then the ext keys are set over req, so an ext key wins over the
-// body and the mapping. ext is the validator's validated ext values (plan
-// v2.2: the lab never merges the raw ext dict, F-SET-8); req carries no ext.
-func ApplyDatasetExt(req, ext map[string]any) error {
-	if err := mapAutoMetadataConfig(req); err != nil {
-		return err
+// on req, in place: the `ext` envelope (the validator's dump of the
+// request's `ext`) is checked by DatasetExtFields (a refusal is returned as
+// the message, req unchanged), auto_metadata_config is removed and mapped
+// into parser_config (autoMetadataParserFields), then the accepted ext
+// values are set over req.
+func ApplyDatasetExt(req map[string]any, ext any) (string, error) {
+	accepted, refusal, err := DatasetExtFields(ext)
+	if refusal != "" || err != nil {
+		return refusal, err
 	}
-	for k, v := range ext {
-		req[k] = deepCopy(v)
+	if err := mapAutoMetadataConfig(req, false); err != nil {
+		return "", err
 	}
-	return nil
+	for k, v := range accepted {
+		req[k] = v
+	}
+	return "", nil
 }
 
 // CreateDatasetBlock ports create_dataset's request block
-// (dataset_api_service.py:320-348) on the validator's create dump, in place:
-// a null or absent language is removed, auto_metadata_config is mapped into
-// parser_config as on update, a truthy parser_config has its `ext` flattened,
-// and then the validated ext values are set over req. The order differs from
-// update's (ApplyDatasetExt, then the merge flattens): an admitted ext
-// parser_config is set after the flattening and keeps its own `ext` key, as in
-// the fork. Not in the F-a golden (no create helper there); pinned by
-// create_test.go.
-func CreateDatasetBlock(req, ext map[string]any) error {
+// (dataset_api_service.py:440-461) on the validator's create dump, in place:
+// a null or absent language is removed, the `ext` envelope checked
+// (DatasetExtFields; a refusal is returned as the message),
+// auto_metadata_config mapped into parser_config when it sets a field, a
+// truthy parser_config has its `ext` flattened, and then the accepted ext
+// values are set over req. Not in the F-a golden (no create helper there);
+// pinned by create_test.go.
+func CreateDatasetBlock(req map[string]any, ext any) (string, error) {
 	if req["language"] == nil {
 		delete(req, "language")
 	}
-	if err := mapAutoMetadataConfig(req); err != nil {
-		return err
+	accepted, refusal, err := DatasetExtFields(ext)
+	if refusal != "" || err != nil {
+		return refusal, err
+	}
+	if err := mapAutoMetadataConfig(req, true); err != nil {
+		return "", err
 	}
 	if v := req["parser_config"]; truthy(v) {
 		parserConfig, ok := v.(map[string]any)
 		if !ok {
-			return fmt.Errorf("%w: parser_config", ErrNotObject)
+			return "", fmt.Errorf("%w: parser_config", ErrNotObject)
 		}
 		flattenParserConfigExt(parserConfig)
 	}
-	for k, v := range ext {
-		req[k] = deepCopy(v)
+	for k, v := range accepted {
+		req[k] = v
 	}
-	return nil
+	return "", nil
 }
 
 // mapAutoMetadataConfig ports the auto_metadata_config block both dataset
-// paths share (dataset_api_service.py:329-345, 588-603), in place.
-func mapAutoMetadataConfig(req map[string]any) error {
+// paths share (dataset_api_service.py:454-458, 710-712), in place: the
+// validated config's metadata and built_in_metadata that are not null
+// (_auto_metadata_parser_fields, F-SET-14) are set over a copy of
+// parser_config. On create (onlyFields) an config that sets none of them
+// leaves parser_config as it is.
+func mapAutoMetadataConfig(req map[string]any, onlyFields bool) error {
 	autoMeta := get(req, "auto_metadata_config", map[string]any{})
 	delete(req, "auto_metadata_config")
-	if truthy(autoMeta) {
-		meta, ok := autoMeta.(map[string]any)
-		if !ok {
-			return fmt.Errorf("%w: auto_metadata_config", ErrNotObject)
-		}
-		parserCfg, ok := map[string]any{}, true
-		if v := req["parser_config"]; truthy(v) {
-			parserCfg, ok = v.(map[string]any)
-			if !ok {
-				return fmt.Errorf("%w: parser_config", ErrType)
-			}
-		}
-		fieldsRaw := get(meta, "fields", []any{})
-		list, ok := fieldsRaw.([]any)
-		if !ok {
-			return fmt.Errorf("%w: auto_metadata_config.fields", ErrType)
-		}
-		fields := make([]any, 0, len(list))
-		for _, raw := range list {
-			f, ok := raw.(map[string]any)
-			if !ok {
-				return fmt.Errorf("%w: auto_metadata_config.fields item", ErrNotObject)
-			}
-			fields = append(fields, map[string]any{
-				"name":            deepCopy(get(f, "name", "")),
-				"type":            deepCopy(get(f, "type", "")),
-				"description":     deepCopy(f["description"]),
-				"examples":        deepCopy(f["examples"]),
-				"restrict_values": deepCopy(get(f, "restrict_values", false)),
-			})
-		}
-		parserCfg["metadata"] = fields
-		parserCfg["enable_metadata"] = deepCopy(get(meta, "enabled", true))
-		req["parser_config"] = parserCfg
+	if !truthy(autoMeta) {
+		return nil
 	}
+	meta, ok := autoMeta.(map[string]any)
+	if !ok {
+		return fmt.Errorf("%w: auto_metadata_config", ErrNotObject)
+	}
+	fields := map[string]any{}
+	for _, key := range []string{"metadata", "built_in_metadata"} {
+		if v := meta[key]; v != nil {
+			fields[key] = deepCopy(v)
+		}
+	}
+	if onlyFields && len(fields) == 0 {
+		return nil
+	}
+	parserCfg := map[string]any{}
+	if v := req["parser_config"]; truthy(v) {
+		current, ok := v.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%w: parser_config", ErrType)
+		}
+		parserCfg = copyObject(current)
+	}
+	for k, v := range fields {
+		parserCfg[k] = v
+	}
+	req["parser_config"] = parserCfg
 	return nil
 }
 
@@ -119,10 +203,12 @@ func VisionKeysChanged(stored, next map[string]any) []string {
 }
 
 // DatasetParserConfigBlock ports update_dataset's `if req.get("parser_config")`
-// block on req, in place: the parent_child flattening (children_delimiter,
-// enable_children; parent_child off is stored as {}, F-SET-5 mirrored), then
-// mergeParserConfig(stored, incoming). A parser_config or parent_child that is
-// not an object is ErrNotObject.
+// block on req, in place: when the request is about child chunking (its
+// parser_config carries parent_child or enable_children, F-SET-5) the
+// parent_child flattening (children_delimiter, enable_children; parent_child
+// off is stored as {}), then mergeParserConfig(stored, incoming). A
+// parser_config or a truthy parent_child that is not an object is
+// ErrNotObject.
 func DatasetParserConfigBlock(req, stored map[string]any) error {
 	if !truthy(req["parser_config"]) {
 		return nil
@@ -131,50 +217,38 @@ func DatasetParserConfigBlock(req, stored map[string]any) error {
 	if !ok {
 		return fmt.Errorf("%w: parser_config", ErrNotObject)
 	}
-	pcValue := get(incoming, "parent_child", map[string]any{})
-	pc, ok := pcValue.(map[string]any)
-	if !ok {
-		return fmt.Errorf("%w: parser_config.parent_child", ErrNotObject)
-	}
-	if truthy(pc["use_parent_child"]) {
-		incoming["children_delimiter"] = deepCopy(get(pc, "children_delimiter", "\n"))
-		incoming["enable_children"] = deepCopy(get(pc, "use_parent_child", true))
-	} else {
-		incoming["children_delimiter"] = ""
-		incoming["enable_children"] = false
-		incoming["parent_child"] = map[string]any{}
+	_, hasParentChild := incoming["parent_child"]
+	_, hasEnableChildren := incoming["enable_children"]
+	if hasParentChild || hasEnableChildren {
+		pc := map[string]any{}
+		if v := incoming["parent_child"]; truthy(v) {
+			if pc, ok = v.(map[string]any); !ok {
+				return fmt.Errorf("%w: parser_config.parent_child", ErrNotObject)
+			}
+		}
+		if truthy(pc["use_parent_child"]) {
+			incoming["children_delimiter"] = deepCopy(get(pc, "children_delimiter", "\n"))
+			incoming["enable_children"] = deepCopy(get(pc, "use_parent_child", true))
+		} else {
+			incoming["children_delimiter"] = ""
+			incoming["enable_children"] = false
+			incoming["parent_child"] = map[string]any{}
+		}
 	}
 	req["parser_config"] = mergeParserConfig(stored, incoming)
 	return nil
 }
 
-// VisionGuardPlan is update_dataset's vision guard block decided on the
-// merged request: a refusal, or the store steps in the fork's order.
-type VisionGuardPlan struct {
-	// Refusal is the fork's message when the change is refused (chunks
-	// exist and vision is flipped or its model changes); nothing else runs.
-	Refusal string
-	// WipeSparse: the sparse mode or model changed on a vision dataset; the
-	// dataset's sparse vectors are cleared in its per-dataset collection, then
-	// in the legacy tenant-wide one (qdrant.VisionCollectionNames, the port of
-	// vision_index_name).
-	WipeSparse bool
-	// Quantization is the per-dataset collection's new quantization mode,
-	// applied in place; empty when unchanged or vision is off. A token-pool
-	// change has no store step (the fork only logs it: it applies to new
-	// ingests).
-	Quantization string
-}
-
 // PlanVisionGuard ports update_dataset's vision guard block (`if
-// "parser_config" in req and isinstance(...)`) with vision_quantization: req
-// is the request after DatasetParserConfigBlock, stored and chunkNum the
-// dataset before the update.
-func PlanVisionGuard(req, stored map[string]any, chunkNum int64) (*VisionGuardPlan, error) {
-	plan := &VisionGuardPlan{}
+// "parser_config" in req and isinstance(...)`): the refusal message when the
+// dataset has chunks and vision is flipped or its model changes, "" when the
+// change may go on. req is the request after DatasetParserConfigBlock,
+// stored and chunkNum the dataset before the update. The store steps run
+// after every refusal (PlanVisionStoreSteps, F-SET-9).
+func PlanVisionGuard(req, stored map[string]any, chunkNum int64) (string, error) {
 	newCfg, ok := req["parser_config"].(map[string]any)
 	if !ok {
-		return plan, nil
+		return "", nil
 	}
 	if stored == nil {
 		stored = map[string]any{}
@@ -186,8 +260,7 @@ func PlanVisionGuard(req, stored map[string]any, chunkNum int64) (*VisionGuardPl
 		if newVision {
 			verb = "enable"
 		}
-		plan.Refusal = fmt.Sprintf("Cannot %s vision RAG when the dataset already contains %d chunk(s). Delete all documents first or create a new dataset.", verb, chunkNum)
-		return plan, nil
+		return fmt.Sprintf("Cannot %s vision RAG when the dataset already contains %d chunk(s). Delete all documents first or create a new dataset.", verb, chunkNum), nil
 	}
 	if chunkNum != 0 && oldVision {
 		newVID, oldVID := get(newCfg, "vision_retrieval_id", ""), get(stored, "vision_retrieval_id", "")
@@ -195,24 +268,49 @@ func PlanVisionGuard(req, stored map[string]any, chunkNum int64) (*VisionGuardPl
 			newS, okNew := newVID.(string)
 			oldS, okOld := oldVID.(string)
 			if !okNew || !okOld {
-				return nil, fmt.Errorf("%w: vision_retrieval_id", ErrType)
+				return "", fmt.Errorf("%w: vision_retrieval_id", ErrType)
 			}
 			if stripProvider(newS) != stripProvider(oldS) {
-				plan.Refusal = fmt.Sprintf("Cannot change vision retrieval model from '%s' to '%s' when the dataset already contains %d chunk(s). Delete all documents first or create a new dataset.", oldS, newS, chunkNum)
-				return plan, nil
+				return fmt.Sprintf("Cannot change vision retrieval model from '%s' to '%s' when the dataset already contains %d chunk(s). Delete all documents first or create a new dataset.", oldS, newS, chunkNum), nil
 			}
 		}
 	}
-	if !oldVision {
-		return plan, nil
+	return "", nil
+}
+
+// VisionStorePlan is the part of _apply_vision_store_changes
+// (dataset_api_service.py) the fork decides from the configs alone: the
+// store steps on a dataset whose vision was on, in the fork's order
+// (quantization in place, then the sparse wipes, the irreversible step last,
+// F-SET-16). The empty-dataset collection reset (F-SET-17) is the lab's own
+// rule over the recorded collection settings (internal/service/dataset).
+type VisionStorePlan struct {
+	// Quantization is the per-dataset collection's new quantization mode,
+	// applied in place; empty when unchanged. A token-pool change has no
+	// store step (the fork only logs it: it applies to new ingests).
+	Quantization string
+	// WipeSparse: the sparse mode or model changed; the dataset's sparse
+	// vectors are cleared in its per-dataset collection, then in the legacy
+	// tenant-wide one (qdrant.VisionCollectionNames, the port of
+	// vision_index_name).
+	WipeSparse bool
+}
+
+// PlanVisionStoreSteps ports the config decisions of
+// _apply_vision_store_changes: stored is the dataset's config before the
+// update, next the config the update stores. No step unless vision was on.
+func PlanVisionStoreSteps(stored, next map[string]any) VisionStorePlan {
+	var plan VisionStorePlan
+	if !truthy(get(stored, "enable_vision_rag", false)) {
+		return plan
 	}
-	oldMode, oldModel := get(stored, "vision_sparse_mode", "off"), get(stored, "vision_sparse_model_id", "")
-	newMode, newModel := get(newCfg, "vision_sparse_mode", oldMode), get(newCfg, "vision_sparse_model_id", oldModel)
-	plan.WipeSparse = !pyEqual(newMode, oldMode) || !pyEqual(newModel, oldModel)
-	if oldQuant, newQuant := visionQuantization(stored), visionQuantization(newCfg); newQuant != oldQuant {
+	if oldQuant, newQuant := visionQuantization(stored), visionQuantization(next); newQuant != oldQuant {
 		plan.Quantization = newQuant
 	}
-	return plan, nil
+	oldMode, oldModel := get(stored, "vision_sparse_mode", "off"), get(stored, "vision_sparse_model_id", "")
+	newMode, newModel := get(next, "vision_sparse_mode", oldMode), get(next, "vision_sparse_model_id", oldModel)
+	plan.WipeSparse = !pyEqual(newMode, oldMode) || !pyEqual(newModel, oldModel)
+	return plan
 }
 
 func stripProvider(value string) string {
@@ -240,8 +338,7 @@ func visionQuantization(parserConfig map[string]any) string {
 // in place: a method change (req parser_id differs from storedParserID, both
 // the fork's ids) without parser_config sets parser_config to the new
 // method's defaults with the stored VISION_PARSER_CONFIG_KEYS carried over;
-// otherwise an empty parser_config is removed. `audio` without parser_config
-// is ErrAudioDefaults (lab F-SET-11).
+// otherwise an empty parser_config is removed.
 func DatasetChunkMethodBlock(req map[string]any, storedParserID string, stored map[string]any, env Env) error {
 	chunkMethod := req["parser_id"]
 	if truthy(chunkMethod) && !pyEqual(chunkMethod, storedParserID) {
@@ -254,7 +351,7 @@ func DatasetChunkMethodBlock(req map[string]any, storedParserID string, stored m
 		}
 		defaults, err := GetParserConfig(method, nil, env)
 		if err != nil {
-			return errAudioDefaultsHint(err)
+			return err
 		}
 		for k, v := range stored {
 			if visionParserConfigKeys[k] {

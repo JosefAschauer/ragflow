@@ -212,10 +212,9 @@ func TestForkPatchConfigTriggeredReset(t *testing.T) {
 }
 
 // TestForkPatchRefusesBeforeWriting pins the answers that write nothing:
-// the active prior parse refused before the config write (lab F-SET-10, the
-// fork's message), a refused admission, audio without parser_config
-// (F-SET-11), a pipeline (F20), and a document without its fork row (no
-// partial row is ever created).
+// the active prior parse refused before the config write (F-SET-10, the
+// fork's message), a refused admission, a pipeline (F20), and a document
+// without its fork row (no partial row is ever created).
 func TestForkPatchRefusesBeforeWriting(t *testing.T) {
 	for name, c := range map[string]struct {
 		body    string
@@ -234,7 +233,6 @@ func TestForkPatchRefusesBeforeWriting(t *testing.T) {
 		"admission refused": {body: `{"name":"renamed.pdf","chunk_method":"book"}`,
 			prepare: func(f *reparseFixture) { f.admitter.refuse["doc-1"] = []string{"parser:book/DeepDOC"} },
 			message: "stage not admitted: parser:book/DeepDOC"},
-		"audio": {body: `{"chunk_method":"audio","name":"renamed.pdf"}`, message: "F-SET-11"},
 		"pipeline": {body: `{"pipeline_id":"0123456789abcdef0123456789abcdef","name":"renamed.pdf"}`,
 			message: "custom pipelines are refused in fork-profile datasets", noLease: true},
 		"no fork row": {body: `{"parser_config":{"chunk_token_num":9},"name":"renamed.pdf"}`, row: "-",

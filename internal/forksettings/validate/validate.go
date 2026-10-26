@@ -57,9 +57,6 @@ const (
 	// StageRequest: validate_and_parse_json_request's message on a dataset
 	// route (the fork answers it with code 101 before any store read).
 	StageRequest = "request"
-	// StageExt: the lab's top-level ext rule (F-SET-8): a refused key or the
-	// formatted message of the admitted keys' validation.
-	StageExt = "ext"
 	// StageName: the document route's explicit null-name refusal (102, before
 	// the ownership checks).
 	StageName = "name"
@@ -101,8 +98,7 @@ type Request struct {
 
 // Answer is the validator's result for one request. Exactly one outcome is
 // set: OK (Dump and Ext, or DocumentBody and Model), a fork Message (with its
-// Stage), an ext refusal (RefusedKey), or an exception that reaches the fork's
-// app error handler (Error). Values stay raw JSON so numbers keep the worker's
+// Stage), or an exception that reaches the fork's app error handler (Error). Values stay raw JSON so numbers keep the worker's
 // spelling (8.0 stays a float); decode them with json.Decoder.UseNumber.
 type Answer struct {
 	Kind Kind
@@ -111,8 +107,9 @@ type Answer struct {
 	// exclude_unset=False, update: exclude_unset=True, path id stripped), never
 	// with an `ext` key.
 	Dump json.RawMessage
-	// Ext holds the validated values of the admitted top-level `ext` keys; the
-	// caller applies them after its auto_metadata_config mapping (ext wins).
+	// Ext is the dump's top-level `ext` envelope ({} when unsent); the caller
+	// applies the fork's _dataset_ext_fields to it after its
+	// auto_metadata_config mapping (forksettings.DatasetExtFields, inv-176).
 	Ext json.RawMessage
 	// DocumentBody is the document route's raw body after the fork's RAPTOR
 	// normaliser: what the route reads keys from and merges into storage.
@@ -122,10 +119,6 @@ type Answer struct {
 
 	Stage   string
 	Message string
-
-	RefusedKey string
-	// Reason is unknown_field or reserved_field.
-	Reason string
 
 	Error *ForkError
 }
@@ -254,9 +247,6 @@ func (c *Client) Validate(ctx context.Context, req Request) (*Answer, error) {
 	if a.Message != nil {
 		answer.Message = *a.Message
 	}
-	if a.RefusedKey != nil {
-		answer.RefusedKey, answer.Reason = *a.RefusedKey, *a.Reason
-	}
 	return answer, nil
 }
 
@@ -271,18 +261,16 @@ func latin1(raw string) string {
 
 // resultFrame is a result frame as CheckAnswer admits it.
 type resultFrame struct {
-	Kind       *Kind           `json:"kind"`
-	OK         bool            `json:"ok"`
-	Dump       json.RawMessage `json:"dump"`
-	Ext        json.RawMessage `json:"ext"`
-	Body       json.RawMessage `json:"body"`
-	Model      *DocumentModel  `json:"model"`
-	Stage      *string         `json:"stage"`
-	Message    *string         `json:"message"`
-	RefusedKey *string         `json:"refused_key"`
-	Reason     *string         `json:"reason"`
-	Error      *ForkError      `json:"error"`
-	Boundary   *string         `json:"boundary"`
+	Kind     *Kind           `json:"kind"`
+	OK       bool            `json:"ok"`
+	Dump     json.RawMessage `json:"dump"`
+	Ext      json.RawMessage `json:"ext"`
+	Body     json.RawMessage `json:"body"`
+	Model    *DocumentModel  `json:"model"`
+	Stage    *string         `json:"stage"`
+	Message  *string         `json:"message"`
+	Error    *ForkError      `json:"error"`
+	Boundary *string         `json:"boundary"`
 }
 
 var (
@@ -292,7 +280,6 @@ var (
 		"dataset ok":  {"dump", "ext"},
 		"document ok": {"body", "model"},
 		"message":     {"stage", "message"},
-		"refusal":     {"stage", "refused_key", "reason"},
 		"error":       {"error"},
 		"boundary":    {"boundary"},
 	}
@@ -329,8 +316,6 @@ func CheckAnswer(answer []byte) error {
 		outcome = "boundary"
 	case has(top, "error"):
 		outcome = "error"
-	case has(top, "refused_key"):
-		outcome = "refusal"
 	default:
 		outcome = "message"
 	}
@@ -381,17 +366,8 @@ func CheckAnswer(answer []byte) error {
 			json.Unmarshal(top["message"], &message) != nil || message == "" {
 			return errors.New("message answer malformed")
 		}
-		if dataset && stage != StageRequest && stage != StageExt || !dataset && stage != StageName && stage != StageModel {
+		if dataset && stage != StageRequest || !dataset && stage != StageName && stage != StageModel {
 			return fmt.Errorf("stage %q for kind %s", stage, *kind)
-		}
-		return nil
-	case "refusal":
-		var stage, key, reason string
-		if !is(top["stage"], 's') || !is(top["refused_key"], 's') || !is(top["reason"], 's') ||
-			json.Unmarshal(top["stage"], &stage) != nil || json.Unmarshal(top["refused_key"], &key) != nil ||
-			json.Unmarshal(top["reason"], &reason) != nil || !dataset || stage != StageExt ||
-			reason != "unknown_field" && reason != "reserved_field" {
-			return errors.New("ext refusal malformed")
 		}
 		return nil
 	case "error":

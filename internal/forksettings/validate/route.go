@@ -5,14 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math/big"
 	"net/http"
 	"strings"
 	"time"
 
 	"ragflow/internal/common"
-	"ragflow/internal/pyvalue"
 )
 
 // Validator runs the fork's request model for one route's request (*Client,
@@ -62,20 +60,14 @@ func Failure(err error) *RouteError {
 
 // DatasetRouteError is a dataset route's (create, update) answer to a, nil
 // when a is a success. The fork's message is code 101
-// (get_error_argument_result, dataset_api.py:149-150, 303-304), and so are
-// the lab's top-level ext refusals (F-SET-8: a refused key, or the admitted
-// keys' validation message). An exception the route does not catch goes to
-// the app's handler (server_error_response).
+// (get_error_argument_result, dataset_api.py:150-151, 311-312). An exception
+// the route does not catch goes to the app's handler (server_error_response).
 func DatasetRouteError(a *Answer) *RouteError {
 	switch {
 	case a.OK:
 		return nil
 	case a.Error != nil:
 		return ServerErrorResponse(a.Error)
-	case a.RefusedKey != "":
-		return &RouteError{Status: http.StatusOK, Code: common.CodeArgumentError, Message: fmt.Sprintf(
-			"ext key '%s' is not admitted (%s): top-level ext takes the request model's fields except ext, dataset_id, chunk_method, embedding_model and auto_metadata_config (lab rule F-SET-8)",
-			a.RefusedKey, a.Reason)}
 	}
 	return &RouteError{Status: http.StatusOK, Code: common.CodeArgumentError, Message: a.Message}
 }
@@ -106,12 +98,12 @@ func DocumentModelError(a *Answer) *RouteError {
 }
 
 // ServerErrorResponse ports api_utils.server_error_response (the fork app's
-// handler of an exception a route does not catch): 401 when the exception's
-// code is 401 or its repr names it, the index-not-found and not_found texts,
-// otherwise code 100 with the repr.
+// handler of an exception a route does not catch): 401 only when the
+// exception's code is 401 (inv-177: a message naming 401 or unauthorized is
+// not a session failure), the index-not-found and not_found texts, otherwise
+// code 100 with the repr.
 func ServerErrorResponse(e *ForkError) *RouteError {
-	lower := pyvalue.Lower(e.Repr)
-	if codeIs401(e.Code) || strings.Contains(lower, "unauthorized") || strings.Contains(lower, "401") {
+	if codeIs401(e.Code) {
 		return &RouteError{Status: http.StatusUnauthorized, Code: common.CodeUnauthorized, Message: "Unauthorized"}
 	}
 	if strings.Contains(e.Repr, "index_not_found_exception") {

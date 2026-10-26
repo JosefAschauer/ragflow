@@ -18,8 +18,8 @@ func TestServerErrorResponse(t *testing.T) {
 		"code 401":          {ForkError{Repr: "<Unauthorized>", Code: json.RawMessage(`401`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized"}},
 		"code 401.0":        {ForkError{Repr: "X()", Code: json.RawMessage(`401.0`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized"}},
 		"code \"401\"":      {ForkError{Repr: "X()", Code: json.RawMessage(`"40"`)}, RouteError{http.StatusOK, common.CodeExceptionError, "X()"}},
-		"repr names 401":    {ForkError{Repr: "BadRequest('got 401')", Code: json.RawMessage(`400`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized"}},
-		"repr UNAUTHORIZED": {ForkError{Repr: "E('UNAUTHORIZED')", Code: json.RawMessage(`null`)}, RouteError{http.StatusUnauthorized, common.CodeUnauthorized, "Unauthorized"}},
+		"repr names 401":    {ForkError{Repr: "BadRequest('got 401')", Code: json.RawMessage(`400`)}, RouteError{http.StatusOK, common.CodeExceptionError, "BadRequest('got 401')"}},
+		"repr UNAUTHORIZED": {ForkError{Repr: "E('UNAUTHORIZED')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "E('UNAUTHORIZED')"}},
 		"index not found":   {ForkError{Repr: "E('index_not_found_exception')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "No chunk found, please upload file and parse it."}},
 		"str not_found":     {ForkError{Repr: "E()", Str: "x not_found", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeDataError, "No chunk found! Check the chunk status please!"}},
 		"repr":              {ForkError{Repr: "UnicodeDecodeError('utf-8')", Code: json.RawMessage(`null`)}, RouteError{http.StatusOK, common.CodeExceptionError, "UnicodeDecodeError('utf-8')"}},
@@ -31,7 +31,7 @@ func TestServerErrorResponse(t *testing.T) {
 }
 
 // TestRouteErrors pins each route's code per outcome (plan v2 F7): dataset
-// routes answer the fork's message and the ext rule with 101; the document
+// routes answer the fork's message with 101; the document
 // PATCH answers the null-name refusal before its ownership checks and the
 // model's message after them, both with 102.
 func TestRouteErrors(t *testing.T) {
@@ -40,12 +40,6 @@ func TestRouteErrors(t *testing.T) {
 	}
 	if r := DatasetRouteError(&Answer{Stage: StageRequest, Message: "m"}); r.Code != common.CodeArgumentError || r.Message != "m" {
 		t.Fatalf("fork message = %+v", r)
-	}
-	if r := DatasetRouteError(&Answer{Stage: StageExt, Message: "e"}); r.Code != common.CodeArgumentError || r.Message != "e" {
-		t.Fatalf("ext message = %+v", r)
-	}
-	if r := DatasetRouteError(&Answer{Stage: StageExt, RefusedKey: "tenant_id", Reason: "unknown_field"}); r.Code != common.CodeArgumentError {
-		t.Fatalf("ext refusal = %+v", r)
 	}
 	name := &Answer{Stage: StageName, Message: "n"}
 	model := &Answer{Stage: StageModel, Message: "m"}

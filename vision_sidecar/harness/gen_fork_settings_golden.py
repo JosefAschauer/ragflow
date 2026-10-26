@@ -267,6 +267,7 @@ def constant(rel, name):
 
 
 CUTS = {}
+OCR_LANGUAGES = set()  # validation_utils.OcrLanguage's values, read by extract()
 
 
 def cut(piece, rel, node, expected, reason):
@@ -388,6 +389,11 @@ def extract():
     for name in ("Base", "ParserConfig", "UpdateDocumentReq", "CreateDatasetReq", "UpdateDatasetReq"):
         node = top(validation, name)  # hashed, not run: they decide which inputs reach the helpers (`validated`)
         record("%s (validation, F-b)" % name, validation, [node], segment(validation, node))
+    node = top(validation, "OcrLanguage")  # the typed ext check's language literal (`validated` of the UI bodies)
+    if not (isinstance(node.value, ast.Subscript) and ast.unparse(node.value.value) == "Literal"):
+        raise SystemExit("OcrLanguage is no longer a Literal")
+    record("OcrLanguage (validation, F-b)", validation, [node], segment(validation, node))
+    OCR_LANGUAGES.update(ast.literal_eval(node.value.slice))
 
     document_service_api = "api/apps/services/document_api_service.py"
     define("flatten_document_parser_config_ext", document_service_api, "flatten_document_parser_config_ext")
@@ -994,6 +1000,17 @@ class Helper:
         self.cases.append(entry)
 
 
+def typed_ext_refusal(body):
+    """`validated: false` for a UI body whose parser_config.ext the request model's typed ext check refuses
+    (F-SET-2, inv-182): an OCR language code outside OcrLanguage, as the recorded bodies' tesseract `deu`."""
+    ext = (body.get("parser_config") or {}).get("ext") or {}
+    languages = [lang for key in ("ocr", "ocr_override") for lang in (ext.get(key) or {}).get("languages") or []]
+    if any(lang not in OCR_LANGUAGES for lang in languages):
+        return {"validated": False, "note": "the recorded body's OCR language %s is not an OcrLanguage: the typed "
+                                            "parser_config.ext check refuses it (F-SET-2)" % languages}
+    return {}
+
+
 def naive_snapshot():
     """A full document snapshot of a fresh naive dataset (production env) plus the tenant llm_id."""
     snapshot = call_get_parser_config("naive", None)
@@ -1113,11 +1130,13 @@ def build():
     meta_fields = [{"key": "k1", "type": "string"}]
     h.case("no ext, no auto_metadata_config", req={"name": "ds", "description": "d"})
     h.case("ext similarity_threshold and vector_similarity_weight accepted as floats", req={
-        "similarity_threshold": 0.2, "ext": {"similarity_threshold": 0.5, "vector_similarity_weight": 1}})
+        "name": "ds", "ext": {"similarity_threshold": 0.5, "vector_similarity_weight": 1}})
     h.case("ext bounds are inclusive", req={"ext": {"similarity_threshold": 0, "vector_similarity_weight": 1.0}})
     h.case("ext empty", req={"name": "ds", "ext": {}})
-    h.case("ext null", req={"name": "ds", "ext": None})
-    h.case("ext not an object: refused", req={"ext": ["similarity_threshold"]})
+    h.case("ext null", req={"name": "ds", "ext": None}, validated=False,
+           note="the request model's ext is a dict: an explicit null never reaches the helper")
+    h.case("ext not an object: refused", req={"ext": ["similarity_threshold"]}, validated=False,
+           note="the request model's ext is a dict")
     h.case("ext unknown key: refused", req={"description": "body", "ext": {"description": "ext"}})
     h.case("ext unknown keys listed sorted", req={"ext": {"parser_id": "book", "parser_config": {},
                                                           "similarity_threshold": 0.5}})
@@ -1131,9 +1150,8 @@ def build():
     h.case("validated auto_metadata_config over a body parser_config", req={
         "parser_config": {"chunk_token_num": 256, "metadata": {"type": "object", "properties": {}}},
         "auto_metadata_config": {"metadata": meta_fields, "built_in_metadata": meta_fields}})
-    h.case("auto_metadata_config with null metadata: only the set keys", req={
-        "parser_config": {"metadata": [{"key": "old"}]},
-        "auto_metadata_config": {"metadata": None, "built_in_metadata": meta_fields}})
+    h.case("auto_metadata_config with built_in_metadata only: metadata kept", req={
+        "parser_config": {"metadata": [{"key": "old"}]}, "auto_metadata_config": {"built_in_metadata": meta_fields}})
     h.case("empty auto_metadata_config dump: no mapping", req={"auto_metadata_config": {}})
     h.case("auto_metadata_config with fields and enabled", validated=False, req={"auto_metadata_config": {
         "enabled": False, "fields": [{"name": "k1", "type": "string", "description": "d"}, {"name": "k2"}]}},
@@ -1174,12 +1192,13 @@ def build():
            kb={"parser_config": pc_on})
     h.case("stored None", req={"parser_config": {"chunk_token_num": 256}}, kb={"parser_config": None})
     h.case("ext only", req={"parser_config": {"ext": {"toc_extraction": True, "ocr": {"mode": "explicit",
-                                                                                      "languages": ["deu"],
+                                                                                      "languages": ["de"],
                                                                                       "scan_policy": "auto"}}}},
            kb={"parser_config": stored})
     for ui_name, body in UI.items():
         if ui_name.startswith("dataset settings save"):
-            h.case("UI: " + ui_name, req={"parser_config": body["parser_config"]}, kb={"parser_config": stored})
+            h.case("UI: " + ui_name, req={"parser_config": body["parser_config"]}, kb={"parser_config": stored},
+                   **typed_ext_refusal(body))
     for name, pid, cfg in kb_shapes():
         h.case(name + " <- UI defaults save",
                req={"parser_config": UI["dataset settings save, defaults (naive, no vision)"]["parser_config"]},
@@ -1422,7 +1441,7 @@ def build():
     h.case("dict over scalar", stored={"ocr": "auto"}, config={"ocr": {"mode": "auto"}})
     h.case("stored without raptor, config without raptor", stored={"a": 1}, config={"a": 2})
     h.case("stored empty raptor, config without raptor", stored={"a": 1, "raptor": {}}, config={"a": 2})
-    h.case("config with false raptor deletes the stored raptor", stored={"raptor": {"use_raptor": True}},
+    h.case("config with false raptor stores false", stored={"raptor": {"use_raptor": True}},
            config={"raptor": False})
     h.case("config with empty raptor over a stored empty raptor", stored={"raptor": {}}, config={"raptor": {}})
     h.case("remove_keys without a config: written", stored={"a": 1, "ext": {"b": 2}}, config={}, remove_keys=["ext"])
@@ -1761,9 +1780,9 @@ def build():
                     artifact_enrichment_vlm_model="vlm-model@inst@Provider", artifact_heading_prefix_enabled=True)
     for ui_name, body in UI.items():
         if ui_name.startswith("chunk dialog"):
-            patch_case(h, "UI: " + ui_name, snap, body)
+            patch_case(h, "UI: " + ui_name, snap, body, **typed_ext_refusal(body))
         elif ui_name.startswith("enrichment"):
-            patch_case(h, "UI: " + ui_name, enriched, body)
+            patch_case(h, "UI: " + ui_name, enriched, body, **typed_ext_refusal(body))
     patch_case(h, "UI: enrichment override dialog, reset to inherit, document running", enriched,
                UI["enrichment override dialog, reset to inherit"], doc={"parser_id": "naive", "run": "RUNNING"})
     explicit_de = {"mode": "explicit", "languages": ["de"], "scan_policy": "auto"}

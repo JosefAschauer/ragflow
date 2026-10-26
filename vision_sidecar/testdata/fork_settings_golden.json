@@ -208,6 +208,14 @@
     ],
     "sha256": "bbf5f620ede876dc0c5e872c8a43638b6aac3870d06eefda0e74c9aeda10661d"
    },
+   "OcrLanguage (validation, F-b)": {
+    "file": "api/utils/validation_utils.py",
+    "lines": [
+     492,
+     513
+    ],
+    "sha256": "07fa291f8e8cc9f641807da7cabaaa4a724eb3a09d3cbeaad21385e19b6f7c67"
+   },
    "ParserConfig (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
     "lines": [
@@ -1231,7 +1239,7 @@
        }
       }
      },
-     "name": "config with false raptor deletes the stored raptor",
+     "name": "config with false raptor stores false",
      "output": {
       "parser_config": {
        "raptor": false
@@ -32419,6 +32427,7 @@
       }
      },
      "name": "UI: chunk dialog submit, explicit OCR override + pages",
+     "note": "the recorded body's OCR language ['deu'] is not an OcrLanguage: the typed parser_config.ext check refuses it (F-SET-2)",
      "output": {
       "calls": [
        {
@@ -32525,7 +32534,8 @@
        "vision_topk": 20
       },
       "template_group_changed": false
-     }
+     },
+     "validated": false
     },
     {
      "input": {
@@ -72715,11 +72725,12 @@
         "similarity_threshold": 0.5,
         "vector_similarity_weight": 1
        },
-       "similarity_threshold": 0.2
+       "name": "ds"
       }
      },
      "name": "ext similarity_threshold and vector_similarity_weight accepted as floats",
      "output": {
+      "name": "ds",
       "similarity_threshold": 0.5,
       "vector_similarity_weight": 1.0
      }
@@ -72759,9 +72770,11 @@
       }
      },
      "name": "ext null",
+     "note": "the request model's ext is a dict: an explicit null never reaches the helper",
      "output": {
       "name": "ds"
-     }
+     },
+     "validated": false
     },
     {
      "input": {
@@ -72772,10 +72785,12 @@
       }
      },
      "name": "ext not an object: refused",
+     "note": "the request model's ext is a dict",
      "output": [
       false,
       "'ext' must be an object"
-     ]
+     ],
+     "validated": false
     },
     {
      "input": {
@@ -72967,8 +72982,7 @@
           "key": "k1",
           "type": "string"
          }
-        ],
-        "metadata": null
+        ]
        },
        "parser_config": {
         "metadata": [
@@ -72979,7 +72993,7 @@
        }
       }
      },
-     "name": "auto_metadata_config with null metadata: only the set keys",
+     "name": "auto_metadata_config with built_in_metadata only: metadata kept",
      "output": {
       "parser_config": {
        "built_in_metadata": [
@@ -74241,7 +74255,7 @@
         "ext": {
          "ocr": {
           "languages": [
-           "deu"
+           "de"
           ],
           "mode": "explicit",
           "scan_policy": "auto"
@@ -74286,7 +74300,7 @@
        "layout_recognize": "DeepDOC",
        "ocr": {
         "languages": [
-         "deu"
+         "de"
         ],
         "mode": "explicit",
         "scan_policy": "auto"
@@ -75345,6 +75359,7 @@
       }
      },
      "name": "UI: dataset settings save, vision on + Docling + explicit OCR + quantization",
+     "note": "the recorded body's OCR language ['deu'] is not an OcrLanguage: the typed parser_config.ext check refuses it (F-SET-2)",
      "output": {
       "parser_config": {
        "artifact_enrichment_enabled": true,
@@ -75462,7 +75477,8 @@
        "vision_use_toolkit": true,
        "visual_graph_enabled": false
       }
-     }
+     },
+     "validated": false
     },
     {
      "input": {

@@ -74,8 +74,6 @@ func fakeWorker() int {
 			answer = head + `"ok":false,"stage":"request","message":"Field: <name> - Message: <x> - Value: <y>"}`
 		case "model message":
 			answer = head + `"ok":false,"stage":"model","message":"m"}`
-		case "refusal":
-			answer = head + `"ok":false,"stage":"ext","refused_key":"tenant_id","reason":"unknown_field"}`
 		case "error":
 			answer = head + `"ok":false,"error":{"type":"builtins.UnicodeDecodeError","repr":"r","str":"s","code":null}}`
 		case "boundary":
@@ -236,10 +234,6 @@ func TestOutcomes(t *testing.T) {
 	if err != nil || a.OK || a.Stage != StageRequest || a.Message != "Field: <name> - Message: <x> - Value: <y>" {
 		t.Errorf("message: %+v %v", a, err)
 	}
-	a, err = validate(t, c, Request{Kind: DatasetCreate, Body: body("refusal")})
-	if err != nil || a.OK || a.Stage != StageExt || a.RefusedKey != "tenant_id" || a.Reason != "unknown_field" {
-		t.Errorf("refusal: %+v %v", a, err)
-	}
 	a, err = validate(t, c, Request{Kind: DocumentUpdate, Body: body("error")})
 	if err != nil || a.OK || a.Error == nil || a.Error.Type != "builtins.UnicodeDecodeError" || string(a.Error.Code) != "null" {
 		t.Errorf("error: %+v %v", a, err)
@@ -307,7 +301,8 @@ func TestCheckAnswer(t *testing.T) {
 		{head + `"kind":"document_update","ok":false,"stage":"ext","message":"m"}`, false},
 		{head + `"kind":"document_update","ok":false,"stage":"ext","refused_key":"k","reason":"unknown_field"}`, false},
 		{head + `"kind":"dataset_create","ok":false,"stage":"ext","refused_key":"k","reason":"other"}`, false},
-		{head + `"kind":"dataset_create","ok":false,"stage":"ext","refused_key":"k","reason":"reserved_field"}`, true},
+		{head + `"kind":"dataset_create","ok":false,"stage":"ext","refused_key":"k","reason":"reserved_field"}`, false},
+		{head + `"kind":"dataset_create","ok":false,"stage":"ext","message":"m"}`, false},
 		{head + `"kind":"dataset_create","ok":false,"error":{"type":"t","repr":"r","str":"s","code":401}}`, true},
 		{head + `"kind":"dataset_create","ok":false,"error":{"type":"t","repr":"r","str":"s"}}`, false},
 		{head + `"kind":null,"ok":false,"boundary":"kind"}`, true},

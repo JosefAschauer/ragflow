@@ -138,7 +138,7 @@ type forkVisionChange struct {
 	// the F13 rewrite), sorted.
 	changed []string
 	// wipeSparse and quantization are the fork's store steps
-	// (forksettings.PlanVisionGuard).
+	// (forksettings.PlanVisionStoreSteps).
 	wipeSparse   bool
 	quantization string
 	// settings is the record the merged config asks for
@@ -162,7 +162,7 @@ func (c *forkVisionChange) equal(o *forkVisionChange) bool {
 // stored, so the route never admits what the run then refuses. A null or
 // absent dataset enable flag (the documents would decide vision) is refused
 // by the coarse null rule before this judges anything.
-func decideForkVision(stored, next map[string]any, guard *forksettings.VisionGuardPlan) (*forkVisionChange, *validate.RouteError) {
+func decideForkVision(stored, next map[string]any, steps *forksettings.VisionStorePlan) (*forkVisionChange, *validate.RouteError) {
 	changed := forksettings.VisionKeysChanged(stored, next)
 	if len(changed) == 0 {
 		return nil, nil
@@ -176,8 +176,8 @@ func decideForkVision(stored, next map[string]any, guard *forksettings.VisionGua
 	}
 	change := &forkVisionChange{changed: changed, settings: settings}
 	change.rewriteOnly = isF13RewriteOnly(next, changed)
-	if guard != nil {
-		change.wipeSparse, change.quantization = guard.WipeSparse, guard.Quantization
+	if steps != nil {
+		change.wipeSparse, change.quantization = steps.WipeSparse, steps.Quantization
 	}
 	return change, nil
 }
@@ -287,11 +287,11 @@ func (s *forkVisionSteps) ran() string {
 	if s.drop {
 		done = append(done, "dropped "+s.perDataset)
 	}
-	for _, collection := range s.wipe {
-		done = append(done, "sparse vectors cleared in "+collection)
-	}
 	if s.quantize != "" {
 		done = append(done, "quantization "+s.quantize+" on "+s.perDataset)
+	}
+	for _, collection := range s.wipe {
+		done = append(done, "sparse vectors cleared in "+collection)
 	}
 	return strings.Join(done, ", ")
 }
@@ -401,31 +401,34 @@ func modelName(ref string) string {
 	return head
 }
 
-// runForkVisionSteps runs the planned store steps in order (drop, the fork's
-// sparse wipes, quantization). Each is idempotent, so a refused change is
-// retried as a whole; a failure refuses the change with nothing saved.
+// runForkVisionSteps runs the planned store steps in the fork's order
+// (_apply_vision_store_changes, F-SET-16): the drop of an empty dataset's
+// collection, then quantization in place, then the sparse wipes, the step
+// that cannot be undone last, so a failing reversible step refuses the change
+// before any vector is lost. Each step is idempotent, so a refused change is
+// retried as a whole; a failure refuses it with the fork's message, which
+// for a wipe names the sparse vectors already cleared.
 func (d *DatasetService) runForkVisionSteps(ctx context.Context, tenantID, kbID string, steps *forkVisionSteps) *validate.RouteError {
 	store := forkVisionStoreOf(d.docEngine)
-	failed := func(step, collection string, err error) *validate.RouteError {
-		return forkRefusal(common.CodeDataError, fmt.Sprintf("vision store step %s on %s failed: %v; nothing was saved, retry (lab refusal fork_vision_store)", step, collection, err))
-	}
 	if steps.drop {
 		if err := store.DropVisionCollection(ctx, tenantID, kbID); err != nil {
-			return failed("drop", steps.perDataset, err)
+			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision settings were not applied: the dataset's vision collection %s could not be reset (%v).", steps.perDataset, err))
 		}
-	}
-	for _, collection := range steps.wipe {
-		cleared, err := store.DeleteSparseVectorsByDataset(ctx, collection, kbID)
-		if err != nil {
-			return failed("sparse wipe", collection, err)
-		}
-		common.Info("fork dataset vision sparse settings changed: cleared sparse vectors", zap.String("kb_id", kbID),
-			zap.String("collection", collection), zap.Int("cleared", cleared))
 	}
 	if steps.quantize != "" {
 		if err := store.SetVisionQuantization(ctx, steps.perDataset, steps.quantize); err != nil {
-			return failed("quantization", steps.perDataset, err)
+			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision quantization '%s' was not applied to %s (%v).", steps.quantize, steps.perDataset, err))
 		}
+	}
+	cleared := 0
+	for _, collection := range steps.wipe {
+		n, err := store.DeleteSparseVectorsByDataset(ctx, collection, kbID)
+		if err != nil {
+			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision sparse settings were not applied: clearing the old sparse vectors in %s failed (%v); %d sparse vector(s) were already cleared, retry to finish.", collection, err, cleared))
+		}
+		cleared += n
+		common.Info("fork dataset vision sparse settings changed: cleared sparse vectors", zap.String("kb_id", kbID),
+			zap.String("collection", collection), zap.Int("cleared", n))
 	}
 	return nil
 }

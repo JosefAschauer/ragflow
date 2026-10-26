@@ -309,11 +309,11 @@ type Step struct {
 // DocumentPlan is the document PATCH's config path decided before any side
 // effect: a validation refusal, or the steps.
 //
-// Lab F-SET-10 (a refused PATCH writes nothing) needs the caller's order:
-// the fork's PATCH writes meta_fields and the rename (document_api.py
-// update_document) after validation and before the config path, so the
-// route plans (PlanDocumentPatch), answers Refusal, runs Precheck, and only
-// then writes meta_fields and the name and runs Execute.
+// F-SET-10 (a refused PATCH writes nothing) needs the caller's order: the
+// fork's PATCH (document_api.py update_document) checks reparse_blocked
+// after validation and before it writes meta_fields, the name and the
+// config, so the route plans (PlanDocumentPatch), answers Refusal, runs
+// Precheck, and only then writes meta_fields and the name and runs Execute.
 type DocumentPlan struct {
 	Refusal              *Refusal
 	OCROverrideChanged   bool
@@ -342,9 +342,10 @@ type DocumentEffects interface {
 }
 
 // Precheck answers the plan's refusal before any side effect: the
-// validation refusal, else the first reset's refusal (lab F-SET-10: the fork
-// writes the config first and refuses after). nil: the PATCH may write. The
-// route runs it before its own meta_fields and rename writes (DocumentPlan).
+// validation refusal, else the first reset's refusal (the fork's
+// reparse_blocked when a reparse is needed, F-SET-10). nil: the PATCH may
+// write. The route runs it before its own meta_fields and rename writes
+// (DocumentPlan).
 func (p *DocumentPlan) Precheck(effects DocumentEffects) (*Refusal, error) {
 	if p.Refusal != nil {
 		return p.Refusal, nil
@@ -388,9 +389,7 @@ func (p *DocumentPlan) Execute(effects DocumentEffects) (*Refusal, error) {
 // block (pipeline_id, chunk method through update_chunk_method, or a
 // config-triggered reset). body is the request body as the validator answered
 // it (UpdateDocumentReq accepted it); it is changed in place as the fork
-// changes `req`. stored is the row's parser_config. A switch to `audio`
-// without parser_config is ErrAudioDefaults before any step (lab F-SET-11).
-// A failed docsNamed lookup is returned as the error. A plan without a
+// changes `req`. stored is the row's parser_config. A failed docsNamed lookup is returned as the error. A plan without a
 // refusal carries Config, the row's parser_config after all its writes.
 func PlanDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]any, env Env,
 	docsNamed DocsNamed) (*DocumentPlan, error) {
@@ -460,7 +459,11 @@ func planDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 		delta := &configDelta{submitted: copyObject(submitted), ext: copyObject(validatedExt),
 			resetKeys: deepCopy(body["parser_config_reset_keys"])}
 		merged := mergeDocumentParserConfig(old, submitted, validatedExt)
+		// remove_keys: the reset keys and a stored legacy `ext` (F-SET-12, F-SET-6).
 		removed := applyEnrichmentOverrideReset(merged, body["parser_config_reset_keys"])
+		if _, ok := old["ext"]; ok {
+			removed = append(removed, "ext")
+		}
 		body["parser_config"] = merged
 		plan.OCROverrideChanged = documentOCROverrideChanged(old, merged)
 		touched := normalizeTemplateGroupIDs(merged)
@@ -468,7 +471,7 @@ func planDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 		// The write re-derives the merge from the row it locks (replan); the
 		// reset and enrichment decisions stay on this read, as the fork's.
 		plan.Steps = append(plan.Steps,
-			Step{Kind: StepWriteConfig, Write: ConfigWrite{Config: merged, ResetKeys: removed, replan: delta}},
+			Step{Kind: StepWriteConfig, Write: ConfigWrite{Config: merged, RemoveKeys: removed, replan: delta}},
 			Step{Kind: StepEnrichmentTrigger, Old: old, New: merged})
 	}
 	configReset := plan.OCROverrideChanged || plan.TemplateGroupChanged
@@ -509,9 +512,9 @@ func planDocumentPatch(body map[string]any, doc DocumentRow, stored map[string]a
 // on req (chunk_method required, parser_config optional), in place: a method
 // change resets the document with the new parser and no pipeline; the same
 // method on a pipeline document resets only the pipeline; without
-// parser_config the method defaults are written (lab F-SET-1: under the
-// stored keys). `audio` without parser_config is ErrAudioDefaults (lab
-// F-SET-11) before any step. The PATCH reaches it through PlanDocumentPatch.
+// parser_config the method defaults are written under the stored keys
+// (F-SET-1, ConfigWrite.DefaultsFor). The PATCH reaches it through
+// PlanDocumentPatch.
 func planChunkMethodUpdate(req map[string]any, doc DocumentRow, env Env) (*DocumentPlan, error) {
 	method, ok := req["chunk_method"].(string)
 	if !ok {
@@ -537,7 +540,7 @@ func chunkMethodSteps(req map[string]any, doc DocumentRow, method string, env En
 		submitted, _ := req["parser_config"].(map[string]any)
 		defaults, err := GetParserConfig(method, submitted, env)
 		if err != nil {
-			return nil, errAudioDefaultsHint(err)
+			return nil, err
 		}
 		req["parser_config"] = defaults
 		steps = append(steps, Step{Kind: StepWriteConfig, Write: ConfigWrite{Config: defaults, DefaultsFor: method}})
