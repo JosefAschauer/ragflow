@@ -1,0 +1,13 @@
+--- /home/jo/rf/ragflow_go-revendor-r34/vision_sidecar/harness/gen_retrieval_goldens.py	2026-10-26 09:08:59.025269905 +0000
++++ /tmp/claude-1000/-home-jo-rf-ragflow-go/bfdc8f57-7092-4f0b-9631-ca6d66d082f9/scratchpad/core/sidecar_target/harness/gen_retrieval_goldens.py	2026-10-26 11:13:39.883080940 +0000
+@@ -711,6 +711,10 @@
+     def pool_multivector_rows(self, mv, max_rows=32):
+         return mv[:max_rows]
+ 
++    def patch_layout(self, w, h, n):  # SCRATCH: the jina-v4 layout of HuggingFaceVisionRetrieval
++        from rag.llm.vision_retrieval_model import jina_v4_patch_layout
++        return jina_v4_patch_layout(w, h, n)
++
+     def __getattr__(self, name):
+         if name.startswith("__"):
+             raise AttributeError(name)

@@ -1,0 +1,1545 @@
+[
+ {
+  "module": "api",
+  "attr": "cloud.example (as cloud)",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_canonical_index_chat.py:172",
+   "vision_sidecar/test_canonical_index_chat.py:173"
+  ]
+ },
+ {
+  "module": "api.apps",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:262",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:637",
+   "vision_sidecar/harness/q1e_prod_retrieval.py:674",
+   "vision_sidecar/test_q1e_prod.py:641",
+   "vision_sidecar/test_q1e_prod.py:650",
+   "vision_sidecar/test_q1e_prod.py:655",
+   "vision_sidecar/test_q1e_prod.py:682"
+  ]
+ },
+ {
+  "module": "api.apps",
+  "attr": "app",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1120"
+  ]
+ },
+ {
+  "module": "api.db",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_canonical_index_vision.py:463"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:225",
+   "vision_sidecar/canonical_answer.py:239",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:610",
+   "vision_sidecar/harness/q1e_prod_retrieval.py:688",
+   "vision_sidecar/test_q1e_prod.py:647",
+   "vision_sidecar/test_q1e_prod.py:651"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "DB",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:612",
+   "vision_sidecar/harness/oracle_run.py:122",
+   "vision_sidecar/harness/oracle_run.py:362"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "Document",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:122",
+   "vision_sidecar/harness/oracle_run.py:362"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "File",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "File2Document",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "Knowledgebase",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:828",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:893",
+   "vision_sidecar/harness/oracle_run.py:122",
+   "vision_sidecar/harness/oracle_run.py:362"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "Knowledgebase.DoesNotExist (as Knowledgebase)",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:893"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "LLM",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1060"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "SystemSettings",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:362"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "Task",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:194",
+   "vision_sidecar/harness/oracle_run.py:362"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "Tenant",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1059",
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "TenantLLM",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1060"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "TenantModel",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1060",
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "TenantModelInstance",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1059",
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "TenantModelProvider",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1059",
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "User",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "UserTenant",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1059",
+   "vision_sidecar/harness/oracle_run.py:122"
+  ]
+ },
+ {
+  "module": "api.db.db_models",
+  "attr": "init_database_tables",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:304"
+  ]
+ },
+ {
+  "module": "api.db.db_utils",
+  "attr": "bulk_insert_into_db",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:193"
+  ]
+ },
+ {
+  "module": "api.db.joint_services",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:964",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:970"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:419",
+   "vision_sidecar/canonical_bootstrap.py:531",
+   "vision_sidecar/harness/gen_chat_resolution.py:25",
+   "vision_sidecar/lab_imports.py:67"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "TenantLLMService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:197"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "TenantModelInstanceService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:196"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "TenantModelProviderService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:196"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "TenantModelService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:197"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "TenantService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:425",
+   "vision_sidecar/harness/gen_chat_resolution.py:197"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "resolve_model_config",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:208"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "settings",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:198"
+  ]
+ },
+ {
+  "module": "api.db.joint_services.tenant_model_service",
+  "attr": "settings.FACTORY_LLM_INFOS (as settings)",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:198"
+  ]
+ },
+ {
+  "module": "api.db.services",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:964",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:970",
+   "vision_sidecar/test_canonical_index_vision.py:463"
+  ]
+ },
+ {
+  "module": "api.db.services.canvas_service",
+  "attr": "UserCanvasService.get_by_id (as UserCanvasService)",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:865"
+  ]
+ },
+ {
+  "module": "api.db.services.citation_attribution",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/lab_imports.py:66"
+  ]
+ },
+ {
+  "module": "api.db.services.common_service",
+  "attr": "CommonService",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:966"
+  ]
+ },
+ {
+  "module": "api.db.services.conversation_service",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:45"
+  ]
+ },
+ {
+  "module": "api.db.services.dialog_service",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:44",
+   "vision_sidecar/lab_imports.py:65",
+   "vision_sidecar/test_prodbug_index_writers.py:586"
+  ]
+ },
+ {
+  "module": "api.db.services.dialog_service",
+  "attr": "_hydrate_chunk_vectors",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:596"
+  ]
+ },
+ {
+  "module": "api.db.services.document_service",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:529",
+   "vision_sidecar/test_prodbug_index_writers.py:52"
+  ]
+ },
+ {
+  "module": "api.db.services.document_service",
+  "attr": "DocumentService",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/canonical_index.py:533",
+   "vision_sidecar/harness/oracle_run.py:195"
+  ]
+ },
+ {
+  "module": "api.db.services.knowledgebase_service",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:527"
+  ]
+ },
+ {
+  "module": "api.db.services.langfuse_service",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/harness/q1e_prod_retrieval.py:683",
+   "vision_sidecar/test_q1e_prod.py:645",
+   "vision_sidecar/test_q1e_prod.py:651"
+  ]
+ },
+ {
+  "module": "api.db.services.llm_service",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:509",
+   "vision_sidecar/canonical_bootstrap.py:528",
+   "vision_sidecar/test_prodbug_rerank_refusal.py:32"
+  ]
+ },
+ {
+  "module": "api.db.services.llm_service",
+  "attr": "LLMBundle",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:710",
+   "vision_sidecar/test_prodbug_index_writers.py:837"
+  ]
+ },
+ {
+  "module": "api.db.services.reference_payload",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/lab_imports.py:66",
+   "vision_sidecar/test_prodbug_index_writers.py:53"
+  ]
+ },
+ {
+  "module": "api.db.services.task_service",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:557"
+  ]
+ },
+ {
+  "module": "api.db.services.task_service",
+  "attr": "TaskService",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:534",
+   "vision_sidecar/harness/oracle_run.py:256"
+  ]
+ },
+ {
+  "module": "api.db.services.task_service",
+  "attr": "seed_doc_chunking_counter",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:196"
+  ]
+ },
+ {
+  "module": "api.db.services.tenant_llm_service",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:530",
+   "vision_sidecar/harness/q1e_prod_retrieval.py:682",
+   "vision_sidecar/test_canonical_index_vision.py:464",
+   "vision_sidecar/test_q1e_prod.py:643",
+   "vision_sidecar/test_q1e_prod.py:650"
+  ]
+ },
+ {
+  "module": "api.db.services.tenant_llm_service",
+  "attr": "TenantLLMService",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:535",
+   "vision_sidecar/canonical_index.py:801",
+   "vision_sidecar/harness/gen_chat_resolution.py:27"
+  ]
+ },
+ {
+  "module": "api.db.services.tenant_llm_service",
+  "attr": "TenantLangfuseService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/canonical_index.py:535"
+  ]
+ },
+ {
+  "module": "api.db.services.tenant_model_service",
+  "attr": "TenantModelService",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:407"
+  ]
+ },
+ {
+  "module": "api.db.services.user_service",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:47"
+  ]
+ },
+ {
+  "module": "api.db.services.vision_pipeline",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:46",
+   "vision_sidecar/lab_imports.py:65"
+  ]
+ },
+ {
+  "module": "api.utils.api_utils",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_validate.py:83"
+  ]
+ },
+ {
+  "module": "api.utils.model_utils",
+  "attr": "calculate_model_type",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_chat_resolution.py:26"
+  ]
+ },
+ {
+  "module": "api.utils.validation_utils",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_validate.py:240",
+   "vision_sidecar/canonical_validate.py:80",
+   "vision_sidecar/canonical_validate.py:81",
+   "vision_sidecar/canonical_validate.py:82",
+   "vision_sidecar/canonical_validate.py:84"
+  ]
+ },
+ {
+  "module": "api.utils.validation_utils",
+  "attr": "UpdateDatasetReq",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/test_fork_settings_golden.py:411"
+  ]
+ },
+ {
+  "module": "api.utils.validation_utils",
+  "attr": "UpdateDocumentReq",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_fork_settings_golden.py:411"
+  ]
+ },
+ {
+  "module": "api.utils.validation_utils",
+  "attr": "__file__",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/canonical_validate.py:241"
+  ]
+ },
+ {
+  "module": "common.config_utils",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/harness/q1e_prod_retrieval.py:656",
+   "vision_sidecar/test_q1e_prod.py:633",
+   "vision_sidecar/test_q1e_prod.py:648",
+   "vision_sidecar/test_q1e_prod.py:682"
+  ]
+ },
+ {
+  "module": "common.constants",
+  "attr": "LLMType",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/w2a_step0.py:805"
+  ]
+ },
+ {
+  "module": "common.exceptions",
+  "attr": "ModelException",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_canonical_query.py:1296"
+  ]
+ },
+ {
+  "module": "common.file_utils",
+  "attr": "get_project_base_directory",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:235"
+  ]
+ },
+ {
+  "module": "common.llm_request_context",
+  "attr": "normalize_llm_user_id",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:253"
+  ]
+ },
+ {
+  "module": "common.llm_request_context",
+  "attr": "reset_llm_request_context",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:253"
+  ]
+ },
+ {
+  "module": "common.llm_request_context",
+  "attr": "set_llm_request_context",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:253"
+  ]
+ },
+ {
+  "module": "common.metadata_utils",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:560"
+  ]
+ },
+ {
+  "module": "common.metadata_utils",
+  "attr": "metadata_extraction_enabled",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_canonical_plan.py:264"
+  ]
+ },
+ {
+  "module": "common.misc_utils",
+  "attr": "thread_pool_exec",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:487"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_answer.py:227",
+   "vision_sidecar/canonical_bootstrap.py:523",
+   "vision_sidecar/canonical_bootstrap.py:558",
+   "vision_sidecar/canonical_index.py:536",
+   "vision_sidecar/canonical_index.py:741",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:653",
+   "vision_sidecar/harness/oracle_common.py:124",
+   "vision_sidecar/harness/q1e_prod_retrieval.py:676",
+   "vision_sidecar/test_canonical_index_vision.py:460",
+   "vision_sidecar/test_prodbug_index_writers.py:56",
+   "vision_sidecar/test_prodbug_rerank_refusal.py:33",
+   "vision_sidecar/test_q1e_prod.py:637",
+   "vision_sidecar/test_q1e_prod.py:649"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "DOC_BULK_SIZE",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:578"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "DOC_ENGINE_QDRANT",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:520",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:658"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "EMBEDDING_BATCH_SIZE",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:577"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "QDRANT",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:521",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:659"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "STORAGE_IMPL",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:576",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:683"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "check_and_install_torch",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_common.py:126"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "docStoreConn",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:782",
+   "vision_sidecar/canonical_index.py:783",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1522"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "docStoreConn.create_idx (as docStoreConn)",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:783"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "init_settings",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_common.py:125"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "kg_retriever",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1524"
+  ]
+ },
+ {
+  "module": "common.settings",
+  "attr": "retriever",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1523"
+  ]
+ },
+ {
+  "module": "common.string_utils",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:55"
+  ]
+ },
+ {
+  "module": "rag",
+  "attr": "missing",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_vendor.py:212"
+  ]
+ },
+ {
+  "module": "rag.advanced_rag.knowlege_compile.raptor",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:61"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:1175"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "DocumentService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:873"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "EmbeddingUtils",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:746"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "Extractor",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:1176",
+   "vision_sidecar/test_prodbug_index_writers.py:1185"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "Extractor.__new__ (as Extractor)",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:1176"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "ExtractorParam",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:1177"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "PipelineOperationLogService",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:872"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "build_TOC",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:252",
+   "vision_sidecar/test_prodbug_index_writers.py:256"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "dataflow_chunks_to_embed",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:745"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "embed_dataflow_chunks",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:741"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "run_dataflow",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:874"
+  ]
+ },
+ {
+  "module": "rag.flow.extractor.extractor",
+  "attr": "toc_source_row",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:242"
+  ]
+ },
+ {
+  "module": "rag.flow.parser.parser",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:58"
+  ]
+ },
+ {
+  "module": "rag.flow.pipeline",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:1308"
+  ]
+ },
+ {
+  "module": "rag.flow.pipeline",
+  "attr": "Pipeline",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:863"
+  ]
+ },
+ {
+  "module": "rag.flow.tokenizer.tokenizer",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:59"
+  ]
+ },
+ {
+  "module": "rag.graphrag",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_canonical_index_chat.py:509",
+   "vision_sidecar/test_canonical_index_toc.py:359"
+  ]
+ },
+ {
+  "module": "rag.graphrag.search",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:655"
+  ]
+ },
+ {
+  "module": "rag.graphrag.search",
+  "attr": "KGSearch",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1524"
+  ]
+ },
+ {
+  "module": "rag.graphrag.utils",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_index.py:750",
+   "vision_sidecar/harness/render_toc_fixtures.py:111",
+   "vision_sidecar/test_canonical_index_chat.py:509",
+   "vision_sidecar/test_canonical_index_toc.py:359"
+  ]
+ },
+ {
+  "module": "rag.graphrag.utils",
+  "attr": "get_llm_cache",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/canonical_index.py:709",
+   "vision_sidecar/harness/render_toc_fixtures.py:112"
+  ]
+ },
+ {
+  "module": "rag.graphrag.utils",
+  "attr": "set_llm_cache",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/canonical_index.py:710",
+   "vision_sidecar/harness/render_toc_fixtures.py:113"
+  ]
+ },
+ {
+  "module": "rag.llm.chat_model",
+  "attr": "OpenAI_APIChat",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/chat_env_probe.py:14",
+   "vision_sidecar/harness/oracle_run.py:243"
+  ]
+ },
+ {
+  "module": "rag.llm.embedding_model",
+  "attr": "Base",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:687"
+  ]
+ },
+ {
+  "module": "rag.llm.rerank_model",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/test_prodbug_rerank_refusal.py:30"
+  ]
+ },
+ {
+  "module": "rag.nlp.rag_tokenizer",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:513",
+   "vision_sidecar/harness/sv_vector_oracle.py:107",
+   "vision_sidecar/harness/sv_vector_oracle.py:233"
+  ]
+ },
+ {
+  "module": "rag.nlp.rag_tokenizer",
+  "attr": "tokenize",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/sv_vector_oracle.py:142",
+   "vision_sidecar/harness/sv_vector_oracle.py:237",
+   "vision_sidecar/harness/sv_vector_oracle.py:238",
+   "vision_sidecar/harness/sv_vector_oracle.py:239"
+  ]
+ },
+ {
+  "module": "rag.nlp.rag_tokenizer",
+  "attr": "tokenizer",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/sv_vector_oracle.py:111"
+  ]
+ },
+ {
+  "module": "rag.nlp.rag_tokenizer",
+  "attr": "tokenizer.set_language (as tokenizer)",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/sv_vector_oracle.py:111"
+  ]
+ },
+ {
+  "module": "rag.nlp.search",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:522",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:654",
+   "vision_sidecar/lab_imports.py:64",
+   "vision_sidecar/test_prodbug_index_writers.py:53",
+   "vision_sidecar/test_prodbug_rerank_refusal.py:31",
+   "vision_sidecar/test_prodbug_synonym_order.py:73"
+  ]
+ },
+ {
+  "module": "rag.nlp.search",
+  "attr": "Dealer",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1523"
+  ]
+ },
+ {
+  "module": "rag.nlp.synonym",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_synonym_order.py:73"
+  ]
+ },
+ {
+  "module": "rag.prompts.generator",
+  "attr": "relevant_chunks_with_toc",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:571"
+  ]
+ },
+ {
+  "module": "rag.prompts.generator",
+  "attr": "run_toc_from_text",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/render_toc_fixtures.py:97"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:337",
+   "vision_sidecar/harness/oracle_run.py:340",
+   "vision_sidecar/lab_imports.py:67",
+   "vision_sidecar/test_canonical_plan.py:591",
+   "vision_sidecar/test_canonical_plan.py:607"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "REDIS_CONN",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:370"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "REDIS_CONN.REDIS (as REDIS_CONN)",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:370"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "_effective_vision_parser_config",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_canonical_plan.py:601",
+   "vision_sidecar/test_canonical_plan.py:615"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "_supports_vision_sidecar_indexing",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/test_canonical_plan.py:616"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "chat_limiter",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:266"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "chunk_limiter",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:266"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "embed_limiter",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:267"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "has_canceled",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:268"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "kg_limiter",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:267"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "minio_limiter",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:266"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor",
+  "attr": "set_progress",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:267",
+   "vision_sidecar/harness/oracle_run.py:272"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.artifact_enrichment",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:51"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.chunk_post_processor",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:564",
+   "vision_sidecar/harness/gen_fork_settings_golden.py:400",
+   "vision_sidecar/test_prodbug_index_writers.py:50"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.chunk_service",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:504"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.chunk_service",
+  "attr": "ChunkService",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:341"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.dataflow_service",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:57"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.embedding_service",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:505"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.embedding_utils",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:49"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.post_processor",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:508"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.raptor_service",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:60"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.recording_context",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:503"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.recording_context",
+  "attr": "NullRecordingContext",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:363",
+   "vision_sidecar/test_prodbug_index_writers.py:800"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.recording_context",
+  "attr": "recording_context_manager",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:363"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.task_context",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:502"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.task_handler",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:507"
+  ]
+ },
+ {
+  "module": "rag.svr.task_executor_refactor.task_manager",
+  "attr": "TaskManager",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/oracle_run.py:254"
+  ]
+ },
+ {
+  "module": "rag.utils",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_canonical_index_vision.py:462"
+  ]
+ },
+ {
+  "module": "rag.utils.element_grouping",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:563"
+  ]
+ },
+ {
+  "module": "rag.utils.ocr_config",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:562"
+  ]
+ },
+ {
+  "module": "rag.utils.qdrant_conn",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:510",
+   "vision_sidecar/canonical_bootstrap.py:521",
+   "vision_sidecar/test_prodbug_qdrant_write.py:42",
+   "vision_sidecar/test_prodbug_synonym_order.py:74"
+  ]
+ },
+ {
+  "module": "rag.utils.qdrant_conn",
+  "attr": "QdrantConnection",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/canonical_index.py:589"
+  ]
+ },
+ {
+  "module": "rag.utils.redis_conn",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:532",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:632",
+   "vision_sidecar/harness/q1e_prod_retrieval.py:670",
+   "vision_sidecar/test_q1e_prod.py:635",
+   "vision_sidecar/test_q1e_prod.py:649",
+   "vision_sidecar/test_q1e_prod.py:682"
+  ]
+ },
+ {
+  "module": "rag.utils.redis_conn",
+  "attr": "REDIS_CONN",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:634",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:635",
+   "vision_sidecar/harness/oracle_run.py:327"
+  ]
+ },
+ {
+  "module": "rag.utils.sparse_vector",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:54"
+  ]
+ },
+ {
+  "module": "rag.utils.sparse_vector",
+  "attr": "SparseVector",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:688"
+  ]
+ },
+ {
+  "module": "rag.utils.sparse_vector",
+  "attr": "TokenSparseEmbeddingModel",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/sv_vector_oracle.py:108",
+   "vision_sidecar/harness/sv_vector_oracle.py:234"
+  ]
+ },
+ {
+  "module": "rag.utils.sparse_vector",
+  "attr": "sparse_source_text",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/harness/sv_vector_oracle.py:108"
+  ]
+ },
+ {
+  "module": "rag.utils.table_es_metadata",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:561"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:55",
+   "vision_sidecar/test_prodbug_qdrant_write.py:42"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical",
+  "attr": "build_text_lexical_vector",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/sv_vector_oracle.py:109"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical_migration",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:511",
+   "vision_sidecar/canonical_index.py:537"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical_migration",
+  "attr": "SqlMigrationStateStore",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:540",
+   "vision_sidecar/canonical_index.py:541",
+   "vision_sidecar/canonical_index.py:543",
+   "vision_sidecar/canonical_index.py:545"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical_migration",
+  "attr": "SqlMigrationStateStore._database_delete",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:545"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical_migration",
+  "attr": "SqlMigrationStateStore._database_insert",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:541"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical_migration",
+  "attr": "SqlMigrationStateStore._database_records",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:540"
+  ]
+ },
+ {
+  "module": "rag.utils.text_lexical_migration",
+  "attr": "SqlMigrationStateStore._database_update",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:543"
+  ]
+ },
+ {
+  "module": "rag.utils.text_sparse_migration",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/test_prodbug_index_writers.py:54"
+  ]
+ },
+ {
+  "module": "rag.utils.text_sparse_migration",
+  "attr": "TextSparseSpaceMigrator",
+  "status": "CHANGED",
+  "sites": [
+   "vision_sidecar/harness/sv_vector_oracle.py:155"
+  ]
+ },
+ {
+  "module": "rag.utils.vision_rag",
+  "attr": "*",
+  "status": "module-changed",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:524",
+   "vision_sidecar/canonical_bootstrap.py:559",
+   "vision_sidecar/canonical_index.py:742",
+   "vision_sidecar/harness/gen_fork_settings_golden.py:352",
+   "vision_sidecar/lab_imports.py:64",
+   "vision_sidecar/test_canonical_index_vision.py:462"
+  ]
+ },
+ {
+  "module": "rag.utils.vision_rag",
+  "attr": "is_vision_enabled",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:438"
+  ]
+ },
+ {
+  "module": "rag.utils.vision_rag",
+  "attr": "vision_sparse_mode",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:451"
+  ]
+ },
+ {
+  "module": "rag.utils.vision_rag",
+  "attr": "vision_sparse_model_id",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/canonical_index.py:452"
+  ]
+ },
+ {
+  "module": "rag.utils.vision_sparse",
+  "attr": "*",
+  "status": "module-same",
+  "sites": [
+   "vision_sidecar/canonical_bootstrap.py:525",
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1017"
+  ]
+ },
+ {
+  "module": "rag.utils.vision_sparse",
+  "attr": "get_vision_sparse_model",
+  "status": "same",
+  "sites": [
+   "vision_sidecar/harness/gen_retrieval_goldens.py:1019"
+  ]
+ },
+ {
+  "module": "test",
+  "attr": "qdrant.write (as qdrant)",
+  "status": "not-top-level",
+  "sites": [
+   "vision_sidecar/test_prodbug_qdrant_write.py:238",
+   "vision_sidecar/test_prodbug_qdrant_write.py:264",
+   "vision_sidecar/test_prodbug_qdrant_write.py:308",
+   "vision_sidecar/test_prodbug_qdrant_write.py:329",
+   "vision_sidecar/test_prodbug_qdrant_write.py:64"
+  ]
+ }
+]

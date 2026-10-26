@@ -1,0 +1,3834 @@
+[
+ {
+  "path": "admin/server/auth.py",
+  "sym": "_remove_half_created_admin",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   341,
+   351
+  ]
+ },
+ {
+  "path": "admin/server/auth.py",
+  "sym": "_write_bootstrap_password_file",
+  "status": "changed",
+  "cur": [
+   177,
+   195
+  ],
+  "tgt": [
+   178,
+   210
+  ]
+ },
+ {
+  "path": "admin/server/auth.py",
+  "sym": "add_tenant_for_admin",
+  "status": "changed",
+  "cur": [
+   284,
+   301
+  ],
+  "tgt": [
+   309,
+   337
+  ]
+ },
+ {
+  "path": "admin/server/auth.py",
+  "sym": "init_default_admin",
+  "status": "changed",
+  "cur": [
+   198,
+   281
+  ],
+  "tgt": [
+   213,
+   306
+  ]
+ },
+ {
+  "path": "agent/component/agent_with_tools.py",
+  "sym": "Agent",
+  "status": "changed",
+  "cur": [
+   75,
+   404
+  ],
+  "tgt": [
+   75,
+   407
+  ]
+ },
+ {
+  "path": "agent/component/agent_with_tools.py",
+  "sym": "Agent._gen_citations_async",
+  "status": "changed",
+  "cur": [
+   354,
+   367
+  ],
+  "tgt": [
+   356,
+   370
+  ]
+ },
+ {
+  "path": "agent/component/agent_with_tools.py",
+  "sym": "Agent._invoke_async",
+  "status": "changed",
+  "cur": [
+   196,
+   287
+  ],
+  "tgt": [
+   196,
+   287
+  ]
+ },
+ {
+  "path": "agent/component/agent_with_tools.py",
+  "sym": "Agent.stream_output_with_tools_async",
+  "status": "changed",
+  "cur": [
+   289,
+   352
+  ],
+  "tgt": [
+   289,
+   354
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM",
+  "status": "changed",
+  "cur": [
+   96,
+   533
+  ],
+  "tgt": [
+   96,
+   556
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM._answer_cites",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   303,
+   305
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM._generate_async",
+  "status": "changed",
+  "cur": [
+   379,
+   382
+  ],
+  "tgt": [
+   400,
+   404
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM._generate_streamly",
+  "status": "changed",
+  "cur": [
+   384,
+   389
+  ],
+  "tgt": [
+   406,
+   411
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM._invoke_async",
+  "status": "changed",
+  "cur": [
+   426,
+   502
+  ],
+  "tgt": [
+   448,
+   525
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM._prepare_prompt_variables",
+  "status": "changed",
+  "cur": [
+   300,
+   367
+  ],
+  "tgt": [
+   320,
+   388
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM._request_gen_conf",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   307,
+   318
+  ]
+ },
+ {
+  "path": "agent/component/llm.py",
+  "sym": "LLM._stream_output_async",
+  "status": "changed",
+  "cur": [
+   391,
+   423
+  ],
+  "tgt": [
+   413,
+   445
+  ]
+ },
+ {
+  "path": "api/apps/backward_compat.py",
+  "sym": "deprecated_delete_knowledge_graph",
+  "status": "changed",
+  "cur": [
+   184,
+   196
+  ],
+  "tgt": [
+   186,
+   208
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/agent_api.py",
+  "sym": "delete_agent_session",
+  "status": "changed",
+  "cur": [
+   537,
+   582
+  ],
+  "tgt": [
+   537,
+   586
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/bot_api.py",
+  "sym": "retrieval_test_embedded",
+  "status": "changed",
+  "cur": [
+   354,
+   492
+  ],
+  "tgt": [
+   354,
+   502
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "_LIVENESS_REPORT_MIN_INTERVAL_SECONDS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   156,
+   156
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "_PRODUCER_ALIVE",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   154,
+   154
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "_SSE_IDLE_TIMEOUT_SECONDS",
+  "status": "changed",
+  "cur": [
+   138,
+   142
+  ],
+  "tgt": [
+   151,
+   151
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "_default_sse_idle_timeout",
+  "status": "changed",
+  "cur": [
+   108,
+   132
+  ],
+  "tgt": [
+   110,
+   137
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "_queue_liveness_reporter",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   159,
+   175
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "_relay_sse_with_keepalive",
+  "status": "changed",
+  "cur": [
+   145,
+   183
+  ],
+  "tgt": [
+   178,
+   228
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "_sse_idle_timeout_for",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   140,
+   144
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "delete_sessions",
+  "status": "changed",
+  "cur": [
+   1230,
+   1279
+  ],
+  "tgt": [
+   1275,
+   1329
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chat_api.py",
+  "sym": "session_completion",
+  "status": "changed",
+  "cur": [
+   1600,
+   1816
+  ],
+  "tgt": [
+   1650,
+   1872
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chunk_api.py",
+  "sym": "_attach_chunk_sparse_vector",
+  "status": "changed",
+  "cur": [
+   104,
+   113
+  ],
+  "tgt": [
+   104,
+   117
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chunk_api.py",
+  "sym": "_attach_chunk_vectors",
+  "status": "changed",
+  "cur": [
+   116,
+   127
+  ],
+  "tgt": [
+   120,
+   131
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chunk_api.py",
+  "sym": "add_chunk",
+  "status": "changed",
+  "cur": [
+   1162,
+   1250
+  ],
+  "tgt": [
+   1178,
+   1283
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chunk_api.py",
+  "sym": "list_chunks",
+  "status": "changed",
+  "cur": [
+   621,
+   713
+  ],
+  "tgt": [
+   633,
+   729
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chunk_api.py",
+  "sym": "retrieval_test",
+  "status": "changed",
+  "cur": [
+   406,
+   615
+  ],
+  "tgt": [
+   410,
+   627
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/chunk_api.py",
+  "sym": "update_chunk",
+  "status": "changed",
+  "cur": [
+   1324,
+   1407
+  ],
+  "tgt": [
+   1357,
+   1444
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/dataset_api.py",
+  "sym": "_search_result",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   560,
+   565
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/dataset_api.py",
+  "sym": "create",
+  "status": "changed",
+  "cur": [
+   87,
+   166
+  ],
+  "tgt": [
+   88,
+   174
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/dataset_api.py",
+  "sym": "search",
+  "status": "changed",
+  "cur": [
+   550,
+   577
+  ],
+  "tgt": [
+   571,
+   601
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/dataset_api.py",
+  "sym": "search_datasets",
+  "status": "changed",
+  "cur": [
+   524,
+   544
+  ],
+  "tgt": [
+   532,
+   557
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/document_api.py",
+  "sym": "batch_update_document_status",
+  "status": "changed",
+  "cur": [
+   2105,
+   2229
+  ],
+  "tgt": [
+   2130,
+   2239
+  ]
+ },
+ {
+  "path": "api/apps/restful_apis/document_api.py",
+  "sym": "update_document",
+  "status": "changed",
+  "cur": [
+   225,
+   388
+  ],
+  "tgt": [
+   227,
+   413
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "_DATASET_EXT_FIELDS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   305,
+   305
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "_apply_vision_store_changes",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   346,
+   421
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "_auto_metadata_parser_fields",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   325,
+   330
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "_dataset_ext_fields",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   308,
+   322
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "_delete_datasets_sync",
+  "status": "changed",
+  "cur": [
+   383,
+   499
+  ],
+  "tgt": [
+   496,
+   619
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "_vision_schema_settings",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   333,
+   343
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "create_dataset",
+  "status": "changed",
+  "cur": [
+   310,
+   380
+  ],
+  "tgt": [
+   433,
+   493
+  ]
+ },
+ {
+  "path": "api/apps/services/dataset_api_service.py",
+  "sym": "update_dataset",
+  "status": "changed",
+  "cur": [
+   564,
+   813
+  ],
+  "tgt": [
+   684,
+   865
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "DOCUMENT_TOGGLE_EXCLUDED_FIELDS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   241,
+   241
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "apply_document_availability_to_stores",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   244,
+   256
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "flatten_document_parser_config_ext",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   31,
+   39
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "merge_document_parser_config",
+  "status": "changed",
+  "cur": [
+   31,
+   36
+  ],
+  "tgt": [
+   42,
+   50
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "reparse_blocked",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   126,
+   136
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "reset_document_for_reparse",
+  "status": "changed",
+  "cur": [
+   108,
+   180
+  ],
+  "tgt": [
+   139,
+   206
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "update_chunk_method",
+  "status": "changed",
+  "cur": [
+   75,
+   105
+  ],
+  "tgt": [
+   89,
+   123
+  ]
+ },
+ {
+  "path": "api/apps/services/document_api_service.py",
+  "sym": "update_document_status_only",
+  "status": "changed",
+  "cur": [
+   183,
+   211
+  ],
+  "tgt": [
+   209,
+   235
+  ]
+ },
+ {
+  "path": "api/apps/services/file_api_service.py",
+  "sym": "delete_files",
+  "status": "changed",
+  "cur": [
+   225,
+   463
+  ],
+  "tgt": [
+   225,
+   485
+  ]
+ },
+ {
+  "path": "api/db/db_models.py",
+  "sym": "Dialog",
+  "status": "changed",
+  "cur": [
+   1472,
+   1508
+  ],
+  "tgt": [
+   1472,
+   1510
+  ]
+ },
+ {
+  "path": "api/db/db_models.py",
+  "sym": "Search",
+  "status": "changed",
+  "cur": [
+   1649,
+   1694
+  ],
+  "tgt": [
+   1651,
+   1697
+  ]
+ },
+ {
+  "path": "api/db/services/answer_faithfulness.py",
+  "sym": "repair_unfaithful_answer",
+  "status": "changed",
+  "cur": [
+   196,
+   264
+  ],
+  "tgt": [
+   196,
+   268
+  ]
+ },
+ {
+  "path": "api/db/services/answer_faithfulness.py",
+  "sym": "revise_unfaithful_answer",
+  "status": "changed",
+  "cur": [
+   267,
+   317
+  ],
+  "tgt": [
+   271,
+   325
+  ]
+ },
+ {
+  "path": "api/db/services/dialog_service.py",
+  "sym": "async_ask",
+  "status": "changed",
+  "cur": [
+   4610,
+   4776
+  ],
+  "tgt": [
+   4646,
+   4812
+  ]
+ },
+ {
+  "path": "api/db/services/dialog_service.py",
+  "sym": "async_chat",
+  "status": "changed",
+  "cur": [
+   1188,
+   3891
+  ],
+  "tgt": [
+   1189,
+   3927
+  ]
+ },
+ {
+  "path": "api/db/services/dialog_service.py",
+  "sym": "gen_mindmap",
+  "status": "changed",
+  "cur": [
+   4779,
+   4848
+  ],
+  "tgt": [
+   4815,
+   4884
+  ]
+ },
+ {
+  "path": "api/db/services/dialog_service.py",
+  "sym": "rag_agent",
+  "status": "changed",
+  "cur": [
+   4953,
+   5271
+  ],
+  "tgt": [
+   4989,
+   5324
+  ]
+ },
+ {
+  "path": "api/db/services/doc_metadata_service.py",
+  "sym": "DocMetadataService",
+  "status": "changed",
+  "cur": [
+   114,
+   1567
+  ],
+  "tgt": [
+   114,
+   1577
+  ]
+ },
+ {
+  "path": "api/db/services/doc_metadata_service.py",
+  "sym": "DocMetadataService._kb_ids_by_tenant",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   131,
+   144
+  ]
+ },
+ {
+  "path": "api/db/services/doc_metadata_service.py",
+  "sym": "DocMetadataService._search_metadata",
+  "status": "changed",
+  "cur": [
+   239,
+   359
+  ],
+  "tgt": [
+   255,
+   369
+  ]
+ },
+ {
+  "path": "api/db/services/doc_metadata_service.py",
+  "sym": "DocMetadataService.filter_doc_ids_by_meta_pushdown",
+  "status": "changed",
+  "cur": [
+   1000,
+   1043
+  ],
+  "tgt": [
+   1009,
+   1053
+  ]
+ },
+ {
+  "path": "api/db/services/doc_metadata_service.py",
+  "sym": "DocMetadataService.get_document_metadata_or_raise",
+  "status": "changed",
+  "cur": [
+   877,
+   901
+  ],
+  "tgt": [
+   887,
+   912
+  ]
+ },
+ {
+  "path": "api/db/services/doc_metadata_service.py",
+  "sym": "DocMetadataService.get_flatted_meta_by_kbs",
+  "status": "changed",
+  "cur": [
+   905,
+   997
+  ],
+  "tgt": [
+   916,
+   1006
+  ]
+ },
+ {
+  "path": "api/db/services/document_service.py",
+  "sym": "DocumentService",
+  "status": "changed",
+  "cur": [
+   51,
+   2068
+  ],
+  "tgt": [
+   51,
+   2103
+  ]
+ },
+ {
+  "path": "api/db/services/document_service.py",
+  "sym": "DocumentService.removal_failure_reason",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   777,
+   784
+  ]
+ },
+ {
+  "path": "api/db/services/document_service.py",
+  "sym": "DocumentService.run",
+  "status": "changed",
+  "cur": [
+   2048,
+   2068
+  ],
+  "tgt": [
+   2070,
+   2103
+  ]
+ },
+ {
+  "path": "api/db/services/document_service.py",
+  "sym": "DocumentService.update_parser_config",
+  "status": "changed",
+  "cur": [
+   1410,
+   1430
+  ],
+  "tgt": [
+   1420,
+   1452
+  ]
+ },
+ {
+  "path": "api/db/services/document_service.py",
+  "sym": "doc_upload_and_parse",
+  "status": "changed",
+  "cur": [
+   2251,
+   2374
+  ],
+  "tgt": [
+   2282,
+   2410
+  ]
+ },
+ {
+  "path": "api/db/services/document_service.py",
+  "sym": "embed_upload_chunks",
+  "status": "changed",
+  "cur": [
+   2226,
+   2248
+  ],
+  "tgt": [
+   2261,
+   2279
+  ]
+ },
+ {
+  "path": "api/db/services/knowledgebase_service.py",
+  "sym": "KnowledgebaseService",
+  "status": "changed",
+  "cur": [
+   97,
+   679
+  ],
+  "tgt": [
+   97,
+   680
+  ]
+ },
+ {
+  "path": "api/db/services/knowledgebase_service.py",
+  "sym": "KnowledgebaseService.create_with_name",
+  "status": "changed",
+  "cur": [
+   456,
+   504
+  ],
+  "tgt": [
+   456,
+   505
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLMBundle",
+  "status": "changed",
+  "cur": [
+   64,
+   741
+  ],
+  "tgt": [
+   72,
+   780
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLMBundle._end_generation_on_error",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   95,
+   109
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLMBundle._remove_reasoning_content",
+  "status": "changed",
+  "cur": [
+   482,
+   496
+  ],
+  "tgt": [
+   512,
+   530
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLMBundle.async_chat",
+  "status": "changed",
+  "cur": [
+   583,
+   622
+  ],
+  "tgt": [
+   620,
+   659
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLMBundle.async_chat_streamly",
+  "status": "changed",
+  "cur": [
+   624,
+   684
+  ],
+  "tgt": [
+   661,
+   722
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLMBundle.async_chat_streamly_delta",
+  "status": "changed",
+  "cur": [
+   686,
+   741
+  ],
+  "tgt": [
+   724,
+   780
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLMBundle.patch_layout",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   279,
+   282
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLM_SETTING_DEFAULTS",
+  "status": "changed",
+  "cur": [
+   33,
+   38
+  ],
+  "tgt": [
+   34,
+   37
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "LLM_SETTING_OPTIONAL_KEYS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   40,
+   40
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "_enabled_value",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   43,
+   47
+  ]
+ },
+ {
+  "path": "api/db/services/llm_service.py",
+  "sym": "resolve_llm_setting",
+  "status": "changed",
+  "cur": [
+   41,
+   57
+  ],
+  "tgt": [
+   50,
+   65
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "PageChunks",
+  "status": "changed",
+  "cur": [
+   60,
+   112
+  ],
+  "tgt": [
+   69,
+   137
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "PageChunks.__init__",
+  "status": "changed",
+  "cur": [
+   64,
+   69
+  ],
+  "tgt": [
+   75,
+   81
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "PageChunks.prefetch",
+  "status": "changed",
+  "cur": [
+   71,
+   101
+  ],
+  "tgt": [
+   83,
+   120
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "PageChunks.units",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   133,
+   137
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_MEMBER_FIELDS",
+  "status": "changed",
+  "cur": [
+   57,
+   57
+  ],
+  "tgt": [
+   66,
+   66
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_WalkCoverage",
+  "status": "changed",
+  "cur": [
+   344,
+   385
+  ],
+  "tgt": [
+   410,
+   454
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_WalkCoverage.reading",
+  "status": "changed",
+  "cur": [
+   359,
+   369
+  ],
+  "tgt": [
+   425,
+   435
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_WalkCoverage.units",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   453,
+   454
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_closing_known_unanchored",
+  "status": "changed",
+  "cur": [
+   388,
+   394
+  ],
+  "tgt": [
+   457,
+   463
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_group_id",
+  "status": "changed",
+  "cur": [
+   263,
+   264
+  ],
+  "tgt": [
+   288,
+   290
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_manifest",
+  "status": "changed",
+  "cur": [
+   267,
+   271
+  ],
+  "tgt": [
+   293,
+   298
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "_prefetch_segment_pages",
+  "status": "changed",
+  "cur": [
+   397,
+   419
+  ],
+  "tgt": [
+   466,
+   488
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "assemble_groups_sync",
+  "status": "changed",
+  "cur": [
+   274,
+   341
+  ],
+  "tgt": [
+   301,
+   407
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "assemble_section_groups",
+  "status": "changed",
+  "cur": [
+   422,
+   425
+  ],
+  "tgt": [
+   491,
+   495
+  ]
+ },
+ {
+  "path": "api/db/services/section_evidence.py",
+  "sym": "group_completeness",
+  "status": "changed",
+  "cur": [
+   463,
+   481
+  ],
+  "tgt": [
+   533,
+   551
+  ]
+ },
+ {
+  "path": "api/db/services/task_service.py",
+  "sym": "_queue_tasks",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   608,
+   792
+  ]
+ },
+ {
+  "path": "api/db/services/task_service.py",
+  "sym": "queue_tasks",
+  "status": "changed",
+  "cur": [
+   585,
+   765
+  ],
+  "tgt": [
+   585,
+   605
+  ]
+ },
+ {
+  "path": "api/utils/api_utils.py",
+  "sym": "get_parser_config",
+  "status": "changed",
+  "cur": [
+   443,
+   553
+  ],
+  "tgt": [
+   442,
+   557
+  ]
+ },
+ {
+  "path": "api/utils/api_utils.py",
+  "sym": "server_error_response",
+  "status": "changed",
+  "cur": [
+   138,
+   156
+  ],
+  "tgt": [
+   138,
+   155
+  ]
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "sym": "CreateDatasetReq",
+  "status": "changed",
+  "cur": [
+   751,
+   1047
+  ],
+  "tgt": [
+   762,
+   1066
+  ]
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "sym": "CreateDatasetReq.validate_vision_selection",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   782,
+   787
+  ]
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "sym": "ParserConfig",
+  "status": "changed",
+  "cur": [
+   530,
+   682
+  ],
+  "tgt": [
+   530,
+   693
+  ]
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "sym": "ParserConfig.validate_typed_ext_fields",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   663,
+   670
+  ]
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "sym": "ParserConfig.validate_vision_selection",
+  "status": "gone",
+  "cur": [
+   660,
+   663
+  ],
+  "tgt": null
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "sym": "UpdateDatasetReq",
+  "status": "changed",
+  "cur": [
+   1050,
+   1063
+  ],
+  "tgt": [
+   1069,
+   1088
+  ]
+ },
+ {
+  "path": "api/utils/validation_utils.py",
+  "sym": "UpdateDatasetReq.validate_vision_selection",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   1079,
+   1082
+  ]
+ },
+ {
+  "path": "common/liveness.py",
+  "sym": "_reporter",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   31,
+   31
+  ]
+ },
+ {
+  "path": "common/liveness.py",
+  "sym": "liveness_reporter",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   42,
+   48
+  ]
+ },
+ {
+  "path": "common/liveness.py",
+  "sym": "report_liveness",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   34,
+   38
+  ]
+ },
+ {
+  "path": "common/liveness.py",
+  "sym": "reports_liveness",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   51,
+   64
+  ]
+ },
+ {
+  "path": "common/metadata_utils.py",
+  "sym": "apply_meta_data_filter",
+  "status": "changed",
+  "cur": [
+   183,
+   282
+  ],
+  "tgt": [
+   183,
+   297
+  ]
+ },
+ {
+  "path": "deepdoc/parser/docling_parser.py",
+  "sym": "DoclingParser",
+  "status": "changed",
+  "cur": [
+   516,
+   1526
+  ],
+  "tgt": [
+   535,
+   1546
+  ]
+ },
+ {
+  "path": "deepdoc/parser/docling_parser.py",
+  "sym": "DoclingParser.__init__",
+  "status": "changed",
+  "cur": [
+   517,
+   525
+  ],
+  "tgt": [
+   536,
+   543
+  ]
+ },
+ {
+  "path": "deepdoc/parser/docling_parser.py",
+  "sym": "DoclingParser._parse_pdf_remote",
+  "status": "changed",
+  "cur": [
+   1136,
+   1317
+  ],
+  "tgt": [
+   1154,
+   1337
+  ]
+ },
+ {
+  "path": "deepdoc/parser/docling_parser.py",
+  "sym": "DoclingParser.parse_pdf",
+  "status": "changed",
+  "cur": [
+   1319,
+   1526
+  ],
+  "tgt": [
+   1339,
+   1546
+  ]
+ },
+ {
+  "path": "deepdoc/parser/docling_parser.py",
+  "sym": "_raise_unless_complete",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   84,
+   100
+  ]
+ },
+ {
+  "path": "deepdoc/parser/ocr_language.py",
+  "sym": "_ocr_mean_confidence",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   560,
+   585
+  ]
+ },
+ {
+  "path": "deepdoc/parser/ocr_language.py",
+  "sym": "dataset_language_hint",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   182,
+   191
+  ]
+ },
+ {
+  "path": "deepdoc/parser/ocr_language.py",
+  "sym": "resolve_ocr_language",
+  "status": "changed",
+  "cur": [
+   554,
+   739
+  ],
+  "tgt": [
+   595,
+   797
+  ]
+ },
+ {
+  "path": "deepdoc/parser/pdf_parser.py",
+  "sym": "RAGFlowPdfParser",
+  "status": "changed",
+  "cur": [
+   56,
+   2090
+  ],
+  "tgt": [
+   64,
+   2098
+  ]
+ },
+ {
+  "path": "deepdoc/parser/pdf_parser.py",
+  "sym": "RAGFlowPdfParser.__images__",
+  "status": "changed",
+  "cur": [
+   1612,
+   1769
+  ],
+  "tgt": [
+   1620,
+   1777
+  ]
+ },
+ {
+  "path": "deepdoc/parser/pdf_parser.py",
+  "sym": "RAGFlowPdfParser._assign_column",
+  "status": "changed",
+  "cur": [
+   889,
+   971
+  ],
+  "tgt": [
+   897,
+   979
+  ]
+ },
+ {
+  "path": "deepdoc/parser/pdf_parser.py",
+  "sym": "_stride_sample",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   55,
+   61
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/agentic_rag.py",
+  "sym": "RAGTools",
+  "status": "changed",
+  "cur": [
+   220,
+   995
+  ],
+  "tgt": [
+   222,
+   945
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/agentic_rag.py",
+  "sym": "RAGTools.__init__",
+  "status": "changed",
+  "cur": [
+   221,
+   335
+  ],
+  "tgt": [
+   223,
+   331
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/agentic_rag.py",
+  "sym": "RAGTools.rag",
+  "status": "changed",
+  "cur": [
+   817,
+   931
+  ],
+  "tgt": [
+   791,
+   881
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/agentic_rag.py",
+  "sym": "RAGTools.sys_prompt",
+  "status": "changed",
+  "cur": [
+   371,
+   406
+  ],
+  "tgt": [
+   367,
+   380
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/harness/tools/navigation.py",
+  "sym": "_content_recall_docs",
+  "status": "changed",
+  "cur": [
+   505,
+   556
+  ],
+  "tgt": [
+   506,
+   559
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/harness/tools/navigation.py",
+  "sym": "_recall_chunk_ids_in_doc",
+  "status": "changed",
+  "cur": [
+   1384,
+   1423
+  ],
+  "tgt": [
+   1387,
+   1428
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/raptor.py",
+  "sym": "RecursiveAbstractiveProcessing4TreeOrganizedRetrieval",
+  "status": "changed",
+  "cur": [
+   166,
+   987
+  ],
+  "tgt": [
+   166,
+   1000
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/raptor.py",
+  "sym": "RecursiveAbstractiveProcessing4TreeOrganizedRetrieval.__call__",
+  "status": "changed",
+  "cur": [
+   745,
+   941
+  ],
+  "tgt": [
+   748,
+   954
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/raptor.py",
+  "sym": "RecursiveAbstractiveProcessing4TreeOrganizedRetrieval.clustering",
+  "status": "changed",
+  "cur": [
+   320,
+   373
+  ],
+  "tgt": [
+   320,
+   376
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/runner.py",
+  "sym": "_rebuild_dataset_structure_graphs",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   283,
+   339
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/runner.py",
+  "sym": "run_structure_compile_over_batches",
+  "status": "changed",
+  "cur": [
+   283,
+   750
+  ],
+  "tgt": [
+   342,
+   776
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/structure.py",
+  "sym": "_struct_upsert_dataset_graph_json",
+  "status": "changed",
+  "cur": [
+   2761,
+   2877
+  ],
+  "tgt": [
+   2761,
+   2886
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/wiki.py",
+  "sym": "_wiki_chat_text",
+  "status": "changed",
+  "cur": [
+   3514,
+   3549
+  ],
+  "tgt": [
+   3519,
+   3558
+  ]
+ },
+ {
+  "path": "rag/advanced_rag/knowlege_compile/wiki.py",
+  "sym": "_wiki_commit_active_map_state",
+  "status": "changed",
+  "cur": [
+   1033,
+   1099
+  ],
+  "tgt": [
+   1033,
+   1104
+  ]
+ },
+ {
+  "path": "rag/graphrag/search.py",
+  "sym": "KGSearch",
+  "status": "changed",
+  "cur": [
+   35,
+   319
+  ],
+  "tgt": [
+   35,
+   324
+  ]
+ },
+ {
+  "path": "rag/graphrag/search.py",
+  "sym": "KGSearch.query_rewrite",
+  "status": "changed",
+  "cur": [
+   50,
+   70
+  ],
+  "tgt": [
+   50,
+   75
+  ]
+ },
+ {
+  "path": "rag/graphrag/utils.py",
+  "sym": "_is_llm_error_answer",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   216,
+   219
+  ]
+ },
+ {
+  "path": "rag/graphrag/utils.py",
+  "sym": "get_llm_cache",
+  "status": "changed",
+  "cur": [
+   201,
+   210
+  ],
+  "tgt": [
+   201,
+   213
+  ]
+ },
+ {
+  "path": "rag/graphrag/utils.py",
+  "sym": "set_llm_cache",
+  "status": "changed",
+  "cur": [
+   213,
+   218
+  ],
+  "tgt": [
+   222,
+   232
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "Base",
+  "status": "changed",
+  "cur": [
+   315,
+   972
+  ],
+  "tgt": [
+   427,
+   1099
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "Base._async_chat",
+  "status": "changed",
+  "cur": [
+   914,
+   948
+  ],
+  "tgt": [
+   1037,
+   1075
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "Base._classify_error",
+  "status": "changed",
+  "cur": [
+   338,
+   357
+  ],
+  "tgt": [
+   450,
+   471
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "Base._exceptions",
+  "status": "changed",
+  "cur": [
+   476,
+   491
+  ],
+  "tgt": [
+   590,
+   608
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "Base._exceptions_async",
+  "status": "changed",
+  "cur": [
+   493,
+   507
+  ],
+  "tgt": [
+   610,
+   627
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "Base.async_chat_streamly_with_tools",
+  "status": "changed",
+  "cur": [
+   714,
+   912
+  ],
+  "tgt": [
+   844,
+   1035
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "Base.async_chat_with_tools",
+  "status": "changed",
+  "cur": [
+   607,
+   712
+  ],
+  "tgt": [
+   727,
+   842
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "LiteLLMBase",
+  "status": "changed",
+  "cur": [
+   2108,
+   2983
+  ],
+  "tgt": [
+   2235,
+   3126
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "LiteLLMBase._classify_error",
+  "status": "changed",
+  "cur": [
+   2189,
+   2208
+  ],
+  "tgt": [
+   2316,
+   2337
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "LiteLLMBase._exceptions_async",
+  "status": "changed",
+  "cur": [
+   2401,
+   2418
+  ],
+  "tgt": [
+   2536,
+   2556
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "LiteLLMBase.async_chat",
+  "status": "changed",
+  "cur": [
+   2255,
+   2290
+  ],
+  "tgt": [
+   2384,
+   2425
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "LiteLLMBase.async_chat_streamly_with_tools",
+  "status": "changed",
+  "cur": [
+   2617,
+   2839
+  ],
+  "tgt": [
+   2769,
+   2982
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "LiteLLMBase.async_chat_with_tools",
+  "status": "changed",
+  "cur": [
+   2518,
+   2615
+  ],
+  "tgt": [
+   2656,
+   2767
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "ProviderReplyError",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   73,
+   81
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "ProviderReplyError.__init__",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   78,
+   81
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "_in_body_error",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   84,
+   87
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "_status_code",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   90,
+   97
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "_terminal_tool_answer",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   407,
+   424
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "check_empty_answer",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   137,
+   147
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "check_tool_round_reply",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   150,
+   161
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "classify_provider_reply",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   112,
+   134
+  ]
+ },
+ {
+  "path": "rag/llm/chat_model.py",
+  "sym": "provider_reply_error",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   100,
+   109
+  ]
+ },
+ {
+  "path": "rag/llm/cv_model.py",
+  "sym": "Base",
+  "status": "changed",
+  "cur": [
+   129,
+   416
+  ],
+  "tgt": [
+   122,
+   412
+  ]
+ },
+ {
+  "path": "rag/llm/cv_model.py",
+  "sym": "Base.async_chat",
+  "status": "changed",
+  "cur": [
+   291,
+   321
+  ],
+  "tgt": [
+   284,
+   317
+  ]
+ },
+ {
+  "path": "rag/llm/cv_model.py",
+  "sym": "_no_choices_error",
+  "status": "gone",
+  "cur": [
+   90,
+   94
+  ],
+  "tgt": null
+ },
+ {
+  "path": "rag/llm/cv_model.py",
+  "sym": "_transient_retry_delay",
+  "status": "changed",
+  "cur": [
+   97,
+   107
+  ],
+  "tgt": [
+   90,
+   100
+  ]
+ },
+ {
+  "path": "rag/llm/rerank_model.py",
+  "sym": "_encode_image_for_jina",
+  "status": "changed",
+  "cur": [
+   533,
+   577
+  ],
+  "tgt": [
+   533,
+   580
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "Base",
+  "status": "changed",
+  "cur": [
+   700,
+   904
+  ],
+  "tgt": [
+   723,
+   932
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "Base.patch_layout",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   727,
+   730
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "HuggingFaceVisionRetrieval",
+  "status": "changed",
+  "cur": [
+   929,
+   1210
+  ],
+  "tgt": [
+   957,
+   1245
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "HuggingFaceVisionRetrieval.patch_layout",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   1002,
+   1007
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "_JINA_V4_IMAGE_PROCESSOR",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   366,
+   366
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "_JINA_V4_TEMPLATE_PREFIX_TOKENS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   367,
+   367
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "_JINA_V4_TEMPLATE_SUFFIX_TOKENS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   368,
+   368
+  ]
+ },
+ {
+  "path": "rag/llm/vision_retrieval_model.py",
+  "sym": "jina_v4_patch_layout",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   371,
+   381
+  ]
+ },
+ {
+  "path": "rag/nlp/__init__.py",
+  "sym": "random_choices",
+  "status": "changed",
+  "cur": [
+   362,
+   364
+  ],
+  "tgt": [
+   361,
+   369
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "RagTokenizer",
+  "status": "changed",
+  "cur": [
+   20,
+   35
+  ],
+  "tgt": [
+   44,
+   102
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "RagTokenizer._use_lemmatizer",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   61,
+   63
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "RagTokenizer.language_scope",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   79,
+   86
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "RagTokenizer.set_language",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   65,
+   76
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "RagTokenizer.stemmer",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   51,
+   53
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "_LANGUAGE_STATE",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   31,
+   31
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "_STEMMERS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   32,
+   32
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "_STEMMERS_LOCK",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   33,
+   33
+  ]
+ },
+ {
+  "path": "rag/nlp/rag_tokenizer.py",
+  "sym": "_snowball_stemmer",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   36,
+   41
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer",
+  "status": "changed",
+  "cur": [
+   81,
+   2988
+  ],
+  "tgt": [
+   117,
+   3127
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._apply_vision_branch",
+  "status": "changed",
+  "cur": [
+   2302,
+   2442
+  ],
+  "tgt": [
+   2400,
+   2541
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._expand_visual_neighbors",
+  "status": "changed",
+  "cur": [
+   618,
+   709
+  ],
+  "tgt": [
+   663,
+   773
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._get_parent_chunk",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   3050,
+   3066
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._ground_page_candidates",
+  "status": "changed",
+  "cur": [
+   791,
+   882
+  ],
+  "tgt": [
+   883,
+   977
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._payload_int",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   875,
+   881
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._rerank_candidates_post_fusion",
+  "status": "changed",
+  "cur": [
+   1918,
+   2272
+  ],
+  "tgt": [
+   2014,
+   2370
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._resolve_vision_context",
+  "status": "changed",
+  "cur": [
+   424,
+   459
+  ],
+  "tgt": [
+   460,
+   504
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._set_query_language",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   856,
+   872
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer._vision_branch_candidates",
+  "status": "changed",
+  "cur": [
+   486,
+   616
+  ],
+  "tgt": [
+   531,
+   661
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer.chunk_list",
+  "status": "changed",
+  "cur": [
+   2775,
+   2823
+  ],
+  "tgt": [
+   2877,
+   2941
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer.insert_citations",
+  "status": "changed",
+  "cur": [
+   1624,
+   1706
+  ],
+  "tgt": [
+   1719,
+   1802
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer.retrieval",
+  "status": "changed",
+  "cur": [
+   2444,
+   2769
+  ],
+  "tgt": [
+   2545,
+   2871
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "Dealer.retrieval_by_children",
+  "status": "changed",
+  "cur": [
+   2932,
+   2988
+  ],
+  "tgt": [
+   3068,
+   3127
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "VisionSettingsConflict",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   113,
+   114
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "_record_rerank_fallback",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   107,
+   110
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "begin_rerank_fallback_record",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   93,
+   95
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "end_rerank_fallback_record",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   98,
+   99
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "rerank_fallback_records",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   90,
+   90
+  ]
+ },
+ {
+  "path": "rag/nlp/search.py",
+  "sym": "rerank_fallbacks",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   102,
+   104
+  ]
+ },
+ {
+  "path": "rag/prompts/generator.py",
+  "sym": "gen_json",
+  "status": "changed",
+  "cur": [
+   1459,
+   1479
+  ],
+  "tgt": [
+   1472,
+   1500
+  ]
+ },
+ {
+  "path": "rag/prompts/generator.py",
+  "sym": "merge_window_answers",
+  "status": "changed",
+  "cur": [
+   183,
+   193
+  ],
+  "tgt": [
+   183,
+   201
+  ]
+ },
+ {
+  "path": "rag/prompts/generator.py",
+  "sym": "tool_call_summary",
+  "status": "changed",
+  "cur": [
+   1397,
+   1403
+  ],
+  "tgt": [
+   1405,
+   1416
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "_document_disabled",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   1520,
+   1525
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "build_vision_points",
+  "status": "changed",
+  "cur": [
+   1186,
+   1510
+  ],
+  "tgt": [
+   1187,
+   1517
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "do_handle_task",
+  "status": "changed",
+  "cur": [
+   2893,
+   3276
+  ],
+  "tgt": [
+   2925,
+   3309
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "embed_dataflow_chunks",
+  "status": "changed",
+  "cur": [
+   2210,
+   2248
+  ],
+  "tgt": [
+   2231,
+   2266
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "insert_chunks",
+  "status": "changed",
+  "cur": [
+   2766,
+   2889
+  ],
+  "tgt": [
+   2791,
+   2921
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "run_dataflow",
+  "status": "changed",
+  "cur": [
+   2252,
+   2412
+  ],
+  "tgt": [
+   2270,
+   2435
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "run_raptor_for_kb",
+  "status": "changed",
+  "cur": [
+   2536,
+   2753
+  ],
+  "tgt": [
+   2559,
+   2778
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor.py",
+  "sym": "run_vision_sidecar",
+  "status": "changed",
+  "cur": [
+   1513,
+   1620
+  ],
+  "tgt": [
+   1528,
+   1641
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/artifact_enrichment.py",
+  "sym": "reembed_heading_prefixes",
+  "status": "changed",
+  "cur": [
+   870,
+   926
+  ],
+  "tgt": [
+   871,
+   930
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/chunk_service.py",
+  "sym": "ChunkService",
+  "status": "changed",
+  "cur": [
+   110,
+   568
+  ],
+  "tgt": [
+   110,
+   575
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/chunk_service.py",
+  "sym": "ChunkService._insert_mother_chunks",
+  "status": "changed",
+  "cur": [
+   408,
+   427
+  ],
+  "tgt": [
+   408,
+   434
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_skill_generator.py",
+  "sym": "label_skill_node_one",
+  "status": "changed",
+  "cur": [
+   134,
+   165
+  ],
+  "tgt": [
+   134,
+   169
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_cleanup_deleted_docs",
+  "status": "changed",
+  "cur": [
+   514,
+   668
+  ],
+  "tgt": [
+   520,
+   660
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_collect_structure_pairs",
+  "status": "changed",
+  "cur": [
+   986,
+   1034
+  ],
+  "tgt": [
+   1020,
+   1066
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_consume_deletion_markers",
+  "status": "changed",
+  "cur": [
+   671,
+   708
+  ],
+  "tgt": [
+   663,
+   698
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_do_build",
+  "status": "changed",
+  "cur": [
+   711,
+   868
+  ],
+  "tgt": [
+   701,
+   856
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_index_delete",
+  "status": "changed",
+  "cur": [
+   162,
+   167
+  ],
+  "tgt": [
+   165,
+   167
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_index_insert",
+  "status": "changed",
+  "cur": [
+   170,
+   181
+  ],
+  "tgt": [
+   170,
+   179
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_index_search",
+  "status": "changed",
+  "cur": [
+   129,
+   159
+  ],
+  "tgt": [
+   129,
+   156
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_load_last_build_time",
+  "status": "changed",
+  "cur": [
+   278,
+   292
+  ],
+  "tgt": [
+   279,
+   292
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_merge_bucket",
+  "status": "changed",
+  "cur": [
+   322,
+   418
+  ],
+  "tgt": [
+   326,
+   423
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_merge_relations",
+  "status": "changed",
+  "cur": [
+   421,
+   506
+  ],
+  "tgt": [
+   426,
+   512
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_raise_on_insert_errors",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   159,
+   162
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_refresh_index",
+  "status": "changed",
+  "cur": [
+   184,
+   192
+  ],
+  "tgt": [
+   182,
+   191
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "_save_build_time",
+  "status": "changed",
+  "cur": [
+   295,
+   314
+  ],
+  "tgt": [
+   295,
+   318
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "record_doc_deletion",
+  "status": "changed",
+  "cur": [
+   226,
+   270
+  ],
+  "tgt": [
+   225,
+   271
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/dataset_structure_merger.py",
+  "sym": "run_structure_merge",
+  "status": "changed",
+  "cur": [
+   871,
+   983
+  ],
+  "tgt": [
+   859,
+   1017
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/raptor_service.py",
+  "sym": "RaptorService",
+  "status": "changed",
+  "cur": [
+   100,
+   851
+  ],
+  "tgt": [
+   101,
+   859
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/raptor_service.py",
+  "sym": "RaptorService._load_all_doc_chunks",
+  "status": "changed",
+  "cur": [
+   347,
+   369
+  ],
+  "tgt": [
+   349,
+   377
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/raptor_service.py",
+  "sym": "RaptorService._load_doc_chunks",
+  "status": "changed",
+  "cur": [
+   317,
+   345
+  ],
+  "tgt": [
+   318,
+   347
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/task_handler.py",
+  "sym": "TaskHandler",
+  "status": "changed",
+  "cur": [
+   132,
+   1356
+  ],
+  "tgt": [
+   132,
+   1362
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/task_handler.py",
+  "sym": "TaskHandler._run_standard_chunking_impl",
+  "status": "changed",
+  "cur": [
+   930,
+   1093
+  ],
+  "tgt": [
+   933,
+   1099
+  ]
+ },
+ {
+  "path": "rag/svr/task_executor_refactor/task_handler.py",
+  "sym": "TaskHandler.handle",
+  "status": "changed",
+  "cur": [
+   213,
+   331
+  ],
+  "tgt": [
+   213,
+   334
+  ]
+ },
+ {
+  "path": "rag/utils/dataset_language.py",
+  "sym": "_LANGUAGES",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   31,
+   31
+  ]
+ },
+ {
+  "path": "rag/utils/dataset_language.py",
+  "sym": "dataset_language",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   34,
+   43
+  ]
+ },
+ {
+  "path": "rag/utils/dataset_language.py",
+  "sym": "payload_language",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   47,
+   50
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HEADING_FIELD",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   45,
+   45
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   106,
+   207
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler.__init__",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   107,
+   115
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler._expected",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   147,
+   153
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler._scan",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   128,
+   145
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler._scope_filter",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   117,
+   126
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler._stored",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   156,
+   158
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler.apply",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   171,
+   207
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "HeadingPrefixSparseReconciler.count",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   160,
+   167
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "ReconcileCounts",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   51,
+   54
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "WORKER_HEARTBEAT_TIMEOUT",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   47,
+   47
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "_same_vector",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   100,
+   103
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "_text",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   57,
+   58
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "api_answers",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   78,
+   86
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "fresh_executor_heartbeats",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   61,
+   75
+  ]
+ },
+ {
+  "path": "rag/utils/heading_prefix_sparse_reconcile.py",
+  "sym": "writers_quiet_problems",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   89,
+   97
+  ]
+ },
+ {
+  "path": "rag/utils/ocr_config.py",
+  "sym": "normalize_ocr_config",
+  "status": "changed",
+  "cur": [
+   38,
+   65
+  ],
+  "tgt": [
+   39,
+   70
+  ]
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "sym": "PatchLayout",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   48,
+   57
+  ]
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "sym": "_ACTIVE_PATCH_PERCENTILE",
+  "status": "changed",
+  "cur": [
+   18,
+   18
+  ],
+  "tgt": [
+   16,
+   16
+  ]
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "sym": "_MIN_ACTIVE_PATCH_FRACTION",
+  "status": "gone",
+  "cur": [
+   16,
+   16
+  ],
+  "tgt": null
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "sym": "ground_patches_to_region",
+  "status": "changed",
+  "cur": [
+   150,
+   189
+  ],
+  "tgt": [
+   180,
+   225
+  ]
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "sym": "infer_patch_grid",
+  "status": "gone",
+  "cur": [
+   50,
+   66
+  ],
+  "tgt": null
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "sym": "patches_to_bbox",
+  "status": "changed",
+  "cur": [
+   69,
+   107
+  ],
+  "tgt": [
+   94,
+   137
+  ]
+ },
+ {
+  "path": "rag/utils/patch_grounding.py",
+  "sym": "qwen2vl_patch_layout",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   60,
+   91
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection",
+  "status": "changed",
+  "cur": [
+   65,
+   1879
+  ],
+  "tgt": [
+   108,
+   2013
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection._ensure_text_indexes",
+  "status": "changed",
+  "cur": [
+   833,
+   846
+  ],
+  "tgt": [
+   881,
+   896
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection._filter_index_fields",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   898,
+   903
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection._highlight_hit",
+  "status": "changed",
+  "cur": [
+   514,
+   528
+  ],
+  "tgt": [
+   557,
+   576
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection._is_missing_collection",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   1292,
+   1298
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection._make_point",
+  "status": "changed",
+  "cur": [
+   859,
+   916
+  ],
+  "tgt": [
+   948,
+   1006
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection._vision_schema_matches",
+  "status": "changed",
+  "cur": [
+   1041,
+   1060
+  ],
+  "tgt": [
+   1133,
+   1156
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection.create_idx",
+  "status": "changed",
+  "cur": [
+   987,
+   1029
+  ],
+  "tgt": [
+   1077,
+   1121
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection.create_vision_idx",
+  "status": "changed",
+  "cur": [
+   1062,
+   1080
+  ],
+  "tgt": [
+   1158,
+   1182
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection.drop_vision_idx_if_empty",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   1208,
+   1220
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection.ensure_filter_indexes",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   905,
+   935
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "QdrantConnection.get",
+  "status": "changed",
+  "cur": [
+   1175,
+   1201
+  ],
+  "tgt": [
+   1300,
+   1335
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "TEXT_FILTER_INDEX_FIELDS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   67,
+   75
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "VECTORLESS_BOOKKEEPING_KINDS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   92,
+   95
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "VISION_FILTER_INDEX_FIELDS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   78,
+   85
+  ]
+ },
+ {
+  "path": "rag/utils/qdrant_conn.py",
+  "sym": "is_vectorless_bookkeeping_row",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   98,
+   105
+  ]
+ },
+ {
+  "path": "rag/utils/raptor_utils.py",
+  "sym": "RAPTOR_LEAF_EXCLUDED_FIELDS",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   32,
+   32
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "HeadingUnit",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   124,
+   134
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "HeadingUnit.position",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   133,
+   134
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "Section",
+  "status": "changed",
+  "cur": [
+   170,
+   180
+  ],
+  "tgt": [
+   275,
+   287
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "UnitsOf",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   173,
+   173
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "_source_blocks",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   137,
+   145
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "_units_of",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   176,
+   178
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "align_page_anchors",
+  "status": "changed",
+  "cur": [
+   116,
+   158
+  ],
+  "tgt": [
+   208,
+   263
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "anchor_numbers",
+  "status": "changed",
+  "cur": [
+   161,
+   166
+  ],
+  "tgt": [
+   266,
+   271
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "anchor_of",
+  "status": "changed",
+  "cur": [
+   233,
+   239
+  ],
+  "tgt": [
+   358,
+   365
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "chunk_interval",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   181,
+   186
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "chunk_pages",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   78,
+   93
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "chunk_units",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   148,
+   170
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "ownership_walk",
+  "status": "changed",
+  "cur": [
+   242,
+   249
+  ],
+  "tgt": [
+   368,
+   375
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "owning_node_index",
+  "status": "gone",
+  "cur": [
+   252,
+   269
+  ],
+  "tgt": null
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "owning_span",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   378,
+   405
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "section_members",
+  "status": "changed",
+  "cur": [
+   192,
+   230
+  ],
+  "tgt": [
+   300,
+   355
+  ]
+ },
+ {
+  "path": "rag/utils/sections.py",
+  "sym": "section_pages",
+  "status": "changed",
+  "cur": [
+   183,
+   189
+  ],
+  "tgt": [
+   290,
+   297
+  ]
+ },
+ {
+  "path": "rag/utils/sparse_vector.py",
+  "sym": "sparse_source_text",
+  "status": "changed",
+  "cur": [
+   149,
+   160
+  ],
+  "tgt": [
+   149,
+   173
+  ]
+ },
+ {
+  "path": "rag/utils/text_lexical_migration.py",
+  "sym": "TextLexicalMigrator",
+  "status": "changed",
+  "cur": [
+   190,
+   633
+  ],
+  "tgt": [
+   191,
+   638
+  ]
+ },
+ {
+  "path": "rag/utils/text_lexical_migration.py",
+  "sym": "TextLexicalMigrator._backfill_point",
+  "status": "changed",
+  "cur": [
+   557,
+   583
+  ],
+  "tgt": [
+   558,
+   588
+  ]
+ },
+ {
+  "path": "rag/utils/text_sparse_migration.py",
+  "sym": "TextSparseSpaceMigrator",
+  "status": "changed",
+  "cur": [
+   64,
+   197
+  ],
+  "tgt": [
+   65,
+   201
+  ]
+ },
+ {
+  "path": "rag/utils/text_sparse_migration.py",
+  "sym": "TextSparseSpaceMigrator._reencode_batch",
+  "status": "changed",
+  "cur": [
+   163,
+   197
+  ],
+  "tgt": [
+   166,
+   201
+  ]
+ },
+ {
+  "path": "rag/utils/text_sparse_migration.py",
+  "sym": "TextSparseSpaceMigrator.verify",
+  "status": "changed",
+  "cur": [
+   120,
+   161
+  ],
+  "tgt": [
+   121,
+   164
+  ]
+ },
+ {
+  "path": "rag/utils/vision_rag.py",
+  "sym": "VISION_PATCH_PERCENTILE_DEFAULT",
+  "status": "new",
+  "cur": null,
+  "tgt": [
+   428,
+   428
+  ]
+ },
+ {
+  "path": "rag/utils/vision_rag.py",
+  "sym": "vision_patch_percentile",
+  "status": "changed",
+  "cur": [
+   428,
+   433
+  ],
+  "tgt": [
+   431,
+   436
+  ]
+ }
+]
